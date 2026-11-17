@@ -93,13 +93,6 @@ CREATE TABLE institutes (
     contact_number VARCHAR(15) NULL,
     email VARCHAR(191) NULL,
 
-    affiliation_status ENUM(
-        'PENDING',
-        'AFFILIATED',
-        'SUSPENDED',
-        'DEAFFILIATED'
-    ) NOT NULL DEFAULT 'PENDING',
-
     status ENUM('ACTIVE', 'INACTIVE')
         NOT NULL DEFAULT 'ACTIVE',
 
