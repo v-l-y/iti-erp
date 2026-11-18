@@ -321,7 +321,11 @@ function api_fee_payment(array $session, int $instituteId, int $accountId): neve
                         WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) AS paid,
                     COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w
                         ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = "APPROVED"
-                        WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived
+                        WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived,
+                    COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
+                        FROM student_fee_charge_adjustments ad
+                        WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id
+                          AND ad.status = 'APPROVED'), 0) AS adjusted
                  FROM student_fee_charges c
                  WHERE c.id = ? AND c.institute_id = ? AND c.student_fee_account_id = ? FOR UPDATE'
             );
