@@ -250,6 +250,38 @@ CREATE TABLE batches (
         REFERENCES academic_years(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- One row per batch course year. Course Year 2 may remain PLANNED without dates
+-- until its applicable Academic Year/training period is available.
+CREATE TABLE batch_course_years (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    batch_id BIGINT UNSIGNED NOT NULL,
+    course_year TINYINT UNSIGNED NOT NULL,
+    academic_year_id BIGINT UNSIGNED NOT NULL,
+    status ENUM('PLANNED','CONFIRMED','COMPLETED') NOT NULL DEFAULT 'PLANNED',
+    training_start_on DATE NULL,
+    expected_completion_on DATE NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_batch_course_year (institute_id, batch_id, course_year),
+    UNIQUE KEY uq_batch_course_year_academic (institute_id, batch_id, course_year, academic_year_id),
+    KEY idx_batch_course_year_academic (academic_year_id),
+    CONSTRAINT fk_batch_course_year_batch FOREIGN KEY (institute_id, batch_id)
+        REFERENCES batches(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_batch_course_year_academic FOREIGN KEY (academic_year_id)
+        REFERENCES academic_years(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_batch_course_year_number CHECK (course_year BETWEEN 1 AND 2),
+    CONSTRAINT chk_batch_course_year_dates CHECK (
+        (training_start_on IS NULL AND expected_completion_on IS NULL)
+        OR (training_start_on IS NOT NULL AND expected_completion_on IS NOT NULL
+            AND expected_completion_on > training_start_on)
+    ),
+    CONSTRAINT chk_batch_course_year_confirmed_dates CHECK (
+        status = 'PLANNED' OR
+        (training_start_on IS NOT NULL AND expected_completion_on IS NOT NULL)
+    )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE students (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
@@ -278,6 +310,7 @@ CREATE TABLE admissions (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_admission_number (institute_id, admission_number),
     UNIQUE KEY uq_admission_tenant (institute_id, id),
+    UNIQUE KEY uq_admission_batch (institute_id, id, batch_id),
     KEY idx_admission_student (institute_id, student_id),
     KEY idx_admission_batch (institute_id, batch_id),
     CONSTRAINT fk_admission_student FOREIGN KEY (institute_id, student_id)
@@ -296,6 +329,7 @@ CREATE TABLE exam_sessions (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_exam_session_code (exam_code),
+    UNIQUE KEY uq_exam_session_year (id, academic_year_id),
     KEY idx_exam_session_year_type (academic_year_id, exam_type, exam_year),
     CONSTRAINT fk_exam_session_academic_year FOREIGN KEY (academic_year_id)
         REFERENCES academic_years(id) ON DELETE RESTRICT,
@@ -306,8 +340,11 @@ CREATE TABLE student_exam_results (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     admission_id BIGINT UNSIGNED NOT NULL,
-    exam_session_id BIGINT UNSIGNED NOT NULL,
+    batch_id BIGINT UNSIGNED NOT NULL,
     course_year TINYINT UNSIGNED NOT NULL,
+    academic_year_id BIGINT UNSIGNED NOT NULL,
+    exam_session_id BIGINT UNSIGNED NOT NULL,
+    re_attempt_of_result_id BIGINT UNSIGNED NULL,
     component_code VARCHAR(40) NOT NULL DEFAULT 'OVERALL',
     result_status ENUM('PENDING','PASS','FAIL','ABSENT','PROMOTED_WITH_BACK') NOT NULL,
     result_declared_at DATETIME NULL,
@@ -315,12 +352,24 @@ CREATE TABLE student_exam_results (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_exam_component
         (institute_id, admission_id, exam_session_id, course_year, component_code),
+    UNIQUE KEY uq_student_exam_retry_ref
+        (id, institute_id, admission_id, course_year, component_code),
     KEY idx_student_exam_history (institute_id, admission_id, course_year, exam_session_id),
-    CONSTRAINT fk_exam_result_admission FOREIGN KEY (institute_id, admission_id)
-        REFERENCES admissions(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_exam_result_session FOREIGN KEY (exam_session_id)
-        REFERENCES exam_sessions(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_exam_result_admission_batch FOREIGN KEY (institute_id, admission_id, batch_id)
+        REFERENCES admissions(institute_id, id, batch_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_exam_result_course_year FOREIGN KEY
+        (institute_id, batch_id, course_year, academic_year_id)
+        REFERENCES batch_course_years(institute_id, batch_id, course_year, academic_year_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_exam_result_exam_year FOREIGN KEY (exam_session_id, academic_year_id)
+        REFERENCES exam_sessions(id, academic_year_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_exam_result_retry FOREIGN KEY
+        (re_attempt_of_result_id, institute_id, admission_id, course_year, component_code)
+        REFERENCES student_exam_results(id, institute_id, admission_id, course_year, component_code)
+        ON DELETE RESTRICT,
     CONSTRAINT chk_exam_result_course_year CHECK (course_year BETWEEN 1 AND 2),
+    CONSTRAINT chk_exam_result_not_self_retry CHECK
+        (re_attempt_of_result_id IS NULL OR re_attempt_of_result_id <> id),
     CONSTRAINT chk_exam_result_declared CHECK
         ((result_status = 'PENDING' AND result_declared_at IS NULL)
          OR (result_status <> 'PENDING' AND result_declared_at IS NOT NULL))
@@ -430,7 +479,7 @@ CREATE TABLE user_institute_roles (
         (status = 'ACTIVE' AND revoked_at IS NULL AND revoked_by IS NULL
          AND revoked_reason IS NULL)
         OR (status = 'REVOKED' AND revoked_at IS NOT NULL
-            AND revoked_reason IS NOT NULL)
+            AND revoked_by IS NOT NULL AND revoked_reason IS NOT NULL)
     )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
