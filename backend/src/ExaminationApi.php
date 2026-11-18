@@ -116,8 +116,8 @@ function api_create_exam_attempt(array $session, int $instituteId, int $enrollme
         if ($prior) {
             $failedQuery = $pdo->prepare("SELECT subject_name FROM student_exam_subject_results WHERE institute_id=? AND exam_attempt_id=? AND result_status IN ('FAIL','ABSENT')");
             $failedQuery->execute([$instituteId,$prior['id']]);
-            $eligibleSubjects = array_map('mb_strtolower', array_column($failedQuery->fetchAll(), 'subject_name'));
-            $requestedSubjects = array_map(static fn(array $subject): string => mb_strtolower(trim($subject['subject_name'])), $subjects);
+            $eligibleSubjects = array_column($failedQuery->fetchAll(), 'subject_name');
+            $requestedSubjects = array_map(static fn(array $subject): string => trim($subject['subject_name']), $subjects);
             if (!$eligibleSubjects || array_diff($requestedSubjects, $eligibleSubjects)) {
                 $pdo->rollBack();
                 api_error('SUPPLEMENTARY_SUBJECT_INVALID', 'Supplementary attempts may include only previously failed or absent subjects.', 422);
