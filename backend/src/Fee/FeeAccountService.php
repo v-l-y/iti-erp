@@ -131,6 +131,19 @@ final class FeeAccountService
             [$institute, $account, $kind, $type, $id, Money::decimal($debit), Money::decimal($credit), $actor]);
     }
 
+    /** @return array<string,mixed> */
+    private function lockAccount(int $institute, int $account): array
+    {
+        $row = $this->requireRow(
+            'SELECT * FROM student_fee_accounts WHERE institute_id = ? AND id = ? FOR UPDATE',
+            [$institute, $account]
+        );
+        if ($row['account_status'] === 'CLOSED') {
+            throw new DomainException('Fee account closed');
+        }
+        return $row;
+    }
+
     private function guard(string $action, int $institute, int $actor): void
     {
         if ($institute <= 0 || $actor <= 0 || !($this->authorize)($action, $institute, $actor)) {
