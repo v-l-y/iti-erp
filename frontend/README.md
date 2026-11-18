@@ -28,7 +28,7 @@ Open `http://127.0.0.1:5173/ui`. This is a separate public, non-authenticated **
 - `/app/institute`: institute profile draft
 - `/app/trade-units`: trade unit draft
 - `/app/itsu`: institute/trade-unit/shift mapping draft
-- `/app/batches`: batch and course-year planning drafts (schema not yet implemented)
+- `/app/batches`: batch and course-year planning drafts (proposed schema exists; API persistence is not implemented)
 - `/app/fees`: fee heads, structures, items, accounts, payments, receipts, waivers, refunds, reversals and cash drawers
 
 ## Important limits
