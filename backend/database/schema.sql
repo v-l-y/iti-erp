@@ -212,13 +212,13 @@ CREATE TABLE itsu_register (
   COLLATE=utf8mb4_unicode_ci;
 
 -- =======================================================
--- 06-23. FEE MANAGEMENT V1.0 (18 TABLES) — FOUNDATION
+-- 06-22. FEE MANAGEMENT V1.0 (17 TABLES) — FOUNDATION
 -- Fee Structure applies to Institute + CTS Trade ONLY.
 -- No fee_structure_applicabilities, academic year, session,
 -- course year or batch type dimensions in fee structures.
 -- This is the initial schema blueprint, NOT a migration.
--- Enrollments and users are not yet in the baseline: actor
--- and enrollment IDs are held pending FK integration.
+-- Enrollment is not yet in the baseline, so enrollment_id awaits its FK.
+-- Actor FKs are added after the users table is defined below.
 -- Financial posting and immutability require application
 -- transactions, locking, RBAC and audit enforcement.
 -- =======================================================
@@ -254,7 +254,7 @@ CREATE TABLE fee_structures (
     -- NULLs for DRAFT/INACTIVE permit multiple historical versions.
     active_trade_id BIGINT UNSIGNED GENERATED ALWAYS AS
         (CASE WHEN status = 'ACTIVE' THEN cts_trade_id ELSE NULL END) STORED,
-    -- User FK deferred until the users table is defined in the ERP baseline.
+    -- User FKs are added after the users table is defined below.
     created_by BIGINT UNSIGNED NULL,
     activated_by BIGINT UNSIGNED NULL,
     activated_at DATETIME NULL,
@@ -426,7 +426,7 @@ CREATE TABLE fee_due_updates (
     updated_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_due_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_due_payment FOREIGN KEY (institute_id, payment_id) REFERENCES fee_payments(institute_id, id) ON DELETE RESTRICT
+    CONSTRAINT fk_due_payment FOREIGN KEY (institute_id, payment_id, student_fee_account_id) REFERENCES fee_payments(institute_id, id, student_fee_account_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE fee_receipts (
@@ -719,3 +719,47 @@ CREATE TABLE auth_audit_logs (
     CONSTRAINT fk_auth_audit_target FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_auth_audit_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Fee actor references are declared after users to keep table creation order simple.
+ALTER TABLE fee_structures
+    ADD CONSTRAINT fk_fee_structure_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_structure_activated_by FOREIGN KEY (activated_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE student_fee_charges
+    ADD CONSTRAINT fk_fee_charge_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE student_fee_charge_adjustments
+    ADD CONSTRAINT fk_fee_adjustment_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_adjustment_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE cash_drawer_sessions
+    ADD CONSTRAINT fk_cash_drawer_opened_by FOREIGN KEY (opened_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_cash_drawer_closed_by FOREIGN KEY (closed_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_payments
+    ADD CONSTRAINT fk_fee_payment_collected_by FOREIGN KEY (collected_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_due_updates
+    ADD CONSTRAINT fk_fee_due_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_receipts
+    ADD CONSTRAINT fk_fee_receipt_issued_by FOREIGN KEY (issued_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_waivers
+    ADD CONSTRAINT fk_fee_waiver_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_waiver_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_refunds
+    ADD CONSTRAINT fk_fee_refund_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_refund_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_refund_paid_by FOREIGN KEY (paid_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_payment_reversals
+    ADD CONSTRAINT fk_fee_reversal_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_reversal_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE cash_drawer_movements
+    ADD CONSTRAINT fk_cash_movement_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE student_fee_ledger_entries
+    ADD CONSTRAINT fk_fee_ledger_posted_by FOREIGN KEY (posted_by) REFERENCES users(id) ON DELETE RESTRICT;
