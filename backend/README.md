@@ -27,8 +27,8 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | GET | `/api/me` | Read user, institute memberships, role and permissions |
 | POST | `/api/auth/logout` | Revoke current session |
 | POST | `/api/institutes/initial` | Atomically create authorized Principal's first institute |
-| GET | `/api/master/cts-trades?institute_id=<id>` | Read active global CTS trades in an authorized institute context |
-| GET | `/api/master/shifts?institute_id=<id>` | Read active global shifts in an authorized institute context |
+| GET/POST | `/api/master/cts-trades?institute_id=<id>` | Read/create global CTS trades; writes require `masters.manage` |
+| GET/POST | `/api/master/shifts?institute_id=<id>` | Read/create global shifts; writes require `masters.manage` |
 | GET/POST | `/api/institutes/<id>/trade-units` | Read/create institute trade units |
 | GET/POST | `/api/institutes/<id>/itsu` | Read/create institute ITSU registrations |
 | GET/POST | `/api/institutes/<id>/academic-years` | Read/create shared Academic Year records |
@@ -59,7 +59,7 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | POST | `/api/institutes/<id>/payment-reversals/<id>/decision` | Approve/reject reversal |
 | POST | `/api/institutes/<id>/payment-reversals/<id>/execute` | Reverse payment, void receipt, post ledger/cash movement |
 
-Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; core writes use `institute.manage`. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access. There are no default grants; trusted operators can explicitly grant/revoke catalog codes with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
+Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; institute core writes use `institute.manage`; global master writes use `masters.manage`. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access. There are no default grants; trusted operators can explicitly grant/revoke catalog codes with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
 
 ## Trusted Principal invitation
 
@@ -67,4 +67,4 @@ Run `php backend/bin/invite-principal.php <email> <display-name>` from a trusted
 
 ## Remaining contract gaps
 
-The DDL has no DGT calendar-period records, course-year progression/training dates, APAAR consent field or correction-history table for exam results. The API therefore does not invent these fields. Password recovery, global CTS/shift write routes, cash drawer adjustment movements, fee-account close/reopen, and status/correction reads for pending financial requests remain to be implemented. Schema changes, database execution and test runs are not included.
+The DDL has no DGT calendar-period records, course-year progression/training dates, APAAR consent field or correction-history table for exam results. The API therefore does not invent these fields. Password recovery, cash drawer adjustment movements, fee-account close/reopen, and status/correction reads for pending financial requests remain to be implemented. Schema changes, database execution and test runs are not included.
