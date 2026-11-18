@@ -1,13 +1,14 @@
-# Multi-Institute ITI ERP
+# Multi-Institute ITI ERP — Foundation
 
-Bihar private ITI ERP foundation. The repository contains a MySQL baseline schema, a PHP API scaffold and a Vue 3 frontend shell. Business modules and authentication are **not yet implemented**.
+Foundation-only planning repository for Bihar private ITI institutes. No backend, frontend, APIs, migrations or tests are implemented at this stage.
 
-## Development
+## Single source of truth
+- [Master Blueprint](docs/MASTER_BLUEPRINT.md)
+- [Master Workflow](docs/MASTER_WORKFLOW.md)
+- [Project Structure](docs/PROJECT_STRUCTURE.md)
+- [Authentication Blueprint](docs/modules/authentication/BLUEPRINT.md) / [Workflow](docs/modules/authentication/WORKFLOW.md)
+- [Fee Management Blueprint](docs/modules/fee-management/BLUEPRINT.md) / [Workflow](docs/modules/fee-management/WORKFLOW.md)
+- [Admission Blueprint](docs/modules/admission/BLUEPRINT.md) / [Workflow](docs/modules/admission/WORKFLOW.md)
+- Consolidated schema: [backend/database/schema.sql](backend/database/schema.sql). Never auto-apply to an existing database.
 
-Backend: `cd backend && composer install && composer serve` (http://127.0.0.1:8000/api/health).
-
-Frontend: `cd frontend && npm install && npm run dev` (Vite dev URL). Copy `.env.example` into `.env` in each directory for local configuration.
-
-Development checks: `composer lint` (PHP syntax) and `npm run build` (frontend compilation). Automated test infrastructure is intentionally deferred until project implementation is complete.
-
-The existing `backend/database/schema.sql` is preserved and **must never be automatically applied against an existing database**. See `docs/design/FOUNDATION.md`.
+Blueprint and workflow documents specify proposed behavior, not implemented code. Authentication and Admission schema remain pending, and the current Fee schema has 17 tables despite the earlier 18-table requirement.
