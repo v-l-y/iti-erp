@@ -1,6 +1,6 @@
 # Authentication Workflow — V1
 
-**Status:** workflow design only; no runtime implementation.
+**Status:** design workflow. Invitation activation, login/session, institute authorization reads, logout and first-institute setup now have an initial PHP runtime implementation. Other transitions remain design-only.
 
 ## 1. Principal invitation and activation
 Trusted provisioner creates INVITED user with no password, records a one-time first-institute authorization, and issues a random single-use INVITATION token (24-hour expiry; hash stored in existing `password_reset_tokens`). Invitee verifies mailbox, sets Argon2id password, and becomes ACTIVE in one transaction. Invalid, expired or replayed tokens fail without mutation. Public signup must never assign PRINCIPAL.
