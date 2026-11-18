@@ -1,0 +1,22 @@
+# ITI ERP — Master Workflow
+
+This is a **design workflow**, not a statement of implemented screens/APIs.
+
+1. Principal signs in using approved identity credentials; server identifies permitted role and institute context. A Principal may establish an institute under the applicable ownership policy.
+2. Establish institute, shifts, CTS trade units and ITSU registrations using authorized core master data.
+3. Select common Academic Year, the relevant ITSU and applicable training calendar; create a batch. Bind original admission academic year and batch permanently.
+4. Capture and review trainee admission information under that institute; approve or reject explicitly. On approval, create enrollment without cross-institute data leakage.
+5. Attach the student's fee account to the approved admission/enrollment and the institute/trade-specific fee structure; assess charges.
+6. Accept payments, including partial payments; issue receipts, update next due dates manually or under a declared policy, and maintain an auditable ledger.
+7. Process waivers, refunds and reversals through authorized review and accounting paths; cash movements require an appropriate cash drawer session.
+8. Authorized staff may read only their institute data; institute administrators manage delegated access and preserve an audit trail of sensitive actions.
+9. Never infer successful admission, payment or refund from a draft or unapproved record. Any failure must not leave partial committed financial allocations.
+
+## Role boundaries
+- Regulatory administration, where applicable, manages global reference publications and Principal account status, not institute creation on behalf of a Principal.
+- Principal: institute ownership/administration within institute boundary.
+- Administrator: institute-scoped delegated operation.
+- Other roles have only explicitly assigned permissions.
+
+## Design prerequisites still open
+Authentication tables and admission/batch tables are not yet present in the existing `schema.sql`; these sections are blueprint-level only. See module documents for proposed controls, decision points and unresolved schema dependencies.
