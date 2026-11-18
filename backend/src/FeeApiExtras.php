@@ -51,6 +51,18 @@ function api_fee_adjustment(array $session, int $instituteId, string $action, ?i
         $q=$pdo->prepare('SELECT a.*, c.amount AS charge_amount FROM student_fee_charge_adjustments a JOIN student_fee_charges c ON c.id=a.student_fee_charge_id AND c.institute_id=a.institute_id AND c.student_fee_account_id=a.student_fee_account_id WHERE a.id=? AND a.institute_id=? FOR UPDATE');
         $q->execute([$adjustmentId,$instituteId]);$a=$q->fetch();
         if(!$a || $a['status']!=='PENDING'){ $pdo->rollBack(); api_error('ADJUSTMENT_NOT_PENDING','Adjustment was not found or is not pending.',409);}
+        if($decision==='APPROVED' && $a['adjustment_type']==='CREDIT'){
+            $balance=$pdo->prepare(
+                'SELECT c.amount,
+                 COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id AND p.status="POSTED" WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id),0) AS paid,
+                 COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status="APPROVED" WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
+                 COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type="DEBIT" THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status="APPROVED"),0) AS adjusted
+                 FROM student_fee_charges c WHERE c.id=? AND c.institute_id=? AND c.student_fee_account_id=? FOR UPDATE'
+            );
+            $balance->execute([$a['student_fee_charge_id'],$instituteId,$a['student_fee_account_id']]);$charge=$balance->fetch();
+            $available=api_money_cents($charge['amount'])-api_money_cents($charge['paid'])-api_money_cents($charge['waived'])+api_signed_money_cents((string)$charge['adjusted']);
+            if(api_money_cents($a['amount'])>$available){$pdo->rollBack();api_error('ADJUSTMENT_EXCEEDS_BALANCE','Credit adjustment exceeds the unpaid charge balance.',409);}
+        }
         $approvedBy=$decision==='APPROVED'?(int)$session['user_id']:null;
         $upd=$pdo->prepare('UPDATE student_fee_charge_adjustments SET status=?, approved_by=?, approved_at=IF(?="APPROVED",UTC_TIMESTAMP(),NULL) WHERE id=? AND institute_id=?');
         $upd->execute([$decision,$approvedBy,$decision,$adjustmentId,$instituteId]);
