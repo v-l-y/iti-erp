@@ -11,7 +11,8 @@ Institute-owned CTS admission capture, verification, decision and enrollment lin
 - Course Year 1 belongs to admission Academic Year; Course Year 2 belongs to the next applicable Academic Year.
 - Training start and expected completion dates come from the governing DGT training calendar period; future Year 2 may be PLANNED with NULL dates until published data is available.
 - Do not introduce a Final Seat Matrix prerequisite. Admission follows an authorized ITSU-linked batch.
-- The DGT CTS-2026 State Upload checklist has 22 fields; all are required except UID/Aadhaar. Treat it as the DGT upload contract, not proof that every State uses an identical applicant-facing form. Session-specific values and date rules must come from the applicable DGT calendar.
+- The DGT CTS-2026 State Upload checklist has 22 fields; all are required except UID/Aadhaar. Mobile number and email must be unique per trainee. Treat the checklist as the DGT upload contract, not proof that every State uses an identical applicant-facing form. Session-specific values and date rules must come from the applicable DGT calendar.
+- Optional APAAR ID is an extension beyond the 22 upload fields; obtain required trainee/guardian consent before creation or use, and do not make admission verification depend on it.
 
 ## Current DDL and pending records
 - Present: `academic_years`, ITSU-linked `batches`, institute-scoped `students`, and `admissions` with the DGT 2026 upload fields, verification status and post-verification PRN.
