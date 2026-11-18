@@ -491,6 +491,81 @@ CREATE TABLE enrollments (
     CONSTRAINT fk_enrollment_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- EXAM RESULTS AND CERTIFICATE TRACKING (PROPOSED DESIGN)
+-- Preserve every main/supplementary attempt; never overwrite earlier results.
+CREATE TABLE student_exam_attempts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    enrollment_id BIGINT UNSIGNED NOT NULL,
+    course_year TINYINT UNSIGNED NOT NULL,
+    attempt_number SMALLINT UNSIGNED NOT NULL,
+    attempt_type ENUM('MAIN','SUPPLEMENTARY') NOT NULL,
+    result_status ENUM('PENDING','PASS','FAIL','ABSENT') NOT NULL DEFAULT 'PENDING',
+    exam_date DATE NULL,
+    result_declared_on DATE NULL,
+    remarks VARCHAR(500) NULL,
+    recorded_by BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_exam_attempt_number
+        (institute_id, enrollment_id, course_year, attempt_number),
+    UNIQUE KEY uq_exam_attempt_tenant (institute_id, id),
+    KEY idx_exam_attempt_result (institute_id, enrollment_id, course_year, result_status),
+    CONSTRAINT fk_exam_attempt_enrollment FOREIGN KEY (institute_id, enrollment_id)
+        REFERENCES enrollments(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_exam_attempt_recorder FOREIGN KEY (recorded_by)
+        REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_exam_attempt_course_year CHECK (course_year IN (1, 2)),
+    CONSTRAINT chk_exam_attempt_number CHECK (attempt_number >= 1),
+    CONSTRAINT chk_exam_attempt_result_date CHECK
+        ((result_status = 'PENDING' AND result_declared_on IS NULL)
+         OR (result_status <> 'PENDING' AND result_declared_on IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE student_exam_subject_results (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    exam_attempt_id BIGINT UNSIGNED NOT NULL,
+    subject_name VARCHAR(150) NOT NULL,
+    maximum_marks DECIMAL(7,2) NULL,
+    marks_obtained DECIMAL(7,2) NULL,
+    result_status ENUM('PENDING','PASS','FAIL','ABSENT') NOT NULL DEFAULT 'PENDING',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_exam_attempt_subject (institute_id, exam_attempt_id, subject_name),
+    KEY idx_exam_subject_status (institute_id, exam_attempt_id, result_status),
+    CONSTRAINT fk_exam_subject_attempt FOREIGN KEY (institute_id, exam_attempt_id)
+        REFERENCES student_exam_attempts(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT chk_exam_subject_marks CHECK
+        ((maximum_marks IS NULL OR maximum_marks >= 0)
+         AND (marks_obtained IS NULL OR marks_obtained >= 0)
+         AND (maximum_marks IS NULL OR marks_obtained IS NULL OR marks_obtained <= maximum_marks)),
+    CONSTRAINT chk_exam_subject_absent CHECK
+        (result_status <> 'ABSENT' OR marks_obtained IS NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE student_certificates (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    enrollment_id BIGINT UNSIGNED NOT NULL,
+    certificate_type ENUM('CTS_FINAL') NOT NULL DEFAULT 'CTS_FINAL',
+    issue_status ENUM('NOT_ISSUED','ISSUED') NOT NULL DEFAULT 'NOT_ISSUED',
+    certificate_number VARCHAR(100) NULL,
+    issued_on DATE NULL,
+    remarks VARCHAR(500) NULL,
+    recorded_by BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_student_certificate (institute_id, enrollment_id, certificate_type),
+    CONSTRAINT fk_certificate_enrollment FOREIGN KEY (institute_id, enrollment_id)
+        REFERENCES enrollments(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_certificate_recorder FOREIGN KEY (recorded_by)
+        REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_certificate_issue_details CHECK
+        ((issue_status = 'ISSUED' AND certificate_number IS NOT NULL AND issued_on IS NOT NULL)
+         OR (issue_status = 'NOT_ISSUED' AND certificate_number IS NULL AND issued_on IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- FEE MANAGEMENT V1.0 (17 TABLES)
 -- Fee Structure applies to Institute + CTS Trade ONLY.
 -- No fee_structure_applicabilities, academic year, session,
