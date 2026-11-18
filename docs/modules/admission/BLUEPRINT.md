@@ -13,18 +13,10 @@ Institute-owned CTS admission capture, verification, decision and enrollment lin
 - Do not introduce a Final Seat Matrix prerequisite. Admission follows an authorized ITSU-linked batch.
 - The DGT CTS-2026 State Upload checklist has 22 fields; all are required except UID/Aadhaar. Treat it as the DGT upload contract, not proof that every State uses an identical applicant-facing form. Session-specific values and date rules must come from the applicable DGT calendar.
 
-## Planned relational entities (NOT existing in current schema)
-- `academic_years`: shared academic-year records.
-- `dgt_calendar_periods`: published governing calendar periods and historical versions as required.
-- `batches`: institute_id, itsu_id, original admission academic_year_id, batch type, training period/version binding and state.
-- `batch_course_years`: batch, year number, relevant academic year, planned/confirmed state, training dates and calendar binding.
-- `students`: institute-scoped trainee identity with controlled deduplication and privacy.
-- `admission_applications`: institute, student, original batch, admission academic year, source application identifier, decision/status and provenance.
-- `admission_application_details`: approved Annexure-I fields (exact field inventory pending official verification).
-- `enrollments`: approved admission-to-batch mapping, lifecycle and immutable origin links.
-- `admission_audit_events`: status transitions, verifier and timestamp.
-
-Names and relationships are proposals, pending cross-check with published rules and the master schema before adding DDL.
+## Current DDL and pending records
+- Present: `academic_years`, ITSU-linked `batches`, institute-scoped `students`, and `admissions` with the DGT 2026 upload fields, verification status and post-verification PRN.
+- Institute MIS code, trade, shift and unit are resolved through institute/batch/ITSU relationships rather than duplicated in `admissions`.
+- Pending: versioned DGT calendar records, full enrollment lifecycle, decision audit history and complete admission workflow persistence.
 
 ## Validation and safety
 No cross-institute references; no duplicate active enrollment for the same intended program; immutable origin batch/year after approval; explicit rejected/withdrawn/cancelled histories; permissions for review/approval; official data minimization, access limits and audit retention.
