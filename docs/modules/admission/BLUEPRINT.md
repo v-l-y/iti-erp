@@ -16,6 +16,7 @@ Institute-owned CTS admission capture, verification, decision and enrollment lin
 ## Current DDL and pending records
 - Present: `academic_years`, ITSU-linked `batches`, institute-scoped `students`, and `admissions` with the DGT 2026 upload fields, verification status and post-verification PRN.
 - Institute MIS code, trade, shift and unit are resolved through institute/batch/ITSU relationships rather than duplicated in `admissions`.
+- Each ITSU stores whether its approved affiliation is under DST. The dual-mode admission answer must match this value; enforce the cross-record rule in admission workflow/API.
 - Pending: versioned DGT calendar records, full enrollment lifecycle, decision audit history and complete admission workflow persistence.
 
 ## Validation and safety
