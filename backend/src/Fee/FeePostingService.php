@@ -378,10 +378,14 @@ final class FeePostingService
     /** @return array<string, mixed> */
     private function account(int $instituteId, int $accountId): array
     {
-        return $this->requiredRow(
+        $row = $this->requiredRow(
             'SELECT * FROM student_fee_accounts WHERE id = ? AND institute_id = ? FOR UPDATE',
             [$accountId, $instituteId]
         );
+        if ($row['account_status'] === 'CLOSED') {
+            throw new DomainException('Fee account closed');
+        }
+        return $row;
     }
 
     /** @return array<string, mixed> */
