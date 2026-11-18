@@ -7,3 +7,7 @@ Fee structures are Institute + CTS Trade only. No academic year, session, course
 **Foundation gaps:** `users` and `enrollments` are not created yet; their corresponding actor/enrollment ID columns are placeholders and will need foreign keys when the parent tables are defined. The `fee_refund_allocations.source_id` polymorphic reference and event `source_id` fields require validated application-side relationships. Financial immutability, approval transitions, account/charge association, amount allocation limits, date policies and same-institute authorization are not established by DDL alone.
 
 Do not implement a migration runner, run the schema, or add tests until separately requested. Future migrations belong in `migrations/` once the implementation phase starts.
+
+## Financial integrity review (2026-11-18)
+
+Schema now uses composite tenant/account keys for payment and waiver allocations and adjustments, plus same-structure/head source charge consistency. DB CHECK constraints verify core approval/drawer closing fields. **The initial schema is not a runtime financial engine**: aggregate allocations, refund availability, immutable posted rows, cash drawer status at transaction time, transactional ledger and receipts still require service-level locking and atomic posting; these are explicitly contracted at the end of schema.sql. Users and enrollments remain pending tables. No DB execution or migration was done.
