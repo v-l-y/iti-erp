@@ -1,28 +1,31 @@
-# ITI ERP Frontend
+# ITI ERP frontend
 
-Minimal Vue 3 + Vite frontend scaffold. No feature-module screens, mocked sign-in, backend runtime, or automated tests are included.
+Vue 3 + Vue Router + Vite UI. Current screens are interactive **client-side drafts**, not operational ERP records.
 
-## Local usage
-Requires Node.js and npm.
-
+## Running locally
 ```sh
 cd frontend
 npm install
 npm run dev
 ```
-
 Production build: `npm run build`.
 
-## Architecture
-- `src/router.js`: application routes and session-aware route boundary.
-- `src/lib/api.js`: same-origin, cookie-aware GET transport.
-- `src/lib/session.js`: session snapshot with institute and permission context.
-- `src/components/AppShell.vue`: responsive layout.
-- `src/views/`: foundation-only pages.
+## Preview without a backend
+Open `http://127.0.0.1:5173/ui`. This is a separate public, non-authenticated **design preview** with no real data and no persistence. The real `/app` routes remain protected by session checks.
 
-## Integration boundaries
-The frontend currently expects a future `GET /api/me` that returns `user`, `institutes`, `active_institute`, `role`, and `permissions`. This is a **provisional frontend response contract**, not an implemented backend endpoint. Update it when the authentication API blueprint is approved. Authentication, CSRF, authorization and institute isolation must be enforced on the server. UI permission checks are only for presentation. Do not enable a mock authenticated state.
+## Screens
+- `/login`: login, reset and invitation presentation (submit disabled until backend exists)
+- `/app`: workspace overview
+- `/app/authentication`: users, institute memberships and global role-permission drafts
+- `/app/institute`: institute profile draft
+- `/app/trade-units`: trade unit draft
+- `/app/itsu`: institute/trade-unit/shift mapping draft
+- `/app/batches`: batch and course-year planning drafts (schema not yet implemented)
+- `/app/fees`: fee heads, structures, items, accounts, payments, receipts, waivers, refunds, reversals and cash drawers
 
-If frontend and backend are on separate origins, configure `VITE_API_BASE_URL` and server-side CORS/cookie policy deliberately. Avoid storing tokens in localStorage.
+## Important limits
+Protected `/app` pages require the **future** `GET /api/me` endpoint. That endpoint is not implemented in this repository. Without the backend the app redirects to `/login`; there is deliberately no fake authenticated session. Forms validate required fields in the browser and show an in-memory review summary; they never save or issue network mutations. No actual payments, refunds, role grants, user invites or institute modifications are performed.
 
-The project blueprint remains the authority for business workflows.
+The provisional `/api/me` response contract expects `user`, `institutes`, `active_institute`, `role` and `permissions`. Backend authorization, tenant isolation, server validation, session cookies and CSRF protection remain mandatory. Never rely on frontend permission checks for security.
+
+This is a UI-first stage; real dropdown data, record lists, CRUD actions, accessibility and live user journeys require further integration and verification.
