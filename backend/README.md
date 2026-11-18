@@ -21,13 +21,13 @@ For local HTTP, set `APP_ENV=development`. Production uses the host-only `__Host
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | Process health |
-| POST | `/api/auth/login` | Verify an active account and issue an opaque session cookie |
+| POST | `/api/auth/activate` | Consume an invitation token and activate the invited account |\n| POST | `/api/auth/login` | Verify an active account and issue an opaque session cookie |
 | GET | `/api/auth/csrf` | Return the authenticated session's CSRF token |
-| GET | `/api/me` | Return user, institute memberships, selected institute role and permissions |
+| GET | `/api/me` | Return user, institute memberships, selected institute role and permissions |\n| POST | `/api/institutes/initial` | Atomically create the authorized Principal's first institute and membership |
 | POST | `/api/auth/logout` | Revoke the current session |
 
 When a user belongs to multiple institutes, pass `?institute_id=<id>` to `/api/me` to resolve the selected institute. Every future institute endpoint must independently validate the active membership, institute status and explicit role permission; a UI selection is not authorization.
 
 ## Current boundary
 
-Authentication request handling is the first runtime slice. Invitations/activation, password recovery, institute setup, core master CRUD, admission, fees and examination APIs are not implemented yet. The DDL remains the schema source of truth; no migration, seed data, test suite or live database change is included.
+Authentication and Principal onboarding request handling are the first runtime slice. Run `php backend/bin/invite-principal.php <email> <display-name>` from a trusted server shell to provision the initial invitation. The command prints the one-time token for delivery through a trusted channel; no email service is configured. Invitations/activation, password recovery, institute setup, core master CRUD, admission, fees and examination APIs are not implemented yet. The DDL remains the schema source of truth; no migration, seed data, test suite or live database change is included.
