@@ -433,7 +433,12 @@ CREATE TABLE fee_receipts (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     payment_id BIGINT UNSIGNED NOT NULL,
+    student_fee_account_id BIGINT UNSIGNED NOT NULL,
     receipt_number VARCHAR(60) NOT NULL,
+    -- Receipt-time snapshot, preserved even if payment is later reversed.
+    received_amount DECIMAL(12,2) NOT NULL,
+    payment_method ENUM('CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER') NOT NULL,
+    payment_reference VARCHAR(100) NULL,
     issued_at DATETIME NOT NULL,
     issued_by BIGINT UNSIGNED NOT NULL,
     status ENUM('ISSUED','VOID') NOT NULL DEFAULT 'ISSUED',
@@ -441,7 +446,8 @@ CREATE TABLE fee_receipts (
     void_reason VARCHAR(500) NULL,
     UNIQUE KEY uq_receipt_number (institute_id, receipt_number),
     UNIQUE KEY uq_receipt_payment (payment_id),
-    CONSTRAINT fk_receipt_payment FOREIGN KEY (institute_id, payment_id) REFERENCES fee_payments(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_receipt_payment FOREIGN KEY (institute_id, payment_id, student_fee_account_id) REFERENCES fee_payments(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
+    CONSTRAINT chk_receipt_amount CHECK (received_amount > 0),
     CONSTRAINT chk_receipt_void CHECK ((status = 'ISSUED' AND voided_at IS NULL) OR (status = 'VOID' AND voided_at IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -505,18 +511,8 @@ CREATE TABLE fee_refunds (
     CONSTRAINT chk_refund_cash_drawer CHECK ((refund_method = 'CASH' AND (status <> 'PAID' OR cash_drawer_session_id IS NOT NULL)) OR (refund_method <> 'CASH' AND cash_drawer_session_id IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE fee_refund_allocations (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    fee_refund_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    source_type ENUM('PAYMENT_CREDIT','CHARGE_CREDIT') NOT NULL,
-    source_id BIGINT UNSIGNED NOT NULL,
-    allocated_amount DECIMAL(12,2) NOT NULL,
-    CONSTRAINT fk_refund_alloc_refund FOREIGN KEY (institute_id, fee_refund_id, student_fee_account_id) REFERENCES fee_refunds(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
-    UNIQUE KEY uq_refund_source (fee_refund_id, source_type, source_id),
-    CONSTRAINT chk_refund_alloc CHECK (allocated_amount > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- Refund source is the student fee account's verified net refundable credit.
+-- A separate polymorphic source allocation table is unnecessary for V1.
 
 CREATE TABLE fee_payment_reversals (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -541,13 +537,14 @@ CREATE TABLE cash_drawer_movements (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     cash_drawer_session_id BIGINT UNSIGNED NOT NULL,
-    movement_type ENUM('OPENING','PAYMENT_IN','REFUND_OUT','PAYMENT_REVERSAL_OUT','ADJUSTMENT_IN','ADJUSTMENT_OUT') NOT NULL,
+    movement_type ENUM('PAYMENT_IN','REFUND_OUT','PAYMENT_REVERSAL_OUT','ADJUSTMENT_IN','ADJUSTMENT_OUT') NOT NULL,
     source_type VARCHAR(40) NOT NULL,
     source_id BIGINT UNSIGNED NULL,
     amount DECIMAL(12,2) NOT NULL,
     created_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_cash_movement_drawer FOREIGN KEY (institute_id, cash_drawer_session_id) REFERENCES cash_drawer_sessions(institute_id, id) ON DELETE RESTRICT,
+    -- Opening balance is recorded only in the drawer session, not duplicated here.
     CONSTRAINT chk_cash_movement_amount CHECK (amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
