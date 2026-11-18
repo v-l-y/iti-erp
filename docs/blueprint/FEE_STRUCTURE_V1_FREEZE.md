@@ -48,3 +48,7 @@ Fees are broken down by institute-scoped fee heads. Each structure has numbered,
 ## Financial dependency integrity
 
 The full foundation schema now guards payment/waiver allocations and charge adjustments by same-institute + same-account composite FKs. A student charge's source item must match its fee structure and fee head. Further immutable-version, cash drawer open-state and money-aggregation validation is a mandatory transactional service implementation gate; static DDL alone is not a production verification.
+
+### Foundation trigger guards
+
+MySQL triggers now reject updates/deletes to posted ledgers and cash movements, modification of activated fee structure versions/items, and movements on closed drawers. Financial posting, aggregate limits, user/enrollment foreign keys, refund source verification and concurrency controls still require later application integration and runtime verification; do not describe them as implemented.
