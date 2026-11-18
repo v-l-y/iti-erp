@@ -1,9 +1,9 @@
 # Fee Structure V1.0 — Frozen Design
 
 Date: 2026-11-18
-Scope: Fee Structure configuration only (not the complete Fee Management module).
+Scope: Fee Structure configuration within the complete 18-table Fee Management foundation schema.
 Database: MySQL 8.0.16+
-Status: Design frozen; migration is written but not executed.
+Status: Design frozen; foundation schema is written but not executed.
 
 ## Business identity
 
@@ -35,8 +35,8 @@ Fees are broken down by institute-scoped fee heads. Each structure has numbered,
 
 ## Files
 
-- SQL: `backend/database/migrations/20261118_000001_fee_structure.sql`
-- Existing `backend/database/schema.sql` remains unchanged.
+- Initial SQL: `backend/database/schema.sql` (contains all 18 fee tables)
+- Initial foundation schema now includes fee management. The standalone fee migration is retired.
 
 ## Implementation acceptance review
 
