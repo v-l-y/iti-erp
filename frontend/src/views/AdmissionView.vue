@@ -20,7 +20,7 @@ const definition = {
       field('batch_id','Batch ID','number',true), text('state_registration_number','State Registration Number (SRN)',true),
       text('dgt_session_code','DGT session code',true), date('admitted_on','Admission date',true),
       select('trainee_type','Trainee type',['PRIVATE','TRAINEE']),
-      select('is_dual_mode','Dual Mode',['No','Yes']),
+      field('is_dual_mode','Dual Mode','select',true,['No','Yes'],'Must match the selected ITSU DST affiliation.'),
     ]},
     { id: 'verification', label: 'Review & verification', title: 'Admission review', description: 'Submit, request correction, reject or approve with a decision date and note. Verify eligibility separately; PRN is recorded after external verification.', fields: [
       field('admission_id','Admission ID','number',true),

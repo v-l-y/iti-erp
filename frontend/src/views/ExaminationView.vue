@@ -11,7 +11,7 @@ const definition = {
       date('exam_date','Exam date'), date('result_declared_on','Result declared on'),
       field('remarks','Remarks','textarea'),
     ]},
-    { id: 'subjects', label: 'Subject results', title: 'Paper / subject outcome', description: 'Record each subject as it appeared in the attempt. Failed and absent papers remain visible for supplementary follow-up.', fields: [
+    { id: 'subjects', label: 'Subject results', title: 'Paper / subject outcome', description: 'Record each subject as it appeared in the attempt. Failed and absent papers remain visible for supplementary follow-up; marks cannot exceed maximum marks.', fields: [
       field('exam_attempt_id','Exam attempt ID','number',true), text('subject_name','Subject / paper name',true),
       field('maximum_marks','Maximum marks','number'), field('marks_obtained','Marks obtained','number'),
       select('result_status','Subject result',['PENDING','PASS','FAIL','ABSENT']),

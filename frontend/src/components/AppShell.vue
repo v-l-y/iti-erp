@@ -8,9 +8,12 @@ const route = useRoute()
 const previewMode = computed(() => route.path.startsWith('/ui'))
 const mobileOpen = ref(false)
 const instituteName = computed(() => session.activeInstitute?.official_name || session.activeInstitute?.name || 'Institute workspace')
-const pageTitle = computed(() => navigationGroups.flatMap(group => group.items).find(item =>
-  item.path === route.path || (item.path !== '/app' && route.path.startsWith(item.path))
-)?.label || 'ITI ERP')
+const pageTitle = computed(() => {
+  const currentPath = previewMode.value ? route.path.replace('/ui', '/app') : route.path
+  return navigationGroups.flatMap(group => group.items).find(item =>
+    item.path === currentPath || (item.path !== '/app' && currentPath.startsWith(item.path))
+  )?.label || 'ITI ERP'
+})
 function navigate() { mobileOpen.value = false }
 </script>
 
