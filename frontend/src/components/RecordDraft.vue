@@ -62,6 +62,8 @@ function validate() {
     if (f.name === 'state_registration_number' && value && !/^[A-Za-z0-9]+$/.test(value)) found[f.name] = 'Use letters and numbers only'
     if (f.name === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) found[f.name] = 'Enter a valid email address'
     if (['full_name', 'father_guardian_name', 'mother_name'].includes(f.name) && value.length > 99) found[f.name] = 'Use 99 characters or fewer'
+    if (['full_name', 'father_guardian_name'].includes(f.name) && value && !/^[A-Za-z –."-]+$/.test(value)) found[f.name] = 'Use English letters, spaces, hyphens, quotes or periods only'
+    if (f.name === 'mother_name' && value && !/^[A-Za-z _."-]+$/.test(value)) found[f.name] = 'Use English letters, spaces, underscores, hyphens, quotes or periods only'
     if (f.name === 'pwd_category' && form.value.has_disability === 'Yes' && !value) found[f.name] = 'Select a PWD category'
   }
   errors.value = found
