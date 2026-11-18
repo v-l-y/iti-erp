@@ -9,7 +9,7 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 5. Attach the student's fee account to the approved admission/enrollment and the institute/trade-specific fee structure; assess charges.
 6. Record each exam attempt against the approved enrollment and Course Year. Keep main and supplementary attempts as separate records; preserve prior outcomes.
 7. Record paper/subject results for each attempt. A failed paper remains identifiable for supplementary examination; overall attempt status follows the recorded result.
-8. Record CTS final certificate status separately from exam outcomes. Mark it ISSUED only with certificate number and issue date; otherwise retain NOT_ISSUED.
+8. Record CTS final certificate status separately from exam outcomes. Mark it ISSUED only with a non-blank certificate number, issue date and issuing user; otherwise retain NOT_ISSUED.
 9. Accept payments, including partial payments; issue receipts, update next due dates manually or under a declared policy, and maintain an auditable ledger.
 10. Process waivers, refunds and reversals through authorized review and accounting paths; cash movements require an appropriate cash drawer session.
 11. Authorized staff may read only their institute data; institute administrators manage delegated access and preserve an audit trail of sensitive actions.

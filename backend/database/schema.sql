@@ -517,6 +517,9 @@ CREATE TABLE student_exam_attempts (
         REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT chk_exam_attempt_course_year CHECK (course_year IN (1, 2)),
     CONSTRAINT chk_exam_attempt_number CHECK (attempt_number >= 1),
+    CONSTRAINT chk_exam_attempt_type_order CHECK
+        ((attempt_number = 1 AND attempt_type = 'MAIN')
+         OR (attempt_number > 1 AND attempt_type = 'SUPPLEMENTARY')),
     CONSTRAINT chk_exam_attempt_result_date CHECK
         ((result_status = 'PENDING' AND result_declared_on IS NULL)
          OR (result_status <> 'PENDING' AND result_declared_on IS NOT NULL))
@@ -554,6 +557,7 @@ CREATE TABLE student_certificates (
     issued_on DATE NULL,
     remarks VARCHAR(500) NULL,
     recorded_by BIGINT UNSIGNED NOT NULL,
+    issued_by BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_certificate (institute_id, enrollment_id, certificate_type),
@@ -561,9 +565,13 @@ CREATE TABLE student_certificates (
         REFERENCES enrollments(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_certificate_recorder FOREIGN KEY (recorded_by)
         REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_certificate_issuer FOREIGN KEY (issued_by)
+        REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT chk_certificate_issue_details CHECK
-        ((issue_status = 'ISSUED' AND certificate_number IS NOT NULL AND issued_on IS NOT NULL)
-         OR (issue_status = 'NOT_ISSUED' AND certificate_number IS NULL AND issued_on IS NULL))
+        ((issue_status = 'ISSUED' AND certificate_number IS NOT NULL
+          AND TRIM(certificate_number) <> '' AND issued_on IS NOT NULL AND issued_by IS NOT NULL)
+         OR (issue_status = 'NOT_ISSUED' AND certificate_number IS NULL
+             AND issued_on IS NULL AND issued_by IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- FEE MANAGEMENT V1.0 (17 TABLES)
