@@ -44,3 +44,7 @@ Fees are broken down by institute-scoped fee heads. Each structure has numbered,
 - No academic-year/session/course-year/batch columns or applicability table.
 - Version history retained and unique active Institute + CTS Trade enforced at DB layer.
 - Deployment requires a future migration runner and explicit review of current live schema before execution.
+
+## Financial dependency integrity
+
+The full foundation schema now guards payment/waiver allocations and charge adjustments by same-institute + same-account composite FKs. A student charge's source item must match its fee structure and fee head. Further immutable-version, cash drawer open-state and money-aggregation validation is a mandatory transactional service implementation gate; static DDL alone is not a production verification.
