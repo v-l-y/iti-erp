@@ -12,4 +12,4 @@
 ## Failure and control paths
 Missing ITSU, no valid batch/calendar period, invalid required field, duplicated enrollment, unauthorized reviewer or cross-institute identifier: reject transition without partial writes. Use the current DGT State Upload checklist and session-specific calendar validations; do not assume every State uses the same applicant-facing form.
 
-**Status:** DGT field list and local-preview form are represented in the proposed schema/UI. PRN is recorded after external trainee verification. API integration, DGT calendar history, enrollment workflow, migration and tests remain deferred.
+**Status:** DGT field list and local-preview form are represented in the proposed schema/UI. Base enrollment persistence, one active enrollment per student record, and the fee-account FK are represented in DDL. PRN is recorded after external trainee verification. Approval transition/API, DGT calendar history, migration and tests remain deferred.
