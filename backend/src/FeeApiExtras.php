@@ -92,9 +92,17 @@ function api_waiver(array $session, int $instituteId, string $action, ?int $waiv
             foreach($allocations as $x){
                 $cid=filter_var($x['charge_id']??null,FILTER_VALIDATE_INT);$money=api_money_cents($x['amount']??null);
                 if(!$cid||$money===false||$money<1)throw new DomainException('Waiver allocation is invalid.');
-                $c=$pdo->prepare('SELECT amount FROM student_fee_charges WHERE id=? AND institute_id=? AND student_fee_account_id=? FOR UPDATE');
-                $c->execute([$cid,$instituteId,$w['student_fee_account_id']]);$charge=$c->fetchColumn();
-                if($charge===false)throw new DomainException('Charge is outside the fee account.');
+                $c=$pdo->prepare(
+                    'SELECT c.amount,
+                     COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id AND p.status="POSTED" WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id),0) AS paid,
+                     COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status="APPROVED" WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
+                     COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type="DEBIT" THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status="APPROVED"),0) AS adjusted
+                     FROM student_fee_charges c WHERE c.id=? AND c.institute_id=? AND c.student_fee_account_id=? FOR UPDATE'
+                );
+                $c->execute([$cid,$instituteId,$w['student_fee_account_id']]);$charge=$c->fetch();
+                if(!$charge)throw new DomainException('Charge is outside the fee account.');
+                $available=api_money_cents($charge['amount'])-api_money_cents($charge['paid'])-api_money_cents($charge['waived'])+api_signed_money_cents((string)$charge['adjusted']);
+                if($money>$available)throw new DomainException('Waiver allocation exceeds the unpaid charge balance.');
                 $sum+=$money;$items[]=[$cid,$money];
             }
             if($sum!==$waiveCents)throw new DomainException('Allocation total must equal waiver amount.');
