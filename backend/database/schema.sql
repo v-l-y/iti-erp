@@ -564,3 +564,131 @@ CREATE TABLE student_fee_ledger_entries (
     UNIQUE KEY uq_ledger_source (institute_id, entry_type, source_type, source_id),
     CONSTRAINT chk_ledger_one_side CHECK ((debit_amount > 0 AND credit_amount = 0) OR (credit_amount > 0 AND debit_amount = 0))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- =======================================================
+-- AUTHENTICATION V1 (7 TABLES) — DESIGN BASELINE ONLY
+-- Global user identity; institute-scoped access via memberships.
+-- No migrations, credentials, or seed data executed by this file.
+-- The application's transaction/authentication layer MUST enforce
+-- session revocation, password hashing, CSRF and tenant isolation.
+-- =======================================================
+
+CREATE TABLE users (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(191) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    display_name VARCHAR(191) NOT NULL,
+    status ENUM('INVITED','ACTIVE','SUSPENDED','DISABLED') NOT NULL DEFAULT 'INVITED',
+    email_verified_at DATETIME(6) NULL,
+    password_changed_at DATETIME(6) NULL,
+    last_login_at DATETIME(6) NULL,
+    auth_version BIGINT UNSIGNED NOT NULL DEFAULT 1,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    UNIQUE KEY uq_auth_user_email (email),
+    CONSTRAINT chk_auth_user_version CHECK (auth_version > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE roles (
+    id SMALLINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(40) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    status ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+    UNIQUE KEY uq_auth_role_code (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE user_institute_roles (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    role_id SMALLINT UNSIGNED NOT NULL,
+    status ENUM('ACTIVE','REVOKED') NOT NULL DEFAULT 'ACTIVE',
+    granted_by BIGINT UNSIGNED NULL,
+    granted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    revoked_by BIGINT UNSIGNED NULL,
+    revoked_at DATETIME(6) NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    active_role_key SMALLINT UNSIGNED GENERATED ALWAYS AS
+        (CASE WHEN status = 'ACTIVE' THEN role_id ELSE NULL END) STORED,
+    UNIQUE KEY uq_auth_active_membership (user_id, institute_id, active_role_key),
+    KEY idx_auth_membership_institute (institute_id, status, role_id),
+    KEY idx_auth_membership_user (user_id, status),
+    CONSTRAINT fk_auth_membership_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_membership_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_membership_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_membership_granter FOREIGN KEY (granted_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_membership_revoker FOREIGN KEY (revoked_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_auth_membership_revoke CHECK (
+        (status = 'ACTIVE' AND revoked_at IS NULL AND revoked_by IS NULL)
+        OR (status = 'REVOKED' AND revoked_at IS NOT NULL)
+    )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE auth_sessions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    token_hash BINARY(32) NOT NULL,
+    auth_version BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    last_seen_at DATETIME(6) NULL,
+    expires_at DATETIME(6) NOT NULL,
+    absolute_expires_at DATETIME(6) NOT NULL,
+    revoked_at DATETIME(6) NULL,
+    revoke_reason VARCHAR(50) NULL,
+    user_agent_summary VARCHAR(255) NULL,
+    ip_address VARBINARY(16) NULL,
+    UNIQUE KEY uq_auth_session_token_hash (token_hash),
+    KEY idx_auth_session_user (user_id, revoked_at, expires_at),
+    KEY idx_auth_session_expiry (expires_at),
+    CONSTRAINT fk_auth_session_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_auth_session_expiry CHECK (expires_at > created_at AND absolute_expires_at >= expires_at),
+    CONSTRAINT chk_auth_session_version CHECK (auth_version > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE password_reset_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    token_hash BINARY(32) NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    expires_at DATETIME(6) NOT NULL,
+    consumed_at DATETIME(6) NULL,
+    invalidated_at DATETIME(6) NULL,
+    UNIQUE KEY uq_auth_reset_token_hash (token_hash),
+    KEY idx_auth_reset_user_expiry (user_id, expires_at),
+    CONSTRAINT fk_auth_reset_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_auth_reset_expiry CHECK (expires_at > created_at),
+    CONSTRAINT chk_auth_reset_terminal CHECK (consumed_at IS NULL OR invalidated_at IS NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE auth_login_attempts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    normalized_identifier_hash BINARY(32) NOT NULL,
+    user_id BIGINT UNSIGNED NULL,
+    attempted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    outcome ENUM('SUCCESS','BAD_CREDENTIALS','ACCOUNT_BLOCKED','RATE_LIMITED') NOT NULL,
+    ip_address VARBINARY(16) NULL,
+    user_agent_summary VARCHAR(255) NULL,
+    KEY idx_auth_login_identifier_time (normalized_identifier_hash, attempted_at),
+    KEY idx_auth_login_ip_time (ip_address, attempted_at),
+    CONSTRAINT fk_auth_login_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE auth_audit_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    actor_user_id BIGINT UNSIGNED NULL,
+    target_user_id BIGINT UNSIGNED NULL,
+    institute_id BIGINT UNSIGNED NULL,
+    event_code VARCHAR(60) NOT NULL,
+    outcome ENUM('SUCCESS','DENIED','FAILURE') NOT NULL,
+    occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    ip_address VARBINARY(16) NULL,
+    correlation_id CHAR(36) NULL,
+    safe_metadata JSON NULL,
+    KEY idx_auth_audit_target_time (target_user_id, occurred_at),
+    KEY idx_auth_audit_institute_time (institute_id, occurred_at),
+    KEY idx_auth_audit_event_time (event_code, occurred_at),
+    CONSTRAINT fk_auth_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_audit_target FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_audit_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
