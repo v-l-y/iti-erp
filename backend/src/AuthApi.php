@@ -5,6 +5,7 @@ require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/SetupApi.php';
 require_once __DIR__ . '/CoreApi.php';
 require_once __DIR__ . '/AcademicAdmissionApi.php';
+require_once __DIR__ . '/ExaminationApi.php';
 
 function api_session(): ?array
 {
@@ -281,7 +282,8 @@ function api_dispatch(): never
 
     if (api_setup_routes($method, $path, $session)
         || api_core_routes($method, $path, $session)
-        || api_academic_admission_routes($method, $path, $session)) {
+        || api_academic_admission_routes($method, $path, $session)
+        || api_exam_routes($method, $path, $session)) {
         return;
     }
 
