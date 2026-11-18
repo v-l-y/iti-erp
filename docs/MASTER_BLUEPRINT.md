@@ -1,7 +1,7 @@
 # ITI ERP — Master Blueprint
 
 ## Scope
-Blueprint-led, multi-institute, institute-operated ITI ERP for Bihar private ITIs. The backend remains design-only, with a shared proposed schema and module blueprints/workflows. A schema-led frontend preview may cover the approved module workflows; this does not authorize backend module development.
+Blueprint-led, multi-institute, institute-operated ITI ERP for Bihar private ITIs. Backend API implementation has started with invitation activation, login/session handling and the first-institute Principal setup flow. The proposed schema and module blueprints/workflows remain the design authority; core and business-module APIs are still pending.
 
 ## Design boundaries
 - Core: CTS trades, institutes, shifts, trade units, ITSU registry.
@@ -30,10 +30,10 @@ Global CTS trade -> institute -> trade unit -> ITSU -> batch -> admission/enroll
 Changes require alignment across affected documents; do not silently create tables or change live behavior.
 
 ## Current frontend exception
-A Vue 3/Vite frontend preview may provide Windows-style workspaces and draft forms for the approved core and module workflows. The screens may validate local drafts but must clearly state that records are not saved or submitted. Its `GET /api/me` response assumption is provisional, not an approved backend API. The UI must not implement mock login, bypass authorization, or claim server-side enforcement.
+A Vue 3/Vite frontend preview may provide Windows-style workspaces and draft forms for the approved core and module workflows. The screens may validate local drafts but must clearly state that records are not saved or submitted. The API now provides `GET /api/me` for authenticated user and institute access context; the frontend must use the server response and must not treat UI state as authorization. The UI must not implement mock login, bypass authorization, or claim server-side enforcement.
 
 ## Not in this phase
-Backend controllers/services/API endpoints, migrations, seed data, executable tests, deployments and live business operations. Preserve pre-existing project files until separately reviewed; no blanket deletion.
+Business-module controllers/services/API endpoints, migrations, seed data, executable tests, deployments and live business operations. Preserve pre-existing project files until separately reviewed; no blanket deletion.
 
 ## Status
-Backend remains design foundation. Authentication persistence is represented by eight proposed tables in the consolidated DDL. The proposed DDL includes academic-year, batch, student, admission, base enrollment, exam-attempt, subject-result and certificate records. Exam history is enrollment-scoped; supplementary attempts retain earlier outcomes. The workflow defines Course Year 1/2 and calendar-based training dates, but the current DDL does not persist course-year progression, DGT calendar-period linkage or per-year training dates. DGT calendar history, complete enrollment transitions and API enforcement remain pending. Exam-result aggregation, eligibility rules, and certificate authorization require workflow/API enforcement. None of the DDL is applied to a live database. The frontend provides a local-only, schema-led preview of institute setup, batches, admission, fees, exams, certificates and access screens; it has no server data persistence or authentication runtime.
+The backend has an initial PHP API runtime for invitation activation, login, session validation, CSRF, logout, `/api/me` and first-institute setup. Authentication persistence is represented by eight proposed tables in the consolidated DDL. The proposed DDL includes academic-year, batch, student, admission, base enrollment, exam-attempt, subject-result and certificate records. Exam history is enrollment-scoped; supplementary attempts retain earlier outcomes. The workflow defines Course Year 1/2 and calendar-based training dates, but the current DDL does not persist course-year progression, DGT calendar-period linkage or per-year training dates. DGT calendar history, complete enrollment transitions and business API enforcement remains pending. Exam-result aggregation, eligibility rules, and certificate authorization require workflow/API enforcement. None of the DDL is applied to a live database. The frontend provides a local-only, schema-led preview of institute setup, batches, admission, fees, exams, certificates and access screens; it is not yet connected to business-module persistence.
