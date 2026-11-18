@@ -567,7 +567,7 @@ CREATE TABLE student_fee_ledger_entries (
 
 
 -- =======================================================
--- AUTHENTICATION V1 (7 TABLES) — DESIGN BASELINE ONLY
+-- AUTHENTICATION V1 (8 TABLES) — DESIGN BASELINE ONLY
 -- Global user identity; institute-scoped access via memberships.
 -- No migrations, credentials, or seed data executed by this file.
 -- The application's transaction/authentication layer MUST enforce
@@ -608,6 +608,118 @@ CREATE TABLE roles (
     name VARCHAR(100) NOT NULL,
     status ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
     UNIQUE KEY uq_auth_role_code (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Global role-permission grants; institute access requires active membership.
+-- Missing permission grant means DENY.
+CREATE TABLE role_permissions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    role_id SMALLINT UNSIGNED NOT NULL,
+    permission_code VARCHAR(100) NOT NULL,
+    UNIQUE KEY uq_role_permission (role_id, permission_code),
+    CONSTRAINT fk_role_permission_role FOREIGN KEY (role_id)
+        REFERENCES roles(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_role_permission_code CHECK (
+        permission_code REGEXP '^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    role_id SMALLINT UNSIGNED NOT NULL,
+    status ENUM('ACTIVE','REVOKED') NOT NULL DEFAULT 'ACTIVE',
+    granted_by BIGINT UNSIGNED NULL,
+    granted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    revoked_by BIGINT UNSIGNED NULL,
+    revoked_reason VARCHAR(100) NULL,
+    revoked_at DATETIME(6) NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    -- One active role per user/institute; revoked history remains reusable.
+    active_institute_id BIGINT UNSIGNED GENERATED ALWAYS AS
+        (CASE WHEN status = 'ACTIVE' THEN institute_id ELSE NULL END) STORED,
+    UNIQUE KEY uq_auth_active_membership (user_id, active_institute_id),
+    KEY idx_auth_membership_institute (institute_id, status, role_id),
+    KEY idx_auth_membership_user (user_id, status),
+    CONSTRAINT fk_auth_membership_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_membership_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_membership_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_membership_granter FOREIGN KEY (granted_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_membership_revoker FOREIGN KEY (revoked_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_auth_membership_revoke CHECK (
+        (status = 'ACTIVE' AND revoked_at IS NULL AND revoked_by IS NULL
+         AND revoked_reason IS NULL)
+        OR (status = 'REVOKED' AND revoked_at IS NOT NULL
+            AND revoked_reason IS NOT NULL)
+    )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE auth_sessions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    token_hash BINARY(32) NOT NULL,
+    auth_version BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    last_seen_at DATETIME(6) NULL,
+    expires_at DATETIME(6) NOT NULL,
+    absolute_expires_at DATETIME(6) NOT NULL,
+    revoked_at DATETIME(6) NULL,
+    revoke_reason VARCHAR(50) NULL,
+    user_agent_summary VARCHAR(255) NULL,
+    ip_address VARBINARY(16) NULL,
+    UNIQUE KEY uq_auth_session_token_hash (token_hash),
+    KEY idx_auth_session_user (user_id, revoked_at, expires_at),
+    KEY idx_auth_session_expiry (expires_at),
+    CONSTRAINT fk_auth_session_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_auth_session_expiry CHECK (expires_at > created_at AND absolute_expires_at >= expires_at),
+    CONSTRAINT chk_auth_session_version CHECK (auth_version > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE password_reset_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    -- Single-purpose tokens: invitation is not password recovery.
+    token_purpose ENUM('INVITATION','PASSWORD_RESET') NOT NULL,
+    token_hash BINARY(32) NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    expires_at DATETIME(6) NOT NULL,
+    consumed_at DATETIME(6) NULL,
+    invalidated_at DATETIME(6) NULL,
+    UNIQUE KEY uq_auth_reset_token_hash (token_hash),
+    KEY idx_auth_reset_user_expiry (user_id, token_purpose, expires_at),
+    CONSTRAINT fk_auth_reset_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_auth_reset_expiry CHECK (expires_at > created_at),
+    CONSTRAINT chk_auth_reset_terminal CHECK (consumed_at IS NULL OR invalidated_at IS NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE auth_login_attempts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    normalized_identifier_hash BINARY(32) NOT NULL,
+    user_id BIGINT UNSIGNED NULL,
+    attempted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    outcome ENUM('SUCCESS','BAD_CREDENTIALS','ACCOUNT_BLOCKED','RATE_LIMITED') NOT NULL,
+    ip_address VARBINARY(16) NULL,
+    user_agent_summary VARCHAR(255) NULL,
+    KEY idx_auth_login_identifier_time (normalized_identifier_hash, attempted_at),
+    KEY idx_auth_login_ip_time (ip_address, attempted_at),
+    CONSTRAINT fk_auth_login_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE auth_audit_logs (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    actor_user_id BIGINT UNSIGNED NULL,
+    target_user_id BIGINT UNSIGNED NULL,
+    institute_id BIGINT UNSIGNED NULL,
+    event_code VARCHAR(60) NOT NULL,
+    outcome ENUM('SUCCESS','DENIED','FAILURE') NOT NULL,
+    occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    ip_address VARBINARY(16) NULL,
+    KEY idx_auth_audit_target_time (target_user_id, occurred_at),
+    KEY idx_auth_audit_institute_time (institute_id, occurred_at),
+    KEY idx_auth_audit_event_time (event_code, occurred_at),
+    CONSTRAINT fk_auth_audit_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_audit_target FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_auth_audit_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+    )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE user_institute_roles (
