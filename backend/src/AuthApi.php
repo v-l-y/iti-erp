@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/SetupApi.php';
+require_once __DIR__ . '/CoreApi.php';
 
 function api_session(): ?array
 {
@@ -277,7 +278,7 @@ function api_dispatch(): never
         api_logout($session);
     }
 
-    if (api_setup_routes($method, $path, $session)) {
+    if (api_setup_routes($method, $path, $session) || api_core_routes($method, $path, $session)) {
         return;
     }
 
