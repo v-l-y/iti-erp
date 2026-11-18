@@ -2,7 +2,7 @@
 
 This is a **design workflow**, not a statement of implemented screens/APIs.
 
-1. Trusted provisioner invites and verifies a Principal candidate. After authenticated login, the one-time first-institute setup permission may allow that candidate to create their initial institute without existing institute membership; creating the institute, granting PRINCIPAL membership, and consuming permission are atomic. All other institute actions require active institute-scoped membership and role authorization.
+1. Trusted provisioner invites and verifies a Principal candidate. After authenticated login, the one-time first-institute setup permission may allow that candidate to create their initial institute without existing institute membership; creating the institute, granting PRINCIPAL membership, and consuming permission are atomic. All other institute actions require active institute-scoped membership and an explicit permission grant for the active role.
 2. Establish institute, shifts, CTS trade units and ITSU registrations using authorized core master data.
 3. Select common Academic Year, the relevant ITSU and applicable training calendar; create a batch. Bind original admission academic year and batch permanently.
 4. Capture and review trainee admission information under that institute; approve or reject explicitly. On approval, create enrollment without cross-institute data leakage.
@@ -19,4 +19,4 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 - Other roles have only explicitly assigned permissions.
 
 ## Design prerequisites still open
-Seven Authentication tables are now present as proposed DDL in `schema.sql`, but no authentication runtime is implemented. Admission/batch tables are not yet present in the consolidated DDL. See module documents for proposed controls, decision points and unresolved schema dependencies.
+Eight Authentication tables are now present as proposed DDL in `schema.sql`, but no authentication runtime is implemented. Admission/batch tables are not yet present in the consolidated DDL. See module documents for proposed controls, decision points and unresolved schema dependencies.
