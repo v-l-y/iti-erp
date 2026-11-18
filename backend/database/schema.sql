@@ -267,8 +267,6 @@ CREATE TABLE batch_course_years (
     UNIQUE KEY uq_batch_course_year (institute_id, batch_id, course_year),
     UNIQUE KEY uq_batch_course_year_academic (institute_id, batch_id, course_year, academic_year_id),
     KEY idx_batch_course_year_academic (academic_year_id),
-    CONSTRAINT fk_batch_course_year_batch FOREIGN KEY (institute_id, batch_id)
-        REFERENCES batches(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_batch_course_year_original_academic FOREIGN KEY
         (institute_id, batch_id, batch_academic_year_id)
         REFERENCES batches(institute_id, id, academic_year_id) ON DELETE RESTRICT,
@@ -377,7 +375,6 @@ CREATE TABLE student_exam_results (
         (re_attempt_of_result_id, institute_id, admission_id, course_year, component_code)
         REFERENCES student_exam_results(id, institute_id, admission_id, course_year, component_code)
         ON DELETE RESTRICT,
-    CONSTRAINT chk_exam_result_course_year CHECK (course_year BETWEEN 1 AND 2),
     CONSTRAINT chk_exam_result_not_self_retry CHECK
         (re_attempt_of_result_id IS NULL OR re_attempt_of_result_id <> id),
     CONSTRAINT chk_exam_result_declared CHECK
