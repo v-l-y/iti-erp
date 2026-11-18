@@ -30,4 +30,4 @@ Changes require alignment across affected documents; do not silently create tabl
 Migrations, API endpoints, controllers, services, UI, seed data, executable tests, deployments and other module implementations. Preserve pre-existing project files until separately reviewed; this document does not authorize blanket deletion.
 
 ## Status
-Design foundation. Authentication and Admission persistence are not yet represented by module tables in the current consolidated DDL; their planned schema must be reviewed and added explicitly before any schema freeze.
+Design foundation. Authentication persistence is now represented by seven proposed tables in the consolidated DDL. Admission persistence remains pending. None of the DDL is applied to a live database, and authentication runtime behavior is not implemented.
