@@ -311,6 +311,7 @@ CREATE TABLE admissions (
     UNIQUE KEY uq_admission_srn (state_registration_number),
     UNIQUE KEY uq_admission_prn (prn),
     UNIQUE KEY uq_admission_tenant (institute_id, id),
+    UNIQUE KEY uq_admission_student (institute_id, id, student_id),
     KEY idx_admission_batch (institute_id, batch_id),
     KEY idx_admission_student (institute_id, student_id),
     CONSTRAINT fk_admission_student FOREIGN KEY (institute_id, student_id)
@@ -327,13 +328,37 @@ CREATE TABLE admissions (
          OR (admission_status <> 'PENDING' AND decision_on IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 10-27. FEE MANAGEMENT V1.0 (18 TABLES) — FOUNDATION
+-- 10. ADMISSION ENROLLMENT
+-- One enrollment per admission; one active enrollment per student record.
+CREATE TABLE enrollments (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    admission_id BIGINT UNSIGNED NOT NULL,
+    student_id BIGINT UNSIGNED NOT NULL,
+    status ENUM('ACTIVE','COMPLETED','WITHDRAWN','CANCELLED') NOT NULL DEFAULT 'ACTIVE',
+    enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ended_at DATETIME NULL,
+    created_by BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    active_student_id BIGINT UNSIGNED GENERATED ALWAYS AS
+        (CASE WHEN status = 'ACTIVE' THEN student_id ELSE NULL END) STORED,
+    UNIQUE KEY uq_enrollment_admission (institute_id, admission_id),
+    UNIQUE KEY uq_enrollment_tenant (institute_id, id),
+    UNIQUE KEY uq_enrollment_active_student (active_student_id),
+    CONSTRAINT fk_enrollment_admission FOREIGN KEY (institute_id, admission_id, student_id)
+        REFERENCES admissions(institute_id, id, student_id) ON DELETE RESTRICT,
+    CONSTRAINT chk_enrollment_end CHECK
+        ((status = 'ACTIVE' AND ended_at IS NULL) OR (status <> 'ACTIVE' AND ended_at IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 11-27. FEE MANAGEMENT V1.0 (17 TABLES) — FOUNDATION
 -- Fee Structure applies to Institute + CTS Trade ONLY.
 -- No fee_structure_applicabilities, academic year, session,
 -- course year or batch type dimensions in fee structures.
 -- This is the initial schema blueprint, NOT a migration.
--- Enrollments and users are not yet in the baseline: actor
--- and enrollment IDs are held pending FK integration.
+-- Enrollment is represented by the preceding enrollments table.
+-- Actor foreign keys are added after the users table is defined.
 -- Financial posting and immutability require application
 -- transactions, locking, RBAC and audit enforcement.
 -- =======================================================
@@ -380,7 +405,6 @@ CREATE TABLE fee_structures (
     UNIQUE KEY uq_fee_structure_trade_version (institute_id, cts_trade_id, version_no),
     UNIQUE KEY uq_fee_structure_active_trade (institute_id, active_trade_id),
     UNIQUE KEY uq_fee_structure_tenant (institute_id, id),
-    UNIQUE KEY uq_fee_structure_trade_tenant (institute_id, id, cts_trade_id),
     KEY idx_fee_structure_trade_status (institute_id, cts_trade_id, status),
     CONSTRAINT fk_fee_structure_institute FOREIGN KEY (institute_id)
         REFERENCES institutes(id) ON DELETE RESTRICT,
@@ -426,6 +450,7 @@ CREATE TABLE student_fee_accounts (
     UNIQUE KEY uq_student_fee_accounts_tenant (institute_id, id),
     UNIQUE KEY uq_fee_account_structure (institute_id, id, fee_structure_id),
     CONSTRAINT fk_fee_account_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_fee_account_enrollment FOREIGN KEY (institute_id, enrollment_id) REFERENCES enrollments(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_account_structure FOREIGN KEY (institute_id, fee_structure_id) REFERENCES fee_structures(institute_id, id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -541,7 +566,7 @@ CREATE TABLE fee_due_updates (
     updated_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_due_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_due_payment FOREIGN KEY (institute_id, payment_id) REFERENCES fee_payments(institute_id, id) ON DELETE RESTRICT
+    CONSTRAINT fk_due_payment FOREIGN KEY (institute_id, payment_id, student_fee_account_id) REFERENCES fee_payments(institute_id, id, student_fee_account_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE fee_receipts (
@@ -579,7 +604,6 @@ CREATE TABLE fee_waivers (
     approved_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_waiver_number (institute_id, waiver_number),
-    UNIQUE KEY uq_fee_waivers_tenant (institute_id, id),
     UNIQUE KEY uq_fee_waiver_account_tenant (institute_id, id, student_fee_account_id),
     CONSTRAINT fk_waiver_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_waiver_approval CHECK (status <> 'APPROVED' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
@@ -617,8 +641,6 @@ CREATE TABLE fee_refunds (
     cash_drawer_session_id BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_refund_number (institute_id, refund_number),
-    UNIQUE KEY uq_fee_refunds_tenant (institute_id, id),
-    UNIQUE KEY uq_fee_refund_account_tenant (institute_id, id, student_fee_account_id),
     CONSTRAINT fk_refund_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_refund_drawer FOREIGN KEY (institute_id, cash_drawer_session_id) REFERENCES cash_drawer_sessions(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_refund_amount CHECK (amount > 0),
@@ -682,7 +704,7 @@ CREATE TABLE student_fee_ledger_entries (
 
 
 -- =======================================================
--- AUTHENTICATION V1 (8 TABLES) — DESIGN BASELINE ONLY
+-- 28-35. AUTHENTICATION V1 (8 TABLES) — DESIGN BASELINE ONLY
 -- Global user identity; institute-scoped access via memberships.
 -- No migrations, credentials, or seed data executed by this file.
 -- The application's transaction/authentication layer MUST enforce
@@ -839,3 +861,50 @@ CREATE TABLE auth_audit_logs (
 ALTER TABLE admissions
     ADD CONSTRAINT fk_admission_created_by FOREIGN KEY (created_by)
         REFERENCES users(id) ON DELETE RESTRICT;
+
+-- Cross-module actor references are added after users exists.
+ALTER TABLE enrollments
+    ADD CONSTRAINT fk_enrollment_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_structures
+    ADD CONSTRAINT fk_fee_structure_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_structure_activated_by FOREIGN KEY (activated_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE student_fee_charges
+    ADD CONSTRAINT fk_fee_charge_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE student_fee_charge_adjustments
+    ADD CONSTRAINT fk_fee_adjustment_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_adjustment_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE cash_drawer_sessions
+    ADD CONSTRAINT fk_cash_drawer_opened_by FOREIGN KEY (opened_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_cash_drawer_closed_by FOREIGN KEY (closed_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_payments
+    ADD CONSTRAINT fk_fee_payment_collected_by FOREIGN KEY (collected_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_due_updates
+    ADD CONSTRAINT fk_fee_due_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_receipts
+    ADD CONSTRAINT fk_fee_receipt_issued_by FOREIGN KEY (issued_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_waivers
+    ADD CONSTRAINT fk_fee_waiver_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_waiver_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_refunds
+    ADD CONSTRAINT fk_fee_refund_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_refund_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_refund_paid_by FOREIGN KEY (paid_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE fee_payment_reversals
+    ADD CONSTRAINT fk_fee_reversal_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
+    ADD CONSTRAINT fk_fee_reversal_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE cash_drawer_movements
+    ADD CONSTRAINT fk_cash_movement_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
+
+ALTER TABLE student_fee_ledger_entries
+    ADD CONSTRAINT fk_fee_ledger_posted_by FOREIGN KEY (posted_by) REFERENCES users(id) ON DELETE RESTRICT;
