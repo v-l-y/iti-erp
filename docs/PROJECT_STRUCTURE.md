@@ -8,6 +8,26 @@ iti-erp/
 ├── backend/
 │   └── database/
 │       └── schema.sql
+├── frontend/
+│   ├── .env.example
+│   ├── README.md
+│   ├── index.html
+│   ├── package.json
+│   ├── vite.config.js
+│   └── src/
+│       ├── main.js
+│       ├── App.vue
+│       ├── router.js
+│       ├── styles.css
+│       ├── lib/
+│       │   ├── api.js
+│       │   └── session.js
+│       ├── components/
+│       │   └── AppShell.vue
+│       └── views/
+│           ├── HomeView.vue
+│           ├── LoginView.vue
+│           └── NotFoundView.vue
 └── docs/
     ├── MASTER_BLUEPRINT.md
     ├── MASTER_WORKFLOW.md
@@ -25,8 +45,8 @@ iti-erp/
 ```
 
 ## Simple rules
-- One consolidated `schema.sql`; no per-module schema duplicates or migrations in foundation phase.
-- Master Blueprint controls ERP-wide scope; each module has exactly one blueprint and one workflow.
-- No implementation or starter scaffold: PHP controllers, services, API routes, Vue/frontend shell and tests are deferred.
-- Historical fee design differs from current SQL: 17 fee tables are present; a previous 18th refund-allocation table was removed. Resolve the design decision explicitly before schema freeze.
-- No folder exists only for a placeholder. New folders are added only when a real module document is required.
+- One consolidated `schema.sql`; no per-module DDL duplicates or migrations in this phase.
+- Master Blueprint controls ERP-wide scope; each module has one blueprint and one workflow.
+- The frontend is a **minimal implementation exception** to the former design-only phase: shell, routing and presentation-side session boundaries only. Backend implementation and module screens remain deferred.
+- No duplicated permission catalog or fake authentication. Server must ultimately enforce authorization.
+- Historical fee design differs from current SQL: 17 fee tables exist; an earlier 18th refund-allocation table was removed. Resolve before schema freeze.

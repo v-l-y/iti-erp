@@ -1,7 +1,7 @@
 # ITI ERP — Master Blueprint
 
 ## Scope
-Foundation-only blueprint for a multi-institute, institute-operated ITI ERP. This file is the primary design authority. The project currently defines a shared relational schema and module-specific blueprints/workflows; it does not authorize backend implementation.
+Blueprint-led, multi-institute, institute-operated ITI ERP for Bihar private ITIs. The backend remains design-only, with a shared proposed schema and module blueprints/workflows. A minimal frontend application shell is now permitted and scaffolded; this does not authorize backend module development.
 
 ## Design boundaries
 - Core: CTS trades, institutes, shifts, trade units, ITSU registry.
@@ -28,8 +28,11 @@ Global CTS trade -> institute -> trade unit -> ITSU -> batch -> admission/enroll
 4. `schema.sql`: current DDL representation, cross-checked against approved blueprints.
 Changes require alignment across affected documents; do not silently create tables or change live behavior.
 
-## Not in this foundation phase
-Migrations, API endpoints, controllers, services, UI, seed data, executable tests, deployments and other module implementations. Preserve pre-existing project files until separately reviewed; this document does not authorize blanket deletion.
+## Current frontend exception
+A minimal Vue 3/Vite frontend scaffold, routing, layout, API transport wrapper and session-aware route boundary may exist. Its `GET /api/me` response assumption is provisional, not an approved backend API. The UI must not implement mock login, bypass authorization, claim server-side enforcement, or create business module screens before integration scope is approved.
+
+## Not in this phase
+Backend controllers/services/API endpoints, migrations, seed data, executable tests, deployments, business module screens and additional implementations. Preserve pre-existing project files until separately reviewed; no blanket deletion.
 
 ## Status
-Design foundation. Authentication persistence is now represented by eight proposed tables in the consolidated DDL. Admission persistence remains pending. None of the DDL is applied to a live database, and authentication runtime behavior is not implemented.
+Backend remains design foundation. Authentication persistence is represented by eight proposed tables in the consolidated DDL. Admission persistence remains pending. None of the DDL is applied to a live database. A minimal frontend scaffold exists but authentication runtime does not.
