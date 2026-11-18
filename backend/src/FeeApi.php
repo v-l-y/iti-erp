@@ -189,7 +189,17 @@ function api_fee_account(array $session, int $instituteId, int $enrollmentId): n
          FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ? ORDER BY id'
     );
     $ledger->execute([$instituteId, $account['id']]);
-    api_json(['account' => $account, 'charges' => $charges->fetchAll(), 'ledger' => $ledger->fetchAll()]);
+    $due = api_db()->prepare('SELECT previous_due_date,next_due_date,change_source,reason,updated_by,created_at FROM fee_due_updates WHERE institute_id=? AND student_fee_account_id=? ORDER BY id DESC');
+    $due->execute([$instituteId,$account['id']]);
+    $adjustments = api_db()->prepare('SELECT id,student_fee_charge_id,adjustment_number,adjustment_type,amount,reason,status,requested_by,approved_by,approved_at,created_at FROM student_fee_charge_adjustments WHERE institute_id=? AND student_fee_account_id=? ORDER BY id DESC');
+    $adjustments->execute([$instituteId,$account['id']]);
+    $waivers = api_db()->prepare('SELECT id,waiver_number,amount,reason,status,requested_by,approved_by,approved_at,created_at FROM fee_waivers WHERE institute_id=? AND student_fee_account_id=? ORDER BY id DESC');
+    $waivers->execute([$instituteId,$account['id']]);
+    $refunds = api_db()->prepare('SELECT id,refund_number,amount,refund_method,reference_number,reason,status,requested_by,approved_by,paid_by,approved_at,refunded_at,created_at FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? ORDER BY id DESC');
+    $refunds->execute([$instituteId,$account['id']]);
+    api_json(['account' => $account, 'charges' => $charges->fetchAll(), 'ledger' => $ledger->fetchAll(),
+        'due_updates'=>$due->fetchAll(),'adjustments'=>$adjustments->fetchAll(),
+        'waivers'=>$waivers->fetchAll(),'refunds'=>$refunds->fetchAll()]);
 }
 
 function api_open_fee_account(array $session, int $instituteId, int $enrollmentId): never
