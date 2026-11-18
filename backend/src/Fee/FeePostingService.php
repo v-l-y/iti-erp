@@ -43,6 +43,7 @@ final class FeePostingService
         ?int $drawerId,
         ?string $nextDueDate,
         ?string $reference = null,
+        bool $allowAdvanceCredit = false,
     ): array {
         $this->authorize('fee.payment.post', $instituteId, $actorId);
         $total = Money::positive($amount);
@@ -57,7 +58,7 @@ final class FeePostingService
 
         return $this->transaction(function () use (
             $instituteId, $actorId, $accountId, $total, $method, $paymentNumber,
-            $receiptNumber, $idempotencyKey, $allocations, $drawerId, $nextDueDate, $reference
+            $receiptNumber, $idempotencyKey, $allocations, $drawerId, $nextDueDate, $reference, $allowAdvanceCredit
         ): array {
             $account = $this->account($instituteId, $accountId);
             $existing = $this->one(
@@ -92,6 +93,12 @@ final class FeePostingService
             }
             if ($allocated > $total) {
                 throw new DomainException('Total allocations exceed payment');
+            }
+            if ($allocated < $total) {
+                if (!$allowAdvanceCredit) {
+                    throw new DomainException('Unallocated advance credit requires explicit approval');
+                }
+                $this->authorize('fee.payment.advance', $instituteId, $actorId);
             }
             if ($drawerId !== null) {
                 $this->openDrawer($instituteId, $drawerId);
@@ -149,6 +156,7 @@ final class FeePostingService
             }
             $this->execute('UPDATE fee_waivers SET status = ?, approved_by = ?, approved_at = NOW() WHERE id = ?', ['APPROVED', $actorId, $waiverId]);
             $this->ledger($instituteId, $accountId, 'WAIVER', 'fee_waivers', $waiverId, 0, $sum, $actorId);
+            $this->refreshAccount($instituteId, $accountId, $actorId);
         });
     }
 
@@ -203,6 +211,7 @@ final class FeePostingService
                 ['PAID', $actorId, $drawerId, $refundId]
             );
             $this->ledger($instituteId, $accountId, 'REFUND', 'fee_refunds', $refundId, $amount, 0, $actorId);
+            $this->refreshAccount($instituteId, $accountId, $actorId);
             if ($drawerId !== null) {
                 $this->movement($instituteId, $drawerId, 'REFUND_OUT', 'fee_refunds', $refundId, $amount, $actorId);
             }
@@ -210,10 +219,10 @@ final class FeePostingService
     }
 
     /** Execute one approved full reversal; no deletion of historical allocations. */
-    public function executeReversal(int $instituteId, int $actorId, int $reversalId, ?int $cashDrawerId): void
+    public function executeReversal(int $instituteId, int $actorId, int $reversalId, ?int $cashDrawerId, ?string $nextDueDate): void
     {
         $this->authorize('fee.reversal.execute', $instituteId, $actorId);
-        $this->transaction(function () use ($instituteId, $actorId, $reversalId, $cashDrawerId): void {
+        $this->transaction(function () use ($instituteId, $actorId, $reversalId, $cashDrawerId, $nextDueDate): void {
             $reversal = $this->requiredRow('SELECT * FROM fee_payment_reversals WHERE id = ? AND institute_id = ?', [$reversalId, $instituteId]);
             $payment = $this->requiredRow('SELECT * FROM fee_payments WHERE id = ? AND institute_id = ?', [$reversal['original_payment_id'], $instituteId]);
             $accountId = (int) $payment['student_fee_account_id'];
@@ -232,6 +241,10 @@ final class FeePostingService
                 throw new DomainException('Cannot reverse a payment reserved or used by a refund');
             }
             $amount = Money::positive((string) $payment['amount']);
+            $remainingCredit = max(0, $this->availableCredit($instituteId, $accountId) - $amount);
+            if ($remainingCredit < $this->reservedRefunds($instituteId, $accountId)) {
+                throw new DomainException('Reversal would invalidate reserved refund credit');
+            }
             if ($payment['payment_method'] === 'CASH') {
                 if ($cashDrawerId === null) {
                     throw new DomainException('Cash reversal requires an active drawer for cash outflow');
@@ -244,6 +257,7 @@ final class FeePostingService
             $this->execute('UPDATE fee_payments SET status = ? WHERE id = ?', ['REVERSED', $payment['id']]);
             $this->execute('UPDATE fee_receipts SET status = ?, voided_at = NOW(), void_reason = ? WHERE institute_id = ? AND payment_id = ?', ['VOID', 'Original payment reversed', $instituteId, $payment['id']]);
             $this->ledger($instituteId, $accountId, 'REVERSAL', 'fee_payment_reversals', $reversalId, $amount, 0, $actorId);
+            $this->setDue($instituteId, $accountId, null, $nextDueDate, 'REVERSAL', $actorId);
             if ($cashDrawerId !== null) {
                 $this->movement($instituteId, $cashDrawerId, 'PAYMENT_REVERSAL_OUT', 'fee_payment_reversals', $reversalId, $amount, $actorId);
             }
@@ -261,7 +275,11 @@ final class FeePostingService
             $rows = $this->all('SELECT movement_type, amount FROM cash_drawer_movements WHERE institute_id = ? AND cash_drawer_session_id = ?', [$instituteId, $drawerId]);
             foreach ($rows as $r) {
                 $value = Money::positive((string) $r['amount']);
-                if (in_array($r['movement_type'], ['OPENING', 'PAYMENT_IN', 'ADJUSTMENT_IN'], true)) {
+                if ($r['movement_type'] === 'OPENING') {
+                    // Opening balance already comes from cash_drawer_sessions.
+                    continue;
+                }
+                if (in_array($r['movement_type'], ['PAYMENT_IN', 'ADJUSTMENT_IN'], true)) {
                     $expected += $value;
                 } else {
                     $expected -= $value;
@@ -377,6 +395,20 @@ final class FeePostingService
             throw new DomainException('Drawer is closed');
         }
         return $drawer;
+    }
+
+    /** Refresh settlement after a credit or refund while keeping existing due date if still unpaid. */
+    private function refreshAccount(int $instituteId, int $accountId, int $actorId): void
+    {
+        $balance = $this->one('SELECT COALESCE(SUM(debit_amount), 0) debit, COALESCE(SUM(credit_amount), 0) credit FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?', [$instituteId, $accountId]);
+        $net = Money::paise((string) $balance['debit']) - Money::paise((string) $balance['credit']);
+        if ($net === 0) {
+            $this->setDue($instituteId, $accountId, null, null, 'SETTLEMENT', $actorId);
+        } elseif ($net < 0) {
+            $this->execute('UPDATE student_fee_accounts SET account_status = ?, next_due_date = NULL WHERE institute_id = ? AND id = ?', ['OPEN', $instituteId, $accountId]);
+        } else {
+            $this->execute('UPDATE student_fee_accounts SET account_status = ? WHERE institute_id = ? AND id = ?', ['OPEN', $instituteId, $accountId]);
+        }
     }
 
     private function setDue(int $instituteId, int $accountId, ?int $paymentId, ?string $date, string $source, int $actorId): void
