@@ -2,6 +2,9 @@
 
 ```text
 iti-erp/
+├── README.md
+├── .gitignore
+├── .editorconfig
 ├── backend/
 │   └── database/
 │       └── schema.sql
@@ -21,8 +24,9 @@ iti-erp/
             └── WORKFLOW.md
 ```
 
-This tree specifies the **foundation document locations**, not a claim that other pre-existing repository files were deleted. `schema.sql` is a single consolidated DDL file. Module blueprint files describe requirements and proposed data design; workflow files describe user actions and state changes.
-
-No module-specific migrations, APIs, UI, tests, implementation classes or duplicate schema files should be introduced during this phase. Existing unrelated code must be reviewed separately before removal.
-
-Changes to field names or constraints must be reconciled between `schema.sql`, the corresponding module blueprint and `MASTER_BLUEPRINT.md`.
+## Simple rules
+- One consolidated `schema.sql`; no per-module schema duplicates or migrations in foundation phase.
+- Master Blueprint controls ERP-wide scope; each module has exactly one blueprint and one workflow.
+- No implementation or starter scaffold: PHP controllers, services, API routes, Vue/frontend shell and tests are deferred.
+- Historical fee design differs from current SQL: 17 fee tables are present; a previous 18th refund-allocation table was removed. Resolve the design decision explicitly before schema freeze.
+- No folder exists only for a placeholder. New folders are added only when a real module document is required.
