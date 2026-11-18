@@ -10,6 +10,6 @@
 8. Withdrawals/cancellations are explicit transitions preserving the historical application/enrollment; they do not silently delete fees or admission evidence.
 
 ## Failure and control paths
-Missing ITSU, no valid batch/calendar period, invalid required field, duplicated enrollment, unauthorized reviewer or cross-institute identifier: reject transition without partial writes. Verify official form field inventory before freezing schema.
+Missing ITSU, no valid batch/calendar period, invalid required field, duplicated enrollment, unauthorized reviewer or cross-institute identifier: reject transition without partial writes. Use the current DGT State Upload checklist and session-specific calendar validations; do not assume every State uses the same applicant-facing form.
 
 **Status:** DGT field list and local-preview form are represented in the proposed schema/UI. PRN is recorded after external trainee verification. API integration, DGT calendar history, enrollment workflow, migration and tests remain deferred.
