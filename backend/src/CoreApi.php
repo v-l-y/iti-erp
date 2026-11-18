@@ -1,0 +1,195 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/bootstrap.php';
+
+function api_authorize_institute(array $session, int $instituteId, string $permission): array
+{
+    if ($instituteId < 1) {
+        api_error('INSTITUTE_REQUIRED', 'Select an institute.', 400);
+    }
+
+    $stmt = api_db()->prepare(
+        "SELECT i.id, i.official_name, i.mis_code, r.code AS role
+         FROM user_institute_roles m
+         JOIN institutes i ON i.id = m.institute_id AND i.status = 'ACTIVE'
+         JOIN roles r ON r.id = m.role_id AND r.status = 'ACTIVE'
+         JOIN role_permissions p ON p.role_id = r.id AND p.permission_code = ?
+         WHERE m.user_id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'
+         LIMIT 1"
+    );
+    $stmt->execute([$permission, $session['user_id'], $instituteId]);
+    $access = $stmt->fetch();
+    if (!$access) {
+        api_audit((int) $session['user_id'], (int) $session['user_id'], $instituteId, 'INSTITUTE_ACCESS', 'DENIED');
+        api_error('FORBIDDEN', 'You do not have permission for this institute action.', 403);
+    }
+    return $access;
+}
+
+function api_list_global_masters(array $session, string $kind): never
+{
+    $instituteId = isset($_GET['institute_id']) && ctype_digit((string) $_GET['institute_id'])
+        ? (int) $_GET['institute_id'] : 0;
+    api_authorize_institute($session, $instituteId, 'institute.view');
+
+    if ($kind === 'cts-trades') {
+        $stmt = api_db()->query(
+            "SELECT id, trade_name, dgt_trade_code, trade_code, duration_months, unit_strength, status
+             FROM cts_trades WHERE status = 'ACTIVE' ORDER BY trade_name, id"
+        );
+    } else {
+        $stmt = api_db()->query(
+            "SELECT id, shift_number, shift_name, status
+             FROM shifts WHERE status = 'ACTIVE' ORDER BY shift_number, id"
+        );
+    }
+    api_json(['data' => $stmt->fetchAll()]);
+}
+
+function api_list_trade_units(array $session, int $instituteId): never
+{
+    api_authorize_institute($session, $instituteId, 'institute.view');
+    $stmt = api_db()->prepare(
+        "SELECT u.id, u.cts_trade_id, t.trade_name, t.dgt_trade_code, t.trade_code,
+                t.duration_months, t.unit_strength, u.unit_number,
+                u.affiliation_order_number, u.affiliation_status, u.status
+         FROM trade_units u
+         JOIN cts_trades t ON t.id = u.cts_trade_id
+         WHERE u.institute_id = ?
+         ORDER BY t.trade_name, u.unit_number, u.id"
+    );
+    $stmt->execute([$instituteId]);
+    api_json(['data' => $stmt->fetchAll()]);
+}
+
+function api_create_trade_unit(array $session, int $instituteId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'institute.manage');
+    $body = api_body();
+    $tradeId = filter_var($body['cts_trade_id'] ?? null, FILTER_VALIDATE_INT);
+    $unitNumber = filter_var($body['unit_number'] ?? null, FILTER_VALIDATE_INT);
+    $orderNumber = isset($body['affiliation_order_number'])
+        ? trim((string) $body['affiliation_order_number']) : null;
+    if (!$tradeId || !$unitNumber || $unitNumber < 1 || $unitNumber > 40
+        || ($orderNumber !== null && strlen($orderNumber) > 100)) {
+        api_error('VALIDATION_FAILED', 'Trade unit details do not match the schema.', 422);
+    }
+
+    $pdo = api_db();
+    $trade = $pdo->prepare("SELECT id FROM cts_trades WHERE id = ? AND status = 'ACTIVE'");
+    $trade->execute([$tradeId]);
+    if (!$trade->fetchColumn()) {
+        api_error('CTS_TRADE_NOT_FOUND', 'The selected CTS trade is not active.', 422);
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            "INSERT INTO trade_units (institute_id, cts_trade_id, unit_number, affiliation_order_number, affiliation_status, status)
+             VALUES (?, ?, ?, ?, 'PENDING', 'ACTIVE')"
+        );
+        $stmt->execute([$instituteId, $tradeId, $unitNumber, $orderNumber === '' ? null : $orderNumber]);
+    } catch (PDOException $error) {
+        if ((string) $error->getCode() === '23000') {
+            api_error('TRADE_UNIT_EXISTS', 'This trade unit number is already registered for the institute and trade.', 409);
+        }
+        throw $error;
+    }
+
+    api_json(['id' => (int) $pdo->lastInsertId()], 201);
+}
+
+function api_list_itsu(array $session, int $instituteId): never
+{
+    api_authorize_institute($session, $instituteId, 'institute.view');
+    $stmt = api_db()->prepare(
+        "SELECT g.id, g.trade_unit_id, u.cts_trade_id, t.trade_name, u.unit_number,
+                g.shift_id, s.shift_number, s.shift_name, g.is_dst_affiliated, g.status
+         FROM itsu_register g
+         JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+         JOIN cts_trades t ON t.id = u.cts_trade_id
+         JOIN shifts s ON s.id = g.shift_id
+         WHERE g.institute_id = ?
+         ORDER BY t.trade_name, u.unit_number, s.shift_number, g.id"
+    );
+    $stmt->execute([$instituteId]);
+    api_json(['data' => $stmt->fetchAll()]);
+}
+
+function api_create_itsu(array $session, int $instituteId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'institute.manage');
+    $body = api_body();
+    $unitId = filter_var($body['trade_unit_id'] ?? null, FILTER_VALIDATE_INT);
+    $shiftId = filter_var($body['shift_id'] ?? null, FILTER_VALIDATE_INT);
+    $dst = $body['is_dst_affiliated'] ?? null;
+    if (!$unitId || !$shiftId || !in_array($dst, [true, false, 0, 1, '0', '1'], true)) {
+        api_error('VALIDATION_FAILED', 'ITSU details do not match the schema.', 422);
+    }
+
+    $pdo = api_db();
+    $unit = $pdo->prepare(
+        "SELECT id FROM trade_units WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'"
+    );
+    $unit->execute([$unitId, $instituteId]);
+    if (!$unit->fetchColumn()) {
+        api_error('TRADE_UNIT_NOT_FOUND', 'The selected trade unit is not active in this institute.', 422);
+    }
+    $shift = $pdo->prepare("SELECT id FROM shifts WHERE id = ? AND status = 'ACTIVE'");
+    $shift->execute([$shiftId]);
+    if (!$shift->fetchColumn()) {
+        api_error('SHIFT_NOT_FOUND', 'The selected shift is not active.', 422);
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            "INSERT INTO itsu_register (institute_id, trade_unit_id, shift_id, is_dst_affiliated, status)
+             VALUES (?, ?, ?, ?, 'ACTIVE')"
+        );
+        $stmt->execute([$instituteId, $unitId, $shiftId, (int) $dst]);
+    } catch (PDOException $error) {
+        if ((string) $error->getCode() === '23000') {
+            api_error('ITSU_EXISTS', 'This trade unit and shift are already registered together.', 409);
+        }
+        throw $error;
+    }
+
+    api_json(['id' => (int) $pdo->lastInsertId()], 201);
+}
+
+function api_core_routes(string $method, string $path, ?array $session): bool
+{
+    if ($method === 'GET' && in_array($path, ['/api/master/cts-trades', '/api/master/shifts'], true)) {
+        if (!$session) {
+            api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        }
+        api_list_global_masters($session, str_ends_with($path, 'cts-trades') ? 'cts-trades' : 'shifts');
+    }
+
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/(trade-units|itsu)$#', $path, $matches) === 1) {
+        if (!$session) {
+            api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        }
+        $instituteId = (int) $matches[1];
+        if ($matches[2] === 'trade-units') {
+            if ($method === 'GET') {
+                api_list_trade_units($session, $instituteId);
+            }
+            if ($method === 'POST') {
+                api_create_trade_unit($session, $instituteId);
+            }
+        }
+        if ($matches[2] === 'itsu') {
+            if ($method === 'GET') {
+                api_list_itsu($session, $instituteId);
+            }
+            if ($method === 'POST') {
+                api_create_itsu($session, $instituteId);
+            }
+        }
+        api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+    }
+    return false;
+}
