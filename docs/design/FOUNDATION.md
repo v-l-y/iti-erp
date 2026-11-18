@@ -20,7 +20,3 @@ Authentication, sessions, CSRF, roles, institute authorization, domain APIs, fee
 ## Development commands
 
 `cd backend && composer install && composer lint`; `cd frontend && npm install && npm run build`. Start both development servers for manual development. Automated testing infrastructure will be introduced after the ERP implementation is complete, per project direction.
-
-## Fee module foundation added
-
-Fee Management now has initial transactional PHP domain services (Money, FeeAccountService, FeePostingService) without routes. These are not deployable financial APIs. Authentication, users, enrollments, principal/administrator policy and financial scenario/concurrency testing are still pending, and the no-tests-until-project-completion direction remains respected.
