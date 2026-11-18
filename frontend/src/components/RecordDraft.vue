@@ -138,6 +138,7 @@ function validate() {
               :type="field.type"
               :autocomplete="field.type === 'email' ? 'email' : 'off'"
               :placeholder="field.hint || undefined"
+              :readonly="field.readOnly"
               :aria-invalid="Boolean(errors[field.name])"
             />
             <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small>
