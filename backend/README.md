@@ -74,4 +74,4 @@ For password recovery, run `php backend/bin/issue-password-reset.php <email>` fr
 
 ## Remaining contract gaps
 
-The DDL has no DGT calendar-period records, course-year progression/training dates, APAAR consent field or correction-history table for exam results. The API therefore does not invent these fields. Password recovery, cash drawer adjustment reasons are not persisted because the schema has no reason field; fee-account close/reopen and pending financial status reads are implemented. Schema changes, database execution and test runs are not included.
+The DDL has no DGT calendar-period records, course-year progression/training dates, APAAR consent field or correction-history table for exam results. The API therefore does not invent these fields. Cash drawer adjustments are recorded, but their reason text cannot be persisted because the schema has no reason field. Fee-account close/reopen and pending financial status reads are implemented. Schema changes, database execution and test runs are not included.
