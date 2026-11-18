@@ -43,6 +43,34 @@ function validate() {
     if (['full_name','father_guardian_name','mother_name'].includes(f.name) && value.length > 99) found[f.name] = 'Use 99 characters or fewer'
     if (f.name === 'pwd_category' && form.value.has_disability === true && !value) found[f.name] = 'Select a PWD category'
   }
+  const values = form.value
+  if (section.value.id === 'verification' && values.verification_status === 'VERIFIED' && !String(values.prn || '').trim()) found.prn = 'PRN is required for a verified trainee'
+  if (section.value.id === 'verification') {
+    if (values.admission_status === 'PENDING' && values.decision_on) found.decision_on = 'A pending application cannot have a decision date'
+    if (values.admission_status !== 'PENDING' && !values.decision_on) found.decision_on = 'A decision date is required'
+  }
+  if (section.value.id === 'attempts') {
+    const number = Number(values.attempt_number)
+    if (number === 1 && values.attempt_type !== 'MAIN') found.attempt_type = 'Attempt 1 must be MAIN'
+    if (number > 1 && values.attempt_type !== 'SUPPLEMENTARY') found.attempt_type = 'Later attempts must be SUPPLEMENTARY'
+    if (values.result_status === 'PENDING' && values.result_declared_on) found.result_declared_on = 'Pending results must not have a declaration date'
+    if (values.result_status && values.result_status !== 'PENDING' && !values.result_declared_on) found.result_declared_on = 'A declared result requires a declaration date'
+  }
+  if (section.value.id === 'certificates') {
+    const issueFields = ['certificate_number','issued_on','issued_by']
+    if (values.issue_status === 'ISSUED') for (const name of issueFields) if (!String(values[name] || '').trim()) found[name] = 'Required when the certificate is issued'
+    if (values.issue_status === 'NOT_ISSUED') for (const name of issueFields) if (values[name]) found[name] = 'Clear issue details while status is NOT_ISSUED'
+  }
+  if (section.value.id === 'payments') {
+    const drawer = String(values.cash_drawer_session_id || '').trim()
+    if (values.payment_method === 'CASH' && !drawer) found.cash_drawer_session_id = 'Cash payments require an open drawer session'
+    if (values.payment_method && values.payment_method !== 'CASH' && drawer) found.cash_drawer_session_id = 'Only cash payments use a drawer session'
+  }
+  if (section.value.id === 'refunds') {
+    const drawer = String(values.cash_drawer_session_id || '').trim()
+    if (values.refund_method === 'CASH' && values.status === 'PAID' && !drawer) found.cash_drawer_session_id = 'A paid cash refund requires an open drawer session'
+    if (values.refund_method && values.refund_method !== 'CASH' && drawer) found.cash_drawer_session_id = 'Only cash refunds use a drawer session'
+  }
   errors.value = found
   preview.value = !Object.keys(found).length
 }
