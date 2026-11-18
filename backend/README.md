@@ -1,12 +1,12 @@
 # Backend API
 
-The PHP 8.2+ API uses PDO and the existing MySQL schema in `database/schema.sql`. It adds no package dependencies and does not apply schema changes automatically.
+PHP 8.2+ API using PDO and the existing MySQL DDL in `database/schema.sql`. No package dependency or automatic schema modification.
 
-## Start locally
+## Run locally
 
 1. Create the database and apply `database/schema.sql`.
-2. Export the settings in `.env.example` in the shell that starts PHP. Set different random values for `AUTH_HMAC_KEY` and `CSRF_SECRET`, each at least 32 characters long.
-3. From the repository root, start the API:
+2. Export the settings from `.env.example`. Use distinct random values for `AUTH_HMAC_KEY` and `CSRF_SECRET`, each at least 32 characters.
+3. From the repository root, start PHP:
 
    ```sh
    php -S 127.0.0.1:8080 -t backend/public backend/public/router.php
@@ -14,30 +14,57 @@ The PHP 8.2+ API uses PDO and the existing MySQL schema in `database/schema.sql`
 
 4. Set frontend `VITE_API_BASE_URL=http://127.0.0.1:8080`.
 
-For local HTTP, set `APP_ENV=development`. Production uses the host-only `__Host-iti_session` Secure cookie and must run behind HTTPS. Set `APP_ORIGIN` to the exact frontend origin.
+Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `__Host-iti_session` cookie and HTTPS. `APP_ORIGIN` must exactly match the frontend origin.
 
-## Implemented endpoints
+## Routes
 
-| Method | Path | Purpose |
+| Method | Path | Workflow |
 |---|---|---|
 | GET | `/api/health` | Process health |
-| POST | `/api/auth/activate` | Consume an invitation token and activate the invited account |
-| POST | `/api/auth/login` | Verify an active account and issue an opaque session cookie |
-| GET | `/api/auth/csrf` | Return the authenticated session's CSRF token |
-| GET | `/api/me` | Return user, institute memberships, selected institute role and permissions |
-| POST | `/api/institutes/initial` | Atomically create the authorized Principal's first institute and membership |
-| POST | `/api/auth/logout` | Revoke the current session |
-| GET | `/api/master/cts-trades?institute_id=<id>` | Read active global CTS trades in the authorized institute context |
-| GET | `/api/master/shifts?institute_id=<id>` | Read active global shifts in the authorized institute context |
-| GET/POST | `/api/institutes/<id>/trade-units` | List or create institute CTS trade units |
-| GET/POST | `/api/institutes/<id>/itsu` | List or create institute ITSU registrations |
+| POST | `/api/auth/activate` | Consume an invitation and activate the account |
+| POST | `/api/auth/login` | Create opaque authenticated session |
+| GET | `/api/auth/csrf` | Retrieve the session-bound CSRF token |
+| GET | `/api/me` | Read user, institute memberships, role and permissions |
+| POST | `/api/auth/logout` | Revoke current session |
+| POST | `/api/institutes/initial` | Atomically create authorized Principal's first institute |
+| GET | `/api/master/cts-trades?institute_id=<id>` | Read active global CTS trades in an authorized institute context |
+| GET | `/api/master/shifts?institute_id=<id>` | Read active global shifts in an authorized institute context |
+| GET/POST | `/api/institutes/<id>/trade-units` | Read/create institute trade units |
+| GET/POST | `/api/institutes/<id>/itsu` | Read/create institute ITSU registrations |
+| GET/POST | `/api/institutes/<id>/academic-years` | Read/create shared Academic Year records |
+| GET/POST | `/api/institutes/<id>/batches` | Read/create batches linked to ITSU and Academic Year |
+| GET/POST | `/api/institutes/<id>/admissions` | Read/create admission applications and student records |
+| POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Approve/reject/withdraw/cancel a pending admission; approval creates enrollment atomically |
+| GET/POST | `/api/institutes/<id>/enrollments/<enrollment-id>/exams` | Read/create main and supplementary attempts with subject results |
+| POST | `/api/institutes/<id>/enrollments/<enrollment-id>/certificate` | Create NOT_ISSUED certificate record |
+| POST | `/api/institutes/<id>/enrollments/<enrollment-id>/certificate/issue` | Issue certificate after passing eligibility check |
+| GET/POST | `/api/institutes/<id>/fee-heads` | Read/create fee heads |
+| GET/POST | `/api/institutes/<id>/fee-structures` | Read/create trade-specific fee structure drafts |
+| POST | `/api/institutes/<id>/fee-structures/<structure-id>/activate` | Activate a structure and retire its current active version |
+| GET | `/api/institutes/<id>/fee-accounts` | Read account/ledger balances |
+| GET/POST | `/api/institutes/<id>/enrollments/<enrollment-id>/fee-account` | Read/open account and post initial charges |
+| POST | `/api/institutes/<id>/fee-accounts/<account-id>/payments` | Post allocated payment, receipt, ledger and cash movement atomically |
+| GET | `/api/institutes/<id>/fee-accounts/<account-id>/receipts` | Read receipt history |
+| POST | `/api/institutes/<id>/fee-accounts/<account-id>/due-date` | Record a manual next due date change |
+| POST | `/api/institutes/<id>/cash-drawers/open` | Open a collector drawer |
+| POST | `/api/institutes/<id>/cash-drawers/close` | Reconcile and close drawer |
+| POST | `/api/institutes/<id>/fee-adjustments` | Request charge adjustment |
+| POST | `/api/institutes/<id>/fee-adjustments/<id>/decision` | Approve/reject adjustment and post ledger entry |
+| POST | `/api/institutes/<id>/fee-waivers` | Request waiver |
+| POST | `/api/institutes/<id>/fee-waivers/<id>/decision` | Approve/reject waiver and allocate to charges |
+| POST | `/api/institutes/<id>/fee-refunds` | Request refund against available account credit |
+| POST | `/api/institutes/<id>/fee-refunds/<id>/approve` | Approve/reject refund |
+| POST | `/api/institutes/<id>/fee-refunds/<id>/pay` | Disburse refund and post ledger/cash movement |
+| POST | `/api/institutes/<id>/payment-reversals` | Request payment reversal |
+| POST | `/api/institutes/<id>/payment-reversals/<id>/decision` | Approve/reject reversal |
+| POST | `/api/institutes/<id>/payment-reversals/<id>/execute` | Reverse payment, void receipt, post ledger/cash movement |
 
-Core reads require an active institute membership and the `institute.view` grant; core writes require `institute.manage`. Missing grants deny access. Permission grants are not provisioned yet. When a user belongs to multiple institutes, pass `?institute_id=<id>` to `/api/me` to resolve the selected institute. Every future institute endpoint must independently validate active membership, institute status and explicit role permission; UI selection is not authorization.
+Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; core writes use `institute.manage`. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access; grants are not provisioned by this backend yet.
 
 ## Trusted Principal invitation
 
-Run `php backend/bin/invite-principal.php <email> <display-name>` from a trusted server shell. The command provisions the invited user, one-time setup authorization and invitation token, and ensures the fixed Principal and Administrator role rows exist. It prints the raw invitation token once for delivery through a trusted channel; no email service is configured. The database stores only the token hash.
+Run `php backend/bin/invite-principal.php <email> <display-name>` from a trusted server shell. It creates an invitation, one-time setup authorization and fixed Principal/Administrator role records. It prints the invitation token once; deliver it through a trusted channel. Only the token hash is stored.
 
-## Current boundary
+## Remaining contract gaps
 
-Authentication and Principal onboarding are the first runtime slice. Password recovery, persistent institute selection, academic-year/batch, admission, fees and examination APIs are not implemented. No schema migration or business fixture data is included.
+The DDL has no DGT calendar-period records, course-year progression/training dates, APAAR consent field or correction-history table for exam results. The API therefore does not invent these fields. Password recovery, role/permission administration, global CTS/shift write routes, cash drawer adjustment movements, fee-account close/reopen, and status/correction reads for pending financial requests remain to be implemented. Schema changes, database execution and test runs are not included.
