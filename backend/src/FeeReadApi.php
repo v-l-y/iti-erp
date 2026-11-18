@@ -50,8 +50,68 @@ function api_fee_due_date(array $session,int $instituteId,int $accountId):never
     api_json(['ok'=>true,'next_due_date'=>$date]);
 }
 
+function api_fee_account_close(array $session,int $instituteId,int $accountId,string $action):never
+{
+    api_csrf_guard($session);api_authorize_institute($session,$instituteId,'fees.manage');
+    $pdo=api_db();$pdo->beginTransaction();
+    try{
+        $q=$pdo->prepare('SELECT account_status,next_due_date FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');
+        $q->execute([$accountId,$instituteId]);$row=$q->fetch();
+        $expected=$action==='close'?'OPEN':'CLOSED';
+        if(!$row||$row['account_status']!==$expected){$pdo->rollBack();api_error('FEE_ACCOUNT_STATE_INVALID','Fee account is not in the expected state.',409);}
+        $balance=$pdo->prepare('SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');
+        $balance->execute([$instituteId,$accountId]);$net=api_signed_money_cents((string)$balance->fetchColumn());
+        if(($action==='close'&&($net!==0||$row['next_due_date']!==null))||($action==='reopen'&&$net<=0)){
+            $pdo->rollBack();api_error('FEE_ACCOUNT_BALANCE_INVALID','Only a settled account can close; reopening requires an outstanding debit balance.',409);
+        }
+        $status=$action==='close'?'CLOSED':'OPEN';
+        $pdo->prepare('UPDATE student_fee_accounts SET account_status=? WHERE id=? AND institute_id=?')->execute([$status,$accountId,$instituteId]);
+        if($action==='reopen'){
+            $pdo->prepare("UPDATE student_fee_accounts SET next_due_date=NULL WHERE id=? AND institute_id=?")->execute([$accountId,$instituteId]);
+        }
+        $pdo->commit();
+    }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+    api_json(['ok'=>true,'account_status'=>$status]);
+}
+
+function api_cash_adjustment(array $session,int $instituteId):never
+{
+    api_csrf_guard($session);api_authorize_institute($session,$instituteId,'fees.manage');
+    $body=api_body();$drawerId=filter_var($body['drawer_id']??null,FILTER_VALIDATE_INT);
+    $type=$body['movement_type']??'';$amount=api_money_cents($body['amount']??null);
+    if(!$drawerId||!in_array($type,['ADJUSTMENT_IN','ADJUSTMENT_OUT'],true)||$amount===false||$amount<1)
+        api_error('VALIDATION_FAILED','Cash adjustment details are invalid.',422);
+    $pdo=api_db();
+    $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE id=? AND institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");
+    $drawer->execute([$drawerId,$instituteId,$session['user_id']]);
+    if(!$drawer->fetchColumn())api_error('DRAWER_NOT_OPEN','Open drawer was not found for this collector.',404);
+    $stmt=$pdo->prepare('INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,created_by) VALUES (?,?,?,?,NULL,?,?)');
+    $stmt->execute([$instituteId,$drawerId,$type,'MANUAL_ADJUSTMENT',api_cents_money($amount),$session['user_id']]);
+    api_json(['id'=>(int)$pdo->lastInsertId()],201);
+}
+
+function api_cash_drawers(array $session,int $instituteId):never
+{
+    api_authorize_institute($session,$instituteId,'fees.view');
+    $stmt=api_db()->prepare('SELECT id,opened_by,opened_at,opening_balance,closed_by,closed_at,expected_closing_balance,actual_closing_balance,difference_amount,closing_note,status FROM cash_drawer_sessions WHERE institute_id=? ORDER BY opened_at DESC');
+    $stmt->execute([$instituteId]);api_json(['data'=>$stmt->fetchAll()]);
+}
+
 function api_fee_read_routes(string $method,string $path,?array $session):bool
 {
+    if(preg_match('#^/api/institutes/([1-9][0-9]*)/cash-drawers$#',$path,$m)===1&&$method==='GET'){
+        if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
+        api_cash_drawers($session,(int)$m[1]);
+    }
+    if(preg_match('#^/api/institutes/([1-9][0-9]*)/cash-drawers/adjustments$#',$path,$m)===1&&$method==='POST'){
+        if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
+        api_cash_adjustment($session,(int)$m[1]);
+    }
+    if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)/(close|reopen)$#',$path,$m)===1&&$method==='POST'){
+        if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
+        api_fee_account_close($session,(int)$m[1],(int)$m[2],$m[3]);
+    }
+
     if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts$#',$path,$m)===1&&$method==='GET'){
         if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
         api_fee_account_list($session,(int)$m[1]);
