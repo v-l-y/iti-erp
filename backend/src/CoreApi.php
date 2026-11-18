@@ -159,13 +159,40 @@ function api_create_itsu(array $session, int $instituteId): never
     api_json(['id' => (int) $pdo->lastInsertId()], 201);
 }
 
+function api_create_global_master(array $session, int $instituteId, string $kind): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'masters.manage');
+    $body=api_body();$pdo=api_db();
+    try{
+        if($kind==='cts-trades'){
+            $name=trim((string)($body['trade_name']??''));$dgt=trim((string)($body['dgt_trade_code']??''));$code=isset($body['trade_code'])?trim((string)$body['trade_code']):null;
+            $duration=filter_var($body['duration_months']??null,FILTER_VALIDATE_INT);$strength=filter_var($body['unit_strength']??null,FILTER_VALIDATE_INT);
+            if($name===''||strlen($name)>200||$dgt===''||strlen($dgt)>50||($code!==null&&strlen($code)>50)||!$duration||$duration<1||$duration>65535||!$strength||$strength<1||$strength>65535)api_error('VALIDATION_FAILED','CTS trade details are invalid.',422);
+            $stmt=$pdo->prepare("INSERT INTO cts_trades (trade_name,dgt_trade_code,trade_code,duration_months,unit_strength,status) VALUES (?,?,?,?,?,'ACTIVE')");
+            $stmt->execute([$name,$dgt,$code===''?null:$code,$duration,$strength]);
+        }else{
+            $number=filter_var($body['shift_number']??null,FILTER_VALIDATE_INT);$name=trim((string)($body['shift_name']??''));
+            if(!$number||$number<1||$number>65535||$name===''||strlen($name)>100)api_error('VALIDATION_FAILED','Shift details are invalid.',422);
+            $stmt=$pdo->prepare("INSERT INTO shifts (shift_number,shift_name,status) VALUES (?,?,'ACTIVE')");
+            $stmt->execute([$number,$name]);
+        }
+    }catch(PDOException $error){
+        if((string)$error->getCode()==='23000')api_error('MASTER_VALUE_EXISTS','CTS trade code or shift number already exists.',409);
+        throw $error;
+    }
+    api_json(['id'=>(int)$pdo->lastInsertId()],201);
+}
+
 function api_core_routes(string $method, string $path, ?array $session): bool
 {
-    if ($method === 'GET' && in_array($path, ['/api/master/cts-trades', '/api/master/shifts'], true)) {
+    if (in_array($method, ['GET','POST'], true) && in_array($path, ['/api/master/cts-trades', '/api/master/shifts'], true)) {
         if (!$session) {
             api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
         }
-        api_list_global_masters($session, str_ends_with($path, 'cts-trades') ? 'cts-trades' : 'shifts');
+        $kind = str_ends_with($path, 'cts-trades') ? 'cts-trades' : 'shifts';
+        if ($method === 'GET') api_list_global_masters($session, $kind);
+        api_create_global_master($session, (int) ($_GET['institute_id'] ?? 0), $kind);
     }
 
     if (preg_match('#^/api/institutes/([1-9][0-9]*)/(trade-units|itsu)$#', $path, $matches) === 1) {
