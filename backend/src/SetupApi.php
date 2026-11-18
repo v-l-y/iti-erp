@@ -20,7 +20,7 @@ function api_activate_invitation(): never
     $token = $body['token'] ?? '';
     $password = $body['password'] ?? '';
     if (!is_string($token) || strlen($token) < 40 || strlen($token) > 128
-        || !is_string($password) || strlen($password) < 12 || strlen($password) > 1024) {
+        || !is_string($password) || $password === '' || strlen($password) > 1024) {
         api_error('INVALID_INVITATION', 'Invitation is invalid or expired.', 400);
     }
 
