@@ -212,357 +212,139 @@ CREATE TABLE itsu_register (
   COLLATE=utf8mb4_unicode_ci;
 
 -- =======================================================
--- 06-22. FEE MANAGEMENT V1.0 (17 TABLES) — FOUNDATION
--- Fee Structure applies to Institute + CTS Trade ONLY.
--- No fee_structure_applicabilities, academic year, session,
--- course year or batch type dimensions in fee structures.
--- This is the initial schema blueprint, NOT a migration.
--- Enrollment is not yet in the baseline, so enrollment_id awaits its FK.
--- Actor FKs are added after the users table is defined below.
--- Financial posting and immutability require application
--- transactions, locking, RBAC and audit enforcement.
+-- 06-12. INSTITUTE, ADMISSION AND EXAM RECORDS
+-- One batch belongs to one institute, ITSU and common Academic Year.
+-- Supplementary is an exam session type; it is not a result status.
+-- CTS exam results and e-NTCs are recorded from official DGT systems.
 -- =======================================================
 
-CREATE TABLE fee_heads (
+CREATE TABLE academic_years (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    head_code VARCHAR(40) NOT NULL,
-    head_name VARCHAR(150) NOT NULL,
-    description VARCHAR(500) NULL,
-    status ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+    year_code VARCHAR(9) NOT NULL,
+    starts_on DATE NOT NULL,
+    ends_on DATE NOT NULL,
+    status ENUM('PLANNED','ACTIVE','COMPLETED') NOT NULL DEFAULT 'PLANNED',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_academic_year_code (year_code),
+    CONSTRAINT chk_academic_year_dates CHECK (ends_on > starts_on)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-    UNIQUE KEY uq_fee_head_code (institute_id, head_code),
-    UNIQUE KEY uq_fee_head_tenant (institute_id, id),
-    CONSTRAINT fk_fee_head_institute FOREIGN KEY (institute_id)
+CREATE TABLE batches (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    itsu_register_id BIGINT UNSIGNED NOT NULL,
+    academic_year_id BIGINT UNSIGNED NOT NULL,
+    batch_code VARCHAR(50) NOT NULL,
+    batch_type ENUM('REGULAR','BATCH_I','BATCH_II') NOT NULL DEFAULT 'REGULAR',
+    status ENUM('PLANNED','ACTIVE','COMPLETED','CANCELLED') NOT NULL DEFAULT 'PLANNED',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_batch_code (institute_id, batch_code),
+    UNIQUE KEY uq_batch_tenant (institute_id, id),
+    UNIQUE KEY uq_batch_academic_year (institute_id, id, academic_year_id),
+    KEY idx_batch_itsu_year (institute_id, itsu_register_id, academic_year_id),
+    CONSTRAINT fk_batch_itsu FOREIGN KEY (institute_id, itsu_register_id)
+        REFERENCES itsu_register(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_batch_academic_year FOREIGN KEY (academic_year_id)
+        REFERENCES academic_years(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE students (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    student_number VARCHAR(50) NOT NULL,
+    full_name VARCHAR(191) NOT NULL,
+    apaar_id VARCHAR(24) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_student_number (institute_id, student_number),
+    UNIQUE KEY uq_student_apaar_id (apaar_id),
+    UNIQUE KEY uq_student_tenant (institute_id, id),
+    CONSTRAINT fk_student_institute FOREIGN KEY (institute_id)
         REFERENCES institutes(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-
-CREATE TABLE fee_structures (
+CREATE TABLE admissions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
-    cts_trade_id BIGINT UNSIGNED NOT NULL,
-    structure_code VARCHAR(50) NOT NULL,
-    structure_name VARCHAR(150) NOT NULL,
-    version_no SMALLINT UNSIGNED NOT NULL,
-    effective_from DATE NOT NULL,
-    effective_to DATE NULL,
-    status ENUM('DRAFT', 'ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'DRAFT',
-    -- Only ACTIVE rows participate in the uniqueness constraint.
-    -- NULLs for DRAFT/INACTIVE permit multiple historical versions.
-    active_trade_id BIGINT UNSIGNED GENERATED ALWAYS AS
-        (CASE WHEN status = 'ACTIVE' THEN cts_trade_id ELSE NULL END) STORED,
-    -- User FKs are added after the users table is defined below.
-    created_by BIGINT UNSIGNED NULL,
-    activated_by BIGINT UNSIGNED NULL,
-    activated_at DATETIME NULL,
+    student_id BIGINT UNSIGNED NOT NULL,
+    batch_id BIGINT UNSIGNED NOT NULL,
+    academic_year_id BIGINT UNSIGNED NOT NULL,
+    admission_number VARCHAR(60) NOT NULL,
+    admitted_on DATE NOT NULL,
+    status ENUM('ACTIVE','WITHDRAWN','COMPLETED','CANCELLED') NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-
-    UNIQUE KEY uq_fee_structure_version (institute_id, structure_code, version_no),
-    UNIQUE KEY uq_fee_structure_trade_version (institute_id, cts_trade_id, version_no),
-    UNIQUE KEY uq_fee_structure_active_trade (institute_id, active_trade_id),
-    UNIQUE KEY uq_fee_structure_tenant (institute_id, id),
-    UNIQUE KEY uq_fee_structure_trade_tenant (institute_id, id, cts_trade_id),
-    KEY idx_fee_structure_trade_status (institute_id, cts_trade_id, status),
-    CONSTRAINT fk_fee_structure_institute FOREIGN KEY (institute_id)
-        REFERENCES institutes(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_structure_trade FOREIGN KEY (cts_trade_id)
-        REFERENCES cts_trades(id) ON DELETE RESTRICT,
-    CONSTRAINT chk_fee_structure_version CHECK (version_no > 0),
-    CONSTRAINT chk_fee_structure_dates CHECK
-        (effective_to IS NULL OR effective_to >= effective_from),
-    CONSTRAINT chk_fee_structure_activation CHECK
-        (status <> 'ACTIVE' OR (activated_by IS NOT NULL AND activated_at IS NOT NULL))
+    UNIQUE KEY uq_admission_number (institute_id, admission_number),
+    UNIQUE KEY uq_admission_tenant (institute_id, id),
+    KEY idx_admission_student (institute_id, student_id),
+    KEY idx_admission_batch (institute_id, batch_id),
+    CONSTRAINT fk_admission_student FOREIGN KEY (institute_id, student_id)
+        REFERENCES students(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_admission_batch_year FOREIGN KEY (institute_id, batch_id, academic_year_id)
+        REFERENCES batches(institute_id, id, academic_year_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-
-CREATE TABLE fee_structure_items (
+CREATE TABLE exam_sessions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    fee_structure_id BIGINT UNSIGNED NOT NULL,
-    fee_head_id BIGINT UNSIGNED NOT NULL,
-    amount DECIMAL(12,2) NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-
-    UNIQUE KEY uq_fee_structure_head (fee_structure_id, fee_head_id),
-    UNIQUE KEY uq_fee_structure_item_source (institute_id, id, fee_structure_id, fee_head_id),
-    KEY idx_fee_item_structure_tenant (institute_id, fee_structure_id),
-    KEY idx_fee_item_head_tenant (institute_id, fee_head_id),
-    CONSTRAINT fk_fee_item_structure FOREIGN KEY (institute_id, fee_structure_id)
-        REFERENCES fee_structures(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_item_head FOREIGN KEY (institute_id, fee_head_id)
-        REFERENCES fee_heads(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT chk_fee_item_amount CHECK (amount >= 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE student_fee_accounts (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    enrollment_id BIGINT UNSIGNED NOT NULL,
-    fee_structure_id BIGINT UNSIGNED NOT NULL,
-    account_status ENUM('OPEN','SETTLED','CLOSED') NOT NULL DEFAULT 'OPEN',
-    next_due_date DATE NULL,
+    academic_year_id BIGINT UNSIGNED NOT NULL,
+    exam_code VARCHAR(60) NOT NULL,
+    exam_type ENUM('MAINS','SUPPLEMENTARY','LEFTOVER') NOT NULL,
+    exam_year SMALLINT UNSIGNED NOT NULL,
+    status ENUM('PLANNED','CONDUCTED','RESULT_DECLARED','CLOSED') NOT NULL DEFAULT 'PLANNED',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_student_fee_enrollment (institute_id, enrollment_id),
-    UNIQUE KEY uq_student_fee_accounts_tenant (institute_id, id),
-    UNIQUE KEY uq_fee_account_structure (institute_id, id, fee_structure_id),
-    CONSTRAINT fk_fee_account_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_account_structure FOREIGN KEY (institute_id, fee_structure_id) REFERENCES fee_structures(institute_id, id) ON DELETE RESTRICT
+    UNIQUE KEY uq_exam_session_code (exam_code),
+    KEY idx_exam_session_year_type (academic_year_id, exam_type, exam_year),
+    CONSTRAINT fk_exam_session_academic_year FOREIGN KEY (academic_year_id)
+        REFERENCES academic_years(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_exam_year CHECK (exam_year >= 2000)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE student_fee_charges (
+CREATE TABLE student_exam_results (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    fee_head_id BIGINT UNSIGNED NOT NULL,
-    source_structure_item_id BIGINT UNSIGNED NULL,
-    fee_structure_id BIGINT UNSIGNED NOT NULL,
-    description VARCHAR(255) NULL,
-    amount DECIMAL(12,2) NOT NULL,
-    charged_at DATETIME NOT NULL,
-    created_by BIGINT UNSIGNED NULL,
+    admission_id BIGINT UNSIGNED NOT NULL,
+    exam_session_id BIGINT UNSIGNED NOT NULL,
+    course_year TINYINT UNSIGNED NOT NULL,
+    component_code VARCHAR(40) NOT NULL DEFAULT 'OVERALL',
+    result_status ENUM('PENDING','PASS','FAIL','ABSENT','PROMOTED_WITH_BACK') NOT NULL,
+    result_declared_at DATETIME NULL,
+    recorded_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_student_fee_charges_tenant (institute_id, id),
-    UNIQUE KEY uq_fee_charge_account_tenant (institute_id, id, student_fee_account_id),
-    CONSTRAINT fk_fee_charge_account FOREIGN KEY (institute_id, student_fee_account_id, fee_structure_id) REFERENCES student_fee_accounts(institute_id, id, fee_structure_id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_charge_head FOREIGN KEY (institute_id, fee_head_id) REFERENCES fee_heads(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_charge_source_item FOREIGN KEY (institute_id, source_structure_item_id, fee_structure_id, fee_head_id) REFERENCES fee_structure_items(institute_id, id, fee_structure_id, fee_head_id) ON DELETE RESTRICT,
-    CONSTRAINT chk_fee_charge_amount CHECK (amount > 0)
+    UNIQUE KEY uq_student_exam_component
+        (institute_id, admission_id, exam_session_id, course_year, component_code),
+    KEY idx_student_exam_history (institute_id, admission_id, course_year, exam_session_id),
+    CONSTRAINT fk_exam_result_admission FOREIGN KEY (institute_id, admission_id)
+        REFERENCES admissions(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_exam_result_session FOREIGN KEY (exam_session_id)
+        REFERENCES exam_sessions(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_exam_result_course_year CHECK (course_year BETWEEN 1 AND 2),
+    CONSTRAINT chk_exam_result_declared CHECK
+        ((result_status = 'PENDING' AND result_declared_at IS NULL)
+         OR (result_status <> 'PENDING' AND result_declared_at IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE student_fee_charge_adjustments (
+CREATE TABLE student_certificates (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    student_fee_charge_id BIGINT UNSIGNED NOT NULL,
-    adjustment_number VARCHAR(60) NOT NULL,
-    adjustment_type ENUM('DEBIT','CREDIT') NOT NULL,
-    amount DECIMAL(12,2) NOT NULL,
-    reason TEXT NOT NULL,
-    status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
-    requested_by BIGINT UNSIGNED NOT NULL,
-    approved_by BIGINT UNSIGNED NULL,
-    approved_at DATETIME NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_fee_adjustment_number (institute_id, adjustment_number),
-    CONSTRAINT fk_fee_adjustment_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_adjustment_charge FOREIGN KEY (institute_id, student_fee_charge_id, student_fee_account_id) REFERENCES student_fee_charges(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
-    CONSTRAINT chk_fee_adjustment_approval CHECK (status <> 'APPROVED' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
-    CONSTRAINT chk_fee_adjustment_amount CHECK (amount > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE cash_drawer_sessions (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    opened_by BIGINT UNSIGNED NOT NULL,
-    opened_at DATETIME NOT NULL,
-    opening_balance DECIMAL(12,2) NOT NULL,
-    closed_by BIGINT UNSIGNED NULL,
-    closed_at DATETIME NULL,
-    expected_closing_balance DECIMAL(12,2) NULL,
-    actual_closing_balance DECIMAL(12,2) NULL,
-    difference_amount DECIMAL(12,2) NULL,
-    closing_note TEXT NULL,
-    status ENUM('OPEN','CLOSED') NOT NULL DEFAULT 'OPEN',
-    active_collector_id BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN status = 'OPEN' THEN opened_by ELSE NULL END) STORED,
-    UNIQUE KEY uq_cash_drawer_sessions_tenant (institute_id, id),
-    UNIQUE KEY uq_open_drawer_collector (institute_id, active_collector_id),
-    CONSTRAINT fk_cash_drawer_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
-    CONSTRAINT chk_cash_opening CHECK (opening_balance >= 0),
-    CONSTRAINT chk_cash_drawer_close CHECK ((status = 'OPEN' AND closed_at IS NULL AND closed_by IS NULL AND actual_closing_balance IS NULL) OR (status = 'CLOSED' AND closed_at IS NOT NULL AND closed_by IS NOT NULL AND expected_closing_balance IS NOT NULL AND actual_closing_balance IS NOT NULL AND difference_amount = actual_closing_balance - expected_closing_balance))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE fee_payments (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    payment_number VARCHAR(60) NOT NULL,
-    idempotency_key VARCHAR(100) NOT NULL,
-    amount DECIMAL(12,2) NOT NULL,
-    payment_method ENUM('CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER') NOT NULL,
-    reference_number VARCHAR(100) NULL,
-    payment_date DATETIME NOT NULL,
-    status ENUM('POSTED','REVERSED') NOT NULL DEFAULT 'POSTED',
-    collected_by BIGINT UNSIGNED NOT NULL,
-    cash_drawer_session_id BIGINT UNSIGNED NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_payment_number (institute_id, payment_number),
-    UNIQUE KEY uq_payment_idempotency (institute_id, idempotency_key),
-    UNIQUE KEY uq_fee_payments_tenant (institute_id, id),
-    UNIQUE KEY uq_fee_payment_account_tenant (institute_id, id, student_fee_account_id),
-    CONSTRAINT fk_payment_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_payment_drawer FOREIGN KEY (institute_id, cash_drawer_session_id) REFERENCES cash_drawer_sessions(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT chk_payment_amount CHECK (amount > 0),
-    CONSTRAINT chk_cash_payment_drawer CHECK ((payment_method = 'CASH' AND cash_drawer_session_id IS NOT NULL) OR (payment_method <> 'CASH' AND cash_drawer_session_id IS NULL))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE fee_payment_allocations (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    fee_payment_id BIGINT UNSIGNED NOT NULL,
-    student_fee_charge_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    allocated_amount DECIMAL(12,2) NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_payment_charge (fee_payment_id, student_fee_charge_id),
-    CONSTRAINT fk_alloc_payment FOREIGN KEY (institute_id, fee_payment_id, student_fee_account_id) REFERENCES fee_payments(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
-    CONSTRAINT fk_alloc_charge FOREIGN KEY (institute_id, student_fee_charge_id, student_fee_account_id) REFERENCES student_fee_charges(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
-    CONSTRAINT chk_payment_allocation CHECK (allocated_amount > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE fee_due_updates (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    payment_id BIGINT UNSIGNED NULL,
-    previous_due_date DATE NULL,
-    next_due_date DATE NULL,
-    change_source ENUM('PAYMENT','MANUAL','POLICY','SETTLEMENT','REVERSAL') NOT NULL,
-    reason VARCHAR(500) NULL,
-    updated_by BIGINT UNSIGNED NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_due_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_due_payment FOREIGN KEY (institute_id, payment_id, student_fee_account_id) REFERENCES fee_payments(institute_id, id, student_fee_account_id) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE fee_receipts (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    payment_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    receipt_number VARCHAR(60) NOT NULL,
-    -- Receipt-time snapshot, preserved even if payment is later reversed.
-    received_amount DECIMAL(12,2) NOT NULL,
-    payment_method ENUM('CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER') NOT NULL,
-    payment_reference VARCHAR(100) NULL,
+    admission_id BIGINT UNSIGNED NOT NULL,
+    certificate_type VARCHAR(40) NOT NULL,
+    certificate_number VARCHAR(100) NOT NULL,
     issued_at DATETIME NOT NULL,
-    issued_by BIGINT UNSIGNED NOT NULL,
-    status ENUM('ISSUED','VOID') NOT NULL DEFAULT 'ISSUED',
-    voided_at DATETIME NULL,
-    void_reason VARCHAR(500) NULL,
-    UNIQUE KEY uq_receipt_number (institute_id, receipt_number),
-    UNIQUE KEY uq_receipt_payment (payment_id),
-    CONSTRAINT fk_receipt_payment FOREIGN KEY (institute_id, payment_id, student_fee_account_id) REFERENCES fee_payments(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
-    CONSTRAINT chk_receipt_amount CHECK (received_amount > 0),
-    CONSTRAINT chk_receipt_void CHECK ((status = 'ISSUED' AND voided_at IS NULL) OR (status = 'VOID' AND voided_at IS NOT NULL))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE fee_waivers (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    waiver_number VARCHAR(60) NOT NULL,
-    amount DECIMAL(12,2) NOT NULL,
-    reason TEXT NOT NULL,
-    status ENUM('PENDING','APPROVED','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
-    requested_by BIGINT UNSIGNED NOT NULL,
-    approved_by BIGINT UNSIGNED NULL,
-    approved_at DATETIME NULL,
+    verification_reference VARCHAR(191) NULL,
+    status ENUM('ISSUED','REVOKED') NOT NULL DEFAULT 'ISSUED',
+    revoked_at DATETIME NULL,
+    recorded_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_waiver_number (institute_id, waiver_number),
-    UNIQUE KEY uq_fee_waivers_tenant (institute_id, id),
-    UNIQUE KEY uq_fee_waiver_account_tenant (institute_id, id, student_fee_account_id),
-    CONSTRAINT fk_waiver_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT chk_waiver_approval CHECK (status <> 'APPROVED' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
-    CONSTRAINT chk_waiver_amount CHECK (amount > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE fee_waiver_allocations (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    fee_waiver_id BIGINT UNSIGNED NOT NULL,
-    student_fee_charge_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    allocated_amount DECIMAL(12,2) NOT NULL,
-    UNIQUE KEY uq_waiver_charge (fee_waiver_id, student_fee_charge_id),
-    CONSTRAINT fk_waiver_alloc_waiver FOREIGN KEY (institute_id, fee_waiver_id, student_fee_account_id) REFERENCES fee_waivers(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
-    CONSTRAINT fk_waiver_alloc_charge FOREIGN KEY (institute_id, student_fee_charge_id, student_fee_account_id) REFERENCES student_fee_charges(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
-    CONSTRAINT chk_waiver_alloc CHECK (allocated_amount > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE fee_refunds (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    refund_number VARCHAR(60) NOT NULL,
-    amount DECIMAL(12,2) NOT NULL,
-    refund_method ENUM('CASH','UPI','BANK_TRANSFER','OTHER') NOT NULL,
-    reference_number VARCHAR(100) NULL,
-    reason TEXT NOT NULL,
-    status ENUM('PENDING','APPROVED','REJECTED','PAID','CANCELLED') NOT NULL DEFAULT 'PENDING',
-    requested_by BIGINT UNSIGNED NOT NULL,
-    approved_by BIGINT UNSIGNED NULL,
-    paid_by BIGINT UNSIGNED NULL,
-    approved_at DATETIME NULL,
-    refunded_at DATETIME NULL,
-    cash_drawer_session_id BIGINT UNSIGNED NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_refund_number (institute_id, refund_number),
-    UNIQUE KEY uq_fee_refunds_tenant (institute_id, id),
-    UNIQUE KEY uq_fee_refund_account_tenant (institute_id, id, student_fee_account_id),
-    CONSTRAINT fk_refund_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_refund_drawer FOREIGN KEY (institute_id, cash_drawer_session_id) REFERENCES cash_drawer_sessions(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT chk_refund_amount CHECK (amount > 0),
-    CONSTRAINT chk_refund_paid_fields CHECK ((status <> 'PAID') OR (approved_by IS NOT NULL AND approved_at IS NOT NULL AND paid_by IS NOT NULL AND refunded_at IS NOT NULL)),
-    CONSTRAINT chk_refund_cash_drawer CHECK ((refund_method = 'CASH' AND (status <> 'PAID' OR cash_drawer_session_id IS NOT NULL)) OR (refund_method <> 'CASH' AND cash_drawer_session_id IS NULL))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Refund source is the student fee account's verified net refundable credit.
--- A separate polymorphic source allocation table is unnecessary for V1.
-
-CREATE TABLE fee_payment_reversals (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    original_payment_id BIGINT UNSIGNED NOT NULL,
-    reversal_number VARCHAR(60) NOT NULL,
-    reason TEXT NOT NULL,
-    status ENUM('PENDING','APPROVED','REJECTED','EXECUTED') NOT NULL DEFAULT 'PENDING',
-    requested_by BIGINT UNSIGNED NOT NULL,
-    approved_by BIGINT UNSIGNED NULL,
-    reversed_at DATETIME NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    executed_payment_id BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN status = 'EXECUTED' THEN original_payment_id ELSE NULL END) STORED,
-    UNIQUE KEY uq_reversal_number (institute_id, reversal_number),
-    UNIQUE KEY uq_single_executed_reversal (institute_id, executed_payment_id),
-    CONSTRAINT fk_reversal_payment FOREIGN KEY (institute_id, original_payment_id) REFERENCES fee_payments(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT chk_reversal_approval CHECK (status <> 'EXECUTED' OR approved_by IS NOT NULL),
-    CONSTRAINT chk_reversal_execution CHECK ((status = 'EXECUTED' AND reversed_at IS NOT NULL) OR (status <> 'EXECUTED' AND reversed_at IS NULL))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE cash_drawer_movements (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    cash_drawer_session_id BIGINT UNSIGNED NOT NULL,
-    movement_type ENUM('PAYMENT_IN','REFUND_OUT','PAYMENT_REVERSAL_OUT','ADJUSTMENT_IN','ADJUSTMENT_OUT') NOT NULL,
-    source_type VARCHAR(40) NOT NULL,
-    source_id BIGINT UNSIGNED NULL,
-    amount DECIMAL(12,2) NOT NULL,
-    created_by BIGINT UNSIGNED NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_cash_movement_drawer FOREIGN KEY (institute_id, cash_drawer_session_id) REFERENCES cash_drawer_sessions(institute_id, id) ON DELETE RESTRICT,
-    -- Opening balance is recorded only in the drawer session, not duplicated here.
-    CONSTRAINT chk_cash_movement_amount CHECK (amount > 0)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE student_fee_ledger_entries (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    entry_type ENUM('CHARGE','PAYMENT','WAIVER','REFUND','REVERSAL','ADJUSTMENT') NOT NULL,
-    source_type VARCHAR(40) NOT NULL,
-    source_id BIGINT UNSIGNED NOT NULL,
-    debit_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    credit_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    posted_at DATETIME NOT NULL,
-    posted_by BIGINT UNSIGNED NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_ledger_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
-    UNIQUE KEY uq_ledger_source (institute_id, entry_type, source_type, source_id),
-    CONSTRAINT chk_ledger_one_side CHECK ((debit_amount > 0 AND credit_amount = 0) OR (credit_amount > 0 AND debit_amount = 0))
+    UNIQUE KEY uq_certificate_number (institute_id, certificate_number),
+    KEY idx_certificate_admission (institute_id, admission_id, certificate_type, issued_at),
+    CONSTRAINT fk_certificate_admission FOREIGN KEY (institute_id, admission_id)
+        REFERENCES admissions(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT chk_certificate_revocation CHECK
+        ((status = 'ISSUED' AND revoked_at IS NULL)
+         OR (status = 'REVOKED' AND revoked_at IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 
@@ -720,46 +502,11 @@ CREATE TABLE auth_audit_logs (
     CONSTRAINT fk_auth_audit_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Fee actor references are declared after users to keep table creation order simple.
-ALTER TABLE fee_structures
-    ADD CONSTRAINT fk_fee_structure_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
-    ADD CONSTRAINT fk_fee_structure_activated_by FOREIGN KEY (activated_by) REFERENCES users(id) ON DELETE RESTRICT;
+-- References from academic records to authenticated users are declared after users exists.
+ALTER TABLE student_exam_results
+    ADD CONSTRAINT fk_exam_result_recorded_by FOREIGN KEY (recorded_by)
+        REFERENCES users(id) ON DELETE RESTRICT;
 
-ALTER TABLE student_fee_charges
-    ADD CONSTRAINT fk_fee_charge_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE student_fee_charge_adjustments
-    ADD CONSTRAINT fk_fee_adjustment_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
-    ADD CONSTRAINT fk_fee_adjustment_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE cash_drawer_sessions
-    ADD CONSTRAINT fk_cash_drawer_opened_by FOREIGN KEY (opened_by) REFERENCES users(id) ON DELETE RESTRICT,
-    ADD CONSTRAINT fk_cash_drawer_closed_by FOREIGN KEY (closed_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE fee_payments
-    ADD CONSTRAINT fk_fee_payment_collected_by FOREIGN KEY (collected_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE fee_due_updates
-    ADD CONSTRAINT fk_fee_due_updated_by FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE fee_receipts
-    ADD CONSTRAINT fk_fee_receipt_issued_by FOREIGN KEY (issued_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE fee_waivers
-    ADD CONSTRAINT fk_fee_waiver_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
-    ADD CONSTRAINT fk_fee_waiver_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE fee_refunds
-    ADD CONSTRAINT fk_fee_refund_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
-    ADD CONSTRAINT fk_fee_refund_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT,
-    ADD CONSTRAINT fk_fee_refund_paid_by FOREIGN KEY (paid_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE fee_payment_reversals
-    ADD CONSTRAINT fk_fee_reversal_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
-    ADD CONSTRAINT fk_fee_reversal_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE cash_drawer_movements
-    ADD CONSTRAINT fk_cash_movement_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT;
-
-ALTER TABLE student_fee_ledger_entries
-    ADD CONSTRAINT fk_fee_ledger_posted_by FOREIGN KEY (posted_by) REFERENCES users(id) ON DELETE RESTRICT;
+ALTER TABLE student_certificates
+    ADD CONSTRAINT fk_certificate_recorded_by FOREIGN KEY (recorded_by)
+        REFERENCES users(id) ON DELETE RESTRICT;
