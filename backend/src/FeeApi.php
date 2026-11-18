@@ -147,7 +147,7 @@ function api_activate_fee_structure(array $session, int $instituteId, int $struc
             api_error('FEE_STRUCTURE_EMPTY', 'A fee structure needs at least one item.', 422);
         }
         $retire = $pdo->prepare(
-            "UPDATE fee_structures SET status = 'INACTIVE', effective_to = CASE WHEN effective_to IS NULL OR effective_to >= CURRENT_DATE THEN DATE_SUB(CURRENT_DATE, INTERVAL 1 DAY) ELSE effective_to END
+            "UPDATE fee_structures SET status = 'INACTIVE'
              WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE'"
         );
         $retire->execute([$instituteId, $structure['cts_trade_id']]);
@@ -330,7 +330,7 @@ function api_fee_payment(array $session, int $instituteId, int $accountId): neve
             if (!$charge) throw new DomainException('Allocation charge does not belong to this account.');
             $outstanding = api_money_cents((string) $charge['amount'])
                 - api_money_cents((string) $charge['paid'])
-                - api_money_cents((string) $charge['waived']);
+                - api_money_cents((string) $charge['waived']) + api_signed_money_cents((string) $charge['adjusted']);
             if ($cents > $outstanding) throw new DomainException('Allocation exceeds the unpaid charge balance.');
             $normalized[$chargeId] = [$cents, $charge];
             $sum += $cents;
@@ -371,7 +371,7 @@ function api_fee_payment(array $session, int $instituteId, int $accountId): neve
 
         $balanceQuery = $pdo->prepare('SELECT COALESCE(SUM(debit_amount - credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?');
         $balanceQuery->execute([$instituteId, $accountId]);
-        $balance = api_money_cents((string) $balanceQuery->fetchColumn());
+        $balance = api_signed_money_cents((string) $balanceQuery->fetchColumn());
         $nextDue = $balance <= 0 ? null : $dueDate;
         if ($balance > 0 && $nextDue === null) {
             $pdo->rollBack();
