@@ -585,7 +585,7 @@ CREATE TABLE users (
     password_changed_at DATETIME(6) NULL,
     last_login_at DATETIME(6) NULL,
     auth_version BIGINT UNSIGNED NOT NULL DEFAULT 1,
-    -- One-time authorization issued only by trusted provisioning authority.
+    -- Trusted one-time bootstrap; authorization expires after 24 hours.
     first_institute_setup_authorized_at DATETIME(6) NULL,
     first_institute_setup_consumed_at DATETIME(6) NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
@@ -619,13 +619,13 @@ CREATE TABLE user_institute_roles (
     granted_by BIGINT UNSIGNED NULL,
     granted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     revoked_by BIGINT UNSIGNED NULL,
-    revoked_source ENUM('ACTOR','SYSTEM') NULL,
     revoked_reason VARCHAR(100) NULL,
     revoked_at DATETIME(6) NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-    active_role_key SMALLINT UNSIGNED GENERATED ALWAYS AS
-        (CASE WHEN status = 'ACTIVE' THEN role_id ELSE NULL END) STORED,
-    UNIQUE KEY uq_auth_active_membership (user_id, institute_id, active_role_key),
+    -- One active role per user/institute; revoked history remains reusable.
+    active_institute_id BIGINT UNSIGNED GENERATED ALWAYS AS
+        (CASE WHEN status = 'ACTIVE' THEN institute_id ELSE NULL END) STORED,
+    UNIQUE KEY uq_auth_active_membership (user_id, active_institute_id),
     KEY idx_auth_membership_institute (institute_id, status, role_id),
     KEY idx_auth_membership_user (user_id, status),
     CONSTRAINT fk_auth_membership_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
@@ -635,11 +635,9 @@ CREATE TABLE user_institute_roles (
     CONSTRAINT fk_auth_membership_revoker FOREIGN KEY (revoked_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT chk_auth_membership_revoke CHECK (
         (status = 'ACTIVE' AND revoked_at IS NULL AND revoked_by IS NULL
-         AND revoked_source IS NULL AND revoked_reason IS NULL)
+         AND revoked_reason IS NULL)
         OR (status = 'REVOKED' AND revoked_at IS NOT NULL
-            AND revoked_source IS NOT NULL AND revoked_reason IS NOT NULL
-            AND ((revoked_source = 'ACTOR' AND revoked_by IS NOT NULL)
-              OR (revoked_source = 'SYSTEM' AND revoked_by IS NULL)))
+            AND revoked_reason IS NOT NULL)
     )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -703,8 +701,6 @@ CREATE TABLE auth_audit_logs (
     outcome ENUM('SUCCESS','DENIED','FAILURE') NOT NULL,
     occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     ip_address VARBINARY(16) NULL,
-    correlation_id CHAR(36) NULL,
-    safe_metadata JSON NULL,
     KEY idx_auth_audit_target_time (target_user_id, occurred_at),
     KEY idx_auth_audit_institute_time (institute_id, occurred_at),
     KEY idx_auth_audit_event_time (event_code, occurred_at),
