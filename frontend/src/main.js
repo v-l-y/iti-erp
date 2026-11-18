@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import PrimeVue from 'primevue/config'
 import Aura from '@primeuix/themes/aura'
+import { definePreset } from '@primeuix/themes'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
@@ -17,9 +18,19 @@ import 'primeicons/primeicons.css'
 import 'primeflex/primeflex.css'
 import './styles.css'
 
+const Windows10Preset = definePreset(Aura, {
+  semantic: {
+    primary: {
+      50: '#eff6fc', 100: '#deecf9', 200: '#c7e0f4', 300: '#83b9e8',
+      400: '#4f9de0', 500: '#0078d4', 600: '#106ebe', 700: '#005a9e',
+      800: '#004578', 900: '#003258', 950: '#001e36',
+    },
+  },
+})
+
 const app = createApp(App)
 app.use(router)
-app.use(PrimeVue, { theme: { preset: Aura, options: { darkModeSelector: '.app-dark' } } })
+app.use(PrimeVue, { theme: { preset: Windows10Preset, options: { darkModeSelector: '.app-dark' } } })
 app.component('Button', Button)
 app.component('InputText', InputText)
 app.component('InputNumber', InputNumber)
