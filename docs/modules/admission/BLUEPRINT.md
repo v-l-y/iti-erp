@@ -1,7 +1,7 @@
 # Admission — Blueprint
 
 ## Scope
-Institute-owned CTS admission capture, verification, decision and enrollment linkage. The UI remains a local preview. Proposed `academic_years`, `batches`, `students` and `admissions` tables are now present in `schema.sql`; this DDL is not a migration or proof of runtime implementation.
+Institute-owned CTS admission capture, verification, decision and enrollment linkage. The UI remains a local preview. Proposed `academic_years`, `batches`, `students`, `admissions` and `enrollments` tables are present in `schema.sql`; fee accounts reference enrollments. This DDL is not a migration or proof of runtime implementation.
 
 ## Core policy
 - Common Academic Year across all institutes.
@@ -15,10 +15,10 @@ Institute-owned CTS admission capture, verification, decision and enrollment lin
 - Optional APAAR ID is an extension beyond the 22 upload fields; obtain required trainee/guardian consent before creation or use, and do not make admission verification depend on it.
 
 ## Current DDL and pending records
-- Present: `academic_years`, ITSU-linked `batches`, institute-scoped `students`, and `admissions` with the DGT 2026 upload fields, verification status and post-verification PRN.
+- Present: `academic_years`, ITSU-linked `batches`, institute-scoped `students`, `admissions` with DGT 2026 upload fields and post-verification PRN, and one enrollment row per admission. Fee accounts reference the enrollment.
 - Institute MIS code, trade, shift and unit are resolved through institute/batch/ITSU relationships rather than duplicated in `admissions`.
 - Each ITSU stores whether its approved affiliation is under DST. The dual-mode admission answer must match this value; enforce the cross-record rule in admission workflow/API.
-- Pending: versioned DGT calendar records, full enrollment lifecycle, decision audit history and complete admission workflow persistence.
+- Pending: versioned DGT calendar records, complete enrollment transition/audit history, cross-institute identity checks and admission API workflow.
 
 ## Validation and safety
 No cross-institute references; no duplicate active enrollment for the same intended program; immutable origin batch/year after approval; explicit rejected/withdrawn/cancelled histories; permissions for review/approval; official data minimization, access limits and audit retention.
