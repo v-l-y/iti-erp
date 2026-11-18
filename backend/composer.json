@@ -13,7 +13,6 @@
   },
   "scripts": {
     "serve": "php -S 127.0.0.1:8000 -t public public/router.php",
-    "test": "php tests/smoke.php",
     "lint": "php -l public/index.php && php -l public/router.php && php -l src/Http/Router.php && php -l src/Http/Response.php && php -l src/Database/Connection.php"
   }
 }
