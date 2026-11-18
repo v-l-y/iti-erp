@@ -275,11 +275,13 @@ CREATE TABLE students (
     UNIQUE KEY uq_student_tenant (institute_id, id),
     CONSTRAINT fk_student_institute FOREIGN KEY (institute_id)
         REFERENCES institutes(id) ON DELETE RESTRICT,
-    CONSTRAINT chk_student_mobile CHECK (mobile_number NOT REGEXP '[^0-9]'),
+    CONSTRAINT chk_student_mobile CHECK
+        (CHAR_LENGTH(mobile_number) = 10 AND mobile_number NOT REGEXP '[^0-9]'),
     CONSTRAINT chk_student_uid CHECK
-        (uid_number IS NULL OR (LEFT(uid_number, 1) <> '0' AND uid_number NOT REGEXP '[^0-9]')),
+        (uid_number IS NULL OR (CHAR_LENGTH(uid_number) = 12 AND LEFT(uid_number, 1) <> '0'
+         AND uid_number NOT REGEXP '[^0-9]')),
     CONSTRAINT chk_student_apaar CHECK
-        (apaar_id IS NULL OR apaar_id NOT REGEXP '[^0-9]'),
+        (apaar_id IS NULL OR (CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]')),
     CONSTRAINT chk_student_pwd_category CHECK
         ((has_disability = FALSE AND pwd_category IS NULL)
          OR (has_disability = TRUE AND pwd_category IS NOT NULL))
