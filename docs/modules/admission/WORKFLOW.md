@@ -3,7 +3,7 @@
 1. Principal/authorized Administrator establishes institute, trade unit and ITSU through the permitted core foundation.
 2. Select common Academic Year, ITSU and the applicable DGT training calendar period; establish a valid batch. A six-month trade chooses Batch I/II; longer trade uses Regular.
 3. For two-year trades, plan Course Years 1 and 2; keep future Year 2 dates NULL in PLANNED state if the applicable published calendar is not yet available.
-4. Capture admission application and the exact approved Annexure-I fields; validate required information and institute ownership.
+4. Capture admission application and the exact approved Annexure-I fields; validate required information, institute ownership and that Dual Mode matches the selected ITSU's DST affiliation.
 5. Submit -> review -> request correction, reject or approve with auditable operator, timestamp and reason where applicable.
 6. On approval, lock the original admission batch and admission Academic Year, create the appropriate enrollment and prevent disallowed duplicate admissions.
 7. Pass approved enrollment reference to Fee Management to open the institute-scoped student fee account and assess applicable institute/CTS trade charges.
