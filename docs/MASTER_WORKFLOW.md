@@ -19,4 +19,4 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 - Other roles have only explicitly assigned permissions.
 
 ## Design prerequisites still open
-Eight Authentication tables are now present as proposed DDL in `schema.sql`, but no authentication runtime is implemented. Base batch/admission/exam/certificate records are present in the proposed DDL. Full admission application fields, enrollment lifecycle and calendar publication records remain open. See module documents for proposed controls, decision points and unresolved schema dependencies.
+Eight Authentication tables are now present as proposed DDL in `schema.sql`, but no authentication runtime is implemented. Admission/batch tables are not yet present in the consolidated DDL. See module documents for proposed controls, decision points and unresolved schema dependencies.

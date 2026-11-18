@@ -35,4 +35,4 @@ A minimal Vue 3/Vite frontend scaffold, routing, layout, API transport wrapper a
 Backend controllers/services/API endpoints, migrations, seed data, executable tests, deployments, business module screens and additional implementations. Preserve pre-existing project files until separately reviewed; no blanket deletion.
 
 ## Status
-Backend remains design foundation. Authentication persistence is represented by eight proposed tables in the consolidated DDL. The consolidated DDL includes base batch, student, admission, exam-result and certificate records. Full Annexure-I admission details, enrollment workflow persistence and DGT calendar binding remain pending. None of the DDL is applied to a live database. A minimal frontend scaffold exists but authentication runtime does not.
+Backend remains design foundation. Authentication persistence is represented by eight proposed tables in the consolidated DDL. Admission persistence remains pending. None of the DDL is applied to a live database. A minimal frontend scaffold exists but authentication runtime does not.

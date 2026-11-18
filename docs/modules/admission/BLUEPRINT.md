@@ -1,7 +1,7 @@
 # Admission — Blueprint
 
 ## Scope
-Institute-owned ITI admission capture, verification, admission decision and enrollment linkage. Design only. Base `academic_years`, `batches`, `batch_course_years`, `students` and `admissions` tables are present in `schema.sql`. The approved Annexure-I field set, application review details, enrollment linkage, DGT calendar binding and admission audit events are still pending.
+Institute-owned ITI admission capture, verification, admission decision and enrollment linkage. Design only. Admission/batch/student schema is **not yet present** in the current `schema.sql`.
 
 ## Core policy
 - Common Academic Year across all institutes.
@@ -13,11 +13,18 @@ Institute-owned ITI admission capture, verification, admission decision and enro
 - Do not introduce a Final Seat Matrix prerequisite. Admission follows an authorized ITSU-linked batch.
 - Preserve the approved DGT Annexure-I admission data set (22 official fields), with source-verified exact labels/types before schema freeze. Do not invent regulatory fields.
 
-## Current DDL and pending admission records
-- Present: shared `academic_years`; institute/ITSU-linked `batches`; `batch_course_years` with planned/confirmed course-year state and optional training dates; institute-scoped `students`; and base `admissions` records.
-- Pending: published `dgt_calendar_periods` and historical versions; exact approved Annexure-I application details; application decision/provenance; enrollment linkage and duplicate-active-enrollment control; admission audit events.
+## Planned relational entities (NOT existing in current schema)
+- `academic_years`: shared academic-year records.
+- `dgt_calendar_periods`: published governing calendar periods and historical versions as required.
+- `batches`: institute_id, itsu_id, original admission academic_year_id, batch type, training period/version binding and state.
+- `batch_course_years`: batch, year number, relevant academic year, planned/confirmed state, training dates and calendar binding.
+- `students`: institute-scoped trainee identity with controlled deduplication and privacy.
+- `admission_applications`: institute, student, original batch, admission academic year, source application identifier, decision/status and provenance.
+- `admission_application_details`: approved Annexure-I fields (exact field inventory pending official verification).
+- `enrollments`: approved admission-to-batch mapping, lifecycle and immutable origin links.
+- `admission_audit_events`: status transitions, verifier and timestamp.
 
-The exact official field inventory remains pending source verification. Do not add guessed regulatory fields.
+Names and relationships are proposals, pending cross-check with published rules and the master schema before adding DDL.
 
 ## Validation and safety
 No cross-institute references; no duplicate active enrollment for the same intended program; immutable origin batch/year after approval; explicit rejected/withdrawn/cancelled histories; permissions for review/approval; official data minimization, access limits and audit retention.
