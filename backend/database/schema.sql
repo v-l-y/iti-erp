@@ -343,6 +343,9 @@ CREATE TABLE exam_sessions (
     CONSTRAINT chk_exam_year CHECK (exam_year >= 2000)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The application must require a prior FAIL for re-attempts and require the
+-- new exam session to be SUPPLEMENTARY; the FK below preserves same-student,
+-- same-course-year and same-component history.
 CREATE TABLE student_exam_results (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
@@ -382,6 +385,8 @@ CREATE TABLE student_exam_results (
          OR (result_status <> 'PENDING' AND result_declared_at IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Presence of an ISSUED row means a certificate was recorded as issued.
+-- The issuing workflow must verify official pass/completion eligibility first.
 CREATE TABLE student_certificates (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
