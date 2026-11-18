@@ -148,6 +148,26 @@ function api_create_exam_attempt(array $session, int $instituteId, int $enrollme
     api_json(['id' => $attemptId, 'attempt_number' => $attemptNumber, 'attempt_type' => $type, 'result_status' => $overall], 201);
 }
 
+function api_create_certificate_record(array $session, int $instituteId, int $enrollmentId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'examination.manage');
+    $body = api_body();
+    $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
+    if ($remarks !== null && strlen($remarks) > 500) api_error('VALIDATION_FAILED', 'Certificate remarks are too long.', 422);
+    $check = api_db()->prepare("SELECT id FROM enrollments WHERE id=? AND institute_id=? AND status IN ('ACTIVE','COMPLETED')");
+    $check->execute([$enrollmentId,$instituteId]);
+    if (!$check->fetchColumn()) api_error('ENROLLMENT_NOT_FOUND', 'Enrollment was not found.', 404);
+    try {
+        $stmt=api_db()->prepare("INSERT INTO student_certificates (institute_id,enrollment_id,issue_status,remarks,recorded_by) VALUES (?,?,'NOT_ISSUED',?,?)");
+        $stmt->execute([$instituteId,$enrollmentId,$remarks,$session['user_id']]);
+    } catch(PDOException $error) {
+        if ((string)$error->getCode()==='23000') api_error('CERTIFICATE_EXISTS','Certificate record already exists.',409);
+        throw $error;
+    }
+    api_json(['id'=>(int)api_db()->lastInsertId(),'issue_status'=>'NOT_ISSUED'],201);
+}
+
 function api_issue_certificate(array $session, int $instituteId, int $enrollmentId): never
 {
     api_csrf_guard($session);
@@ -192,13 +212,15 @@ function api_issue_certificate(array $session, int $instituteId, int $enrollment
                 api_error('CERTIFICATE_NOT_ELIGIBLE', 'All required Course Years must have a passing result.', 409);
             }
         }
-        $save = $pdo->prepare(
-            "INSERT INTO student_certificates
-             (institute_id, enrollment_id, certificate_type, issue_status, certificate_number, issued_on, remarks, recorded_by, issued_by)
-             VALUES (?, ?, 'CTS_FINAL', 'ISSUED', ?, ?, ?, ?, ?)"
-        );
-        $save->execute([$instituteId, $enrollmentId, $number, $date, $remarks, $session['user_id'], $session['user_id']]);
-        $certificateId = (int) $pdo->lastInsertId();
+        $record = $pdo->prepare("SELECT id FROM student_certificates WHERE institute_id=? AND enrollment_id=? AND certificate_type='CTS_FINAL' AND issue_status='NOT_ISSUED' FOR UPDATE");
+        $record->execute([$instituteId,$enrollmentId]);
+        $certificateId = $record->fetchColumn();
+        if (!$certificateId) {
+            $pdo->rollBack();
+            api_error('CERTIFICATE_RECORD_REQUIRED', 'Create the NOT_ISSUED certificate record before issuing it.', 409);
+        }
+        $save = $pdo->prepare("UPDATE student_certificates SET issue_status='ISSUED',certificate_number=?,issued_on=?,remarks=?,issued_by=? WHERE id=? AND institute_id=? AND issue_status='NOT_ISSUED'");
+        $save->execute([$number,$date,$remarks,$session['user_id'],$certificateId,$instituteId]);
         $pdo->commit();
     } catch (PDOException $error) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -222,6 +244,10 @@ function api_exam_routes(string $method, string $path, ?array $session): bool
         api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
     }
     if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/certificate$#', $path, $m) === 1 && $method === 'POST') {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        api_create_certificate_record($session, (int) $m[1], (int) $m[2]);
+    }
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/certificate/issue$#', $path, $m) === 1 && $method === 'POST') {
         if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
         api_issue_certificate($session, (int) $m[1], (int) $m[2]);
     }
