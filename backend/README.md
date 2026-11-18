@@ -27,8 +27,12 @@ For local HTTP, set `APP_ENV=development`. Production uses the host-only `__Host
 | GET | `/api/me` | Return user, institute memberships, selected institute role and permissions |
 | POST | `/api/institutes/initial` | Atomically create the authorized Principal's first institute and membership |
 | POST | `/api/auth/logout` | Revoke the current session |
+| GET | `/api/master/cts-trades?institute_id=<id>` | Read active global CTS trades in the authorized institute context |
+| GET | `/api/master/shifts?institute_id=<id>` | Read active global shifts in the authorized institute context |
+| GET/POST | `/api/institutes/<id>/trade-units` | List or create institute CTS trade units |
+| GET/POST | `/api/institutes/<id>/itsu` | List or create institute ITSU registrations |
 
-When a user belongs to multiple institutes, pass `?institute_id=<id>` to `/api/me` to resolve the selected institute. Every future institute endpoint must independently validate active membership, institute status and explicit role permission; UI selection is not authorization.
+Core reads require an active institute membership and the `institute.view` grant; core writes require `institute.manage`. Missing grants deny access. Permission grants are not provisioned yet. When a user belongs to multiple institutes, pass `?institute_id=<id>` to `/api/me` to resolve the selected institute. Every future institute endpoint must independently validate active membership, institute status and explicit role permission; UI selection is not authorization.
 
 ## Trusted Principal invitation
 
@@ -36,4 +40,4 @@ Run `php backend/bin/invite-principal.php <email> <display-name>` from a trusted
 
 ## Current boundary
 
-Authentication and Principal onboarding are the first runtime slice. Password recovery, persistent institute selection, core master CRUD, admission, fees and examination APIs are not implemented. No schema migration or business fixture data is included.
+Authentication and Principal onboarding are the first runtime slice. Password recovery, persistent institute selection, academic-year/batch, admission, fees and examination APIs are not implemented. No schema migration or business fixture data is included.
