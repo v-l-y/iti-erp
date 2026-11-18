@@ -178,6 +178,7 @@ CREATE TABLE itsu_register (
     institute_id BIGINT UNSIGNED NOT NULL,
     trade_unit_id BIGINT UNSIGNED NOT NULL,
     shift_id BIGINT UNSIGNED NOT NULL,
+    is_dst_affiliated BOOLEAN NOT NULL,
 
     status ENUM('ACTIVE', 'INACTIVE')
         NOT NULL DEFAULT 'ACTIVE',
