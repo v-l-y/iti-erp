@@ -145,8 +145,9 @@ function api_refund(array $session,int $instituteId,string $action,?int $refundI
             $pdo->prepare('UPDATE fee_refunds SET status=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?')->execute([$decision,$session['user_id'],$refundId,$instituteId]);
         }else{
             $account=$pdo->prepare('SELECT id FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');$account->execute([$r['student_fee_account_id'],$instituteId]);
-            $balance=$pdo->prepare('SELECT SUM(debit_amount-credit_amount) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');$balance->execute([$instituteId,$r['student_fee_account_id']]);$net=api_money_cents((string)$balance->fetchColumn());
-            if(api_money_cents($r['amount']) > max(0,-$net)){$pdo->rollBack();api_error('REFUND_CREDIT_CHANGED','Available credit changed before payout.',409);}
+            $balance=$pdo->prepare('SELECT SUM(debit_amount-credit_amount) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');$balance->execute([$instituteId,$r['student_fee_account_id']]);$net=api_signed_money_cents((string)$balance->fetchColumn());
+            $reserved=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? AND id<>? AND status IN ('PENDING','APPROVED')");$reserved->execute([$instituteId,$r['student_fee_account_id'],$refundId]);
+            if(api_money_cents($r['amount']) > max(0,-$net-api_money_cents((string)$reserved->fetchColumn()))){$pdo->rollBack();api_error('REFUND_CREDIT_CHANGED','Available credit changed before payout.',409);}
             $drawerId=null;
             if($r['refund_method']==='CASH'){
                 $d=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");$d->execute([$instituteId,$session['user_id']]);$drawerId=$d->fetchColumn();
