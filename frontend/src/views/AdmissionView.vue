@@ -29,7 +29,7 @@ const definition = {
       select('trainee_type', 'Trainee type', ['Select trainee type', 'Private', 'Trainee'], true),
       select('has_disability', 'Person with disability', ['Select Yes or No', 'Yes', 'No'], true),
       select('pwd_category', 'PWD category (if applicable)', ['Select if applicable', 'Blind', 'Deaf', 'Motor Disability', 'Mental Disability'], false),
-      select('is_dual_mode', 'Is trainee Dual Mode?', ['Select Yes or No', 'Yes', 'No'], true),
+      field('is_dual_mode', 'Is trainee Dual Mode?', 'select', true, ['Select Yes or No', 'Yes', 'No'], 'Yes only for a DST-affiliated ITSU; No only for a non-DST ITSU.'),
       select('economically_weaker_section', 'Economically Weaker Section (EWS)', ['Select Yes or No', 'Yes', 'No'], true),
       field('apaar_id', 'APAAR ID (optional)', 'text', false, [], 'Optional; trainee verification must not depend on providing it'),
     ]},
