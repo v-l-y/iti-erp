@@ -11,3 +11,7 @@ Do not implement a migration runner, run the schema, or add tests until separate
 ## Financial integrity review (2026-11-18)
 
 Schema now uses composite tenant/account keys for payment and waiver allocations and adjustments, plus same-structure/head source charge consistency. DB CHECK constraints verify core approval/drawer closing fields. **The initial schema is not a runtime financial engine**: aggregate allocations, refund availability, immutable posted rows, cash drawer status at transaction time, transactional ledger and receipts still require service-level locking and atomic posting; these are explicitly contracted at the end of schema.sql. Users and enrollments remain pending tables. No DB execution or migration was done.
+
+### Foundation database triggers
+
+The initial schema includes MySQL CLI `DELIMITER` trigger guards for activated fee structure immutability, immutable posted ledger/cash movements, and closed drawer protections. The schema is intended for MySQL CLI import; a naïve PDO SQL splitter cannot parse `DELIMITER`. It has **not** been executed. Domain services must also lock the relevant fee account and cash drawer rows, enforce aggregate payment/waiver/refund limits, verify all polymorphic source references, apply actor/RBAC checks, and atomically post receipts, ledger and money movements. These runtime behaviors are not complete while authentication/enrollment APIs are missing.
