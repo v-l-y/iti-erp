@@ -1,0 +1,28 @@
+# Examination and Certification - Blueprint
+
+## Scope
+Institute-scoped recording of student CTS exam outcomes, supplementary attempts, and final certificate issue status. These are proposed design records only; they do not represent implemented APIs, screens, or migrations.
+
+## Core policy
+- Attach exam records to the approved `enrollments` row. This preserves institute scope and the admission identity without duplicating student, batch, or trade data.
+- Store each main or supplementary attempt as a new record. Never replace a failed or absent result with a later attempt's result.
+- Record paper/subject outcomes so failed papers can be identified for supplementary attempts. Store the subject name as it appeared for that attempt.
+- Use `PENDING`, `PASS`, `FAIL`, and `ABSENT` for outcome status. `SUPPLEMENTARY` describes the attempt type, not an outcome.
+- Keep certificate issue status separate from exam results. Certificate eligibility is derived from the required course-year outcomes and must be enforced by the authorized workflow.
+- A certificate marked `ISSUED` must have a certificate number and issue date. `NOT_ISSUED` must not carry those issue details.
+- Keep all records institute-scoped and record the user who entered each attempt/certificate status.
+
+## Proposed tables
+- `student_exam_attempts`: one row per enrollment, course year and attempt number; records main/supplementary type and the published overall status.
+- `student_exam_subject_results`: paper/subject result details for an attempt; supports identification of failed papers and supplementary follow-up.
+- `student_certificates`: one CTS final certificate status per enrollment, including issue details when issued.
+
+## Validation rules
+- Attempt numbers are unique within an enrollment and course year. The first attempt is MAIN; a later attempt following a failed/absent required paper is SUPPLEMENTARY. Enforce ordering and prior-attempt eligibility in the workflow.
+- Overall attempt status must agree with the recorded subject outcomes. Enforce this in the workflow because a SQL row constraint cannot validate an aggregate across child rows.
+- Course Year 2 is valid only for a two-year trade. Course-year eligibility is checked against the linked ITSU trade duration.
+- Certificate issuance requires all required course-year outcomes to be passed and authorized review. The DDL stores issue status and evidence; workflow/API checks eligibility.
+- Do not add a separate student-result status field to `students` or `enrollments`; it would duplicate attempt history and become stale.
+
+## Dependencies and status
+Depends on admissions/enrollments and CTS trade duration. The DDL is proposed design only. Exam rules such as passing thresholds, official exam identifiers, and certificate authority-specific fields are not specified here and need an approved source before adding them.

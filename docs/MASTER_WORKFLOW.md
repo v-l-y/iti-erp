@@ -7,10 +7,13 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 3. Select common Academic Year, the relevant ITSU and applicable training calendar; create a batch. Bind original admission academic year and batch permanently.
 4. Capture and review trainee admission information under that institute; approve or reject explicitly. On approval, create enrollment without cross-institute data leakage.
 5. Attach the student's fee account to the approved admission/enrollment and the institute/trade-specific fee structure; assess charges.
-6. Accept payments, including partial payments; issue receipts, update next due dates manually or under a declared policy, and maintain an auditable ledger.
-7. Process waivers, refunds and reversals through authorized review and accounting paths; cash movements require an appropriate cash drawer session.
-8. Authorized staff may read only their institute data; institute administrators manage delegated access and preserve an audit trail of sensitive actions.
-9. Never infer successful admission, payment or refund from a draft or unapproved record. Any failure must not leave partial committed financial allocations.
+6. Record each exam attempt against the approved enrollment and Course Year. Keep main and supplementary attempts as separate records; preserve prior outcomes.
+7. Record paper/subject results for each attempt. A failed paper remains identifiable for supplementary examination; overall attempt status follows the recorded result.
+8. Record CTS final certificate status separately from exam outcomes. Mark it ISSUED only with certificate number and issue date; otherwise retain NOT_ISSUED.
+9. Accept payments, including partial payments; issue receipts, update next due dates manually or under a declared policy, and maintain an auditable ledger.
+10. Process waivers, refunds and reversals through authorized review and accounting paths; cash movements require an appropriate cash drawer session.
+11. Authorized staff may read only their institute data; institute administrators manage delegated access and preserve an audit trail of sensitive actions.
+12. Never infer successful admission, payment or refund from a draft or unapproved record. Any failure must not leave partial committed financial allocations.
 
 ## Role boundaries
 - Regulatory administration, where applicable, manages global reference publications and Principal account status, not institute creation on behalf of a Principal.
