@@ -26,6 +26,7 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | GET | `/api/auth/csrf` | Retrieve the session-bound CSRF token |
 | GET | `/api/me` | Read user, institute memberships, role and permissions |
 | POST | `/api/auth/logout` | Revoke current session |
+| POST | `/api/auth/password-reset` | Consume reset token, change password, revoke sessions |
 | POST | `/api/institutes/initial` | Atomically create authorized Principal's first institute |
 | GET/POST | `/api/master/cts-trades?institute_id=<id>` | Read/create global CTS trades; writes require `masters.manage` |
 | GET/POST | `/api/master/shifts?institute_id=<id>` | Read/create global shifts; writes require `masters.manage` |
@@ -45,9 +46,13 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | GET/POST | `/api/institutes/<id>/enrollments/<enrollment-id>/fee-account` | Read/open account and post initial charges |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/payments` | Post allocated payment, receipt, ledger and cash movement atomically |
 | GET | `/api/institutes/<id>/fee-accounts/<account-id>/receipts` | Read receipt history |
+| POST | `/api/institutes/<id>/fee-accounts/<account-id>/close` | Close a settled account |
+| POST | `/api/institutes/<id>/fee-accounts/<account-id>/reopen` | Reopen account with outstanding due date and reason |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/due-date` | Record a manual next due date change |
+| GET | `/api/institutes/<id>/cash-drawers` | Read drawer history |
 | POST | `/api/institutes/<id>/cash-drawers/open` | Open a collector drawer |
 | POST | `/api/institutes/<id>/cash-drawers/close` | Reconcile and close drawer |
+| POST | `/api/institutes/<id>/cash-drawers/adjustments` | Post manual cash-in/cash-out movement |
 | POST | `/api/institutes/<id>/fee-adjustments` | Request charge adjustment |
 | POST | `/api/institutes/<id>/fee-adjustments/<id>/decision` | Approve/reject adjustment and post ledger entry |
 | POST | `/api/institutes/<id>/fee-waivers` | Request waiver |
@@ -65,6 +70,8 @@ Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`.
 
 Run `php backend/bin/invite-principal.php <email> <display-name>` from a trusted server shell. It creates an invitation, one-time setup authorization and fixed Principal/Administrator role records. It prints the invitation token once; deliver it through a trusted channel. Only the token hash is stored.
 
+For password recovery, run `php backend/bin/issue-password-reset.php <email>` from a trusted shell and deliver the one-time token. Explicit role grants can be managed with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
+
 ## Remaining contract gaps
 
-The DDL has no DGT calendar-period records, course-year progression/training dates, APAAR consent field or correction-history table for exam results. The API therefore does not invent these fields. Password recovery, cash drawer adjustment movements, fee-account close/reopen, and status/correction reads for pending financial requests remain to be implemented. Schema changes, database execution and test runs are not included.
+The DDL has no DGT calendar-period records, course-year progression/training dates, APAAR consent field or correction-history table for exam results. The API therefore does not invent these fields. Password recovery, cash drawer adjustment reasons are not persisted because the schema has no reason field; fee-account close/reopen and pending financial status reads are implemented. Schema changes, database execution and test runs are not included.
