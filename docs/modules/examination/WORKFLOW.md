@@ -1,6 +1,6 @@
 # Examination and Certification - Workflow
 
-This is a design workflow, not a statement of implemented screens or APIs.
+This is the governing design workflow. Initial exam-attempt, subject-result and certificate record/issue APIs are implemented.
 
 1. Select an approved enrollment in the active institute.
 2. Select the applicable Course Year and create a MAIN attempt with its exam date and subject/paper results.
