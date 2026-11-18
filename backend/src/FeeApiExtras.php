@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/FeeApi.php';
 
-function api_fee_ledger(array $pdo, int $instituteId, int $accountId, string $type, string $sourceType, int $sourceId, int $debit, int $credit, int $actor): void
+function api_fee_ledger(PDO $pdo, int $instituteId, int $accountId, string $type, string $sourceType, int $sourceId, int $debit, int $credit, int $actor): void
 {
     $stmt = $pdo->prepare(
         'INSERT INTO student_fee_ledger_entries
