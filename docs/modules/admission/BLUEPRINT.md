@@ -1,7 +1,7 @@
 # Admission — Blueprint
 
 ## Scope
-Institute-owned ITI admission capture, verification, admission decision and enrollment linkage. Design only. Admission/batch/student schema is **not yet present** in the current `schema.sql`.
+Institute-owned CTS admission capture, verification, decision and enrollment linkage. The UI remains a local preview. Proposed `academic_years`, `batches`, `students` and `admissions` tables are now present in `schema.sql`; this DDL is not a migration or proof of runtime implementation.
 
 ## Core policy
 - Common Academic Year across all institutes.
@@ -11,7 +11,7 @@ Institute-owned ITI admission capture, verification, admission decision and enro
 - Course Year 1 belongs to admission Academic Year; Course Year 2 belongs to the next applicable Academic Year.
 - Training start and expected completion dates come from the governing DGT training calendar period; future Year 2 may be PLANNED with NULL dates until published data is available.
 - Do not introduce a Final Seat Matrix prerequisite. Admission follows an authorized ITSU-linked batch.
-- Preserve the approved DGT Annexure-I admission data set (22 official fields), with source-verified exact labels/types before schema freeze. Do not invent regulatory fields.
+- The DGT CTS-2026 State Upload checklist has 22 fields; all are required except UID/Aadhaar. Treat it as the DGT upload contract, not proof that every State uses an identical applicant-facing form. Session-specific values and date rules must come from the applicable DGT calendar.
 
 ## Planned relational entities (NOT existing in current schema)
 - `academic_years`: shared academic-year records.
