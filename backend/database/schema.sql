@@ -302,6 +302,9 @@ CREATE TABLE admissions (
     verification_status ENUM('PENDING','VERIFIED','INELIGIBLE')
         NOT NULL DEFAULT 'PENDING',
     prn VARCHAR(30) NULL,
+    decision_on DATE NULL,
+    decision_note VARCHAR(500) NULL,
+    created_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_admission_srn (state_registration_number),
@@ -317,7 +320,10 @@ CREATE TABLE admissions (
         (CHAR_LENGTH(state_registration_number) > 0
          AND state_registration_number NOT REGEXP '[^A-Za-z0-9]'),
     CONSTRAINT chk_admission_verified_prn CHECK
-        (verification_status <> 'VERIFIED' OR prn IS NOT NULL)
+        (verification_status <> 'VERIFIED' OR prn IS NOT NULL),
+    CONSTRAINT chk_admission_decision_date CHECK
+        ((admission_status = 'PENDING' AND decision_on IS NULL)
+         OR (admission_status <> 'PENDING' AND decision_on IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- 10-27. FEE MANAGEMENT V1.0 (18 TABLES) — FOUNDATION
@@ -827,3 +833,8 @@ CREATE TABLE auth_audit_logs (
     CONSTRAINT fk_auth_audit_target FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_auth_audit_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Admission data-entry accountability uses the authenticated user.
+ALTER TABLE admissions
+    ADD CONSTRAINT fk_admission_created_by FOREIGN KEY (created_by)
+        REFERENCES users(id) ON DELETE RESTRICT;
