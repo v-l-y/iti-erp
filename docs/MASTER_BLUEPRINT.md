@@ -20,6 +20,7 @@ Global CTS trade -> institute -> trade unit -> ITSU -> batch -> admission/enroll
 - [Authentication Blueprint](modules/authentication/BLUEPRINT.md) and [Workflow](modules/authentication/WORKFLOW.md)
 - [Fee Management Blueprint](modules/fee-management/BLUEPRINT.md) and [Workflow](modules/fee-management/WORKFLOW.md)
 - [Admission Blueprint](modules/admission/BLUEPRINT.md) and [Workflow](modules/admission/WORKFLOW.md)
+- [Examination and Certification Blueprint](modules/examination/BLUEPRINT.md) and [Workflow](modules/examination/WORKFLOW.md)
 
 ## Source-of-truth hierarchy
 1. This master blueprint: system scope and cross-module policy.
@@ -35,4 +36,4 @@ A minimal Vue 3/Vite frontend scaffold, routing, layout, API transport wrapper a
 Backend controllers/services/API endpoints, migrations, seed data, executable tests, deployments, business module screens and additional implementations. Preserve pre-existing project files until separately reviewed; no blanket deletion.
 
 ## Status
-Backend remains design foundation. Authentication persistence is represented by eight proposed tables in the consolidated DDL. The proposed DDL includes academic-year, batch, student, admission and base enrollment records, including DGT 2026 upload fields, post-verification PRN and fee-account enrollment linkage. The workflow defines Course Year 1/2 and calendar-based training dates, but the current DDL does not persist course-year progression, DGT calendar-period linkage or per-year training dates. Define which record owns those values and their history before extending the schema. DGT calendar history, complete enrollment transitions and API enforcement remain pending. None of the DDL is applied to a live database. A minimal frontend scaffold exists but authentication runtime does not.
+Backend remains design foundation. Authentication persistence is represented by eight proposed tables in the consolidated DDL. The proposed DDL includes academic-year, batch, student, admission, base enrollment, exam-attempt, subject-result and certificate records. Exam history is enrollment-scoped; supplementary attempts retain earlier outcomes. The workflow defines Course Year 1/2 and calendar-based training dates, but the current DDL does not persist course-year progression, DGT calendar-period linkage or per-year training dates. DGT calendar history, complete enrollment transitions and API enforcement remain pending. Exam-result aggregation, eligibility rules, and certificate authorization require workflow/API enforcement. None of the DDL is applied to a live database. A minimal frontend scaffold exists but authentication runtime does not.
