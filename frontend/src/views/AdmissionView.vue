@@ -1,46 +1,39 @@
 <script setup>
 import RecordDraft from '../components/RecordDraft.vue'
 import { field, text, select, date } from '../lib/fields'
-
 const definition = {
-  title: 'Admissions',
-  subtitle: 'Register CTS trainees against an institute batch',
-  readiness: 'UI preview · DGT 2026 upload fields',
+  title: 'Admissions', subtitle: 'Capture trainee information, review the application and link approved enrollment', readiness: 'Schema-aligned UI · admission API pending',
   sections: [
-    { id: 'applicant', label: 'Admission form', title: 'CTS trainee admission', description: 'Capture the DGT State Upload checklist fields. Institute, trade, shift, unit and session must match the selected affiliated batch.', fields: [
-      select('batch_id', 'Institute batch / ITSU', ['Select an active affiliated batch', 'Electrician · Unit 1 · Shift 1 · 2026–27'], true),
-      text('state_registration_number', 'State Registration Number (SRN)', true),
-      field('mobile_number', 'Mobile number', 'tel', true, [], '10 digits, unique per trainee; keep it active through certification'),
-      field('uid_number', 'UID number (Aadhaar)', 'text', false, [], 'Optional; 12 digits'),
-      text('full_name', 'Trainee name', true),
-      select('gender', 'Gender', ['Select gender', 'Male', 'Female', 'Others'], true),
-      field('date_of_birth', 'Date of birth', 'date', true, [], 'Must meet the age rule for the selected DGT session'),
-      text('father_guardian_name', 'Father / guardian name', true),
-      text('mother_name', 'Mother name', true),
-      field('email', 'Email ID', 'email', true, [], 'Unique per trainee; DGT does not permit duplicate email addresses.'),
-      select('category', 'Category', ['Select category', 'General', 'Other Backward Class', 'Scheduled Castes', 'Scheduled Tribes'], true),
-      select('highest_qualification', 'Highest qualification', ['Select qualification', '8th', '10th', '12th', 'Diploma', 'Graduate and Above'], true),
-      field('iti_mis_code', 'ITI MIS Code', 'text', false, [], 'Read-only from the selected institute batch', true),
-      field('trade_name', 'Trade', 'text', false, [], 'Read-only from the selected institute batch', true),
-      field('shift_number', 'Shift', 'text', false, [], 'Read-only from the selected ITSU', true),
-      field('unit_number', 'Unit', 'text', false, [], 'Read-only from the selected trade unit', true),
-      field('dgt_session_code', 'Session code', 'text', false, [], 'Read-only from the selected DGT session', true),
-      date('admitted_on', 'Admission date', true),
-      select('trainee_type', 'Trainee type', ['Select trainee type', 'Private', 'Trainee'], true),
-      select('has_disability', 'Person with disability', ['Select Yes or No', 'Yes', 'No'], true),
-      select('pwd_category', 'PWD category (if applicable)', ['Select if applicable', 'Blind', 'Deaf', 'Motor Disability', 'Mental Disability'], false),
-      field('is_dual_mode', 'Is trainee Dual Mode?', 'select', true, ['Select Yes or No', 'Yes', 'No'], 'Yes only for a DST-affiliated ITSU; No only for a non-DST ITSU.'),
-      select('economically_weaker_section', 'Economically Weaker Section (EWS)', ['Select Yes or No', 'Yes', 'No'], true),
-      field('apaar_id', 'APAAR ID (optional)', 'text', false, [], 'Optional; obtain required trainee/guardian consent before APAAR creation or use. Must not block verification.'),
+    { id: 'student', label: 'Trainee details', title: 'Student record', description: 'Student identity details are stored separately from the admission decision. Mobile and email are unique; UID and APAAR are optional.', fields: [
+      text('full_name','Trainee name',true), field('mobile_number','Mobile number','tel',true,[],'10 digits'),
+      field('uid_number','UID / Aadhaar number','text',false,[],'Optional · 12 digits'),
+      select('gender','Gender',['MALE','FEMALE','OTHERS']), date('date_of_birth','Date of birth',true),
+      text('father_guardian_name','Father / guardian name',true), text('mother_name','Mother name',true),
+      field('email','Email address','email',true), select('category','Category',['GENERAL','OBC','SC','ST']),
+      select('highest_qualification','Highest qualification',['8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE']),
+      select('has_disability','Person with disability',['No','Yes']),
+      select('pwd_category','PWD category',['BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY']),
+      select('economically_weaker_section','EWS',['No','Yes']),
+      field('apaar_id','APAAR ID','text',false,[],'Optional; consent is required before creation or use'),
     ]},
-    { id: 'decision', label: 'Admission decision', title: 'Review admission', description: 'Record the institute decision. DGT PRN is generated only after trainee verification.', fields: [
-      text('state_registration_number', 'State Registration Number (SRN)', true),
-      select('admission_status', 'Decision', ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED']),
-      date('decision_on', 'Decision date'),
-      text('decision_note', 'Decision note'),
+    { id: 'application', label: 'Admission application', title: 'Application details', description: 'Select an institute batch linked to an ITSU. Institute, trade, unit and shift are resolved through that relationship.', fields: [
+      field('batch_id','Batch ID','number',true), text('state_registration_number','State Registration Number (SRN)',true),
+      text('dgt_session_code','DGT session code',true), date('admitted_on','Admission date',true),
+      select('trainee_type','Trainee type',['PRIVATE','TRAINEE']),
+      select('is_dual_mode','Dual Mode',['No','Yes']),
+    ]},
+    { id: 'verification', label: 'Review & verification', title: 'Admission review', description: 'Submit, request correction, reject or approve with a decision date and note. Verify eligibility separately; PRN is recorded after external verification.', fields: [
+      field('admission_id','Admission ID','number',true),
+      select('admission_status','Admission decision',['PENDING','APPROVED','REJECTED','WITHDRAWN','CANCELLED']),
+      select('verification_status','Verification status',['PENDING','VERIFIED','INELIGIBLE']),
+      text('prn','PRN (after verification)'), date('decision_on','Decision date'),
+      field('decision_note','Decision note','textarea'),
+    ]},
+    { id: 'enrollment', label: 'Enrollment', title: 'Approved enrollment', description: 'Approval creates the enrollment in the same institute scope. Preserve the original admission batch and Academic Year.', fields: [
+      field('admission_id','Approved admission ID','number',true),
+      select('status','Enrollment status',['ACTIVE','COMPLETED','WITHDRAWN','CANCELLED']),
     ]},
   ],
 }
 </script>
-
 <template><RecordDraft :definition="definition" /></template>

@@ -1,28 +1,21 @@
 <script setup>
 import RecordDraft from '../components/RecordDraft.vue'
-import { field, select, date } from '../lib/fields'
-
+import { field, text, select } from '../lib/fields'
 const definition = {
-  title: 'Batches',
-  subtitle: 'Create batches from ITSU and plan their course years',
-  readiness: 'UI preview · batch schema pending',
+  title: 'Batches', subtitle: 'Create an institute batch from an ITSU and Academic Year', readiness: 'Schema-aligned UI · batch API pending',
   sections: [
-    { id: 'batches', label: 'Batch setup', title: 'Create a batch', description: 'Choose an ITSU and admission Academic Year. A Final Seat Matrix is not a prerequisite.', fields: [
-      select('itsu', 'ITSU', ['Select an ITSU', 'Electrician · Unit 1 · Shift 1', 'Fitter · Unit 1 · Shift 1']),
-      select('admission_academic_year', 'Admission Academic Year', ['Select an Academic Year', '2026–27', '2027–28']),
-      select('batch_type', 'Batch type', ['Select a batch type', 'REGULAR', 'BATCH_I', 'BATCH_II']),
-      select('calendar_period', 'DGT calendar period', ['Select a calendar period', '2026–27']),
-      select('state', 'Planning state', ['PLANNED', 'CONFIRMED']),
+    { id: 'batches', label: 'Batch register', title: 'Create batch', description: 'Every batch belongs to one institute and ITSU. Choose the common Academic Year and batch type supported by the linked trade duration.', fields: [
+      field('itsu_register_id','ITSU register ID','number',true), field('academic_year_id','Admission Academic Year ID','number',true),
+      text('batch_code','Batch code',true), select('batch_type','Batch type',['REGULAR','BATCH_I','BATCH_II']),
+      select('status','Batch status',['PLANNED','ACTIVE','COMPLETED','CANCELLED']),
     ]},
-    { id: 'courseYears', label: 'Course years', title: 'Course year plan', description: 'One-year and six-month trades use Year 1. Two-year trades also have Year 2. Future Year 2 dates can stay blank while planned.', fields: [
-      field('batch_reference', 'Batch', 'text', true), select('course_year', 'Course year', ['1', '2']),
-      select('academic_year', 'Academic Year', ['Select an Academic Year', '2026–27', '2027–28']),
-      select('state', 'Planning state', ['PLANNED', 'CONFIRMED']),
-      date('training_start_date', 'Training start date'), date('expected_end_date', 'Expected end date'),
-      select('calendar_period', 'DGT calendar period', ['Select a calendar period', '2026–27']),
+    { id: 'courseYears', label: 'Course year plan', title: 'Course year planning', description: 'One-year and six-month trades use Course Year 1. Two-year trades use Course Years 1 and 2. Future dates may remain blank while the year is planned and calendar data is unavailable.', fields: [
+      field('batch_id','Batch ID','number',true), select('course_year','Course Year',['1','2']),
+      field('academic_year_id','Academic Year ID','number',true), select('planning_status','Planning status',['PLANNED','CONFIRMED']),
+      field('training_start_date','Training start date','date'), field('expected_end_date','Expected completion date','date'),
+      field('dgt_calendar_period_id','DGT calendar period ID','number',false,[],'Calendar-period records are pending in the schema'),
     ]},
   ],
 }
 </script>
-
 <template><RecordDraft :definition="definition" /></template>

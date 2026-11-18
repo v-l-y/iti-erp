@@ -1,55 +1,23 @@
 <script setup>
 import RecordDraft from '../components/RecordDraft.vue'
 import { field, text, select, date, money, note } from '../lib/fields'
-
-const paymentMethods = ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE', 'OTHER']
-const definition = {
-  title: 'Fee management',
-  subtitle: 'Trade fee structures, student accounts, collections and controls',
-  readiness: 'UI preview · financial APIs pending',
-  sections: [
-    { id: 'heads', label: 'Fee heads', title: 'Fee heads', description: 'Define the institute fee categories used in fee structures.', fields: [
-      text('head_code', 'Head code', true), text('head_name', 'Fee head name', true),
-      note('description', 'Description'), select('status', 'Status', ['ACTIVE', 'INACTIVE']),
-    ]},
-    { id: 'structures', label: 'Fee structures', title: 'Trade fee structure', description: 'A fee structure applies to one institute and CTS trade. Academic Year, Course Year and Batch Type do not change its applicability.', fields: [
-      select('trade', 'CTS trade', ['Select a trade', 'Electrician', 'Fitter', 'Mechanic Diesel']),
-      text('structure_code', 'Structure code', true), text('structure_name', 'Structure name', true),
-      field('version_no', 'Version', 'number', true), date('effective_from', 'Effective from', true), date('effective_to', 'Effective to'),
-      select('status', 'Status', ['DRAFT', 'ACTIVE', 'INACTIVE']),
-    ]},
-    { id: 'items', label: 'Structure items', title: 'Fee structure items', description: 'Set an amount for each fee head included in the selected structure.', fields: [
-      select('fee_structure', 'Fee structure', ['Select a fee structure']),
-      select('fee_head', 'Fee head', ['Select a fee head']), money('amount', 'Amount (₹)'),
-    ]},
-    { id: 'accounts', label: 'Student accounts', title: 'Student fee account', description: 'An approved enrollment gets one account pinned to the applicable fee structure version.', fields: [
-      text('student', 'Student / enrollment', true), select('fee_structure', 'Fee structure', ['Select a fee structure']),
-      select('account_status', 'Account status', ['OPEN', 'SETTLED', 'CLOSED']), date('next_due_date', 'Next due date'),
-    ]},
-    { id: 'payments', label: 'Payments', title: 'Record a payment', description: 'Accept partial or full payments. A cash payment requires an open cash drawer. Set the next due date manually or by policy when a balance remains.', fields: [
-      text('student', 'Student fee account', true), money('amount', 'Payment amount (₹)'),
-      select('payment_method', 'Payment method', paymentMethods), text('reference_number', 'Transaction reference'),
-      field('payment_date', 'Payment date and time', 'datetime-local', true),
-      select('cash_drawer', 'Open cash drawer (cash only)', ['Select a cash drawer']), date('next_due_date', 'Next due date'),
-    ]},
-    { id: 'receipts', label: 'Receipts', title: 'Receipt lookup', description: 'Issued receipts are preserved as snapshots. A reversal voids a receipt; it does not delete it.', fields: [
-      text('receipt_number', 'Receipt number', true), text('payment_number', 'Payment number'),
-    ]},
-    { id: 'waivers', label: 'Waivers', title: 'Fee waiver request', description: 'Waivers require authorized review and allocation to fee charges.', fields: [
-      text('student', 'Student fee account', true), money('amount', 'Waiver amount (₹)'), note('reason', 'Reason for waiver'),
-    ]},
-    { id: 'refunds', label: 'Refunds', title: 'Refund request', description: 'The refundable balance must be verified against the ledger before approval.', fields: [
-      text('student', 'Student fee account', true), money('amount', 'Refund amount (₹)'),
-      select('refund_method', 'Refund method', paymentMethods), note('reason', 'Reason for refund'),
-    ]},
-    { id: 'reversals', label: 'Reversals', title: 'Payment reversal', description: 'A reversal requires authorization and a corresponding ledger entry.', fields: [
-      text('payment_number', 'Payment number', true), note('reason', 'Reason for reversal'),
-    ]},
-    { id: 'drawers', label: 'Cash drawers', title: 'Cash drawer', description: 'Open a drawer before collecting cash. Closing requires a cash reconciliation.', fields: [
-      money('opening_balance', 'Opening balance (₹)'), money('actual_closing_balance', 'Closing cash (₹)'), note('closing_note', 'Closing note'),
-    ]},
-  ],
+const methods=['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER']
+const definition={
+ title:'Fee management',subtitle:'Configure trade fees, student charges, collections and accounting history',readiness:'Schema-aligned UI · fee API pending',
+ sections:[
+  {id:'heads',label:'Fee heads',title:'Fee heads',description:'Institute-specific fee categories referenced by fee structures and charges.',fields:[text('head_code','Head code',true),text('head_name','Head name',true),note('description','Description'),select('status','Status',['ACTIVE','INACTIVE'])]},
+  {id:'structures',label:'Fee structures',title:'Institute and CTS trade fee structure',description:'Applicability is only institute + CTS trade. Academic Year, Course Year and batch type do not change it.',fields:[field('cts_trade_id','CTS trade ID','number',true),text('structure_code','Structure code',true),text('structure_name','Structure name',true),field('version_no','Version number','number',true),date('effective_from','Effective from',true),date('effective_to','Effective to'),select('status','Status',['DRAFT','ACTIVE','INACTIVE'])]},
+  {id:'items',label:'Structure items',title:'Fee structure items',description:'Set a non-negative amount for each fee head in a structure.',fields:[field('fee_structure_id','Fee structure ID','number',true),field('fee_head_id','Fee head ID','number',true),money('amount','Amount (₹)')]},
+  {id:'accounts',label:'Student accounts & charges',title:'Fee account and initial charges',description:'Open one fee account for an approved enrollment and pin it to the applicable fee-structure version.',fields:[field('enrollment_id','Approved enrollment ID','number',true),field('fee_structure_id','Fee structure ID','number',true),select('account_status','Account status',['OPEN','CLOSED']),date('next_due_date','Next due date'),field('fee_head_id','Fee head ID','number'),money('charge_amount','Charge amount (₹)'),text('charge_description','Charge description'),field('charged_at','Charged at','datetime-local')]},
+  {id:'adjustments',label:'Charge adjustments',title:'Charge adjustment request',description:'Debit or credit adjustments require an amount, reason and authorized review.',fields:[field('student_fee_account_id','Fee account ID','number',true),field('student_fee_charge_id','Charge ID','number',true),text('adjustment_number','Adjustment number',true),select('adjustment_type','Adjustment type',['DEBIT','CREDIT']),money('amount','Amount (₹)'),note('reason','Reason'),select('status','Review status',['PENDING','APPROVED','REJECTED'])]},
+  {id:'payments',label:'Payments & allocations',title:'Record payment',description:'Partial payments are allowed. Allocate only against unpaid charges; cash requires an open cash drawer. No fixed installment schedule.',fields:[field('student_fee_account_id','Fee account ID','number',true),text('payment_number','Payment number',true),text('idempotency_key','Request key',true),money('amount','Payment amount (₹)'),select('payment_method','Payment method',methods),text('reference_number','Transaction reference'),field('payment_date','Payment date and time','datetime-local',true),field('cash_drawer_session_id','Open drawer session ID','number'),field('charge_id','Charge to allocate against','number'),money('allocated_amount','Allocation amount (₹)'),date('next_due_date','Next due date'),note('due_date_reason','Due-date update reason')]},
+  {id:'receipts',label:'Receipts',title:'Receipt register',description:'Receipt snapshot is retained after issue. Reversal voids a receipt; it does not erase it.',fields:[field('payment_id','Payment ID','number',true),text('receipt_number','Receipt number',true),field('received_amount','Received amount (₹)','number',true),select('payment_method','Payment method',methods),text('payment_reference','Payment reference'),field('issued_at','Issued at','datetime-local',true),select('status','Receipt status',['ISSUED','VOID']),note('void_reason','Void reason')]},
+  {id:'waivers',label:'Waivers',title:'Waiver request and allocation',description:'Waivers need approval and allocation within the eligible charge balance.',fields:[field('student_fee_account_id','Fee account ID','number',true),text('waiver_number','Waiver number',true),money('amount','Waiver amount (₹)'),note('reason','Reason'),select('status','Review status',['PENDING','APPROVED','REJECTED','CANCELLED']),field('charge_id','Charge to allocate against','number'),money('allocated_amount','Allocation amount (₹)')]},
+  {id:'refunds',label:'Refunds',title:'Refund request',description:'Verify refundable net credit before approval. Paying a cash refund requires an open cash drawer.',fields:[field('student_fee_account_id','Fee account ID','number',true),text('refund_number','Refund number',true),money('amount','Refund amount (₹)'),select('refund_method','Refund method',['CASH','UPI','BANK_TRANSFER','OTHER']),text('reference_number','Reference number'),note('reason','Reason'),select('status','Refund status',['PENDING','APPROVED','REJECTED','PAID','CANCELLED']),field('cash_drawer_session_id','Cash drawer session ID','number')]},
+  {id:'reversals',label:'Payment reversals',title:'Payment reversal request',description:'An executed reversal is authorized once and recorded in the ledger.',fields:[field('original_payment_id','Original payment ID','number',true),text('reversal_number','Reversal number',true),note('reason','Reason'),select('status','Status',['PENDING','APPROVED','REJECTED','EXECUTED'])]},
+  {id:'cash',label:'Cash drawer',title:'Drawer session and movements',description:'Cash collection, refunds and reversals require auditable drawer sessions and movements.',fields:[field('opened_at','Opened at','datetime-local'),money('opening_balance','Opening balance (₹)'),select('status','Drawer status',['OPEN','CLOSED']),field('actual_closing_balance','Actual closing balance (₹)','number'),note('closing_note','Closing note'),select('movement_type','Movement type',['PAYMENT_IN','REFUND_OUT','PAYMENT_REVERSAL_OUT','ADJUSTMENT_IN','ADJUSTMENT_OUT']),text('source_type','Source type'),field('source_id','Source ID','number'),money('movement_amount','Movement amount (₹)')]},
+  {id:'ledger',label:'Fee ledger',title:'Student fee ledger',description:'Read-only accounting history: charges, payments, waivers, refunds, reversals and adjustments.',fields:[field('student_fee_account_id','Fee account ID','number',true),select('entry_type','Entry type',['CHARGE','PAYMENT','WAIVER','REFUND','REVERSAL','ADJUSTMENT']),text('source_type','Source type',true),field('source_id','Source ID','number',true),money('debit_amount','Debit amount (₹)'),money('credit_amount','Credit amount (₹)'),field('posted_at','Posted at','datetime-local',true)]},
+ ],
 }
 </script>
-
 <template><RecordDraft :definition="definition" /></template>

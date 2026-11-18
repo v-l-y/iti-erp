@@ -7,64 +7,41 @@ const route = useRoute()
 const module = computed(() => props.definition)
 const selected = ref('')
 const form = ref({})
-const dialogElement = ref(null)
+const dialogVisible = ref(false)
 const preview = ref(false)
 const errors = ref({})
-
 const section = computed(() => module.value.sections.find(item => item.id === selected.value) || module.value.sections[0])
-const previewFields = computed(() => section.value.fields
-  .filter(f => String(form.value[f.name] ?? '').trim() !== '')
-  .map(f => ({ label: f.label, value: String(form.value[f.name]) })))
+const previewFields = computed(() => section.value.fields.filter(f => String(form.value[f.name] ?? '').trim() !== '').map(f => ({ label: f.label, value: String(form.value[f.name]) })))
 
 function initForm() {
   const defaults = {}
-  for (const f of section.value.fields) {
-    const firstOption = f.options?.[0]
-    defaults[f.name] = firstOption?.startsWith?.('Select ') ? '' : (firstOption || '')
-    if (f.name === 'state' && f.label === 'State') defaults[f.name] = 'Bihar'
-  }
+  for (const f of section.value.fields) defaults[f.name] = f.defaultValue ?? ''
   form.value = defaults
   errors.value = {}
   preview.value = false
 }
-
 watch(() => [props.definition, route.query.tab], () => {
   const requested = String(route.query.tab || '')
-  selected.value = module.value.sections.some(s => s.id === requested)
-    ? requested : module.value.sections[0].id
+  selected.value = module.value.sections.some(s => s.id === requested) ? requested : module.value.sections[0].id
   initForm()
 }, { immediate: true })
-
-function pick(id) {
-  selected.value = id
-  initForm()
-}
-
-function openForm() {
-  initForm()
-  nextTick(() => dialogElement.value?.showModal())
-}
-
-function closeForm() {
-  dialogElement.value?.close()
-}
-
+function pick(id) { selected.value = id; initForm() }
+function openForm() { initForm(); dialogVisible.value = true }
 function validate() {
   const found = {}
   for (const f of section.value.fields) {
-    const value = String(form.value[f.name] ?? '').trim()
+    const raw = form.value[f.name]
+    const value = raw instanceof Date ? raw.toISOString() : String(raw ?? '').trim()
     if (f.required && !value) found[f.name] = 'This field is required'
-    if (value && f.type === 'number' && !Number.isFinite(Number(value))) found[f.name] = 'Enter a valid number'
-    if (value && f.type === 'number' && Number(value) < 0) found[f.name] = 'Must not be negative'
+    if (value && f.type === 'number' && !Number.isFinite(Number(raw))) found[f.name] = 'Enter a valid number'
+    if (value && f.type === 'number' && Number(raw) < 0) found[f.name] = 'Must not be negative'
     if (f.name === 'pin_code' && value && !/^\d{6}$/.test(value)) found[f.name] = 'Enter a six-digit PIN code'
     if (f.name === 'mobile_number' && value && !/^\d{10}$/.test(value)) found[f.name] = 'Enter a 10-digit mobile number'
     if (f.name === 'uid_number' && value && !/^[1-9]\d{11}$/.test(value)) found[f.name] = 'Enter a valid 12-digit UID'
     if (f.name === 'state_registration_number' && value && !/^[A-Za-z0-9]+$/.test(value)) found[f.name] = 'Use letters and numbers only'
-    if (f.name === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) found[f.name] = 'Enter a valid email address'
-    if (['full_name', 'father_guardian_name', 'mother_name'].includes(f.name) && value.length > 99) found[f.name] = 'Use 99 characters or fewer'
-    if (['full_name', 'father_guardian_name'].includes(f.name) && value && !/^[A-Za-z –."-]+$/.test(value)) found[f.name] = 'Use English letters, spaces, hyphens, quotes or periods only'
-    if (f.name === 'mother_name' && value && !/^[A-Za-z _."-]+$/.test(value)) found[f.name] = 'Use English letters, spaces, underscores, hyphens, quotes or periods only'
-    if (f.name === 'pwd_category' && form.value.has_disability === 'Yes' && !value) found[f.name] = 'Select a PWD category'
+    if (f.type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) found[f.name] = 'Enter a valid email address'
+    if (['full_name','father_guardian_name','mother_name'].includes(f.name) && value.length > 99) found[f.name] = 'Use 99 characters or fewer'
+    if (f.name === 'pwd_category' && form.value.has_disability === true && !value) found[f.name] = 'Select a PWD category'
   }
   errors.value = found
   preview.value = !Object.keys(found).length
@@ -72,99 +49,48 @@ function validate() {
 </script>
 
 <template>
-  <div class="module-page erp-records-page">
-    <div class="page-heading erp-page-heading">
-      <div>
-        <p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> {{ module.title }}</p>
-        <h1>{{ module.title }}</h1>
-        <p class="page-subtitle">{{ module.subtitle }}</p>
-      </div>
-      <span class="readiness-pill">{{ module.readiness }}</span>
+  <section class="module-page">
+    <div class="page-heading">
+      <div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> {{ module.title }}</p><h1>{{ module.title }}</h1><p class="page-subtitle">{{ module.subtitle }}</p></div>
+      <Tag :value="module.readiness || 'UI preview'" severity="secondary" />
     </div>
-
     <div class="erp-command-bar">
-      <div class="command-context"><span class="pi pi-table" aria-hidden="true"></span><strong>{{ section.label }}</strong><span class="command-count">0 records</span></div>
-      <div class="command-actions">
-        <button class="button button-secondary erp-small-button" type="button" disabled><span class="pi pi-refresh"></span> Refresh</button>
-        <button class="button button-primary erp-small-button" type="button" @click="openForm"><span class="pi pi-plus"></span> New record</button>
-      </div>
+      <div class="command-context"><i class="pi pi-table"></i><strong>{{ section.label }}</strong><span class="command-count">Preview only</span></div>
+      <div class="command-actions"><Button label="New record" icon="pi pi-plus" @click="openForm" /></div>
     </div>
-
     <div class="erp-record-layout">
-      <aside class="section-menu erp-module-menu" aria-label="Module sections">
+      <aside class="section-menu" :aria-label="module.title + ' sections'">
         <p class="section-label">{{ module.title }}</p>
-        <button
-          v-for="item in module.sections"
-          :key="item.id"
-          type="button"
-          :class="['section-button', { selected: section.id === item.id }]"
-          :aria-current="section.id === item.id ? 'page' : undefined"
-          @click="pick(item.id)"
-        >
-          <span class="section-menu-icon pi pi-folder" aria-hidden="true"></span>
-          <span>{{ item.label }}</span><span class="section-chevron pi pi-angle-right" aria-hidden="true"></span>
+        <button v-for="item in module.sections" :key="item.id" type="button" :class="['section-button',{selected:section.id===item.id}]" :aria-current="section.id===item.id?'page':undefined" @click="pick(item.id)">
+          <i class="pi pi-folder section-menu-icon"></i><span>{{ item.label }}</span><i class="pi pi-angle-right section-chevron"></i>
         </button>
       </aside>
-
-      <section class="erp-list-panel" aria-label="Records">
-        <div class="erp-list-toolbar">
-          <div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div>
-          <label class="erp-search"><span class="pi pi-search" aria-hidden="true"></span><input class="erp-search-input" placeholder="Search records" disabled /></label>
-        </div>
-        <div class="erp-table-wrap">
-          <table class="erp-table">
-            <thead><tr><th>RECORD</th><th>STATUS</th><th>UPDATED</th><th>ACTIONS</th></tr></thead>
-            <tbody><tr><td colspan="4"><div class="erp-empty-state"><span class="pi pi-inbox" aria-hidden="true"></span><strong>No {{ section.label.toLowerCase() }} yet</strong><span>Use “New record” to open the entry form.</span><button class="button button-primary erp-small-button" type="button" @click="openForm"><span class="pi pi-plus"></span> Create record</button></div></td></tr></tbody>
-          </table>
-        </div>
-        <div class="erp-list-footer"><span>0 records</span><span>Page 1 of 1</span></div>
+      <section class="erp-list-panel">
+        <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><span class="table-filter-hint"><i class="pi pi-search"></i> Search available after API integration</span></div>
+        <DataTable :value="[]" class="erp-table" :row-hover="true" responsive-layout="scroll">
+          <Column field="record" header="Record" /><Column field="status" header="Status" /><Column field="updated" header="Updated" /><Column header="Actions" />
+          <template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No saved records in preview</strong><span>Open a form to review the fields for this workflow.</span><Button label="Create record" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
+        </DataTable>
+        <div class="erp-list-footer"><span>0 saved records</span><span>Local preview · no database connection</span></div>
       </section>
     </div>
-
-    <dialog ref="dialogElement" class="erp-form-dialog" @close="preview = false">
-      <div class="erp-dialog-heading"><strong>New {{ section.title }}</strong><button class="dialog-close" type="button" aria-label="Close" @click="closeForm"><span class="pi pi-times"></span></button></div>
-      <div class="erp-dialog-content">
-      <div class="dialog-context"><span class="pi pi-file-edit" aria-hidden="true"></span><span>{{ section.description }}</span></div>
+    <Dialog v-model:visible="dialogVisible" modal :header="'New ' + section.title" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+      <div class="dialog-context"><i class="pi pi-file-edit"></i><span>{{ section.description }}</span></div>
       <form class="details-form" novalidate @submit.prevent="validate">
-        <div class="form-grid erp-form-grid">
+        <div class="form-grid">
           <div v-for="field in section.fields" :key="section.id + field.name" :class="['form-field', { 'wide-field': field.type === 'textarea' }]">
             <label :for="section.id + '-' + field.name">{{ field.label }} <span v-if="field.required" class="required">*</span></label>
-            <textarea v-if="field.type === 'textarea'" :id="section.id + '-' + field.name" v-model.trim="form[field.name]" rows="3" :aria-invalid="Boolean(errors[field.name])" />
-            <select
-              v-else-if="field.type === 'select'"
-              :id="section.id + '-' + field.name"
-              v-model="form[field.name]"
-              :aria-invalid="Boolean(errors[field.name])"
-            >
-              <option value="" disabled>Select an option</option>
-              <option v-for="option in field.options" :key="option" :value="option">{{ option }}</option>
-            </select>
-            <input
-              v-else
-              :id="section.id + '-' + field.name"
-              v-model="form[field.name]"
-              :type="field.type"
-              :autocomplete="field.type === 'email' ? 'email' : 'off'"
-              :placeholder="field.hint || undefined"
-              :readonly="field.readOnly"
-              :aria-invalid="Boolean(errors[field.name])"
-            />
-            <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small>
-            <small v-else-if="field.hint" class="field-hint">{{ field.hint }}</small>
+            <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
+            <Select v-else-if="field.type==='select'" :id="section.id+'-'+field.name" v-model="form[field.name]" :options="(field.options||[]).map(value=>({label:value,value}))" option-label="label" option-value="value" placeholder="Select an option" :invalid="Boolean(errors[field.name])" />
+            <InputNumber v-else-if="field.type==='number'" :id="section.id+'-'+field.name" v-model="form[field.name]" :min="0" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:0" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
+            <DatePicker v-else-if="field.type==='date'" :id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" show-icon :invalid="Boolean(errors[field.name])" />
+            <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.hint||undefined" :readonly="field.readOnly" :invalid="Boolean(errors[field.name])" />
+            <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small><small v-else-if="field.hint" class="field-hint">{{ field.hint }}</small>
           </div>
         </div>
-
-        <div v-if="preview" class="erp-draft-review" aria-live="polite">
-          <strong><span class="pi pi-check-circle" aria-hidden="true"></span> Draft reviewed</strong>
-          <span>This is a local preview. The record has not been saved.</span>
-          <dl class="preview-grid"><div v-for="item in previewFields" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div></dl>
-        </div>
-        <div class="form-actions erp-dialog-actions">
-          <button class="button button-secondary" type="button" @click="closeForm">Cancel</button>
-          <button class="button button-primary" type="submit"><span class="pi pi-check"></span> Review draft</button>
-        </div>
+        <div v-if="preview" class="erp-draft-review" aria-live="polite"><strong><i class="pi pi-check-circle"></i> Draft reviewed</strong><span>Validation passed. This preview has not been saved or submitted.</span><dl class="preview-grid"><div v-for="item in previewFields" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div></dl></div>
+        <div class="form-actions"><Button label="Close" severity="secondary" type="button" @click="dialogVisible=false" /><Button label="Review draft" icon="pi pi-check" type="submit" /></div>
       </form>
-      </div>
-    </dialog>
-  </div>
+    </Dialog>
+  </section>
 </template>
