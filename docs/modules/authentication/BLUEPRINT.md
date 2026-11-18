@@ -1,6 +1,6 @@
 # Authentication Foundation V1 — Design Only
 
-Status: PROPOSED FOR REVIEW (not implemented or migration-ready)
+Status: DDL REPRESENTED IN CONSOLIDATED SCHEMA (design only; not executed, migration-ready, or runtime implemented)
 Scope: Multi-Institute ITI ERP authentication, sessions, account recovery, role-based institute access.
 Source alignment: docs/MASTER_BLUEPRINT.md and backend/database/schema.sql (existing institutes table).
 Out of scope: other business modules, UI, APIs, migrations, tests, implementation.
@@ -15,7 +15,7 @@ Out of scope: other business modules, UI, APIs, migrations, tests, implementatio
 - Dates are UTC in storage; use database/application consistent UTC semantics.
 - Hard-delete of accounts/role history should be avoided when audit references exist.
 
-## Logical schema (MySQL 8.0.16+; NOT executable SQL)
+## Logical schema (MySQL 8.0.16+; represented in backend/database/schema.sql, not executed)
 
 ### 1. users
 - id BIGINT UNSIGNED PK auto-increment
@@ -59,7 +59,6 @@ Rules: grant and revoke are authorized, audited transitions. Roles are never emb
 - user_id BIGINT UNSIGNED NOT NULL -> users(id) RESTRICT
 - token_hash BINARY(32) NOT NULL UNIQUE (SHA-256 digest of a cryptographically random session token)
 - auth_version BIGINT UNSIGNED NOT NULL (snapshot of users.auth_version)
-- csrf_secret_hash BINARY(32) NULL (only if server-side CSRF verifier design requires it; no raw secret)
 - created_at DATETIME(6) NOT NULL
 - last_seen_at DATETIME(6) NULL
 - expires_at DATETIME(6) NOT NULL
@@ -141,4 +140,4 @@ Authorized actor + institute context -> validate role grant policy, actor's curr
 3. Exact session idle and absolute timeouts, reset token lifetime, audit retention.
 4. Whether users must have verified email before any initial login; email is assumed primary identifier in this draft.
 
-This file is a design specification only. No SQL, migrations, API endpoints, UI, automated tests, or runtime behavior are implemented here.
+The seven authentication tables now exist as proposed DDL in backend/database/schema.sql. No migrations were applied, no credentials or seed data were inserted, and no API endpoints, UI, automated tests, or runtime authentication have been implemented. Database DDL does not by itself enforce authorization, CSRF, expiry refresh, or audit immutability.
