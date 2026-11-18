@@ -11,4 +11,4 @@ Foundation-only planning repository for Bihar private ITI institutes. No backend
 - [Admission Blueprint](docs/modules/admission/BLUEPRINT.md) / [Workflow](docs/modules/admission/WORKFLOW.md)
 - Consolidated schema: [backend/database/schema.sql](backend/database/schema.sql). Never auto-apply to an existing database.
 
-Blueprint and workflow documents specify proposed behavior, not implemented code. Authentication is represented by seven design-only tables in `schema.sql` (no runtime or database execution). Admission schema remains pending, and the current Fee schema has 17 tables despite the earlier 18-table requirement.
+Blueprint and workflow documents specify proposed behavior, not implemented code. Authentication is represented by eight design-only tables in `schema.sql` (no runtime or database execution). Admission schema remains pending, and the current Fee schema has 17 tables despite the earlier 18-table requirement.
