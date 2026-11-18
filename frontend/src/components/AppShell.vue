@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { session } from '../lib/session'
-import { navigation } from '../data/modules'
+import { navigation } from '../navigation'
 
 const route = useRoute()
 const previewMode = computed(() => route.path.startsWith('/ui'))

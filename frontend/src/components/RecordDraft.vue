@@ -1,11 +1,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { modules } from '../data/modules'
 
-const props = defineProps({ moduleKey: { type: String, required: true } })
+const props = defineProps({ definition: { type: Object, required: true } })
 const route = useRoute()
-const module = computed(() => modules[props.moduleKey])
+const module = computed(() => props.definition)
 const selected = ref('')
 const form = ref({})
 const preview = ref(false)
@@ -24,7 +23,7 @@ function initForm() {
   preview.value = false
 }
 
-watch(() => [props.moduleKey, route.query.tab], () => {
+watch(() => [props.definition, route.query.tab], () => {
   const requested = String(route.query.tab || '')
   selected.value = module.value.sections.some(s => s.id === requested)
     ? requested : module.value.sections[0].id

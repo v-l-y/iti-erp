@@ -1,5 +1,5 @@
 <script setup>
-import { navigation } from '../data/modules'
+import { navigation } from '../navigation'
 import { session } from '../lib/session'
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'

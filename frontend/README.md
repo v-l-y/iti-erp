@@ -13,6 +13,14 @@ Production build: `npm run build`.
 ## Preview without a backend
 Open `http://127.0.0.1:5173/ui`. This is a separate public, non-authenticated **design preview** with no real data and no persistence. The real `/app` routes remain protected by session checks.
 
+## Clean structure
+- `src/views/`: one Vue view per ERP module, containing its own UI form definition.
+- `src/components/RecordDraft.vue`: one shared draft form, validation, section selector and local preview.
+- `src/components/AppShell.vue`: sidebar and page layout.
+- `src/navigation.js`: one navigation menu definition.
+- `src/lib/fields.js`: small field-definition helpers; `api.js` and `session.js` remain separate.
+- `src/router.js`: preview and protected routes. No duplicate module registry.
+
 ## Screens
 - `/login`: login, reset and invitation presentation (submit disabled until backend exists)
 - `/app`: workspace overview

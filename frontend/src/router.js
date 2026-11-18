@@ -1,53 +1,45 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { refreshSession, session } from './lib/session'
-import LoginView from './views/LoginView.vue'
-import HomeView from './views/HomeView.vue'
-import ModuleView from './views/ModuleView.vue'
-import NotFoundView from './views/NotFoundView.vue'
 import AppShell from './components/AppShell.vue'
+import HomeView from './views/HomeView.vue'
+import LoginView from './views/LoginView.vue'
+import NotFoundView from './views/NotFoundView.vue'
+import AuthenticationView from './views/AuthenticationView.vue'
+import InstituteView from './views/InstituteView.vue'
+import TradeUnitsView from './views/TradeUnitsView.vue'
+import ITSUView from './views/ITSUView.vue'
+import BatchView from './views/BatchView.vue'
+import FeeManagementView from './views/FeeManagementView.vue'
 
-const moduleRoute = (path, key) => ({
-  path, component: ModuleView, props: { moduleKey: key },
-})
+const workspaceChildren = () => [
+  { path: '', component: HomeView },
+  { path: 'authentication', component: AuthenticationView },
+  { path: 'institute', component: InstituteView },
+  { path: 'trade-units', component: TradeUnitsView },
+  { path: 'itsu', component: ITSUView },
+  { path: 'batches', component: BatchView },
+  { path: 'fees', component: FeeManagementView },
+]
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/ui' },
     { path: '/login', component: LoginView },
-    {
-      path: '/ui',
-      component: AppShell,
-      children: [
-        { path: '', component: HomeView },
-        moduleRoute('authentication', 'authentication'),
-        moduleRoute('institute', 'institute'),
-        moduleRoute('trade-units', 'tradeUnits'),
-        moduleRoute('itsu', 'itsu'),
-        moduleRoute('batches', 'batch'),
-        moduleRoute('fees', 'fees'),
-      ],
-    },
+    { path: '/ui', component: AppShell, children: workspaceChildren() },
     {
       path: '/app',
       component: AppShell,
       meta: { requiresAuth: true },
-      children: [
-        { path: '', component: HomeView },
-        moduleRoute('authentication', 'authentication'),
-        moduleRoute('institute', 'institute'),
-        moduleRoute('trade-units', 'tradeUnits'),
-        moduleRoute('itsu', 'itsu'),
-        moduleRoute('batches', 'batch'),
-        moduleRoute('fees', 'fees'),
-      ],
+      children: workspaceChildren(),
     },
     { path: '/:pathMatch(.*)*', component: NotFoundView },
   ],
 })
 
 router.beforeEach(async (to) => {
-  if (!to.meta.requiresAuth && !to.matched.some(m => m.meta.requiresAuth)) return true
+  if (!to.matched.some(record => record.meta.requiresAuth)) return true
+
   const authenticated = await refreshSession()
   if (!authenticated) {
     return {
