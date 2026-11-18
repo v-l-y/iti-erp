@@ -14,6 +14,6 @@ Bihar private ITI multi-institute ERP. Blueprint-led project with proposed backe
 ## Implemented versus planned
 - **Implemented:** minimal Vue 3/Vite frontend scaffold, layout, routes, API transport abstraction and a provisional authenticated-route boundary. See [frontend README](frontend/README.md).
 - **Not implemented:** authentication backend, working sign-in, module screens, backend APIs, migrations, database execution and tests.
-- **Design only:** backend schema and module workflows. Admission persistence is pending; the consolidated Fee Management schema currently contains 17 fee tables.
+- **Design only:** backend schema and module workflows. Admission and enrollment tables are present in the proposed schema; backend/API persistence is not implemented. The consolidated Fee Management schema contains 17 fee tables.
 
 Do not mistake the frontend's provisional `/api/me` contract for an available API.
