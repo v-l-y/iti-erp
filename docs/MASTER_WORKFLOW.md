@@ -19,4 +19,4 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 - Other roles have only explicitly assigned permissions.
 
 ## Design prerequisites still open
-Authentication tables and admission/batch tables are not yet present in the existing `schema.sql`; these sections are blueprint-level only. See module documents for proposed controls, decision points and unresolved schema dependencies.
+Seven Authentication tables are now present as proposed DDL in `schema.sql`, but no authentication runtime is implemented. Admission/batch tables are not yet present in the consolidated DDL. See module documents for proposed controls, decision points and unresolved schema dependencies.
