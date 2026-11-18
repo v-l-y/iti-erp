@@ -161,7 +161,7 @@ CREATE TABLE trade_units (
         (institute_id, id),
 
     CONSTRAINT chk_trade_unit_number
-        CHECK (unit_number > 0)
+        CHECK (unit_number BETWEEN 1 AND 40)
 
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
