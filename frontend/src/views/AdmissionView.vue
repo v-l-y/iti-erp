@@ -26,7 +26,7 @@ const definition = {
       field('unit_number', 'Unit', 'number', true, [], 'DGT unit number: 1–40'),
       field('dgt_session_code', 'Session code', 'text', true, [], 'Use the code published for the selected DGT session'),
       date('admitted_on', 'Admission date', true),
-      select('trainee_type', 'Trainee type', ['Private', 'Trainee'], true),
+      select('trainee_type', 'Trainee type', ['Select trainee type', 'Private', 'Trainee'], true),
       select('has_disability', 'Person with disability', ['Select Yes or No', 'Yes', 'No'], true),
       select('pwd_category', 'PWD category (if applicable)', ['Select if applicable', 'Blind', 'Deaf', 'Motor Disability', 'Mental Disability'], false),
       select('is_dual_mode', 'Is trainee Dual Mode?', ['Select Yes or No', 'Yes', 'No'], true),
