@@ -8,6 +8,7 @@ require_once __DIR__ . '/AcademicAdmissionApi.php';
 require_once __DIR__ . '/ExaminationApi.php';
 require_once __DIR__ . '/FeeApi.php';
 require_once __DIR__ . '/FeeApiExtras.php';
+require_once __DIR__ . '/FeeReadApi.php';
 
 function api_session(): ?array
 {
@@ -287,7 +288,8 @@ function api_dispatch(): never
         || api_academic_admission_routes($method, $path, $session)
         || api_exam_routes($method, $path, $session)
         || api_fee_routes($method, $path, $session)
-        || api_fee_extra_routes($method, $path, $session)) {
+        || api_fee_extra_routes($method, $path, $session)
+        || api_fee_read_routes($method, $path, $session)) {
         return;
     }
 
