@@ -3,6 +3,13 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/FeeApi.php';
 
+function api_signed_money_cents(string $value): int|false
+{
+    if (preg_match('/^-?(0|[1-9][0-9]{0,9})(?:\\.([0-9]{1,2}))?$/', $value, $m) !== 1) return false;
+    $magnitude = ((int) $m[1] * 100) + (int) str_pad($m[2] ?? '0', 2, '0');
+    return str_starts_with($value, '-') ? -$magnitude : $magnitude;
+}
+
 function api_fee_ledger(PDO $pdo, int $instituteId, int $accountId, string $type, string $sourceType, int $sourceId, int $debit, int $credit, int $actor): void
 {
     $stmt = $pdo->prepare(
@@ -118,7 +125,7 @@ function api_refund(array $session,int $instituteId,string $action,?int $refundI
             $q=$pdo->prepare('SELECT id FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$accountId,$instituteId]);
             if(!$q->fetchColumn()){$pdo->rollBack();api_error('FEE_ACCOUNT_NOT_FOUND','Fee account was not found.',404);}
             $balance=$pdo->prepare('SELECT SUM(debit_amount-credit_amount) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');$balance->execute([$instituteId,$accountId]);
-            $net=api_money_cents((string)$balance->fetchColumn());
+            $net=api_signed_money_cents((string)$balance->fetchColumn());
             $pending=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? AND status IN ('PENDING','APPROVED')");$pending->execute([$instituteId,$accountId]);
             $credit=max(0,-$net-api_money_cents((string)$pending->fetchColumn()));
             if($amount>$credit){$pdo->rollBack();api_error('REFUND_CREDIT_EXCEEDED','Refund exceeds verified available account credit.',409);}
