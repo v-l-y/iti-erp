@@ -197,9 +197,11 @@ function api_fee_account(array $session, int $instituteId, int $enrollmentId): n
     $waivers->execute([$instituteId,$account['id']]);
     $refunds = api_db()->prepare('SELECT id,refund_number,amount,refund_method,reference_number,reason,status,requested_by,approved_by,paid_by,approved_at,refunded_at,created_at FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? ORDER BY id DESC');
     $refunds->execute([$instituteId,$account['id']]);
+    $reversals=api_db()->prepare('SELECT r.id,r.original_payment_id,r.reversal_number,r.reason,r.status,r.requested_by,r.approved_by,r.reversed_at,r.created_at FROM fee_payment_reversals r JOIN fee_payments p ON p.id=r.original_payment_id AND p.institute_id=r.institute_id WHERE r.institute_id=? AND p.student_fee_account_id=? ORDER BY r.id DESC');
+    $reversals->execute([$instituteId,$account['id']]);
     api_json(['account' => $account, 'charges' => $charges->fetchAll(), 'ledger' => $ledger->fetchAll(),
         'due_updates'=>$due->fetchAll(),'adjustments'=>$adjustments->fetchAll(),
-        'waivers'=>$waivers->fetchAll(),'refunds'=>$refunds->fetchAll()]);
+        'waivers'=>$waivers->fetchAll(),'refunds'=>$refunds->fetchAll(),'reversals'=>$reversals->fetchAll()]);
 }
 
 function api_open_fee_account(array $session, int $instituteId, int $enrollmentId): never
