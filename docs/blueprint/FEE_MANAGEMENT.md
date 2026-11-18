@@ -2,7 +2,7 @@
 
 Status: FOUNDATION DESIGN ONLY (not production implementation)
 Repository: v-l-y/iti-erp
-Schema source: `backend/database/schema.sql`, section 06–23 (18 tables).
+Schema source: `backend/database/schema.sql`, Fee Management section (17 tables).
 
 ## Scope and boundaries
 - This document governs ONLY Fee Management workflows. No unrelated modules, APIs, UI, migrations or tests are included.
@@ -12,7 +12,7 @@ Schema source: `backend/database/schema.sql`, section 06–23 (18 tables).
 - Every financial record belongs to one institute; all reads and writes must be institute-scoped. A user ID alone is not proof of permission.
 - Schema actors/enrollments are placeholders pending integration with their respective foundation tables; do not invent missing parent tables here.
 
-## Existing 18 foundation tables
+## Existing 17 foundation tables
 1. `fee_heads` — institute fee categories.
 2. `fee_structures` — versioned institute+CTS trade fee structure.
 3. `fee_structure_items` — amounts per fee head.
@@ -27,10 +27,9 @@ Schema source: `backend/database/schema.sql`, section 06–23 (18 tables).
 12. `fee_waivers` — approval-based concessions.
 13. `fee_waiver_allocations` — waived amounts by charge.
 14. `fee_refunds` — approval and execution of refunds.
-15. `fee_refund_allocations` — refunded source credits.
-16. `fee_payment_reversals` — approval-based reversal request/execution.
-17. `cash_drawer_movements` — auditable opening/inflow/outflow/adjustments.
-18. `student_fee_ledger_entries` — debit/credit entries, source-linked.
+15. `fee_payment_reversals` — approval-based reversal request/execution.
+16. `cash_drawer_movements` — auditable opening/inflow/outflow/adjustments.
+17. `student_fee_ledger_entries` — debit/credit entries, source-linked.
 
 ## Business workflows
 
@@ -50,7 +49,7 @@ Schema source: `backend/database/schema.sql`, section 06–23 (18 tables).
 1. Check institute access and outstanding/eligible charge amounts; lock the affected fee account and charge allocation state.
 2. For CASH, require the authorized collector's OPEN drawer; for noncash, do not attach a cash drawer.
 3. Record the payment with a unique institute-level idempotency key, allocate it across charges without over-allocation, and post matching ledger entries within one transaction.
-4. Issue one receipt for the payment; enforce unique receipt numbers and preserve snapshots after posting.
+4. Issue one receipt for the payment; snapshot payment amount, method, reference and student fee account at issuance. Enforce unique receipt numbers. Validate snapshot data against the POSTED payment in the same transaction and preserve it after reversal.
 5. Recalculate due from the ledger and allocations; if outstanding > 0, set `next_due_date` manually or by policy and insert `fee_due_updates` history with reason/source. Repeat on each future partial payment.
 6. If account is fully settled, clear the next due date with a SETTLEMENT due-update history record. Do not create an installment schedule.
 7. Prevent duplicate posting when clients retry or multiple collectors act concurrently.
@@ -68,13 +67,13 @@ Schema source: `backend/database/schema.sql`, section 06–23 (18 tables).
 4. Recompute due and enter a REVERSAL due-update record where next_due_date changes. Forbid reversals that would invalidate downstream refunds or other reconciled allocations without an explicit compensating workflow.
 
 ### F. Refund
-1. Request a refund only against provable refundable credits from the same student fee account.
-2. Check source balances, previously refunded amounts and approvals; don't refund a credit twice.
-3. Upon approval, mark refund PAID only after actual disbursement; post the debit ledger entry and a drawer outflow for CASH in one transaction.
-4. Retain linked source allocations, approval/paid actors, timestamps and records.
+1. Request a refund only if the student fee account has verified net refundable credit, rather than merely having payments in history.
+2. Under an account-level transaction lock, compute eligible credit from the posted ledger net of already paid refunds, reversals and any other non-refundable commitments; forbid negative available credit or duplicate payout.
+3. After approval, mark refund PAID only when disbursed, and atomically record refund ledger debit and CASH drawer outflow when applicable.
+4. Keep the account association, reason, actors, timestamps and historical refund record. No separate polymorphic refund-allocation table is needed for V1.
 
 ### G. Cash drawer
-1. Authorized collector opens one active drawer per institute/collector with a recorded opening amount.
+1. Authorized collector opens one active drawer per institute/collector with a recorded opening amount. Store opening cash only on the session, not a duplicate OPENING movement.
 2. Cash payment and cash refund/reversal create source-linked movements; noncash payment does not affect the drawer.
 3. At closure, calculate expected cash = opening + cash inflows - cash outflows +/- adjustments.
 4. Record actual count, difference, closing actor/time and investigate discrepancy. A CLOSED drawer cannot receive new movements.
@@ -82,12 +81,20 @@ Schema source: `backend/database/schema.sql`, section 06–23 (18 tables).
 ## Integrity rules for future implementation
 - Use DECIMAL for money; no floating-point arithmetic. Reject zero/negative financial amounts unless schema explicitly defines a zero-allowed field.
 - Apply institute-scoped authorization and composite foreign keys consistently. Enforce student account, trade, charge, payment, allocation and drawer ownership.
-- Sum of allocations cannot exceed payment/waiver/refund amount; charge-level credits cannot exceed available charges, and refunds cannot exceed refundable credit.
+- Sum of payment/waiver allocations cannot exceed their source amount, charge-level credits cannot exceed eligible charges, and paid refunds cannot exceed verified refundable account credit.
 - Historical posted records are append-only in substance; compensate/reverse, never overwrite or delete posted transactions.
 - Enforce posting state transitions, correct debit/credit signs, idempotency, locking and cross-table aggregate limits in transaction service logic; CHECK and FK alone cannot guarantee these.
-- Validate transaction and cash-movement source links because polymorphic source_id cannot enforce a conventional FK to multiple tables.
+- Validate ledger and cash-movement source links because polymorphic source_id cannot enforce a conventional FK to multiple tables. Enforce exactly-once posting, source status and amount matching, and non-duplication in reports.
+- Receipt snapshot fields must match the payment at issuance. Historical receipt snapshots are immutable; voiding does not erase or rewrite them.
 - Some actor/enrollment FKs are deferred in the baseline schema; integration remains an explicit future task, not proof of completed referential integrity.
 - Reports read the posted ledger as the accounting source of truth, not manually entered balance numbers.
+
+## Lean-design decisions
+- Keep payment and waiver allocations: they identify which specific charges were settled or waived.
+- Remove the separate refund-allocation table: account-level verified credit is sufficient for V1 and avoids polymorphic unverified links.
+- Retain due-date changes, charge adjustments, reversals, financial ledger and cash movements for distinct audit purposes.
+- No additional approval table for ordinary payments, receipts or due-date updates. Retain approvals for waivers, charge adjustments, refunds and reversals.
+- Do not invent a payer-name field: there is no authoritative payer source in the current fee schema.
 
 ## Current phase gate
 **Included now:** existing schema definitions in `backend/database/schema.sql` plus this workflow blueprint.
