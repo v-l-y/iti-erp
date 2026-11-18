@@ -53,6 +53,8 @@ function api_fee_due_date(array $session,int $instituteId,int $accountId):never
 function api_fee_account_close(array $session,int $instituteId,int $accountId,string $action):never
 {
     api_csrf_guard($session);api_authorize_institute($session,$instituteId,'fees.manage');
+    $body=$action==='reopen'?api_body():[];$date=$body['next_due_date']??null;$reason=trim((string)($body['reason']??''));
+    if($action==='reopen'&&(!api_valid_date($date)||$reason===''||strlen($reason)>500))api_error('VALIDATION_FAILED','Reopening requires a due date and reason.',422);
     $pdo=api_db();$pdo->beginTransaction();
     try{
         $q=$pdo->prepare('SELECT account_status,next_due_date FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');
@@ -67,7 +69,9 @@ function api_fee_account_close(array $session,int $instituteId,int $accountId,st
         $status=$action==='close'?'CLOSED':'OPEN';
         $pdo->prepare('UPDATE student_fee_accounts SET account_status=? WHERE id=? AND institute_id=?')->execute([$status,$accountId,$instituteId]);
         if($action==='reopen'){
-            $pdo->prepare("UPDATE student_fee_accounts SET next_due_date=NULL WHERE id=? AND institute_id=?")->execute([$accountId,$instituteId]);
+            $pdo->prepare('UPDATE student_fee_accounts SET next_due_date=? WHERE id=? AND institute_id=?')->execute([$date,$accountId,$instituteId]);
+            $pdo->prepare("INSERT INTO fee_due_updates (institute_id,student_fee_account_id,previous_due_date,next_due_date,change_source,reason,updated_by) VALUES (?,?,NULL,?,'MANUAL',?,?)")
+                ->execute([$instituteId,$accountId,$date,$reason,$session['user_id']]);
         }
         $pdo->commit();
     }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
