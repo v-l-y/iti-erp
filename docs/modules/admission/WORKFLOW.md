@@ -12,4 +12,4 @@
 ## Failure and control paths
 Missing ITSU, no valid batch/calendar period, invalid required field, duplicated enrollment, unauthorized reviewer or cross-institute identifier: reject transition without partial writes. Verify official form field inventory before freezing schema.
 
-**Status:** documentation-only foundation; admission tables, API, UI, migration and tests are deferred.
+**Status:** the proposed DDL contains base batch, student, admission and course-year records. Exact Annexure-I fields, application review persistence, enrollment linkage, DGT calendar records, API, UI, migration and tests remain deferred.
