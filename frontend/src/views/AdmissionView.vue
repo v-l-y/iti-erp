@@ -12,7 +12,7 @@ const definition = {
       field('email','Email address','email',true), select('category','Category',['GENERAL','OBC','SC','ST']),
       select('highest_qualification','Highest qualification',['8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE']),
       select('has_disability','Person with disability',['No','Yes']),
-      select('pwd_category','PWD category',['BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY']),
+      select('pwd_category','PWD category',['BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY'],false),
       select('economically_weaker_section','EWS',['No','Yes']),
       field('apaar_id','APAAR ID','text',false,[],'Optional; consent is required before creation or use'),
     ]},

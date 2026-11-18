@@ -62,6 +62,13 @@ function validate() {
     if (values.issue_status === 'ISSUED') for (const name of issueFields) if (!String(values[name] || '').trim()) found[name] = 'Required when the certificate is issued'
     if (values.issue_status === 'NOT_ISSUED') for (const name of issueFields) if (values[name]) found[name] = 'Clear issue details while status is NOT_ISSUED'
   }
+  if (section.value.id === 'receipts') {
+    if (values.status === 'ISSUED' && (values.voided_at || values.void_reason)) {
+      if (values.voided_at) found.voided_at = 'An issued receipt cannot have a void date'
+      if (values.void_reason) found.void_reason = 'An issued receipt cannot have a void reason'
+    }
+    if (values.status === 'VOID' && !values.voided_at) found.voided_at = 'A void receipt requires a void date'
+  }
   if (section.value.id === 'payments') {
     const drawer = String(values.cash_drawer_session_id || '').trim()
     if (values.payment_method === 'CASH' && !drawer) found.cash_drawer_session_id = 'Cash payments require an open drawer session'
