@@ -7,6 +7,7 @@ Foundation-only blueprint for a multi-institute, institute-operated ITI ERP. Thi
 - Core: CTS trades, institutes, shifts, trade units, ITSU registry.
 - Foundation modules: Authentication, Fee Management and Admission.
 - Each institute owns its operational records. Shared master data is identified explicitly; tenant-specific actions must be scoped to the authenticated institute.
+- Authentication exception: a verified, trusted-invited Principal candidate may create only their first institute through one-time, atomically consumed setup authorization. No membership bypass is allowed for existing institute data. See Authentication Blueprint and Workflow.
 - Module blueprints cannot override this master blueprint. Resolve contradictions here before proceeding.
 - `backend/database/schema.sql` is the sole consolidated proposed DDL, not migration scripts.
 - Document **existing** schema separately from **planned** schema. A blueprint is not proof of implementation.
