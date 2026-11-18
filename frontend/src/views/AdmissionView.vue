@@ -35,8 +35,8 @@ const definition = {
     ]},
     { id: 'decision', label: 'Admission decision', title: 'Review admission', description: 'Record the institute decision. DGT PRN is generated only after trainee verification.', fields: [
       text('state_registration_number', 'State Registration Number (SRN)', true),
-      select('decision', 'Decision', ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN']),
-      date('decision_date', 'Decision date'),
+      select('admission_status', 'Decision', ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED']),
+      date('decision_on', 'Decision date'),
       text('decision_note', 'Decision note'),
     ]},
   ],
