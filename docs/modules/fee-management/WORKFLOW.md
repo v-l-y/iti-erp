@@ -97,5 +97,5 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 
 ## Current phase gate
 **Included now:** existing schema definitions in `backend/database/schema.sql` plus this workflow blueprint.
-**Not authorized now:** migrations, database execution, API/service implementation, frontend, automated/browser tests, unrelated schema modifications.
+**Not included in the current runtime:** migrations, database execution, frontend integration, automated/browser tests, cash drawer adjustment movements, fee-account closure, and pending financial request read/correction routes.
 **Verification:** design documented and compared to existing table names; no live DB execution, runtime proof or production readiness claim.
