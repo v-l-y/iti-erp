@@ -102,7 +102,7 @@ function api_create_exam_attempt(array $session, int $instituteId, int $enrollme
         }
 
         $last = $pdo->prepare(
-            'SELECT attempt_number, result_status FROM student_exam_attempts
+            'SELECT id, attempt_number, result_status FROM student_exam_attempts
              WHERE institute_id = ? AND enrollment_id = ? AND course_year = ?
              ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE'
         );
@@ -112,6 +112,16 @@ function api_create_exam_attempt(array $session, int $instituteId, int $enrollme
         if ($prior && !in_array($prior['result_status'], ['FAIL','ABSENT'], true)) {
             $pdo->rollBack();
             api_error('SUPPLEMENTARY_NOT_ALLOWED', 'A supplementary attempt requires a prior failed or absent attempt.', 409);
+        }
+        if ($prior) {
+            $failedQuery = $pdo->prepare("SELECT subject_name FROM student_exam_subject_results WHERE institute_id=? AND exam_attempt_id=? AND result_status IN ('FAIL','ABSENT')");
+            $failedQuery->execute([$instituteId,$prior['id']]);
+            $eligibleSubjects = array_map('mb_strtolower', array_column($failedQuery->fetchAll(), 'subject_name'));
+            $requestedSubjects = array_map(static fn(array $subject): string => mb_strtolower(trim($subject['subject_name'])), $subjects);
+            if (!$eligibleSubjects || array_diff($requestedSubjects, $eligibleSubjects)) {
+                $pdo->rollBack();
+                api_error('SUPPLEMENTARY_SUBJECT_INVALID', 'Supplementary attempts may include only previously failed or absent subjects.', 422);
+            }
         }
         $type = $attemptNumber === 1 ? 'MAIN' : 'SUPPLEMENTARY';
         $insert = $pdo->prepare(
