@@ -12,4 +12,4 @@
 ## Exceptional cases
 Suspended account, role removed, institute deactivated, reset token reused, expired session or cross-institute ID: deny without mutation, log sensitive failure, and avoid account enumeration.
 
-**Status:** design only; schema and runtime not yet implemented.
+**Status:** workflow design only. Seven authentication tables are now defined in the consolidated schema.sql; the DDL has not been executed and runtime authentication is not implemented.
