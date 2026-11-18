@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/SetupApi.php';
 
 function api_session(): ?array
 {
@@ -274,6 +275,10 @@ function api_dispatch(): never
             api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
         }
         api_logout($session);
+    }
+
+    if (api_setup_routes($method, $path, $session)) {
+        return;
     }
 
     api_error('NOT_FOUND', 'API endpoint not found.', 404);
