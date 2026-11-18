@@ -1,7 +1,7 @@
 # Examination and Certification - Blueprint
 
 ## Scope
-Institute-scoped recording of student CTS exam outcomes, supplementary attempts, and final certificate issue status. These are proposed design records only; they do not represent implemented APIs, screens, or migrations.
+Institute-scoped recording of student CTS exam outcomes, supplementary attempts, and final certificate issue status. These records remain proposed DDL (not migrated). Initial exam-attempt, subject-result and certificate APIs are implemented against the schema.
 
 ## Core policy
 - Attach exam records to the approved `enrollments` row. This preserves institute scope and the admission identity without duplicating student, batch, or trade data.
