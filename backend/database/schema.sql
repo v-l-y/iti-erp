@@ -577,17 +577,29 @@ CREATE TABLE student_fee_ledger_entries (
 CREATE TABLE users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     email VARCHAR(191) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
+    -- Invited identities have no password until secure activation.
+    password_hash VARCHAR(255) NULL,
     display_name VARCHAR(191) NOT NULL,
     status ENUM('INVITED','ACTIVE','SUSPENDED','DISABLED') NOT NULL DEFAULT 'INVITED',
     email_verified_at DATETIME(6) NULL,
     password_changed_at DATETIME(6) NULL,
     last_login_at DATETIME(6) NULL,
     auth_version BIGINT UNSIGNED NOT NULL DEFAULT 1,
+    -- One-time authorization issued only by trusted provisioning authority.
+    first_institute_setup_authorized_at DATETIME(6) NULL,
+    first_institute_setup_consumed_at DATETIME(6) NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     UNIQUE KEY uq_auth_user_email (email),
-    CONSTRAINT chk_auth_user_version CHECK (auth_version > 0)
+    CONSTRAINT chk_auth_user_version CHECK (auth_version > 0),
+    CONSTRAINT chk_auth_user_active_credentials CHECK (
+        status <> 'ACTIVE' OR (password_hash IS NOT NULL AND email_verified_at IS NOT NULL)
+    ),
+    CONSTRAINT chk_auth_first_setup CHECK (
+        first_institute_setup_consumed_at IS NULL OR
+        (first_institute_setup_authorized_at IS NOT NULL AND
+         first_institute_setup_consumed_at >= first_institute_setup_authorized_at)
+    )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE roles (
@@ -607,6 +619,8 @@ CREATE TABLE user_institute_roles (
     granted_by BIGINT UNSIGNED NULL,
     granted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     revoked_by BIGINT UNSIGNED NULL,
+    revoked_source ENUM('ACTOR','SYSTEM') NULL,
+    revoked_reason VARCHAR(100) NULL,
     revoked_at DATETIME(6) NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     active_role_key SMALLINT UNSIGNED GENERATED ALWAYS AS
@@ -620,8 +634,12 @@ CREATE TABLE user_institute_roles (
     CONSTRAINT fk_auth_membership_granter FOREIGN KEY (granted_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_auth_membership_revoker FOREIGN KEY (revoked_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT chk_auth_membership_revoke CHECK (
-        (status = 'ACTIVE' AND revoked_at IS NULL AND revoked_by IS NULL)
-        OR (status = 'REVOKED' AND revoked_at IS NOT NULL)
+        (status = 'ACTIVE' AND revoked_at IS NULL AND revoked_by IS NULL
+         AND revoked_source IS NULL AND revoked_reason IS NULL)
+        OR (status = 'REVOKED' AND revoked_at IS NOT NULL
+            AND revoked_source IS NOT NULL AND revoked_reason IS NOT NULL
+            AND ((revoked_source = 'ACTOR' AND revoked_by IS NOT NULL)
+              OR (revoked_source = 'SYSTEM' AND revoked_by IS NULL)))
     )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -649,13 +667,15 @@ CREATE TABLE auth_sessions (
 CREATE TABLE password_reset_tokens (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
+    -- Single-purpose tokens: invitation is not password recovery.
+    token_purpose ENUM('INVITATION','PASSWORD_RESET') NOT NULL,
     token_hash BINARY(32) NOT NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     expires_at DATETIME(6) NOT NULL,
     consumed_at DATETIME(6) NULL,
     invalidated_at DATETIME(6) NULL,
     UNIQUE KEY uq_auth_reset_token_hash (token_hash),
-    KEY idx_auth_reset_user_expiry (user_id, expires_at),
+    KEY idx_auth_reset_user_expiry (user_id, token_purpose, expires_at),
     CONSTRAINT fk_auth_reset_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT chk_auth_reset_expiry CHECK (expires_at > created_at),
     CONSTRAINT chk_auth_reset_terminal CHECK (consumed_at IS NULL OR invalidated_at IS NULL)
