@@ -19,4 +19,4 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 - Other roles have only explicitly assigned permissions.
 
 ## Design prerequisites still open
-Eight Authentication tables are now present as proposed DDL in `schema.sql`, but no authentication runtime is implemented. Proposed academic-year, batch, student and base admission tables are present. DGT calendar history, complete enrollment lifecycle and API integration remain open. See module documents for proposed controls, decision points and unresolved schema dependencies.
+Eight Authentication tables are now present as proposed DDL in `schema.sql`, but no authentication runtime is implemented. Proposed academic-year, batch, student, admission and base enrollment tables are present. DGT calendar history, complete enrollment transitions and API integration remain open. See module documents for proposed controls, decision points and unresolved schema dependencies.
