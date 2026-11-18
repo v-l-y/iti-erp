@@ -9,7 +9,7 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 - Enrollment may be used to establish the student fee account; the structure applicability must not be extended with enrollment dimensions.
 - No fixed installment plan or installment schedule exists. Allow repeated PARTIAL payments and choose the following `next_due_date` manually or by policy.
 - Every financial record belongs to one institute; all reads and writes must be institute-scoped. A user ID alone is not proof of permission.
-- Schema actors/enrollments are placeholders pending integration with their respective foundation tables; do not invent missing parent tables here.
+- Enrollment is linked by FK to Admission, and fee actor IDs are linked to `users` after that table is defined. Approval and institute-role authorization remain workflow/API checks.
 
 ## Existing 17 foundation tables
 1. `fee_heads` — institute fee categories.
@@ -85,7 +85,7 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 - Enforce posting state transitions, correct debit/credit signs, idempotency, locking and cross-table aggregate limits in transaction service logic; CHECK and FK alone cannot guarantee these.
 - Validate ledger and cash-movement source links because polymorphic source_id cannot enforce a conventional FK to multiple tables. Enforce exactly-once posting, source status and amount matching, and non-duplication in reports.
 - Receipt snapshot fields must match the payment at issuance. Historical receipt snapshots are immutable; voiding does not erase or rewrite them.
-- Some actor/enrollment FKs are deferred in the baseline schema; integration remains an explicit future task, not proof of completed referential integrity.
+- Actor FKs to `users` and the enrollment FK are present in the baseline. Approved-admission eligibility, actor institute membership, and financial transaction invariants still require service enforcement.
 - Reports read the posted ledger as the accounting source of truth, not manually entered balance numbers.
 
 ## Lean-design decisions
