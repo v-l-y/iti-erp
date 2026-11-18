@@ -22,4 +22,4 @@ Logout revokes current session and clears cookie; logout-all and password change
 ## 6. Audit and cleanup
 Record security events in the minimal `auth_audit_logs` fields: code, outcome, timestamp, actor, target, institute and optional IP. Do not store passwords, token strings, reset URLs or sensitive free-form metadata. Proposed retention is 90 days for login attempts and 365 days for audit records; cleanup uses separately approved privileged access.
 
-**Exceptions:** expired invitation, missing bootstrap authorization, concurrent bootstrap request, expired/revoked session, inactive user/institute, revoked role, wrong institute, replayed reset token and failed CSRF all deny without data mutation. All defaults await owner sign-off; schema is design-only.
+**Exceptions:** expired invitation, missing bootstrap authorization, concurrent bootstrap request, expired/revoked session, inactive user/institute, revoked role, wrong institute, replayed reset token and failed CSRF all deny without data mutation. Policy defaults still await owner sign-off; the DDL is proposed and has not been applied to a database.
