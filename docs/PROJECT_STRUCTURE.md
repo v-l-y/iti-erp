@@ -49,4 +49,4 @@ iti-erp/
 - Master Blueprint controls ERP-wide scope; each module has one blueprint and one workflow.
 - The frontend is a **minimal implementation exception** to the former design-only phase: shell, routing and presentation-side session boundaries only. Backend implementation and module screens remain deferred.
 - No duplicated permission catalog or fake authentication. Server must ultimately enforce authorization.
-- Historical fee design differs from current SQL: 17 fee tables exist; an earlier 18th refund-allocation table was removed. Resolve before schema freeze.
+- Fee Management V1 has 17 tables. The earlier 18-table draft is superseded; `fee_refund_allocations` is intentionally omitted because V1 refunds use verified net account credit and ledger posting.
