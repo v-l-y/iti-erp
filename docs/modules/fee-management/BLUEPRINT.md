@@ -1,10 +1,10 @@
 # Fee Management — Blueprint
 
 ## Authority and current DDL
-The following **18 fee tables already exist** in `backend/database/schema.sql`:
-`fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_refund_allocations`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
+The following **17 fee tables currently exist** in `backend/database/schema.sql`:
+`fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
 
-This is proposed schema DDL, not evidence of migrated database tables or an operating Fee module.
+The older 18-table design included `fee_refund_allocations`, but a later lean-schema change removed it; that change conflicts with the earlier 18-table requirement and requires an explicit scope decision before final schema freeze. No table is silently recreated during this structural cleanup. This is proposed schema DDL, not evidence of migrated database tables or an operating Fee module.
 
 ## Approved business policy
 - Fee structure applies by **institute and CTS trade only**. No Academic Year, Session, Course Year or Batch Type in fee-structure applicability.
