@@ -50,7 +50,7 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 3. Record the payment with a unique institute-level idempotency key, allocate it across charges without over-allocation, and post matching ledger entries within one transaction.
 4. Issue one receipt for the payment; snapshot payment amount, method, reference and student fee account at issuance. Enforce unique receipt numbers. Validate snapshot data against the POSTED payment in the same transaction and preserve it after reversal.
 5. Recalculate due from the ledger and allocations; if outstanding > 0, set `next_due_date` manually or by policy and insert `fee_due_updates` history with reason/source. Repeat on each future partial payment.
-6. If account is fully settled, clear the next due date with a SETTLEMENT due-update history record. Do not create an installment schedule.
+6. If the ledger shows no outstanding balance, derive the account as settled, clear the next due date with a SETTLEMENT due-update history record, and do not create an installment schedule. Persist only the account lifecycle (`OPEN` or `CLOSED`); do not store `SETTLED` as a second balance state.
 7. Prevent duplicate posting when clients retry or multiple collectors act concurrently.
 
 ### D. Waiver and adjustment
