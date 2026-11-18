@@ -13,7 +13,9 @@ function api_money_cents(mixed $value): int|false
 
 function api_cents_money(int $cents): string
 {
-    return intdiv($cents, 100) . '.' . str_pad((string) ($cents % 100), 2, '0', STR_PAD_LEFT);
+    $negative = $cents < 0;
+    $absolute = abs($cents);
+    return ($negative ? '-' : '') . intdiv($absolute, 100) . '.' . str_pad((string) ($absolute % 100), 2, '0', STR_PAD_LEFT);
 }
 
 function api_fee_heads(array $session, int $instituteId): never
@@ -235,14 +237,10 @@ function api_open_fee_account(array $session, int $instituteId, int $enrollmentI
              VALUES (?, ?, 'CHARGE', 'CHARGE', ?, ?, 0, UTC_TIMESTAMP(), ?)"
         );
         foreach ($items->fetchAll() as $item) {
+            if (api_money_cents((string) $item['amount']) === 0) continue;
             $charge->execute([$instituteId, $accountId, $item['fee_head_id'], $item['id'], $structureId, $item['head_name'], $item['amount'], $session['user_id']]);
             $chargeId = (int) $pdo->lastInsertId();
-            if (api_money_cents((string) $item['amount']) > 0) {
-                $ledger->execute([$instituteId, $accountId, $chargeId, $item['amount'], $session['user_id']]);
-            } else {
-                // Zero-value structure rows remain visible but cannot create a zero ledger entry.
-                $pdo->prepare('DELETE FROM student_fee_charges WHERE id = ?')->execute([$chargeId]);
-            }
+            $ledger->execute([$instituteId, $accountId, $chargeId, $item['amount'], $session['user_id']]);
         }
         $pdo->commit();
     } catch (PDOException $error) {
