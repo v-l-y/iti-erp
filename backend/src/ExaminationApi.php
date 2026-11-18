@@ -1,0 +1,229 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/bootstrap.php';
+
+function api_exam_list(array $session, int $instituteId, int $enrollmentId): never
+{
+    api_authorize_institute($session, $instituteId, 'examination.view');
+    $pdo = api_db();
+    $owner = $pdo->prepare("SELECT id FROM enrollments WHERE id = ? AND institute_id = ?");
+    $owner->execute([$enrollmentId, $instituteId]);
+    if (!$owner->fetchColumn()) api_error('ENROLLMENT_NOT_FOUND', 'Enrollment was not found.', 404);
+
+    $attempts = $pdo->prepare(
+        'SELECT id, course_year, attempt_number, attempt_type, result_status, exam_date, result_declared_on, remarks
+         FROM student_exam_attempts WHERE institute_id = ? AND enrollment_id = ?
+         ORDER BY course_year, attempt_number'
+    );
+    $attempts->execute([$instituteId, $enrollmentId]);
+    $results = $pdo->prepare(
+        'SELECT r.id, r.exam_attempt_id, r.subject_name, r.maximum_marks, r.marks_obtained, r.result_status
+         FROM student_exam_subject_results r JOIN student_exam_attempts a
+           ON a.id = r.exam_attempt_id AND a.institute_id = r.institute_id
+         WHERE r.institute_id = ? AND a.enrollment_id = ?
+         ORDER BY a.course_year, a.attempt_number, r.subject_name'
+    );
+    $results->execute([$instituteId, $enrollmentId]);
+    $cert = $pdo->prepare(
+        'SELECT id, certificate_type, issue_status, certificate_number, issued_on, remarks
+         FROM student_certificates WHERE institute_id = ? AND enrollment_id = ?'
+    );
+    $cert->execute([$instituteId, $enrollmentId]);
+    api_json(['attempts' => $attempts->fetchAll(), 'subjects' => $results->fetchAll(), 'certificate' => $cert->fetch() ?: null]);
+}
+
+function api_create_exam_attempt(array $session, int $instituteId, int $enrollmentId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'examination.manage');
+    $body = api_body();
+    $courseYear = filter_var($body['course_year'] ?? null, FILTER_VALIDATE_INT);
+    $examDate = $body['exam_date'] ?? null;
+    $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
+    $subjects = $body['subjects'] ?? null;
+    if (!in_array($courseYear, [1,2], true) || ($examDate !== null && !api_valid_date($examDate))
+        || ($remarks !== null && strlen($remarks) > 500) || !is_array($subjects) || count($subjects) < 1) {
+        api_error('VALIDATION_FAILED', 'Exam attempt details are invalid.', 422);
+    }
+    $overall = $body['result_status'] ?? 'PENDING';
+    $declared = $body['result_declared_on'] ?? null;
+    if (!in_array($overall, ['PENDING','PASS','FAIL','ABSENT'], true)
+        || ($overall === 'PENDING' && $declared !== null)
+        || ($overall !== 'PENDING' && !api_valid_date($declared))) {
+        api_error('VALIDATION_FAILED', 'Exam result status and declaration date do not match.', 422);
+    }
+
+    $aggregate = 'PASS';
+    foreach ($subjects as $subject) {
+        if (!is_array($subject) || !isset($subject['subject_name']) || !is_string($subject['subject_name'])
+            || trim($subject['subject_name']) === '' || strlen($subject['subject_name']) > 150
+            || !in_array($subject['result_status'] ?? null, ['PENDING','PASS','FAIL','ABSENT'], true)) {
+            api_error('VALIDATION_FAILED', 'Subject result details are invalid.', 422);
+        }
+        if (($subject['result_status'] ?? '') === 'PENDING') $aggregate = 'PENDING';
+        if (($subject['result_status'] ?? '') === 'FAIL' && $aggregate !== 'PENDING') $aggregate = 'FAIL';
+        if (($subject['result_status'] ?? '') === 'ABSENT' && $aggregate === 'PASS') $aggregate = 'ABSENT';
+        foreach (['maximum_marks','marks_obtained'] as $field) {
+            if (isset($subject[$field]) && (!is_numeric($subject[$field]) || (float) $subject[$field] < 0)) {
+                api_error('VALIDATION_FAILED', 'Subject marks must be nonnegative numbers.', 422);
+            }
+        }
+        if (isset($subject['maximum_marks'], $subject['marks_obtained'])
+            && (float) $subject['marks_obtained'] > (float) $subject['maximum_marks']) {
+            api_error('VALIDATION_FAILED', 'Obtained marks cannot exceed maximum marks.', 422);
+        }
+        if (($subject['result_status'] ?? '') === 'ABSENT' && isset($subject['marks_obtained'])) {
+            api_error('VALIDATION_FAILED', 'Absent subjects cannot have obtained marks.', 422);
+        }
+    }
+    if ($overall !== $aggregate) {
+        api_error('RESULT_MISMATCH', 'Overall result must match the recorded subject outcomes.', 422);
+    }
+
+    $pdo = api_db();
+    $pdo->beginTransaction();
+    try {
+        $context = $pdo->prepare(
+            "SELECT e.id, t.duration_months FROM enrollments e
+             JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
+             JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
+             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+             JOIN cts_trades t ON t.id = u.cts_trade_id
+             WHERE e.id = ? AND e.institute_id = ? AND e.status = 'ACTIVE'
+               AND ad.admission_status = 'APPROVED' FOR UPDATE"
+        );
+        $context->execute([$enrollmentId, $instituteId]);
+        $row = $context->fetch();
+        if (!$row || ($courseYear === 2 && (int) $row['duration_months'] <= 12)) {
+            $pdo->rollBack();
+            api_error('ENROLLMENT_OR_YEAR_INVALID', 'Approved enrollment or Course Year was not found.', 422);
+        }
+
+        $last = $pdo->prepare(
+            'SELECT attempt_number, result_status FROM student_exam_attempts
+             WHERE institute_id = ? AND enrollment_id = ? AND course_year = ?
+             ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE'
+        );
+        $last->execute([$instituteId, $enrollmentId, $courseYear]);
+        $prior = $last->fetch();
+        $attemptNumber = $prior ? (int) $prior['attempt_number'] + 1 : 1;
+        if ($prior && !in_array($prior['result_status'], ['FAIL','ABSENT'], true)) {
+            $pdo->rollBack();
+            api_error('SUPPLEMENTARY_NOT_ALLOWED', 'A supplementary attempt requires a prior failed or absent attempt.', 409);
+        }
+        $type = $attemptNumber === 1 ? 'MAIN' : 'SUPPLEMENTARY';
+        $insert = $pdo->prepare(
+            'INSERT INTO student_exam_attempts
+             (institute_id, enrollment_id, course_year, attempt_number, attempt_type, result_status, exam_date, result_declared_on, remarks, recorded_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $insert->execute([$instituteId, $enrollmentId, $courseYear, $attemptNumber, $type, $overall, $examDate, $declared, $remarks, $session['user_id']]);
+        $attemptId = (int) $pdo->lastInsertId();
+
+        $insertSubject = $pdo->prepare(
+            'INSERT INTO student_exam_subject_results
+             (institute_id, exam_attempt_id, subject_name, maximum_marks, marks_obtained, result_status)
+             VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        foreach ($subjects as $subject) {
+            $insertSubject->execute([
+                $instituteId, $attemptId, trim($subject['subject_name']),
+                $subject['maximum_marks'] ?? null, $subject['marks_obtained'] ?? null,
+                $subject['result_status'],
+            ]);
+        }
+        $pdo->commit();
+    } catch (PDOException $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ((string) $error->getCode() === '23000') {
+            api_error('EXAM_ATTEMPT_EXISTS', 'This exam attempt conflicts with an existing record.', 409);
+        }
+        throw $error;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+    api_json(['id' => $attemptId, 'attempt_number' => $attemptNumber, 'attempt_type' => $type, 'result_status' => $overall], 201);
+}
+
+function api_issue_certificate(array $session, int $instituteId, int $enrollmentId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'certificate.issue');
+    $body = api_body();
+    $number = trim((string) ($body['certificate_number'] ?? ''));
+    $date = $body['issued_on'] ?? '';
+    $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
+    if ($number === '' || strlen($number) > 100 || !api_valid_date($date)
+        || ($remarks !== null && strlen($remarks) > 500)) {
+        api_error('VALIDATION_FAILED', 'Certificate issue details are invalid.', 422);
+    }
+
+    $pdo = api_db();
+    $pdo->beginTransaction();
+    try {
+        $enrollment = $pdo->prepare(
+            "SELECT e.id, t.duration_months FROM enrollments e
+             JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
+             JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
+             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+             JOIN cts_trades t ON t.id = u.cts_trade_id
+             WHERE e.id = ? AND e.institute_id = ? AND ad.admission_status = 'APPROVED' FOR UPDATE"
+        );
+        $enrollment->execute([$enrollmentId, $instituteId]);
+        $row = $enrollment->fetch();
+        if (!$row) {
+            $pdo->rollBack();
+            api_error('ENROLLMENT_NOT_FOUND', 'Approved enrollment was not found.', 404);
+        }
+        $years = (int) $row['duration_months'] > 12 ? [1,2] : [1];
+        foreach ($years as $year) {
+            $result = $pdo->prepare(
+                'SELECT result_status FROM student_exam_attempts
+                 WHERE institute_id = ? AND enrollment_id = ? AND course_year = ?
+                 ORDER BY attempt_number DESC LIMIT 1'
+            );
+            $result->execute([$instituteId, $enrollmentId, $year]);
+            if ($result->fetchColumn() !== 'PASS') {
+                $pdo->rollBack();
+                api_error('CERTIFICATE_NOT_ELIGIBLE', 'All required Course Years must have a passing result.', 409);
+            }
+        }
+        $save = $pdo->prepare(
+            "INSERT INTO student_certificates
+             (institute_id, enrollment_id, certificate_type, issue_status, certificate_number, issued_on, remarks, recorded_by, issued_by)
+             VALUES (?, ?, 'CTS_FINAL', 'ISSUED', ?, ?, ?, ?, ?)"
+        );
+        $save->execute([$instituteId, $enrollmentId, $number, $date, $remarks, $session['user_id'], $session['user_id']]);
+        $certificateId = (int) $pdo->lastInsertId();
+        $pdo->commit();
+    } catch (PDOException $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ((string) $error->getCode() === '23000') {
+            api_error('CERTIFICATE_EXISTS', 'A final CTS certificate record already exists for this enrollment.', 409);
+        }
+        throw $error;
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+    api_json(['id' => $certificateId, 'issue_status' => 'ISSUED'], 201);
+}
+
+function api_exam_routes(string $method, string $path, ?array $session): bool
+{
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/exams$#', $path, $m) === 1) {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        if ($method === 'GET') api_exam_list($session, (int) $m[1], (int) $m[2]);
+        if ($method === 'POST') api_create_exam_attempt($session, (int) $m[1], (int) $m[2]);
+        api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+    }
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/certificate$#', $path, $m) === 1 && $method === 'POST') {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        api_issue_certificate($session, (int) $m[1], (int) $m[2]);
+    }
+    return false;
+}
