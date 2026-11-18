@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 const props = defineProps({ definition: { type: Object, required: true } })
@@ -7,15 +7,20 @@ const route = useRoute()
 const module = computed(() => props.definition)
 const selected = ref('')
 const form = ref({})
+const dialogElement = ref(null)
 const preview = ref(false)
 const errors = ref({})
 
 const section = computed(() => module.value.sections.find(item => item.id === selected.value) || module.value.sections[0])
+const previewFields = computed(() => section.value.fields
+  .filter(f => String(form.value[f.name] ?? '').trim() !== '')
+  .map(f => ({ label: f.label, value: String(form.value[f.name]) })))
 
 function initForm() {
   const defaults = {}
   for (const f of section.value.fields) {
-    defaults[f.name] = f.options?.length ? f.options[0] : ''
+    const firstOption = f.options?.[0]
+    defaults[f.name] = firstOption?.startsWith?.('Select ') ? '' : (firstOption || '')
     if (f.name === 'state' && f.label === 'State') defaults[f.name] = 'Bihar'
   }
   form.value = defaults
@@ -35,6 +40,15 @@ function pick(id) {
   initForm()
 }
 
+function openForm() {
+  initForm()
+  nextTick(() => dialogElement.value?.showModal())
+}
+
+function closeForm() {
+  dialogElement.value?.close()
+}
+
 function validate() {
   const found = {}
   for (const f of section.value.fields) {
@@ -47,31 +61,30 @@ function validate() {
   errors.value = found
   preview.value = !Object.keys(found).length
 }
-
-const previewFields = computed(() => section.value.fields
-  .filter(f => String(form.value[f.name] ?? '').trim() !== '')
-  .map(f => ({ label: f.label, value: String(form.value[f.name]) })))
 </script>
 
 <template>
-  <div class="module-page">
-    <div class="page-heading">
+  <div class="module-page erp-records-page">
+    <div class="page-heading erp-page-heading">
       <div>
-        <p class="eyebrow">Institute ERP / Workspace</p>
+        <p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> {{ module.title }}</p>
         <h1>{{ module.title }}</h1>
         <p class="page-subtitle">{{ module.subtitle }}</p>
       </div>
       <span class="readiness-pill">{{ module.readiness }}</span>
     </div>
 
-    <div class="info-strip" role="status">
-      <span class="info-dot">i</span>
-      <span>UI prototype only. Review is local to this page; nothing is saved, posted, approved or sent to a backend.</span>
+    <div class="erp-command-bar">
+      <div class="command-context"><span class="pi pi-table" aria-hidden="true"></span><strong>{{ section.label }}</strong><span class="command-count">0 records</span></div>
+      <div class="command-actions">
+        <button class="button button-secondary erp-small-button" type="button" disabled><span class="pi pi-refresh"></span> Refresh</button>
+        <button class="button button-primary erp-small-button" type="button" @click="openForm"><span class="pi pi-plus"></span> New record</button>
+      </div>
     </div>
 
-    <div class="module-layout">
-      <aside class="section-menu" aria-label="Module sections">
-        <p class="section-label">WORKSPACES</p>
+    <div class="erp-record-layout">
+      <aside class="section-menu erp-module-menu" aria-label="Module sections">
+        <p class="section-label">{{ module.title }}</p>
         <button
           v-for="item in module.sections"
           :key="item.id"
@@ -80,86 +93,69 @@ const previewFields = computed(() => section.value.fields
           :aria-current="section.id === item.id ? 'page' : undefined"
           @click="pick(item.id)"
         >
-          <span>{{ item.label }}</span><span aria-hidden="true">›</span>
+          <span class="section-menu-icon pi pi-folder" aria-hidden="true"></span>
+          <span>{{ item.label }}</span><span class="section-chevron pi pi-angle-right" aria-hidden="true"></span>
         </button>
       </aside>
 
-      <div class="module-main">
-        <div class="panel record-panel">
-          <div class="panel-heading">
-            <div>
-              <p class="eyebrow">Details & configuration</p>
-              <h2>{{ section.title }}</h2>
-              <p class="page-subtitle">{{ section.description }}</p>
-            </div>
-            <span class="draft-tag">Draft form</span>
-          </div>
-
-          <form class="details-form" novalidate @submit.prevent="validate">
-            <div class="form-grid">
-              <div
-                v-for="field in section.fields"
-                :key="section.id + field.name"
-                :class="['form-field', { 'wide-field': field.type === 'textarea' }]"
-              >
-                <label :for="section.id + '-' + field.name">
-                  {{ field.label }} <span v-if="field.required" class="required">*</span>
-                </label>
-                <textarea
-                  v-if="field.type === 'textarea'"
-                  :id="section.id + '-' + field.name"
-                  v-model.trim="form[field.name]"
-                  rows="3"
-                  :aria-invalid="Boolean(errors[field.name])"
-                />
-                <select
-                  v-else-if="field.type === 'select'"
-                  :id="section.id + '-' + field.name"
-                  v-model="form[field.name]"
-                  :aria-invalid="Boolean(errors[field.name])"
-                >
-                  <option v-for="option in field.options" :key="option" :value="option">{{ option }}</option>
-                </select>
-                <input
-                  v-else
-                  :id="section.id + '-' + field.name"
-                  v-model="form[field.name]"
-                  :type="field.type"
-                  :step="field.type === 'number' ? 'any' : undefined"
-                  :autocomplete="field.type === 'email' ? 'email' : 'off'"
-                  :aria-invalid="Boolean(errors[field.name])"
-                  :placeholder="field.hint || undefined"
-                />
-                <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small>
-                <small v-else-if="field.hint" class="field-hint">{{ field.hint }}</small>
-              </div>
-            </div>
-            <div class="form-actions">
-              <button class="button button-secondary" type="button" @click="initForm">Reset fields</button>
-              <button class="button button-primary" type="submit">Review draft <span aria-hidden="true">→</span></button>
-            </div>
-          </form>
+      <section class="erp-list-panel" aria-label="Records">
+        <div class="erp-list-toolbar">
+          <div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div>
+          <label class="erp-search"><span class="pi pi-search" aria-hidden="true"></span><input class="erp-search-input" placeholder="Search records" disabled /></label>
         </div>
-
-        <div v-if="preview" class="panel preview-panel" aria-live="polite">
-          <div class="panel-heading">
-            <div><p class="eyebrow">Local preview</p><h2>Draft summary</h2></div>
-            <span class="draft-tag">Not saved</span>
-          </div>
-          <dl class="preview-grid">
-            <div v-for="item in previewFields" :key="item.label">
-              <dt>{{ item.label }}</dt><dd>{{ item.value }}</dd>
-            </div>
-          </dl>
-          <p class="muted">Submission will be enabled only after the corresponding API, authorization and validation workflows exist.</p>
+        <div class="erp-table-wrap">
+          <table class="erp-table">
+            <thead><tr><th>RECORD</th><th>STATUS</th><th>UPDATED</th><th>ACTIONS</th></tr></thead>
+            <tbody><tr><td colspan="4"><div class="erp-empty-state"><span class="pi pi-inbox" aria-hidden="true"></span><strong>No {{ section.label.toLowerCase() }} yet</strong><span>Use “New record” to open the entry form.</span><button class="button button-primary erp-small-button" type="button" @click="openForm"><span class="pi pi-plus"></span> Create record</button></div></td></tr></tbody>
+          </table>
         </div>
-
-        <div class="panel empty-records">
-          <div class="empty-icon" aria-hidden="true">▤</div>
-          <h3>No records available</h3>
-          <p>Live institute records will appear here after backend integration. No sample financial or enrollment records are fabricated.</p>
-        </div>
-      </div>
+        <div class="erp-list-footer"><span>0 records</span><span>Page 1 of 1</span></div>
+      </section>
     </div>
+
+    <dialog ref="dialogElement" class="erp-form-dialog" @close="preview = false">
+      <div class="erp-dialog-heading"><strong>New {{ section.title }}</strong><button class="dialog-close" type="button" aria-label="Close" @click="closeForm"><span class="pi pi-times"></span></button></div>
+      <div class="erp-dialog-content">
+      <div class="dialog-context"><span class="pi pi-file-edit" aria-hidden="true"></span><span>{{ section.description }}</span></div>
+      <form class="details-form" novalidate @submit.prevent="validate">
+        <div class="form-grid erp-form-grid">
+          <div v-for="field in section.fields" :key="section.id + field.name" :class="['form-field', { 'wide-field': field.type === 'textarea' }]">
+            <label :for="section.id + '-' + field.name">{{ field.label }} <span v-if="field.required" class="required">*</span></label>
+            <textarea v-if="field.type === 'textarea'" :id="section.id + '-' + field.name" v-model.trim="form[field.name]" rows="3" :aria-invalid="Boolean(errors[field.name])" />
+            <select
+              v-else-if="field.type === 'select'"
+              :id="section.id + '-' + field.name"
+              v-model="form[field.name]"
+              :aria-invalid="Boolean(errors[field.name])"
+            >
+              <option value="" disabled>Select an option</option>
+              <option v-for="option in field.options" :key="option" :value="option">{{ option }}</option>
+            </select>
+            <input
+              v-else
+              :id="section.id + '-' + field.name"
+              v-model="form[field.name]"
+              :type="field.type"
+              :autocomplete="field.type === 'email' ? 'email' : 'off'"
+              :placeholder="field.hint || undefined"
+              :aria-invalid="Boolean(errors[field.name])"
+            />
+            <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small>
+            <small v-else-if="field.hint" class="field-hint">{{ field.hint }}</small>
+          </div>
+        </div>
+
+        <div v-if="preview" class="erp-draft-review" aria-live="polite">
+          <strong><span class="pi pi-check-circle" aria-hidden="true"></span> Draft reviewed</strong>
+          <span>This is a local preview. The record has not been saved.</span>
+          <dl class="preview-grid"><div v-for="item in previewFields" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div></dl>
+        </div>
+        <div class="form-actions erp-dialog-actions">
+          <button class="button button-secondary" type="button" @click="closeForm">Cancel</button>
+          <button class="button button-primary" type="submit"><span class="pi pi-check"></span> Review draft</button>
+        </div>
+      </form>
+      </div>
+    </dialog>
   </div>
 </template>

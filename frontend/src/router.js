@@ -10,6 +10,7 @@ import TradeUnitsView from './views/TradeUnitsView.vue'
 import ITSUView from './views/ITSUView.vue'
 import BatchView from './views/BatchView.vue'
 import FeeManagementView from './views/FeeManagementView.vue'
+import AdmissionView from './views/AdmissionView.vue'
 
 const workspaceChildren = () => [
   { path: '', component: HomeView },
@@ -18,6 +19,7 @@ const workspaceChildren = () => [
   { path: 'trade-units', component: TradeUnitsView },
   { path: 'itsu', component: ITSUView },
   { path: 'batches', component: BatchView },
+  { path: 'admissions', component: AdmissionView },
   { path: 'fees', component: FeeManagementView },
 ]
 
