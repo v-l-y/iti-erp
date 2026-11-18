@@ -25,4 +25,4 @@ The older 18-table design included `fee_refund_allocations`, but a later lean-sc
 - DDL constraints alone do **not** guarantee all cross-row sum and authorization invariants; these remain design requirements for a future implementation.
 
 ## External dependencies
-Student/admission identity and approved enrollment must be defined in the Admission schema before account linkage can be fully enforced. Existing DDL does not on its own establish that complete cross-module relationship.
+Admission now defines an enrollment row linked to its admission, and `student_fee_accounts` has a tenant-scoped enrollment FK. The workflow/API must still require an approved admission and matching active fee structure before account creation.
