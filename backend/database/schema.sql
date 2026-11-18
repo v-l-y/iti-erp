@@ -590,3 +590,135 @@ CREATE TABLE student_fee_ledger_entries (
 -- 9. idempotency_key must be generated once per client operation and guarded
 --    with unique tenant key; retry returns prior outcome, not a new charge.
 -- 10. Do not execute this schema against an existing populated database.
+
+
+-- =======================================================
+-- FOUNDATION DATABASE GUARDS
+-- MySQL CLI imports require DELIMITER for compound triggers.
+-- These guards complement (not replace) atomic PHP domain posting.
+-- =======================================================
+DELIMITER $$
+
+-- Any version that was ever activated is immutable except the controlled
+-- ACTIVE -> INACTIVE transition; other business fields cannot change.
+CREATE TRIGGER trg_fee_structure_bu
+BEFORE UPDATE ON fee_structures FOR EACH ROW
+BEGIN
+    IF OLD.activated_at IS NOT NULL THEN
+        IF NOT (OLD.status = 'ACTIVE' AND NEW.status = 'INACTIVE'
+            AND OLD.id <=> NEW.id
+            AND OLD.institute_id <=> NEW.institute_id
+            AND OLD.cts_trade_id <=> NEW.cts_trade_id
+            AND OLD.structure_code <=> NEW.structure_code
+            AND OLD.structure_name <=> NEW.structure_name
+            AND OLD.version_no <=> NEW.version_no
+            AND OLD.effective_from <=> NEW.effective_from
+            AND OLD.effective_to <=> NEW.effective_to
+            AND OLD.created_by <=> NEW.created_by
+            AND OLD.activated_by <=> NEW.activated_by
+            AND OLD.activated_at <=> NEW.activated_at
+        ) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Activated fee structure is immutable';
+        END IF;
+    ELSEIF NEW.status = 'ACTIVE' THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM fee_structure_items
+            WHERE fee_structure_id = NEW.id
+            GROUP BY fee_structure_id
+            HAVING COUNT(*) > 0 AND SUM(amount) > 0
+        ) THEN
+            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Fee structure requires positive items';
+        END IF;
+    END IF;
+END$$
+
+CREATE TRIGGER trg_fee_structure_bd
+BEFORE DELETE ON fee_structures FOR EACH ROW
+BEGIN
+    IF OLD.activated_at IS NOT NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Activated fee structure cannot be deleted';
+    END IF;
+END$$
+
+CREATE TRIGGER trg_fee_item_bi
+BEFORE INSERT ON fee_structure_items FOR EACH ROW
+BEGIN
+    IF EXISTS (SELECT 1 FROM fee_structures
+               WHERE id = NEW.fee_structure_id AND status <> 'DRAFT') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Only DRAFT fee structure items can be changed';
+    END IF;
+END$$
+
+CREATE TRIGGER trg_fee_item_bu
+BEFORE UPDATE ON fee_structure_items FOR EACH ROW
+BEGIN
+    IF EXISTS (SELECT 1 FROM fee_structures
+               WHERE id = OLD.fee_structure_id AND (status <> 'DRAFT' OR activated_at IS NOT NULL))
+       OR EXISTS (SELECT 1 FROM fee_structures
+                  WHERE id = NEW.fee_structure_id AND (status <> 'DRAFT' OR activated_at IS NOT NULL)) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Activated fee items are immutable';
+    END IF;
+END$$
+
+CREATE TRIGGER trg_fee_item_bd
+BEFORE DELETE ON fee_structure_items FOR EACH ROW
+BEGIN
+    IF EXISTS (SELECT 1 FROM fee_structures
+               WHERE id = OLD.fee_structure_id AND (status <> 'DRAFT' OR activated_at IS NOT NULL)) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Activated fee items cannot be deleted';
+    END IF;
+END$$
+
+-- A posted ledger entry can never be overwritten or deleted.
+CREATE TRIGGER trg_fee_ledger_bu
+BEFORE UPDATE ON student_fee_ledger_entries FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Fee ledger entries are append-only';
+END$$
+
+CREATE TRIGGER trg_fee_ledger_bd
+BEFORE DELETE ON student_fee_ledger_entries FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Fee ledger entries cannot be deleted';
+END$$
+
+-- Closing cash drawer freezes monetary movements and session financial data.
+CREATE TRIGGER trg_cash_drawer_bu
+BEFORE UPDATE ON cash_drawer_sessions FOR EACH ROW
+BEGIN
+    IF OLD.status = 'CLOSED' THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Closed cash drawer cannot be modified';
+    END IF;
+    IF NEW.status = 'OPEN' AND (
+       NOT (OLD.opened_by <=> NEW.opened_by) OR
+       NOT (OLD.opened_at <=> NEW.opened_at) OR
+       NOT (OLD.opening_balance <=> NEW.opening_balance) OR
+       NOT (OLD.institute_id <=> NEW.institute_id)
+    ) THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Cash drawer opening data is immutable';
+    END IF;
+END$$
+
+CREATE TRIGGER trg_cash_movement_bi
+BEFORE INSERT ON cash_drawer_movements FOR EACH ROW
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM cash_drawer_sessions
+                   WHERE id = NEW.cash_drawer_session_id
+                     AND institute_id = NEW.institute_id AND status = 'OPEN') THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Cash movement requires an OPEN drawer';
+    END IF;
+END$$
+
+CREATE TRIGGER trg_cash_movement_bu
+BEFORE UPDATE ON cash_drawer_movements FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Cash movements are append-only';
+END$$
+
+CREATE TRIGGER trg_cash_movement_bd
+BEFORE DELETE ON cash_drawer_movements FOR EACH ROW
+BEGIN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Cash movements cannot be deleted';
+END$$
+
+DELIMITER ;
