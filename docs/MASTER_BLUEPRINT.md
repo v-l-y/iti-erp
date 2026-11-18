@@ -1,7 +1,7 @@
 # ITI ERP — Master Blueprint
 
 ## Scope
-Blueprint-led, multi-institute, institute-operated ITI ERP for Bihar private ITIs. The backend remains design-only, with a shared proposed schema and module blueprints/workflows. A minimal frontend application shell is now permitted and scaffolded; this does not authorize backend module development.
+Blueprint-led, multi-institute, institute-operated ITI ERP for Bihar private ITIs. The backend remains design-only, with a shared proposed schema and module blueprints/workflows. A schema-led frontend preview may cover the approved module workflows; this does not authorize backend module development.
 
 ## Design boundaries
 - Core: CTS trades, institutes, shifts, trade units, ITSU registry.
@@ -30,10 +30,10 @@ Global CTS trade -> institute -> trade unit -> ITSU -> batch -> admission/enroll
 Changes require alignment across affected documents; do not silently create tables or change live behavior.
 
 ## Current frontend exception
-A minimal Vue 3/Vite frontend scaffold, routing, layout, API transport wrapper and session-aware route boundary may exist. Its `GET /api/me` response assumption is provisional, not an approved backend API. The UI must not implement mock login, bypass authorization, claim server-side enforcement, or create business module screens before integration scope is approved.
+A Vue 3/Vite frontend preview may provide Windows-style workspaces and draft forms for the approved core and module workflows. The screens may validate local drafts but must clearly state that records are not saved or submitted. Its `GET /api/me` response assumption is provisional, not an approved backend API. The UI must not implement mock login, bypass authorization, or claim server-side enforcement.
 
 ## Not in this phase
-Backend controllers/services/API endpoints, migrations, seed data, executable tests, deployments, business module screens and additional implementations. Preserve pre-existing project files until separately reviewed; no blanket deletion.
+Backend controllers/services/API endpoints, migrations, seed data, executable tests, deployments and live business operations. Preserve pre-existing project files until separately reviewed; no blanket deletion.
 
 ## Status
-Backend remains design foundation. Authentication persistence is represented by eight proposed tables in the consolidated DDL. The proposed DDL includes academic-year, batch, student, admission, base enrollment, exam-attempt, subject-result and certificate records. Exam history is enrollment-scoped; supplementary attempts retain earlier outcomes. The workflow defines Course Year 1/2 and calendar-based training dates, but the current DDL does not persist course-year progression, DGT calendar-period linkage or per-year training dates. DGT calendar history, complete enrollment transitions and API enforcement remain pending. Exam-result aggregation, eligibility rules, and certificate authorization require workflow/API enforcement. None of the DDL is applied to a live database. A minimal frontend scaffold exists but authentication runtime does not.
+Backend remains design foundation. Authentication persistence is represented by eight proposed tables in the consolidated DDL. The proposed DDL includes academic-year, batch, student, admission, base enrollment, exam-attempt, subject-result and certificate records. Exam history is enrollment-scoped; supplementary attempts retain earlier outcomes. The workflow defines Course Year 1/2 and calendar-based training dates, but the current DDL does not persist course-year progression, DGT calendar-period linkage or per-year training dates. DGT calendar history, complete enrollment transitions and API enforcement remain pending. Exam-result aggregation, eligibility rules, and certificate authorization require workflow/API enforcement. None of the DDL is applied to a live database. The frontend provides a local-only, schema-led preview of institute setup, batches, admission, fees, exams, certificates and access screens; it has no server data persistence or authentication runtime.

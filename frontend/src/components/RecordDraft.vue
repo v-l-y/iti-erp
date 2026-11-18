@@ -41,7 +41,8 @@ function validate() {
     if (f.name === 'state_registration_number' && value && !/^[A-Za-z0-9]+$/.test(value)) found[f.name] = 'Use letters and numbers only'
     if (f.type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) found[f.name] = 'Enter a valid email address'
     if (['full_name','father_guardian_name','mother_name'].includes(f.name) && value.length > 99) found[f.name] = 'Use 99 characters or fewer'
-    if (f.name === 'pwd_category' && form.value.has_disability === true && !value) found[f.name] = 'Select a PWD category'
+    if (f.name === 'pwd_category' && ['Yes','YES',true,1].includes(form.value.has_disability) && !value) found[f.name] = 'Select a PWD category'
+    if (f.name === 'pwd_category' && ['No','NO',false,0].includes(form.value.has_disability) && value) found[f.name] = 'Clear the PWD category when disability is No'
   }
   const values = form.value
   if (section.value.id === 'verification' && values.verification_status === 'VERIFIED' && !String(values.prn || '').trim()) found.prn = 'PRN is required for a verified trainee'
