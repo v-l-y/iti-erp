@@ -57,6 +57,12 @@ function validate() {
     if (value && f.type === 'number' && !Number.isFinite(Number(value))) found[f.name] = 'Enter a valid number'
     if (value && f.type === 'number' && Number(value) < 0) found[f.name] = 'Must not be negative'
     if (f.name === 'pin_code' && value && !/^\d{6}$/.test(value)) found[f.name] = 'Enter a six-digit PIN code'
+    if (f.name === 'mobile_number' && value && !/^\d{10}$/.test(value)) found[f.name] = 'Enter a 10-digit mobile number'
+    if (f.name === 'uid_number' && value && !/^[1-9]\d{11}$/.test(value)) found[f.name] = 'Enter a valid 12-digit UID'
+    if (f.name === 'state_registration_number' && value && !/^[A-Za-z0-9]+$/.test(value)) found[f.name] = 'Use letters and numbers only'
+    if (f.name === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) found[f.name] = 'Enter a valid email address'
+    if (['full_name', 'father_guardian_name', 'mother_name'].includes(f.name) && value.length > 99) found[f.name] = 'Use 99 characters or fewer'
+    if (f.name === 'pwd_category' && form.value.has_disability === 'Yes' && !value) found[f.name] = 'Select a PWD category'
   }
   errors.value = found
   preview.value = !Object.keys(found).length
