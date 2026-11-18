@@ -256,6 +256,7 @@ CREATE TABLE batch_course_years (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     batch_id BIGINT UNSIGNED NOT NULL,
+    batch_academic_year_id BIGINT UNSIGNED NOT NULL,
     course_year TINYINT UNSIGNED NOT NULL,
     academic_year_id BIGINT UNSIGNED NOT NULL,
     status ENUM('PLANNED','CONFIRMED','COMPLETED') NOT NULL DEFAULT 'PLANNED',
@@ -268,9 +269,15 @@ CREATE TABLE batch_course_years (
     KEY idx_batch_course_year_academic (academic_year_id),
     CONSTRAINT fk_batch_course_year_batch FOREIGN KEY (institute_id, batch_id)
         REFERENCES batches(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_batch_course_year_original_academic FOREIGN KEY
+        (institute_id, batch_id, batch_academic_year_id)
+        REFERENCES batches(institute_id, id, academic_year_id) ON DELETE RESTRICT,
     CONSTRAINT fk_batch_course_year_academic FOREIGN KEY (academic_year_id)
         REFERENCES academic_years(id) ON DELETE RESTRICT,
     CONSTRAINT chk_batch_course_year_number CHECK (course_year BETWEEN 1 AND 2),
+    CONSTRAINT chk_batch_course_year_one_matches_admission CHECK (
+        course_year <> 1 OR academic_year_id = batch_academic_year_id
+    ),
     CONSTRAINT chk_batch_course_year_dates CHECK (
         (training_start_on IS NULL AND expected_completion_on IS NULL)
         OR (training_start_on IS NOT NULL AND expected_completion_on IS NOT NULL
