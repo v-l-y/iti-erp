@@ -342,14 +342,14 @@ final class FeeApi extends ApiModule
             $account = $pdo->prepare("SELECT id, account_status, next_due_date FROM student_fee_accounts WHERE id = ? AND institute_id = ? FOR UPDATE");
             $account->execute([$accountId, $instituteId]);
             $accountRow = $account->fetch();
-            if (!$accountRow || $accountRow['account_status'] !== 'OPEN') {
-                $pdo->rollBack();
-                ApiResponse::error('FEE_ACCOUNT_CLOSED', 'Fee account is unavailable or closed.', 409);
-            }
             $retry = $resolveRetry();
             if ($retry !== null) {
                 $pdo->rollBack();
                 ApiResponse::json($retry);
+            }
+            if (!$accountRow || $accountRow['account_status'] !== 'OPEN') {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_ACCOUNT_CLOSED', 'Fee account is unavailable or closed.', 409);
             }
 
             $drawerId = null;
