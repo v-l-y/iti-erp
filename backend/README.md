@@ -49,10 +49,15 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 - `20261119_admission_review.sql` adds admission review history to older installations. Fresh schema already has this table.
 - `20261119_student_identity_scope.sql` changes student contact fields to nonunique tenant indexes and scopes UID/APAAR uniqueness to each institute; it does not modify or merge student records.
 - `20261119_payment_idempotency.sql` adds nullable request fingerprints and original posting balances. Legacy payments keep NULL values, so their old idempotency keys intentionally return conflict rather than guessing a prior request.
+- `20261119_fee_due_reconciliation.sql` adds the WAIVER and ADJUSTMENT history-source enum values needed before deploying the updated financial workflow code.
 
 Verify actual index definitions and new columns after each script. MySQL DDL implicitly commits, so do not assume a transaction will undo a partial upgrade. Never run a fresh-schema import, reset, DROP or TRUNCATE against an existing database.
 
 **Payment retry contract (after the new schema and backend are both deployed):** an identical canonical request with the same key returns the original payment ID, receipt number and posting-time balance with `replayed: true`. Different payload/account with the same key returns 409. Existing, pre-upgrade payment keys cannot be safely replayed. Keep the unique `(institute_id, idempotency_key)` constraint, and verify concurrent requests against a local test database before deploying.
+
+**Financial consistency rules:** Approved waivers/adjustments reconcile the fee account's next due date after posting. Reversal execution accepts an optional `next_due_date` and requires it when a newly outstanding debit has no existing due date. Executing a reversal can reopen a previously closed account and writes a REVERSAL due-update record. All three workflows serialize on the fee account row. Do not execute these updated financial routes against a database that lacks the new history enum values.
+
+**Existing trainee reuse:** New admissions may supply `reuse_student_id` for a previously recorded trainee in the same institute. The submitted identity/profile details must match the stored record; an active enrollment or pending admission blocks re-admission. Reusing a phone number or email does not assert identity. For an existing non-null UID, explicit trainee selection is required. The existing student record and its historical admissions are preserved.
 
 **Verification status:** GitHub source inspection alone does not establish that migrations, local API tests, parallel payment requests or browser journeys passed. Execute those against the locally configured database and record their results before release.
 
