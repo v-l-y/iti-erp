@@ -5,8 +5,8 @@ Blueprint-led, multi-institute, institute-operated ITI ERP for Bihar private ITI
 
 ## Design boundaries
 - Core: CTS trades, institutes, shifts, trade units, ITSU registry.
-- Shared CTS trades and shifts may be deactivated or reactivated. Existing institute records remain; inactive masters are excluded from new mappings.
-- Institute trade units and ITSU registrations may also be deactivated or reactivated. Existing academic records remain; inactive links cannot be used to create new downstream records.
+- Shared CTS trades and shifts may be deactivated or reactivated. Existing records remain; inactive trades cannot be used for new ITSU mappings or batches, and inactive shifts cannot be used for new ITSU mappings or batches.
+- Institute trade units and ITSU registrations may also be deactivated or reactivated. Existing academic records remain; inactive trade units cannot be used for new ITSU mappings or batches, and inactive ITSU registrations cannot be used for new batches.
 - Foundation modules: Authentication, Fee Management and Admission.
 - Each institute owns its operational records. Shared master data is identified explicitly; tenant-specific actions must be scoped to the authenticated institute.
 - Global role-permission grants do not provide institute access without an active institute-scoped user role; absent grants deny access.
