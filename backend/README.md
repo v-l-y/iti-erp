@@ -63,6 +63,7 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/reopen` | Reopen account with outstanding due date and reason |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/due-date` | Record a manual next due date change |
 | GET | `/api/institutes/<id>/cash-drawers` | Read drawer history |
+| GET | `/api/institutes/<id>/cash-drawer-movements` | Read institute cash inflows, outflows and manual adjustments with reasons |
 | POST | `/api/institutes/<id>/cash-drawers/open` | Open a collector drawer |
 | POST | `/api/institutes/<id>/cash-drawers/close` | Reconcile and close drawer |
 | POST | `/api/institutes/<id>/cash-drawers/adjustments` | Post manual cash-in/cash-out movement |
@@ -88,5 +89,5 @@ For password recovery, run `php backend/bin/issue-password-reset.php <email>` fr
 
 ## Remaining contract gaps
 
-Course-year plans, institute-managed training dates and date-change history are stored against institute batches; the ERP does not administer DGT calendar publications. APAAR consent and authorized exam-result correction history remain outside the current DDL. Cash drawer adjustments are recorded, but their reason text cannot be persisted because the schema has no reason field. Fee-account close/reopen and pending financial status reads are implemented. Apply the consolidated `database/schema.sql` before using the new course-year routes.
+Course-year plans, institute-managed training dates and date-change history are stored against institute batches; the ERP does not administer DGT calendar publications. APAAR consent and authorized exam-result correction history remain outside the current DDL. Manual cash drawer adjustments require and retain a reason. Fee-account close/reopen and pending financial status reads are implemented. Apply the consolidated `database/schema.sql` before using the new course-year routes.
 
