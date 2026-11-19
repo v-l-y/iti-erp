@@ -102,35 +102,6 @@ function validate() {
     if (f.name === 'pwd_category' && ['No','NO',false,0].includes(form.value.has_disability) && value) found[f.name] = 'Clear the PWD category when disability is No'
   }
   const values = form.value
-  if (section.value.id === 'attempts') {
-    const number = Number(values.attempt_number)
-    if (number === 1 && values.attempt_type !== 'MAIN') found.attempt_type = 'Attempt 1 must be MAIN'
-    if (number > 1 && values.attempt_type !== 'SUPPLEMENTARY') found.attempt_type = 'Later attempts must be SUPPLEMENTARY'
-    if (values.result_status === 'PENDING' && values.result_declared_on) found.result_declared_on = 'Pending results must not have a declaration date'
-    if (values.result_status && values.result_status !== 'PENDING' && !values.result_declared_on) found.result_declared_on = 'A declared result requires a declaration date'
-  }
-  if (section.value.id === 'certificates') {
-    const issueFields = ['certificate_number','issued_on','issued_by']
-    if (values.issue_status === 'ISSUED') for (const name of issueFields) if (!String(values[name] || '').trim()) found[name] = 'Required when the certificate is issued'
-    if (values.issue_status === 'NOT_ISSUED') for (const name of issueFields) if (values[name]) found[name] = 'Clear issue details while status is NOT_ISSUED'
-  }
-  if (section.value.id === 'receipts') {
-    if (values.status === 'ISSUED' && (values.voided_at || values.void_reason)) {
-      if (values.voided_at) found.voided_at = 'An issued receipt cannot have a void date'
-      if (values.void_reason) found.void_reason = 'An issued receipt cannot have a void reason'
-    }
-    if (values.status === 'VOID' && !values.voided_at) found.voided_at = 'A void receipt requires a void date'
-  }
-  if (section.value.id === 'payments') {
-    const drawer = String(values.cash_drawer_session_id || '').trim()
-    if (values.payment_method === 'CASH' && !drawer) found.cash_drawer_session_id = 'Cash payments require an open drawer session'
-    if (values.payment_method && values.payment_method !== 'CASH' && drawer) found.cash_drawer_session_id = 'Only cash payments use a drawer session'
-  }
-  if (section.value.id === 'refunds') {
-    const drawer = String(values.cash_drawer_session_id || '').trim()
-    if (values.refund_method === 'CASH' && values.status === 'PAID' && !drawer) found.cash_drawer_session_id = 'A paid cash refund requires an open drawer session'
-    if (values.refund_method && values.refund_method !== 'CASH' && drawer) found.cash_drawer_session_id = 'Only cash refunds use a drawer session'
-  }
   if (section.value.validate) {
     for (const [name, message] of Object.entries(section.value.validate(values))) if (message) found[name] = message
   }
@@ -177,7 +148,7 @@ async function runAction(row, action) {
     try {
       const path = action.detailsEndpoint(row, session.activeInstitute?.id)
       const result = await apiGet(path)
-      detailRecord.value = result?.data || {}
+      detailRecord.value = result?.data || result || {}
     } catch (error) {
       detailRecord.value = null
       detailError.value = error.message
