@@ -106,6 +106,14 @@ final class FeeWorkflowApi extends ApiModule
                 || !in_array($kind, ['DEBIT','CREDIT'], true) || $amount === false || $amount < 1 || $reason === '') {
                 ApiResponse::error('VALIDATION_FAILED', 'Adjustment request is invalid.', 422);
             }
+            $accountCheck = $pdo->prepare(
+                "SELECT 1 FROM student_fee_accounts
+                 WHERE id = ? AND institute_id = ? AND account_status = 'OPEN'"
+            );
+            $accountCheck->execute([$accountId, $instituteId]);
+            if (!$accountCheck->fetchColumn()) {
+                ApiResponse::error('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request an adjustment.', 409);
+            }
             $stmt=$pdo->prepare('INSERT INTO student_fee_charge_adjustments (institute_id, student_fee_account_id, student_fee_charge_id, adjustment_number, adjustment_type, amount, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
             try {$stmt->execute([$instituteId,$accountId,$chargeId,$number,$kind,Money::formatCents($amount),$reason,$session['user_id']]);}
             catch(PDOException $e){if((string)$e->getCode()==='23000')ApiResponse::error('ADJUSTMENT_CONFLICT','Adjustment number or account/charge is invalid.',409);throw $e;}
@@ -167,6 +175,14 @@ final class FeeWorkflowApi extends ApiModule
             $body=$this->validatedBody();$accountId=filter_var($body['fee_account_id']??null,FILTER_VALIDATE_INT);
             $number=trim((string)($body['waiver_number']??''));$amount=Money::parseCents($body['amount']??null);$reason=trim((string)($body['reason']??''));
             if(!$accountId||$number===''||strlen($number)>60||$amount===false||$amount<1||$reason==='')ApiResponse::error('VALIDATION_FAILED','Waiver request is invalid.',422);
+            $accountCheck = $pdo->prepare(
+                "SELECT 1 FROM student_fee_accounts
+                 WHERE id = ? AND institute_id = ? AND account_status = 'OPEN'"
+            );
+            $accountCheck->execute([$accountId, $instituteId]);
+            if (!$accountCheck->fetchColumn()) {
+                ApiResponse::error('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request a waiver.', 409);
+            }
             try{$stmt=$pdo->prepare('INSERT INTO fee_waivers (institute_id,student_fee_account_id,waiver_number,amount,reason,requested_by) VALUES (?,?,?,?,?,?)');$stmt->execute([$instituteId,$accountId,$number,Money::formatCents($amount),$reason,$session['user_id']]);}
             catch(PDOException $e){if((string)$e->getCode()==='23000')ApiResponse::error('WAIVER_CONFLICT','Waiver number or fee account is invalid.',409);throw $e;}
             ApiResponse::json(['id'=>(int)$pdo->lastInsertId(),'status'=>'PENDING'],201);
