@@ -414,6 +414,15 @@ final class AcademicAdmissionApi extends ApiModule
         $traineeType = $admission['trainee_type'];
         $dual = $admission['is_dual_mode'];
         $student = $admission['student'];
+        // Explicit reuse prevents treating a returning trainee as a new identity.
+        // Never infer identity solely from shared mobile numbers, email or names.
+        $reuseId = $this->request->body()['reuse_student_id'] ?? null;
+        if ($reuseId !== null) {
+            $reuseId = filter_var($reuseId, FILTER_VALIDATE_INT);
+            if ($reuseId === false || $reuseId < 1) {
+                ApiResponse::error('VALIDATION_FAILED', 'Existing trainee ID must be a positive integer.', 422);
+            }
+        }
 
         $pdo = $this->db;
         $pdo->beginTransaction();
@@ -444,19 +453,72 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);
             }
 
-            $insertStudent = $pdo->prepare(
-                'INSERT INTO students (institute_id, full_name, mobile_number, uid_number, gender, date_of_birth,
-                 father_guardian_name, mother_name, email, category, highest_qualification, has_disability,
-                 pwd_category, economically_weaker_section)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            );
-            $insertStudent->execute([
-                $instituteId, $student['full_name'], $student['mobile_number'], $student['uid_number'], $student['gender'],
-                $student['date_of_birth'], $student['father_guardian_name'],
-                $student['mother_name'], $student['email'], $student['category'], $student['highest_qualification'],
-                (int) $student['has_disability'], $student['pwd_category'], (int) $student['economically_weaker_section'],
-            ]);
-            $studentId = (int) $pdo->lastInsertId();
+            if ($reuseId !== null) {
+                $findStudent = $pdo->prepare(
+                    'SELECT * FROM students WHERE id = ? AND institute_id = ? FOR UPDATE'
+                );
+                $findStudent->execute([$reuseId, $instituteId]);
+                $existing = $findStudent->fetch();
+                if (!$existing) {
+                    $pdo->rollBack();
+                    ApiResponse::error('STUDENT_NOT_FOUND', 'Existing trainee does not belong to this institute.', 404);
+                }
+                $canonical = [
+                    'full_name', 'mobile_number', 'uid_number', 'gender', 'date_of_birth',
+                    'father_guardian_name', 'mother_name', 'email', 'category', 'highest_qualification',
+                    'has_disability', 'pwd_category', 'economically_weaker_section'
+                ];
+                foreach ($canonical as $field) {
+                    $submitted = $student[$field];
+                    if (in_array($field, ['has_disability', 'economically_weaker_section'], true)) {
+                        if ((int) $submitted !== (int) $existing[$field]) {
+                            $pdo->rollBack();
+                            ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
+                        }
+                    } elseif ((string) ($submitted ?? '') !== (string) ($existing[$field] ?? '')) {
+                        $pdo->rollBack();
+                        ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
+                    }
+                }
+                $open = $pdo->prepare(
+                    "SELECT 1 FROM admissions WHERE institute_id = ? AND student_id = ?
+                     AND admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED') LIMIT 1"
+                );
+                $open->execute([$instituteId, $reuseId]);
+                if ($open->fetchColumn()) {
+                    $pdo->rollBack();
+                    ApiResponse::error('STUDENT_ADMISSION_EXISTS', 'Trainee already has an active or pending admission.', 409);
+                }
+                $studentId = (int) $reuseId;
+            } else {
+                // UID is an identity signal. An explicit reuse is required when it already exists.
+                if ($student['uid_number'] !== null) {
+                    $duplicate = $pdo->prepare(
+                        'SELECT id FROM students WHERE institute_id = ? AND uid_number = ? LIMIT 1'
+                    );
+                    $duplicate->execute([$instituteId, $student['uid_number']]);
+                    if ($duplicate->fetchColumn()) {
+                        $pdo->rollBack();
+                        ApiResponse::error(
+                            'STUDENT_REUSE_REQUIRED',
+                            'This UID already belongs to an institute trainee. Select the existing trainee record.', 409
+                        );
+                    }
+                }
+                $insertStudent = $pdo->prepare(
+                    'INSERT INTO students (institute_id, full_name, mobile_number, uid_number, gender, date_of_birth,
+                     father_guardian_name, mother_name, email, category, highest_qualification, has_disability,
+                     pwd_category, economically_weaker_section)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                );
+                $insertStudent->execute([
+                    $instituteId, $student['full_name'], $student['mobile_number'], $student['uid_number'], $student['gender'],
+                    $student['date_of_birth'], $student['father_guardian_name'],
+                    $student['mother_name'], $student['email'], $student['category'], $student['highest_qualification'],
+                    (int) $student['has_disability'], $student['pwd_category'], (int) $student['economically_weaker_section'],
+                ]);
+                $studentId = (int) $pdo->lastInsertId();
+            }
             $insertAdmission = $pdo->prepare(
                 "INSERT INTO admissions (institute_id, student_id, batch_id, state_registration_number,
                  dgt_session_code, admitted_on, trainee_type, is_dual_mode, created_by)
