@@ -3,7 +3,7 @@
 This is a **design workflow**, not a statement of implemented screens/APIs.
 
 1. Trusted provisioner invites and verifies a Principal candidate. After authenticated login, the one-time first-institute setup permission may allow that candidate to create their initial institute without existing institute membership; creating the institute, granting PRINCIPAL membership, and consuming permission are atomic. All other institute actions require active institute-scoped membership and an explicit permission grant for the active role.
-2. Establish institute, shifts, CTS trade units and ITSU registrations using authorized core master data. Shared CTS trades and shifts can be deactivated or reactivated; existing records remain, and inactive masters cannot be selected for new mappings.
+2. Establish institute, shifts, CTS trade units and ITSU registrations using authorized core master data. Shared CTS trades and shifts can be deactivated or reactivated; existing records remain, and inactive masters cannot be selected for new mappings. Institute trade units and ITSU registrations can also be deactivated or reactivated; existing academic records remain, and inactive links cannot create new downstream records.
 3. Select common Academic Year and ITSU, then create a batch. Record its Course Year plan and institute training dates; keep future Course Year 2 planned with blank dates until known. Bind original admission academic year and batch permanently.
 4. Capture and review trainee admission information under that institute; approve or reject explicitly. On approval, create enrollment without cross-institute data leakage.
 5. Attach the student's fee account to the approved admission/enrollment and the institute/trade-specific fee structure; assess charges.
