@@ -21,6 +21,7 @@ final class FeeWorkflowApi extends ApiModule
         $query->execute([$accountId, $instituteId]);
         $account = $query->fetch();
         if (!$account || (!$allowClosed && $account['account_status'] !== 'OPEN')) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error('FEE_ACCOUNT_UNAVAILABLE', 'The fee account is missing or closed.', 409);
         }
         return $account;
@@ -40,6 +41,7 @@ final class FeeWorkflowApi extends ApiModule
         ?string $reason = null
     ): void {
         if ($requestedDueDate !== null && !DateValue::isValid($requestedDueDate)) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
         }
         $statement = $this->db->prepare(
@@ -54,6 +56,7 @@ final class FeeWorkflowApi extends ApiModule
 
         $nextDue = $net > 0 ? ($requestedDueDate ?? $account['next_due_date']) : null;
         if ($net > 0 && $nextDue === null) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error('NEXT_DUE_DATE_REQUIRED', 'Set a next due date for the outstanding balance.', 422);
         }
 
@@ -61,9 +64,14 @@ final class FeeWorkflowApi extends ApiModule
         $status = $account['account_status'];
         if ($status === 'CLOSED' && $net > 0) {
             if ($source !== 'REVERSAL') {
+                if ($this->db->inTransaction()) $this->db->rollBack();
                 ApiResponse::error('FEE_ACCOUNT_CLOSED', 'The fee account must be open for this operation.', 409);
             }
             $status = 'OPEN';
+        }
+        // The full reason remains on the source record; keep the due history column within 500 characters.
+        if ($reason !== null && Text::length($reason) > 500) {
+            $reason = 'See original ' . strtolower($source) . ' record for the full reason.';
         }
         if ($nextDue !== $account['next_due_date'] || $status !== $account['account_status']) {
             $this->db->prepare(
