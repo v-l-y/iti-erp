@@ -75,7 +75,8 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 1. Authorized collector opens one active drawer per institute/collector with a recorded opening amount. Store opening cash only on the session, not a duplicate OPENING movement.
 2. Cash payment and cash refund/reversal create source-linked movements; noncash payment does not affect the drawer.
 3. At closure, calculate expected cash = opening + cash inflows - cash outflows +/- adjustments.
-4. Record actual count, difference, closing actor/time and investigate discrepancy. A CLOSED drawer cannot receive new movements.
+4. Require a reason for each manual cash adjustment and retain it in the movement history.
+5. Record actual count, difference, closing actor/time and investigate discrepancy. A CLOSED drawer cannot receive new movements.
 
 ## Integrity rules for future implementation
 - Use DECIMAL for money; no floating-point arithmetic. Reject zero/negative financial amounts unless schema explicitly defines a zero-allowed field.
@@ -96,6 +97,6 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 - Do not invent a payer-name field: there is no authoritative payer source in the current fee schema.
 
 ## Current phase gate
-**Included now:** existing schema definitions in `backend/database/schema.sql`, this workflow blueprint, institute-scoped API operations, and connected protected frontend flows. Account history includes charges, payments, receipts, ledger entries and due-date changes.
-**Not included:** migrations, database execution, automated/browser tests, cash adjustment reason persistence (no schema field), and historical correction workflows.
+**Included now:** existing schema definitions in `backend/database/schema.sql`, this workflow blueprint, institute-scoped API operations, and connected protected frontend flows. Account history includes charges, payments, receipts, ledger entries and due-date changes. Manual cash adjustments require a reason, retained in institute cash movement history.
+**Not included:** migrations, database execution, automated/browser tests, and historical correction workflows.
 **Verification:** API/frontend builds and PHP syntax have been checked; no live DB execution or production-readiness claim. Apply the proposed DDL to a configured database before runtime use.
