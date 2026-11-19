@@ -180,7 +180,12 @@ function api_create_global_master(array $session, int $instituteId, string $kind
         }
     }catch(PDOException $error){
         if((string)$error->getCode()==='23000')api_error('MASTER_VALUE_EXISTS','CTS trade code or shift number already exists.',409);
-     function api_update_global_master_status(array $session, int $instituteId, string $kind, int $masterId): never
+        throw $error;
+    }
+    api_json(['id'=>(int)$pdo->lastInsertId()],201);
+}
+
+function api_update_global_master_status(array $session, int $instituteId, string $kind, int $masterId): never
 {
     api_csrf_guard($session);
     api_authorize_institute($session, $instituteId, 'masters.manage');
@@ -212,6 +217,7 @@ function api_core_routes(string $method, string $path, ?array $session): bool
             (int) $matches[2]
         );
     }
+
     if (in_array($method, ['GET','POST'], true) && in_array($path, ['/api/master/cts-trades', '/api/master/shifts'], true)) {
         if (!$session) {
             api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
@@ -227,20 +233,12 @@ function api_core_routes(string $method, string $path, ?array $session): bool
         }
         $instituteId = (int) $matches[1];
         if ($matches[2] === 'trade-units') {
-            if ($method === 'GET') {
-                api_list_trade_units($session, $instituteId);
-            }
-            if ($method === 'POST') {
-                api_create_trade_unit($session, $instituteId);
-            }
+            if ($method === 'GET') api_list_trade_units($session, $instituteId);
+            if ($method === 'POST') api_create_trade_unit($session, $instituteId);
         }
         if ($matches[2] === 'itsu') {
-            if ($method === 'GET') {
-                api_list_itsu($session, $instituteId);
-            }
-            if ($method === 'POST') {
-                api_create_itsu($session, $instituteId);
-            }
+            if ($method === 'GET') api_list_itsu($session, $instituteId);
+            if ($method === 'POST') api_create_itsu($session, $instituteId);
         }
         api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
     }
