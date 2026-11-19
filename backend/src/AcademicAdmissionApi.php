@@ -406,6 +406,13 @@ function api_create_batch_course_year(array $session, int $instituteId): never
         api_error('COURSE_YEAR_ACADEMIC_YEAR_INVALID', 'Course Year 1 must use the batch admission Academic Year.', 422);
     }
     if ($courseYear === 2) {
+        $firstYear = $pdo->prepare(
+            'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ? AND course_year = 1'
+        );
+        $firstYear->execute([$instituteId, $batchId]);
+        if (!$firstYear->fetchColumn()) {
+            api_error('COURSE_YEAR_ONE_REQUIRED', 'Create Course Year 1 before planning Course Year 2.', 409);
+        }
         $first = [];
         $second = [];
         if (!preg_match('/^([0-9]{4})-([0-9]{4})$/', $context['admission_year'], $first)
