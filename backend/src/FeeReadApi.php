@@ -145,8 +145,9 @@ function api_cash_movement_registry(array $session,int $instituteId):never
     api_authorize_institute($session,$instituteId,'fees.view');
     $stmt=api_db()->prepare(
         'SELECT m.id,m.cash_drawer_session_id,m.movement_type,m.source_type,m.source_id,
-                m.amount,m.reason,m.created_by,m.created_at
+                m.amount,m.reason,m.created_by,u.display_name AS created_by_name,m.created_at
          FROM cash_drawer_movements m
+         JOIN users u ON u.id=m.created_by
          WHERE m.institute_id=?
          ORDER BY m.created_at DESC,m.id DESC'
     );
