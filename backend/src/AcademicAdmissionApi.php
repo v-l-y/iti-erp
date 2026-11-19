@@ -145,7 +145,7 @@ function api_enrollments(array $session, int $instituteId): never
                 ended_user.display_name AS ended_by,
                 a.state_registration_number, a.prn,
                 b.id AS batch_id, b.batch_code, y.year_code, t.trade_name, t.duration_months,
-                u.unit_number, s.shift_name
+                u.cts_trade_id, u.unit_number, s.shift_name
          FROM enrollments e
          JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
          JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
