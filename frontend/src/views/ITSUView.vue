@@ -1,6 +1,7 @@
 <script setup>
 import RecordDraft from '../components/RecordDraft.vue'
 import { field, select } from '../lib/fields'
+import { can } from '../lib/session'
 const definition = {
   title: 'ITSU register', subtitle: 'Institute trade and shift unit mappings', readiness: 'Connected to backend',
   sections: [
@@ -9,9 +10,11 @@ const definition = {
       field('shift_id','Shift','select',true,[],'Choose a shared shift',false,{ endpoint: id => id ? `/api/master/shifts?institute_id=${id}` : null, label: row => `Shift ${row.shift_number} · ${row.shift_name}` }),
       select('is_dst_affiliated','DST affiliated',['Yes','No']),
     ]},
-    { id: 'shifts', label: 'Shifts', title: 'Shift master', description: 'Shift number and name are shared reference data used in ITSU mapping.', endpoint: id => id ? `/api/master/shifts?institute_id=${id}` : null, toPayload: ({ status, ...data }) => data, fields: [
+    { id: 'shifts', label: 'Shifts', title: 'Shift master', description: 'Shift number and name are shared reference data used in ITSU mapping.', endpoint: id => id ? `/api/master/shifts?institute_id=${id}&include_inactive=1` : null, toPayload: ({ status, ...data }) => data, rowActions: [
+      { label: 'Deactivate', icon: 'pi pi-ban', when: row => can('masters.manage') && row.status === 'ACTIVE', endpoint: (row,id) => `/api/master/shifts/${row.id}/status?institute_id=${id}`, payload: () => ({ status: 'INACTIVE' }), confirm: row => `Deactivate Shift ${row.shift_number}? Existing records will remain; new ITSU mappings cannot use this shift.` },
+      { label: 'Activate', icon: 'pi pi-check', when: row => can('masters.manage') && row.status === 'INACTIVE', endpoint: (row,id) => `/api/master/shifts/${row.id}/status?institute_id=${id}`, payload: () => ({ status: 'ACTIVE' }) },
+    ], fields: [
       field('shift_number','Shift number','number',true), field('shift_name','Shift name','text',true),
-      select('status','Status',['ACTIVE','INACTIVE'],false),
     ]},
   ],
 }
