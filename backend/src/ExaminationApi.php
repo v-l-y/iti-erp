@@ -89,12 +89,18 @@ function api_create_exam_attempt(array $session, int $instituteId, int $enrollme
     }
 
     $aggregate = 'PASS';
+    $subjectNames = [];
     foreach ($subjects as $subject) {
         if (!is_array($subject) || !isset($subject['subject_name']) || !is_string($subject['subject_name'])
             || trim($subject['subject_name']) === '' || strlen($subject['subject_name']) > 150
             || !in_array($subject['result_status'] ?? null, ['PENDING','PASS','FAIL','ABSENT'], true)) {
             api_error('VALIDATION_FAILED', 'Subject result details are invalid.', 422);
         }
+        $subjectKey = strtolower(trim($subject['subject_name']));
+        if (isset($subjectNames[$subjectKey])) {
+            api_error('DUPLICATE_SUBJECT_RESULT', 'A subject can be recorded only once per attempt.', 422);
+        }
+        $subjectNames[$subjectKey] = true;
         if (($subject['result_status'] ?? '') === 'PENDING') $aggregate = 'PENDING';
         if (($subject['result_status'] ?? '') === 'FAIL' && $aggregate !== 'PENDING') $aggregate = 'FAIL';
         if (($subject['result_status'] ?? '') === 'ABSENT' && $aggregate === 'PASS') $aggregate = 'ABSENT';
@@ -158,11 +164,16 @@ function api_create_exam_attempt(array $session, int $instituteId, int $enrollme
         if ($prior) {
             $failedQuery = $pdo->prepare("SELECT subject_name FROM student_exam_subject_results WHERE institute_id=? AND exam_attempt_id=? AND result_status IN ('FAIL','ABSENT')");
             $failedQuery->execute([$instituteId,$prior['id']]);
-            $eligibleSubjects = array_column($failedQuery->fetchAll(), 'subject_name');
-            $requestedSubjects = array_map(static fn(array $subject): string => trim($subject['subject_name']), $subjects);
-            if (!$eligibleSubjects || array_diff($requestedSubjects, $eligibleSubjects)) {
+            $eligibleSubjects = array_map(
+                static fn(array $subject): string => strtolower(trim($subject['subject_name'])),
+                $failedQuery->fetchAll()
+            );
+            $requestedSubjects = array_keys($subjectNames);
+            sort($eligibleSubjects);
+            sort($requestedSubjects);
+            if (!$eligibleSubjects || $requestedSubjects !== $eligibleSubjects) {
                 $pdo->rollBack();
-                api_error('SUPPLEMENTARY_SUBJECT_INVALID', 'Supplementary attempts may include only previously failed or absent subjects.', 422);
+                api_error('SUPPLEMENTARY_SUBJECT_INVALID', 'A supplementary attempt must include every subject still failed or absent from the previous attempt, and no other subjects.', 422);
             }
         }
         $type = $attemptNumber === 1 ? 'MAIN' : 'SUPPLEMENTARY';
