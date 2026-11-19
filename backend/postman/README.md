@@ -17,3 +17,10 @@ php -S 127.0.0.1:8080 -t backend/public backend/public/router.php
 Import `ITI-ERP-Release.postman_collection.json` into Postman. Use a fresh local test database on each run. It creates institutes, admissions, exam and certificate records, and financial transactions with fixed dummy identifiers.
 
 Set `baseUrl` to the isolated API origin (without /api), and `origin` to its configured frontend origin. Invite three distinct test accounts with the trusted invitation CLI. Set `principalEmail`, `adminEmail`, `secondEmail` and the corresponding one-time `principalInvite`, `adminInvite`, `secondInvite` tokens in a private Postman environment. Supply a fresh `testPassword` that satisfies the password policy. Grant the Principal role the permissions listed by the role-permission CLI and leave Administrator without users.manage. Run the full collection in order with cookies enabled. It covers admission corrections, payment reversal, exam correction, certificate issuance, Administrator permission denial and reads across two institutes. The standalone collection checks refund rejection. Successful refunds require an existing credit balance.
+
+
+## Financial regressions added to the release collection
+
+The release collection now checks that identical payment retries return the original payment ID/receipt, changed payloads reuse of an idempotency key return 409, duplicate waiver charge IDs return 422, and reversal execution atomically reopens a settled/closed account with a supplied next due date. The older explicit `reopen` step is replaced by a read-back assertion of the automatically reconciled account.
+
+Run this only with a dedicated disposable **test** database after applying the fresh consolidated schema; do not point it at existing institute or production-like records. Postman results are not proven just because the collection exists. Capture local response codes and database balances for the release report.
