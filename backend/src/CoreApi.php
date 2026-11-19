@@ -33,15 +33,16 @@ function api_list_global_masters(array $session, string $kind): never
         ? (int) $_GET['institute_id'] : 0;
     api_authorize_institute($session, $instituteId, 'institute.view');
 
+    $statusFilter = ($_GET['include_inactive'] ?? '') === '1' ? '' : " WHERE status = 'ACTIVE'";
     if ($kind === 'cts-trades') {
         $stmt = api_db()->query(
             "SELECT id, trade_name, dgt_trade_code, trade_code, duration_months, unit_strength, status
-             FROM cts_trades WHERE status = 'ACTIVE' ORDER BY trade_name, id"
+             FROM cts_trades{$statusFilter} ORDER BY trade_name, id"
         );
     } else {
         $stmt = api_db()->query(
             "SELECT id, shift_number, shift_name, status
-             FROM shifts WHERE status = 'ACTIVE' ORDER BY shift_number, id"
+             FROM shifts{$statusFilter} ORDER BY shift_number, id"
         );
     }
     api_json(['data' => $stmt->fetchAll()]);
@@ -179,13 +180,38 @@ function api_create_global_master(array $session, int $instituteId, string $kind
         }
     }catch(PDOException $error){
         if((string)$error->getCode()==='23000')api_error('MASTER_VALUE_EXISTS','CTS trade code or shift number already exists.',409);
-        throw $error;
+     function api_update_global_master_status(array $session, int $instituteId, string $kind, int $masterId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'masters.manage');
+    $status = api_body()['status'] ?? null;
+    if (!in_array($status, ['ACTIVE','INACTIVE'], true)) {
+        api_error('VALIDATION_FAILED', 'Master status must be ACTIVE or INACTIVE.', 422);
     }
-    api_json(['id'=>(int)$pdo->lastInsertId()],201);
+    $table = $kind === 'cts-trades' ? 'cts_trades' : 'shifts';
+    $pdo = api_db();
+    $exists = $pdo->prepare("SELECT id FROM {$table} WHERE id = ?");
+    $exists->execute([$masterId]);
+    if (!$exists->fetchColumn()) {
+        api_error('MASTER_NOT_FOUND', 'Shared master record was not found.', 404);
+    }
+    $update = $pdo->prepare("UPDATE {$table} SET status = ? WHERE id = ?");
+    $update->execute([$status, $masterId]);
+    api_json(['id' => $masterId, 'status' => $status]);
 }
 
 function api_core_routes(string $method, string $path, ?array $session): bool
 {
+    if (preg_match('#^/api/master/(cts-trades|shifts)/([1-9][0-9]*)/status$#', $path, $matches) === 1) {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        if ($method !== 'POST') api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+        api_update_global_master_status(
+            $session,
+            (int) ($_GET['institute_id'] ?? 0),
+            $matches[1],
+            (int) $matches[2]
+        );
+    }
     if (in_array($method, ['GET','POST'], true) && in_array($path, ['/api/master/cts-trades', '/api/master/shifts'], true)) {
         if (!$session) {
             api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
