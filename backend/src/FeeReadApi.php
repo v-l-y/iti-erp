@@ -121,14 +121,15 @@ function api_cash_adjustment(array $session,int $instituteId):never
     api_csrf_guard($session);api_authorize_institute($session,$instituteId,'fees.manage');
     $body=api_body();$drawerId=filter_var($body['drawer_id']??null,FILTER_VALIDATE_INT);
     $type=$body['movement_type']??'';$amount=api_money_cents($body['amount']??null);
-    if(!$drawerId||!in_array($type,['ADJUSTMENT_IN','ADJUSTMENT_OUT'],true)||$amount===false||$amount<1)
-        api_error('VALIDATION_FAILED','Cash adjustment details are invalid.',422);
+    $reason=trim((string)($body['reason']??''));
+    if(!$drawerId||!in_array($type,['ADJUSTMENT_IN','ADJUSTMENT_OUT'],true)||$amount===false||$amount<1||$reason===''||strlen($reason)>255)
+        api_error('VALIDATION_FAILED','Cash adjustment details and a reason of up to 255 characters are required.',422);
     $pdo=api_db();
     $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE id=? AND institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");
     $drawer->execute([$drawerId,$instituteId,$session['user_id']]);
     if(!$drawer->fetchColumn())api_error('DRAWER_NOT_OPEN','Open drawer was not found for this collector.',404);
-    $stmt=$pdo->prepare('INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,created_by) VALUES (?,?,?,?,NULL,?,?)');
-    $stmt->execute([$instituteId,$drawerId,$type,'MANUAL_ADJUSTMENT',api_cents_money($amount),$session['user_id']]);
+    $stmt=$pdo->prepare('INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,reason,created_by) VALUES (?,?,?,?,NULL,?,?,?)');
+    $stmt->execute([$instituteId,$drawerId,$type,'MANUAL_ADJUSTMENT',api_cents_money($amount),$reason,$session['user_id']]);
     api_json(['id'=>(int)$pdo->lastInsertId()],201);
 }
 
@@ -136,6 +137,19 @@ function api_cash_drawers(array $session,int $instituteId):never
 {
     api_authorize_institute($session,$instituteId,'fees.view');
     $stmt=api_db()->prepare('SELECT id,opened_by,opened_at,opening_balance,closed_by,closed_at,expected_closing_balance,actual_closing_balance,difference_amount,closing_note,status FROM cash_drawer_sessions WHERE institute_id=? ORDER BY opened_at DESC');
+    $stmt->execute([$instituteId]);api_json(['data'=>$stmt->fetchAll()]);
+}
+
+function api_cash_movement_registry(array $session,int $instituteId):never
+{
+    api_authorize_institute($session,$instituteId,'fees.view');
+    $stmt=api_db()->prepare(
+        'SELECT m.id,m.cash_drawer_session_id,m.movement_type,m.source_type,m.source_id,
+                m.amount,m.reason,m.created_by,m.created_at
+         FROM cash_drawer_movements m
+         WHERE m.institute_id=?
+         ORDER BY m.created_at DESC,m.id DESC'
+    );
     $stmt->execute([$instituteId]);api_json(['data'=>$stmt->fetchAll()]);
 }
 
@@ -197,6 +211,10 @@ function api_fee_read_routes(string $method,string $path,?array $session):bool
     if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-payments$#',$path,$m)===1&&$method==='GET'){
         if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
         api_fee_payment_registry($session,(int)$m[1]);
+    }
+    if(preg_match('#^/api/institutes/([1-9][0-9]*)/cash-drawer-movements$#',$path,$m)===1&&$method==='GET'){
+        if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
+        api_cash_movement_registry($session,(int)$m[1]);
     }
     if(preg_match('#^/api/institutes/([1-9][0-9]*)/cash-drawers$#',$path,$m)===1&&$method==='GET'){
         if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
