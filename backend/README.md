@@ -44,7 +44,7 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 
 **Fresh, empty database:** apply `database/schema.sql` once. Do not subsequently run the dated upgrade scripts on that fresh schema: they are for databases built from older versions.
 
-**Existing database:** take a tested backup and capture `SHOW CREATE TABLE students`, `SHOW INDEX FROM students`, and `SHOW CREATE TABLE fee_payments` before changing anything. Confirm which upgrades are already applied. Run only the missing scripts in `database/migrations/` in the appropriate order. In particular:
+**Existing database:** first run the read-only preflight `php backend/bin/schema-upgrade-check.php` against the configured database; it exits 0 when expected definitions are present and 2 when an upgrade is required. Take a tested backup and capture `SHOW CREATE TABLE students`, `SHOW INDEX FROM students`, and `SHOW CREATE TABLE fee_payments` before changing anything. Confirm which upgrades are already applied. Run only the missing scripts in `database/migrations/` in the appropriate order. In particular:
 
 - `20261119_admission_review.sql` adds admission review history to older installations. Fresh schema already has this table.
 - `20261119_student_identity_scope.sql` changes student contact fields to nonunique tenant indexes and scopes UID/APAAR uniqueness to each institute; it does not modify or merge student records.
