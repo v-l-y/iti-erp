@@ -5,7 +5,7 @@ This is the governing design workflow. Initial exam-attempt, subject-result and 
 1. Select an approved enrollment in the active institute and its planned Course Year.
 2. Select the applicable Course Year and create a MAIN attempt with its exam date and subject/paper results.
 3. Record the official overall attempt outcome and result declaration date. Keep pending results without a declaration date.
-4. If required papers are failed or absent, retain those results and create a new SUPPLEMENTARY attempt when the student takes it. Record its subject outcomes as a separate attempt.
+4. If papers are failed or absent, retain those results and create a new SUPPLEMENTARY attempt when the student takes it. Include every paper still failed or absent from the previous attempt, record each once, and retain the new outcomes as a separate attempt.
 5. Repeat supplementary attempts as needed without changing previous attempts. Determine course completion from the required course-year outcomes.
 6. Record the CTS final certificate as NOT_ISSUED until authorized issuance is confirmed. On issue, record a non-blank certificate number, issue date and issuing user (`issued_by`); `recorded_by` remains the user who created the certificate record.
 
