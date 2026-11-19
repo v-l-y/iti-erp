@@ -105,7 +105,7 @@ function api_list_itsu(array $session, int $instituteId): never
 {
     api_authorize_institute($session, $instituteId, 'institute.view');
     $stmt = api_db()->prepare(
-        "SELECT g.id, g.trade_unit_id, u.cts_trade_id, t.trade_name, u.unit_number,
+        "SELECT g.id, g.trade_unit_id, u.cts_trade_id, t.trade_name, t.duration_months, u.unit_number,
                 g.shift_id, s.shift_number, s.shift_name, g.is_dst_affiliated, g.status
          FROM itsu_register g
          JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
