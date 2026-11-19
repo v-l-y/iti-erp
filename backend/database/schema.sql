@@ -964,6 +964,7 @@ CREATE TABLE cash_drawer_movements (
     source_type VARCHAR(40) NOT NULL,
     source_id BIGINT UNSIGNED NULL,
     amount DECIMAL(12,2) NOT NULL,
+    reason VARCHAR(255) NULL,
     created_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_cash_movement_drawer FOREIGN KEY (institute_id, cash_drawer_session_id) REFERENCES cash_drawer_sessions(institute_id, id) ON DELETE RESTRICT,
