@@ -829,6 +829,8 @@ CREATE TABLE fee_payments (
     student_fee_account_id BIGINT UNSIGNED NOT NULL,
     payment_number VARCHAR(60) NOT NULL,
     idempotency_key VARCHAR(100) NOT NULL,
+    request_fingerprint CHAR(64) NULL,
+    posting_balance DECIMAL(12,2) NULL,
     amount DECIMAL(12,2) NOT NULL,
     payment_method ENUM('CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER') NOT NULL,
     reference_number VARCHAR(100) NULL,
