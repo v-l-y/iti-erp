@@ -33,6 +33,40 @@ function api_exam_list(array $session, int $instituteId, int $enrollmentId): nev
     api_json(['attempts' => $attempts->fetchAll(), 'subjects' => $results->fetchAll(), 'certificate' => $cert->fetch() ?: null]);
 }
 
+function api_exam_registry(array $session, int $instituteId): never
+{
+    api_authorize_institute($session, $instituteId, 'examination.view');
+    $stmt = api_db()->prepare(
+        'SELECT a.id, a.enrollment_id, st.full_name, a.course_year, a.attempt_number,
+                a.attempt_type, a.result_status, a.exam_date, a.result_declared_on,
+                r.subject_name, r.maximum_marks, r.marks_obtained, r.result_status AS subject_result
+         FROM student_exam_attempts a
+         JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
+         JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+         LEFT JOIN student_exam_subject_results r
+           ON r.exam_attempt_id = a.id AND r.institute_id = a.institute_id
+         WHERE a.institute_id = ?
+         ORDER BY st.full_name, a.course_year, a.attempt_number, r.subject_name'
+    );
+    $stmt->execute([$instituteId]);
+    api_json(['data' => $stmt->fetchAll()]);
+}
+
+function api_certificate_registry(array $session, int $instituteId): never
+{
+    api_authorize_institute($session, $instituteId, 'examination.view');
+    $stmt = api_db()->prepare(
+        'SELECT c.id, c.enrollment_id, st.full_name, c.certificate_type,
+                c.issue_status, c.certificate_number, c.issued_on, c.remarks
+         FROM student_certificates c
+         JOIN enrollments e ON e.id = c.enrollment_id AND e.institute_id = c.institute_id
+         JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+         WHERE c.institute_id = ? ORDER BY st.full_name, c.id'
+    );
+    $stmt->execute([$instituteId]);
+    api_json(['data' => $stmt->fetchAll()]);
+}
+
 function api_create_exam_attempt(array $session, int $instituteId, int $enrollmentId): never
 {
     api_csrf_guard($session);
@@ -247,6 +281,11 @@ function api_issue_certificate(array $session, int $instituteId, int $enrollment
 
 function api_exam_routes(string $method, string $path, ?array $session): bool
 {
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/(exam-records|certificate-records)$#', $path, $m) === 1 && $method === 'GET') {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        if ($m[2] === 'exam-records') api_exam_registry($session, (int) $m[1]);
+        api_certificate_registry($session, (int) $m[1]);
+    }
     if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/exams$#', $path, $m) === 1) {
         if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
         if ($method === 'GET') api_exam_list($session, (int) $m[1], (int) $m[2]);

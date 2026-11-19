@@ -19,9 +19,10 @@ export function clearSession() {
   session.status = 'guest'
 }
 
-export async function refreshSession() {
+export async function refreshSession(instituteId = null) {
   try {
-    const data = await apiGet('/api/me')
+    const query = instituteId ? `?institute_id=${encodeURIComponent(instituteId)}` : ''
+    const data = await apiGet(`/api/me${query}`)
     if (!data || !data.user) throw new Error('Invalid session response')
     session.user = data.user
     session.institutes = Array.isArray(data.institutes) ? data.institutes : []

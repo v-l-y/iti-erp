@@ -1,20 +1,54 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { apiLogin, apiPost } from '../lib/api'
+import { refreshSession } from '../lib/session'
 
 const route = useRoute()
+const router = useRouter()
 const mode = ref('login')
 const email = ref('')
 const password = ref('')
 const token = ref('')
 const visible = ref(false)
+const busy = ref(false)
+const errorMessage = ref('')
+const successMessage = ref('')
 const hasError = computed(() => route.query.backend === 'unavailable')
 const title = computed(() => ({ login: 'Welcome back', reset: 'Reset your password', invite: 'Activate your account' }[mode.value]))
 const description = computed(() => ({
   login: 'Sign in to manage your institute workspace.',
-  reset: 'Enter your account email. Password recovery will be enabled with the authentication service.',
+  reset: 'Use the one-time reset code delivered by your trusted administrator and choose a new password.',
   invite: 'Use the invitation sent by your institute to activate your account.',
 }[mode.value]))
+async function submit() {
+  busy.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    if (mode.value === 'login') {
+      await apiLogin(email.value, password.value)
+      if (!await refreshSession()) throw new Error('Signed in, but the session could not be loaded. Check institute access and try again.')
+      await router.replace('/app')
+    } else if (mode.value === 'invite') {
+      await apiPost('/api/auth/activate', { token: token.value.trim(), password: password.value })
+      mode.value = 'login'
+      password.value = ''
+      token.value = ''
+      successMessage.value = 'Account activated. Sign in with your new password.'
+    } else {
+      await apiPost('/api/auth/password-reset', { token: token.value.trim(), password: password.value })
+      mode.value = 'login'
+      password.value = ''
+      token.value = ''
+      successMessage.value = 'Password updated. Sign in with your new password.'
+    }
+  } catch (error) {
+    errorMessage.value = error.message || 'The request could not be completed.'
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <template>
@@ -35,32 +69,34 @@ const description = computed(() => ({
         <h2 id="auth-title">{{ title }}</h2>
         <p class="page-subtitle">{{ description }}</p>
         <div v-if="hasError" class="notice" role="status">Authentication service is unavailable or returned an unexpected response.</div>
-        <div class="notice" role="status">Preview only. Credentials and account actions are not submitted.</div>
-        <form @submit.prevent>
-          <div class="form-field">
+        <div v-if="successMessage" class="notice success-notice" role="status">{{ successMessage }}</div>
+        <div v-if="errorMessage" class="notice error-notice" role="alert">{{ errorMessage }}</div>
+        <form @submit.prevent="submit">
+          <div v-if="mode === 'login'" class="form-field">
             <label for="auth-email">Email address</label>
             <input id="auth-email" v-model="email" type="email" autocomplete="email" placeholder="name@institute.edu.in" required />
           </div>
-          <div v-if="mode === 'invite'" class="form-field">
-            <label for="invite-token">Invitation code</label>
-            <input id="invite-token" v-model="token" type="text" autocomplete="one-time-code" placeholder="Enter invitation code" required />
+          <div v-if="mode !== 'login'" class="form-field">
+            <label for="invite-token">{{ mode === 'invite' ? 'Invitation code' : 'Password reset code' }}</label>
+            <input id="invite-token" v-model="token" type="text" autocomplete="one-time-code" placeholder="Enter one-time code" required />
           </div>
-          <div v-if="mode !== 'reset'" class="form-field">
+          <div class="form-field">
             <div class="label-row">
               <label for="auth-password">{{ mode === 'invite' ? 'Create password' : 'Password' }}</label>
               <button v-if="mode === 'login'" class="text-action" type="button" @click="mode = 'reset'">Forgot password?</button>
             </div>
             <div class="password-wrap">
-              <input id="auth-password" v-model="password" :type="visible ? 'text' : 'password'" :autocomplete="mode === 'invite' ? 'new-password' : 'current-password'" placeholder="Enter your password" required />
+              <input id="auth-password" v-model="password" :type="visible ? 'text' : 'password'" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" :placeholder="mode === 'login' ? 'Enter your password' : 'Create a password'" required />
               <button class="password-toggle" type="button" :aria-label="visible ? 'Hide password' : 'Show password'" @click="visible = !visible">{{ visible ? 'Hide' : 'Show' }}</button>
             </div>
           </div>
-          <button type="submit" class="button button-primary auth-submit" disabled title="Authentication API is not implemented">
-            {{ mode === 'login' ? 'Sign in' : mode === 'reset' ? 'Send reset link' : 'Activate account' }}
+          <button type="submit" class="button button-primary auth-submit" :disabled="busy">
+            {{ mode === 'login' ? 'Sign in' : mode === 'reset' ? 'Update password' : 'Activate account' }}
           </button>
         </form>
         <div class="auth-switch">
-          <button type="button" class="text-action" @click="mode = mode === 'login' ? 'invite' : 'login'">
+          <button v-if="mode === 'reset'" type="button" class="text-action" @click="mode = 'login'">Back to sign in</button>
+          <button v-if="mode !== 'reset'" type="button" class="text-action" @click="mode = mode === 'login' ? 'invite' : 'login'">
             {{ mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in' }}
           </button>
         </div>

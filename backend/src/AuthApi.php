@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/bootstrap.php';
 require_once __DIR__ . '/SetupApi.php';
 require_once __DIR__ . '/CoreApi.php';
+require_once __DIR__ . '/AccessApi.php';
 require_once __DIR__ . '/AcademicAdmissionApi.php';
 require_once __DIR__ . '/ExaminationApi.php';
 require_once __DIR__ . '/FeeApi.php';
@@ -285,6 +286,7 @@ function api_dispatch(): never
     }
 
     if (api_setup_routes($method, $path, $session)
+        || api_access_routes($method, $path, $session)
         || api_core_routes($method, $path, $session)
         || api_academic_admission_routes($method, $path, $session)
         || api_exam_routes($method, $path, $session)
@@ -292,7 +294,7 @@ function api_dispatch(): never
         || api_fee_extra_routes($method, $path, $session)
         || api_fee_read_routes($method, $path, $session)
         || api_recovery_routes($method, $path)) {
-        return;
+        exit;
     }
 
     api_error('NOT_FOUND', 'API endpoint not found.', 404);

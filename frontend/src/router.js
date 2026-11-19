@@ -1,18 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { refreshSession, session } from './lib/session'
-import AppShell from './components/AppShell.vue'
-import HomeView from './views/HomeView.vue'
-import LoginView from './views/LoginView.vue'
-import NotFoundView from './views/NotFoundView.vue'
-import AuthenticationView from './views/AuthenticationView.vue'
-import InstituteView from './views/InstituteView.vue'
-import CtsTradesView from './views/CtsTradesView.vue'
-import TradeUnitsView from './views/TradeUnitsView.vue'
-import ITSUView from './views/ITSUView.vue'
-import BatchView from './views/BatchView.vue'
-import FeeManagementView from './views/FeeManagementView.vue'
-import AdmissionView from './views/AdmissionView.vue'
-import ExaminationView from './views/ExaminationView.vue'
+const AppShell = () => import('./components/AppShell.vue')
+const HomeView = () => import('./views/HomeView.vue')
+const LoginView = () => import('./views/LoginView.vue')
+const NotFoundView = () => import('./views/NotFoundView.vue')
+const AuthenticationView = () => import('./views/AuthenticationView.vue')
+const InstituteView = () => import('./views/InstituteView.vue')
+const CtsTradesView = () => import('./views/CtsTradesView.vue')
+const TradeUnitsView = () => import('./views/TradeUnitsView.vue')
+const ITSUView = () => import('./views/ITSUView.vue')
+const BatchView = () => import('./views/BatchView.vue')
+const FeeManagementView = () => import('./views/FeeManagementView.vue')
+const AdmissionView = () => import('./views/AdmissionView.vue')
+const ExaminationView = () => import('./views/ExaminationView.vue')
 
 const workspaceChildren = () => [
   { path: '', component: HomeView },

@@ -1,10 +1,10 @@
 # Fee Management V1 — Workflow Blueprint
 
-Status: FOUNDATION DESIGN ONLY (not production implementation)
+Status: FOUNDATION WORKFLOW; initial PHP API and protected frontend workflows are implemented against the proposed schema. This is not a production-readiness claim.
 Schema source: `backend/database/schema.sql`, Fee Management section (17 tables).
 
 ## Scope and boundaries
-- This document governs ONLY Fee Management workflows. No unrelated modules, APIs, UI, migrations or tests are included.
+- This document governs Fee Management workflows. Runtime routes and frontend forms cover fee configuration, accounts, payments, adjustments, waivers, refunds, reversals, cash drawers and read registers.
 - Fee structure applicability is the pair `(institute_id, cts_trade_id)` only. Never key fee structures by Academic Year, Session, Course Year or Batch Type.
 - Enrollment may be used to establish the student fee account; the structure applicability must not be extended with enrollment dimensions.
 - No fixed installment plan or installment schedule exists. Allow repeated PARTIAL payments and choose the following `next_due_date` manually or by policy.
@@ -96,6 +96,6 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 - Do not invent a payer-name field: there is no authoritative payer source in the current fee schema.
 
 ## Current phase gate
-**Included now:** existing schema definitions in `backend/database/schema.sql` plus this workflow blueprint.
-**Not included in the current runtime:** migrations, database execution, frontend integration, automated/browser tests, cash drawer adjustment movements, fee-account closure, and pending financial request read/correction routes.
-**Verification:** design documented and compared to existing table names; no live DB execution, runtime proof or production readiness claim.
+**Included now:** existing schema definitions in `backend/database/schema.sql`, this workflow blueprint, institute-scoped API operations, and connected protected frontend flows. Account history includes charges, payments, receipts, ledger entries and due-date changes.
+**Not included:** migrations, database execution, automated/browser tests, cash adjustment reason persistence (no schema field), and historical correction workflows.
+**Verification:** API/frontend builds and PHP syntax have been checked; no live DB execution or production-readiness claim. Apply the proposed DDL to a configured database before runtime use.

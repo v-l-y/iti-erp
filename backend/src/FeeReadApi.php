@@ -9,13 +9,12 @@ function api_fee_account_list(array $session,int $instituteId):never
     $stmt=api_db()->prepare(
         'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,
                 st.full_name,st.mobile_number,ad.state_registration_number,
-                COALESCE(SUM(l.debit_amount-l.credit_amount),0) AS balance
+                COALESCE((SELECT SUM(l.debit_amount-l.credit_amount) FROM student_fee_ledger_entries l WHERE l.institute_id=a.institute_id AND l.student_fee_account_id=a.id),0) AS balance
          FROM student_fee_accounts a
          JOIN enrollments e ON e.id=a.enrollment_id AND e.institute_id=a.institute_id
          JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
          JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id
-         LEFT JOIN student_fee_ledger_entries l ON l.institute_id=a.institute_id AND l.student_fee_account_id=a.id
-         WHERE a.institute_id=? GROUP BY a.id ORDER BY st.full_name,a.id'
+         WHERE a.institute_id=? ORDER BY st.full_name,a.id'
     );
     $stmt->execute([$instituteId]);api_json(['data'=>$stmt->fetchAll()]);
 }
@@ -25,6 +24,45 @@ function api_fee_receipts(array $session,int $instituteId,int $accountId):never
     api_authorize_institute($session,$instituteId,'fees.view');
     $stmt=api_db()->prepare('SELECT id,payment_id,receipt_number,received_amount,payment_method,payment_reference,issued_at,issued_by,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC');
     $stmt->execute([$instituteId,$accountId]);api_json(['data'=>$stmt->fetchAll()]);
+}
+
+function api_fee_account_detail(array $session,int $instituteId,int $accountId):never
+{
+    api_authorize_institute($session,$instituteId,'fees.view');
+    $pdo=api_db();
+    $account=$pdo->prepare(
+        'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,a.created_at,
+                st.full_name,st.mobile_number,ad.state_registration_number,
+                fs.structure_name,fs.version_no,t.trade_name,
+                COALESCE((SELECT SUM(l.debit_amount-l.credit_amount) FROM student_fee_ledger_entries l WHERE l.institute_id=a.institute_id AND l.student_fee_account_id=a.id),0) AS balance
+         FROM student_fee_accounts a
+         JOIN enrollments e ON e.id=a.enrollment_id AND e.institute_id=a.institute_id
+         JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
+         JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id
+         JOIN fee_structures fs ON fs.id=a.fee_structure_id AND fs.institute_id=a.institute_id
+         JOIN cts_trades t ON t.id=fs.cts_trade_id
+         WHERE a.institute_id=? AND a.id=?'
+    );
+    $account->execute([$instituteId,$accountId]);
+    $row=$account->fetch();
+    if(!$row)api_error('FEE_ACCOUNT_NOT_FOUND','Fee account was not found.',404);
+
+    $queries=[
+        'charges'=>['SELECT c.id,c.fee_head_id,h.head_name,c.description,c.amount,c.charged_at,
+                           COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id AND p.status="POSTED"),0) AS paid_amount,
+                           COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id AND w.status="APPROVED"),0) AS waived_amount
+                    FROM student_fee_charges c JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
+                    WHERE c.institute_id=? AND c.student_fee_account_id=? ORDER BY c.charged_at,c.id'],
+        'payments'=>['SELECT p.id,p.payment_number,p.amount,p.payment_method,p.reference_number,p.payment_date,p.status,r.receipt_number
+                      FROM fee_payments p LEFT JOIN fee_receipts r ON r.payment_id=p.id AND r.institute_id=p.institute_id
+                      WHERE p.institute_id=? AND p.student_fee_account_id=? ORDER BY p.payment_date DESC,p.id DESC'],
+        'receipts'=>['SELECT id,payment_id,receipt_number,received_amount,payment_method,payment_reference,issued_at,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC,id DESC'],
+        'ledger'=>['SELECT id,entry_type,source_type,source_id,debit_amount,credit_amount,posted_at FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=? ORDER BY posted_at DESC,id DESC'],
+        'due_updates'=>['SELECT id,payment_id,previous_due_date,next_due_date,change_source,reason,updated_by,created_at FROM fee_due_updates WHERE institute_id=? AND student_fee_account_id=? ORDER BY created_at DESC,id DESC'],
+    ];
+    $data=['account'=>$row];
+    foreach($queries as $key=>[$sql]){$q=$pdo->prepare($sql);$q->execute([$instituteId,$accountId]);$data[$key]=$q->fetchAll();}
+    api_json(['data'=>$data]);
 }
 
 function api_fee_due_date(array $session,int $instituteId,int $accountId):never
@@ -101,8 +139,65 @@ function api_cash_drawers(array $session,int $instituteId):never
     $stmt->execute([$instituteId]);api_json(['data'=>$stmt->fetchAll()]);
 }
 
+function api_fee_payment_registry(array $session,int $instituteId):never
+{
+    api_authorize_institute($session,$instituteId,'fees.view');
+    $stmt=api_db()->prepare(
+        'SELECT p.id,p.student_fee_account_id,p.payment_number,p.amount,p.payment_method,
+                p.reference_number,p.payment_date,p.status,st.full_name,r.receipt_number
+         FROM fee_payments p
+         JOIN student_fee_accounts fa ON fa.id=p.student_fee_account_id AND fa.institute_id=p.institute_id
+         JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id
+         JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
+         LEFT JOIN fee_receipts r ON r.payment_id=p.id AND r.institute_id=p.institute_id
+         WHERE p.institute_id=? ORDER BY p.payment_date DESC,p.id DESC'
+    );
+    $stmt->execute([$instituteId]);api_json(['data'=>$stmt->fetchAll()]);
+}
+
+function api_fee_receipt_registry(array $session,int $instituteId):never
+{
+    api_authorize_institute($session,$instituteId,'fees.view');
+    $stmt=api_db()->prepare(
+        'SELECT r.id,r.student_fee_account_id,r.payment_id,r.receipt_number,r.received_amount,
+                r.payment_method,r.payment_reference,r.issued_at,r.status,r.voided_at,r.void_reason,
+                st.full_name,p.payment_number
+         FROM fee_receipts r
+         JOIN student_fee_accounts fa ON fa.id=r.student_fee_account_id AND fa.institute_id=r.institute_id
+         JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id
+         JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
+         JOIN fee_payments p ON p.id=r.payment_id AND p.institute_id=r.institute_id
+         WHERE r.institute_id=? ORDER BY r.issued_at DESC,r.id DESC'
+    );
+    $stmt->execute([$instituteId]);api_json(['data'=>$stmt->fetchAll()]);
+}
+
+function api_fee_ledger_registry(array $session,int $instituteId):never
+{
+    api_authorize_institute($session,$instituteId,'fees.view');
+    $stmt=api_db()->prepare(
+        'SELECT l.id,l.student_fee_account_id,st.full_name,l.entry_type,l.source_type,
+                l.source_id,l.debit_amount,l.credit_amount,l.posted_at
+         FROM student_fee_ledger_entries l
+         JOIN student_fee_accounts fa ON fa.id=l.student_fee_account_id AND fa.institute_id=l.institute_id
+         JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id
+         JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
+         WHERE l.institute_id=? ORDER BY l.posted_at DESC,l.id DESC'
+    );
+    $stmt->execute([$instituteId]);api_json(['data'=>$stmt->fetchAll()]);
+}
+
 function api_fee_read_routes(string $method,string $path,?array $session):bool
 {
+    if(preg_match('#^/api/institutes/([1-9][0-9]*)/(fee-receipts|fee-ledger)$#',$path,$m)===1&&$method==='GET'){
+        if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
+        if($m[2]==='fee-receipts')api_fee_receipt_registry($session,(int)$m[1]);
+        api_fee_ledger_registry($session,(int)$m[1]);
+    }
+    if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-payments$#',$path,$m)===1&&$method==='GET'){
+        if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
+        api_fee_payment_registry($session,(int)$m[1]);
+    }
     if(preg_match('#^/api/institutes/([1-9][0-9]*)/cash-drawers$#',$path,$m)===1&&$method==='GET'){
         if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
         api_cash_drawers($session,(int)$m[1]);
@@ -123,6 +218,10 @@ function api_fee_read_routes(string $method,string $path,?array $session):bool
     if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)/receipts$#',$path,$m)===1&&$method==='GET'){
         if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
         api_fee_receipts($session,(int)$m[1],(int)$m[2]);
+    }
+    if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)$#',$path,$m)===1&&$method==='GET'){
+        if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);
+        api_fee_account_detail($session,(int)$m[1],(int)$m[2]);
     }
     if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)/due-date$#',$path,$m)===1&&$method==='POST'){
         if(!$session)api_error('UNAUTHENTICATED','Sign in to continue.',401);

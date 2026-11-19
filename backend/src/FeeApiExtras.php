@@ -225,9 +225,27 @@ function api_reversal(array $session,int $instituteId,string $action,?int $rever
     api_json(['ok'=>true,'status'=>$action==='approve'?$decision:'EXECUTED']);
 }
 
+function api_fee_workflow_registry(array $session, int $instituteId, string $kind): never
+{
+    api_authorize_institute($session, $instituteId, 'fees.view');
+    $sql = match ($kind) {
+        'fee-adjustments' => "SELECT a.id,a.student_fee_account_id,a.student_fee_charge_id,a.adjustment_number,a.adjustment_type,a.amount,a.reason,a.status,a.created_at,st.full_name FROM student_fee_charge_adjustments a JOIN student_fee_accounts fa ON fa.id=a.student_fee_account_id AND fa.institute_id=a.institute_id JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id WHERE a.institute_id=? ORDER BY a.created_at DESC,a.id DESC",
+        'fee-waivers' => "SELECT w.id,w.student_fee_account_id,w.waiver_number,w.amount,w.reason,w.status,w.created_at,st.full_name FROM fee_waivers w JOIN student_fee_accounts fa ON fa.id=w.student_fee_account_id AND fa.institute_id=w.institute_id JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id WHERE w.institute_id=? ORDER BY w.created_at DESC,w.id DESC",
+        'fee-refunds' => "SELECT r.id,r.student_fee_account_id,r.refund_number,r.amount,r.refund_method,r.reference_number,r.reason,r.status,r.created_at,st.full_name FROM fee_refunds r JOIN student_fee_accounts fa ON fa.id=r.student_fee_account_id AND fa.institute_id=r.institute_id JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id WHERE r.institute_id=? ORDER BY r.created_at DESC,r.id DESC",
+        'payment-reversals' => "SELECT r.id,r.original_payment_id,p.student_fee_account_id,r.reversal_number,r.reason,r.status,r.created_at,st.full_name FROM fee_payment_reversals r JOIN fee_payments p ON p.id=r.original_payment_id AND p.institute_id=r.institute_id JOIN student_fee_accounts fa ON fa.id=p.student_fee_account_id AND fa.institute_id=p.institute_id JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id WHERE r.institute_id=? ORDER BY r.created_at DESC,r.id DESC",
+        default => throw new LogicException('Unsupported fee workflow registry.'),
+    };
+    $stmt = api_db()->prepare($sql);
+    $stmt->execute([$instituteId]);
+    api_json(['data' => $stmt->fetchAll()]);
+}
+
 function api_fee_extra_routes(string $method,string $path,?array $session):bool
 {
     if(!$session && preg_match('#^/api/institutes/[1-9][0-9]*/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals)(/|$)#',$path))api_error('UNAUTHENTICATED','Sign in to continue.',401);
+    if($method==='GET'&&preg_match('#^/api/institutes/([1-9][0-9]*)/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals)$#',$path,$m)===1){
+        api_fee_workflow_registry($session,(int)$m[1],$m[2]);
+    }
     if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-adjustments$#',$path,$m)===1&&$method==='POST')api_fee_adjustment($session,(int)$m[1],'request');
     if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-adjustments/([1-9][0-9]*)/decision$#',$path,$m)===1&&$method==='POST')api_fee_adjustment($session,(int)$m[1],'approve',(int)$m[2]);
     if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-waivers$#',$path,$m)===1&&$method==='POST')api_waiver($session,(int)$m[1],'request');

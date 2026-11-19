@@ -6,8 +6,10 @@ iti-erp/
 ├── .gitignore
 ├── .editorconfig
 ├── backend/
-│   └── database/
-│       └── schema.sql
+│   ├── bin/                   # Trusted operator setup tools
+│   ├── database/schema.sql    # Proposed consolidated DDL
+│   ├── public/                # API entry point and router
+│   └── src/                   # Authentication, core and module APIs
 ├── frontend/
 │   ├── .env.example
 │   ├── README.md
@@ -45,8 +47,8 @@ iti-erp/
 ```
 
 ## Simple rules
-- One consolidated `schema.sql`; no per-module DDL duplicates or migrations in this phase.
+- One consolidated proposed `schema.sql`; no per-module DDL duplicates or migrations in this phase.
 - Master Blueprint controls ERP-wide scope; each module has one blueprint and one workflow.
-- The frontend is a **minimal implementation exception** to the former design-only phase: shell, routing and presentation-side session boundaries only. Backend implementation and module screens remain deferred.
-- No duplicated permission catalog or fake authentication. Server must ultimately enforce authorization.
+- The protected frontend connects authentication, first-institute setup, core masters, academics/admissions, exams/certificates and major fee workflows. Fee-account detail includes charges, payments, receipts, ledger entries and due-date history; a Principal with `users.manage` can grant/revoke Administrator memberships, while global permission grants remain CLI-managed.
+- No duplicated permission catalog or fake authentication. The server enforces authorization for connected routes.
 - Fee Management V1 has 17 tables. The earlier 18-table draft is superseded; `fee_refund_allocations` is intentionally omitted because V1 refunds use verified net account credit and ledger posting.

@@ -1,7 +1,7 @@
 # Admission — Blueprint
 
 ## Scope
-Institute-owned CTS admission capture, verification, decision and enrollment linkage. The UI remains a local preview. Proposed `academic_years`, `batches`, `students`, `admissions` and `enrollments` tables are present in `schema.sql`; fee accounts reference enrollments. This DDL is not a migration or proof of runtime implementation.
+Institute-owned CTS admission capture, verification, decision and enrollment linkage. Protected admission forms are connected to the API; `/ui` remains a local preview. Proposed `academic_years`, `batches`, `students`, `admissions` and `enrollments` tables are present in `schema.sql`; fee accounts reference enrollments. This DDL is not a migration.
 
 ## Core policy
 - Common Academic Year across all institutes.

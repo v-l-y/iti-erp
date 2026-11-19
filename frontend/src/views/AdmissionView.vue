@@ -1,38 +1,43 @@
 <script setup>
 import RecordDraft from '../components/RecordDraft.vue'
 import { field, text, select, date } from '../lib/fields'
+const studentFields = [
+  text('full_name','Trainee name',true), field('mobile_number','Mobile number','tel',true,[],'10 digits'),
+  field('uid_number','UID / Aadhaar number','text',false,[],'Optional · 12 digits'),
+  select('gender','Gender',['MALE','FEMALE','OTHERS']), date('date_of_birth','Date of birth',true),
+  text('father_guardian_name','Father / guardian name',true), text('mother_name','Mother name',true),
+  field('email','Email address','email',true), select('category','Category',['GENERAL','OBC','SC','ST']),
+  select('highest_qualification','Highest qualification',['8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE']),
+  select('has_disability','Person with disability',['No','Yes']),
+  select('pwd_category','PWD category',['BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY'],false),
+  select('economically_weaker_section','EWS',['No','Yes']),
+  field('apaar_id','APAAR ID','text',false,[],'Not stored until consent support is added to the approved schema'),
+]
 const definition = {
-  title: 'Admissions', subtitle: 'Capture trainee information, review the application and link approved enrollment', readiness: 'Schema-aligned UI · admission API pending',
+  title: 'Admissions', subtitle: 'Capture trainee information, review the application and link approved enrollment', readiness: 'Applications & decisions connected',
   sections: [
-    { id: 'student', label: 'Trainee details', title: 'Student record', description: 'Student identity details are stored separately from the admission decision. Mobile and email are unique; UID and APAAR are optional.', fields: [
-      text('full_name','Trainee name',true), field('mobile_number','Mobile number','tel',true,[],'10 digits'),
-      field('uid_number','UID / Aadhaar number','text',false,[],'Optional · 12 digits'),
-      select('gender','Gender',['MALE','FEMALE','OTHERS']), date('date_of_birth','Date of birth',true),
-      text('father_guardian_name','Father / guardian name',true), text('mother_name','Mother name',true),
-      field('email','Email address','email',true), select('category','Category',['GENERAL','OBC','SC','ST']),
-      select('highest_qualification','Highest qualification',['8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE']),
-      select('has_disability','Person with disability',['No','Yes']),
-      select('pwd_category','PWD category',['BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY'],false),
-      select('economically_weaker_section','EWS',['No','Yes']),
-      field('apaar_id','APAAR ID','text',false,[],'Optional; consent is required before creation or use'),
-    ]},
-    { id: 'application', label: 'Admission application', title: 'Application details', description: 'Select an institute batch linked to an ITSU. Institute, trade, unit and shift are resolved through that relationship.', fields: [
-      field('batch_id','Batch ID','number',true), text('state_registration_number','State Registration Number (SRN)',true),
+    { id: 'application', label: 'Admission applications', title: 'Application & trainee details', description: 'Save the trainee and application together. Select an institute batch linked to an ITSU; institute, trade, unit and shift are resolved through that relationship.', endpoint: id => id ? `/api/institutes/${id}/admissions` : null, toPayload: ({ apaar_id, has_disability, economically_weaker_section, pwd_category, uid_number, ...data }) => ({
+      batch_id: data.batch_id, state_registration_number: data.state_registration_number, dgt_session_code: data.dgt_session_code,
+      admitted_on: data.admitted_on, trainee_type: data.trainee_type, is_dual_mode: data.is_dual_mode === 'Yes',
+      student: { full_name: data.full_name, mobile_number: data.mobile_number, uid_number: uid_number || null, gender: data.gender,
+        date_of_birth: data.date_of_birth, father_guardian_name: data.father_guardian_name, mother_name: data.mother_name,
+        email: data.email, category: data.category, highest_qualification: data.highest_qualification,
+        has_disability: has_disability === 'Yes', pwd_category: has_disability === 'Yes' ? (pwd_category || null) : null,
+        economically_weaker_section: economically_weaker_section === 'Yes' },
+    }), fields: [
+      ...studentFields,
+      field('batch_id','Batch','select',true,[],'Choose an available institute batch',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, label: row => `${row.batch_code} · ${row.trade_name} · ${row.year_code}` }), text('state_registration_number','State Registration Number (SRN)',true),
       text('dgt_session_code','DGT session code',true), date('admitted_on','Admission date',true),
       select('trainee_type','Trainee type',['PRIVATE','TRAINEE']),
       field('is_dual_mode','Dual Mode','select',true,['No','Yes'],'Must match the selected ITSU DST affiliation.'),
     ]},
-    { id: 'verification', label: 'Review & verification', title: 'Admission review', description: 'Submit, request correction, reject or approve with a decision date and note. Verify eligibility separately; PRN is recorded after external verification.', fields: [
-      field('admission_id','Admission ID','number',true),
-      select('admission_status','Admission decision',['PENDING','APPROVED','REJECTED','WITHDRAWN','CANCELLED']),
-      select('verification_status','Verification status',['PENDING','VERIFIED','INELIGIBLE']),
-      text('prn','PRN (after verification)'), date('decision_on','Decision date'),
+    { id: 'verification', label: 'Review & verification', title: 'Admission review', description: 'Approve or reject a pending application. Approval records the PRN and creates its enrollment in one transaction.', endpoint: id => id ? `/api/institutes/${id}/admissions` : null, submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${Number(values.admission_id)}/decision`, toPayload: ({ admission_status, prn, decision_note }) => ({ decision: admission_status, ...(prn ? { prn } : {}), ...(decision_note ? { decision_note } : {}) }), fields: [
+      field('admission_id','Pending admission','select',true,[],'Choose the application to review',false,{ endpoint: id => id ? `/api/institutes/${id}/admissions` : null, filter: row => row.admission_status === 'PENDING', label: row => `#${row.id} · ${row.full_name}` }),
+      select('admission_status','Decision',['APPROVED','REJECTED','WITHDRAWN','CANCELLED']),
+      text('prn','PRN (required for approval)'),
       field('decision_note','Decision note','textarea'),
     ]},
-    { id: 'enrollment', label: 'Enrollment', title: 'Approved enrollment', description: 'Approval creates the enrollment in the same institute scope. Preserve the original admission batch and Academic Year.', fields: [
-      field('admission_id','Approved admission ID','number',true),
-      select('status','Enrollment status',['ACTIVE','COMPLETED','WITHDRAWN','CANCELLED']),
-    ]},
+    { id: 'enrollment', label: 'Enrollments', title: 'Approved enrollment register', description: 'Approval creates the enrollment atomically. This register reflects the server status and original admission batch.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, readOnly: true, fields: [] },
   ],
 }
 </script>

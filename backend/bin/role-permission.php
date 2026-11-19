@@ -13,6 +13,7 @@ $roleCode = strtoupper(trim($argv[2] ?? ''));
 $permission = strtolower(trim($argv[3] ?? ''));
 $catalog = [
     'institute.view','institute.manage','masters.manage',
+    'users.manage',
     'admission.view','admission.manage','admission.review',
     'examination.view','examination.manage','certificate.issue',
     'fees.view','fees.manage','fees.approve',

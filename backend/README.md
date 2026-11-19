@@ -28,6 +28,8 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | POST | `/api/auth/logout` | Revoke current session |
 | POST | `/api/auth/password-reset` | Consume reset token, change password, revoke sessions |
 | POST | `/api/institutes/initial` | Atomically create authorized Principal's first institute |
+| GET/POST | `/api/institutes/<id>/memberships` | List active members or grant an activated user the Administrator role (`users.manage`; Principal grant authority) |
+| POST | `/api/institutes/<id>/memberships/<membership-id>/revoke` | Revoke another Administrator membership with an audited reason |
 | GET/POST | `/api/master/cts-trades?institute_id=<id>` | Read/create global CTS trades; writes require `masters.manage` |
 | GET/POST | `/api/master/shifts?institute_id=<id>` | Read/create global shifts; writes require `masters.manage` |
 | GET/POST | `/api/institutes/<id>/trade-units` | Read/create institute trade units |
@@ -35,17 +37,24 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | GET/POST | `/api/institutes/<id>/academic-years` | Read/create shared Academic Year records |
 | GET/POST | `/api/institutes/<id>/batches` | Read/create batches linked to ITSU and Academic Year |
 | GET/POST | `/api/institutes/<id>/admissions` | Read/create admission applications and student records |
+| GET | `/api/institutes/<id>/enrollments` | Read institute-scoped enrollments created when an admission is approved |
 | POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Approve/reject/withdraw/cancel a pending admission; approval creates enrollment atomically |
 | GET/POST | `/api/institutes/<id>/enrollments/<enrollment-id>/exams` | Read/create main and supplementary attempts with subject results |
+| GET | `/api/institutes/<id>/exam-records` | Read institute-scoped subject outcomes and attempt summaries |
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/certificate` | Create NOT_ISSUED certificate record |
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/certificate/issue` | Issue certificate after passing eligibility check |
+| GET | `/api/institutes/<id>/certificate-records` | Read institute-scoped CTS certificate register |
 | GET/POST | `/api/institutes/<id>/fee-heads` | Read/create fee heads |
 | GET/POST | `/api/institutes/<id>/fee-structures` | Read/create trade-specific fee structure drafts |
 | POST | `/api/institutes/<id>/fee-structures/<structure-id>/activate` | Activate a structure and retire its current active version |
 | GET | `/api/institutes/<id>/fee-accounts` | Read account/ledger balances |
+| GET | `/api/institutes/<id>/fee-accounts/<account-id>` | Read account summary, charges, payments, receipts, ledger and due-date history |
 | GET/POST | `/api/institutes/<id>/enrollments/<enrollment-id>/fee-account` | Read/open account and post initial charges |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/payments` | Post allocated payment, receipt, ledger and cash movement atomically |
 | GET | `/api/institutes/<id>/fee-accounts/<account-id>/receipts` | Read receipt history |
+| GET | `/api/institutes/<id>/fee-payments` | Read institute-scoped payment and receipt register |
+| GET | `/api/institutes/<id>/fee-receipts` | Read institute-wide receipt snapshots |
+| GET | `/api/institutes/<id>/fee-ledger` | Read institute-wide fee ledger history |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/close` | Close a settled account |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/reopen` | Reopen account with outstanding due date and reason |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/due-date` | Record a manual next due date change |
@@ -63,8 +72,9 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | POST | `/api/institutes/<id>/payment-reversals` | Request payment reversal |
 | POST | `/api/institutes/<id>/payment-reversals/<id>/decision` | Approve/reject reversal |
 | POST | `/api/institutes/<id>/payment-reversals/<id>/execute` | Reverse payment, void receipt, post ledger/cash movement |
+| GET | `/api/institutes/<id>/{fee-adjustments\|fee-waivers\|fee-refunds\|payment-reversals}` | Read institute-scoped review queues for those fee workflows |
 
-Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; institute core writes use `institute.manage`; global master writes use `masters.manage`. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access. There are no default grants; trusted operators can explicitly grant/revoke catalog codes with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
+Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; institute core writes use `institute.manage`; global master writes use `masters.manage`; membership reads/writes use `users.manage` and only a Principal can grant/revoke Administrator memberships. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access. There are no default grants; trusted operators can explicitly grant/revoke catalog codes with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
 
 ## Trusted Principal invitation
 

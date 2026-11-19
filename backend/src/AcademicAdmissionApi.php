@@ -135,6 +135,29 @@ function api_admissions(array $session, int $instituteId): never
     api_json(['data' => $stmt->fetchAll()]);
 }
 
+function api_enrollments(array $session, int $instituteId): never
+{
+    api_authorize_institute($session, $instituteId, 'institute.view');
+    $stmt = api_db()->prepare(
+        "SELECT e.id, e.admission_id, e.student_id, st.full_name, st.mobile_number,
+                e.status, e.enrolled_at, a.state_registration_number, a.prn,
+                b.id AS batch_id, b.batch_code, y.year_code, t.trade_name, t.duration_months,
+                u.unit_number, s.shift_name
+         FROM enrollments e
+         JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+         JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+         JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+         JOIN academic_years y ON y.id = b.academic_year_id
+         JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+         JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+         JOIN cts_trades t ON t.id = u.cts_trade_id
+         JOIN shifts s ON s.id = g.shift_id
+         WHERE e.institute_id = ? ORDER BY e.enrolled_at DESC, e.id DESC"
+    );
+    $stmt->execute([$instituteId]);
+    api_json(['data' => $stmt->fetchAll()]);
+}
+
 function api_create_admission(array $session, int $instituteId): never
 {
     api_csrf_guard($session);
@@ -315,6 +338,11 @@ function api_admission_decision(array $session, int $instituteId, int $admission
 
 function api_academic_admission_routes(string $method, string $path, ?array $session): bool
 {
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments$#', $path, $m) === 1) {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        if ($method === 'GET') api_enrollments($session, (int) $m[1]);
+        api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+    }
     if (preg_match('#^/api/institutes/([1-9][0-9]*)/(academic-years|batches|admissions)$#', $path, $m) === 1) {
         if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
         $instituteId = (int) $m[1];

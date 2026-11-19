@@ -1,19 +1,22 @@
 # Multi-Institute ITI ERP
 
-Bihar private ITI multi-institute ERP. Blueprint-led project with proposed backend schema and a minimal frontend application scaffold.
+Bihar private ITI ERP with a PHP/MySQL API and a Vue 3/Vite frontend.
 
 ## Sources of truth
+
 - [Master Blueprint](docs/MASTER_BLUEPRINT.md)
 - [Master Workflow](docs/MASTER_WORKFLOW.md)
 - [Project Structure](docs/PROJECT_STRUCTURE.md)
 - [Authentication Blueprint](docs/modules/authentication/BLUEPRINT.md) / [Workflow](docs/modules/authentication/WORKFLOW.md)
 - [Fee Management Blueprint](docs/modules/fee-management/BLUEPRINT.md) / [Workflow](docs/modules/fee-management/WORKFLOW.md)
 - [Admission Blueprint](docs/modules/admission/BLUEPRINT.md) / [Workflow](docs/modules/admission/WORKFLOW.md)
-- Proposed consolidated database schema: [backend/database/schema.sql](backend/database/schema.sql)
+- Proposed consolidated DDL: [backend/database/schema.sql](backend/database/schema.sql)
 
-## Implemented versus planned
-- **Implemented:** minimal Vue 3/Vite frontend scaffold, layout, routes, API transport abstraction and a provisional authenticated-route boundary. See [frontend README](frontend/README.md).
-- **Not implemented:** authentication backend, working sign-in, module screens, backend APIs, migrations, database execution and tests.
-- **Design only:** backend schema and module workflows. Admission and enrollment tables are present in the proposed schema; backend/API persistence is not implemented. The consolidated Fee Management schema contains 17 fee tables.
+## Current implementation
 
-Do not mistake the frontend's provisional `/api/me` contract for an available API.
+- **Backend:** PHP API for authentication and account setup, institute creation, core masters, Academic Years, batches, admission/enrollment, exams/certificates and fee workflows. The SQL file is proposed DDL and must be applied to a configured MySQL database before use. See [backend README](backend/README.md) for routes and setup.
+- **Connected frontend:** login, invite activation, password reset-token use, sign-out and institute selection; first-institute setup; CTS trades, trade units, shifts, ITSU, Academic Years, batches, admission applications and decisions; exam attempts, subject results and certificates; fee setup, account opening, payments, adjustments, waivers, refunds, reversals and cash drawers.
+- **Preview-only frontend:** `/ui`; it stores local drafts only. The protected `/app` includes account drill-down history and read-only receipt/fee-ledger registers. The access screen reads live context; a Principal with `users.manage` can grant/revoke Administrator memberships. Invitations and global permission grants remain trusted CLI operations.
+- **Not part of the current implementation:** database migrations, external email delivery, DGT calendar-period persistence, unsupported admission fields such as APAAR consent, and several exam/enrollment corrections and state transitions. See module documentation for specific constraints.
+
+The protected `/app` routes use the backend session and CSRF contract. The server enforces permission checks and institute boundaries; frontend checks are never security controls. `/ui` is a separate non-authenticated preview that does not persist data.

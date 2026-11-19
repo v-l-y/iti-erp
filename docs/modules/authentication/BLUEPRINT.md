@@ -1,6 +1,6 @@
 # Authentication Blueprint — V1
 
-**Status:** proposed DDL in `backend/database/schema.sql`; the initial PHP API slice now implements invitation activation, login, session validation, CSRF, logout, `/api/me`, and the atomic first-institute setup path. No database migration or execution was performed. Keep this runtime aligned with this blueprint and workflow.
+**Status:** proposed DDL in `backend/database/schema.sql`; PHP implements invitation activation, login/session, CSRF, logout, `/api/me`, atomic first-institute setup, and Principal-controlled Administrator membership grant/revoke. Global permission grants and invitations remain trusted-shell operations. No database migration or execution was performed. Keep this runtime aligned with this blueprint and workflow.
 
 ## Scope and minimal architecture
 A single global `users` identity logs in with verified email and Argon2id password; access to each ACTIVE institute depends on a current institute-specific role. V1 permits exactly **one active role per user per institute**: PRINCIPAL or ADMINISTRATOR. A user can belong to multiple institutes only through independent, authorized memberships. Existing role histories are retained; a minimal `role_permissions` table defines global role grants without introducing a separate permissions catalog or device tables.
@@ -46,4 +46,4 @@ The **eight authentication tables** are:
 These are proposed defaults, not deployed settings. Confirm the responsible trusted provisioner and retention policy before schema freeze.
 
 ## Boundaries
-No database migrations, seed data, tests or unrelated module runtime are included in the initial API slice. Remaining authentication work includes role administration, permission provisioning, password recovery, membership changes and operational hardening. SQL constraints alone do not enforce all CSRF, token generation, atomic transitions or tenant access; those remain runtime requirements. See `WORKFLOW.md` for the operational sequence.
+No database migrations, seed data, tests or unrelated module runtime are included in the initial API slice. Remaining authentication work includes general account administration, non-Principal role transfers, invitation delivery, permission provisioning and operational hardening. SQL constraints alone do not enforce all CSRF, token generation, atomic transitions or tenant access; those remain runtime requirements. See `WORKFLOW.md` for the operational sequence.
