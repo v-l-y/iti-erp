@@ -50,7 +50,7 @@ function api_batches(array $session, int $instituteId): never
     api_authorize_institute($session, $instituteId, 'institute.view');
     $stmt = api_db()->prepare(
         "SELECT b.id, b.itsu_register_id, g.trade_unit_id, u.cts_trade_id,
-                t.trade_name, t.dgt_trade_code, g.shift_id, s.shift_name,
+                t.trade_name, t.dgt_trade_code, t.duration_months, g.shift_id, s.shift_name,
                 b.academic_year_id, y.year_code, b.batch_code, b.batch_type, b.status
          FROM batches b
          JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
