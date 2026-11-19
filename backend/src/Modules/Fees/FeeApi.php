@@ -279,7 +279,64 @@ final class FeeApi extends ApiModule
             // Cash collection follows the same due-date policy as other payment methods.
         }
 
+        // Normalize the financial request, including allocation ordering, before checking an idempotency key.
+        // Matching keys are replayable only when the original canonical payload matches exactly.
+        $fingerprintAllocations = [];
+        foreach ($allocations as $allocation) {
+            if (!is_array($allocation)) {
+                ApiResponse::error('VALIDATION_FAILED', 'Payment allocation is invalid.', 422);
+            }
+            $chargeId = filter_var($allocation['charge_id'] ?? null, FILTER_VALIDATE_INT);
+            $chargeAmount = Money::parseCents($allocation['amount'] ?? null);
+            if (!$chargeId || $chargeAmount === false || $chargeAmount < 1 || isset($fingerprintAllocations[$chargeId])) {
+                ApiResponse::error('VALIDATION_FAILED', 'Payment allocation is invalid or duplicated.', 422);
+            }
+            $fingerprintAllocations[$chargeId] = $chargeAmount;
+        }
+        ksort($fingerprintAllocations, SORT_NUMERIC);
+        $receiptNumber = trim((string) ($body['receipt_number'] ?? ''));
+        if ($receiptNumber === '' || strlen($receiptNumber) > 60) {
+            ApiResponse::error('VALIDATION_FAILED', 'Receipt number is required.', 422);
+        }
+        $fingerprint = hash('sha256', json_encode([
+            'account_id' => $accountId,
+            'payment_number' => $number,
+            'amount_cents' => $amount,
+            'payment_method' => $method,
+            'reference_number' => $reference,
+            'next_due_date' => $dueDate,
+            'due_reason' => $reason,
+            'receipt_number' => $receiptNumber,
+            'allocations' => $fingerprintAllocations,
+        ], JSON_THROW_ON_ERROR));
+
         $pdo = $this->db;
+        $resolveRetry = static function () use ($pdo, $instituteId, $idempotency, $fingerprint, $accountId): ?array {
+            $stmt = $pdo->prepare(
+                'SELECT p.id, p.student_fee_account_id, p.request_fingerprint, p.posting_balance,
+                        r.receipt_number
+                 FROM fee_payments p
+                 LEFT JOIN fee_receipts r ON r.payment_id = p.id AND r.institute_id = p.institute_id
+                 WHERE p.institute_id = ? AND p.idempotency_key = ? LIMIT 1'
+            );
+            $stmt->execute([$instituteId, $idempotency]);
+            $existing = $stmt->fetch();
+            if (!$existing) return null;
+            if ((int) $existing['student_fee_account_id'] !== $accountId
+                || !is_string($existing['request_fingerprint'])
+                || !hash_equals($existing['request_fingerprint'], $fingerprint)) {
+                ApiResponse::error('IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for a different payment request.', 409);
+            }
+            if ($existing['posting_balance'] === null || $existing['receipt_number'] === null) {
+                ApiResponse::error('IDEMPOTENCY_LEGACY_CONFLICT', 'The original payment result cannot be safely replayed.', 409);
+            }
+            return [
+                'id' => (int) $existing['id'],
+                'receipt_number' => $existing['receipt_number'],
+                'balance' => Money::formatCents(max(0, Money::parseSignedCents((string) $existing['posting_balance']))),
+                'replayed' => true,
+            ];
+        };
         $pdo->beginTransaction();
         try {
             $account = $pdo->prepare("SELECT id, account_status, next_due_date FROM student_fee_accounts WHERE id = ? AND institute_id = ? FOR UPDATE");
@@ -289,11 +346,10 @@ final class FeeApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('FEE_ACCOUNT_CLOSED', 'Fee account is unavailable or closed.', 409);
             }
-            $existing = $pdo->prepare('SELECT id FROM fee_payments WHERE institute_id = ? AND idempotency_key = ?');
-            $existing->execute([$instituteId, $idempotency]);
-            if ($existing->fetchColumn()) {
+            $retry = $resolveRetry();
+            if ($retry !== null) {
                 $pdo->rollBack();
-                ApiResponse::error('DUPLICATE_PAYMENT', 'This idempotency key has already been used.', 409);
+                ApiResponse::json($retry);
             }
 
             $drawerId = null;
@@ -344,10 +400,10 @@ final class FeeApi extends ApiModule
             if ($sum !== $amount) throw new DomainException('Payment allocations must equal the payment amount.');
 
             $insert = $pdo->prepare(
-                "INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key, amount, payment_method, reference_number, payment_date, status, collected_by, cash_drawer_session_id)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), 'POSTED', ?, ?)"
+                "INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key, request_fingerprint, amount, payment_method, reference_number, payment_date, status, collected_by, cash_drawer_session_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), 'POSTED', ?, ?)"
             );
-            $insert->execute([$instituteId, $accountId, $number, $idempotency, Money::formatCents($amount), $method, $reference, $session['user_id'], $drawerId]);
+            $insert->execute([$instituteId, $accountId, $number, $idempotency, $fingerprint, Money::formatCents($amount), $method, $reference, $session['user_id'], $drawerId]);
             $paymentId = (int) $pdo->lastInsertId();
             $alloc = $pdo->prepare('INSERT INTO fee_payment_allocations (institute_id, fee_payment_id, student_fee_charge_id, student_fee_account_id, allocated_amount) VALUES (?, ?, ?, ?, ?)');
             $ledger = $pdo->prepare(
@@ -359,8 +415,6 @@ final class FeeApi extends ApiModule
             }
             $ledger->execute([$instituteId, $accountId, $paymentId, Money::formatCents($amount), $session['user_id']]);
 
-            $receiptNumber = trim((string) ($body['receipt_number'] ?? ''));
-            if ($receiptNumber === '' || strlen($receiptNumber) > 60) throw new DomainException('Receipt number is required.');
             $receipt = $pdo->prepare(
                 "INSERT INTO fee_receipts (institute_id, payment_id, student_fee_account_id, receipt_number, received_amount, payment_method, payment_reference, issued_at, issued_by, status)
                  VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, 'ISSUED')"
@@ -390,13 +444,21 @@ final class FeeApi extends ApiModule
                 $updateDue = $pdo->prepare('INSERT INTO fee_due_updates (institute_id, student_fee_account_id, payment_id, previous_due_date, next_due_date, change_source, reason, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
                 $updateDue->execute([$instituteId, $accountId, $paymentId, $oldDue, $nextDue, $source, $reason, $session['user_id']]);
             }
+            $pdo->prepare('UPDATE fee_payments SET posting_balance = ? WHERE id = ? AND institute_id = ?')
+                ->execute([Money::formatCents($balance), $paymentId, $instituteId]);
             $pdo->commit();
         } catch (DomainException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             ApiResponse::error('PAYMENT_VALIDATION_FAILED', $error->getMessage(), 422);
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if ((string) $error->getCode() === '23000') ApiResponse::error('PAYMENT_CONFLICT', 'Payment or receipt number already exists.', 409);
+            if ((string) $error->getCode() === '23000') {
+                // A same-key request on another account may race past its account lock.
+                // The unique key resolves that race; read the winner after rolling back.
+                $retry = $resolveRetry();
+                if ($retry !== null) ApiResponse::json($retry);
+                ApiResponse::error('PAYMENT_CONFLICT', 'Payment or receipt number already exists.', 409);
+            }
             throw $error;
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
