@@ -19,9 +19,12 @@ function api_activate_invitation(): never
     $body = api_body();
     $token = $body['token'] ?? '';
     $password = $body['password'] ?? '';
-    if (!is_string($token) || strlen($token) < 40 || strlen($token) > 128
-        || !is_string($password) || $password === '' || strlen($password) > 1024) {
+    if (!is_string($token) || strlen($token) < 40 || strlen($token) > 128) {
         api_error('INVALID_INVITATION', 'Invitation is invalid or expired.', 400);
+    }
+
+    if (!api_password_is_valid($password)) {
+        api_error('PASSWORD_POLICY_FAILED', 'Password must contain at least 12 characters.', 422);
     }
 
     $pdo = api_db();

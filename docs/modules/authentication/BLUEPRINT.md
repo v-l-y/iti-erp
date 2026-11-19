@@ -30,6 +30,9 @@ The **eight authentication tables** are:
 - Audit is append-only for the application identity; store only the required event metadata, no arbitrary JSON or correlation ID. Log security-critical grant/revoke, invitation, reset, login and cross-institute denial events. Retention purge is a separate privileged operation.
 - Institute actions require authenticated ACTIVE verified user, unexpired session, ACTIVE institute, ACTIVE membership and an explicitly granted permission in `role_permissions` for the enabled role. The first-institute creation exception is limited strictly to the one-time bootstrap action.
 
+## Password rule
+New passwords set during invitation activation or recovery must contain at least 12 Unicode characters and no more than 1024 UTF-8 bytes. The same server-side check applies to both flows; login accepts existing passwords unchanged.
+
 ## Proposed V1 policy defaults
 | Policy | Default |
 |---|---|

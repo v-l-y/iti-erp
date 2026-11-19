@@ -86,9 +86,10 @@ async function submit() {
               <button v-if="mode === 'login'" class="text-action" type="button" @click="mode = 'reset'">Forgot password?</button>
             </div>
             <div class="password-wrap">
-              <input id="auth-password" v-model="password" :type="visible ? 'text' : 'password'" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" :placeholder="mode === 'login' ? 'Enter your password' : 'Create a password'" required />
+              <input id="auth-password" v-model="password" :type="visible ? 'text' : 'password'" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" :placeholder="mode === 'login' ? 'Enter your password' : 'Create a password'" required :minlength="mode === 'login' ? undefined : 12" />
               <button class="password-toggle" type="button" :aria-label="visible ? 'Hide password' : 'Show password'" @click="visible = !visible">{{ visible ? 'Hide' : 'Show' }}</button>
             </div>
+            <small v-if="mode !== 'login'" class="field-hint">Use at least 12 characters.</small>
           </div>
           <button type="submit" class="button button-primary auth-submit" :disabled="busy">
             {{ mode === 'login' ? 'Sign in' : mode === 'reset' ? 'Update password' : 'Activate account' }}

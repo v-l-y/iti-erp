@@ -7,6 +7,16 @@ function api_env(string $name, ?string $default = null): ?string
     return $value === false || $value === '' ? $default : $value;
 }
 
+function api_password_is_valid(mixed $password): bool
+{
+    if (!is_string($password) || strlen($password) > 1024) {
+        return false;
+    }
+
+    $characterCount = preg_match_all('/./us', $password);
+    return $characterCount !== false && $characterCount >= 12;
+}
+
 function api_json(array $data, int $status = 200): never
 {
     http_response_code($status);
