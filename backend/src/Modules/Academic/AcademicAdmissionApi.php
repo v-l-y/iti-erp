@@ -481,8 +481,13 @@ final class AcademicAdmissionApi extends ApiModule
                     }
                 }
                 $open = $pdo->prepare(
-                    "SELECT 1 FROM admissions WHERE institute_id = ? AND student_id = ?
-                     AND admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED') LIMIT 1"
+                    "SELECT 1 FROM admissions a
+                     LEFT JOIN enrollments e ON e.institute_id = a.institute_id
+                       AND e.admission_id = a.id AND e.status = 'ACTIVE'
+                     WHERE a.institute_id = ? AND a.student_id = ?
+                       AND (a.admission_status IN ('PENDING','CORRECTION_REQUIRED')
+                            OR (a.admission_status = 'APPROVED' AND e.id IS NOT NULL))
+                     LIMIT 1"
                 );
                 $open->execute([$instituteId, $reuseId]);
                 if ($open->fetchColumn()) {
