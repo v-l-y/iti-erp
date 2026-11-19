@@ -128,12 +128,31 @@ final class FeeWorkflowApi extends ApiModule
         if(!in_array($decision,['APPROVED','REJECTED'],true)) ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
         $pdo->beginTransaction();
         try{
-            $q=$pdo->prepare('SELECT a.*, c.amount AS charge_amount FROM student_fee_charge_adjustments a JOIN student_fee_charges c ON c.id=a.student_fee_charge_id AND c.institute_id=a.institute_id AND c.student_fee_account_id=a.student_fee_account_id WHERE a.id=? AND a.institute_id=? FOR UPDATE');
-            $q->execute([$adjustmentId,$instituteId]);$a=$q->fetch();
-            if(!$a || $a['status']!=='PENDING'){ $pdo->rollBack(); ApiResponse::error('ADJUSTMENT_NOT_PENDING','Adjustment was not found or is not pending.',409);}
+            // Read the account ID without locking charge rows; acquire the account lock
+            // first, matching the payment transaction lock order.
+            $lookup = $pdo->prepare(
+                'SELECT student_fee_account_id FROM student_fee_charge_adjustments
+                 WHERE id = ? AND institute_id = ?'
+            );
+            $lookup->execute([$adjustmentId, $instituteId]);
+            $accountId = $lookup->fetchColumn();
+            if (!$accountId) {
+                $pdo->rollBack();
+                ApiResponse::error('ADJUSTMENT_NOT_PENDING', 'Adjustment was not found.', 409);
+            }
             $postingAccount = $decision === 'APPROVED'
-                ? $this->lockPostingAccount($instituteId, (int) $a['student_fee_account_id'])
+                ? $this->lockPostingAccount($instituteId, (int)$accountId)
                 : null;
+            $q = $pdo->prepare(
+                'SELECT * FROM student_fee_charge_adjustments
+                 WHERE id = ? AND institute_id = ? AND student_fee_account_id = ? FOR UPDATE'
+            );
+            $q->execute([$adjustmentId, $instituteId, $accountId]);
+            $a = $q->fetch();
+            if (!$a || $a['status'] !== 'PENDING') {
+                $pdo->rollBack();
+                ApiResponse::error('ADJUSTMENT_NOT_PENDING', 'Adjustment was not found or is not pending.', 409);
+            }
             if($decision==='APPROVED' && $a['adjustment_type']==='CREDIT'){
                 $balance=$pdo->prepare(
                     'SELECT c.amount,
