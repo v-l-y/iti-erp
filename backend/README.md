@@ -35,6 +35,7 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | POST | `/api/master/{cts-trades|shifts}/<id>/status?institute_id=<id>` | Activate or deactivate a shared master; existing institute records are retained |
 | GET/POST | `/api/institutes/<id>/trade-units` | Read/create institute trade units |
 | GET/POST | `/api/institutes/<id>/itsu` | Read/create institute ITSU registrations |
+| POST | `/api/institutes/<id>/{trade-units|itsu}/<record-id>/status` | Activate/deactivate an institute unit or ITSU while retaining history |
 | GET/POST | `/api/institutes/<id>/academic-years` | Read/create shared Academic Year records |
 | GET/POST | `/api/institutes/<id>/batches` | Read/create batches linked to ITSU and Academic Year |
 | GET/POST | `/api/institutes/<id>/course-years` | Read/create institute batch Course Year plans and training dates |
