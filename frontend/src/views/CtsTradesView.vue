@@ -10,7 +10,7 @@ const definition = {
     ], fields: [
     text('trade_name','Trade name',true), text('dgt_trade_code','DGT trade code',true),
     text('trade_code','Trade code'), field('duration_months','Duration (months)','number',true,[],'Used to determine one-year, two-year or six-month course structure'),
-    field('unit_strength','Unit strength','number',true), select('status','Status',['ACTIVE','INACTIVE'],false),
+    field('unit_strength','Unit strength','number',true),
   ]}],
 }
 </script>
