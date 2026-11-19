@@ -9,6 +9,8 @@ const route = useRoute()
 const router = useRouter()
 const previewMode = computed(() => route.path.startsWith('/ui'))
 const mobileOpen = ref(false)
+const signingOut = ref(false)
+const signOutError = ref('')
 const instituteName = computed(() => session.activeInstitute?.official_name || session.activeInstitute?.name || 'Institute workspace')
 const pageTitle = computed(() => {
   const currentPath = previewMode.value ? route.path.replace('/ui', '/app') : route.path
@@ -22,10 +24,21 @@ async function switchInstitute(event) {
   if (!ok) await router.replace('/login?backend=unavailable')
 }
 async function signOut() {
-  try { await apiLogout() } catch { /* Clear the local view even if the session expired. */ } finally {
-    clearSession()
-    await router.replace('/login')
+  if (signingOut.value) return
+  signingOut.value = true
+  signOutError.value = ''
+  try {
+    await apiLogout()
+  } catch (error) {
+    if (error.status !== 401) {
+      signOutError.value = 'Sign-out could not be confirmed. Please try again.'
+      return
+    }
+  } finally {
+    signingOut.value = false
   }
+  clearSession()
+  await router.replace('/login')
 }
 </script>
 
@@ -54,18 +67,19 @@ async function signOut() {
           <div class="topbar-start">
             <button class="mobile-menu-button" aria-label="Toggle menu" type="button" @click="mobileOpen = !mobileOpen"><i class="pi pi-bars"></i></button>
             <div class="crumbs"><span>ITI ERP</span><i class="pi pi-angle-right"></i><strong>{{ pageTitle }}</strong></div>
-            <select v-if="!previewMode && session.institutes.length > 1" class="institute-picker" aria-label="Active institute" :value="session.activeInstitute?.id" @change="switchInstitute">
+            <select v-if="!previewMode && session.institutes.length > 1" class="institute-picker" aria-label="Active institute" :value="session.activeInstitute?.id || ''" @change="switchInstitute">
+              <option v-if="!session.activeInstitute" value="" disabled>Select institute</option>
               <option v-for="institute in session.institutes" :key="institute.id" :value="institute.id">{{ institute.official_name }}</option>
             </select>
             <span v-else class="institute-name">{{ instituteName }}</span>
           </div>
-          <div class="topbar-actions"><Tag :value="previewMode ? 'LOCAL PREVIEW' : (session.status === 'authenticated' ? 'CONNECTED' : 'SESSION REQUIRED')" :severity="previewMode ? 'warn' : (session.status === 'authenticated' ? 'success' : 'secondary')" /><span class="role-chip">{{ session.role || 'No role loaded' }}</span><div class="user-avatar" :title="session.user?.email || 'Signed-in user'">{{ (session.user?.display_name || session.user?.email || 'U').charAt(0).toUpperCase() }}</div><button v-if="!previewMode" class="logout-button" type="button" @click="signOut">Sign out</button></div>
+          <div class="topbar-actions"><Tag :value="previewMode ? 'LOCAL PREVIEW' : (session.status === 'authenticated' ? 'CONNECTED' : 'SESSION REQUIRED')" :severity="previewMode ? 'warn' : (session.status === 'authenticated' ? 'success' : 'secondary')" /><span class="role-chip">{{ session.role || 'No role loaded' }}</span><div class="user-avatar" :title="session.user?.email || 'Signed-in user'">{{ (session.user?.display_name || session.user?.email || 'U').charAt(0).toUpperCase() }}</div><button v-if="!previewMode" class="logout-button" type="button" :disabled="signingOut" @click="signOut">Sign out</button></div>
         </header>
         <main id="main-content" class="content">
-          <div v-if="previewMode" class="preview-mode-banner" role="status"><i class="pi pi-info-circle"></i><span>Blueprint UI preview. Forms can be reviewed locally; no records are submitted or persisted.</span></div>
-          <RouterView />
+          <div v-if="signOutError" class="notice error-notice" role="alert">{{ signOutError }}</div><div v-if="previewMode" class="preview-mode-banner" role="status"><i class="pi pi-info-circle"></i><span>Blueprint UI preview. Forms can be reviewed locally; no records are submitted or persisted.</span></div>
+          <RouterView :key="(previewMode ? 'preview' : 'live') + (session.activeInstitute?.id || '')" />
         </main>
-        <footer class="app-statusbar"><span><i class="pi pi-circle-fill" aria-hidden="true"></i> {{ previewMode ? 'Preview environment' : 'Institute workspace' }}</span><span>{{ previewMode ? 'Preview only · changes are not saved' : 'Server permissions active · some module APIs remain pending' }}</span></footer>
+        <footer class="app-statusbar"><span><i class="pi pi-circle-fill" aria-hidden="true"></i> {{ previewMode ? 'Preview environment' : 'Institute workspace' }}</span><span>{{ previewMode ? 'Preview only · changes are not saved' : 'Server permissions active' }}</span></footer>
       </div>
     </div>
   </div>

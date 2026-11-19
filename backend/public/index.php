@@ -1,11 +1,14 @@
 <?php
 declare(strict_types=1);
 
-require_once __DIR__ . '/../src/AuthApi.php';
+require_once __DIR__ . '/../src/Core/bootstrap.php';
+ApiErrorHandler::register();
 
 try {
-    api_dispatch();
+    require_once __DIR__ . '/../src/app.php';
+    require_once __DIR__ . '/../routes/api.php';
+    $router = ApiRoutes::build();
+    (new ApiKernel($router, new ApiMiddleware()))->handle();
 } catch (Throwable $error) {
-    error_log(sprintf('[iti-erp-api] %s', $error->getMessage()));
-    api_error('INTERNAL_ERROR', 'The request could not be completed.', 500);
+    ApiErrorHandler::respond($error);
 }

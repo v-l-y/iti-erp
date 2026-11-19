@@ -1,6 +1,30 @@
 # Backend API
 
-PHP 8.2+ API using PDO and the existing MySQL DDL in `database/schema.sql`. No package dependency or automatic schema modification.
+PHP 8.2+ API using PDO and the proposed consolidated MySQL DDL in `database/schema.sql`. No package dependency or automatic schema modification.
+
+## Request flow
+
+`public/index.php` is the entry point and loads `src/app.php`. The app loader loads domain classes in dependency order. `ApiKernel` prepares the request through middleware, matches a module route group from `ApiRoutes`, and sends it to a controller. Module instances receive the PDO connection and immutable request context through their constructors. Shared request, response, security, validation, audit, authorization and database services are classes under `src/Core`.
+
+```text
+Request -> Router -> Middleware -> Controller -> PDO database -> JSON response
+```
+
+The structure stays framework-like without adding a framework or ORM. API/domain code is grouped under class-based modules in `src/Modules/Auth`, `src/Modules/Institute`, `src/Modules/Academic`, and `src/Modules/Fees`. `bootstrap.php` only loads shared classes; it defines no global API helper functions.
+
+```text
+backend/
+|-- bin/                 # Trusted CLI account and permission commands
+|-- database/            # MySQL schema
+|-- public/              # HTTP entry point and PHP development router
+|-- routes/              # API route groups
+`-- src/
+    |-- Controllers/     # Auth, health and module controllers
+    |-- Core/            # Kernel, request, router, database and shared services
+    |-- Middleware/      # CORS, preflight and session checks
+    |-- Modules/         # Auth, Institute, Academic and Fees logic
+    `-- app.php          # Loads API modules for the HTTP app
+```
 
 ## Run locally
 
@@ -36,15 +60,18 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | GET/POST | `/api/institutes/<id>/trade-units` | Read/create institute trade units |
 | GET/POST | `/api/institutes/<id>/itsu` | Read/create institute ITSU registrations |
 | POST | `/api/institutes/<id>/{trade-units|itsu}/<record-id>/status` | Activate/deactivate an institute unit or ITSU while retaining history |
-| GET/POST | `/api/institutes/<id>/academic-years` | Read/create shared Academic Year records |
+| GET/POST | `/api/institutes/<id>/academic-years` | Read shared Academic Year records; creation requires `masters.manage` because the records are common across institutes |
 | GET/POST | `/api/institutes/<id>/batches` | Read/create batches linked to ITSU and Academic Year |
+| POST | `/api/institutes/<id>/batches/<batch-id>/status` | Transition a planned batch to active/cancelled, or an active batch to completed/cancelled |
 | GET/POST | `/api/institutes/<id>/course-years` | Read/create institute batch Course Year plans and training dates |
 | POST | `/api/institutes/<id>/course-years/<course-year-id>/dates` | Change training dates with a required reason and retained history |
 | GET | `/api/institutes/<id>/course-year-date-history` | Read institute Course Year date changes |
 | GET/POST | `/api/institutes/<id>/admissions` | Read/create admission applications and student records |
+| POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Request correction or approve/reject/withdraw/cancel a pending admission; approval creates enrollment atomically |
+| POST | `/api/institutes/<id>/admissions/<admission-id>/resubmit` | Resubmit corrected trainee data without changing the original batch or Academic Year |
+| GET | `/api/institutes/<id>/admissions/<admission-id>/history` | Read admission submission, correction and decision history |
 | GET | `/api/institutes/<id>/enrollments` | Read institute-scoped enrollments created when an admission is approved |
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/status` | Complete after required Course Years pass, or record withdrawal/cancellation with a reason |
-| POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Approve/reject/withdraw/cancel a pending admission; approval creates enrollment atomically |
 | GET/POST | `/api/institutes/<id>/enrollments/<enrollment-id>/exams` | Read/create main and supplementary attempts with subject results |
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/exams/<attempt-id>/subjects/<subject-id>/correction` | Correct the latest paper result on an active enrollment with before/after history |
 | GET | `/api/institutes/<id>/exam-records` | Read institute-scoped subject outcomes and attempt summaries |
@@ -82,7 +109,7 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | POST | `/api/institutes/<id>/payment-reversals/<id>/execute` | Reverse payment, void receipt, post ledger/cash movement |
 | GET | `/api/institutes/<id>/{fee-adjustments\|fee-waivers\|fee-refunds\|payment-reversals}` | Read institute-scoped review queues for those fee workflows |
 
-Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; institute core writes use `institute.manage`; global master writes use `masters.manage`; membership reads/writes use `users.manage` and only a Principal can grant/revoke Administrator memberships. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access. There are no default grants; trusted operators can explicitly grant/revoke catalog codes with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
+Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; institute core writes use `institute.manage`; shared master writes, including Academic Year creation, use `masters.manage`; membership reads/writes use `users.manage` and only a Principal can grant/revoke Administrator memberships. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access. There are no default grants; trusted operators can explicitly grant/revoke catalog codes with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
 
 ## Trusted Principal invitation
 
@@ -93,4 +120,10 @@ For password recovery, run `php backend/bin/issue-password-reset.php <email>` fr
 ## Remaining contract gaps
 
 Course-year plans, institute-managed training dates and date-change history are stored against institute batches; the ERP does not administer DGT calendar publications. APAAR consent remains outside the current DDL. Manual cash drawer adjustments require and retain a reason. Fee-account close/reopen and pending financial status reads are implemented. Apply the consolidated `database/schema.sql` before using the new course-year routes.
+
+## Errors and request validation
+
+Uncaught PHP errors, exceptions, `TypeError`s and database failures pass through the global API error handler. Clients receive a stable JSON error code, safe message and request ID; diagnostic details stay in the server log. Database constraint conflicts return `409`, database connection failures return `503`, and unexpected failures return `500`. Malformed or non-object JSON returns `400`; request bodies over 1 MB return `413`.
+
+Every module request body passes shared structure checks for field names, nesting depth, collection size, text size and finite numbers. Each module then applies its field and business rules; Institute Setup, Academic Year and Batch creation also use the shared required/type/length/range/date/email/pattern/allowed-value rule definitions. Validation failures return `422` and may include `error.details.fields`, keyed by field name. The frontend API client exposes field errors as `error.validationErrors` and the request ID as `error.requestId`.
 

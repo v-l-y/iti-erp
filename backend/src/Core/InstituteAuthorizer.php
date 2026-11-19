@@ -1,0 +1,35 @@
+<?php
+declare(strict_types=1);
+
+final class InstituteAuthorizer
+{
+    public function __construct(
+        private readonly PDO $db,
+        private readonly AuditLogger $auditLogger,
+    ) {
+    }
+
+    public function authorize(array $session, int $instituteId, string $permission): array
+    {
+        if ($instituteId < 1) {
+            ApiResponse::error('INSTITUTE_REQUIRED', 'Select an institute.', 400);
+        }
+
+        $stmt = $this->db->prepare(
+            "SELECT i.id, i.official_name, i.mis_code, r.code AS role
+             FROM user_institute_roles m
+             JOIN institutes i ON i.id = m.institute_id AND i.status = 'ACTIVE'
+             JOIN roles r ON r.id = m.role_id AND r.status = 'ACTIVE'
+             JOIN role_permissions p ON p.role_id = r.id AND p.permission_code = ?
+             WHERE m.user_id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'
+             LIMIT 1"
+        );
+        $stmt->execute([$permission, $session['user_id'], $instituteId]);
+        $access = $stmt->fetch();
+        if (!$access) {
+            $this->auditLogger->record((int) $session['user_id'], (int) $session['user_id'], $instituteId, 'INSTITUTE_ACCESS', 'DENIED');
+            ApiResponse::error('FORBIDDEN', 'You do not have permission for this institute action.', 403);
+        }
+        return $access;
+    }
+}

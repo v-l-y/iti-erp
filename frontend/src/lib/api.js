@@ -9,10 +9,18 @@ async function request(path, options = {}) {
   })
   const payload = response.status === 204 ? null : await response.json().catch(() => null)
   if (!response.ok) {
-    const error = new Error(payload?.error?.message || `Request failed (${response.status})`)
+    const validationErrors = payload?.error?.details?.fields || null
+    const fieldMessage = validationErrors ? Object.values(validationErrors).join(' ') : ''
+    const message = payload?.error?.message || `Request failed (${response.status})`
+    const error = new Error(fieldMessage ? `${message} ${fieldMessage}` : message)
     error.status = response.status
     error.code = payload?.error?.code
+    error.validationErrors = validationErrors
+    error.requestId = payload?.request_id || null
     throw error
+  }
+  if (response.status !== 204 && (!payload || typeof payload !== 'object')) {
+    throw new Error('The API returned an unexpected response. Check the backend connection.')
   }
   return payload
 }

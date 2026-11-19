@@ -7,9 +7,11 @@ Bihar private ITI ERP with a PHP/MySQL API and a Vue 3/Vite frontend.
 - [Master Blueprint](docs/MASTER_BLUEPRINT.md)
 - [Master Workflow](docs/MASTER_WORKFLOW.md)
 - [Project Structure](docs/PROJECT_STRUCTURE.md)
+- [Backend API Contract](docs/API_CONTRACT.md)
 - [Authentication Blueprint](docs/modules/authentication/BLUEPRINT.md) / [Workflow](docs/modules/authentication/WORKFLOW.md)
 - [Fee Management Blueprint](docs/modules/fee-management/BLUEPRINT.md) / [Workflow](docs/modules/fee-management/WORKFLOW.md)
 - [Admission Blueprint](docs/modules/admission/BLUEPRINT.md) / [Workflow](docs/modules/admission/WORKFLOW.md)
+- [Examination and Certification Blueprint](docs/modules/examination/BLUEPRINT.md) / [Workflow](docs/modules/examination/WORKFLOW.md)
 - Proposed consolidated DDL: [backend/database/schema.sql](backend/database/schema.sql)
 
 ## Current implementation

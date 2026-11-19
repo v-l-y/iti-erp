@@ -10,7 +10,7 @@ npm install
 npm run dev
 ```
 
-Set `VITE_API_BASE_URL` in `.env` to the backend origin (for example `http://127.0.0.1:8080`). The backend `APP_ORIGIN` must exactly match the Vite origin. See `backend/README.md` for database setup and API startup.
+Vite proxies `/api` to `http://127.0.0.1:8080` by default. Set `VITE_API_BASE_URL` in `.env` to use a different backend origin. The backend `APP_ORIGIN` must exactly match the Vite origin. See `backend/README.md` for database setup and API startup.
 
 ## Workspaces
 

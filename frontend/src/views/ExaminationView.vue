@@ -1,5 +1,6 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
 
@@ -13,7 +14,6 @@ const error = ref('')
 const notice = ref('')
 const dialogVisible = ref(false)
 const dialogMode = ref('attempt')
-const selectedCertificate = ref(null)
 const correctionDialogVisible = ref(false)
 const correctionSaving = ref(false)
 const correctionHistory = ref([])
@@ -21,7 +21,8 @@ const correctionSubjects = ref([])
 const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_result_id: '', subject_name: '', result_status: 'PENDING', maximum_marks: null, marks_obtained: null, result_declared_on: '', reason: '' })
 const form = reactive({ enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', subjects: [] })
 
-const base = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}` : null)
+const route = useRoute()
+const base = computed(() => !route.path.startsWith('/ui') && session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}` : null)
 const allowedEnrollments = computed(() => enrollments.value.filter(item => dialogMode.value === 'attempt' ? item.status === 'ACTIVE' : ['ACTIVE','COMPLETED'].includes(item.status)))
 const courseYearOptions = computed(() => {
   const selected = enrollments.value.find(item => Number(item.id) === Number(form.enrollment_id))
@@ -52,7 +53,7 @@ async function loadAll() {
   error.value = ''
   try {
     const [enrollmentData, attemptData, certificateData] = await Promise.all([
-      apiGet(`${base.value}/enrollments`),
+      session.permissions.includes('institute.view') ? apiGet(`${base.value}/enrollments`) : { data: [] },
       apiGet(`${base.value}/exam-records`),
       apiGet(`${base.value}/certificate-records`),
     ])
@@ -71,19 +72,17 @@ watch(() => form.enrollment_id, () => {
 })
 
 function enrollmentLabel(row) { return `#${row.id} · ${row.full_name} · ${row.trade_name} · ${row.batch_code}` }
-function addSubject() { form.subjects.push({ subject_name: '', maximum_marks: '', marks_obtained: '', result_status: 'PENDING' }) }
+function addSubject() { form.subjects.push({ subject_name: '', maximum_marks: null, marks_obtained: null, result_status: 'PENDING' }) }
 function openAttempt() {
   Object.assign(form, { enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', subjects: [] })
   addSubject()
   dialogMode.value = 'attempt'
-  selectedCertificate.value = null
   error.value = ''
   dialogVisible.value = true
 }
 function openCertificate() {
   Object.assign(form, { enrollment_id: '', remarks: '', certificate_number: '', issued_on: '' })
   dialogMode.value = 'certificate'
-  selectedCertificate.value = null
   error.value = ''
   dialogVisible.value = true
 }
@@ -149,7 +148,6 @@ async function submitCorrection() {
 function openIssue(certificate) {
   Object.assign(form, { enrollment_id: certificate.enrollment_id, certificate_number: '', issued_on: '', remarks: certificate.remarks || '' })
   dialogMode.value = 'issue'
-  selectedCertificate.value = certificate
   error.value = ''
   dialogVisible.value = true
 }
@@ -158,10 +156,9 @@ function validateAttempt() {
   if (!form.enrollment_id) return 'Choose an enrollment.'
   if (!form.subjects.length || form.subjects.some(item => !item.subject_name.trim())) return 'Enter a subject name for every row.'
   for (const subject of form.subjects) {
-    if (subject.maximum_marks !== '' && Number(subject.maximum_marks) < 0) return 'Maximum marks cannot be negative.'
-    if (subject.marks_obtained !== '' && Number(subject.marks_obtained) < 0) return 'Obtained marks cannot be negative.'
-    if (subject.maximum_marks !== '' && subject.marks_obtained !== '' && Number(subject.marks_obtained) > Number(subject.maximum_marks)) return 'Obtained marks cannot exceed maximum marks.'
-    if (subject.result_status === 'ABSENT' && subject.marks_obtained !== '') return 'Clear obtained marks for an absent subject.'
+    if (subject.maximum_marks != null && Number(subject.maximum_marks) < 0) return 'Maximum marks cannot be negative.'
+    if (subject.marks_obtained != null && Number(subject.marks_obtained) < 0) return 'Obtained marks cannot be negative.'
+    if (subject.maximum_marks != null && subject.result_status !== 'ABSENT' && subject.marks_obtained != null && Number(subject.marks_obtained) > Number(subject.maximum_marks)) return 'Obtained marks cannot exceed maximum marks.'
   }
   if (aggregateResult.value === 'PENDING' && form.result_declared_on) return 'Pending results cannot have a declaration date.'
   if (aggregateResult.value !== 'PENDING' && !form.result_declared_on) return 'Add the result declaration date.'
@@ -224,11 +221,11 @@ async function submit() {
 <template>
   <section class="module-page">
     <div class="page-heading"><div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> Examinations</p><h1>Exams & certificates</h1><p class="page-subtitle">Record subject outcomes, preserve supplementary attempts and manage CTS certificates.</p></div><Tag value="Connected to backend" severity="success" /></div>
-    <div class="erp-command-bar"><div class="command-context"><i class="pi pi-graduation-cap"></i><strong>{{ activeTab === 'attempts' ? 'Exam attempts' : 'CTS certificates' }}</strong><span class="command-count">{{ loading ? 'Loading…' : activeTab === 'attempts' ? `${attempts.length} results` : `${certificates.length} records` }}</span></div><div class="command-actions"><Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" /><Button v-if="activeTab === 'attempts'" label="Record attempt" icon="pi pi-plus" @click="openAttempt" /><Button v-else label="Create certificate record" icon="pi pi-plus" @click="openCertificate" /></div></div>
+    <div class="erp-command-bar"><div class="command-context"><i class="pi pi-graduation-cap"></i><strong>{{ activeTab === 'attempts' ? 'Exam attempts' : 'CTS certificates' }}</strong><span class="command-count">{{ loading ? 'Loading…' : activeTab === 'attempts' ? `${attempts.length} results` : `${certificates.length} records` }}</span></div><div v-if="base" class="command-actions"><Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" /><Button v-if="activeTab === 'attempts'" :disabled="!session.permissions.includes('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" /><Button v-else :disabled="!session.permissions.includes('examination.manage')" label="Create certificate record" icon="pi pi-plus" @click="openCertificate" /></div></div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div><div v-if="error && !dialogVisible" class="notice error-notice" role="alert">{{ error }}</div>
     <div class="section-menu" role="tablist" aria-label="Exams and certificates"><button type="button" role="tab" :aria-selected="activeTab==='attempts'" :class="['section-button',{selected:activeTab==='attempts'}]" @click="activeTab='attempts'">Exam attempts</button><button type="button" role="tab" :aria-selected="activeTab==='certificates'" :class="['section-button',{selected:activeTab==='certificates'}]" @click="activeTab='certificates'">CTS certificates</button></div>
     <section v-if="activeTab==='attempts'" class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Attempt and paper results</h2><p>Overall results are derived from the subject outcomes and checked by the backend.</p></div></div><DataTable :value="attempts" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="course_year" header="Course year"/><Column field="attempt_number" header="Attempt"/><Column field="attempt_type" header="Type"/><Column field="subject_name" header="Subject"/><Column field="subject_result" header="Subject result"/><Column field="result_status" header="Overall result"/><Column field="result_declared_on" header="Declared"/><Column header="Actions"><template #body="{data}"><Button v-if="session.permissions.includes('examination.manage') && data.enrollment_status==='ACTIVE' && data.subject_result_id" label="Correct result" icon="pi pi-pencil" size="small" severity="secondary" @click="openCorrection(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No exam attempts yet</strong><span>Choose an active enrollment to record its main or supplementary attempt.</span></div></template></DataTable></section>
-    <section v-else class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Certificate register</h2><p>Certificate issue eligibility is verified by the backend against required passing results.</p></div></div><DataTable :value="certificates" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="certificate_type" header="Type"/><Column field="issue_status" header="Status"/><Column field="certificate_number" header="Certificate number"/><Column field="issued_on" header="Issued on"/><Column header="Actions"><template #body="{data}"><Button v-if="data.issue_status==='NOT_ISSUED'" label="Issue certificate" icon="pi pi-check" size="small" @click="openIssue(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No certificate records yet</strong><span>Create a NOT_ISSUED record before issuing a certificate.</span></div></template></DataTable></section>
+    <section v-else class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Certificate register</h2><p>Certificate issue eligibility is verified by the backend against required passing results.</p></div></div><DataTable :value="certificates" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="certificate_type" header="Type"/><Column field="issue_status" header="Status"/><Column field="certificate_number" header="Certificate number"/><Column field="issued_on" header="Issued on"/><Column header="Actions"><template #body="{data}"><Button v-if="session.permissions.includes('certificate.issue') && data.issue_status==='NOT_ISSUED'" label="Issue certificate" icon="pi pi-check" size="small" @click="openIssue(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No certificate records yet</strong><span>Create a NOT_ISSUED record before issuing a certificate.</span></div></template></DataTable></section>
     <div class="erp-list-footer"><span>{{ activeTab==='attempts' ? attempts.length : certificates.length }} saved records</span><span>Server authorization and eligibility checks apply</span></div>
 
     <Dialog v-model:visible="dialogVisible" modal :header="dialogMode==='attempt'?'Record exam attempt':dialogMode==='certificate'?'Create certificate record':'Issue CTS certificate'" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
@@ -242,7 +239,7 @@ async function submit() {
           <div class="form-field wide-field"><label for="exam-remarks">Remarks</label><Textarea id="exam-remarks" v-model="form.remarks" rows="2" auto-resize/></div>
         </div>
         <div v-if="dialogMode==='attempt'" class="subject-editor"><div class="workspace-section-heading"><h3>Subject outcomes</h3><Button label="Add subject" icon="pi pi-plus" severity="secondary" type="button" @click="addSubject"/></div><div v-for="(subject,index) in form.subjects" :key="index" class="subject-row"><div class="form-field"><label :for="`subject-${index}`">Subject / paper</label><InputText :id="`subject-${index}`" v-model="subject.subject_name" required/></div><div class="form-field"><label :for="`max-${index}`">Maximum marks</label><InputNumber :id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2"/></div><div class="form-field"><label :for="`marks-${index}`">Marks obtained</label><InputNumber :id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status==='ABSENT'"/></div><div class="form-field"><label :for="`result-${index}`">Result</label><Select :id="`result-${index}`" v-model="subject.result_status" :options="['PENDING','PASS','FAIL','ABSENT']"/></div><Button v-if="form.subjects.length>1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index+1}`" @click="form.subjects.splice(index,1)"/></div></div>
-        <div v-else class="form-grid"><div class="form-field wide-field"><label for="certificate-enrollment">Enrollment <span class="required">*</span></label><Select id="certificate-enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="certificate-number">Certificate number <span class="required">*</span></label><InputText id="certificate-number" v-model="form.certificate_number" required/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="issued-on">Issue date <span class="required">*</span></label><input id="issued-on" v-model="form.issued_on" type="date" required/></div><div class="form-field wide-field"><label for="certificate-remarks">Remarks</label><Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize/></div></div>
+        <div v-else class="form-grid"><div class="form-field wide-field"><label for="certificate-enrollment">Enrollment <span class="required">*</span></label><Select id="certificate-enrollment" :disabled="dialogMode==='issue'" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="certificate-number">Certificate number <span class="required">*</span></label><InputText id="certificate-number" v-model="form.certificate_number" required/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="issued-on">Issue date <span class="required">*</span></label><input id="issued-on" v-model="form.issued_on" type="date" required/></div><div class="form-field wide-field"><label for="certificate-remarks">Remarks</label><Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize/></div></div>
         <div v-if="error && dialogVisible" class="notice error-notice" role="alert">{{ error }}</div><div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="dialogVisible=false"/><Button :label="dialogMode==='attempt'?'Save attempt':dialogMode==='certificate'?'Create record':'Issue certificate'" icon="pi pi-save" type="submit" :loading="saving"/></div>
       </form>
     </Dialog>

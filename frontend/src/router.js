@@ -30,7 +30,7 @@ const workspaceChildren = () => [
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/ui' },
+    { path: '/', redirect: '/app' },
     { path: '/login', component: LoginView },
     { path: '/ui', component: AppShell, children: workspaceChildren() },
     { path: '/app', component: AppShell, meta: { requiresAuth: true }, children: workspaceChildren() },
@@ -40,7 +40,7 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   if (!to.matched.some(record => record.meta.requiresAuth)) return true
-  const authenticated = await refreshSession()
+  const authenticated = await refreshSession(session.activeInstitute?.id)
   if (!authenticated) {
     return { path: '/login', query: session.status === 'unavailable' ? { backend: 'unavailable' } : {} }
   }

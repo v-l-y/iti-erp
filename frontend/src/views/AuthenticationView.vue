@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
 
@@ -14,7 +15,8 @@ const revokeDialog = ref(false)
 const email = ref('')
 const reason = ref('')
 const selectedMembership = ref(null)
-const canManage = computed(() => session.permissions.includes('users.manage'))
+const route = useRoute()
+const canManage = computed(() => !route.path.startsWith('/ui') && session.permissions.includes('users.manage'))
 const canGrant = computed(() => canManage.value && session.role === 'PRINCIPAL')
 const membershipPath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/memberships` : null)
 

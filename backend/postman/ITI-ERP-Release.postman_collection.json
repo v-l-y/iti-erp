@@ -1,0 +1,2888 @@
+{
+  "info": {
+    "name": "ITI ERP isolated release workflow",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "url": "{{baseUrl}}/api/health",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Health',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.status===\"ok\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Activate admin",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/activate",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"token\":\"{{adminInvite}}\",\"password\":\"{{testPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Activate admin',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.ok)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Second principal activation",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/activate",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"token\":\"{{secondInvite}}\",\"password\":\"{{testPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Second principal activation',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Second principal login",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{secondEmail}}\",\"password\":\"{{testPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Second principal login',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Second principal CSRF",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/csrf",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Second principal CSRF',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"csrf\",j.csrf_token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Second institute",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/initial",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"official_name\":\"Second QA ITI\",\"mis_code\":\"QAOTHER\",\"address_line\":\"QA campus\",\"village_city\":\"Patna\",\"district\":\"Patna\",\"pin_code\":\"800001\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Second institute',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"other\",j.institute.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Second principal logout",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Second principal logout',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Activate",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/activate",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"token\":\"{{principalInvite}}\",\"password\":\"{{testPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Activate',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.ok)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Login",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{principalEmail}}\",\"password\":\"{{testPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Login',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.user.email===pm.variables.get(\"principalEmail\"))).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Session",
+      "request": {
+        "url": "{{baseUrl}}/api/me",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Session',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.user.email===pm.variables.get(\"principalEmail\"))).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "CSRF",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/csrf",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('CSRF',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.csrf_token)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"csrf\",j.csrf_token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Institute",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/initial",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"official_name\":\"QA ITI releaseqa\",\"mis_code\":\"QAreleaseqa\",\"address_line\":\"Dummy training campus\",\"village_city\":\"Patna\",\"district\":\"Patna\",\"pin_code\":\"800001\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Institute',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"inst\",j.institute.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Principal role",
+      "request": {
+        "url": "{{baseUrl}}/api/me",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Principal role',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.role===\"PRINCIPAL\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trade",
+      "request": {
+        "url": "{{baseUrl}}/api/master/cts-trades?institute_id={{inst}}",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"trade_name\":\"QA Mechanic releaseqa\",\"dgt_trade_code\":\"QAreleaseqa\",\"duration_months\":12,\"unit_strength\":20}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Trade',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"trade\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "List trades",
+      "request": {
+        "url": "{{baseUrl}}/api/master/cts-trades?institute_id={{inst}}",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('List trades',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.data.length>0)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create shift",
+      "request": {
+        "url": "{{baseUrl}}/api/master/shifts?institute_id={{inst}}",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"shift_number\":1,\"shift_name\":\"QA Shift\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Create shift',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"myshift\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Shift",
+      "request": {
+        "url": "{{baseUrl}}/api/master/shifts?institute_id={{inst}}",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Shift',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"shift\",j.data.find(x=>x.status===\"ACTIVE\").id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create year",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/academic-years",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"year_code\":\"2026-2027\",\"starts_on\":\"2026-08-01\",\"ends_on\":\"2027-07-31\",\"status\":\"ACTIVE\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Create year',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Year",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/academic-years",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Year',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"year\",j.data.find(x=>x.year_code===\"2026-2027\").id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Other institute admissions",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{other}}/admissions",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Other institute admissions',()=>{pm.response.to.have.status(403);pm.expect(Boolean(j.error.code===\"FORBIDDEN\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unit",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/trade-units",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"cts_trade_id\":\"{{trade}}\",\"unit_number\":1}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Unit',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"unit\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ITSU",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/itsu",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"trade_unit_id\":\"{{unit}}\",\"shift_id\":\"{{shift}}\",\"is_dst_affiliated\":false}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('ITSU',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"itsu\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Batch",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/batches",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"itsu_register_id\":\"{{itsu}}\",\"academic_year_id\":\"{{year}}\",\"batch_code\":\"QAreleaseqa\",\"status\":\"ACTIVE\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Batch',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"batch\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Course year",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/course-years",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"batch_id\":\"{{batch}}\",\"course_year\":1,\"academic_year_id\":\"{{year}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Course year',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"course\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Course dates",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/course-years/{{course}}/dates",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"training_start_date\":\"2026-08-01\",\"expected_end_date\":\"2027-07-31\",\"planning_status\":\"CONFIRMED\",\"change_reason\":\"QA calendar\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Course dates',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admission",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/admissions",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"batch_id\":\"{{batch}}\",\"state_registration_number\":\"QAreleaseqa\",\"dgt_session_code\":\"2026\",\"admitted_on\":\"2026-11-19\",\"trainee_type\":\"TRAINEE\",\"is_dual_mode\":false,\"student\":{\"full_name\":\"QA Trainee\",\"mobile_number\":\"9097683819\",\"gender\":\"MALE\",\"date_of_birth\":\"2005-01-01\",\"father_guardian_name\":\"QA Guardian\",\"mother_name\":\"QA Mother\",\"email\":\"student-releaseqa@example.invalid\",\"category\":\"GENERAL\",\"highest_qualification\":\"10TH\",\"has_disability\":false,\"economically_weaker_section\":false}}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Admission',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"adm\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Correction requested",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/admissions/{{adm}}/decision",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\":\"CORRECTION_REQUIRED\",\"decision_note\":\"Verify guardian name\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Correction requested',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.admission_status===\"CORRECTION_REQUIRED\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Resubmit",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/admissions/{{adm}}/resubmit",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"batch_id\":\"{{batch}}\",\"state_registration_number\":\"QAreleaseqa\",\"dgt_session_code\":\"2026\",\"admitted_on\":\"2026-11-19\",\"trainee_type\":\"TRAINEE\",\"is_dual_mode\":false,\"student\":{\"full_name\":\"QA Trainee\",\"mobile_number\":\"9097683819\",\"gender\":\"MALE\",\"date_of_birth\":\"2005-01-01\",\"father_guardian_name\":\"QA Corrected Guardian\",\"mother_name\":\"QA Mother\",\"email\":\"student-releaseqa@example.invalid\",\"category\":\"GENERAL\",\"highest_qualification\":\"10TH\",\"has_disability\":false,\"economically_weaker_section\":false},\"resubmission_note\":\"Name corrected\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Resubmit',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.admission_status===\"PENDING\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Review history",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/admissions/{{adm}}/history",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Review history',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.data.length>=3)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Approve",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/admissions/{{adm}}/decision",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\":\"APPROVED\",\"prn\":\"QAreleaseqa\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Approve',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Enrollment",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/enrollments",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Enrollment',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.data.length===1)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"en\",j.data[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fee head",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-heads",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"head_code\":\"TUITION\",\"head_name\":\"Tuition\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Fee head',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"head\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Fee structure",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-structures",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"cts_trade_id\":\"{{trade}}\",\"structure_code\":\"QA\",\"structure_name\":\"QA Tuition\",\"version_no\":1,\"effective_from\":\"2026-01-01\",\"items\":[{\"fee_head_id\":\"{{head}}\",\"amount\":\"1000.00\"}]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Fee structure',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"structure\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Activate fees",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-structures/{{structure}}/activate",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Activate fees',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Open fee account",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/enrollments/{{en}}/fee-account",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fee_structure_id\":\"{{structure}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Open fee account',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"account\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Account details",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Account details',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"charge\",j.data.charges[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read enrollment fees",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/enrollments/{{en}}/fee-account",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read enrollment fees',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.charges.length===1)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Due date",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}/due-date",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"next_due_date\":\"2026-12-01\",\"reason\":\"QA installment\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Due date',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Open drawer",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/cash-drawers/open",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"opening_balance\":\"100.00\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Open drawer',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"drawer\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Drawer adjustment",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/cash-drawers/adjustments",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"drawer_id\":\"{{drawer}}\",\"movement_type\":\"ADJUSTMENT_IN\",\"amount\":\"5.00\",\"reason\":\"QA float\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Drawer adjustment',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Close drawer",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/cash-drawers/close",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"drawer_id\":\"{{drawer}}\",\"actual_closing_balance\":\"105.00\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Close drawer',()=>{pm.response.to.have.status(200);pm.expect(Boolean(Number(j.difference_amount)===0)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Payment",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}/payments",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"payment_number\":\"PMreleaseqa\",\"receipt_number\":\"RCreleaseqa\",\"idempotency_key\":\"qa-payment-releaseqa\",\"amount\":\"1000.00\",\"payment_method\":\"UPI\",\"reference_number\":\"QAreleaseqa\",\"allocations\":[{\"charge_id\":\"{{charge}}\",\"amount\":\"1000.00\"}]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Payment',()=>{pm.response.to.have.status(201);pm.expect(Boolean(Number(j.balance)===0)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"payment\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read receipt",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}/receipts",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read receipt',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.data.length===1)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Close account",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}/close",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Close account',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.account_status===\"CLOSED\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reverse request",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/payment-reversals",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"payment_id\":\"{{payment}}\",\"reversal_number\":\"QRreleaseqa\",\"reason\":\"QA duplicate posting\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Reverse request',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"rev\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reverse approve",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/payment-reversals/{{rev}}/decision",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\":\"APPROVED\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Reverse approve',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reverse execute",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/payment-reversals/{{rev}}/execute",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Reverse execute',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.status===\"EXECUTED\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reopen",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}/reopen",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"next_due_date\":\"2026-12-01\",\"reason\":\"Payment reversed\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Reopen',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.account_status===\"OPEN\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Adjust request",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-adjustments",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fee_account_id\":\"{{account}}\",\"charge_id\":\"{{charge}}\",\"adjustment_number\":\"AJreleaseqa\",\"adjustment_type\":\"CREDIT\",\"amount\":\"10.00\",\"reason\":\"QA correction\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Adjust request',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"adj\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Adjust approve",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-adjustments/{{adj}}/decision",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\":\"APPROVED\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Adjust approve',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Waiver request",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-waivers",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fee_account_id\":\"{{account}}\",\"waiver_number\":\"WVreleaseqa\",\"amount\":\"20.00\",\"reason\":\"QA concession\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Waiver request',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"waiver\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Waiver approve",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-waivers/{{waiver}}/decision",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\":\"APPROVED\",\"allocations\":[{\"charge_id\":\"{{charge}}\",\"amount\":\"20.00\"}]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Waiver approve',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Refund without credit",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-refunds",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fee_account_id\":\"{{account}}\",\"refund_number\":\"RFreleaseqa\",\"refund_method\":\"UPI\",\"amount\":\"10.00\",\"reason\":\"QA opening credit\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Refund without credit',()=>{pm.response.to.have.status(409);pm.expect(Boolean(j.error.code===\"REFUND_CREDIT_EXCEEDED\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Queue fee-adjustments",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-adjustments",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Queue fee-adjustments',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.data.length===1)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Queue fee-waivers",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-waivers",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Queue fee-waivers',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.data.length===1)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Queue payment-reversals",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/payment-reversals",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Queue payment-reversals',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.data.length===1)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Exam",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/enrollments/{{en}}/exams",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"course_year\":1,\"exam_date\":\"2027-07-01\",\"result_declared_on\":\"2027-07-05\",\"result_status\":\"PASS\",\"subjects\":[{\"subject_name\":\"Trade Theory\",\"result_status\":\"PASS\",\"maximum_marks\":100,\"marks_obtained\":80}]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Exam',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"attempt\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Exam detail",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/enrollments/{{en}}/exams",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Exam detail',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"sub\",j.subjects[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Correct exam",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/enrollments/{{en}}/exams/{{attempt}}/subjects/{{sub}}/correction",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\":\"QA marks correction\",\"result_status\":\"PASS\",\"result_declared_on\":\"2027-07-05\",\"maximum_marks\":100,\"marks_obtained\":82}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Correct exam',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Certificate record",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/enrollments/{{en}}/certificate",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Certificate record',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Issue certificate",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/enrollments/{{en}}/certificate/issue",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"certificate_number\":\"QAreleaseqa\",\"issued_on\":\"2027-07-06\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Issue certificate',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read memberships",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/memberships",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read memberships',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read trade-units",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/trade-units",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read trade-units',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read itsu",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/itsu",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read itsu',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read batches",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/batches",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read batches',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read course-years",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/course-years",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read course-years',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read course-year-date-history",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/course-year-date-history",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read course-year-date-history',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read admissions",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/admissions",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read admissions',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read exam-records",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/exam-records",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read exam-records',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read certificate-records",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/certificate-records",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read certificate-records',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read fee-heads",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-heads",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read fee-heads',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read fee-structures",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-structures",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read fee-structures',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read fee-accounts",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read fee-accounts',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read fee-payments",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-payments",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read fee-payments',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read fee-receipts",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-receipts",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read fee-receipts',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read fee-ledger",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-ledger",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read fee-ledger',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read cash-drawers",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/cash-drawers",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read cash-drawers',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read cash-drawer-movements",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/cash-drawer-movements",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Read cash-drawer-movements',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "End enrollment",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/enrollments/{{en}}/status",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"COMPLETED\",\"ended_reason\":\"All course years passed\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('End enrollment',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Complete batch",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/batches/{{batch}}/status",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"COMPLETED\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Complete batch',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deactivate itsu",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/itsu/{{itsu}}/status",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"INACTIVE\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Deactivate itsu',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deactivate trade-units",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/trade-units/{{unit}}/status",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"INACTIVE\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Deactivate trade-units',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deactivate cts-trades",
+      "request": {
+        "url": "{{baseUrl}}/api/master/cts-trades/{{trade}}/status?institute_id={{inst}}",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"INACTIVE\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Deactivate cts-trades',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deactivate shifts",
+      "request": {
+        "url": "{{baseUrl}}/api/master/shifts/{{myshift}}/status?institute_id={{inst}}",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"status\":\"INACTIVE\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Deactivate shifts',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Grant membership",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/memberships",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{adminEmail}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Grant membership',()=>{pm.response.to.have.status(201);pm.expect(Boolean(j.role===\"ADMINISTRATOR\")).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"member\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Principal logout",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Principal logout',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin login",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{adminEmail}}\",\"password\":\"{{testPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Admin login',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin role",
+      "request": {
+        "url": "{{baseUrl}}/api/me",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Admin role',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.role===\"ADMINISTRATOR\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin csrf",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/csrf",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Admin csrf',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"csrf\",j.csrf_token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin permission",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/memberships",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Admin permission',()=>{pm.response.to.have.status(403);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin logout",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Admin logout',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Principal login",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"{{principalEmail}}\",\"password\":\"{{testPassword}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Principal login',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Principal csrf",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/csrf",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Principal csrf',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"csrf\",j.csrf_token);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Revoke membership",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/memberships/{{member}}/revoke",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\":\"QA completed\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Revoke membership',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.status===\"REVOKED\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Logout",
+      "request": {
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Logout',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.ok)).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Session ended",
+      "request": {
+        "url": "{{baseUrl}}/api/me",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          }
+        ],
+        "method": "GET"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json(); pm.test('Session ended',()=>{pm.response.to.have.status(401);pm.expect(Boolean(j.error.code===\"UNAUTHENTICATED\")).to.eql(true)}); "
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

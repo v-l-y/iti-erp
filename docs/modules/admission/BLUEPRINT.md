@@ -15,7 +15,7 @@ Institute-owned CTS admission capture, verification, decision and enrollment lin
 - Optional APAAR ID is an extension beyond the 22 upload fields; obtain required trainee/guardian consent before creation or use, and do not make admission verification depend on it.
 
 ## Current DDL and pending records
-- Present: `academic_years`, ITSU-linked `batches`, `batch_course_years` with institute-managed training dates, date-change history, institute-scoped `students`, `admissions` with DGT 2026 upload fields and post-verification PRN, and one enrollment row per admission. Fee accounts reference the enrollment.
+- Present: `academic_years`, ITSU-linked `batches`, `batch_course_years` with institute-managed training dates, date-change history, institute-scoped `students`, `admissions` with DGT 2026 upload fields and post-verification PRN, admission review history, and one enrollment row per admission. Fee accounts reference the enrollment.
 - Institute MIS code, trade, shift and unit are resolved through institute/batch/ITSU relationships rather than duplicated in `admissions`.
 - Each ITSU stores whether its approved affiliation is under DST. The dual-mode admission answer must match this value; enforce the cross-record rule in admission workflow/API.
 - Pending: cross-institute identity matching remains open; admission, course-year plan/date-history, and enrollment status endpoints are connected. Ended enrollments retain their end status, date, actor and reason.

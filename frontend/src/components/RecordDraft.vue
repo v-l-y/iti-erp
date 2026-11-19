@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
-import { session } from '../lib/session'
+import { can, session } from '../lib/session'
 
 const props = defineProps({ definition: { type: Object, required: true } })
 const route = useRoute()
@@ -19,12 +19,20 @@ const apiError = ref('')
 const notice = ref('')
 const referenceOptions = ref({})
 const detailRecord = ref(null)
+const detailTitle = ref('')
+let loadVersion = 0
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailError = ref('')
 const detailSections = computed(() => Object.entries(detailRecord.value || {}).filter(([, rows]) => Array.isArray(rows)))
 const previewMode = computed(() => route.path.startsWith('/ui'))
 const section = computed(() => module.value.sections.find(item => item.id === selected.value) || module.value.sections[0])
+const canCreate = computed(() => {
+  if (section.value.readOnly) return false
+  if (previewMode.value) return true
+  const permission = section.value.writePermission || module.value.writePermission
+  return Boolean(endpoint.value) && (!permission || [permission].flat().some(can))
+})
 const previewFields = computed(() => section.value.fields.filter(f => String(form.value[f.name] ?? '').trim() !== '').map(f => ({ label: f.label, value: String(form.value[f.name]) })))
 const endpoint = computed(() => {
   const configured = section.value.endpoint
@@ -33,8 +41,10 @@ const endpoint = computed(() => {
 const columns = computed(() => {
   const row = records.value[0]
   if (!row) return []
+  if (section.value.columns) return section.value.columns
   const hidden = new Set(['created_at', 'updated_at', 'institute_id'])
-  return Object.keys(row).filter(key => !hidden.has(key)).slice(0, 7)
+  const keys = Object.keys(row).filter(key => !hidden.has(key))
+  return keys.filter((key, index) => index < 7 || key === 'status' || key.endsWith('_status'))
 })
 
 function initForm() {
@@ -47,19 +57,25 @@ function initForm() {
   notice.value = ''
 }
 async function loadRecords() {
+  const version = ++loadVersion
+  loading.value = false
   records.value = []
   referenceOptions.value = {}
   apiError.value = ''
   if (!endpoint.value || previewMode.value || section.value.writeOnly) return
   loading.value = true
   try {
-    const dynamicFields = section.value.fields.filter(item => item.optionsFrom)
+    const dynamicFields = canCreate.value ? section.value.fields.filter(item => item.optionsFrom) : []
     const paths = [...new Set([endpoint.value, ...dynamicFields.map(item => {
       const path = item.optionsFrom.endpoint
       return typeof path === 'function' ? path(session.activeInstitute?.id) : path
     })].filter(Boolean))]
-    const responses = await Promise.all(paths.map(path => apiGet(path)))
-    const resultByPath = Object.fromEntries(paths.map((path, index) => [path, responses[index]]))
+    const responses = await Promise.allSettled(paths.map(path => apiGet(path)))
+    if (version !== loadVersion) return
+    if (responses[0].status === 'rejected') throw responses[0].reason
+    const resultByPath = Object.fromEntries(paths.map((path, index) => [path, responses[index].value]))
+    const failedLookup = responses.find(result => result.status === 'rejected')
+    if (failedLookup) apiError.value = failedLookup.reason.message
     records.value = Array.isArray(resultByPath[endpoint.value]?.data) ? resultByPath[endpoint.value].data : []
     for (const item of dynamicFields) {
       const source = item.optionsFrom
@@ -68,13 +84,13 @@ async function loadRecords() {
       referenceOptions.value[item.name] = rows.filter(row => !source.filter || source.filter(row)).map(row => ({ label: source.label(row), value: row[source.value || 'id'], source: row }))
     }
   } catch (error) {
-    apiError.value = error.message
+    if (version === loadVersion) apiError.value = error.message
   } finally {
-    loading.value = false
+    if (version === loadVersion) loading.value = false
   }
 }
 function optionsFor(field) {
-  return referenceOptions.value[field.name] || (field.options || []).map(value => ({ label: value, value }))
+  return referenceOptions.value[field.name] || (typeof field.options === 'function' ? field.options() : field.options || []).map(value => ({ label: value, value }))
 }
 watch(() => [props.definition, route.query.tab], () => {
   const requested = String(route.query.tab || '')
@@ -119,13 +135,13 @@ function apiValue(value) {
   return value
 }
 async function submitForm() {
-  if (!validate()) return
+  if (!canCreate.value || !validate()) return
   if (!endpoint.value || previewMode.value) return
   saving.value = true
   apiError.value = ''
   try {
     const values = Object.fromEntries(Object.entries(form.value).map(([key, value]) => [key, apiValue(value)]))
-    const payload = section.value.toPayload ? section.value.toPayload(values) : values
+    const payload = section.value.toPayload ? section.value.toPayload(values, referenceOptions.value) : values
     const submitPath = section.value.submitEndpoint
       ? section.value.submitEndpoint(values, session.activeInstitute?.id)
       : endpoint.value
@@ -135,6 +151,7 @@ async function submitForm() {
     if (section.value.afterSave) await section.value.afterSave()
     await loadRecords()
   } catch (error) {
+    errors.value = error.validationErrors || {}
     apiError.value = error.message
   } finally {
     saving.value = false
@@ -142,13 +159,15 @@ async function submitForm() {
 }
 async function runAction(row, action) {
   if (action.detailsEndpoint) {
+    detailTitle.value = action.label
     detailLoading.value = true
     detailError.value = ''
     detailVisible.value = true
     try {
       const path = action.detailsEndpoint(row, session.activeInstitute?.id)
       const result = await apiGet(path)
-      detailRecord.value = result?.data || result || {}
+      const data = result.data ?? result
+      detailRecord.value = Array.isArray(data) ? { [action.label]: data } : data
     } catch (error) {
       detailRecord.value = null
       detailError.value = error.message
@@ -179,7 +198,7 @@ async function runAction(row, action) {
     </div>
     <div class="erp-command-bar">
       <div class="command-context"><i class="pi pi-table"></i><strong>{{ section.label }}</strong><span class="command-count">{{ previewMode ? 'Preview only' : (loading ? 'Loading…' : `${records.length} records`) }}</span></div>
-      <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><Button label="New record" icon="pi pi-plus" :disabled="Boolean(section.readOnly || (!endpoint && !previewMode))" @click="openForm" /></div>
+      <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><Button label="New record" icon="pi pi-plus" :disabled="!canCreate" @click="openForm" /></div>
     </div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div>
     <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
@@ -194,14 +213,15 @@ async function runAction(row, action) {
         <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><span class="table-filter-hint"><i class="pi pi-database"></i> {{ endpoint && !previewMode ? 'Live institute data' : 'Local preview' }}</span></div>
         <DataTable :value="records" class="erp-table" :row-hover="true" responsive-layout="scroll" :loading="loading">
           <Column v-for="column in columns" :key="column" :field="column" :header="column.replaceAll('_',' ')" />
-          <Column v-if="section.rowActions?.length" header="Actions"><template #body="{ data }"><Button v-for="action in section.rowActions.filter(item => !item.when || item.when(data))" :key="action.label" :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="runAction(data, action)" /></template></Column>
-          <template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>{{ previewMode ? 'Preview has no saved records' : (endpoint ? 'No records found' : 'This workflow is not connected yet') }}</strong><span>{{ previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (section.readOnly ? 'Saved history will appear here.' : 'Create the first record for this institute.') : 'This workflow needs a backend endpoint before it can save records.') }}</span><Button v-if="endpoint && !previewMode && !section.readOnly" label="Create record" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
+          <Column v-if="section.rowActions?.length" header="Actions"><template #body="{ data }"><Button v-for="action in section.rowActions.filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(data)))" :key="action.label" :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="runAction(data, action)" /></template></Column>
+          <template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>{{ previewMode ? 'Preview has no saved records' : (endpoint ? 'No records found' : 'This workflow is not connected yet') }}</strong><span>{{ previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (section.readOnly ? 'Saved history will appear here.' : 'Create the first record for this institute.') : 'This workflow needs a backend endpoint before it can save records.') }}</span><Button v-if="canCreate && !previewMode" label="Create record" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
         </DataTable>
         <div class="erp-list-footer"><span>{{ records.length }} saved records</span><span>{{ endpoint && !previewMode ? 'Connected to backend' : 'Local preview · no database connection' }}</span></div>
       </section>
     </div>
     <Dialog v-model:visible="dialogVisible" modal :header="'New ' + section.title" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <div class="dialog-context"><i class="pi pi-file-edit"></i><span>{{ section.description }}</span></div>
+      <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
       <form class="details-form" novalidate @submit.prevent="submitForm">
         <div class="form-grid">
           <div v-for="field in section.fields" :key="section.id + field.name" :class="['form-field', { 'wide-field': field.type === 'textarea' }]">
@@ -218,8 +238,8 @@ async function runAction(row, action) {
         <div class="form-actions"><Button label="Close" severity="secondary" type="button" @click="dialogVisible=false" /><Button :label="endpoint && !previewMode ? 'Save record' : 'Review draft'" :icon="endpoint && !previewMode ? 'pi pi-save' : 'pi pi-check'" type="submit" :loading="saving" /></div>
       </form>
     </Dialog>
-    <Dialog v-model:visible="detailVisible" modal header="Fee account history" :style="{ width: 'min(1100px, 96vw)' }" :breakpoints="{ '640px': '98vw' }">
-      <div v-if="detailLoading" class="loading-state">Loading account history…</div>
+    <Dialog v-model:visible="detailVisible" modal :header="detailTitle" :style="{ width: 'min(1100px, 96vw)' }" :breakpoints="{ '640px': '98vw' }">
+      <div v-if="detailLoading" class="loading-state">Loading records…</div>
       <div v-else-if="detailError" class="notice error-notice" role="alert">{{ detailError }}</div>
       <div v-else-if="detailRecord" class="account-history">
         <section v-if="detailRecord.account" class="account-history-summary"><h3>Account summary</h3><dl class="access-summary"><div v-for="(value,key) in detailRecord.account" :key="key"><dt>{{ key.replaceAll('_',' ') }}</dt><dd>{{ value ?? '—' }}</dd></div></dl></section>
