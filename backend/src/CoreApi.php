@@ -205,8 +205,34 @@ function api_update_global_master_status(array $session, int $instituteId, strin
     api_json(['id' => $masterId, 'status' => $status]);
 }
 
+function api_update_institute_master_status(array $session, int $instituteId, string $kind, int $recordId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'institute.manage');
+    $status = api_body()['status'] ?? null;
+    if (!in_array($status, ['ACTIVE','INACTIVE'], true)) {
+        api_error('VALIDATION_FAILED', 'Record status must be ACTIVE or INACTIVE.', 422);
+    }
+    $table = $kind === 'trade-units' ? 'trade_units' : 'itsu_register';
+    $pdo = api_db();
+    $exists = $pdo->prepare("SELECT id FROM {$table} WHERE id = ? AND institute_id = ?");
+    $exists->execute([$recordId, $instituteId]);
+    if (!$exists->fetchColumn()) {
+        api_error('CORE_RECORD_NOT_FOUND', 'Institute record was not found.', 404);
+    }
+    $update = $pdo->prepare("UPDATE {$table} SET status = ? WHERE id = ? AND institute_id = ?");
+    $update->execute([$status, $recordId, $instituteId]);
+    api_json(['id' => $recordId, 'status' => $status]);
+}
+
 function api_core_routes(string $method, string $path, ?array $session): bool
 {
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/(trade-units|itsu)/([1-9][0-9]*)/status$#', $path, $matches) === 1) {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        if ($method !== 'POST') api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+        api_update_institute_master_status($session, (int) $matches[1], $matches[2], (int) $matches[3]);
+    }
+
     if (preg_match('#^/api/master/(cts-trades|shifts)/([1-9][0-9]*)/status$#', $path, $matches) === 1) {
         if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
         if ($method !== 'POST') api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
