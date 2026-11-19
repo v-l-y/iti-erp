@@ -84,8 +84,9 @@ function api_create_batch(array $session, int $instituteId): never
         "SELECT t.duration_months FROM itsu_register g
          JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
          JOIN cts_trades t ON t.id = u.cts_trade_id
+         JOIN shifts s ON s.id = g.shift_id
          WHERE g.id = ? AND g.institute_id = ? AND g.status = 'ACTIVE'
-           AND u.status = 'ACTIVE' AND t.status = 'ACTIVE'"
+           AND u.status = 'ACTIVE' AND t.status = 'ACTIVE' AND s.status = 'ACTIVE'"
     );
     $context->execute([$itsuId, $instituteId]);
     $duration = $context->fetchColumn();
