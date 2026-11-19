@@ -132,7 +132,9 @@ function api_create_itsu(array $session, int $instituteId): never
 
     $pdo = api_db();
     $unit = $pdo->prepare(
-        "SELECT id FROM trade_units WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'"
+        "SELECT u.id FROM trade_units u
+         JOIN cts_trades t ON t.id = u.cts_trade_id AND t.status = 'ACTIVE'
+         WHERE u.id = ? AND u.institute_id = ? AND u.status = 'ACTIVE'"
     );
     $unit->execute([$unitId, $instituteId]);
     if (!$unit->fetchColumn()) {
