@@ -57,13 +57,13 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 1. Request a waiver or charge adjustment with a reason and supporting amount.
 2. An authorized approver accepts or rejects. Enforce separation of duties where required by institute policy.
 3. Allocate the approved waiver to eligible charges, prevent cumulative over-credit, and post the corresponding credit to the ledger atomically.
-4. Record charge adjustments with appropriate debit/credit orientation and immutable history; never delete posted financial evidence.
+4. Record charge adjustments with appropriate debit/credit orientation and immutable history; never delete posted financial evidence. Approved adjustments and waivers lock the OPEN fee account and reconcile its next due date in the same transaction; a new debit with no existing due date requires a supplied date.
 
 ### E. Payment reversal and receipts
 1. Open a reversal request against an existing posted payment with reason and approver.
 2. Execute no more than one successful reversal per payment, with an atomic ledger counter-entry and matching CASH drawer movement if the original was cash.
 3. Mark original payment REVERSED and receipt VOID according to business policy; keep both original records for audit.
-4. Recompute due and enter a REVERSAL due-update record where next_due_date changes. Forbid reversals that would invalidate downstream refunds or other reconciled allocations without an explicit compensating workflow.
+4. Recompute due and enter a REVERSAL due-update record where next_due_date changes. If an outstanding balance has no due date, require an explicit new due date. A reversal may reopen a previously closed settled account atomically. Forbid reversals that would invalidate downstream refunds or other reconciled allocations without an explicit compensating workflow.
 
 ### F. Refund
 1. Request a refund only if the student fee account has verified net refundable credit, rather than merely having payments in history.
@@ -98,5 +98,5 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 
 ## Current phase gate
 **Included now:** existing schema definitions in `backend/database/schema.sql`, this workflow blueprint, institute-scoped API operations, and connected protected frontend flows. Account history includes charges, payments, receipts, ledger entries and due-date changes. Manual cash adjustments require a reason, retained in institute cash movement history.
-**Not included:** migrations, database execution, automated/browser tests, and historical correction workflows.
+**Not verified:** The repository now includes incremental migrations and Postman regression cases, but the latest changes have not been executed against the user's local MySQL/Chrome runtime. Do not interpret source review as a test PASS.
 **Verification:** API/frontend builds and PHP syntax have been checked; no live DB execution or production-readiness claim. Apply the proposed DDL to a configured database before runtime use.
