@@ -254,7 +254,8 @@ function api_issue_certificate(array $session, int $instituteId, int $enrollment
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
-             WHERE e.id = ? AND e.institute_id = ? AND ad.admission_status = 'APPROVED' FOR UPDATE"
+             WHERE e.id = ? AND e.institute_id = ? AND e.status IN ('ACTIVE','COMPLETED')
+               AND ad.admission_status = 'APPROVED' FOR UPDATE"
         );
         $enrollment->execute([$enrollmentId, $instituteId]);
         $row = $enrollment->fetch();
