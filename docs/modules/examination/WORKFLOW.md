@@ -14,6 +14,7 @@ This is the governing design workflow. Initial exam-attempt, subject-result and 
 - Reject an invalid Course Year for the linked CTS trade duration.
 - Do not replace prior attempt or subject outcomes when correcting a result; preserve the change history through the authorized correction process before certification work is implemented.
 - Do not mark a certificate ISSUED without its non-blank number, date and issuing user, or allow issuance when required course-year results are not passed.
+- Do not issue a certificate for a withdrawn or cancelled enrollment.
 - Restrict entry and correction of results and certificate status to explicitly authorized institute roles.
 
 ## Open design inputs
