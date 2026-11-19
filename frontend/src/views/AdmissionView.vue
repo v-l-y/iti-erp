@@ -38,6 +38,11 @@ const definition = {
       field('decision_note','Decision note','textarea'),
     ]},
     { id: 'enrollment', label: 'Enrollments', title: 'Approved enrollment register', description: 'Approval creates the enrollment atomically. This register reflects the server status and original admission batch.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, readOnly: true, fields: [] },
+    { id: 'enrollmentStatus', label: 'Enrollment status', title: 'Complete or end enrollment', description: 'Complete an enrollment after the required Course Years pass, or record a withdrawal or cancellation with a reason.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, submitEndpoint: (values,id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`, toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }), fields: [
+      field('enrollment_id','Active enrollment','select',true,[],'Choose the enrollment to update',false,{ endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, filter: row => row.status === 'ACTIVE', label: row => `#${row.id} � ${row.full_name} � ${row.batch_code}` }),
+      select('status','Final status',['COMPLETED','WITHDRAWN','CANCELLED']),
+      field('reason','Reason','textarea',true),
+    ]},
   ],
 }
 </script>

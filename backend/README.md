@@ -41,6 +41,7 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | GET | `/api/institutes/<id>/course-year-date-history` | Read institute Course Year date changes |
 | GET/POST | `/api/institutes/<id>/admissions` | Read/create admission applications and student records |
 | GET | `/api/institutes/<id>/enrollments` | Read institute-scoped enrollments created when an admission is approved |
+| POST | `/api/institutes/<id>/enrollments/<enrollment-id>/status` | Complete after required Course Years pass, or record withdrawal/cancellation with a reason |
 | POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Approve/reject/withdraw/cancel a pending admission; approval creates enrollment atomically |
 | GET/POST | `/api/institutes/<id>/enrollments/<enrollment-id>/exams` | Read/create main and supplementary attempts with subject results |
 | GET | `/api/institutes/<id>/exam-records` | Read institute-scoped subject outcomes and attempt summaries |

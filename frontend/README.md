@@ -16,7 +16,7 @@ Set `VITE_API_BASE_URL` in `.env` to the backend origin (for example `http://127
 
 - `/ui` is a public, non-authenticated preview. Forms validate local drafts and never submit them.
 - `/app` requires the backend session. It supports login, invitation activation, reset-token use, logout and institute selection.
-- Connected record flows: first-institute setup, CTS trades, trade units, shifts, ITSU registrations, Academic Years, batches, institute Course Year plans and training-date history, admission applications/decisions, exam attempts with subject results, certificate creation/issue, fee heads/structures, account opening, payments, adjustment requests/decisions, waiver requests/allocations, refunds, reversals and cash drawers.
+- Connected record flows: first-institute setup, CTS trades, trade units, shifts, ITSU registrations, Academic Years, batches, institute Course Year plans and training-date history, admission applications/decisions, enrollment completion/withdrawal/cancellation, exam attempts with subject results, certificate creation/issue, fee heads/structures, account opening, payments, adjustment requests/decisions, waiver requests/allocations, refunds, reversals and cash drawers.
 - The access screen reads live accounts, memberships and effective permissions. A Principal with `users.manage` can grant/revoke Administrator membership; invitations and global permission grants remain trusted CLI operations. The UI accepts invitation and reset tokens but does not send email.
 
 The frontend sends cookie credentials and obtains a session-bound CSRF token for mutations. The backend remains responsible for permissions, validation and tenant isolation. Never treat frontend state as authorization.

@@ -12,8 +12,9 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 8. Record CTS final certificate status separately from exam outcomes. Mark it ISSUED only with a non-blank certificate number, issue date and issuing user; otherwise retain NOT_ISSUED.
 9. Accept payments, including partial payments; issue receipts, update next due dates manually or under a declared policy, and maintain an auditable ledger.
 10. Process waivers, refunds and reversals through authorized review and accounting paths; cash movements require an appropriate cash drawer session.
-11. Authorized staff may read only their institute data; institute administrators manage delegated access and preserve an audit trail of sensitive actions.
-12. Never infer successful admission, payment or refund from a draft or unapproved record. Any failure must not leave partial committed financial allocations.
+11. Mark an enrollment COMPLETED only when the latest result for every required Course Year is PASS. Record WITHDRAWN or CANCELLED with a reason; ended enrollments cannot be changed back to ACTIVE.
+12. Authorized staff may read only their institute data; institute administrators manage delegated access and preserve an audit trail of sensitive actions.
+13. Never infer successful admission, payment or refund from a draft or unapproved record. Any failure must not leave partial committed financial allocations.
 
 ## Role boundaries
 - Regulatory administration, where applicable, manages global reference publications and Principal account status, not institute creation on behalf of a Principal.
@@ -22,5 +23,5 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 - Other roles have only explicitly assigned permissions.
 
 ## Design prerequisites still open
-Eight Authentication tables are present as proposed DDL in `schema.sql`; PHP runtime routes cover invitation activation, login/session, `/api/me`, CSRF/logout, atomic first-institute setup, core masters, academic records, course-year plans and date history, admission/enrollment, exam/certificate, and fee workflows. Principal-only Administrator membership changes are available through the access API. The consolidated schema remains proposed DDL and must be applied before runtime operations can use a database. Complete enrollment transitions and exam corrections remain open. See module documents for exact schema and workflow dependencies.
+Eight Authentication tables are present as proposed DDL in `schema.sql`; PHP runtime routes cover invitation activation, login/session, `/api/me`, CSRF/logout, atomic first-institute setup, core masters, academic records, course-year plans and date history, admission/enrollment status, exam/certificate, and fee workflows. Principal-only Administrator membership changes are available through the access API. The consolidated schema remains proposed DDL and must be applied before runtime operations can use a database. Authorized exam-result corrections remain open. See module documents for exact schema and workflow dependencies.
 

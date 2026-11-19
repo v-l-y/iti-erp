@@ -521,6 +521,8 @@ CREATE TABLE enrollments (
     status ENUM('ACTIVE','COMPLETED','WITHDRAWN','CANCELLED') NOT NULL DEFAULT 'ACTIVE',
     enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     ended_at DATETIME NULL,
+    ended_by BIGINT UNSIGNED NULL,
+    ended_reason VARCHAR(255) NULL,
     created_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -532,8 +534,10 @@ CREATE TABLE enrollments (
     CONSTRAINT fk_enrollment_admission FOREIGN KEY (institute_id, admission_id, student_id)
         REFERENCES admissions(institute_id, id, student_id) ON DELETE RESTRICT,
     CONSTRAINT chk_enrollment_end CHECK
-        ((status = 'ACTIVE' AND ended_at IS NULL) OR (status <> 'ACTIVE' AND ended_at IS NOT NULL)),
-    CONSTRAINT fk_enrollment_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
+        ((status = 'ACTIVE' AND ended_at IS NULL AND ended_by IS NULL AND ended_reason IS NULL)
+         OR (status <> 'ACTIVE' AND ended_at IS NOT NULL AND ended_by IS NOT NULL AND ended_reason IS NOT NULL)),
+    CONSTRAINT fk_enrollment_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_enrollment_ended_by FOREIGN KEY (ended_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- EXAM RESULTS AND CERTIFICATE TRACKING (PROPOSED DESIGN)

@@ -18,7 +18,7 @@ Institute-owned CTS admission capture, verification, decision and enrollment lin
 - Present: `academic_years`, ITSU-linked `batches`, `batch_course_years` with institute-managed training dates, date-change history, institute-scoped `students`, `admissions` with DGT 2026 upload fields and post-verification PRN, and one enrollment row per admission. Fee accounts reference the enrollment.
 - Institute MIS code, trade, shift and unit are resolved through institute/batch/ITSU relationships rather than duplicated in `admissions`.
 - Each ITSU stores whether its approved affiliation is under DST. The dual-mode admission answer must match this value; enforce the cross-record rule in admission workflow/API.
-- Pending: complete enrollment transition/audit history and cross-institute identity matching remain open; admission and course-year plan/date-history endpoints are connected.
+- Pending: cross-institute identity matching remains open; admission, course-year plan/date-history, and enrollment status endpoints are connected. Ended enrollments retain their end status, date, actor and reason.
 
 ## Validation and safety
 No cross-institute references; no duplicate active enrollment for the same intended program; immutable origin batch/year after approval; explicit rejected/withdrawn/cancelled histories; permissions for review/approval; official data minimization, access limits and audit retention.
