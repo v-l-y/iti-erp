@@ -14,6 +14,7 @@ Fee Management V1 is **17 tables**. The earlier 18-table draft is superseded by 
 - Receipt numbers are traceable and institute-scoped. Money values use fixed-precision DECIMAL rather than floating point.
 - Waivers, refunds and reversals must be authorized, bounded by valid available amounts and reflected in the ledger.
 - Cash operations require drawer open/close and balanced movements where appropriate.
+- Manual cash drawer adjustments require a reason retained with the institute movement history.
 - Tenant-aware FK and authorization must prevent cross-institute charges, allocations, receipts or refunds.
 
 ## Financial invariants requiring transactional enforcement
