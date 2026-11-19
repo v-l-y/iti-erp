@@ -185,7 +185,7 @@ async function runAction(row, action) {
     )
     if (response === null) return
     dueDate = response.trim() || null
-    if (dueDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)) {
+    if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
       apiError.value = 'Next due date must use YYYY-MM-DD.'
       return
     }
