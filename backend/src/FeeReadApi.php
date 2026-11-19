@@ -125,14 +125,24 @@ function api_cash_adjustment(array $session,int $instituteId):never
     if(!$drawerId||!in_array($type,['ADJUSTMENT_IN','ADJUSTMENT_OUT'],true)||$amount===false||$amount<1||$reason===''||strlen($reason)>255)
         api_error('VALIDATION_FAILED','Cash adjustment details and a reason of up to 255 characters are required.',422);
     $pdo=api_db();
-    $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE id=? AND institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");
-    $drawer->execute([$drawerId,$instituteId,$session['user_id']]);
-    if(!$drawer->fetchColumn())api_error('DRAWER_NOT_OPEN','Open drawer was not found for this collector.',404);
-    $stmt=$pdo->prepare('INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,reason,created_by) VALUES (?,?,?,?,NULL,?,?,?)');
-    $stmt->execute([$instituteId,$drawerId,$type,'MANUAL_ADJUSTMENT',api_cents_money($amount),$reason,$session['user_id']]);
-    api_json(['id'=>(int)$pdo->lastInsertId()],201);
+    $pdo->beginTransaction();
+    try {
+        $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE id=? AND institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");
+        $drawer->execute([$drawerId,$instituteId,$session['user_id']]);
+        if(!$drawer->fetchColumn()) {
+            $pdo->rollBack();
+            api_error('DRAWER_NOT_OPEN','Open drawer was not found for this collector.',404);
+        }
+        $stmt=$pdo->prepare('INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,reason,created_by) VALUES (?,?,?,?,NULL,?,?,?)');
+        $stmt->execute([$instituteId,$drawerId,$type,'MANUAL_ADJUSTMENT',api_cents_money($amount),$reason,$session['user_id']]);
+        $id=(int)$pdo->lastInsertId();
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if($pdo->inTransaction())$pdo->rollBack();
+        throw $error;
+    }
+    api_json(['id'=>$id],201);
 }
-
 function api_cash_drawers(array $session,int $instituteId):never
 {
     api_authorize_institute($session,$instituteId,'fees.view');
