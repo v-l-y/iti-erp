@@ -2,7 +2,7 @@
 
 This is the governing design workflow. Initial exam-attempt, subject-result and certificate record/issue APIs are implemented.
 
-1. Select an approved enrollment in the active institute.
+1. Select an approved enrollment in the active institute and its planned Course Year.
 2. Select the applicable Course Year and create a MAIN attempt with its exam date and subject/paper results.
 3. Record the official overall attempt outcome and result declaration date. Keep pending results without a declaration date.
 4. If required papers are failed or absent, retain those results and create a new SUPPLEMENTARY attempt when the student takes it. Record its subject outcomes as a separate attempt.
@@ -18,3 +18,4 @@ This is the governing design workflow. Initial exam-attempt, subject-result and 
 
 ## Open design inputs
 The approved passing thresholds, official exam identifiers/terminology, result correction history requirements, and any authority-required certificate fields must be confirmed before implementing runtime behavior.
+

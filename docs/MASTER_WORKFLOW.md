@@ -1,10 +1,10 @@
-# ITI ERP — Master Workflow
+# ITI ERP - Master Workflow
 
 This is a **design workflow**, not a statement of implemented screens/APIs.
 
 1. Trusted provisioner invites and verifies a Principal candidate. After authenticated login, the one-time first-institute setup permission may allow that candidate to create their initial institute without existing institute membership; creating the institute, granting PRINCIPAL membership, and consuming permission are atomic. All other institute actions require active institute-scoped membership and an explicit permission grant for the active role.
 2. Establish institute, shifts, CTS trade units and ITSU registrations using authorized core master data.
-3. Select common Academic Year, the relevant ITSU and applicable training calendar; create a batch. Bind original admission academic year and batch permanently.
+3. Select common Academic Year and ITSU, then create a batch. Record its Course Year plan and institute training dates; keep future Course Year 2 planned with blank dates until known. Bind original admission academic year and batch permanently.
 4. Capture and review trainee admission information under that institute; approve or reject explicitly. On approval, create enrollment without cross-institute data leakage.
 5. Attach the student's fee account to the approved admission/enrollment and the institute/trade-specific fee structure; assess charges.
 6. Record each exam attempt against the approved enrollment and Course Year. Keep main and supplementary attempts as separate records; preserve prior outcomes.
@@ -22,4 +22,5 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 - Other roles have only explicitly assigned permissions.
 
 ## Design prerequisites still open
-Eight Authentication tables are present as proposed DDL in `schema.sql`; PHP runtime routes cover invitation activation, login/session, `/api/me`, CSRF/logout, atomic first-institute setup, core masters, academic records, admission/enrollment, exam/certificate, and fee workflows. Principal-only Administrator membership changes are available through the access API. The consolidated schema remains proposed DDL and must be applied before runtime operations can use a database. DGT calendar history/linkage, complete enrollment transitions, exam corrections and approval inputs that need policy decisions remain open. See module documents for exact schema and workflow dependencies.
+Eight Authentication tables are present as proposed DDL in `schema.sql`; PHP runtime routes cover invitation activation, login/session, `/api/me`, CSRF/logout, atomic first-institute setup, core masters, academic records, course-year plans and date history, admission/enrollment, exam/certificate, and fee workflows. Principal-only Administrator membership changes are available through the access API. The consolidated schema remains proposed DDL and must be applied before runtime operations can use a database. Complete enrollment transitions and exam corrections remain open. See module documents for exact schema and workflow dependencies.
+

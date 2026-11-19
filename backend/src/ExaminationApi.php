@@ -119,7 +119,7 @@ function api_create_exam_attempt(array $session, int $instituteId, int $enrollme
     $pdo->beginTransaction();
     try {
         $context = $pdo->prepare(
-            "SELECT e.id, t.duration_months FROM enrollments e
+            "SELECT e.id, b.id AS batch_id, t.duration_months FROM enrollments e
              JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
              JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
@@ -133,6 +133,14 @@ function api_create_exam_attempt(array $session, int $instituteId, int $enrollme
         if (!$row || ($courseYear === 2 && (int) $row['duration_months'] <= 12)) {
             $pdo->rollBack();
             api_error('ENROLLMENT_OR_YEAR_INVALID', 'Approved enrollment or Course Year was not found.', 422);
+        }
+        $plan = $pdo->prepare(
+            'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ? AND course_year = ?'
+        );
+        $plan->execute([$instituteId, $row['batch_id'], $courseYear]);
+        if (!$plan->fetchColumn()) {
+            $pdo->rollBack();
+            api_error('COURSE_YEAR_PLAN_REQUIRED', 'Create the batch Course Year plan before recording exam results.', 422);
         }
 
         $last = $pdo->prepare(
@@ -302,3 +310,4 @@ function api_exam_routes(string $method, string $path, ?array $session): bool
     }
     return false;
 }
+

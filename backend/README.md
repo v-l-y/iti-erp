@@ -36,6 +36,9 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 | GET/POST | `/api/institutes/<id>/itsu` | Read/create institute ITSU registrations |
 | GET/POST | `/api/institutes/<id>/academic-years` | Read/create shared Academic Year records |
 | GET/POST | `/api/institutes/<id>/batches` | Read/create batches linked to ITSU and Academic Year |
+| GET/POST | `/api/institutes/<id>/course-years` | Read/create institute batch Course Year plans and training dates |
+| POST | `/api/institutes/<id>/course-years/<course-year-id>/dates` | Change training dates with a required reason and retained history |
+| GET | `/api/institutes/<id>/course-year-date-history` | Read institute Course Year date changes |
 | GET/POST | `/api/institutes/<id>/admissions` | Read/create admission applications and student records |
 | GET | `/api/institutes/<id>/enrollments` | Read institute-scoped enrollments created when an admission is approved |
 | POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Approve/reject/withdraw/cancel a pending admission; approval creates enrollment atomically |
@@ -84,4 +87,5 @@ For password recovery, run `php backend/bin/issue-password-reset.php <email>` fr
 
 ## Remaining contract gaps
 
-The DDL has no DGT calendar-period records, course-year progression/training dates, APAAR consent field or correction-history table for exam results. The API therefore does not invent these fields. Cash drawer adjustments are recorded, but their reason text cannot be persisted because the schema has no reason field. Fee-account close/reopen and pending financial status reads are implemented. Schema changes, database execution and test runs are not included.
+Course-year plans, institute-managed training dates and date-change history are stored against institute batches; the ERP does not administer DGT calendar publications. APAAR consent and authorized exam-result correction history remain outside the current DDL. Cash drawer adjustments are recorded, but their reason text cannot be persisted because the schema has no reason field. Fee-account close/reopen and pending financial status reads are implemented. Apply the consolidated `database/schema.sql` before using the new course-year routes.
+

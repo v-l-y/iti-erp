@@ -229,6 +229,15 @@ function api_create_admission(array $session, int $instituteId): never
             $pdo->rollBack();
             api_error('BATCH_NOT_FOUND', 'The selected batch is not available in this institute.', 422);
         }
+        $courseYearPlan = $pdo->prepare(
+            'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
+             AND course_year = 1 AND academic_year_id = ?'
+        );
+        $courseYearPlan->execute([$instituteId, $batchId, $batchRow['academic_year_id']]);
+        if (!$courseYearPlan->fetchColumn()) {
+            $pdo->rollBack();
+            api_error('COURSE_YEAR_PLAN_REQUIRED', 'Create the batch Course Year 1 plan before recording an admission.', 422);
+        }
         $dual = $body['is_dual_mode'] ?? null;
         if (!is_bool($dual) || (int) $dual !== (int) $batchRow['is_dst_affiliated']) {
             $pdo->rollBack();
@@ -336,8 +345,191 @@ function api_admission_decision(array $session, int $instituteId, int $admission
     api_json(['ok' => true, 'admission_status' => $decision]);
 }
 
+function api_batch_course_years(array $session, int $instituteId): never
+{
+    api_authorize_institute($session, $instituteId, 'institute.view');
+    $stmt = api_db()->prepare(
+        'SELECT cy.id, cy.batch_id, b.batch_code, cy.course_year, cy.academic_year_id,
+                y.year_code AS academic_year, cy.planning_status,
+                cy.training_start_date, cy.expected_end_date
+         FROM batch_course_years cy
+         JOIN batches b ON b.id = cy.batch_id AND b.institute_id = cy.institute_id
+         JOIN academic_years y ON y.id = cy.academic_year_id
+         WHERE cy.institute_id = ? ORDER BY b.batch_code, cy.course_year'
+    );
+    $stmt->execute([$instituteId]);
+    api_json(['data' => $stmt->fetchAll()]);
+}
+
+function api_create_batch_course_year(array $session, int $instituteId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'institute.manage');
+    $body = api_body();
+    $batchId = filter_var($body['batch_id'] ?? null, FILTER_VALIDATE_INT);
+    $courseYear = filter_var($body['course_year'] ?? null, FILTER_VALIDATE_INT);
+    $academicYearId = filter_var($body['academic_year_id'] ?? null, FILTER_VALIDATE_INT);
+    $status = $body['planning_status'] ?? 'PLANNED';
+    $start = $body['training_start_date'] ?? null;
+    $end = $body['expected_end_date'] ?? null;
+    if (!$batchId || !in_array($courseYear, [1, 2], true) || !$academicYearId
+        || !in_array($status, ['PLANNED','CONFIRMED','COMPLETED'], true)
+        || ($start !== null && !api_valid_date($start)) || ($end !== null && !api_valid_date($end))
+        || (($start === null) !== ($end === null))
+        || ($start !== null && $end < $start)
+        || ($status !== 'PLANNED' && ($start === null || $end === null))) {
+        api_error('VALIDATION_FAILED', 'Course Year plan details are invalid.', 422);
+    }
+
+    $pdo = api_db();
+    $batch = $pdo->prepare(
+        'SELECT b.academic_year_id, ay.year_code AS admission_year, t.duration_months
+         FROM batches b
+         JOIN academic_years ay ON ay.id = b.academic_year_id
+         JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+         JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+         JOIN cts_trades t ON t.id = u.cts_trade_id
+         WHERE b.id = ? AND b.institute_id = ? AND b.status IN (\'PLANNED\',\'ACTIVE\') FOR UPDATE'
+    );
+    $batch->execute([$batchId, $instituteId]);
+    $context = $batch->fetch();
+    if (!$context) api_error('BATCH_NOT_FOUND', 'Batch was not found in this institute.', 404);
+    if ($courseYear === 2 && (int) $context['duration_months'] <= 12) {
+        api_error('COURSE_YEAR_NOT_ALLOWED', 'Only a two-year trade can have Course Year 2.', 422);
+    }
+
+    $academicYear = $pdo->prepare('SELECT year_code FROM academic_years WHERE id = ?');
+    $academicYear->execute([$academicYearId]);
+    $yearCode = $academicYear->fetchColumn();
+    if (!$yearCode) api_error('ACADEMIC_YEAR_NOT_FOUND', 'Academic Year was not found.', 422);
+    if ($courseYear === 1 && (int) $academicYearId !== (int) $context['academic_year_id']) {
+        api_error('COURSE_YEAR_ACADEMIC_YEAR_INVALID', 'Course Year 1 must use the batch admission Academic Year.', 422);
+    }
+    if ($courseYear === 2) {
+        $first = [];
+        $second = [];
+        if (!preg_match('/^([0-9]{4})-([0-9]{4})$/', $context['admission_year'], $first)
+            || !preg_match('/^([0-9]{4})-([0-9]{4})$/', $yearCode, $second)
+            || (int) $first[2] !== (int) $second[1]
+            || (int) $second[2] !== (int) $second[1] + 1) {
+            api_error('COURSE_YEAR_ACADEMIC_YEAR_INVALID', 'Course Year 2 must use the next consecutive Academic Year.', 422);
+        }
+    }
+
+    try {
+        $stmt = $pdo->prepare(
+            'INSERT INTO batch_course_years
+             (institute_id, batch_id, course_year, academic_year_id, planning_status, training_start_date, expected_end_date)
+             VALUES (?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([$instituteId, $batchId, $courseYear, $academicYearId, $status, $start, $end]);
+    } catch (PDOException $error) {
+        if ((string) $error->getCode() === '23000') {
+            api_error('COURSE_YEAR_EXISTS', 'This batch already has a record for that Course Year.', 409);
+        }
+        throw $error;
+    }
+    api_json(['id' => (int) $pdo->lastInsertId()], 201);
+}
+
+function api_update_batch_course_year_dates(array $session, int $instituteId, int $courseYearId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'institute.manage');
+    $body = api_body();
+    $start = $body['training_start_date'] ?? null;
+    $end = $body['expected_end_date'] ?? null;
+    $status = $body['planning_status'] ?? null;
+    $reason = trim((string) ($body['change_reason'] ?? ''));
+    if (($start !== null && !api_valid_date($start)) || ($end !== null && !api_valid_date($end))
+        || (($start === null) !== ($end === null)) || ($start !== null && $end < $start)
+        || ($status !== null && !in_array($status, ['PLANNED','CONFIRMED','COMPLETED'], true))
+        || $reason === '' || strlen($reason) > 255) {
+        api_error('VALIDATION_FAILED', 'New training dates and a change reason are required.', 422);
+    }
+
+    $pdo = api_db();
+    $pdo->beginTransaction();
+    try {
+        $query = $pdo->prepare(
+            'SELECT training_start_date, expected_end_date, planning_status
+             FROM batch_course_years WHERE id = ? AND institute_id = ? FOR UPDATE'
+        );
+        $query->execute([$courseYearId, $instituteId]);
+        $current = $query->fetch();
+        if (!$current) {
+            $pdo->rollBack();
+            api_error('COURSE_YEAR_NOT_FOUND', 'Course Year was not found in this institute.', 404);
+        }
+        $newStatus = $status ?? $current['planning_status'];
+        if ($start === null && $newStatus !== 'PLANNED') {
+            $pdo->rollBack();
+            api_error('COURSE_YEAR_DATES_REQUIRED', 'Confirmed and completed Course Years need training dates.', 422);
+        }
+        if ($start === $current['training_start_date'] && $end === $current['expected_end_date']
+            && $newStatus === $current['planning_status']) {
+            $pdo->commit();
+            api_json(['ok' => true, 'no_change' => true]);
+        }
+        $history = $pdo->prepare(
+            'INSERT INTO batch_course_year_date_history
+             (institute_id, batch_course_year_id, previous_training_start_date, previous_expected_end_date,
+              new_training_start_date, new_expected_end_date, previous_planning_status, new_planning_status,
+              change_reason, changed_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $history->execute([
+            $instituteId, $courseYearId, $current['training_start_date'], $current['expected_end_date'],
+            $start, $end, $current['planning_status'], $newStatus, $reason, $session['user_id'],
+        ]);
+        $update = $pdo->prepare(
+            'UPDATE batch_course_years SET training_start_date = ?, expected_end_date = ?, planning_status = ?
+             WHERE id = ? AND institute_id = ?'
+        );
+        $update->execute([$start, $end, $newStatus, $courseYearId, $instituteId]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+    api_json(['ok' => true]);
+}
+
+function api_batch_course_year_date_history(array $session, int $instituteId): never
+{
+    api_authorize_institute($session, $instituteId, 'institute.view');
+    $stmt = api_db()->prepare(
+        'SELECT h.id, b.batch_code, cy.course_year, h.previous_training_start_date,
+                h.previous_expected_end_date, h.new_training_start_date, h.new_expected_end_date,
+                h.previous_planning_status, h.new_planning_status,
+                h.change_reason, u.display_name AS changed_by, h.changed_at
+         FROM batch_course_year_date_history h
+         JOIN batch_course_years cy ON cy.id = h.batch_course_year_id AND cy.institute_id = h.institute_id
+         JOIN batches b ON b.id = cy.batch_id AND b.institute_id = cy.institute_id
+         JOIN users u ON u.id = h.changed_by
+         WHERE h.institute_id = ? ORDER BY h.changed_at DESC, h.id DESC'
+    );
+    $stmt->execute([$instituteId]);
+    api_json(['data' => $stmt->fetchAll()]);
+}
+
 function api_academic_admission_routes(string $method, string $path, ?array $session): bool
 {
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/course-years$#', $path, $m) === 1) {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        if ($method === 'GET') api_batch_course_years($session, (int) $m[1]);
+        if ($method === 'POST') api_create_batch_course_year($session, (int) $m[1]);
+        api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+    }
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/course-years/([1-9][0-9]*)/dates$#', $path, $m) === 1 && $method === 'POST') {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        api_update_batch_course_year_dates($session, (int) $m[1], (int) $m[2]);
+    }
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/course-year-date-history$#', $path, $m) === 1) {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        if ($method === 'GET') api_batch_course_year_date_history($session, (int) $m[1]);
+        api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+    }
     if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments$#', $path, $m) === 1) {
         if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
         if ($method === 'GET') api_enrollments($session, (int) $m[1]);
@@ -366,3 +558,4 @@ function api_academic_admission_routes(string $method, string $path, ?array $ses
     }
     return false;
 }
+

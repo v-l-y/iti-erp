@@ -388,6 +388,51 @@ CREATE TABLE batches (
         REFERENCES academic_years(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE batch_course_years (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    batch_id BIGINT UNSIGNED NOT NULL,
+    course_year TINYINT UNSIGNED NOT NULL,
+    academic_year_id BIGINT UNSIGNED NOT NULL,
+    planning_status ENUM('PLANNED','CONFIRMED','COMPLETED') NOT NULL DEFAULT 'PLANNED',
+    training_start_date DATE NULL,
+    expected_end_date DATE NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_batch_course_year (batch_id, course_year),
+    UNIQUE KEY uq_batch_course_year_tenant (institute_id, id),
+    KEY idx_batch_course_year_academic (academic_year_id),
+    CONSTRAINT fk_batch_course_year_batch FOREIGN KEY (institute_id, batch_id)
+        REFERENCES batches(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_batch_course_year_academic FOREIGN KEY (academic_year_id)
+        REFERENCES academic_years(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_batch_course_year CHECK (course_year IN (1, 2)),
+    CONSTRAINT chk_batch_course_year_dates CHECK
+        (training_start_date IS NULL OR expected_end_date IS NULL OR expected_end_date >= training_start_date),
+    CONSTRAINT chk_batch_course_year_confirmed_dates CHECK
+        (planning_status = 'PLANNED' OR (training_start_date IS NOT NULL AND expected_end_date IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE batch_course_year_date_history (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    batch_course_year_id BIGINT UNSIGNED NOT NULL,
+    previous_training_start_date DATE NULL,
+    previous_expected_end_date DATE NULL,
+    new_training_start_date DATE NULL,
+    new_expected_end_date DATE NULL,
+    previous_planning_status ENUM('PLANNED','CONFIRMED','COMPLETED') NOT NULL,
+    new_planning_status ENUM('PLANNED','CONFIRMED','COMPLETED') NOT NULL,
+    change_reason VARCHAR(255) NOT NULL,
+    changed_by BIGINT UNSIGNED NOT NULL,
+    changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_course_year_date_history (institute_id, batch_course_year_id, changed_at),
+    CONSTRAINT fk_course_year_date_history_record FOREIGN KEY (institute_id, batch_course_year_id)
+        REFERENCES batch_course_years(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_course_year_date_history_user FOREIGN KEY (changed_by)
+        REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE students (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
@@ -943,3 +988,4 @@ CREATE TABLE student_fee_ledger_entries (
 
 
 -- =======================================================
+

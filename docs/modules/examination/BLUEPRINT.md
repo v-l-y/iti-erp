@@ -25,4 +25,5 @@ Institute-scoped recording of student CTS exam outcomes, supplementary attempts,
 - Do not add a separate student-result status field to `students` or `enrollments`; it would duplicate attempt history and become stale.
 
 ## Dependencies and status
-Depends on admissions/enrollments and CTS trade duration. The DDL is proposed design only. Exam rules such as passing thresholds, official exam identifiers, and certificate authority-specific fields are not specified here and need an approved source before adding them.
+Depends on admissions/enrollments, the batch Course Year plan, and CTS trade duration. The DDL is proposed design only. Exam rules such as passing thresholds, official exam identifiers, and certificate authority-specific fields are not specified here and need an approved source before adding them.
+
