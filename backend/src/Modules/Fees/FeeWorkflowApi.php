@@ -8,6 +8,78 @@ final class FeeWorkflowApi extends ApiModule
 
 
 
+    /**
+     * All charge-changing workflows lock the account before assessing balances.
+     * Payment posting uses the same account-row lock, serializing concurrent writes.
+     */
+    private function lockPostingAccount(int $instituteId, int $accountId, bool $allowClosed = false): array
+    {
+        $query = $this->db->prepare(
+            'SELECT id, account_status, next_due_date FROM student_fee_accounts
+             WHERE id = ? AND institute_id = ? FOR UPDATE'
+        );
+        $query->execute([$accountId, $instituteId]);
+        $account = $query->fetch();
+        if (!$account || (!$allowClosed && $account['account_status'] !== 'OPEN')) {
+            ApiResponse::error('FEE_ACCOUNT_UNAVAILABLE', 'The fee account is missing or closed.', 409);
+        }
+        return $account;
+    }
+
+    /**
+     * Call inside the posting transaction, after locking the fee-account row.
+     * A new due date is required only when the resulting debit has no existing date.
+     */
+    private function reconcilePostingDue(
+        int $instituteId,
+        int $accountId,
+        array $account,
+        string $source,
+        int $actorId,
+        ?string $requestedDueDate = null,
+        ?string $reason = null
+    ): void {
+        if ($requestedDueDate !== null && !DateValue::isValid($requestedDueDate)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
+        }
+        $statement = $this->db->prepare(
+            'SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries
+             WHERE institute_id = ? AND student_fee_account_id = ?'
+        );
+        $statement->execute([$instituteId, $accountId]);
+        $net = Money::parseSignedCents((string) $statement->fetchColumn());
+        if ($net === false) {
+            throw new RuntimeException('Invalid fee ledger balance.');
+        }
+
+        $nextDue = $net > 0 ? ($requestedDueDate ?? $account['next_due_date']) : null;
+        if ($net > 0 && $nextDue === null) {
+            ApiResponse::error('NEXT_DUE_DATE_REQUIRED', 'Set a next due date for the outstanding balance.', 422);
+        }
+
+        // A reversed settlement can reopen a closed account without losing history.
+        $status = $account['account_status'];
+        if ($status === 'CLOSED' && $net > 0) {
+            if ($source !== 'REVERSAL') {
+                ApiResponse::error('FEE_ACCOUNT_CLOSED', 'The fee account must be open for this operation.', 409);
+            }
+            $status = 'OPEN';
+        }
+        if ($nextDue !== $account['next_due_date'] || $status !== $account['account_status']) {
+            $this->db->prepare(
+                'UPDATE student_fee_accounts SET next_due_date = ?, account_status = ?
+                 WHERE id = ? AND institute_id = ?'
+            )->execute([$nextDue, $status, $accountId, $instituteId]);
+            if ($nextDue !== $account['next_due_date']) {
+                $this->db->prepare(
+                    'INSERT INTO fee_due_updates
+                     (institute_id, student_fee_account_id, previous_due_date, next_due_date, change_source, reason, updated_by)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)'
+                )->execute([$instituteId, $accountId, $account['next_due_date'], $nextDue, $source, $reason, $actorId]);
+            }
+        }
+    }
+
     public function feeAdjustment(array $session, int $instituteId, string $action, ?int $adjustmentId = null): never
     {
         $this->security->csrfGuard($session);
@@ -39,6 +111,9 @@ final class FeeWorkflowApi extends ApiModule
             $q=$pdo->prepare('SELECT a.*, c.amount AS charge_amount FROM student_fee_charge_adjustments a JOIN student_fee_charges c ON c.id=a.student_fee_charge_id AND c.institute_id=a.institute_id AND c.student_fee_account_id=a.student_fee_account_id WHERE a.id=? AND a.institute_id=? FOR UPDATE');
             $q->execute([$adjustmentId,$instituteId]);$a=$q->fetch();
             if(!$a || $a['status']!=='PENDING'){ $pdo->rollBack(); ApiResponse::error('ADJUSTMENT_NOT_PENDING','Adjustment was not found or is not pending.',409);}
+            $postingAccount = $decision === 'APPROVED'
+                ? $this->lockPostingAccount($instituteId, (int) $a['student_fee_account_id'])
+                : null;
             if($decision==='APPROVED' && $a['adjustment_type']==='CREDIT'){
                 $balance=$pdo->prepare(
                     'SELECT c.amount,
@@ -59,6 +134,12 @@ final class FeeWorkflowApi extends ApiModule
                     $a['adjustment_type']==='DEBIT'?Money::parseCents($a['amount']):0,
                     $a['adjustment_type']==='CREDIT'?Money::parseCents($a['amount']):0,
                     (int)$session['user_id']);
+                $this->reconcilePostingDue(
+                    $instituteId, (int)$a['student_fee_account_id'], $postingAccount,
+                    'ADJUSTMENT', (int)$session['user_id'],
+                    $a['adjustment_type']==='DEBIT' ? ($body['next_due_date'] ?? null) : null,
+                    $a['reason']
+                );
             }
             $pdo->commit();
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -85,6 +166,9 @@ final class FeeWorkflowApi extends ApiModule
         try{
             $q=$pdo->prepare('SELECT * FROM fee_waivers WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$waiverId,$instituteId]);$w=$q->fetch();
             if(!$w||$w['status']!=='PENDING'){ $pdo->rollBack();ApiResponse::error('WAIVER_NOT_PENDING','Waiver was not found or is not pending.',409);}
+            $postingAccount = $decision === 'APPROVED'
+                ? $this->lockPostingAccount($instituteId, (int)$w['student_fee_account_id'])
+                : null;
             $waiveCents=Money::parseCents($w['amount']);
             if($decision==='APPROVED'){
                 if(!is_array($allocations)||count($allocations)<1)throw new DomainException('Approved waiver needs charge allocations.');
@@ -112,6 +196,10 @@ final class FeeWorkflowApi extends ApiModule
                 $insert=$pdo->prepare('INSERT INTO fee_waiver_allocations (institute_id,fee_waiver_id,student_fee_charge_id,student_fee_account_id,allocated_amount) VALUES (?,?,?,?,?)');
                 foreach($items as [$cid,$money])$insert->execute([$instituteId,$waiverId,$cid,$w['student_fee_account_id'],Money::formatCents($money)]);
                 $this->feeLedgerWriter->post($instituteId,(int)$w['student_fee_account_id'],'WAIVER','WAIVER',$waiverId,0,$waiveCents,(int)$session['user_id']);
+                $this->reconcilePostingDue(
+                    $instituteId, (int)$w['student_fee_account_id'], $postingAccount,
+                    'WAIVER', (int)$session['user_id'], null, $w['reason']
+                );
             }else $pdo->prepare("UPDATE fee_waivers SET status='REJECTED',approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$waiverId,$instituteId]);
             $pdo->commit();
         }catch(DomainException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error('WAIVER_VALIDATION_FAILED',$e->getMessage(),422);}
@@ -195,7 +283,7 @@ final class FeeWorkflowApi extends ApiModule
             if($action==='approve'){
                 $pdo->prepare('UPDATE fee_payment_reversals SET status=?,approved_by=?,reversed_at=NULL WHERE id=? AND institute_id=?')->execute([$decision,$session['user_id'],$reversalId,$instituteId]);
             }else{
-                $account=$pdo->prepare('SELECT id FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');$account->execute([$r['student_fee_account_id'],$instituteId]);
+                $postingAccount = $this->lockPostingAccount($instituteId, (int)$r['student_fee_account_id'], true);
                 $paidRefund=$pdo->prepare("SELECT COUNT(*) FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? AND status='PAID'");$paidRefund->execute([$instituteId,$r['student_fee_account_id']]);
                 if((int)$paidRefund->fetchColumn()>0){$pdo->rollBack();ApiResponse::error('REVERSAL_BLOCKED_BY_REFUND','Payment cannot be reversed after a refund payout.',409);}
                 $drawerId=null;
@@ -207,6 +295,11 @@ final class FeeWorkflowApi extends ApiModule
                 $pdo->prepare("UPDATE fee_receipts SET status='VOID',voided_at=UTC_TIMESTAMP(),void_reason=? WHERE payment_id=? AND institute_id=? AND status='ISSUED'")->execute([$r['reason'],$r['original_payment_id'],$instituteId]);
                 $amount=Money::parseCents($r['amount']);
                 $this->feeLedgerWriter->post($instituteId,(int)$r['student_fee_account_id'],'REVERSAL','REVERSAL',$reversalId,$amount,0,(int)$session['user_id']);
+                $this->reconcilePostingDue(
+                    $instituteId, (int)$r['student_fee_account_id'], $postingAccount,
+                    'REVERSAL', (int)$session['user_id'],
+                    $body['next_due_date'] ?? null, $r['reason']
+                );
                 if($drawerId){$movement=$pdo->prepare("INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,created_by) VALUES (?,?,'PAYMENT_REVERSAL_OUT','REVERSAL',?,?,?)");$movement->execute([$instituteId,$drawerId,$reversalId,$r['amount'],$session['user_id']]);}
                 $pdo->prepare("UPDATE fee_payment_reversals SET status='EXECUTED',approved_by=?,reversed_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$reversalId,$instituteId]);
             }
