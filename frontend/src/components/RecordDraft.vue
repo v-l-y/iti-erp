@@ -177,11 +177,26 @@ async function runAction(row, action) {
     return
   }
   if (action.confirm && !window.confirm(action.confirm(row))) return
+  let dueDate = null
+  if (action.collectDueDate && (typeof action.collectDueDate !== 'function' || action.collectDueDate(row))) {
+    const response = window.prompt(
+      'Next due date (YYYY-MM-DD). Required if this operation creates an outstanding balance without a due date. Leave blank to retain an existing date:',
+      ''
+    )
+    if (response === null) return
+    dueDate = response.trim() || null
+    if (dueDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueDate)) {
+      apiError.value = 'Next due date must use YYYY-MM-DD.'
+      return
+    }
+  }
   apiError.value = ''
   notice.value = ''
   try {
     const path = action.endpoint(row, session.activeInstitute?.id)
-    const result = await apiMutate(path, action.payload ? action.payload(row) : {})
+    const payload = action.payload ? action.payload(row) : {}
+    if (dueDate) payload.next_due_date = dueDate
+    const result = await apiMutate(path, payload)
     notice.value = result?.status ? `${action.label}: ${result.status}.` : `${action.label} completed.`
     await loadRecords()
   } catch (error) {
