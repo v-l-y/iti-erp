@@ -40,6 +40,22 @@ backend/
 
 Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `__Host-iti_session` cookie and HTTPS. `APP_ORIGIN` must exactly match the frontend origin.
 
+## Schema installation and safe upgrades
+
+**Fresh, empty database:** apply `database/schema.sql` once. Do not subsequently run the dated upgrade scripts on that fresh schema: they are for databases built from older versions.
+
+**Existing database:** take a tested backup and capture `SHOW CREATE TABLE students`, `SHOW INDEX FROM students`, and `SHOW CREATE TABLE fee_payments` before changing anything. Confirm which upgrades are already applied. Run only the missing scripts in `database/migrations/` in the appropriate order. In particular:
+
+- `20261119_admission_review.sql` adds admission review history to older installations. Fresh schema already has this table.
+- `20261119_student_identity_scope.sql` changes student contact fields to nonunique tenant indexes and scopes UID/APAAR uniqueness to each institute; it does not modify or merge student records.
+- `20261119_payment_idempotency.sql` adds nullable request fingerprints and original posting balances. Legacy payments keep NULL values, so their old idempotency keys intentionally return conflict rather than guessing a prior request.
+
+Verify actual index definitions and new columns after each script. MySQL DDL implicitly commits, so do not assume a transaction will undo a partial upgrade. Never run a fresh-schema import, reset, DROP or TRUNCATE against an existing database.
+
+**Payment retry contract (after the new schema and backend are both deployed):** an identical canonical request with the same key returns the original payment ID, receipt number and posting-time balance with `replayed: true`. Different payload/account with the same key returns 409. Existing, pre-upgrade payment keys cannot be safely replayed. Keep the unique `(institute_id, idempotency_key)` constraint, and verify concurrent requests against a local test database before deploying.
+
+**Verification status:** GitHub source inspection alone does not establish that migrations, local API tests, parallel payment requests or browser journeys passed. Execute those against the locally configured database and record their results before release.
+
 ## Routes
 
 | Method | Path | Workflow |
