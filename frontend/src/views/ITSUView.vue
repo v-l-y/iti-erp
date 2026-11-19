@@ -13,7 +13,7 @@ const definition = {
       field('shift_id','Shift','select',true,[],'Choose a shared shift',false,{ endpoint: id => id ? `/api/master/shifts?institute_id=${id}` : null, label: row => `Shift ${row.shift_number} · ${row.shift_name}` }),
       select('is_dst_affiliated','DST affiliated',['Yes','No']),
     ]},
-    { id: 'shifts', label: 'Shifts', title: 'Shift master', description: 'Shift number and name are shared reference data used in ITSU mapping.', endpoint: id => id ? `/api/master/shifts?institute_id=${id}&include_inactive=1` : null, toPayload: ({ status, ...data }) => data, rowActions: [
+    { id: 'shifts', label: 'Shifts', title: 'Shift master', description: 'Shift number and name are shared reference data used in ITSU mapping.', endpoint: id => id ? `/api/master/shifts?institute_id=${id}&include_inactive=1` : null, toPayload: ({ status, ...data }) => data, validate: values => ({ shift_number: Number(values.shift_number) < 1 || Number(values.shift_number) > 65535 ? 'Shift number must be from 1 to 65535.' : '', shift_name: String(values.shift_name || '').length > 100 ? 'Use 100 characters or fewer.' : '' }), rowActions: [
       { label: 'Deactivate', icon: 'pi pi-ban', when: row => can('masters.manage') && row.status === 'ACTIVE', endpoint: (row,id) => `/api/master/shifts/${row.id}/status?institute_id=${id}`, payload: () => ({ status: 'INACTIVE' }), confirm: row => `Deactivate Shift ${row.shift_number}? Existing records will remain; new ITSU mappings cannot use this shift.` },
       { label: 'Activate', icon: 'pi pi-check', when: row => can('masters.manage') && row.status === 'INACTIVE', endpoint: (row,id) => `/api/master/shifts/${row.id}/status?institute_id=${id}`, payload: () => ({ status: 'ACTIVE' }) },
     ], fields: [
