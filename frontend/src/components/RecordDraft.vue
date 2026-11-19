@@ -65,7 +65,7 @@ async function loadRecords() {
       const source = item.optionsFrom
       const path = typeof source.endpoint === 'function' ? source.endpoint(session.activeInstitute?.id) : source.endpoint
       const rows = resultByPath[path]?.data || []
-      referenceOptions.value[item.name] = rows.filter(row => !source.filter || source.filter(row)).map(row => ({ label: source.label(row), value: row[source.value || 'id'] }))
+      referenceOptions.value[item.name] = rows.filter(row => !source.filter || source.filter(row)).map(row => ({ label: source.label(row), value: row[source.value || 'id'], source: row }))
     }
   } catch (error) {
     apiError.value = error.message
@@ -103,7 +103,7 @@ function validate() {
   }
   const values = form.value
   if (section.value.validate) {
-    for (const [name, message] of Object.entries(section.value.validate(values))) if (message) found[name] = message
+    for (const [name, message] of Object.entries(section.value.validate(values, referenceOptions.value))) if (message) found[name] = message
   }
   errors.value = found
   preview.value = !Object.keys(found).length
