@@ -871,7 +871,7 @@ CREATE TABLE fee_due_updates (
     payment_id BIGINT UNSIGNED NULL,
     previous_due_date DATE NULL,
     next_due_date DATE NULL,
-    change_source ENUM('PAYMENT','MANUAL','POLICY','SETTLEMENT','REVERSAL') NOT NULL,
+    change_source ENUM('PAYMENT','MANUAL','POLICY','SETTLEMENT','REVERSAL','WAIVER','ADJUSTMENT') NOT NULL,
     reason VARCHAR(500) NULL,
     updated_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
