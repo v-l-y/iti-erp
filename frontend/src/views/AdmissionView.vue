@@ -13,7 +13,8 @@ const studentFields = [
   select('pwd_category','PWD category',['BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY'],false),
   select('economically_weaker_section','EWS',['No','Yes']),
 ]
-const application = { id: 'application', label: 'Admission applications', title: 'Application & trainee details', description: 'Save the trainee and application together. Select a batch linked to an ITSU that already has a Course Year 1 plan; institute, trade, unit and shift are resolved through that relationship.', endpoint: id => id ? `/api/institutes/${id}/admissions` : null, validate: values => ({ state_registration_number: String(values.state_registration_number || '').length > 30 ? 'Use 30 characters or fewer.' : '', dgt_session_code: String(values.dgt_session_code || '').length > 15 ? 'Use 15 characters or fewer.' : '', email: String(values.email || '').length > 191 ? 'Use 191 characters or fewer.' : '' }), toPayload: ({ has_disability, economically_weaker_section, pwd_category, uid_number, ...data }) => ({
+const application = { id: 'application', label: 'Admission applications', title: 'Application & trainee details', description: 'Save the trainee and application together. Select a batch linked to an ITSU that already has a Course Year 1 plan; institute, trade, unit and shift are resolved through that relationship.', endpoint: id => id ? `/api/institutes/${id}/admissions` : null, validate: values => ({ state_registration_number: String(values.state_registration_number || '').length > 30 ? 'Use 30 characters or fewer.' : '', dgt_session_code: String(values.dgt_session_code || '').length > 15 ? 'Use 15 characters or fewer.' : '', email: String(values.email || '').length > 191 ? 'Use 191 characters or fewer.' : '' }), toPayload: ({ has_disability, economically_weaker_section, pwd_category, uid_number, reuse_student_id, ...data }) => ({
+      ...(reuse_student_id ? { reuse_student_id: Number(reuse_student_id) } : {}),
       batch_id: data.batch_id, state_registration_number: data.state_registration_number, dgt_session_code: data.dgt_session_code,
       admitted_on: data.admitted_on, trainee_type: data.trainee_type, is_dual_mode: data.is_dual_mode === 'Yes',
       student: { full_name: data.full_name, mobile_number: data.mobile_number, uid_number: uid_number || null, gender: data.gender,
@@ -22,6 +23,12 @@ const application = { id: 'application', label: 'Admission applications', title:
         has_disability: has_disability === 'Yes', pwd_category: has_disability === 'Yes' ? (pwd_category || null) : null,
         economically_weaker_section: economically_weaker_section === 'Yes' },
     }), fields: [
+      field('reuse_student_id','Existing trainee (optional)','select',false,[],
+        'Choose only when readmitting a previously recorded trainee. Enter the matching trainee details below.',false,{
+          endpoint: id => id ? `/api/institutes/${id}/admissions` : null,
+          label: row => `#${row.student_id} · ${row.full_name} · ${row.mobile_number}`,
+          value: 'student_id',
+        }),
       ...studentFields,
       field('batch_id','Batch','select',true,[],'Choose an available institute batch',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, label: row => `${row.batch_code} � ${row.trade_name} � ${row.year_code}` }), text('state_registration_number','State Registration Number (SRN)',true),
       text('dgt_session_code','DGT session code',true), date('admitted_on','Admission date',true),
@@ -41,7 +48,7 @@ const definition = {
           endpoint: application.endpoint, filter: row => row.admission_status === 'CORRECTION_REQUIRED',
           label: row => `#${row.id} - ${row.full_name} - ${row.batch_code} - ${row.decision_note}`,
         }),
-        ...application.fields.filter(item => item.name !== 'batch_id'),
+        ...application.fields.filter(item => item.name !== 'batch_id' && item.name !== 'reuse_student_id'),
         field('resubmission_note','Resubmission note','textarea'),
       ],
       submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${values.admission_id}/resubmit`,
