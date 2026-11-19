@@ -17,13 +17,13 @@ Fee Management V1 is **17 tables**. The earlier 18-table draft is superseded by 
 - Manual cash drawer adjustments require a reason retained with the institute movement history.
 - Tenant-aware FK and authorization must prevent cross-institute charges, allocations, receipts or refunds.
 
-## Financial invariants requiring transactional enforcement
-- Payments may not allocate more than available payment amount or unpaid charge.
-- Waiver/refund allocations may not exceed their approved amounts or allowed source balance.
-- A payment reversal cannot execute twice.
-- Ledger postings and source state transitions must be atomic and idempotent.
-- Outstanding balance must reconcile: posted charges and adjustments minus eligible applied payments/waivers plus applicable refund/reversal effects, under the approved ledger convention.
-- DDL constraints alone do **not** guarantee all cross-row sum and authorization invariants; these remain design requirements for a future implementation.
+## Financial checks implemented in the API
+- Payments cannot allocate more than the payment amount or a charge's outstanding balance.
+- Waiver allocations are bounded by the approved amount and unpaid charge balances; refund requests and payouts are bounded by available account credit.
+- A posted payment can be reversed only once.
+- Related source-state changes, allocations and ledger postings are committed in transactions; payment requests also use institute-scoped idempotency keys.
+- Account balances and due dates are recalculated from ledger entries and retained due-date history.
+- DDL alone does not enforce every cross-row total or permission. The protected API enforces the current workflow checks; direct database edits can bypass them.
 
 ## External dependencies
-Admission now defines an enrollment row linked to its admission, and `student_fee_accounts` has a tenant-scoped enrollment FK. The workflow/API must still require an approved admission and matching active fee structure before account creation.
+Admission defines an enrollment row linked to its admission, and `student_fee_accounts` has a tenant-scoped enrollment FK. The API requires an approved enrollment and a matching active fee structure before account creation.

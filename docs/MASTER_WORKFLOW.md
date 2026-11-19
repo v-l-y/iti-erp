@@ -22,6 +22,6 @@ This is a **design workflow**, not a statement of implemented screens/APIs.
 - Administrator: institute-scoped delegated operation.
 - Other roles have only explicitly assigned permissions.
 
-## Design prerequisites still open
-Eight Authentication tables are present as proposed DDL in `schema.sql`; PHP runtime routes cover invitation activation, login/session, `/api/me`, CSRF/logout, atomic first-institute setup, core masters, academic records, course-year plans and date history, admission/enrollment status, exam/certificate, and fee workflows. Principal-only Administrator membership changes are available through the access API. The consolidated schema remains proposed DDL and must be applied before runtime operations can use a database. Authorized exam-result corrections remain open. See module documents for exact schema and workflow dependencies.
+## Implementation status and remaining prerequisite
+Eight Authentication tables are present as proposed DDL in `schema.sql`; PHP runtime routes cover invitation activation, login/session, `/api/me`, CSRF/logout, atomic first-institute setup, core masters, academic records, course-year plans and date history, admission/enrollment status, exam/certificate and fee workflows. Principal-only Administrator membership changes and audited exam-result corrections are implemented. Exam corrections are limited to the latest attempt on an active enrollment before certificate issue. The consolidated schema remains proposed DDL and must be applied before runtime operations can use a database. See module documents for the detailed rules.
 

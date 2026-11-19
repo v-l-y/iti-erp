@@ -1,6 +1,6 @@
 # Admission - Workflow
 
-1. Principal/authorized Administrator establishes institute, trade unit and ITSU through the permitted core foundation.
+1. Principal/authorized Administrator establishes institute, trade unit and ITSU through the permitted core setup.
 2. Select common Academic Year and ITSU, then establish a valid batch. A six-month trade chooses Batch I/II; longer trade uses Regular.
 3. Record Course Year 1 for each batch. For a two-year trade, record Course Year 2 in the next consecutive Academic Year. A future year may remain PLANNED with NULL dates until the institute has them.
 4. Capture admission application and the exact approved Annexure-I fields; validate required information, institute ownership and that Dual Mode matches the selected ITSU's DST affiliation.

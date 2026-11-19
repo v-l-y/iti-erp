@@ -1,6 +1,6 @@
 # Fee Management V1 — Workflow Blueprint
 
-Status: FOUNDATION WORKFLOW; initial PHP API and protected frontend workflows are implemented against the proposed schema. This is not a production-readiness claim.
+Status: Current institute fee workflows are implemented against the proposed schema. This is not a production-readiness claim.
 Schema source: `backend/database/schema.sql`, Fee Management section (17 tables).
 
 ## Scope and boundaries
@@ -11,7 +11,7 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 - Every financial record belongs to one institute; all reads and writes must be institute-scoped. A user ID alone is not proof of permission.
 - Enrollment is linked by FK to Admission, and fee actor IDs are linked to `users` after that table is defined. Approval and institute-role authorization remain workflow/API checks.
 
-## Existing 17 foundation tables
+## Existing 17 fee tables
 1. `fee_heads` — institute fee categories.
 2. `fee_structures` — versioned institute+CTS trade fee structure.
 3. `fee_structure_items` — amounts per fee head.
