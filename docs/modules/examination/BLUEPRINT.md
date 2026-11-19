@@ -24,6 +24,9 @@ Institute-scoped recording of student CTS exam outcomes, supplementary attempts,
 - Certificate issuance requires all required course-year outcomes to be passed and authorized review. The DDL requires a non-blank number, issue date and `issued_by`; workflow/API checks eligibility.
 - Do not add a separate student-result status field to `students` or `enrollments`; it would duplicate attempt history and become stale.
 
+## Result correction
+Correct only the latest attempt for an active enrollment and only before a CTS certificate is issued. A correction requires a reason, recalculates the overall outcome from all subject results, and stores before/after snapshots with the actor. Earlier attempts and subject names remain unchanged.
+
 ## Dependencies and status
 Depends on admissions/enrollments, the batch Course Year plan, and CTS trade duration. The DDL is proposed design only. Exam rules such as passing thresholds, official exam identifiers, and certificate authority-specific fields are not specified here and need an approved source before adding them.
 

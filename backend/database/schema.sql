@@ -596,6 +596,22 @@ CREATE TABLE student_exam_subject_results (
         (result_status <> 'ABSENT' OR marks_obtained IS NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE student_exam_result_corrections (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    exam_attempt_id BIGINT UNSIGNED NOT NULL,
+    before_snapshot JSON NOT NULL,
+    after_snapshot JSON NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    corrected_by BIGINT UNSIGNED NOT NULL,
+    corrected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_exam_correction_attempt (institute_id, exam_attempt_id, corrected_at),
+    CONSTRAINT fk_exam_correction_attempt FOREIGN KEY (institute_id, exam_attempt_id)
+        REFERENCES student_exam_attempts(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_exam_correction_user FOREIGN KEY (corrected_by)
+        REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE student_certificates (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,

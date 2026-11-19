@@ -30,16 +30,24 @@ function api_exam_list(array $session, int $instituteId, int $enrollmentId): nev
          FROM student_certificates WHERE institute_id = ? AND enrollment_id = ?'
     );
     $cert->execute([$instituteId, $enrollmentId]);
-    api_json(['attempts' => $attempts->fetchAll(), 'subjects' => $results->fetchAll(), 'certificate' => $cert->fetch() ?: null]);
+    $corrections = $pdo->prepare(
+        'SELECT c.id, c.exam_attempt_id, c.before_snapshot, c.after_snapshot, c.reason, c.corrected_by, c.corrected_at
+         FROM student_exam_result_corrections c
+         JOIN student_exam_attempts a ON a.id = c.exam_attempt_id AND a.institute_id = c.institute_id
+         WHERE c.institute_id = ? AND a.enrollment_id = ?
+         ORDER BY c.corrected_at DESC, c.id DESC'
+    );
+    $corrections->execute([$instituteId, $enrollmentId]);
+    api_json(['attempts' => $attempts->fetchAll(), 'subjects' => $results->fetchAll(), 'corrections' => $corrections->fetchAll(), 'certificate' => $cert->fetch() ?: null]);
 }
 
 function api_exam_registry(array $session, int $instituteId): never
 {
     api_authorize_institute($session, $instituteId, 'examination.view');
     $stmt = api_db()->prepare(
-        'SELECT a.id, a.enrollment_id, st.full_name, a.course_year, a.attempt_number,
+        'SELECT a.id, a.enrollment_id, e.status AS enrollment_status, st.full_name, a.course_year, a.attempt_number,
                 a.attempt_type, a.result_status, a.exam_date, a.result_declared_on,
-                r.subject_name, r.maximum_marks, r.marks_obtained, r.result_status AS subject_result
+                r.id AS subject_result_id, r.subject_name, r.maximum_marks, r.marks_obtained, r.result_status AS subject_result
          FROM student_exam_attempts a
          JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
          JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
@@ -211,6 +219,135 @@ function api_create_exam_attempt(array $session, int $instituteId, int $enrollme
     api_json(['id' => $attemptId, 'attempt_number' => $attemptNumber, 'attempt_type' => $type, 'result_status' => $overall], 201);
 }
 
+function api_correct_exam_subject_result(array $session, int $instituteId, int $enrollmentId, int $attemptId, int $subjectResultId): never
+{
+    api_csrf_guard($session);
+    api_authorize_institute($session, $instituteId, 'examination.manage');
+    $body = api_body();
+    $reason = trim((string) ($body['reason'] ?? ''));
+    $status = $body['result_status'] ?? '';
+    $declared = $body['result_declared_on'] ?? null;
+    $maximum = $body['maximum_marks'] ?? null;
+    $marks = $body['marks_obtained'] ?? null;
+    if ($reason === '' || strlen($reason) > 500
+        || !in_array($status, ['PENDING','PASS','FAIL','ABSENT'], true)
+        || ($maximum !== null && (!is_numeric($maximum) || (float) $maximum < 0))
+        || ($marks !== null && (!is_numeric($marks) || (float) $marks < 0))
+        || ($maximum !== null && $marks !== null && (float) $marks > (float) $maximum)
+        || ($status === 'ABSENT' && $marks !== null)) {
+        api_error('VALIDATION_FAILED', 'Correction details and a reason are required.', 422);
+    }
+
+    $pdo = api_db();
+    $pdo->beginTransaction();
+    try {
+        $enrollmentQuery = $pdo->prepare(
+            'SELECT status FROM enrollments WHERE id = ? AND institute_id = ? FOR UPDATE'
+        );
+        $enrollmentQuery->execute([$enrollmentId, $instituteId]);
+        if ($enrollmentQuery->fetchColumn() !== 'ACTIVE') {
+            $pdo->rollBack();
+            api_error('EXAM_CORRECTION_UNAVAILABLE', 'Only an active enrollment can be corrected.', 409);
+        }
+        $attemptQuery = $pdo->prepare(
+            'SELECT id, course_year, result_status, result_declared_on
+             FROM student_exam_attempts
+             WHERE id = ? AND institute_id = ? AND enrollment_id = ? FOR UPDATE'
+        );
+        $attemptQuery->execute([$attemptId, $instituteId, $enrollmentId]);
+        $attempt = $attemptQuery->fetch();
+        if (!$attempt) {
+            $pdo->rollBack();
+            api_error('EXAM_ATTEMPT_NOT_FOUND', 'Exam attempt was not found.', 404);
+        }
+
+        $latest = $pdo->prepare(
+            'SELECT id FROM student_exam_attempts
+             WHERE institute_id = ? AND enrollment_id = ? AND course_year = ?
+             ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE'
+        );
+        $latest->execute([$instituteId, $enrollmentId, $attempt['course_year']]);
+        if ((int) $latest->fetchColumn() !== $attemptId) {
+            $pdo->rollBack();
+            api_error('EXAM_CORRECTION_NOT_LATEST', 'Only the latest attempt can be corrected.', 409);
+        }
+        $issued = $pdo->prepare(
+            "SELECT id FROM student_certificates
+             WHERE institute_id = ? AND enrollment_id = ? AND issue_status = 'ISSUED' LIMIT 1"
+        );
+        $issued->execute([$instituteId, $enrollmentId]);
+        if ($issued->fetchColumn()) {
+            $pdo->rollBack();
+            api_error('EXAM_CORRECTION_CERTIFICATE_ISSUED', 'Results cannot be changed after certificate issue.', 409);
+        }
+
+        $subjectsQuery = $pdo->prepare(
+            'SELECT id, subject_name, maximum_marks, marks_obtained, result_status
+             FROM student_exam_subject_results
+             WHERE institute_id = ? AND exam_attempt_id = ? ORDER BY id FOR UPDATE'
+        );
+        $subjectsQuery->execute([$instituteId, $attemptId]);
+        $subjects = $subjectsQuery->fetchAll();
+        $index = null;
+        foreach ($subjects as $i => $subject) {
+            if ((int) $subject['id'] === $subjectResultId) $index = $i;
+        }
+        if ($index === null) {
+            $pdo->rollBack();
+            api_error('EXAM_SUBJECT_NOT_FOUND', 'Subject result was not found for this attempt.', 404);
+        }
+
+        $before = [
+            'attempt' => ['result_status' => $attempt['result_status'], 'result_declared_on' => $attempt['result_declared_on']],
+            'subjects' => $subjects,
+        ];
+        $subjects[$index]['maximum_marks'] = $maximum;
+        $subjects[$index]['marks_obtained'] = $marks;
+        $subjects[$index]['result_status'] = $status;
+
+        $aggregate = 'PASS';
+        foreach ($subjects as $subject) {
+            if ($subject['result_status'] === 'PENDING') $aggregate = 'PENDING';
+            if ($subject['result_status'] === 'FAIL' && $aggregate !== 'PENDING') $aggregate = 'FAIL';
+            if ($subject['result_status'] === 'ABSENT' && $aggregate === 'PASS') $aggregate = 'ABSENT';
+        }
+        if (($aggregate === 'PENDING' && $declared !== null)
+            || ($aggregate !== 'PENDING' && !api_valid_date($declared))) {
+            $pdo->rollBack();
+            api_error('RESULT_DATE_MISMATCH', 'A pending result must not have a declaration date; a decided result requires one.', 422);
+        }
+
+        $after = [
+            'attempt' => ['result_status' => $aggregate, 'result_declared_on' => $declared],
+            'subjects' => $subjects,
+        ];
+        $pdo->prepare(
+            "UPDATE student_exam_subject_results
+             SET maximum_marks = ?, marks_obtained = ?, result_status = ?
+             WHERE id = ? AND institute_id = ? AND exam_attempt_id = ?"
+        )->execute([$maximum, $marks, $status, $subjectResultId, $instituteId, $attemptId]);
+        $pdo->prepare(
+            'UPDATE student_exam_attempts SET result_status = ?, result_declared_on = ?
+             WHERE id = ? AND institute_id = ? AND enrollment_id = ?'
+        )->execute([$aggregate, $declared, $attemptId, $instituteId, $enrollmentId]);
+        $pdo->prepare(
+            'INSERT INTO student_exam_result_corrections
+             (institute_id, exam_attempt_id, before_snapshot, after_snapshot, reason, corrected_by)
+             VALUES (?, ?, ?, ?, ?, ?)'
+        )->execute([
+            $instituteId, $attemptId,
+            json_encode($before, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            json_encode($after, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            $reason, $session['user_id'],
+        ]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $error;
+    }
+    api_json(['ok' => true, 'result_status' => $aggregate]);
+}
+
 function api_create_certificate_record(array $session, int $instituteId, int $enrollmentId): never
 {
     api_csrf_guard($session);
@@ -311,6 +448,10 @@ function api_exam_routes(string $method, string $path, ?array $session): bool
         if ($method === 'GET') api_exam_list($session, (int) $m[1], (int) $m[2]);
         if ($method === 'POST') api_create_exam_attempt($session, (int) $m[1], (int) $m[2]);
         api_error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+    }
+    if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/exams/([1-9][0-9]*)/subjects/([1-9][0-9]*)/correction$#', $path, $m) === 1 && $method === 'POST') {
+        if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        api_correct_exam_subject_result($session, (int) $m[1], (int) $m[2], (int) $m[3], (int) $m[4]);
     }
     if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/certificate$#', $path, $m) === 1 && $method === 'POST') {
         if (!$session) api_error('UNAUTHENTICATED', 'Sign in to continue.', 401);

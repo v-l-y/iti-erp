@@ -12,11 +12,11 @@ This is the governing design workflow. Initial exam-attempt, subject-result and 
 ## Failure and control paths
 - Reject an attempt for an enrollment from another institute or one without an approved admission.
 - Reject an invalid Course Year for the linked CTS trade duration.
-- Do not replace prior attempt or subject outcomes when correcting a result; preserve the change history through the authorized correction process before certification work is implemented.
+- Corrections are allowed only for the latest attempt on an active enrollment before certificate issue. Require a reason, recalculate the overall result from paper outcomes, and retain before/after snapshots and the correcting user. Do not alter earlier attempts after a later attempt exists.
 - Do not mark a certificate ISSUED without its non-blank number, date and issuing user, or allow issuance when required course-year results are not passed.
 - Do not issue a certificate for a withdrawn or cancelled enrollment.
 - Restrict entry and correction of results and certificate status to explicitly authorized institute roles.
 
 ## Open design inputs
-The approved passing thresholds, official exam identifiers/terminology, result correction history requirements, and any authority-required certificate fields must be confirmed before implementing runtime behavior.
+Approved passing thresholds, official exam identifiers/terminology, and authority-required certificate fields remain unspecified; do not infer them.
 
