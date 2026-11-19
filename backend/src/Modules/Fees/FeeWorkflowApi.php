@@ -113,6 +113,10 @@ final class FeeWorkflowApi extends ApiModule
         }
 
         $body=$this->validatedBody(); $decision=$body['decision']??'';
+        $requestedDueDate = $body['next_due_date'] ?? null;
+        if ($requestedDueDate !== null && !DateValue::isValid($requestedDueDate)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
+        }
         if(!in_array($decision,['APPROVED','REJECTED'],true)) ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
         $pdo->beginTransaction();
         try{
@@ -145,7 +149,7 @@ final class FeeWorkflowApi extends ApiModule
                 $this->reconcilePostingDue(
                     $instituteId, (int)$a['student_fee_account_id'], $postingAccount,
                     'ADJUSTMENT', (int)$session['user_id'],
-                    $a['adjustment_type']==='DEBIT' ? ($body['next_due_date'] ?? null) : null,
+                    $a['adjustment_type']==='DEBIT' ? $requestedDueDate : null,
                     $a['reason']
                 );
             }
@@ -282,6 +286,10 @@ final class FeeWorkflowApi extends ApiModule
             ApiResponse::json(['id'=>(int)$pdo->lastInsertId(),'status'=>'PENDING'],201);
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
+        $requestedDueDate = $body['next_due_date'] ?? null;
+        if ($requestedDueDate !== null && !DateValue::isValid($requestedDueDate)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
+        }
         if($action==='approve'&&!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
         $pdo->beginTransaction();
         try{
@@ -306,7 +314,7 @@ final class FeeWorkflowApi extends ApiModule
                 $this->reconcilePostingDue(
                     $instituteId, (int)$r['student_fee_account_id'], $postingAccount,
                     'REVERSAL', (int)$session['user_id'],
-                    $body['next_due_date'] ?? null, $r['reason']
+                    $requestedDueDate, $r['reason']
                 );
                 if($drawerId){$movement=$pdo->prepare("INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,created_by) VALUES (?,?,'PAYMENT_REVERSAL_OUT','REVERSAL',?,?,?)");$movement->execute([$instituteId,$drawerId,$reversalId,$r['amount'],$session['user_id']]);}
                 $pdo->prepare("UPDATE fee_payment_reversals SET status='EXECUTED',approved_by=?,reversed_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$reversalId,$instituteId]);
