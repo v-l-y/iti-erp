@@ -1319,6 +1319,76 @@
       ]
     },
     {
+      "name": "Idempotent payment retry",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}/payments",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"payment_number\":\"PMreleaseqa\",\"receipt_number\":\"RCreleaseqa\",\"idempotency_key\":\"qa-payment-releaseqa\",\"amount\":\"1000.00\",\"payment_method\":\"UPI\",\"reference_number\":\"QAreleaseqa\",\"allocations\":[{\"charge_id\":\"{{charge}}\",\"amount\":\"1000.00\"}]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json();pm.test('Identical payment retry replays original',()=>{pm.response.to.have.status(200);pm.expect(j.replayed).to.eql(true);pm.expect(Number(j.id)).to.eql(Number(pm.collectionVariables.get('payment')));pm.expect(j.receipt_number).to.eql('RCreleaseqa');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Idempotency key payload conflict",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}/payments",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"payment_number\":\"PMdifferent-releaseqa\",\"receipt_number\":\"RCreleaseqa\",\"idempotency_key\":\"qa-payment-releaseqa\",\"amount\":\"1000.00\",\"payment_method\":\"UPI\",\"reference_number\":\"QAreleaseqa\",\"allocations\":[{\"charge_id\":\"{{charge}}\",\"amount\":\"1000.00\"}]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json();pm.test('Different payment request with same key is rejected',()=>{pm.response.to.have.status(409);pm.expect(j.error.code).to.eql('IDEMPOTENCY_CONFLICT');});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Read receipt",
       "request": {
         "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}/receipts",
@@ -1467,7 +1537,7 @@
         "method": "POST",
         "body": {
           "mode": "raw",
-          "raw": "{}"
+          "raw": "{\"next_due_date\":\"2026-12-01\"}"
         }
       },
       "event": [
@@ -1475,16 +1545,16 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Reverse execute',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.status===\"EXECUTED\")).to.eql(true)}); "
+              "const j=pm.response.json(); pm.test('Reverse execute',()=>{pm.response.to.have.status(200);pm.expect(j.status).to.eql('EXECUTED')});"
             ]
           }
         }
       ]
     },
     {
-      "name": "Reopen",
+      "name": "Verify reopened account after reversal",
       "request": {
-        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}/reopen",
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-accounts/{{account}}",
         "header": [
           {
             "key": "Origin",
@@ -1499,18 +1569,14 @@
             "value": "{{csrf}}"
           }
         ],
-        "method": "POST",
-        "body": {
-          "mode": "raw",
-          "raw": "{\"next_due_date\":\"2026-12-01\",\"reason\":\"Payment reversed\"}"
-        }
+        "method": "GET"
       },
       "event": [
         {
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Reopen',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.account_status===\"OPEN\")).to.eql(true)}); "
+              "const j=pm.response.json();pm.test('Reversal reopens account with due date',()=>{pm.response.to.have.status(200);pm.expect(j.data.account.account_status).to.eql('OPEN');pm.expect(j.data.account.next_due_date).to.eql('2026-12-01');pm.expect(Number(j.data.account.balance)).to.be.above(0)});"
             ]
           }
         }
@@ -1616,6 +1682,41 @@
           "script": {
             "exec": [
               "const j=pm.response.json(); pm.test('Waiver request',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"waiver\",j.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reject duplicate waiver allocation",
+      "request": {
+        "url": "{{baseUrl}}/api/institutes/{{inst}}/fee-waivers/{{waiver}}/decision",
+        "header": [
+          {
+            "key": "Origin",
+            "value": "{{origin}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-Token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "method": "POST",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"decision\":\"APPROVED\",\"allocations\":[{\"charge_id\":\"{{charge}}\",\"amount\":\"10.00\"},{\"charge_id\":\"{{charge}}\",\"amount\":\"10.00\"}]}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "const j=pm.response.json();pm.test('Duplicate charge in waiver rejected before posting',()=>{pm.response.to.have.status(422);pm.expect(j.error.code).to.eql('WAIVER_VALIDATION_FAILED');});"
             ]
           }
         }
