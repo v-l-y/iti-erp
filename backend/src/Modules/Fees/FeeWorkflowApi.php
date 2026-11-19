@@ -88,10 +88,12 @@ final class FeeWorkflowApi extends ApiModule
             $waiveCents=Money::parseCents($w['amount']);
             if($decision==='APPROVED'){
                 if(!is_array($allocations)||count($allocations)<1)throw new DomainException('Approved waiver needs charge allocations.');
-                $sum=0;$items=[];
+                $sum=0;$items=[];$seenChargeIds=[];
                 foreach($allocations as $x){
                     $cid=filter_var($x['charge_id']??null,FILTER_VALIDATE_INT);$money=Money::parseCents($x['amount']??null);
                     if(!$cid||$money===false||$money<1)throw new DomainException('Waiver allocation is invalid.');
+                    if(isset($seenChargeIds[$cid]))throw new DomainException('Duplicate waiver charge allocation.');
+                    $seenChargeIds[$cid]=true;
                     $c=$pdo->prepare(
                         'SELECT c.amount,
                          COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id AND p.status="POSTED" WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id),0) AS paid,
