@@ -102,11 +102,6 @@ function validate() {
     if (f.name === 'pwd_category' && ['No','NO',false,0].includes(form.value.has_disability) && value) found[f.name] = 'Clear the PWD category when disability is No'
   }
   const values = form.value
-  if (section.value.id === 'verification' && values.verification_status === 'VERIFIED' && !String(values.prn || '').trim()) found.prn = 'PRN is required for a verified trainee'
-  if (section.value.id === 'verification') {
-    if (values.admission_status === 'PENDING' && values.decision_on) found.decision_on = 'A pending application cannot have a decision date'
-    if (values.admission_status !== 'PENDING' && !values.decision_on) found.decision_on = 'A decision date is required'
-  }
   if (section.value.id === 'attempts') {
     const number = Number(values.attempt_number)
     if (number === 1 && values.attempt_type !== 'MAIN') found.attempt_type = 'Attempt 1 must be MAIN'
@@ -213,7 +208,7 @@ async function runAction(row, action) {
     </div>
     <div class="erp-command-bar">
       <div class="command-context"><i class="pi pi-table"></i><strong>{{ section.label }}</strong><span class="command-count">{{ previewMode ? 'Preview only' : (loading ? 'Loading…' : `${records.length} records`) }}</span></div>
-      <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><Button label="New record" icon="pi pi-plus" :disabled="Boolean(section.readOnly && !previewMode)" @click="openForm" /></div>
+      <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><Button label="New record" icon="pi pi-plus" :disabled="Boolean(section.readOnly || (!endpoint && !previewMode))" @click="openForm" /></div>
     </div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div>
     <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
