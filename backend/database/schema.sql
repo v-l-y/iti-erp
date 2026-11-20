@@ -357,35 +357,73 @@ CREATE TABLE itsu_register (
 -- PRN is recorded only after trainee verification.
 -- =======================================================
 
-CREATE TABLE academic_years (
+-- Shared DGT/State calendar references; these are not institute admissions.
+-- One row per DGT session + training pattern. Dates reflect applicable orders.
+-- For REGULAR 2-year trades, the calendar end is the relevant course-year end,
+-- not necessarily completion of the entire two-year trade.
+CREATE TABLE academic_intakes (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    year_code VARCHAR(9) NOT NULL,
-    starts_on DATE NOT NULL,
-    ends_on DATE NOT NULL,
+    dgt_session SMALLINT UNSIGNED NOT NULL,
+    training_pattern ENUM('REGULAR','BATCH_I','BATCH_II') NOT NULL,
+    intake_month CHAR(7) NOT NULL,
+    admission_start_date DATE NULL,
+    admission_end_date DATE NOT NULL,
+    training_start_date DATE NOT NULL,
+    training_end_date DATE NOT NULL,
+    expected_aitt_period VARCHAR(80) NULL,
     status ENUM('PLANNED','ACTIVE','COMPLETED') NOT NULL DEFAULT 'PLANNED',
+    source_order_reference VARCHAR(255) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_academic_year_code (year_code),
-    CONSTRAINT chk_academic_year_dates CHECK (ends_on > starts_on)
+    UNIQUE KEY uq_academic_intake_session_pattern (dgt_session, training_pattern),
+    CONSTRAINT chk_intake_admission_dates CHECK
+        (admission_start_date IS NULL OR admission_end_date >= admission_start_date),
+    CONSTRAINT chk_intake_training_dates CHECK (training_end_date >= training_start_date),
+    CONSTRAINT chk_intake_month_format CHECK (intake_month REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Official admission/calendar revisions remain immutable audit entries.
+-- changed_by can be NULL for trusted server-side CLI imports; the order reference
+-- and change reason remain mandatory regardless of change origin.
+CREATE TABLE academic_intake_date_history (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    academic_intake_id BIGINT UNSIGNED NOT NULL,
+    previous_admission_start_date DATE NULL,
+    previous_admission_end_date DATE NOT NULL,
+    new_admission_start_date DATE NULL,
+    new_admission_end_date DATE NOT NULL,
+    previous_training_start_date DATE NOT NULL,
+    previous_training_end_date DATE NOT NULL,
+    new_training_start_date DATE NOT NULL,
+    new_training_end_date DATE NOT NULL,
+    previous_source_order_reference VARCHAR(255) NOT NULL,
+    new_source_order_reference VARCHAR(255) NOT NULL,
+    change_reason VARCHAR(255) NOT NULL,
+    changed_by BIGINT UNSIGNED NULL,
+    changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_intake_date_history (academic_intake_id, changed_at),
+    CONSTRAINT fk_intake_date_history_intake FOREIGN KEY (academic_intake_id)
+        REFERENCES academic_intakes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_intake_date_history_user FOREIGN KEY (changed_by)
+        REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE batches (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     itsu_register_id BIGINT UNSIGNED NOT NULL,
-    academic_year_id BIGINT UNSIGNED NOT NULL,
+    academic_intake_id BIGINT UNSIGNED NOT NULL,
     batch_code VARCHAR(50) NOT NULL,
-    batch_type ENUM('REGULAR','BATCH_I','BATCH_II') NOT NULL DEFAULT 'REGULAR',
     status ENUM('PLANNED','ACTIVE','COMPLETED','CANCELLED') NOT NULL DEFAULT 'PLANNED',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_batch_code (institute_id, batch_code),
     UNIQUE KEY uq_batch_tenant (institute_id, id),
-    KEY idx_batch_itsu_year (institute_id, itsu_register_id, academic_year_id),
+    UNIQUE KEY uq_batch_itsu_intake (institute_id, itsu_register_id, academic_intake_id),
     CONSTRAINT fk_batch_itsu FOREIGN KEY (institute_id, itsu_register_id)
         REFERENCES itsu_register(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_batch_academic_year FOREIGN KEY (academic_year_id)
-        REFERENCES academic_years(id) ON DELETE RESTRICT
+    CONSTRAINT fk_batch_academic_intake FOREIGN KEY (academic_intake_id)
+        REFERENCES academic_intakes(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE batch_course_years (
@@ -393,7 +431,6 @@ CREATE TABLE batch_course_years (
     institute_id BIGINT UNSIGNED NOT NULL,
     batch_id BIGINT UNSIGNED NOT NULL,
     course_year TINYINT UNSIGNED NOT NULL,
-    academic_year_id BIGINT UNSIGNED NOT NULL,
     planning_status ENUM('PLANNED','CONFIRMED','COMPLETED') NOT NULL DEFAULT 'PLANNED',
     training_start_date DATE NULL,
     expected_end_date DATE NULL,
@@ -401,16 +438,16 @@ CREATE TABLE batch_course_years (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_batch_course_year (batch_id, course_year),
     UNIQUE KEY uq_batch_course_year_tenant (institute_id, id),
-    KEY idx_batch_course_year_academic (academic_year_id),
     CONSTRAINT fk_batch_course_year_batch FOREIGN KEY (institute_id, batch_id)
         REFERENCES batches(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_batch_course_year_academic FOREIGN KEY (academic_year_id)
-        REFERENCES academic_years(id) ON DELETE RESTRICT,
     CONSTRAINT chk_batch_course_year CHECK (course_year IN (1, 2)),
     CONSTRAINT chk_batch_course_year_dates CHECK
         (training_start_date IS NULL OR expected_end_date IS NULL OR expected_end_date >= training_start_date),
     CONSTRAINT chk_batch_course_year_confirmed_dates CHECK
-        (planning_status = 'PLANNED' OR (training_start_date IS NOT NULL AND expected_end_date IS NOT NULL))
+        (planning_status = 'PLANNED' OR (training_start_date IS NOT NULL AND expected_end_date IS NOT NULL)),
+    CONSTRAINT chk_batch_course_year_date_pair CHECK
+        ((training_start_date IS NULL AND expected_end_date IS NULL)
+         OR (training_start_date IS NOT NULL AND expected_end_date IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE batch_course_year_date_history (
