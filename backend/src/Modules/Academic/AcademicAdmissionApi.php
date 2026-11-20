@@ -13,41 +13,6 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
-    public function createAcademicYear(array $session, int $instituteId): never
-    {
-        $this->security->csrfGuard($session);
-        // Academic Years are shared across institutes, so creation uses the elevated
-        // shared-master permission instead of ordinary institute management.
-        $this->authorizeInstitute($session, $instituteId, 'masters.manage');
-        $body = $this->validatedBody();
-        ApiValidator::requireValid($body, [
-            'year_code' => ['required' => true, 'type' => 'string', 'pattern' => '/^[0-9]{4}-[0-9]{4}$/', 'label' => 'Academic Year code'],
-            'starts_on' => ['required' => true, 'type' => 'string', 'date' => true, 'label' => 'Start date'],
-            'ends_on' => ['required' => true, 'type' => 'string', 'date' => true, 'label' => 'End date'],
-            'status' => ['type' => 'string', 'values' => ['PLANNED', 'ACTIVE', 'COMPLETED'], 'label' => 'Status'],
-        ]);
-        $code = trim((string) ($body['year_code'] ?? ''));
-        $start = $body['starts_on'] ?? '';
-        $end = $body['ends_on'] ?? '';
-        $status = $body['status'] ?? 'PLANNED';
-        if (!preg_match('/^[0-9]{4}-[0-9]{4}$/', $code) || !DateValue::isValid($start)
-            || !DateValue::isValid($end) || $end <= $start
-            || !in_array($status, ['PLANNED','ACTIVE','COMPLETED'], true)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Academic Year details are invalid.', 422);
-        }
-        try {
-            $stmt = $this->db->prepare('INSERT INTO academic_years (year_code, starts_on, ends_on, status) VALUES (?, ?, ?, ?)');
-            $stmt->execute([$code, $start, $end, $status]);
-        } catch (PDOException $error) {
-            if ((string) $error->getCode() === '23000') {
-                ApiResponse::error('ACADEMIC_YEAR_EXISTS', 'This Academic Year code already exists.', 409);
-            }
-            throw $error;
-        }
-        ApiResponse::json(['id' => (int) $this->db->lastInsertId()], 201);
-    }
-
-
     public function batches(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
@@ -75,7 +40,7 @@ final class AcademicAdmissionApi extends ApiModule
         ApiValidator::requireValid($body, [
             'itsu_register_id' => ['required' => true, 'type' => 'integer', 'min' => 1, 'label' => 'ITSU registration'],
             'academic_year_id' => ['required' => true, 'type' => 'integer', 'min' => 1, 'label' => 'Academic Year'],
-            'batch_code' => ['required' => true, 'type' => 'string', 'max' => 50, 'label' => 'Batch code'],
+            'batch_code' => ['type' => 'string', 'max' => 50, 'label' => 'Batch code'],
             'batch_type' => ['type' => 'string', 'values' => ['REGULAR', 'BATCH_I', 'BATCH_II'], 'label' => 'Batch type'],
             'status' => ['type' => 'string', 'values' => ['PLANNED', 'ACTIVE'], 'label' => 'Status'],
         ]);
@@ -84,14 +49,14 @@ final class AcademicAdmissionApi extends ApiModule
         $code = trim((string) ($body['batch_code'] ?? ''));
         $type = $body['batch_type'] ?? 'REGULAR';
         $status = $body['status'] ?? 'PLANNED';
-        if (!$itsuId || !$yearId || $code === '' || strlen($code) > 50
+        if (!$itsuId || !$yearId || strlen($code) > 50
             || !in_array($type, ['REGULAR','BATCH_I','BATCH_II'], true)
             || !in_array($status, ['PLANNED','ACTIVE'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Batch details are invalid.', 422);
         }
         $pdo = $this->db;
         $context = $pdo->prepare(
-            "SELECT t.duration_months FROM itsu_register g
+            "SELECT t.id AS trade_id, t.trade_code, t.duration_months, u.unit_number, s.shift_number FROM itsu_register g
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
@@ -99,18 +64,29 @@ final class AcademicAdmissionApi extends ApiModule
                AND u.status = 'ACTIVE' AND t.status = 'ACTIVE' AND s.status = 'ACTIVE'"
         );
         $context->execute([$itsuId, $instituteId]);
-        $duration = $context->fetchColumn();
-        if ($duration === false) {
+        $registration = $context->fetch();
+        if (!$registration) {
             ApiResponse::error('ITSU_NOT_FOUND', 'The selected ITSU is not active in this institute.', 422);
         }
-        $expected = (int) $duration <= 6 ? ['BATCH_I','BATCH_II'] : ['REGULAR'];
+        $expected = (int) $registration['duration_months'] <= 6 ? ['BATCH_I','BATCH_II'] : ['REGULAR'];
         if (!in_array($type, $expected, true)) {
             ApiResponse::error('INVALID_BATCH_TYPE', 'Batch type does not match the CTS trade duration.', 422);
         }
-        $year = $pdo->prepare('SELECT id FROM academic_years WHERE id = ?');
+        $year = $pdo->prepare('SELECT year_code FROM academic_years WHERE id = ?');
         $year->execute([$yearId]);
-        if (!$year->fetchColumn()) {
+        $yearCode = $year->fetchColumn();
+        if (!$yearCode) {
             ApiResponse::error('ACADEMIC_YEAR_NOT_FOUND', 'The selected Academic Year does not exist.', 422);
+        }
+        if ($code === '') {
+            $trade = (string) $registration['trade_code'];
+            if (!preg_match('/^[0-9]{1,16}$/D', $trade)) {
+                $trade = 'T' . $registration['trade_id'];
+            }
+            $code = sprintf('%s-U%d-S%d-%s', $trade, $registration['unit_number'], $registration['shift_number'], $yearCode);
+            if ($type !== 'REGULAR') {
+                $code .= $type === 'BATCH_I' ? '-I' : '-II';
+            }
         }
         try {
             $stmt = $pdo->prepare(
@@ -124,7 +100,7 @@ final class AcademicAdmissionApi extends ApiModule
             }
             throw $error;
         }
-        ApiResponse::json(['id' => (int) $pdo->lastInsertId()], 201);
+        ApiResponse::json(['id' => (int) $pdo->lastInsertId(), 'batch_code' => $code], 201);
     }
 
     public function updateBatchStatus(array $session, int $instituteId, int $batchId): never
@@ -967,7 +943,6 @@ final class AcademicAdmissionApi extends ApiModule
             $instituteId = (int) $m[1];
             if ($m[2] === 'academic-years') {
                 if ($method === 'GET') $this->academicYears($session, $instituteId);
-                if ($method === 'POST') $this->createAcademicYear($session, $instituteId);
             }
             if ($m[2] === 'batches') {
                 if ($method === 'GET') $this->batches($session, $instituteId);

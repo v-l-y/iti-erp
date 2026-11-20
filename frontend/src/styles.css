@@ -532,3 +532,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .auth-main { background: #f3f3f3; }
 .auth-form-panel { padding: 30px; border: 1px solid #d1d1d1; background: #fff; border-radius: 2px; }
 .auth-badge { display: inline-flex; border-radius: 2px; background: #e5f1fb; color: #005a9e; }
+
+.correction-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+@media (max-width: 700px) {
+  .subject-row { grid-template-columns: minmax(0, 1fr); }
+  .subject-editor, .subject-row .form-field { min-width: 0; }
+}

@@ -39,10 +39,6 @@
           {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
           }
         ],
         "method": "POST",
@@ -74,10 +70,6 @@
           {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
           }
         ],
         "method": "POST",
@@ -109,10 +101,6 @@
           {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
           }
         ],
         "method": "POST",
@@ -149,7 +137,12 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Second principal CSRF',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"csrf\",j.csrf_token);"
+              "const token = pm.response.json().csrf_token;",
+              "pm.test('Session CSRF token', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(token).to.match(/^[a-f0-9]{64}$/);",
+              "});",
+              "pm.variables.set('secondCsrf', token);"
             ]
           }
         }
@@ -170,7 +163,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{secondCsrf}}"
           }
         ],
         "method": "POST",
@@ -205,7 +198,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{secondCsrf}}"
           }
         ],
         "method": "POST",
@@ -237,10 +230,6 @@
           {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
           }
         ],
         "method": "POST",
@@ -272,10 +261,6 @@
           {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
           }
         ],
         "method": "POST",
@@ -335,7 +320,12 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('CSRF',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.csrf_token)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"csrf\",j.csrf_token);"
+              "const token = pm.response.json().csrf_token;",
+              "pm.test('Session CSRF token', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(token).to.match(/^[a-f0-9]{64}$/);",
+              "});",
+              "pm.variables.set('principalCsrf', token);"
             ]
           }
         }
@@ -356,7 +346,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -414,7 +404,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -428,7 +418,7 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Trade',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"trade\",j.id);"
+              "pm.test('Shared masters are CLI-managed', () => pm.response.to.have.status(405));"
             ]
           }
         }
@@ -451,7 +441,9 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('List trades',()=>{pm.response.to.have.status(200);pm.expect(Boolean(j.data.length>0)).to.eql(true)}); "
+              "const trade = pm.response.json().data.find(row => row.dgt_trade_code === \"QAreleaseqa\");",
+              "pm.test(\"CLI trade is available\", () => { pm.response.to.have.status(200); pm.expect(trade).to.exist; });",
+              "if (trade) pm.collectionVariables.set(\"trade\", trade.id);"
             ]
           }
         }
@@ -472,7 +464,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -486,7 +478,7 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Create shift',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===201) pm.collectionVariables.set(\"myshift\",j.id);"
+              "pm.test('Shared masters are CLI-managed', () => pm.response.to.have.status(405));"
             ]
           }
         }
@@ -509,7 +501,9 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Shift',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"shift\",j.data.find(x=>x.status===\"ACTIVE\").id);"
+              "const shift = pm.response.json().data.find(row => Number(row.shift_number) === 1);",
+              "pm.test(\"CLI shift is available\", () => { pm.response.to.have.status(200); pm.expect(shift).to.exist; });",
+              "if (shift) { pm.collectionVariables.set(\"shift\", shift.id); pm.collectionVariables.set(\"myshift\", shift.id); }"
             ]
           }
         }
@@ -530,7 +524,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -544,7 +538,7 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Create year',()=>{pm.response.to.have.status(201);pm.expect(Boolean(true)).to.eql(true)}); "
+              "pm.test('Shared masters are CLI-managed', () => pm.response.to.have.status(405));"
             ]
           }
         }
@@ -611,7 +605,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -646,7 +640,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -681,7 +675,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -716,7 +710,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -751,7 +745,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -786,7 +780,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -821,7 +815,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -856,7 +850,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -914,7 +908,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -972,7 +966,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1007,7 +1001,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1042,7 +1036,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1077,7 +1071,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1158,7 +1152,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1193,7 +1187,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1228,7 +1222,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1263,7 +1257,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1298,7 +1292,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1333,7 +1327,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1368,7 +1362,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1426,7 +1420,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1461,7 +1455,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1496,7 +1490,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1531,7 +1525,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1566,7 +1560,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "GET"
@@ -1597,7 +1591,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1632,7 +1626,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1667,7 +1661,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1702,7 +1696,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1737,7 +1731,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1772,7 +1766,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1876,7 +1870,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1934,7 +1928,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -1969,7 +1963,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2004,7 +1998,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2430,7 +2424,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2465,7 +2459,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2500,7 +2494,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2535,7 +2529,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2570,7 +2564,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2584,7 +2578,7 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Deactivate cts-trades',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+              "pm.test('Shared masters are CLI-managed', () => pm.response.to.have.status(404));"
             ]
           }
         }
@@ -2605,7 +2599,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2619,7 +2613,7 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Deactivate shifts',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); "
+              "pm.test('Shared masters are CLI-managed', () => pm.response.to.have.status(404));"
             ]
           }
         }
@@ -2640,7 +2634,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2675,7 +2669,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2707,10 +2701,6 @@
           {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
           }
         ],
         "method": "POST",
@@ -2770,7 +2760,12 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Admin csrf',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"csrf\",j.csrf_token);"
+              "const token = pm.response.json().csrf_token;",
+              "pm.test('Session CSRF token', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(token).to.match(/^[a-f0-9]{64}$/);",
+              "});",
+              "pm.variables.set('adminCsrf', token);"
             ]
           }
         }
@@ -2814,7 +2809,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{adminCsrf}}"
           }
         ],
         "method": "POST",
@@ -2846,10 +2841,6 @@
           {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
           }
         ],
         "method": "POST",
@@ -2886,7 +2877,12 @@
           "listen": "test",
           "script": {
             "exec": [
-              "const j=pm.response.json(); pm.test('Principal csrf',()=>{pm.response.to.have.status(200);pm.expect(Boolean(true)).to.eql(true)}); if(pm.response.code===200) pm.collectionVariables.set(\"csrf\",j.csrf_token);"
+              "const token = pm.response.json().csrf_token;",
+              "pm.test('Session CSRF token', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(token).to.match(/^[a-f0-9]{64}$/);",
+              "});",
+              "pm.variables.set('principalCsrf', token);"
             ]
           }
         }
@@ -2907,7 +2903,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",
@@ -2942,7 +2938,7 @@
           },
           {
             "key": "X-CSRF-Token",
-            "value": "{{csrf}}"
+            "value": "{{principalCsrf}}"
           }
         ],
         "method": "POST",

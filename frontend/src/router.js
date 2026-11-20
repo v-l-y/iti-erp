@@ -6,7 +6,6 @@ const LoginView = () => import('./views/LoginView.vue')
 const NotFoundView = () => import('./views/NotFoundView.vue')
 const AuthenticationView = () => import('./views/AuthenticationView.vue')
 const InstituteView = () => import('./views/InstituteView.vue')
-const CtsTradesView = () => import('./views/CtsTradesView.vue')
 const TradeUnitsView = () => import('./views/TradeUnitsView.vue')
 const ITSUView = () => import('./views/ITSUView.vue')
 const BatchView = () => import('./views/BatchView.vue')
@@ -18,7 +17,6 @@ const workspaceChildren = () => [
   { path: '', component: HomeView },
   { path: 'authentication', component: AuthenticationView },
   { path: 'institute', component: InstituteView },
-  { path: 'cts-trades', component: CtsTradesView },
   { path: 'trade-units', component: TradeUnitsView },
   { path: 'itsu', component: ITSUView },
   { path: 'batches', component: BatchView },

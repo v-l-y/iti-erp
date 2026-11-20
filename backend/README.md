@@ -33,10 +33,11 @@ backend/
 3. From the repository root, start PHP:
 
    ```sh
-   php -S 127.0.0.1:8080 -t backend/public backend/public/router.php
+   php -S 127.0.0.1:8080 -t backend/public
    ```
 
-4. Set frontend `VITE_API_BASE_URL=http://127.0.0.1:8080`.
+4. Open `http://127.0.0.1:8080/api/health` to check that the API responds.
+5. Set frontend `VITE_API_BASE_URL=http://127.0.0.1:8080`.
 
 Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `__Host-iti_session` cookie and HTTPS. `APP_ORIGIN` must exactly match the frontend origin.
 
@@ -75,13 +76,12 @@ Verify actual index definitions and new columns after each script. MySQL DDL imp
 | POST | `/api/institutes/initial` | Atomically create authorized Principal's first institute |
 | GET/POST | `/api/institutes/<id>/memberships` | List active members or grant an activated user the Administrator role (`users.manage`; Principal grant authority) |
 | POST | `/api/institutes/<id>/memberships/<membership-id>/revoke` | Revoke another Administrator membership with an audited reason |
-| GET/POST | `/api/master/cts-trades?institute_id=<id>` | Read/create global CTS trades; writes require `masters.manage` |
-| GET/POST | `/api/master/shifts?institute_id=<id>` | Read/create global shifts; writes require `masters.manage` |
-| POST | `/api/master/{cts-trades|shifts}/<id>/status?institute_id=<id>` | Activate or deactivate a shared master; existing institute records are retained |
+| GET | `/api/master/cts-trades?institute_id=<id>` | List global CTS trades |
+| GET | `/api/master/shifts?institute_id=<id>` | List global shifts |
 | GET/POST | `/api/institutes/<id>/trade-units` | Read/create institute trade units |
 | GET/POST | `/api/institutes/<id>/itsu` | Read/create institute ITSU registrations |
 | POST | `/api/institutes/<id>/{trade-units|itsu}/<record-id>/status` | Activate/deactivate an institute unit or ITSU while retaining history |
-| GET/POST | `/api/institutes/<id>/academic-years` | Read shared Academic Year records; creation requires `masters.manage` because the records are common across institutes |
+| GET | `/api/institutes/<id>/academic-years` | Read shared Academic Year records |
 | GET/POST | `/api/institutes/<id>/batches` | Read/create batches linked to ITSU and Academic Year |
 | POST | `/api/institutes/<id>/batches/<batch-id>/status` | Transition a planned batch to active/cancelled, or an active batch to completed/cancelled |
 | GET/POST | `/api/institutes/<id>/course-years` | Read/create institute batch Course Year plans and training dates |
@@ -130,7 +130,7 @@ Verify actual index definitions and new columns after each script. MySQL DDL imp
 | POST | `/api/institutes/<id>/payment-reversals/<id>/execute` | Reverse payment, void receipt, post ledger/cash movement |
 | GET | `/api/institutes/<id>/{fee-adjustments\|fee-waivers\|fee-refunds\|payment-reversals}` | Read institute-scoped review queues for those fee workflows |
 
-Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; institute core writes use `institute.manage`; shared master writes, including Academic Year creation, use `masters.manage`; membership reads/writes use `users.manage` and only a Principal can grant/revoke Administrator memberships. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access. There are no default grants; trusted operators can explicitly grant/revoke catalog codes with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
+Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; institute core writes use `institute.manage`; shared masters are maintained with `php backend/bin/global-master.php --help`; membership reads/writes use `users.manage` and only a Principal can grant/revoke Administrator memberships. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access. There are no default grants; trusted operators can explicitly grant/revoke catalog codes with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
 
 ## Trusted Principal invitation
 

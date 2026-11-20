@@ -9,7 +9,6 @@ export const navigationGroups = [
     label: 'Institute setup',
     items: [
       { path: '/app/institute', label: 'Institute profile', icon: 'pi pi-building' },
-      { path: '/app/cts-trades', label: 'CTS trade catalog', icon: 'pi pi-book' },
       { path: '/app/trade-units', label: 'Trade units', icon: 'pi pi-objects-column' },
       { path: '/app/itsu', label: 'ITSU register', icon: 'pi pi-sitemap' },
       { path: '/app/batches', label: 'Batches', icon: 'pi pi-calendar' },

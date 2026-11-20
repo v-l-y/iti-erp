@@ -1,0 +1,156 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../src/Core/bootstrap.php';
+
+final class GlobalMasterCommand
+{
+    private const TABLES = ['trade' => 'cts_trades', 'shift' => 'shifts', 'year' => 'academic_years'];
+    private const USAGE = <<<HELP
+    php backend/bin/global-master.php <trade|shift|year> list
+    php backend/bin/global-master.php <kind> create <fields>
+    php backend/bin/global-master.php <kind> update <id> <fields>
+    php backend/bin/global-master.php <kind> status <id> <status>
+    php backend/bin/global-master.php <kind> delete <id>
+
+    trade fields: "Trade name" DGT-code duration-months unit-strength [trade-code]
+    shift fields: shift-number "Shift name"
+    year fields:  YYYY-YYYY YYYY-MM-DD YYYY-MM-DD
+    Trade and shift default to ACTIVE. Status values: ACTIVE, INACTIVE.
+    Years default to PLANNED. Status values: PLANNED, ACTIVE, COMPLETED.
+    Update replaces the fields of an unused record. Use status for linked records.
+    HELP;
+
+    public function run(array $args): void
+    {
+        if (!$args || $args === ['--help']) {
+            echo self::USAGE, PHP_EOL;
+            return;
+        }
+        $kind = array_shift($args);
+        $action = array_shift($args);
+        $table = self::TABLES[$kind] ?? null;
+        if (!$table || !in_array($action, ['list', 'create', 'update', 'status', 'delete'], true)) {
+            throw new InvalidArgumentException(self::USAGE);
+        }
+        $db = Database::connection();
+        if ($action === 'list' && !$args) {
+            $rows = $db->query("SELECT * FROM $table ORDER BY id")->fetchAll();
+            echo json_encode($rows, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), PHP_EOL;
+            return;
+        }
+        if ($action === 'create') {
+            $fields = $this->fields($kind, $args);
+            $columns = implode(', ', array_keys($fields));
+            $parameters = implode(', ', array_fill(0, count($fields), '?'));
+            $db->prepare("INSERT INTO $table ($columns) VALUES ($parameters)")->execute(array_values($fields));
+            echo 'Created ', $kind, ' ID ', $db->lastInsertId(), PHP_EOL;
+            return;
+        }
+        $id = array_shift($args);
+        if (!$id || !ctype_digit($id) || (int) $id < 1) {
+            throw new InvalidArgumentException(self::USAGE);
+        }
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare("SELECT id FROM $table WHERE id = ? FOR UPDATE");
+            $find->execute([$id]);
+            if (!$find->fetchColumn()) {
+                throw new RuntimeException("Unknown $kind ID $id.");
+            }
+            if ($action === 'delete' && !$args) {
+                $db->prepare("DELETE FROM $table WHERE id = ?")->execute([$id]);
+            } elseif ($action === 'status') {
+                $allowed = $kind === 'year' ? ['PLANNED', 'ACTIVE', 'COMPLETED'] : ['ACTIVE', 'INACTIVE'];
+                if (count($args) !== 1 || !in_array($args[0], $allowed, true)) {
+                    throw new InvalidArgumentException('Choose a status from ' . implode(', ', $allowed));
+                }
+                $db->prepare("UPDATE $table SET status = ? WHERE id = ?")->execute([$args[0], $id]);
+            } elseif ($action === 'update') {
+                $fields = $this->fields($kind, $args);
+                $references = [
+                    'trade' => ['trade_units' => 'cts_trade_id', 'fee_structures' => 'cts_trade_id'],
+                    'shift' => ['itsu_register' => 'shift_id'],
+                    'year' => ['batches' => 'academic_year_id', 'batch_course_years' => 'academic_year_id'],
+                ];
+                foreach ($references[$kind] as $child => $column) {
+                    $used = $db->prepare("SELECT 1 FROM $child WHERE $column = ? LIMIT 1");
+                    $used->execute([$id]);
+                    if ($used->fetchColumn()) {
+                        throw new RuntimeException("Record is in use by $child. Only its status can change.");
+                    }
+                }
+                $set = implode(' = ?, ', array_keys($fields)) . ' = ?';
+                $db->prepare("UPDATE $table SET $set WHERE id = ?")->execute([...array_values($fields), $id]);
+            } else {
+                throw new InvalidArgumentException(self::USAGE);
+            }
+            $db->commit();
+        } catch (Throwable $error) {
+            $db->rollBack();
+            throw $error;
+        }
+        echo "$kind $id: $action successful.", PHP_EOL;
+    }
+
+    private function fields(string $kind, array $args): array
+    {
+        $args = array_map('trim', $args);
+        if ($kind === 'trade' && in_array(count($args), [4, 5], true)) {
+            return [
+                'trade_name' => $this->text($args[0], 200),
+                'dgt_trade_code' => $this->text($args[1], 50),
+                'duration_months' => $this->number($args[2]),
+                'unit_strength' => $this->number($args[3]),
+                'trade_code' => isset($args[4]) ? $this->text($args[4], 50) : null,
+            ];
+        }
+        if ($kind === 'shift' && count($args) === 2) {
+            return ['shift_number' => $this->number($args[0]), 'shift_name' => $this->text($args[1], 100)];
+        }
+        if ($kind === 'year' && count($args) === 3) {
+            [$code, $start, $end] = $args;
+            if (!preg_match('/^[0-9]{4}-[0-9]{4}$/D', $code) || !DateValue::isValid($start)
+                || !DateValue::isValid($end) || $end <= $start) {
+                throw new InvalidArgumentException('Use YYYY-YYYY and valid start/end dates with end after start.');
+            }
+            return ['year_code' => $code, 'starts_on' => $start, 'ends_on' => $end];
+        }
+        throw new InvalidArgumentException(self::USAGE);
+    }
+
+    private function number(string $value): int
+    {
+        if (!ctype_digit($value) || (int) $value < 1 || (int) $value > 65535) {
+            throw new InvalidArgumentException('Expected a number from 1 to 65535.');
+        }
+        return (int) $value;
+    }
+
+    private function text(string $value, int $limit): string
+    {
+        if ($value === '' || strlen($value) > $limit) {
+            throw new InvalidArgumentException("Expected a nonempty value of at most $limit bytes.");
+        }
+        return $value;
+    }
+}
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit(1);
+}
+try {
+    (new GlobalMasterCommand())->run(array_slice($argv, 1));
+} catch (Throwable $error) {
+    $message = $error->getMessage();
+    if ($error instanceof PDOException) {
+        $message = match ((int) ($error->errorInfo[1] ?? 0)) {
+            1062 => 'A master record with this unique value already exists.',
+            1451 => 'Record is in use. Change its status instead.',
+            default => 'Database operation failed. Check database configuration and schema.',
+        };
+    }
+    fwrite(STDERR, $message . PHP_EOL);
+    exit(1);
+}

@@ -4,7 +4,7 @@ import RecordDraft from '../components/RecordDraft.vue'
 import { field, text, select, date } from '../lib/fields'
 const studentFields = [
   text('full_name','Trainee name',true), field('mobile_number','Mobile number','tel',true,[],'10 digits'),
-  field('uid_number','UID / Aadhaar number','text',false,[],'Optional � 12 digits'),
+  field('uid_number','UID / Aadhaar number','text',false,[],'Optional · 12 digits'),
   select('gender','Gender',['MALE','FEMALE','OTHERS']), date('date_of_birth','Date of birth',true),
   text('father_guardian_name','Father / guardian name',true), text('mother_name','Mother name',true),
   field('email','Email address','email',true), select('category','Category',['GENERAL','OBC','SC','ST']),
@@ -30,7 +30,7 @@ const application = { id: 'application', label: 'Admission applications', title:
           value: 'student_id',
         }),
       ...studentFields,
-      field('batch_id','Batch','select',true,[],'Choose an available institute batch',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, label: row => `${row.batch_code} � ${row.trade_name} � ${row.year_code}` }), text('state_registration_number','State Registration Number (SRN)',true),
+      field('batch_id','Batch','select',true,[],'Choose an available institute batch',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, label: row => `${row.batch_code} · ${row.trade_name} · ${row.year_code}` }), text('state_registration_number','State Registration Number (SRN)',true),
       text('dgt_session_code','DGT session code',true), date('admitted_on','Admission date',true),
       select('trainee_type','Trainee type',['PRIVATE','TRAINEE']),
       field('is_dual_mode','Dual Mode','select',true,['No','Yes'],'Must match the selected ITSU DST affiliation.'),
@@ -65,16 +65,16 @@ const definition = {
       prn: values.admission_status === 'APPROVED' && !values.prn?.trim() ? 'Enter the PRN to approve.' : '',
       decision_note: values.admission_status === 'CORRECTION_REQUIRED' && !values.decision_note?.trim() ? 'Describe the correction required.' : '',
     }), submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${Number(values.admission_id)}/decision`, toPayload: ({ admission_status, prn, decision_note }) => ({ decision: admission_status, ...(prn ? { prn } : {}), ...(decision_note ? { decision_note } : {}) }), fields: [
-      field('admission_id','Admission to review','select',true,[],'Choose the application to review',false,{ endpoint: id => id ? `/api/institutes/${id}/admissions` : null, filter: row => ['PENDING','CORRECTION_REQUIRED'].includes(row.admission_status), label: row => `#${row.id} � ${row.full_name}` }),
+      field('admission_id','Admission to review','select',true,[],'Choose the application to review',false,{ endpoint: id => id ? `/api/institutes/${id}/admissions` : null, filter: row => ['PENDING','CORRECTION_REQUIRED'].includes(row.admission_status), label: row => `#${row.id} · ${row.full_name}` }),
       select('admission_status','Decision',['CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED']),
       text('prn','PRN (required for approval)'),
       field('decision_note','Decision note','textarea'),
     ]},
-    { id: 'enrollment', label: 'Enrollments', title: 'Approved enrollment register', description: 'Approval creates the enrollment atomically. This register reflects the server status and original admission batch.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, readOnly: true, rowActions: [{
+    { id: 'enrollment', columns: ['id','full_name','prn','state_registration_number','batch_code','trade_name','shift_name','status'], label: 'Enrollments', title: 'Approved enrollment register', description: 'Approval creates the enrollment atomically. This register reflects the server status and original admission batch.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, readOnly: true, rowActions: [{
       label: 'Fee account', when: () => can('fees.view'), detailsEndpoint: (row,id) => `/api/institutes/${id}/enrollments/${row.id}/fee-account`,
     }], fields: [] },
     { id: 'enrollmentStatus', writePermission: 'admission.review', label: 'Enrollment status', title: 'Complete or end enrollment', description: 'Complete an enrollment after the required Course Years pass, or record a withdrawal or cancellation with a reason.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, submitEndpoint: (values,id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`, toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }), fields: [
-      field('enrollment_id','Active enrollment','select',true,[],'Choose the enrollment to update',false,{ endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, filter: row => row.status === 'ACTIVE', label: row => `#${row.id} � ${row.full_name} � ${row.batch_code}` }),
+      field('enrollment_id','Active enrollment','select',true,[],'Choose the enrollment to update',false,{ endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, filter: row => row.status === 'ACTIVE', label: row => `#${row.id} · ${row.full_name} · ${row.batch_code}` }),
       select('status','Final status',['COMPLETED','WITHDRAWN','CANCELLED']),
       field('reason','Reason','textarea',true),
     ]},

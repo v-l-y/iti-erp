@@ -9,6 +9,7 @@ const enrollments = ref([])
 const attempts = ref([])
 const certificates = ref([])
 const loading = ref(false)
+const registerError = ref('')
 const saving = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -16,6 +17,7 @@ const dialogVisible = ref(false)
 const dialogMode = ref('attempt')
 const correctionDialogVisible = ref(false)
 const correctionSaving = ref(false)
+const resultReadOnly = ref(false)
 const correctionHistory = ref([])
 const correctionSubjects = ref([])
 const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_result_id: '', subject_name: '', result_status: 'PENDING', maximum_marks: null, marks_obtained: null, result_declared_on: '', reason: '' })
@@ -49,6 +51,7 @@ watch(correctionOverall, value => {
 
 async function loadAll() {
   if (!base.value) return
+  registerError.value = ''
   loading.value = true
   error.value = ''
   try {
@@ -61,7 +64,7 @@ async function loadAll() {
     attempts.value = attemptData.data || []
     certificates.value = certificateData.data || []
   } catch (cause) {
-    error.value = cause.message
+    registerError.value = cause.message
   } finally {
     loading.value = false
   }
@@ -71,6 +74,29 @@ watch(() => form.enrollment_id, () => {
   if (!courseYearOptions.value.includes(Number(form.course_year))) form.course_year = 1
 })
 
+const latestResults = computed(() => {
+  const latest = new Map()
+  for (const row of attempts.value) {
+    const key = `${row.enrollment_id}/${row.course_year}`
+    if (Number(row.attempt_number) > Number(latest.get(key)?.attempt_number || 0)) latest.set(key, row)
+  }
+  return latest
+})
+const issuedEnrollments = computed(() => new Set(certificates.value
+  .filter(row => row.issue_status === 'ISSUED').map(row => row.enrollment_id)))
+function correctionLocked(row) {
+  return row.enrollment_status !== 'ACTIVE' || issuedEnrollments.value.has(row.enrollment_id)
+    || latestResults.value.get(`${row.enrollment_id}/${row.course_year}`)?.id !== row.id
+}
+function eligibility(record) {
+  if (record.issue_status === 'ISSUED') return 'Issued'
+  const enrollment = enrollments.value.find(row => row.id === record.enrollment_id)
+  if (!enrollment) return 'Checked on issue'
+  if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) return 'Enrollment inactive'
+  const years = Number(enrollment.duration_months) > 12 ? [1, 2] : [1]
+  return years.every(year => latestResults.value.get(`${enrollment.id}/${year}`)?.result_status === 'PASS')
+    ? 'Eligible' : 'Passing result required'
+}
 function enrollmentLabel(row) { return `#${row.id} · ${row.full_name} · ${row.trade_name} · ${row.batch_code}` }
 function addSubject() { form.subjects.push({ subject_name: '', maximum_marks: null, marks_obtained: null, result_status: 'PENDING' }) }
 function openAttempt() {
@@ -102,6 +128,7 @@ async function openCorrection(row) {
     })
     correctionSubjects.value = (data.subjects || []).filter(item => Number(item.exam_attempt_id) === Number(row.id))
     correctionHistory.value = (data.corrections || []).filter(item => Number(item.exam_attempt_id) === Number(row.id))
+    resultReadOnly.value = correctionLocked(row)
     correctionDialogVisible.value = true
   } catch (cause) {
     error.value = cause.message
@@ -112,6 +139,7 @@ function snapshotText(value) {
   catch { return String(value || '') }
 }
 async function submitCorrection() {
+  if (resultReadOnly.value) return
   if (!correctionForm.reason.trim()) {
     error.value = 'Enter the reason for correcting this result.'
     return
@@ -185,8 +213,8 @@ async function submit() {
     if (dialogMode.value === 'attempt') {
       const subjects = form.subjects.map(item => ({
         subject_name: item.subject_name.trim(),
-        maximum_marks: item.maximum_marks === '' ? null : Number(item.maximum_marks),
-        marks_obtained: item.result_status === 'ABSENT' || item.marks_obtained === '' ? null : Number(item.marks_obtained),
+        maximum_marks: item.maximum_marks ?? null,
+        marks_obtained: item.result_status === 'ABSENT' ? null : item.marks_obtained ?? null,
         result_status: item.result_status,
       }))
       await apiMutate(`${base.value}/enrollments/${enrollmentId}/exams`, {
@@ -221,12 +249,13 @@ async function submit() {
 <template>
   <section class="module-page">
     <div class="page-heading"><div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> Examinations</p><h1>Exams & certificates</h1><p class="page-subtitle">Record subject outcomes, preserve supplementary attempts and manage CTS certificates.</p></div><Tag value="Connected to backend" severity="success" /></div>
-    <div class="erp-command-bar"><div class="command-context"><i class="pi pi-graduation-cap"></i><strong>{{ activeTab === 'attempts' ? 'Exam attempts' : 'CTS certificates' }}</strong><span class="command-count">{{ loading ? 'Loading…' : activeTab === 'attempts' ? `${attempts.length} results` : `${certificates.length} records` }}</span></div><div v-if="base" class="command-actions"><Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" /><Button v-if="activeTab === 'attempts'" :disabled="!session.permissions.includes('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" /><Button v-else :disabled="!session.permissions.includes('examination.manage')" label="Create certificate record" icon="pi pi-plus" @click="openCertificate" /></div></div>
+    <div class="erp-command-bar"><div class="command-context"><i class="pi pi-graduation-cap"></i><strong>{{ activeTab === 'attempts' ? 'Exam attempts' : 'CTS certificates' }}</strong><span class="command-count">{{ registerError ? 'Register unavailable' : loading ? 'Loading…' : activeTab === 'attempts' ? `${attempts.length} results` : `${certificates.length} records` }}</span></div><div v-if="base" class="command-actions"><Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" /><Button v-if="activeTab === 'attempts'" :disabled="!session.permissions.includes('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" /><Button v-else :disabled="!session.permissions.includes('examination.manage')" label="Create certificate record" icon="pi pi-plus" @click="openCertificate" /></div></div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div><div v-if="error && !dialogVisible" class="notice error-notice" role="alert">{{ error }}</div>
     <div class="section-menu" role="tablist" aria-label="Exams and certificates"><button type="button" role="tab" :aria-selected="activeTab==='attempts'" :class="['section-button',{selected:activeTab==='attempts'}]" @click="activeTab='attempts'">Exam attempts</button><button type="button" role="tab" :aria-selected="activeTab==='certificates'" :class="['section-button',{selected:activeTab==='certificates'}]" @click="activeTab='certificates'">CTS certificates</button></div>
-    <section v-if="activeTab==='attempts'" class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Attempt and paper results</h2><p>Overall results are derived from the subject outcomes and checked by the backend.</p></div></div><DataTable :value="attempts" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="course_year" header="Course year"/><Column field="attempt_number" header="Attempt"/><Column field="attempt_type" header="Type"/><Column field="subject_name" header="Subject"/><Column field="subject_result" header="Subject result"/><Column field="result_status" header="Overall result"/><Column field="result_declared_on" header="Declared"/><Column header="Actions"><template #body="{data}"><Button v-if="session.permissions.includes('examination.manage') && data.enrollment_status==='ACTIVE' && data.subject_result_id" label="Correct result" icon="pi pi-pencil" size="small" severity="secondary" @click="openCorrection(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No exam attempts yet</strong><span>Choose an active enrollment to record its main or supplementary attempt.</span></div></template></DataTable></section>
-    <section v-else class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Certificate register</h2><p>Certificate issue eligibility is verified by the backend against required passing results.</p></div></div><DataTable :value="certificates" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="certificate_type" header="Type"/><Column field="issue_status" header="Status"/><Column field="certificate_number" header="Certificate number"/><Column field="issued_on" header="Issued on"/><Column header="Actions"><template #body="{data}"><Button v-if="session.permissions.includes('certificate.issue') && data.issue_status==='NOT_ISSUED'" label="Issue certificate" icon="pi pi-check" size="small" @click="openIssue(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No certificate records yet</strong><span>Create a NOT_ISSUED record before issuing a certificate.</span></div></template></DataTable></section>
-    <div class="erp-list-footer"><span>{{ activeTab==='attempts' ? attempts.length : certificates.length }} saved records</span><span>Server authorization and eligibility checks apply</span></div>
+    <div v-if="registerError" class="notice error-notice" role="alert">{{ registerError }}</div>
+    <section v-else-if="activeTab==='attempts'" class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Attempt and paper results</h2><p>Overall results are derived from the subject outcomes and checked by the backend.</p></div></div><DataTable :value="attempts" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="course_year" header="Course year"/><Column field="attempt_number" header="Attempt"/><Column field="attempt_type" header="Type"/><Column field="subject_name" header="Subject"/><Column field="subject_result" header="Subject result"/><Column field="result_status" header="Overall result"/><Column field="result_declared_on" header="Declared"/><Column header="Actions"><template #body="{data}"><Button v-if="session.permissions.includes('examination.manage') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" @click="openCorrection(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No exam attempts yet</strong><span>Choose an active enrollment to record its main or supplementary attempt.</span></div></template></DataTable></section>
+    <section v-else class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Certificate register</h2><p>Certificate issue eligibility is verified by the backend against required passing results.</p></div></div><DataTable :value="certificates" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="certificate_type" header="Type"/><Column field="issue_status" header="Status"/><Column header="Eligibility"><template #body="{data}">{{ eligibility(data) }}</template></Column><Column field="certificate_number" header="Certificate number"/><Column field="issued_on" header="Issued on"/><Column header="Actions"><template #body="{data}"><Button v-if="session.permissions.includes('certificate.issue') && data.issue_status==='NOT_ISSUED'" :disabled="!['Eligible', 'Checked on issue'].includes(eligibility(data))" label="Issue certificate" icon="pi pi-check" size="small" @click="openIssue(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No certificate records yet</strong><span>Create a NOT_ISSUED record before issuing a certificate.</span></div></template></DataTable></section>
+    <div v-if="!registerError" class="erp-list-footer"><span>{{ activeTab==='attempts' ? attempts.length : certificates.length }} saved records</span><span>Server authorization and eligibility checks apply</span></div>
 
     <Dialog v-model:visible="dialogVisible" modal :header="dialogMode==='attempt'?'Record exam attempt':dialogMode==='certificate'?'Create certificate record':'Issue CTS certificate'" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
       <form class="details-form" novalidate @submit.prevent="submit">
@@ -243,18 +272,18 @@ async function submit() {
         <div v-if="error && dialogVisible" class="notice error-notice" role="alert">{{ error }}</div><div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="dialogVisible=false"/><Button :label="dialogMode==='attempt'?'Save attempt':dialogMode==='certificate'?'Create record':'Issue certificate'" icon="pi pi-save" type="submit" :loading="saving"/></div>
       </form>
     </Dialog>
-    <Dialog v-model:visible="correctionDialogVisible" modal header="Correct exam result" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
+    <Dialog v-model:visible="correctionDialogVisible" modal :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
       <form class="details-form" @submit.prevent="submitCorrection">
         <div class="notice" role="note">Correct only the latest attempt for an active enrollment. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</div>
-        <div class="form-grid">
+        <fieldset class="form-grid correction-fields" :disabled="resultReadOnly">
           <div class="form-field wide-field"><label>Subject / paper</label><InputText :model-value="correctionForm.subject_name" readonly/></div>
-          <div class="form-field"><label for="correction-status">Subject result</label><Select id="correction-status" v-model="correctionForm.result_status" :options="['PENDING','PASS','FAIL','ABSENT']"/></div>
+          <div class="form-field"><label for="correction-status">Subject result</label><Select :disabled="resultReadOnly" id="correction-status" v-model="correctionForm.result_status" :options="['PENDING','PASS','FAIL','ABSENT']"/></div>
           <div class="form-field"><label for="correction-maximum">Maximum marks</label><InputNumber id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2"/></div>
           <div class="form-field"><label for="correction-marks">Marks obtained</label><InputNumber id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status==='ABSENT'"/></div>
           <div class="form-field"><label>Overall result</label><InputText :model-value="correctionOverall" readonly/></div>
           <div class="form-field"><label for="correction-date">Result declaration date</label><input id="correction-date" v-model="correctionForm.result_declared_on" type="date" :disabled="correctionOverall==='PENDING'"/></div>
-          <div class="form-field wide-field"><label for="correction-reason">Correction reason <span class="required">*</span></label><Textarea id="correction-reason" v-model="correctionForm.reason" rows="3" auto-resize maxlength="500" required/></div>
-        </div>
+          <div v-if="!resultReadOnly" class="form-field wide-field"><label for="correction-reason">Correction reason <span class="required">*</span></label><Textarea id="correction-reason" v-model="correctionForm.reason" rows="3" auto-resize maxlength="500" required/></div>
+        </fieldset>
         <section class="account-history-section">
           <h3>Correction history <span>({{ correctionHistory.length }})</span></h3>
           <div v-for="item in correctionHistory" :key="item.id" class="correction-history-item">
@@ -265,7 +294,7 @@ async function submit() {
           <p v-if="!correctionHistory.length" class="field-hint">No corrections recorded for this attempt.</p>
         </section>
         <div v-if="error" class="notice error-notice" role="alert">{{ error }}</div>
-        <div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="correctionDialogVisible=false"/><Button label="Save correction" icon="pi pi-save" type="submit" :loading="correctionSaving"/></div>
+        <div class="form-actions"><Button :label="resultReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="correctionDialogVisible=false"/><Button v-if="!resultReadOnly" label="Save correction" icon="pi pi-save" type="submit" :loading="correctionSaving"/></div>
       </form>
     </Dialog>
   </section>
