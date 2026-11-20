@@ -13,7 +13,7 @@ const studentFields = [
   select('pwd_category','PWD category',['BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY'],false),
   select('economically_weaker_section','EWS',['No','Yes']),
 ]
-const application = { id: 'application', label: 'Admission applications', title: 'Application & trainee details', description: 'Save the trainee and application together. Select a batch linked to an ITSU that already has a Course Year 1 plan; institute, trade, unit and shift are resolved through that relationship.', endpoint: id => id ? `/api/institutes/${id}/admissions` : null, validate: values => ({ state_registration_number: String(values.state_registration_number || '').length > 30 ? 'Use 30 characters or fewer.' : '', dgt_session_code: String(values.dgt_session_code || '').length > 15 ? 'Use 15 characters or fewer.' : '', email: String(values.email || '').length > 191 ? 'Use 191 characters or fewer.' : '' }), toPayload: ({ has_disability, economically_weaker_section, pwd_category, uid_number, reuse_student_id, ...data }) => ({
+const application = { id: 'application', label: 'Admission applications', title: 'Application & trainee details', description: 'Save the trainee and application together. Choose an eligible active batch in the official admission window. Course Year 1 is created automatically when a batch is registered.', endpoint: id => id ? `/api/institutes/${id}/admissions` : null, validate: values => ({ state_registration_number: String(values.state_registration_number || '').length > 30 ? 'Use 30 characters or fewer.' : '', dgt_session_code: String(values.dgt_session_code || '').length > 15 ? 'Use 15 characters or fewer.' : '', email: String(values.email || '').length > 191 ? 'Use 191 characters or fewer.' : '' }), toPayload: ({ has_disability, economically_weaker_section, pwd_category, uid_number, reuse_student_id, ...data }) => ({
       ...(reuse_student_id ? { reuse_student_id: Number(reuse_student_id) } : {}),
       batch_id: data.batch_id, state_registration_number: data.state_registration_number, dgt_session_code: data.dgt_session_code,
       admitted_on: data.admitted_on, trainee_type: data.trainee_type, is_dual_mode: data.is_dual_mode === 'Yes',
@@ -30,7 +30,7 @@ const application = { id: 'application', label: 'Admission applications', title:
           value: 'student_id',
         }),
       ...studentFields,
-      field('batch_id','Batch','select',true,[],'Choose an available institute batch',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, label: row => `${row.batch_code} · ${row.trade_name} · ${row.year_code}` }), text('state_registration_number','State Registration Number (SRN)',true),
+      field('batch_id','Batch','select',true,[],'Choose an active batch in its authorised admission window',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: row => row.status === 'ACTIVE' && row.intake_status === 'ACTIVE' && Boolean(row.admission_start_date) && new Date().toISOString().slice(0,10) >= row.admission_start_date && new Date().toISOString().slice(0,10) <= row.admission_end_date, label: row => `${row.batch_code} · ${row.trade_name} · Session ${row.dgt_session} · ${row.training_pattern}` }), text('state_registration_number','State Registration Number (SRN)',true),
       text('dgt_session_code','DGT session code',true), date('admitted_on','Admission date',true),
       select('trainee_type','Trainee type',['PRIVATE','TRAINEE']),
       field('is_dual_mode','Dual Mode','select',true,['No','Yes'],'Must match the selected ITSU DST affiliation.'),
