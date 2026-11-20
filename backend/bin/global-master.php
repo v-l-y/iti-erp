@@ -5,9 +5,9 @@ require_once __DIR__ . '/../src/Core/bootstrap.php';
 
 final class GlobalMasterCommand
 {
-    private const TABLES = ['trade' => 'cts_trades', 'shift' => 'shifts', 'year' => 'academic_years'];
+    private const TABLES = ['trade' => 'cts_trades', 'shift' => 'shifts'];
     private const USAGE = <<<HELP
-    php backend/bin/global-master.php <trade|shift|year> list
+    php backend/bin/global-master.php <trade|shift> list
     php backend/bin/global-master.php <kind> create <fields>
     php backend/bin/global-master.php <kind> update <id> <fields>
     php backend/bin/global-master.php <kind> status <id> <status>
@@ -15,9 +15,8 @@ final class GlobalMasterCommand
 
     trade fields: "Trade name" DGT-code duration-months unit-strength [trade-code]
     shift fields: shift-number "Shift name"
-    year fields:  YYYY-YYYY YYYY-MM-DD YYYY-MM-DD
+    Academic Intakes: use php backend/bin/academic-intake.php instead.
     Trade and shift default to ACTIVE. Status values: ACTIVE, INACTIVE.
-    Years default to PLANNED. Status values: PLANNED, ACTIVE, COMPLETED.
     Update replaces the fields of an unused record. Use status for linked records.
     HELP;
 
@@ -30,6 +29,9 @@ final class GlobalMasterCommand
         $kind = array_shift($args);
         $action = array_shift($args);
         $table = self::TABLES[$kind] ?? null;
+        if ($kind === 'year') {
+            throw new InvalidArgumentException('Academic Year Master is retired. Use php backend/bin/academic-intake.php.');
+        }
         if (!$table || !in_array($action, ['list', 'create', 'update', 'status', 'delete'], true)) {
             throw new InvalidArgumentException(self::USAGE);
         }
@@ -61,7 +63,7 @@ final class GlobalMasterCommand
             if ($action === 'delete' && !$args) {
                 $db->prepare("DELETE FROM $table WHERE id = ?")->execute([$id]);
             } elseif ($action === 'status') {
-                $allowed = $kind === 'year' ? ['PLANNED', 'ACTIVE', 'COMPLETED'] : ['ACTIVE', 'INACTIVE'];
+                $allowed = ['ACTIVE', 'INACTIVE'];
                 if (count($args) !== 1 || !in_array($args[0], $allowed, true)) {
                     throw new InvalidArgumentException('Choose a status from ' . implode(', ', $allowed));
                 }
@@ -71,8 +73,7 @@ final class GlobalMasterCommand
                 $references = [
                     'trade' => ['trade_units' => 'cts_trade_id', 'fee_structures' => 'cts_trade_id'],
                     'shift' => ['itsu_register' => 'shift_id'],
-                    'year' => ['batches' => 'academic_year_id', 'batch_course_years' => 'academic_year_id'],
-                ];
+                    ];
                 foreach ($references[$kind] as $child => $column) {
                     $used = $db->prepare("SELECT 1 FROM $child WHERE $column = ? LIMIT 1");
                     $used->execute([$id]);
@@ -107,14 +108,6 @@ final class GlobalMasterCommand
         }
         if ($kind === 'shift' && count($args) === 2) {
             return ['shift_number' => $this->number($args[0]), 'shift_name' => $this->text($args[1], 100)];
-        }
-        if ($kind === 'year' && count($args) === 3) {
-            [$code, $start, $end] = $args;
-            if (!preg_match('/^[0-9]{4}-[0-9]{4}$/D', $code) || !DateValue::isValid($start)
-                || !DateValue::isValid($end) || $end <= $start) {
-                throw new InvalidArgumentException('Use YYYY-YYYY and valid start/end dates with end after start.');
-            }
-            return ['year_code' => $code, 'starts_on' => $start, 'ends_on' => $end];
         }
         throw new InvalidArgumentException(self::USAGE);
     }
