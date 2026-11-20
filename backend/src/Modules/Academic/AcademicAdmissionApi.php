@@ -434,11 +434,6 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('ADMISSION_WINDOW_CLOSED',
                     'Admission date is outside the verified, active intake admission window.', 422);
             }
-            if ((string) $sessionCode !== (string) $batchRow['dgt_session']) {
-                $pdo->rollBack();
-                ApiResponse::error('DGT_SESSION_MISMATCH', 'Admission DGT Session does not match the selected batch intake.', 422);
-            }
-
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
                  AND course_year = 1'
