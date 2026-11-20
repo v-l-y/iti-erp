@@ -30,7 +30,7 @@ const application = { id: 'application', label: 'Admission applications', title:
           value: 'student_id',
         }),
       ...studentFields,
-      field('batch_id','Batch','select',true,[],'Choose an active batch in its authorised admission window',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: row => row.status === 'ACTIVE' && row.intake_status === 'ACTIVE' && Boolean(row.admission_start_date) && new Date().toISOString().slice(0,10) >= row.admission_start_date && new Date().toISOString().slice(0,10) <= row.admission_end_date, label: row => `${row.batch_code} · ${row.trade_name} · Session ${row.dgt_session} · ${row.training_pattern}` }), text('state_registration_number','State Registration Number (SRN)',true),
+      field('batch_id','Batch','select',true,[],'Choose an active batch in its authorised admission window',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: row => row.status === 'ACTIVE' && row.intake_status === 'ACTIVE' && Boolean(row.admission_start_date), label: row => `${row.batch_code} · ${row.trade_name} · Session ${row.dgt_session} · ${row.training_pattern}` }), text('state_registration_number','State Registration Number (SRN)',true),
       text('dgt_session_code','DGT session code',true), date('admitted_on','Admission date',true),
       select('trainee_type','Trainee type',['PRIVATE','TRAINEE']),
       field('is_dual_mode','Dual Mode','select',true,['No','Yes'],'Must match the selected ITSU DST affiliation.'),
