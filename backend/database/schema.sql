@@ -352,24 +352,24 @@ CREATE TABLE itsu_register (
 
 -- =======================================================
 -- =======================================================
--- ACADEMIC YEAR, BATCH, ADMISSION AND ENROLLMENT
+-- ACADEMIC INTAKE, BATCH, ADMISSION AND ENROLLMENT
 -- DGT upload data is stored here or resolved through the linked batch.
 -- PRN is recorded only after trainee verification.
 -- =======================================================
 
 -- Shared DGT/State calendar references; these are not institute admissions.
 -- One row per DGT session + training pattern. Dates reflect applicable orders.
+-- Intake month is derived from training_start_date, never stored separately.
 -- For REGULAR 2-year trades, the calendar end is the relevant course-year end,
 -- not necessarily completion of the entire two-year trade.
 CREATE TABLE academic_intakes (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     dgt_session SMALLINT UNSIGNED NOT NULL,
     training_pattern ENUM('REGULAR','BATCH_I','BATCH_II') NOT NULL,
-    intake_month CHAR(7) NOT NULL,
     admission_start_date DATE NULL,
     admission_end_date DATE NOT NULL,
     training_start_date DATE NOT NULL,
-    training_end_date DATE NOT NULL,
+    training_period_end_date DATE NOT NULL,
     expected_aitt_period VARCHAR(80) NULL,
     status ENUM('PLANNED','ACTIVE','COMPLETED') NOT NULL DEFAULT 'PLANNED',
     source_order_reference VARCHAR(255) NOT NULL,
@@ -378,8 +378,7 @@ CREATE TABLE academic_intakes (
     UNIQUE KEY uq_academic_intake_session_pattern (dgt_session, training_pattern),
     CONSTRAINT chk_intake_admission_dates CHECK
         (admission_start_date IS NULL OR admission_end_date >= admission_start_date),
-    CONSTRAINT chk_intake_training_dates CHECK (training_end_date >= training_start_date),
-    CONSTRAINT chk_intake_month_format CHECK (intake_month REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$')
+    CONSTRAINT chk_intake_training_dates CHECK (training_period_end_date >= training_start_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Official admission/calendar revisions remain immutable audit entries.
@@ -393,9 +392,9 @@ CREATE TABLE academic_intake_date_history (
     new_admission_start_date DATE NULL,
     new_admission_end_date DATE NOT NULL,
     previous_training_start_date DATE NOT NULL,
-    previous_training_end_date DATE NOT NULL,
+    previous_training_period_end_date DATE NOT NULL,
     new_training_start_date DATE NOT NULL,
-    new_training_end_date DATE NOT NULL,
+    new_training_period_end_date DATE NOT NULL,
     previous_source_order_reference VARCHAR(255) NOT NULL,
     new_source_order_reference VARCHAR(255) NOT NULL,
     change_reason VARCHAR(255) NOT NULL,
