@@ -9,7 +9,11 @@ final class AcademicAdmissionApi extends ApiModule
     public function academicYears(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
-        $stmt = $this->db->query('SELECT id, year_code, starts_on, ends_on, status FROM academic_years ORDER BY starts_on DESC, id DESC');
+        $stmt = $this->db->query("SELECT id, dgt_session, training_pattern,
+            DATE_FORMAT(training_start_date, '%Y-%m') AS intake_month,
+            admission_start_date, admission_end_date, training_start_date,
+            training_period_end_date, expected_aitt_period, status, source_order_reference
+            FROM academic_intakes ORDER BY dgt_session DESC, training_start_date, id");
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
@@ -19,14 +23,16 @@ final class AcademicAdmissionApi extends ApiModule
         $stmt = $this->db->prepare(
             "SELECT b.id, b.batch_code, b.status, b.itsu_register_id, g.trade_unit_id, u.cts_trade_id,
                     t.trade_name, t.dgt_trade_code, t.duration_months, g.shift_id, s.shift_name,
-                    b.academic_year_id, y.year_code, b.batch_type
+                    b.academic_intake_id, ai.dgt_session, ai.training_pattern,
+                    ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
+                    ai.training_period_end_date, ai.status AS intake_status
              FROM batches b
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
-             JOIN academic_years y ON y.id = b.academic_year_id
-             WHERE b.institute_id = ? ORDER BY y.starts_on DESC, t.trade_name, b.batch_code"
+             JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+             WHERE b.institute_id = ? ORDER BY ai.training_start_date DESC, t.trade_name, b.batch_code"
         );
         $stmt->execute([$instituteId]);
         ApiResponse::json(['data' => $stmt->fetchAll()]);
@@ -38,69 +44,74 @@ final class AcademicAdmissionApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'institute.manage');
         $body = $this->validatedBody();
         ApiValidator::requireValid($body, [
-            'itsu_register_id' => ['required' => true, 'type' => 'integer', 'min' => 1, 'label' => 'ITSU registration'],
-            'academic_year_id' => ['required' => true, 'type' => 'integer', 'min' => 1, 'label' => 'Academic Year'],
-            'batch_code' => ['type' => 'string', 'max' => 50, 'label' => 'Batch code'],
-            'batch_type' => ['type' => 'string', 'values' => ['REGULAR', 'BATCH_I', 'BATCH_II'], 'label' => 'Batch type'],
-            'status' => ['type' => 'string', 'values' => ['PLANNED', 'ACTIVE'], 'label' => 'Status'],
+            'itsu_register_id' => ['required' => true, 'type' => 'integer', 'min' => 1],
+            'academic_intake_id' => ['required' => true, 'type' => 'integer', 'min' => 1],
+            'status' => ['type' => 'string', 'values' => ['PLANNED', 'ACTIVE']],
         ]);
         $itsuId = filter_var($body['itsu_register_id'] ?? null, FILTER_VALIDATE_INT);
-        $yearId = filter_var($body['academic_year_id'] ?? null, FILTER_VALIDATE_INT);
-        $code = trim((string) ($body['batch_code'] ?? ''));
-        $type = $body['batch_type'] ?? 'REGULAR';
+        $intakeId = filter_var($body['academic_intake_id'] ?? null, FILTER_VALIDATE_INT);
         $status = $body['status'] ?? 'PLANNED';
-        if (!$itsuId || !$yearId || strlen($code) > 50
-            || !in_array($type, ['REGULAR','BATCH_I','BATCH_II'], true)
-            || !in_array($status, ['PLANNED','ACTIVE'], true)) {
+        if (!$itsuId || !$intakeId || !in_array($status, ['PLANNED','ACTIVE'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Batch details are invalid.', 422);
         }
         $pdo = $this->db;
-        $context = $pdo->prepare(
-            "SELECT t.id AS trade_id, t.trade_code, t.duration_months, u.unit_number, s.shift_number FROM itsu_register g
-             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
-             JOIN cts_trades t ON t.id = u.cts_trade_id
-             JOIN shifts s ON s.id = g.shift_id
-             WHERE g.id = ? AND g.institute_id = ? AND g.status = 'ACTIVE'
-               AND u.status = 'ACTIVE' AND t.status = 'ACTIVE' AND s.status = 'ACTIVE'"
-        );
-        $context->execute([$itsuId, $instituteId]);
-        $registration = $context->fetch();
-        if (!$registration) {
-            ApiResponse::error('ITSU_NOT_FOUND', 'The selected ITSU is not active in this institute.', 422);
-        }
-        $expected = (int) $registration['duration_months'] <= 6 ? ['BATCH_I','BATCH_II'] : ['REGULAR'];
-        if (!in_array($type, $expected, true)) {
-            ApiResponse::error('INVALID_BATCH_TYPE', 'Batch type does not match the CTS trade duration.', 422);
-        }
-        $year = $pdo->prepare('SELECT year_code FROM academic_years WHERE id = ?');
-        $year->execute([$yearId]);
-        $yearCode = $year->fetchColumn();
-        if (!$yearCode) {
-            ApiResponse::error('ACADEMIC_YEAR_NOT_FOUND', 'The selected Academic Year does not exist.', 422);
-        }
-        if ($code === '') {
-            $trade = (string) $registration['trade_code'];
-            if (!preg_match('/^[0-9]{1,16}$/D', $trade)) {
-                $trade = 'T' . $registration['trade_id'];
-            }
-            $code = sprintf('%s-U%d-S%d-%s', $trade, $registration['unit_number'], $registration['shift_number'], $yearCode);
-            if ($type !== 'REGULAR') {
-                $code .= $type === 'BATCH_I' ? '-I' : '-II';
-            }
-        }
+        $pdo->beginTransaction();
         try {
+            $context = $pdo->prepare(
+                "SELECT t.id AS trade_id, t.trade_code, t.duration_months, u.unit_number, s.shift_number
+                 FROM itsu_register g
+                 JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+                 JOIN cts_trades t ON t.id = u.cts_trade_id
+                 JOIN shifts s ON s.id = g.shift_id
+                 WHERE g.id = ? AND g.institute_id = ? AND g.status = 'ACTIVE'
+                   AND u.status = 'ACTIVE' AND t.status = 'ACTIVE' AND s.status = 'ACTIVE'"
+            );
+            $context->execute([$itsuId, $instituteId]);
+            $registration = $context->fetch(PDO::FETCH_ASSOC);
+            if (!$registration) ApiResponse::error('ITSU_NOT_FOUND', 'Selected ITSU is not active.', 422);
+            $query = $pdo->prepare('SELECT * FROM academic_intakes WHERE id = ? FOR UPDATE');
+            $query->execute([$intakeId]);
+            $intake = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$intake || $intake['status'] !== 'ACTIVE') {
+                ApiResponse::error('INTAKE_NOT_ACTIVE', 'Select an active academic intake.', 422);
+            }
+            $months = (int) $registration['duration_months'];
+            $allowed = $months <= 6 ? ['BATCH_I','BATCH_II'] : ['REGULAR'];
+            if (!in_array($intake['training_pattern'], $allowed, true)) {
+                ApiResponse::error('INVALID_TRAINING_PATTERN', 'Academic Intake is not compatible with the trade duration.', 422);
+            }
+            $trade = (string) $registration['trade_code'];
+            if (!preg_match('/^[0-9]{1,16}$/D', $trade)) $trade = 'T' . $registration['trade_id'];
+            $suffix = match ($intake['training_pattern']) {
+                'BATCH_I' => '-I', 'BATCH_II' => '-II', default => ''
+            };
+            $code = sprintf('%s-U%d-S%d-%d%s', $trade, $registration['unit_number'],
+                $registration['shift_number'], $intake['dgt_session'], $suffix);
             $stmt = $pdo->prepare(
-                'INSERT INTO batches (institute_id, itsu_register_id, academic_year_id, batch_code, batch_type, status)
+                'INSERT INTO batches (institute_id, itsu_register_id, academic_intake_id, batch_code, status)
+                 VALUES (?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([$instituteId, $itsuId, $intakeId, $code, $status]);
+            $batchId = (int) $pdo->lastInsertId();
+            $plan = $pdo->prepare(
+                'INSERT INTO batch_course_years (institute_id, batch_id, course_year, planning_status, training_start_date, expected_end_date)
                  VALUES (?, ?, ?, ?, ?, ?)'
             );
-            $stmt->execute([$instituteId, $itsuId, $yearId, $code, $type, $status]);
+            $plan->execute([$instituteId, $batchId, 1, 'CONFIRMED',
+                $intake['training_start_date'], $intake['training_period_end_date']]);
+            if ($months > 12) $plan->execute([$instituteId, $batchId, 2, 'PLANNED', null, null]);
+            $pdo->commit();
         } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
-                ApiResponse::error('BATCH_CODE_EXISTS', 'This batch code already exists in the institute.', 409);
+                ApiResponse::error('BATCH_EXISTS', 'This ITSU already has a batch for the selected intake.', 409);
             }
             throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
         }
-        ApiResponse::json(['id' => (int) $pdo->lastInsertId(), 'batch_code' => $code], 201);
+        ApiResponse::json(['id' => $batchId, 'batch_code' => $code], 201);
     }
 
     public function updateBatchStatus(array $session, int $instituteId, int $batchId): never
@@ -736,12 +747,12 @@ final class AcademicAdmissionApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $stmt = $this->db->prepare(
-            'SELECT cy.id, cy.batch_id, b.batch_code, cy.course_year, cy.academic_year_id,
-                    y.year_code AS academic_year, cy.planning_status,
+            'SELECT cy.id, cy.batch_id, b.batch_code, cy.course_year,
+                    ai.dgt_session, ai.training_pattern, cy.planning_status,
                     cy.training_start_date, cy.expected_end_date
              FROM batch_course_years cy
              JOIN batches b ON b.id = cy.batch_id AND b.institute_id = cy.institute_id
-             JOIN academic_years y ON y.id = cy.academic_year_id
+             JOIN academic_intakes ai ON ai.id = b.academic_intake_id
              WHERE cy.institute_id = ? ORDER BY b.batch_code, cy.course_year'
         );
         $stmt->execute([$instituteId]);
@@ -752,78 +763,7 @@ final class AcademicAdmissionApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'institute.manage');
-        $body = $this->validatedBody();
-        $batchId = filter_var($body['batch_id'] ?? null, FILTER_VALIDATE_INT);
-        $courseYear = filter_var($body['course_year'] ?? null, FILTER_VALIDATE_INT);
-        $academicYearId = filter_var($body['academic_year_id'] ?? null, FILTER_VALIDATE_INT);
-        $status = $body['planning_status'] ?? 'PLANNED';
-        $start = $body['training_start_date'] ?? null;
-        $end = $body['expected_end_date'] ?? null;
-        if (!$batchId || !in_array($courseYear, [1, 2], true) || !$academicYearId
-            || !in_array($status, ['PLANNED','CONFIRMED','COMPLETED'], true)
-            || ($start !== null && !DateValue::isValid($start)) || ($end !== null && !DateValue::isValid($end))
-            || (($start === null) !== ($end === null))
-            || ($start !== null && $end < $start)
-            || ($status !== 'PLANNED' && ($start === null || $end === null))) {
-            ApiResponse::error('VALIDATION_FAILED', 'Course Year plan details are invalid.', 422);
-        }
-
-        $pdo = $this->db;
-        $batch = $pdo->prepare(
-            'SELECT b.academic_year_id, ay.year_code AS admission_year, t.duration_months
-             FROM batches b
-             JOIN academic_years ay ON ay.id = b.academic_year_id
-             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
-             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
-             JOIN cts_trades t ON t.id = u.cts_trade_id
-             WHERE b.id = ? AND b.institute_id = ? AND b.status IN (\'PLANNED\',\'ACTIVE\') FOR UPDATE'
-        );
-        $batch->execute([$batchId, $instituteId]);
-        $context = $batch->fetch();
-        if (!$context) ApiResponse::error('BATCH_NOT_FOUND', 'Batch was not found in this institute.', 404);
-        if ($courseYear === 2 && (int) $context['duration_months'] <= 12) {
-            ApiResponse::error('COURSE_YEAR_NOT_ALLOWED', 'Only a two-year trade can have Course Year 2.', 422);
-        }
-
-        $academicYear = $pdo->prepare('SELECT year_code FROM academic_years WHERE id = ?');
-        $academicYear->execute([$academicYearId]);
-        $yearCode = $academicYear->fetchColumn();
-        if (!$yearCode) ApiResponse::error('ACADEMIC_YEAR_NOT_FOUND', 'Academic Year was not found.', 422);
-        if ($courseYear === 1 && (int) $academicYearId !== (int) $context['academic_year_id']) {
-            ApiResponse::error('COURSE_YEAR_ACADEMIC_YEAR_INVALID', 'Course Year 1 must use the batch admission Academic Year.', 422);
-        }
-        if ($courseYear === 2) {
-            $firstYear = $pdo->prepare(
-                'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ? AND course_year = 1'
-            );
-            $firstYear->execute([$instituteId, $batchId]);
-            if (!$firstYear->fetchColumn()) {
-                ApiResponse::error('COURSE_YEAR_ONE_REQUIRED', 'Create Course Year 1 before planning Course Year 2.', 409);
-            }
-            $first = [];
-            $second = [];
-            if (!preg_match('/^([0-9]{4})-([0-9]{4})$/', $context['admission_year'], $first)
-                || !preg_match('/^([0-9]{4})-([0-9]{4})$/', $yearCode, $second)
-                || (int) $first[2] !== (int) $second[1]
-                || (int) $second[2] !== (int) $second[1] + 1) {
-                ApiResponse::error('COURSE_YEAR_ACADEMIC_YEAR_INVALID', 'Course Year 2 must use the next consecutive Academic Year.', 422);
-            }
-        }
-
-        try {
-            $stmt = $pdo->prepare(
-                'INSERT INTO batch_course_years
-                 (institute_id, batch_id, course_year, academic_year_id, planning_status, training_start_date, expected_end_date)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)'
-            );
-            $stmt->execute([$instituteId, $batchId, $courseYear, $academicYearId, $status, $start, $end]);
-        } catch (PDOException $error) {
-            if ((string) $error->getCode() === '23000') {
-                ApiResponse::error('COURSE_YEAR_EXISTS', 'This batch already has a record for that Course Year.', 409);
-            }
-            throw $error;
-        }
-        ApiResponse::json(['id' => (int) $pdo->lastInsertId()], 201);
+        ApiResponse::error('COURSE_YEAR_AUTOMATIC', 'Course Years are created automatically when a batch is saved.', 405);
     }
 
     public function updateBatchCourseYearDates(array $session, int $instituteId, int $courseYearId): never
