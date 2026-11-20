@@ -164,14 +164,14 @@ final class AcademicAdmissionApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
         $stmt = $this->db->prepare(
             "SELECT a.id, a.student_id, st.full_name, st.mobile_number, st.email,
-                    a.batch_id, b.batch_code, y.year_code AS academic_year,
+                    a.batch_id, b.batch_code, ai.dgt_session AS academic_year,
                     a.state_registration_number, a.dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,
                     a.verification_status, a.prn, a.decision_on, a.decision_note
              FROM admissions a
              JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
              JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
-             JOIN academic_years y ON y.id = b.academic_year_id
+             JOIN academic_intakes ai ON ai.id = b.academic_intake_id
              WHERE a.institute_id = ? ORDER BY a.created_at DESC, a.id DESC"
         );
         $stmt->execute([$instituteId]);
@@ -186,13 +186,13 @@ final class AcademicAdmissionApi extends ApiModule
                     e.status, e.enrolled_at, e.ended_at, e.ended_reason,
                     ended_user.display_name AS ended_by,
                     a.state_registration_number, a.prn,
-                    b.id AS batch_id, b.batch_code, y.year_code, t.trade_name, t.duration_months,
+                    b.id AS batch_id, b.batch_code, ai.dgt_session AS year_code, t.trade_name, t.duration_months,
                     u.cts_trade_id, u.unit_number, s.shift_name
              FROM enrollments e
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
              JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
              JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
-             JOIN academic_years y ON y.id = b.academic_year_id
+             JOIN academic_intakes ai ON ai.id = b.academic_intake_id
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
@@ -415,8 +415,8 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $batch = $pdo->prepare(
-                "SELECT b.itsu_register_id, b.academic_year_id, g.is_dst_affiliated
-                 FROM batches b JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+                "SELECT b.itsu_register_id, b.academic_intake_id, ai.dgt_session, ai.admission_start_date, ai.admission_end_date, ai.status AS intake_status, g.is_dst_affiliated
+                 FROM batches b JOIN academic_intakes ai ON ai.id = b.academic_intake_id JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
                  WHERE b.id = ? AND b.institute_id = ? AND b.status IN ('PLANNED','ACTIVE')
                    AND g.status = 'ACTIVE' FOR UPDATE"
             );
@@ -426,11 +426,24 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('BATCH_NOT_FOUND', 'The selected batch is not available in this institute.', 422);
             }
+            if ($batchRow['intake_status'] !== 'ACTIVE'
+                || $batchRow['admission_start_date'] === null
+                || $admittedOn < $batchRow['admission_start_date']
+                || $admittedOn > $batchRow['admission_end_date']) {
+                $pdo->rollBack();
+                ApiResponse::error('ADMISSION_WINDOW_CLOSED',
+                    'Admission date is outside the verified, active intake admission window.', 422);
+            }
+            if ((string) $sessionCode !== (string) $batchRow['dgt_session']) {
+                $pdo->rollBack();
+                ApiResponse::error('DGT_SESSION_MISMATCH', 'Admission DGT Session does not match the selected batch intake.', 422);
+            }
+
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
-                 AND course_year = 1 AND academic_year_id = ?'
+                 AND course_year = 1'
             );
-            $courseYearPlan->execute([$instituteId, $batchId, $batchRow['academic_year_id']]);
+            $courseYearPlan->execute([$instituteId, $batchId]);
             if (!$courseYearPlan->fetchColumn()) {
                 $pdo->rollBack();
                 ApiResponse::error('COURSE_YEAR_PLAN_REQUIRED', 'Create the batch Course Year 1 plan before recording an admission.', 422);
@@ -878,10 +891,10 @@ final class AcademicAdmissionApi extends ApiModule
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $this->enrollmentStatus($session, (int) $m[1], (int) $m[2]);
         }
-        if (preg_match('#^/api/institutes/([1-9][0-9]*)/(academic-years|batches|admissions)$#', $path, $m) === 1) {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/(academic-intakes|batches|admissions)$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $instituteId = (int) $m[1];
-            if ($m[2] === 'academic-years') {
+            if ($m[2] === 'academic-intakes') {
                 if ($method === 'GET') $this->academicYears($session, $instituteId);
             }
             if ($m[2] === 'batches') {
