@@ -13,7 +13,7 @@
 ## Failure and control paths
 Missing trade-unit affiliation evidence, a full batch, an invalid shift or future/pre-opening admission date, an unavailable batch, duplicate enrollment or insufficient permissions all block the relevant save.
 
-**Status:** Admission fields and local-preview form are represented in the proposed schema/UI. Base enrollment persistence, one active enrollment per student record, course-year plans, institute-managed training dates and date-change history are represented in the DDL. PRN is recorded after trainee verification. Admission create/list, correction request/resubmission with review history, atomic enrollment creation, and authorized completion/withdrawal/cancellation transitions are implemented. APAAR consent persistence, migration and tests remain open.
+**Status:** Admission fields and local-preview form are represented in the proposed schema/UI. Base enrollment persistence, one active enrollment per student record, course-year plans, institute-managed training dates and date-change history are represented in the DDL. PRN is recorded after trainee verification. Admission create/list, correction request/resubmission with review history, atomic enrollment creation, and authorized completion/withdrawal/cancellation transitions are implemented. APAAR consent persistence remains open. End-to-end API and browser tests for this workflow are in `frontend/tests`.
 
 
 ## Incomplete historical lists
