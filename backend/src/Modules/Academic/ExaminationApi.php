@@ -102,7 +102,7 @@ final class ExaminationApi extends ApiModule
         $examDate = $body['exam_date'] ?? null;
         $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
         $subjects = $body['subjects'] ?? null;
-        if (!in_array($courseYear, [1,2], true) || ($examDate !== null && !DateValue::isValid($examDate))
+        if (!in_array($courseYear, [1,2], true) || !DateValue::isValid($examDate)
             || ($remarks !== null && strlen($remarks) > 500) || !is_array($subjects) || count($subjects) < 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Exam attempt details are invalid.', 422);
         }
@@ -176,16 +176,29 @@ final class ExaminationApi extends ApiModule
                 ApiResponse::error('PRN_REQUIRED', 'Record the SIDH verification and PRN for this trainee before recording exam results.', 409);
             }
             $plan = $pdo->prepare(
-                'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ? AND course_year = ?'
+                'SELECT id, training_start_date, expected_end_date FROM batch_course_years WHERE institute_id = ? AND batch_id = ? AND course_year = ?'
             );
             $plan->execute([$instituteId, $row['batch_id'], $courseYear]);
-            if (!$plan->fetchColumn()) {
+            $yearPlan = $plan->fetch();
+            if (!$yearPlan) {
                 $pdo->rollBack();
                 ApiResponse::error('COURSE_YEAR_PLAN_REQUIRED', 'Create the batch Course Year plan before recording exam results.', 422);
             }
+            // The AITT for a course year follows the end of its training period: DGT CTS calendar 2026 rows 12 and 14
+            // (training closes 29.05.2027, AITT June/July 2027); AITT 2026 schedule (MSDE-18011/08/CTS/CTS/Dec-21/2021-TTC):
+            // training session ended 16.06.2026, practicals 06-10.07.2026, CBT 09.07-03.08.2026, results 10.08.2026.
+            if ($yearPlan['expected_end_date'] === null) {
+                $pdo->rollBack();
+                ApiResponse::error('COURSE_YEAR_DATES_REQUIRED', "Record the Course Year {$courseYear} training dates before recording its AITT result.", 409);
+            }
+            if ($examDate <= $yearPlan['expected_end_date']) {
+                $pdo->rollBack();
+                ApiResponse::error('EXAM_BEFORE_TRAINING_END',
+                    "The AITT for Course Year {$courseYear} is held after its training period ends on {$yearPlan['expected_end_date']}.", 422);
+            }
 
             $last = $pdo->prepare(
-                'SELECT id, attempt_number, result_status FROM student_exam_attempts
+                'SELECT id, attempt_number, result_status, result_declared_on FROM student_exam_attempts
                  WHERE institute_id = ? AND enrollment_id = ? AND course_year = ?
                  ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE'
             );
@@ -195,6 +208,12 @@ final class ExaminationApi extends ApiModule
             if ($prior && !in_array($prior['result_status'], ['FAIL','ABSENT'], true)) {
                 $pdo->rollBack();
                 ApiResponse::error('SUPPLEMENTARY_NOT_ALLOWED', 'A supplementary attempt requires a prior failed or absent attempt.', 409);
+            }
+            // A supplementary examination is scheduled after the earlier result is declared (DGT leftover/supplementary
+            // examination guidelines, e.g. order dated 21.11.2025 following the AITT 2025 mains result).
+            if ($prior && ($prior['result_declared_on'] === null || $examDate <= $prior['result_declared_on'])) {
+                $pdo->rollBack();
+                ApiResponse::error('SUPPLEMENTARY_BEFORE_RESULT', 'A supplementary exam must be held after the previous result was declared on ' . ($prior['result_declared_on'] ?? 'its declaration date') . '.', 422);
             }
             if ($prior) {
                 $failedQuery = $pdo->prepare("SELECT subject_name FROM student_exam_subject_results WHERE institute_id=? AND exam_attempt_id=? AND result_status IN ('FAIL','ABSENT')");
@@ -301,7 +320,7 @@ final class ExaminationApi extends ApiModule
                 ApiResponse::error('EXAM_CORRECTION_UNAVAILABLE', 'Only an active enrollment can be corrected.', 409);
             }
             $attemptQuery = $pdo->prepare(
-                'SELECT id, course_year, result_status, result_declared_on
+                'SELECT id, course_year, result_status, result_declared_on, exam_date
                  FROM student_exam_attempts
                  WHERE id = ? AND institute_id = ? AND enrollment_id = ? FOR UPDATE'
             );
@@ -363,10 +382,11 @@ final class ExaminationApi extends ApiModule
                 if ($subject['result_status'] === 'FAIL' && $aggregate !== 'PENDING') $aggregate = 'FAIL';
                 if ($subject['result_status'] === 'ABSENT' && $aggregate === 'PASS') $aggregate = 'ABSENT';
             }
-            if (($aggregate === 'PENDING' && $declared !== null)
-                || ($aggregate !== 'PENDING' && !DateValue::isValid($declared))) {
+            if (!DateValue::isValid($declared)
+                || ($attempt['exam_date'] !== null && $declared < $attempt['exam_date'])
+                || $declared > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
                 $pdo->rollBack();
-                ApiResponse::error('RESULT_DATE_MISMATCH', 'A pending result must not have a declaration date; a decided result requires one.', 422);
+                ApiResponse::error('RESULT_DATE_MISMATCH', 'The declaration date is required, cannot precede the exam date and cannot be in the future.', 422);
             }
 
             $after = [
