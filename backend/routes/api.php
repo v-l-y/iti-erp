@@ -19,6 +19,7 @@ final class ApiRoutes
         $router->add('#^/api/me$#', [$auth, 'handle'], true, ['GET']);
 
         $router->add('#^/api/institutes/initial$#', [new ModuleController('setup'), 'handle'], true, ['POST']);
+        $router->add('#^/api/institutes/[1-9][0-9]*$#', [new ModuleController('setup'), 'handle'], true, ['GET', 'POST']);
         $router->add('#^/api/institutes/[1-9][0-9]*/memberships(?:/.*)?$#', [new ModuleController('access'), 'handle']);
         $router->add('#^/api/institutes/[1-9][0-9]*/principal-invitations$#', [new ModuleController('access'), 'handle'], true, ['POST']);
         $router->add('#^/api/master/(?:cts-trades|shifts)$#', [new ModuleController('core'), 'handle'], true, ['GET']);

@@ -130,6 +130,67 @@ final class InstituteSetupApi extends ApiModule
         ApiResponse::json(['institute' => ['id' => $instituteId, 'official_name' => $name, 'mis_code' => $misCode]], 201);
     }
 
+    private const PROFILE_COLUMNS = 'id, official_name, mis_code, address_line, village_city, block_locality, district, pin_code, contact_number, email, status, updated_at';
+
+    public function institute(array $session, int $instituteId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'institute.view');
+        $stmt = $this->db->prepare('SELECT ' . self::PROFILE_COLUMNS . ' FROM institutes WHERE id = ?');
+        $stmt->execute([$instituteId]);
+        ApiResponse::json(['data' => $stmt->fetch()]);
+    }
+
+    /** Updates the institute profile. The ITI MIS code is the official identity and stays read-only. */
+    public function updateInstitute(array $session, int $instituteId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
+        $body = $this->validatedBody();
+        if (array_key_exists('mis_code', $body)) {
+            ApiResponse::error('MIS_CODE_READ_ONLY', 'The ITI MIS code cannot be changed.', 422);
+        }
+        ApiValidator::requireValid($body, [
+            'official_name' => ['required' => true, 'type' => 'string', 'max' => 200, 'label' => 'Institute name'],
+            'address_line' => ['required' => true, 'type' => 'string', 'max' => 255, 'label' => 'Address'],
+            'village_city' => ['required' => true, 'type' => 'string', 'max' => 150, 'label' => 'Village or city'],
+            'block_locality' => ['type' => 'string', 'nullable' => true, 'max' => 150, 'label' => 'Block or locality'],
+            'district' => ['required' => true, 'type' => 'string', 'max' => 100, 'label' => 'District'],
+            'pin_code' => ['required' => true, 'type' => 'string', 'pattern' => '/^[0-9]{6}$/', 'label' => 'PIN code'],
+            'contact_number' => ['type' => 'string', 'nullable' => true, 'max' => 15, 'label' => 'Contact number'],
+            'email' => ['type' => 'string', 'nullable' => true, 'max' => 191, 'email' => true, 'label' => 'Email'],
+        ]);
+        $value = static function (string $key) use ($body): ?string {
+            if (!isset($body[$key])) return null;
+            $text = trim((string) $body[$key]);
+            return $text === '' ? null : $text;
+        };
+        $values = [
+            $value('official_name'), $value('address_line'), $value('village_city'), $value('block_locality'),
+            $value('district'), $value('pin_code'), $value('contact_number'),
+            $value('email') === null ? null : strtolower($value('email')),
+        ];
+        if ($values[0] === null || $values[1] === null || $values[2] === null || $values[4] === null || $values[5] === null) {
+            ApiResponse::error('VALIDATION_FAILED', 'Institute name, address, village/city, district and PIN code are required.', 422);
+        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $update = $pdo->prepare(
+                'UPDATE institutes SET official_name = ?, address_line = ?, village_city = ?, block_locality = ?,
+                        district = ?, pin_code = ?, contact_number = ?, email = ? WHERE id = ?'
+            );
+            $update->execute([...$values, $instituteId]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'INSTITUTE_UPDATED', 'SUCCESS');
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        $stmt = $this->db->prepare('SELECT ' . self::PROFILE_COLUMNS . ' FROM institutes WHERE id = ?');
+        $stmt->execute([$instituteId]);
+        ApiResponse::json(['data' => $stmt->fetch(), 'status' => 'UPDATED']);
+    }
+
     public function setupRoutes(string $method, string $path, ?array $session): bool
     {
         if ($method === 'POST' && $path === '/api/institutes/initial') {
@@ -137,6 +198,12 @@ final class InstituteSetupApi extends ApiModule
                 ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             }
             $this->createInitialInstitute($session);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)$#', $path, $matches) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'GET') $this->institute($session, (int) $matches[1]);
+            if ($method === 'POST') $this->updateInstitute($session, (int) $matches[1]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         return false;
     }
