@@ -10,7 +10,7 @@ require_once __DIR__ . '/../src/Core/bootstrap.php';
  * php backend/bin/academic-intake.php list
  * php backend/bin/academic-intake.php create 2026 BATCH_II - 2027-01-18 2027-01-25 2027-05-29 "DGT CTS Calendar 2026" "June/July 2027"
  * php backend/bin/academic-intake.php update 1 - 2027-01-18 2027-01-25 2027-05-29 "Order reference" "Reason for revision"
- * php backend/bin/academic-intake.php status 1 ACTIVE
+ * php backend/bin/academic-intake.php status 1 ACTIVE "Admissions open as per the DGT calendar"
  *
  * '-' represents an unverified/unknown admission opening date; never invent it.
  */
@@ -24,7 +24,7 @@ Academic Intake master (trusted developer CLI)
   php backend/bin/academic-intake.php list
   php backend/bin/academic-intake.php create <DGT-session> <REGULAR|BATCH_I|BATCH_II> <admission-start|-> <admission-end> <training-start> <training-end> <official-order-reference> [expected-AITT-period]
   php backend/bin/academic-intake.php update <id> <admission-start|-> <admission-end> <training-start> <training-end> <new-official-order-reference> <change-reason>
-  php backend/bin/academic-intake.php status <id> <PLANNED|ACTIVE|COMPLETED>
+  php backend/bin/academic-intake.php status <id> <PLANNED|ACTIVE|COMPLETED> <reason>
 
 Dates use YYYY-MM-DD. Intake month is derived from training-start when displayed.
 Use '-' only when the admission opening date is not yet officially known.
@@ -56,18 +56,32 @@ HELP;
             echo 'Created academic intake ID ', $pdo->lastInsertId(), PHP_EOL;
             return;
         }
-        if ($action === 'status' && count($args) === 2) {
-            [$id, $status] = $args;
+        if ($action === 'status' && count($args) === 3) {
+            [$id, $status, $reason] = $args;
             $id = $this->id($id);
             if (!in_array($status, self::STATUSES, true)) throw new InvalidArgumentException(self::HELP);
-            $stmt = $pdo->prepare('UPDATE academic_intakes SET status = ? WHERE id = ?');
-            $stmt->execute([$status, $id]);
-            if ($stmt->rowCount() === 0) {
-                $exists = $pdo->prepare('SELECT id FROM academic_intakes WHERE id = ?');
-                $exists->execute([$id]);
-                if (!$exists->fetchColumn()) throw new RuntimeException('Academic intake not found.');
+            $reason = $this->required($reason, 'Status change reason');
+            $pdo->beginTransaction();
+            try {
+                $stmt = $pdo->prepare('SELECT status, admission_start_date, admission_end_date, training_start_date, training_period_end_date, source_order_reference FROM academic_intakes WHERE id = ? FOR UPDATE');
+                $stmt->execute([$id]);
+                $before = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$before) throw new RuntimeException('Academic intake not found.');
+                if ($before['status'] === $status) throw new InvalidArgumentException("Academic intake is already {$status}.");
+                $pdo->prepare('UPDATE academic_intakes SET status = ? WHERE id = ?')->execute([$status, $id]);
+                // The status change and its reason are kept in the intake history (dates unchanged) and the audit log.
+                $log = $pdo->prepare('INSERT INTO academic_intake_date_history (academic_intake_id, previous_admission_start_date, previous_admission_end_date, new_admission_start_date, new_admission_end_date, previous_training_start_date, previous_training_period_end_date, new_training_start_date, new_training_period_end_date, previous_source_order_reference, new_source_order_reference, change_reason, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)');
+                $log->execute([$id, $before['admission_start_date'], $before['admission_end_date'], $before['admission_start_date'], $before['admission_end_date'],
+                    $before['training_start_date'], $before['training_period_end_date'], $before['training_start_date'], $before['training_period_end_date'],
+                    $before['source_order_reference'], $before['source_order_reference'],
+                    substr("Status {$before['status']} -> {$status}: {$reason}", 0, 255)]);
+                (new AuditLogger($pdo))->record(null, null, null, 'ACADEMIC_INTAKE_' . $status, 'SUCCESS');
+                $pdo->commit();
+            } catch (Throwable $error) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $error;
             }
-            echo 'Academic intake status saved.', PHP_EOL;
+            echo "Academic intake status saved ({$before['status']} -> {$status}). Reason recorded: {$reason}", PHP_EOL;
             return;
         }
         if (in_array($action, ['update', 'revise'], true) && count($args) === 7) {
