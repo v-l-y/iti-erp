@@ -143,6 +143,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $plan->execute([$instituteId, $batchId, 2, 'PLANNED',
                     $nextDates['training_start_date'] ?? null, $nextDates['training_period_end_date'] ?? null]);
             }
+            $this->audit((int) $session['user_id'], null, $instituteId, 'BATCH_CREATED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -209,6 +210,28 @@ final class AcademicAdmissionApi extends ApiModule
                     ApiResponse::error('BATCH_NOT_READY', 'Activate the intake, trade, shift and ITSU, and confirm trade-unit affiliation.', 422);
                 }
                 $this->requireIntakeShift($current['training_pattern'], (int) $current['shift_number']);
+            }
+            if ($status === 'COMPLETED' || $status === 'CANCELLED') {
+                $open = $pdo->prepare(
+                    "SELECT
+                        (SELECT COUNT(*) FROM admissions a
+                         WHERE a.institute_id = ? AND a.batch_id = ?
+                           AND a.admission_status IN ('PENDING','CORRECTION_REQUIRED')) AS pending_admissions,
+                        (SELECT COUNT(*) FROM enrollments e
+                         JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+                         WHERE e.institute_id = ? AND a.batch_id = ? AND e.status = 'ACTIVE') AS active_enrollments"
+                );
+                $open->execute([$instituteId, $batchId, $instituteId, $batchId]);
+                $counts = $open->fetch(PDO::FETCH_ASSOC);
+                $pending = (int) $counts['pending_admissions'];
+                $active = (int) $counts['active_enrollments'];
+                if ($pending > 0 || $active > 0) {
+                    $pdo->rollBack();
+                    ApiResponse::error('BATCH_HAS_OPEN_TRAINEES', sprintf(
+                        'Resolve the %d pending admission(s) and %d active enrollment(s) in this batch before marking it %s.',
+                        $pending, $active, $status
+                    ), 409);
+                }
             }
 
             $update = $pdo->prepare('UPDATE batches SET status = ? WHERE id = ? AND institute_id = ?');
