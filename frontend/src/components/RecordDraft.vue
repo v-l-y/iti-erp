@@ -301,7 +301,7 @@ async function submitForm() {
     }
     const result = await apiMutate(submitPath, payload)
     dialogVisible.value = false
-    notice.value = result?.id ? `Saved as record #${result.id}.` : 'Changes saved.'
+    notice.value = result?.message || (result?.id ? `Saved as record #${result.id}.` : 'Changes saved.')
     if (result?.batch_code) notice.value = `Batch ${result.batch_code} saved.`
     if (section.value.afterSave) await section.value.afterSave()
     await loadRecords()
@@ -412,7 +412,7 @@ async function submitRowAction(row, action, dueDate = null, promptedValue = unde
     if (action.prompt?.reason) payload[action.prompt.reason.field] = actionPromptReason.value.trim()
     if (dueDate) payload.next_due_date = dueDate
     const result = await apiMutate(path, payload)
-    notice.value = result?.status ? `${action.label}: ${result.status}.` : `${action.label} completed.`
+    notice.value = result?.message || (result?.status ? `${action.label}: ${result.status}.` : `${action.label} completed.`)
     actionDialogVisible.value = false
     actionPending.value = null
     await loadRecords()

@@ -245,6 +245,10 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['ok' => true, 'status' => $status]);
     }
 
+    /**
+     * DGT CTS Training Calendar Session 2026 (File DGT-MIS011/1/2026-O/o DIR (TC) [77713], 08.05.2026),
+     * Annexure-II row 14: shifts 1,2,3 for 1-/2-year trades and 6-month session I; 6,7,8 for 6-month session II.
+     */
     private function requireIntakeShift(string $pattern, int $shift): void
     {
         $allowed = $pattern === 'BATCH_II' ? [6, 7, 8] : [1, 2, 3];
@@ -410,7 +414,22 @@ final class AcademicAdmissionApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['ok' => true, 'status' => $status]);
+        // Ending an enrollment never closes or refunds its fee account; dues and any credit are settled in Fees.
+        $account = $pdo->prepare(
+            "SELECT f.id, f.account_status,
+                    COALESCE((SELECT SUM(l.debit_amount) - SUM(l.credit_amount) FROM student_fee_ledger_entries l
+                              WHERE l.institute_id = f.institute_id AND l.student_fee_account_id = f.id), 0) AS balance
+             FROM student_fee_accounts f WHERE f.institute_id = ? AND f.enrollment_id = ?"
+        );
+        $account->execute([$instituteId, $enrollmentId]);
+        $fee = $account->fetch() ?: null;
+        $message = "Enrollment {$status}.";
+        if ($fee && $fee['account_status'] === 'OPEN') {
+            $message .= " Fee account #{$fee['id']} stays open with balance Rs. {$fee['balance']}; settle dues or refund any credit in Fees.";
+        }
+        ApiResponse::json(['ok' => true, 'status' => $status, 'fee_account' => $fee ? [
+            'id' => (int) $fee['id'], 'account_status' => $fee['account_status'], 'balance' => $fee['balance'],
+        ] : null, 'message' => $message]);
     }
 
     public function validateAdmissionPayload(array $body): array
@@ -681,6 +700,11 @@ final class AcademicAdmissionApi extends ApiModule
         }
     }
 
+    /**
+     * SIDH upload checklist for the session (DGT CTS calendar 2026, Annexure-II): row 6 "Trainee Age should be
+     * greater than 14 years as on 2026-08-17" and row 16 "Session number must be 82026". The 2025 values come
+     * from the CTS 2025 calendar checklist.
+     */
     private function requireSessionEligibility(int $year, string $sessionCode, string $birthDate, ?string $trainingStart = null): void
     {
         $cutoff = [2025 => '2011-09-01', 2026 => '2012-08-17'][$year] ?? null;
@@ -855,7 +879,7 @@ final class AcademicAdmissionApi extends ApiModule
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
-                ApiResponse::error('ADMISSION_DUPLICATE', 'A student or registration value already exists.', 409);
+                $this->duplicateError($error);
             }
             throw $error;
         } catch (Throwable $error) {
@@ -863,6 +887,26 @@ final class AcademicAdmissionApi extends ApiModule
             throw $error;
         }
         ApiResponse::json(['id' => $admissionId, 'student_id' => $studentId, 'admission_status' => 'PENDING'], 201);
+    }
+
+    /**
+     * Names the conflicting value. DGT CTS calendar 2026 para 6.1(b)/6.2(b): each trainee needs a unique
+     * mobile number and email for the SIDH account, and the SRN is unique per trainee.
+     */
+    private function duplicateError(PDOException $error): never
+    {
+        $message = $error->getMessage();
+        foreach ([
+            'uq_student_mobile' => ['MOBILE_IN_USE', 'mobile_number', 'This mobile number is already registered for another trainee. SIDH needs a unique mobile number per trainee.'],
+            'uq_student_email' => ['EMAIL_IN_USE', 'email', 'This email address is already registered for another trainee. SIDH needs a unique email per trainee.'],
+            'uq_student_uid' => ['UID_IN_USE', 'uid_number', 'This Aadhaar number is already recorded for a trainee in this institute.'],
+            'uq_admission_srn' => ['SRN_IN_USE', 'state_registration_number', 'This State Registration Number is already recorded on another admission.'],
+        ] as $key => [$code, $field, $text]) {
+            if (str_contains($message, $key)) {
+                ApiResponse::error($code, $text, 409, ['fields' => [$field => $text]]);
+            }
+        }
+        ApiResponse::error('ADMISSION_DUPLICATE', 'A student or registration value already exists.', 409);
     }
 
     public function updateAdmissionPortalStatus(array $session, int $instituteId, int $admissionId): never
@@ -1141,7 +1185,7 @@ final class AcademicAdmissionApi extends ApiModule
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
-                ApiResponse::error('ADMISSION_DUPLICATE', 'A student or registration value already exists.', 409);
+                $this->duplicateError($error);
             }
             throw $error;
         } catch (Throwable $error) {
