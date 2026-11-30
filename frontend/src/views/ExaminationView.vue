@@ -20,7 +20,7 @@ const correctionSaving = ref(false)
 const resultReadOnly = ref(false)
 const correctionHistory = ref([])
 const correctionSubjects = ref([])
-const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_result_id: '', subject_name: '', result_status: 'PENDING', maximum_marks: null, marks_obtained: null, result_declared_on: '', reason: '' })
+const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_result_id: '', subject_name: '', result_status: 'PASS', maximum_marks: null, marks_obtained: null, result_declared_on: '', reason: '' })
 const form = reactive({ enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
 // CTS assessment subjects (DGT curriculum): Trade Practical and Formative Assessment pass at 60%, the others at 33%.
 const ctsSubjects = ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills', 'Workshop Calculation and Science', 'Engineering Drawing']
@@ -39,7 +39,7 @@ const courseYearOptions = computed(() => {
 })
 const aggregateResult = computed(() => {
   const statuses = form.subjects.map(item => item.result_status)
-  if (!statuses.length || statuses.includes('PENDING')) return 'PENDING'
+  if (!statuses.length || statuses.some(status => !status)) return ''
   if (statuses.includes('FAIL')) return 'FAIL'
   if (statuses.includes('ABSENT')) return 'ABSENT'
   return 'PASS'
@@ -51,9 +51,6 @@ const correctionOverall = computed(() => {
   if (statuses.includes('FAIL')) return 'FAIL'
   if (statuses.includes('ABSENT')) return 'ABSENT'
   return 'PASS'
-})
-watch(correctionOverall, value => {
-  if (value === 'PENDING') correctionForm.result_declared_on = ''
 })
 
 async function loadAll() {
@@ -105,7 +102,7 @@ function eligibility(record) {
   return enrollment.status === 'COMPLETED' ? 'Eligible' : 'Complete enrollment first'
 }
 function enrollmentLabel(row) { return `#${row.id} · ${row.full_name} · ${row.trade_name} · ${row.batch_code}` }
-function addSubject(name = '') { form.subjects.push({ subject_name: name, maximum_marks: null, marks_obtained: null, result_status: 'PENDING' }) }
+function addSubject(name = '') { form.subjects.push({ subject_name: name, maximum_marks: null, marks_obtained: null, result_status: '' }) }
 function openAttempt() {
   Object.assign(form, { enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
   for (const name of ctsSubjects.slice(0, 4)) addSubject(name)
@@ -151,12 +148,8 @@ async function submitCorrection() {
     error.value = 'Enter the reason for correcting this result.'
     return
   }
-  if (correctionOverall.value !== 'PENDING' && !correctionForm.result_declared_on) {
-    error.value = 'Add a result declaration date for a decided result.'
-    return
-  }
-  if (correctionOverall.value === 'PENDING' && correctionForm.result_declared_on) {
-    error.value = 'Clear the declaration date while the result is pending.'
+  if (!correctionForm.result_declared_on) {
+    error.value = 'Add the result declaration date.'
     return
   }
   error.value = ''
@@ -196,8 +189,8 @@ function validateAttempt() {
     if (subject.marks_obtained != null && Number(subject.marks_obtained) < 0) return 'Obtained marks cannot be negative.'
     if (subject.maximum_marks != null && subject.result_status !== 'ABSENT' && subject.marks_obtained != null && Number(subject.marks_obtained) > Number(subject.maximum_marks)) return 'Obtained marks cannot exceed maximum marks.'
   }
-  if (aggregateResult.value === 'PENDING' && form.result_declared_on) return 'Pending results cannot have a declaration date.'
-  if (aggregateResult.value !== 'PENDING' && !form.result_declared_on) return 'Add the result declaration date.'
+  if (!aggregateResult.value) return 'Choose the declared result (PASS, FAIL or ABSENT) for every subject.'
+  if (!form.result_declared_on) return 'Add the result declaration date.'
   return ''
 }
 async function submit() {
@@ -277,10 +270,10 @@ async function submit() {
           <div class="form-field"><label for="exam-attendance">Attendance (%)</label><InputNumber input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2"/><small class="field-hint">Required for regular trainees' main attempt; AITT needs at least 80%.</small></div>
           <div v-if="form.attendance_percentage != null && form.attendance_percentage < 80" class="form-field wide-field"><label for="exam-relaxation">Principal's attendance relaxation</label><InputText id="exam-relaxation" v-model="form.attendance_relaxation_reason"/><small class="field-hint">Only the Principal can record this (MSDE order dated 05.07.2017).</small></div>
           <div class="form-field"><label>Overall result</label><InputText :model-value="aggregateResult" readonly/></div>
-          <div class="form-field"><label for="result-date">Result declaration date</label><input id="result-date" v-model="form.result_declared_on" type="date" :disabled="aggregateResult==='PENDING'"/></div>
+          <div class="form-field"><label for="result-date">Result declaration date</label><input id="result-date" v-model="form.result_declared_on" type="date" required/><small class="field-hint">Record only declared AITT results.</small></div>
           <div class="form-field wide-field"><label for="exam-remarks">Remarks</label><Textarea id="exam-remarks" v-model="form.remarks" rows="2" auto-resize/></div>
         </div>
-        <div v-if="dialogMode==='attempt'" class="subject-editor"><div class="workspace-section-heading"><h3>Subject outcomes</h3><Button label="Add subject" icon="pi pi-plus" severity="secondary" type="button" @click="addSubject()"/></div><div v-for="(subject,index) in form.subjects" :key="index" class="subject-row"><div class="form-field"><label :for="`subject-${index}`">Subject / paper</label><Select :input-id="`subject-${index}`" aria-label="Subject / paper" v-model="subject.subject_name" :options="ctsSubjects" placeholder="Choose subject"/></div><div class="form-field"><label :for="`max-${index}`">Maximum marks</label><InputNumber :input-id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2"/></div><div class="form-field"><label :for="`marks-${index}`">Marks obtained</label><InputNumber :input-id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status==='ABSENT'"/></div><div class="form-field"><label :for="`result-${index}`">Result</label><Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="['PENDING','PASS','FAIL','ABSENT']"/></div><Button v-if="form.subjects.length>1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index+1}`" @click="form.subjects.splice(index,1)"/></div></div>
+        <div v-if="dialogMode==='attempt'" class="subject-editor"><div class="workspace-section-heading"><h3>Subject outcomes</h3><Button label="Add subject" icon="pi pi-plus" severity="secondary" type="button" @click="addSubject()"/></div><div v-for="(subject,index) in form.subjects" :key="index" class="subject-row"><div class="form-field"><label :for="`subject-${index}`">Subject / paper</label><Select :input-id="`subject-${index}`" aria-label="Subject / paper" v-model="subject.subject_name" :options="ctsSubjects" placeholder="Choose subject"/></div><div class="form-field"><label :for="`max-${index}`">Maximum marks</label><InputNumber :input-id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2"/></div><div class="form-field"><label :for="`marks-${index}`">Marks obtained</label><InputNumber :input-id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status==='ABSENT'"/></div><div class="form-field"><label :for="`result-${index}`">Result</label><Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="['PASS','FAIL','ABSENT']" placeholder="Declared result"/></div><Button v-if="form.subjects.length>1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index+1}`" @click="form.subjects.splice(index,1)"/></div></div>
         <div v-else class="form-grid"><div class="form-field wide-field"><label for="certificate-enrollment">Enrollment <span class="required">*</span></label><Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="dialogMode==='issue'" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="certificate-number">Certificate number <span class="required">*</span></label><InputText id="certificate-number" v-model="form.certificate_number" required/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="issued-on">Issue date <span class="required">*</span></label><input id="issued-on" v-model="form.issued_on" type="date" required/></div><div class="form-field wide-field"><label for="certificate-remarks">Remarks</label><Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize/></div></div>
         <div v-if="error && dialogVisible" class="notice error-notice" role="alert">{{ error }}</div><div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="dialogVisible=false"/><Button :label="dialogMode==='attempt'?'Save attempt':dialogMode==='certificate'?'Create record':'Record issue details'" icon="pi pi-save" type="submit" :loading="saving"/></div>
       </form>
@@ -290,11 +283,11 @@ async function submit() {
         <div class="notice" role="note">Correct only the latest attempt for an active enrollment. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</div>
         <fieldset class="form-grid correction-fields" :disabled="resultReadOnly">
           <div class="form-field wide-field"><label>Subject / paper</label><InputText :model-value="correctionForm.subject_name" readonly/></div>
-          <div class="form-field"><label for="correction-status">Subject result</label><Select :disabled="resultReadOnly" input-id="correction-status" aria-label="Subject result" v-model="correctionForm.result_status" :options="['PENDING','PASS','FAIL','ABSENT']"/></div>
+          <div class="form-field"><label for="correction-status">Subject result</label><Select :disabled="resultReadOnly" input-id="correction-status" aria-label="Subject result" v-model="correctionForm.result_status" :options="['PASS','FAIL','ABSENT']"/></div>
           <div class="form-field"><label for="correction-maximum">Maximum marks</label><InputNumber input-id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2"/></div>
           <div class="form-field"><label for="correction-marks">Marks obtained</label><InputNumber input-id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status==='ABSENT'"/></div>
           <div class="form-field"><label>Overall result</label><InputText :model-value="correctionOverall" readonly/></div>
-          <div class="form-field"><label for="correction-date">Result declaration date</label><input id="correction-date" v-model="correctionForm.result_declared_on" type="date" :disabled="correctionOverall==='PENDING'"/></div>
+          <div class="form-field"><label for="correction-date">Result declaration date</label><input id="correction-date" v-model="correctionForm.result_declared_on" type="date"/></div>
           <div v-if="!resultReadOnly" class="form-field wide-field"><label for="correction-reason">Correction reason <span class="required">*</span></label><Textarea id="correction-reason" v-model="correctionForm.reason" rows="3" auto-resize maxlength="500" required/></div>
         </fieldset>
         <section class="account-history-section">

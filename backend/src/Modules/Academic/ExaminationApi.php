@@ -106,12 +106,13 @@ final class ExaminationApi extends ApiModule
             || ($remarks !== null && strlen($remarks) > 500) || !is_array($subjects) || count($subjects) < 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Exam attempt details are invalid.', 422);
         }
-        $overall = $body['result_status'] ?? 'PENDING';
+        // The ERP records declared official AITT outcomes only; undeclared (PENDING) attempts are not stored.
+        $overall = $body['result_status'] ?? null;
         $declared = $body['result_declared_on'] ?? null;
-        if (!in_array($overall, ['PENDING','PASS','FAIL','ABSENT'], true)
-            || ($overall === 'PENDING' && $declared !== null)
-            || ($overall !== 'PENDING' && !DateValue::isValid($declared))) {
-            ApiResponse::error('VALIDATION_FAILED', 'Exam result status and declaration date do not match.', 422);
+        if (!in_array($overall, ['PASS','FAIL','ABSENT'], true) || !DateValue::isValid($declared)
+            || $declared > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')
+            || ($examDate !== null && $declared < $examDate)) {
+            ApiResponse::error('RESULT_NOT_DECLARED', 'Record a declared result (PASS, FAIL or ABSENT) with its declaration date, not before the exam date or in the future.', 422);
         }
 
         $aggregate = 'PASS';
@@ -119,16 +120,15 @@ final class ExaminationApi extends ApiModule
         foreach ($subjects as $subject) {
             if (!is_array($subject) || !isset($subject['subject_name']) || !is_string($subject['subject_name'])
                 || trim($subject['subject_name']) === '' || strlen($subject['subject_name']) > 150
-                || !in_array($subject['result_status'] ?? null, ['PENDING','PASS','FAIL','ABSENT'], true)) {
-                ApiResponse::error('VALIDATION_FAILED', 'Subject result details are invalid.', 422);
+                || !in_array($subject['result_status'] ?? null, ['PASS','FAIL','ABSENT'], true)) {
+                ApiResponse::error('VALIDATION_FAILED', 'Each subject needs a declared result: PASS, FAIL or ABSENT.', 422);
             }
             $subjectKey = strtolower(trim($subject['subject_name']));
             if (isset($subjectNames[$subjectKey])) {
                 ApiResponse::error('DUPLICATE_SUBJECT_RESULT', 'A subject can be recorded only once per attempt.', 422);
             }
             $subjectNames[$subjectKey] = true;
-            if (($subject['result_status'] ?? '') === 'PENDING') $aggregate = 'PENDING';
-            if (($subject['result_status'] ?? '') === 'FAIL' && $aggregate !== 'PENDING') $aggregate = 'FAIL';
+            if (($subject['result_status'] ?? '') === 'FAIL') $aggregate = 'FAIL';
             if (($subject['result_status'] ?? '') === 'ABSENT' && $aggregate === 'PASS') $aggregate = 'ABSENT';
             foreach (['maximum_marks','marks_obtained'] as $field) {
                 if (!$this->validMarks($subject[$field] ?? null)) {
@@ -281,7 +281,7 @@ final class ExaminationApi extends ApiModule
         $maximum = $body['maximum_marks'] ?? null;
         $marks = $body['marks_obtained'] ?? null;
         if ($reason === '' || strlen($reason) > 500
-            || !in_array($status, ['PENDING','PASS','FAIL','ABSENT'], true)
+            || !in_array($status, ['PASS','FAIL','ABSENT'], true)
             || !$this->validMarks($maximum)
             || !$this->validMarks($marks)
             || ($maximum !== null && $marks !== null && (float) $marks > (float) $maximum)
