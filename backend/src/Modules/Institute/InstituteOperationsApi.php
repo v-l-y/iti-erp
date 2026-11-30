@@ -70,6 +70,8 @@ final class InstituteOperationsApi extends ApiModule
                  VALUES (?, ?, ?, ?, 'PENDING', 'ACTIVE')"
             );
             $stmt->execute([$instituteId, $tradeId, $unitNumber, $orderNumber === '' ? null : $orderNumber]);
+            $unitId = (int) $pdo->lastInsertId();
+            $this->audit((int) $session['user_id'], null, $instituteId, 'TRADE_UNIT_CREATED', 'SUCCESS');
         } catch (PDOException $error) {
             if ((string) $error->getCode() === '23000') {
                 ApiResponse::error('TRADE_UNIT_EXISTS', 'This trade unit number is already registered for the institute and trade.', 409);
@@ -77,7 +79,7 @@ final class InstituteOperationsApi extends ApiModule
             throw $error;
         }
 
-        ApiResponse::json(['id' => (int) $pdo->lastInsertId()], 201);
+        ApiResponse::json(['id' => $unitId], 201);
     }
 
     public function listItsu(array $session, int $instituteId): never
@@ -137,6 +139,7 @@ final class InstituteOperationsApi extends ApiModule
             );
             $stmt->execute([$instituteId, $unitId, $shiftId, (int) $dst]);
             $itsuId = (int) $pdo->lastInsertId();
+            $this->audit((int) $session['user_id'], null, $instituteId, 'ITSU_CREATED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -188,6 +191,7 @@ final class InstituteOperationsApi extends ApiModule
             }
             $update = $pdo->prepare("UPDATE {$table} SET status = ? WHERE id = ? AND institute_id = ?");
             $update->execute([$status, $recordId, $instituteId]);
+            $this->audit((int) $session['user_id'], null, $instituteId, ($kind === 'trade-units' ? 'TRADE_UNIT_' : 'ITSU_') . $status, 'SUCCESS');
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -204,36 +208,72 @@ final class InstituteOperationsApi extends ApiModule
         $status = $body['affiliation_status'] ?? null;
         $hasOrderNumber = array_key_exists('affiliation_order_number', $body);
         $orderValue = $hasOrderNumber ? $body['affiliation_order_number'] : null;
-        if ($hasOrderNumber && !is_string($orderValue)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Affiliation order number must be text.', 422);
+        $reasonValue = $body['reason'] ?? null;
+        if (($hasOrderNumber && !is_string($orderValue) && $orderValue !== null) || !is_string($reasonValue)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Affiliation changes need text values and a reason.', 422);
         }
-        $orderNumber = $hasOrderNumber ? trim($orderValue) : null;
+        $orderNumber = $hasOrderNumber && $orderValue !== null ? trim($orderValue) : null;
+        $reason = trim($reasonValue);
         if (!in_array($status, ['PENDING', 'AFFILIATED', 'SUSPENDED', 'DEAFFILIATED'], true)
-            || ($hasOrderNumber && strlen($orderNumber) > 100)
-            || ($status === 'AFFILIATED' && (!$hasOrderNumber || $orderNumber === ''))) {
+            || ($orderNumber !== null && strlen($orderNumber) > 100)
+            || ($status === 'AFFILIATED' && ($orderNumber === null || $orderNumber === ''))) {
             ApiResponse::error('VALIDATION_FAILED', 'A confirmed affiliation requires its official order number.', 422);
         }
-        if ($hasOrderNumber) {
-            $stmt = $this->db->prepare(
-                'UPDATE trade_units SET affiliation_status = ?, affiliation_order_number = ? WHERE id = ? AND institute_id = ?'
-            );
-            $stmt->execute([$status, $orderNumber === '' ? null : $orderNumber, $recordId, $instituteId]);
-        } else {
-            $stmt = $this->db->prepare(
-                'UPDATE trade_units SET affiliation_status = ? WHERE id = ? AND institute_id = ?'
-            );
-            $stmt->execute([$status, $recordId, $instituteId]);
+        if ($reason === '' || strlen($reason) > 500) {
+            ApiResponse::error('VALIDATION_FAILED', 'Give a reason (up to 500 characters) for the affiliation change.', 422);
         }
-        if ($stmt->rowCount() === 0) {
-            $exists = $this->db->prepare('SELECT 1 FROM trade_units WHERE id = ? AND institute_id = ?');
-            $exists->execute([$recordId, $instituteId]);
-            if (!$exists->fetchColumn()) ApiResponse::error('CORE_RECORD_NOT_FOUND', 'Trade unit was not found.', 404);
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $current = $pdo->prepare('SELECT affiliation_status, affiliation_order_number FROM trade_units WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $current->execute([$recordId, $instituteId]);
+            $before = $current->fetch();
+            if (!$before) {
+                $pdo->rollBack();
+                ApiResponse::error('CORE_RECORD_NOT_FOUND', 'Trade unit was not found.', 404);
+            }
+            $newOrder = $hasOrderNumber ? ($orderNumber === '' ? null : $orderNumber) : $before['affiliation_order_number'];
+            if ($before['affiliation_status'] === $status && $before['affiliation_order_number'] === $newOrder) {
+                $pdo->rollBack();
+                ApiResponse::error('AFFILIATION_UNCHANGED', 'The trade unit already has this affiliation status and order number.', 409);
+            }
+            $pdo->prepare('UPDATE trade_units SET affiliation_status = ?, affiliation_order_number = ? WHERE id = ? AND institute_id = ?')
+                ->execute([$status, $newOrder, $recordId, $instituteId]);
+            $pdo->prepare(
+                'INSERT INTO trade_unit_affiliation_history
+                 (institute_id, trade_unit_id, previous_status, new_status, previous_order_number, new_order_number, reason, changed_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([$instituteId, $recordId, $before['affiliation_status'], $status,
+                $before['affiliation_order_number'], $newOrder, $reason, $session['user_id']]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'TRADE_UNIT_AFFILIATION_' . $status, 'SUCCESS');
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
         }
-        ApiResponse::json(['id' => $recordId, 'affiliation_status' => $status]);
+        ApiResponse::json(['id' => $recordId, 'affiliation_status' => $status, 'status' => $status]);
+    }
+
+    public function tradeUnitAffiliationHistory(array $session, int $instituteId, int $recordId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'institute.view');
+        $stmt = $this->db->prepare(
+            'SELECT h.id, h.previous_status, h.new_status, h.previous_order_number, h.new_order_number, h.reason,
+                    h.changed_at, u.username AS changed_by
+             FROM trade_unit_affiliation_history h JOIN users u ON u.id = h.changed_by
+             WHERE h.institute_id = ? AND h.trade_unit_id = ? ORDER BY h.changed_at DESC, h.id DESC'
+        );
+        $stmt->execute([$instituteId, $recordId]);
+        ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
     public function coreRoutes(string $method, string $path, ?array $session): bool
     {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/trade-units/([1-9][0-9]*)/affiliation-history$#', $path, $matches) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method !== 'GET') ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+            $this->tradeUnitAffiliationHistory($session, (int) $matches[1], (int) $matches[2]);
+        }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/trade-units/([1-9][0-9]*)/affiliation$#', $path, $matches) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method !== 'POST') ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);

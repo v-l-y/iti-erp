@@ -46,6 +46,7 @@ const actionPending = ref(null)
 const actionPromptVisible = ref(false)
 const actionPromptValue = ref('')
 const actionPromptError = ref('')
+const actionPromptReason = ref('')
 const actionSaving = ref(false)
 const detailSections = computed(() => Object.entries(detailRecord.value || {}).filter(([, rows]) => Array.isArray(rows)))
 const previewMode = computed(() => route.path.startsWith('/ui'))
@@ -347,6 +348,7 @@ async function continueRowAction(row, action, confirmed = false) {
     actionPending.value = { row, action }
     actionPromptValue.value = String(action.prompt.defaultValue ?? action.payload?.(row)?.[action.prompt.field] ?? '')
     actionPromptError.value = ''
+    actionPromptReason.value = ''
     actionPromptVisible.value = true
     return
   }
@@ -365,6 +367,10 @@ async function submitPromptAction() {
   const value = actionPromptValue.value.trim()
   if (action.prompt.required !== false && !value) {
     actionPromptError.value = 'Enter a value to continue.'
+    return
+  }
+  if (action.prompt.reason && !actionPromptReason.value.trim()) {
+    actionPromptError.value = 'Enter the reason to continue.'
     return
   }
   actionPromptVisible.value = false
@@ -403,6 +409,7 @@ async function submitRowAction(row, action, dueDate = null, promptedValue = unde
     const path = action.endpoint(row, session.activeInstitute?.id)
     const payload = action.payload ? action.payload(row) : {}
     if (action.prompt) payload[action.prompt.field] = promptedValue
+    if (action.prompt?.reason) payload[action.prompt.reason.field] = actionPromptReason.value.trim()
     if (dueDate) payload.next_due_date = dueDate
     const result = await apiMutate(path, payload)
     notice.value = result?.status ? `${action.label}: ${result.status}.` : `${action.label} completed.`
@@ -507,6 +514,10 @@ async function submitActionDueDate() {
           <label for="row-action-prompt">{{ actionPending?.action.prompt.label || 'Value' }} <span v-if="actionPending?.action.prompt.required !== false" class="required">*</span></label>
           <InputText id="row-action-prompt" v-model="actionPromptValue" :type="actionPending?.action.prompt.type || 'text'" :invalid="Boolean(actionPromptError)" :maxlength="actionPending?.action.prompt.maxLength || 255" autofocus />
           <small v-if="actionPromptError" class="field-error" role="alert">{{ actionPromptError }}</small>
+        </div>
+        <div v-if="actionPending?.action.prompt.reason" class="form-field">
+          <label for="row-action-reason">{{ actionPending.action.prompt.reason.label || 'Reason' }} <span class="required">*</span></label>
+          <InputText id="row-action-reason" v-model="actionPromptReason" maxlength="500" />
         </div>
         <div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="actionPromptVisible=false; actionPending=null"/><Button label="Continue" icon="pi pi-check" type="submit"/></div>
       </form>
