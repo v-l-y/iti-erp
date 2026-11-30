@@ -13,3 +13,7 @@ Thumbs.db
 .DS_Store
 
 .deployment/
+
+# Source admission lists (personal data) stay out of Git
+backend/imports/
+*.admission-import.json
