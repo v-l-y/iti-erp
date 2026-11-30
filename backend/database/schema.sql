@@ -9,8 +9,12 @@
 CREATE TABLE cts_trades (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
 
+    -- SIDH identifies a trade by its name in the SIDH Trade Master (DGT CTS calendar 2026, Annexure-II row 13);
+    -- keep trade_name spelled as in that master. No separate numeric SIDH trade code is published.
     trade_name VARCHAR(200) NOT NULL,
+    -- "Trade Code" from the trade's DGT CTS curriculum (e.g. DGT/1001).
     dgt_trade_code VARCHAR(50) NOT NULL,
+    -- Optional digits-only short code used to prefix batch codes (e.g. 1001 from DGT/1001). Not an official SIDH code.
     trade_code VARCHAR(50) NULL,
 
     duration_months SMALLINT UNSIGNED NOT NULL,
