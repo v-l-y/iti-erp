@@ -6,7 +6,8 @@ import { refreshSession } from '../lib/session'
 
 const route = useRoute()
 const router = useRouter()
-const mode = ref('login')
+// A signed-in Administrator who still has the temporary password is sent here to replace it first.
+const mode = ref(route.query.password === 'change' ? 'temporary' : 'login')
 const identifier = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -52,6 +53,7 @@ async function submit() {
       confirmation.value = ''
       identifier.value = ''
       mode.value = 'login'
+      if (route.query.password) await router.replace({ path: '/login' })
       successMessage.value = 'Password updated. Sign in with your new password.'
     } else if (mode.value === 'invite') {
       if (password.value !== confirmation.value) throw new Error('The passwords do not match.')

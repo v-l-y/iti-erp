@@ -33,7 +33,8 @@ export async function refreshSession(instituteId = null) {
     return true
   } catch (error) {
     clearSession()
-    if (error.status !== 401) session.status = 'unavailable'
+    if (error.code === 'PASSWORD_CHANGE_REQUIRED') session.status = 'password_change'
+    else if (error.status !== 401) session.status = 'unavailable'
     return false
   }
 }

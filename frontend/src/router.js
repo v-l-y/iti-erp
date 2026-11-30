@@ -40,6 +40,7 @@ router.beforeEach(async (to) => {
   if (!to.matched.some(record => record.meta.requiresAuth)) return true
   const authenticated = await refreshSession(session.activeInstitute?.id)
   if (!authenticated) {
+    if (session.status === 'password_change') return { path: '/login', query: { password: 'change' } }
     return { path: '/login', query: session.status === 'unavailable' ? { backend: 'unavailable' } : {} }
   }
   return true
