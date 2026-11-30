@@ -291,6 +291,11 @@ final class AcademicAdmissionApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
         $stmt = $this->db->prepare(
             "SELECT a.id, a.student_id, st.full_name, st.mobile_number, st.email,
+                    st.uid_number, st.gender, st.date_of_birth, st.father_guardian_name, st.mother_name, st.category,
+                    st.highest_qualification, st.has_disability, st.pwd_category, st.economically_weaker_section,
+                    st.address_line, st.address_district, st.address_state, st.address_pin_code, st.tenth_board,
+                    st.tenth_roll_number, st.tenth_passing_year, st.tenth_marks_percentage, st.tenth_science_mathematics,
+                    a.active_admission_undertaking_received,
                     a.batch_id, b.batch_code, ai.dgt_session AS academic_year,
                     a.state_registration_number, a.dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,

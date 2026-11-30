@@ -148,6 +148,23 @@ const importedSources = {
     { label: 'Start admission', permission: 'admission.manage', when: row => !row.admission_id && !row.missing_details, to: row => `/app/admissions?tab=application&source_import_id=${row.id}` },
   ],
 }
+// Edit admission: once an application is chosen, fill the form with its saved details (dates as Date objects for the date pickers).
+function prefillResubmission(values, options) {
+  const row = options.admission_id?.find(item => Number(item.value) === Number(values.admission_id))?.source
+  if (!row || values.prefilled_admission_id === row.id) return null
+  const yesNo = value => value === null || value === undefined ? '' : (Number(value) ? 'Yes' : 'No')
+  const asDate = value => { if (!value) return ''; const [y, m, d] = String(value).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d) }
+  const keep = ['full_name','mobile_number','uid_number','gender','father_guardian_name','mother_name','email','category','highest_qualification',
+    'pwd_category','address_line','address_district','address_state','address_pin_code','tenth_board','tenth_roll_number','tenth_passing_year',
+    'tenth_marks_percentage','state_registration_number','dgt_session_code','trainee_type']
+  return {
+    ...Object.fromEntries(keep.map(name => [name, row[name] ?? ''])),
+    date_of_birth: asDate(row.date_of_birth), admitted_on: asDate(row.admitted_on),
+    has_disability: yesNo(row.has_disability), economically_weaker_section: yesNo(row.economically_weaker_section),
+    tenth_science_mathematics: yesNo(row.tenth_science_mathematics), is_dual_mode: yesNo(row.is_dual_mode),
+    undertaking_received: yesNo(row.active_admission_undertaking_received), prefilled_admission_id: row.id,
+  }
+}
 const definition = {
   writePermission: 'admission.manage',
   sectionGroups: [
@@ -159,8 +176,8 @@ const definition = {
     application,
     importedSources,
     {
-      ...application, id: 'resubmit', createLabel: 'Edit admission', formTitle: 'Edit admission', deriveValues: undefined, label: 'Edit application', title: 'Edit pending or returned application',
-      description: 'Enter the complete details, including any existing UID. Keep the saved trainee details if the profile is shared with an earlier admission. Resolve migrated or verified record corrections through Bihar DET or SIDH.',
+      ...application, id: 'resubmit', createLabel: 'Edit admission', formTitle: 'Edit admission', deriveValues: prefillResubmission, label: 'Edit application', title: 'Edit pending or returned application',
+      description: 'Choosing an application fills in its saved details; change only what needs correcting. Keep the saved trainee details if the profile is shared with an earlier admission. Resolve migrated or verified record corrections through Bihar DET or SIDH.',
       fields: [
         field('admission_id','Application','select',true,[],'',false,{
           endpoint: application.endpoint, filter: editableAdmission,
