@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
+import { formatIst } from '../lib/datetime'
 
 const props = defineProps({ definition: { type: Object, required: true } })
 const route = useRoute()
@@ -453,7 +454,7 @@ async function submitActionDueDate() {
         <div v-if="listError" class="notice error-notice" role="alert">{{ listError }}</div>
         <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :open-form="openForm" />
         <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :paginator="filteredRecords.length > 25" :rows="25" class="erp-table" :row-hover="true" responsive-layout="scroll" :loading="loading">
-          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)"><template #body="{ data }">{{ section.cellValue ? section.cellValue(data, column) : data[column] }}</template></Column>
+          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)"><template #body="{ data }">{{ formatIst(section.cellValue ? section.cellValue(data, column) : data[column]) }}</template></Column>
           <Column v-if="section.rowActions?.length" header="Actions"><template #body="{ data }"><template v-for="action in section.rowActions.filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(data)))" :key="action.label"><RouterLink v-if="action.to" :to="action.to(data)" class="p-button p-button-sm p-button-secondary">{{ action.label }}</RouterLink><Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="action.openForm ? openForm(action.openForm(data)) : runAction(data, action)" /></template></template></Column>
           <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (section.readOnly ? 'Saved history will appear here after an action is recorded.' : 'Create a record to start using this register.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
         </DataTable>
@@ -492,8 +493,8 @@ async function submitActionDueDate() {
       <div v-if="detailLoading" class="loading-state">Loading records…</div>
       <div v-else-if="detailError" class="notice error-notice" role="alert">{{ detailError }}</div>
       <div v-else-if="detailRecord" class="account-history">
-        <section v-if="detailRecord.account" class="account-history-summary"><h3>Account summary</h3><dl class="access-summary"><div v-for="(value,key) in detailRecord.account" :key="key"><dt>{{ humanize(key) }}</dt><dd>{{ value ?? '-' }}</dd></div></dl></section>
-        <section v-for="([name,rows]) in detailSections" :key="name" class="account-history-section"><h3>{{ humanize(name) }} <span>({{ rows.length }})</span></h3><DataTable v-if="rows.length" :value="rows" responsive-layout="scroll" class="erp-table"><Column v-for="column in Object.keys(rows[0])" :key="column" :field="column" :header="humanize(column)"/></DataTable><p v-else class="field-hint">No {{ humanize(name).toLocaleLowerCase() }} recorded yet.</p></section>
+        <section v-if="detailRecord.account" class="account-history-summary"><h3>Account summary</h3><dl class="access-summary"><div v-for="(value,key) in detailRecord.account" :key="key"><dt>{{ humanize(key) }}</dt><dd>{{ formatIst(value) ?? '-' }}</dd></div></dl></section>
+        <section v-for="([name,rows]) in detailSections" :key="name" class="account-history-section"><h3>{{ humanize(name) }} <span>({{ rows.length }})</span></h3><DataTable v-if="rows.length" :value="rows" responsive-layout="scroll" class="erp-table"><Column v-for="column in Object.keys(rows[0])" :key="column" :field="column" :header="humanize(column)"><template #body="{ data }">{{ formatIst(data[column]) }}</template></Column></DataTable><p v-else class="field-hint">No {{ humanize(name).toLocaleLowerCase() }} recorded yet.</p></section>
       </div>
     </Dialog>
     <Dialog v-model:visible="actionDialogVisible" modal header="Set next due date" :style="{ width: 'min(520px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">

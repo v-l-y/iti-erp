@@ -30,6 +30,10 @@ final class Database
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
         ]);
+        // Store and return every timestamp in UTC, whatever the server's system zone. UTC_TIMESTAMP(),
+        // CURRENT_TIMESTAMP defaults and TIMESTAMP columns then agree; the UI renders them in Asia/Kolkata.
+        // Calendar dates (DATE columns) are unaffected.
+        self::$connection->exec("SET time_zone = '+00:00'");
 
         return self::$connection;
     }

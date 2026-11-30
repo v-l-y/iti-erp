@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
+import { formatIst } from '../lib/datetime'
 
 const activeTab = ref('attempts')
 const enrollments = ref([])
@@ -182,6 +183,7 @@ function openIssue(certificate) {
 
 function validateAttempt() {
   if (!form.enrollment_id) return 'Choose an enrollment.'
+  if (!form.exam_date) return 'Enter the AITT exam date.'
   if (!form.subjects.length || form.subjects.some(item => !item.subject_name.trim())) return 'Choose a subject for every row.'
   if (form.attendance_percentage != null && (Number(form.attendance_percentage) < 0 || Number(form.attendance_percentage) > 100)) return 'Attendance must be between 0 and 100%.'
   for (const subject of form.subjects) {
@@ -266,7 +268,7 @@ async function submit() {
         <div v-if="dialogMode==='attempt'" class="form-grid">
           <div class="form-field wide-field"><label for="exam-enrollment">Active enrollment <span class="required">*</span></label><Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/><small class="field-hint">Supplementary attempts are accepted only for previously failed or absent papers.</small></div>
           <div class="form-field"><label for="course-year">Course year</label><Select input-id="course-year" aria-label="Course year" v-model="form.course_year" :options="courseYearOptions.map(year=>({label:`Year ${year}`,value:year}))" option-label="label" option-value="value"/></div>
-          <div class="form-field"><label for="exam-date">Exam date</label><input id="exam-date" v-model="form.exam_date" type="date"/></div>
+          <div class="form-field"><label for="exam-date">AITT exam date <span class="required">*</span></label><input id="exam-date" v-model="form.exam_date" type="date" required/><small class="field-hint">After the Course Year training end date; a supplementary exam after the previous result.</small></div>
           <div class="form-field"><label for="exam-attendance">Attendance (%)</label><InputNumber input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2"/><small class="field-hint">Required for regular trainees' main attempt; AITT needs at least 80%.</small></div>
           <div v-if="form.attendance_percentage != null && form.attendance_percentage < 80" class="form-field wide-field"><label for="exam-relaxation">Principal's attendance relaxation</label><InputText id="exam-relaxation" v-model="form.attendance_relaxation_reason"/><small class="field-hint">Only the Principal can record this (MSDE order dated 05.07.2017).</small></div>
           <div class="form-field"><label>Overall result</label><InputText :model-value="aggregateResult" readonly/></div>
@@ -293,7 +295,7 @@ async function submit() {
         <section class="account-history-section">
           <h3>Correction history <span>({{ correctionHistory.length }})</span></h3>
           <div v-for="item in correctionHistory" :key="item.id" class="correction-history-item">
-            <strong>{{ item.corrected_at }} · {{ item.reason }}</strong>
+            <strong>{{ formatIst(item.corrected_at) }} · {{ item.reason }}</strong>
             <details><summary>Before</summary><pre>{{ snapshotText(item.before_snapshot) }}</pre></details>
             <details><summary>After</summary><pre>{{ snapshotText(item.after_snapshot) }}</pre></details>
           </div>
