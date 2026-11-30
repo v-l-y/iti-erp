@@ -156,6 +156,43 @@ Academic Intake records are shared by all institutes and maintained by a trusted
 Source admission lists: `php backend/bin/admission-import.php <institute-id> <intake-id> <json-file> [actor-user-id]` stores DETAILS_PENDING rows (see the script header for the JSON format). Keep the file outside the repository (`backend/imports/` is git-ignored). The `update` command expects `<id> <admission-start|-> <admission-end> <training-start> <training-end> <new-order-reference> <reason>`. The intake month is derived for display from `training_start_date`; it is not stored as a separate column.
 For a forgotten password, the user contacts the ERP developer and provides their account email or username. The developer verifies the account and issues a one-time token from the trusted server shell with `php backend/bin/issue-password-reset.php <email-or-username>`, then delivers it through a trusted channel. The user enters that token on the reset screen and sets a new password. Tokens expire after 30 minutes; only their hashes are stored, and issuing a new token invalidates an older unused token.
 
+## Development master data (verified DGT sources)
+
+A fresh development database used by the end-to-end tests is seeded with these commands. Every value comes from the cited official document; do not add trades or dates that are not verified.
+
+| Record | Values | Source |
+| --- | --- | --- |
+| Shifts 1, 2, 3, 6, 7, 8 | 1-3 for 1-/2-year trades and 6-month session I; 6-8 for 6-month session II | DGT CTS Training Calendar 2026 (08.05.2026), Annexure-II row 14 |
+| Electrician | DGT/1001, 24 months, unit 20, 10th with Science and Mathematics, minimum age 14 | [Electrician CTS 2.0 NSQF-4](https://www.dgt.gov.in/sites/default/files/2024-01/Electrician_CTS2.0_NSQF-4.pdf), p. 11 |
+| Fitter | DGT/1002, 24 months, unit 20, 10th with Science and Mathematics, minimum age 14 | [Fitter CTS 2.0 NSQF-4](https://dgt.gov.in/sites/default/files/2023-12/Fitter_CTS2.0_NSQF-4_0.pdf), p. 13 |
+| Mechanic Diesel | DGT/1006, 12 months, unit 24, 10th with Science and Mathematics, minimum age 14 | [Mechanic Diesel CTS 2.0 NSQF-3](https://dgt.gov.in/sites/default/files/Mechanic%20Diesel_CTS2.0_NSQF-3.pdf), p. 11 |
+| Data Entry Operator | DGT/2015, 6 months, unit 24, 10th pass, minimum age 14 | [Data Entry Operator CTS 2.0 NSQF-3](https://dgt.gov.in/sites/default/files/2024-01/Data%20Entry%20Operator_CTS2.0%20NSQF-3.pdf), p. 10 |
+| 2026 REGULAR / BATCH_I | closing 08.08.2026, extended to 15.10.2026 (final); training 10.08.2026 to 29.05.2027 / 19.12.2026; AITT June/July 2027 | Calendar pp. 2 and 6; DGT order dated 09.10.2026 |
+| 2026 BATCH_II | closing 18.01.2027; training 25.01.2027 to 29.05.2027; AITT June/July 2027 | Calendar pp. 6 and 8 |
+
+No admission opening date is published, so it stays NULL (Annexure-II row 17 is a SIDH upload range, not an opening date).
+
+```sh
+P=${PHP:-php}
+G="$P backend/bin/global-master.php"; A="$P backend/bin/academic-intake.php"
+for s in 1 2 3 6 7 8; do $G shift create $s "Shift $s"; done
+$G trade create "Electrician" "DGT/1001" 24 20 10TH SCIENCE_MATHEMATICS 14 1001
+$G trade create "Fitter" "DGT/1002" 24 20 10TH SCIENCE_MATHEMATICS 14 1002
+$G trade create "Mechanic Diesel" "DGT/1006" 12 24 10TH SCIENCE_MATHEMATICS 14 1006
+$G trade create "Data Entry Operator" "DGT/2015" 6 24 10TH ANY 14 2015
+CAL="DGT CTS Training Calendar Session 2026, File No. DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 08.05.2026"
+EXT="DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 09.10.2026 (final extension of CTS 2026-27 admission closing date)"
+WHY="Final extension of the admission closing date (initially 08.08.2026, extended up to 22.09.2026 by orders of 12.08, 27.08, 01.09 and 15.09.2026) to 15.10.2026"
+$A create 2026 REGULAR - 2026-08-08 2026-08-10 2027-05-29 "$CAL" "June/July 2027"
+$A create 2026 BATCH_I - 2026-08-08 2026-08-10 2026-12-19 "$CAL" "June/July 2027"
+$A create 2026 BATCH_II - 2027-01-18 2027-01-25 2027-05-29 "$CAL" "June/July 2027"
+$A update 1 - 2026-10-15 2026-08-10 2027-05-29 "$EXT" "$WHY"
+$A update 2 - 2026-10-15 2026-08-10 2026-12-19 "$EXT" "$WHY"
+for id in 1 2 3; do $A status $id ACTIVE "DGT CTS Training Calendar Session 2026 (08.05.2026) is in force"; done
+```
+
+Run the tests with the API on port 8080 (Vite proxies `/api` there) and `npm run dev`: `node frontend/tests/e2e-api.mjs` (set `API_BASE=http://127.0.0.1:8080`) and, from `frontend/`, `npm run test:e2e-ui`.
+
 ## Remaining contract gaps
 
 Course-year plans, institute-managed training dates and date-change history are stored against institute batches; the ERP does not administer DGT calendar publications. APAAR consent remains outside the current DDL. Manual cash drawer adjustments require and retain a reason. Fee-account close/reopen and pending financial status reads are implemented. Apply the consolidated `database/schema.sql` before using the new course-year routes.

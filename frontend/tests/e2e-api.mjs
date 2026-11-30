@@ -2,7 +2,7 @@
 // Institute -> Trade Unit -> ITSU -> Academic Intake -> Batch -> Admission -> Enrollment -> Fees -> Exam -> Certificate
 //
 // Run against a development database that has the shared masters seeded (CTS trades with entry rules,
-// shifts 1,2,3,6,7,8 and an ACTIVE 2026 REGULAR intake). Every run creates its own institutes, users and
+// shifts 1,2,3,6,7,8, a 6-month trade and ACTIVE 2026 REGULAR and BATCH_II intakes). Every run creates its own institutes, users and
 // trainees with unique values, so it is safe to rerun.
 //
 //   php -S 127.0.0.1:8000 -t backend/public backend/public/router.php
@@ -134,8 +134,9 @@ async function main() {
   const intakes = (await expectOk('List Academic Intakes', p1.get(`${I}/academic-intakes`))).data
   const regular = intakes.find(x => Number(x.dgt_session) === 2026 && x.training_pattern === 'REGULAR' && x.status === 'ACTIVE')
   record('Seeded masters present (Electrician, shifts 1 and 6, 2026 REGULAR intake)', Boolean(electrician && shift(1) && shift(6) && regular))
-  const sixMonth = trades.find(t => Number(t.duration_months) <= 6)
-  if (!sixMonth) record('Batch II on shift 6 (skipped: no 6-month trade seeded)', true)
+  const sixMonth = trades.find(t => Number(t.duration_months) === 6)
+  const batchTwo = intakes.find(x => Number(x.dgt_session) === 2026 && x.training_pattern === 'BATCH_II' && x.status === 'ACTIVE')
+  record('Seeded 6-month trade and 2026 BATCH_II intake present', Boolean(sixMonth && batchTwo), sixMonth ? `${sixMonth.trade_name} ${sixMonth.dgt_trade_code}` : 'missing')
 
   // Trade units + affiliation
   const unit1 = (await expectOk('Create trade unit 1', p1.post(`${I}/trade-units`, { cts_trade_id: electrician.id, unit_number: 1 }))).id
@@ -282,6 +283,37 @@ async function main() {
   record('Import CLI stores a source row and is idempotent', /inserted 1/.test(importOut) && /inserted 0; already present 1/.test(importAgain))
   const imports = (await expectOk('Read imported source rows', p1.get(`${I}/admissions/imports`))).data
   record('Imported row is listed as DETAILS_PENDING', imports.some(r => r.full_name === 'Asha Kumari' && r.import_status === 'DETAILS_PENDING' && r.missing_fields.length > 0))
+
+  // Six-month trade on the Batch II intake (shifts 6, 7, 8)
+  if (sixMonth && batchTwo) {
+    const sixUnit = (await expectOk('6-month: create trade unit', p1.post(`${I}/trade-units`, { cts_trade_id: sixMonth.id, unit_number: 1 }))).id
+    await expectOk('6-month: confirm affiliation', p1.post(`${I}/trade-units/${sixUnit}/affiliation`, {
+      affiliation_status: 'AFFILIATED', affiliation_order_number: `DGT-6/1/2016-TC/S${sixUnit}`, reason: 'Affiliation order verified on NCVT MIS',
+    }))
+    const sixShift1 = (await expectOk('6-month: ITSU on shift 1', p1.post(`${I}/itsu`, { trade_unit_id: sixUnit, shift_id: shift(1).id, is_dst_affiliated: false }))).id
+    const sixShift6 = (await expectOk('6-month: ITSU on shift 6', p1.post(`${I}/itsu`, { trade_unit_id: sixUnit, shift_id: shift(6).id, is_dst_affiliated: false }))).id
+    await expectError('6-month trade refuses the REGULAR intake', p1.post(`${I}/batches`, { itsu_register_id: sixShift1, academic_intake_id: regular.id }), 'INVALID_TRAINING_PATTERN')
+    await expectError('BATCH_II intake refuses shift 1', p1.post(`${I}/batches`, { itsu_register_id: sixShift1, academic_intake_id: batchTwo.id }), 'INVALID_INTAKE_SHIFT')
+    const sixBatch = await expectOk('6-month: batch on the BATCH_II intake (shift 6)', p1.post(`${I}/batches`, { itsu_register_id: sixShift6, academic_intake_id: batchTwo.id }))
+    record('6-month batch code marks Batch II', /-S6-2026-II$/.test(sixBatch.batch_code), sixBatch.batch_code)
+    await expectOk('6-month: activate batch', p1.post(`${I}/batches/${sixBatch.id}/status`, { status: 'ACTIVE' }))
+    const sixYears = (await p1.get(`${I}/course-years`)).body.data.filter(y => Number(y.batch_id) === sixBatch.id)
+    record('One course year for the 6-month trade', sixYears.length === 1 && sixYears[0].training_start_date === batchTwo.training_start_date)
+    const sixTrainee = trainee(sixBatch.id, { admitted_on: '2026-11-25' }, { tenth_science_mathematics: false })
+    const sixAdmission = (await expectOk('6-month: admission inside the Batch II window (10th pass, any subjects)', p1.post(`${I}/admissions`, sixTrainee))).id
+    await expectOk('6-month: approve admission', p1.post(`${I}/admissions/${sixAdmission}/decision`, { decision: 'APPROVED' }))
+    const sixEnrollment = (await p1.get(`${I}/enrollments`)).body.data.find(e => Number(e.admission_id) === sixAdmission)
+    await expectOk('6-month: portal MIGRATED', p1.post(`${I}/admissions/${sixAdmission}/portal-status`, { portal_status: 'MIGRATED', portal_reference: `SIDH-UP-S${RUN}` }))
+    await expectOk('6-month: SIDH_VERIFIED with PRN', p1.post(`${I}/admissions/${sixAdmission}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: `SIDH-VER-S${RUN}`, prn: `PRNS${RUN}` }))
+    await expectError('6-month trade has no Course Year 2', p1.post(`${I}/enrollments/${sixEnrollment.id}/exams`, {
+      course_year: 2, exam_date: '2026-11-26', result_status: 'PASS', result_declared_on: '2026-11-28', attendance_percentage: 90, subjects: subjects(),
+    }), 'ENROLLMENT_OR_YEAR_INVALID', 422)
+    await expectOk('6-month: Course Year 1 main attempt PASS', p1.post(`${I}/enrollments/${sixEnrollment.id}/exams`, {
+      course_year: 1, exam_date: '2026-11-26', result_status: 'PASS', result_declared_on: '2026-11-28', attendance_percentage: 92, subjects: subjects(),
+    }))
+    await expectOk('6-month: complete enrollment', p1.post(`${I}/enrollments/${sixEnrollment.id}/status`, { status: 'COMPLETED', ended_reason: 'Passed AITT' }))
+    await expectOk('6-month: issue NTC certificate', p1.post(`${I}/enrollments/${sixEnrollment.id}/certificate/issue`, { certificate_number: `NTCS${RUN}`, issued_on: '2026-11-30' }))
+  }
 
   // Cross-institute isolation
   const p2 = await principal('b')
