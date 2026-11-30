@@ -169,6 +169,11 @@ A fresh development database used by the end-to-end tests is seeded with these c
 | Data Entry Operator | DGT/2015, 6 months, unit 24, 10th pass, minimum age 14 | [Data Entry Operator CTS 2.0 NSQF-3](https://dgt.gov.in/sites/default/files/2024-01/Data%20Entry%20Operator_CTS2.0%20NSQF-3.pdf), p. 10 |
 | 2026 REGULAR / BATCH_I | closing 08.08.2026, extended to 15.10.2026 (final); training 10.08.2026 to 29.05.2027 / 19.12.2026; AITT June/July 2027 | Calendar pp. 2 and 6; DGT order dated 09.10.2026 |
 | 2026 BATCH_II | closing 18.01.2027; training 25.01.2027 to 29.05.2027; AITT June/July 2027 | Calendar pp. 6 and 8 |
+| 2025 REGULAR | last admission date 17.10.2025; training 01.09.2025 to 16.06.2026; AITT July 2026 (practicals 06-10.07.2026, result 10.08.2026) | DGT letter DGT-MIS011/1/2025-O/o DIR (TC) [71015] dated 13.07.2026 para 2; AITT 2026 tentative and Revised (3.0) schedules MSDE-18011/08/CTS/CTS/Dec-21/2021-TTC ("last date of the training session (i.e. 16 June 2026)"); session start = the 01.09.2025 age reference date of the CTS 2025 SIDH checklist ("first day of academic session" in the curricula) |
+
+The CTS 2025 training calendar PDF itself could not be retrieved from dgt.gov.in, so 2025 BATCH_I/BATCH_II intakes are not seeded. SIDH has no published numeric trade code (Annexure-II row 13 matches the Trade Master trade name); `trade_code` holds the digits of the DGT curriculum code for batch-code prefixes.
+
+Timestamps: the API sets the MySQL session time zone to UTC (`+00:00`) and the UI renders every timestamp in Asia/Kolkata. Rows written before this change by `CURRENT_TIMESTAMP` defaults on a server whose system zone is not UTC hold local server time.
 
 No admission opening date is published, so it stays NULL (Annexure-II row 17 is a SIDH upload range, not an opening date).
 
@@ -189,9 +194,12 @@ $A create 2026 BATCH_II - 2027-01-18 2027-01-25 2027-05-29 "$CAL" "June/July 202
 $A update 1 - 2026-10-15 2026-08-10 2027-05-29 "$EXT" "$WHY"
 $A update 2 - 2026-10-15 2026-08-10 2026-12-19 "$EXT" "$WHY"
 for id in 1 2 3; do $A status $id ACTIVE "DGT CTS Training Calendar Session 2026 (08.05.2026) is in force"; done
+R25="DGT letter DGT-MIS011/1/2025-O/o DIR (TC) [71015] dated 13.07.2026 (last admission date 17.10.2025); AITT 2026 schedule MSDE-18011/08/CTS/CTS/Dec-21/2021-TTC (training session ends 16.06.2026)"
+$A create 2025 REGULAR - 2025-10-17 2025-09-01 2026-06-16 "$R25" "July 2026"
+$A status 4 ACTIVE "Session 2025 trainees are in training and the AITT 2026 cycle"
 ```
 
-Run the tests with the API on port 8080 (Vite proxies `/api` there) and `npm run dev`: `node frontend/tests/e2e-api.mjs` (set `API_BASE=http://127.0.0.1:8080`) and, from `frontend/`, `npm run test:e2e-ui`.
+Run the tests with the API on port 8080 (Vite proxies `/api` there) and `npm run dev`: `node frontend/tests/e2e-api.mjs` (set `API_BASE=http://127.0.0.1:8080`) and, from `frontend/`, `npm run test:e2e-ui`. The browser test uses Playwright's own Chromium when installed and otherwise the machine's installed Chrome or Edge; no browser download is needed.
 
 ## Remaining contract gaps
 

@@ -4,7 +4,7 @@
 //   npm run dev                                                          (http://127.0.0.1:5173)
 //   node tests/e2e-ui.mjs                                                (from frontend/)
 //
-// Needs the shared masters seeded (Electrician with entry rules, shifts, ACTIVE 2026 REGULAR intake).
+// Needs the shared masters seeded as in backend/README.md (Mechanic Diesel, shifts, ACTIVE 2025 REGULAR intake).
 // Screenshots go to frontend/tests/screenshots (git-ignored). Env: UI_BASE, PHP, HEADED=1.
 import { chromium } from 'playwright'
 import { execFileSync } from 'node:child_process'
@@ -76,6 +76,15 @@ async function rowAction(rowText, label) {
   const row = page.locator('tr', { hasText: rowText }).first()
   await row.getByRole('button', { name: label }).click()
 }
+// Timestamps must render in India Standard Time ("YYYY-MM-DD HH:MM IST") and match the current IST date.
+async function expectIst(locator, where) {
+  const text = await locator.textContent()
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+  const match = text.match(/(\d{4}-\d{2}-\d{2}) \d{2}:\d{2} IST/)
+  if (!match) throw new Error(`No IST timestamp in ${where}: ${text}`)
+  if (match[1] !== today) throw new Error(`${where} shows ${match[0]}, expected today's IST date ${today}`)
+  record(`Timestamp shown in IST on ${where}`, true, match[0])
+}
 async function noticeText() { return (await page.locator('.success-notice').first().textContent({ timeout: 15000 })).trim() }
 async function expectNoError() {
   const err = page.locator('.error-notice')
@@ -146,55 +155,56 @@ async function main() {
     await step('Create trade unit', async () => {
       await open('trade-units', 'units')
       await openCreate(await page.locator('.command-actions button').last().textContent().then(t => t.trim()))
-      await choose('units', 'cts_trade_id', 'Electrician')
+      await choose('units', 'cts_trade_id', 'Mechanic Diesel')
       await page.locator('#units-unit_number').fill('1')
       await saveRecord()
-      await page.locator('tr', { hasText: 'Electrician' }).first().waitFor()
+      await page.locator('tr', { hasText: 'Mechanic Diesel' }).first().waitFor()
     })
     await step('Confirm affiliation with order number and reason', async () => {
-      await rowAction('Electrician', 'Confirm affiliation')
+      await rowAction('Mechanic Diesel', 'Confirm affiliation')
       await page.locator('#row-action-prompt').fill(`DGT-6/1/2016-TC/UI${RUN}`)
       await page.locator('#row-action-reason').fill('Affiliation order verified on NCVT MIS')
       await page.getByRole('button', { name: 'Continue' }).click()
       await page.locator('tr', { hasText: 'AFFILIATED' }).first().waitFor()
-      await rowAction('Electrician', 'Affiliation history')
+      await rowAction('Mechanic Diesel', 'Affiliation history')
       await page.getByText('Affiliation order verified on NCVT MIS').first().waitFor()
+      await expectIst(page.locator('tr', { hasText: 'Affiliation order verified on NCVT MIS' }).first(), 'affiliation history')
       await shot('03-trade-unit-affiliation-history')
       await page.keyboard.press('Escape')
     })
     await step('Register ITSU on shift 1', async () => {
       await open('itsu', 'register')
       await openCreate(await page.locator('.command-actions button').last().textContent().then(t => t.trim()))
-      await choose('register', 'trade_unit_id', 'Electrician · Unit 1')
+      await choose('register', 'trade_unit_id', 'Mechanic Diesel · Unit 1')
       await choose('register', 'shift_id', /^Shift 1 /)
       await choose('register', 'is_dst_affiliated', 'No')
       await saveRecord()
-      await page.locator('tr', { hasText: 'Electrician' }).first().waitFor()
+      await page.locator('tr', { hasText: 'Mechanic Diesel' }).first().waitFor()
     })
-    await step('Create and activate batch on the 2026 REGULAR intake', async () => {
+    await step('Create and activate batch on the 2025 REGULAR intake', async () => {
       await open('batches', 'batches')
       await openCreate('Create batch')
       const fields = await dialog().locator('[id^="batches-"]').evaluateAll(els => els.map(e => e.id))
       for (const id of fields) {
-        if (id.endsWith('itsu_register_id')) await choose('batches', 'itsu_register_id', /Electrician/)
-        if (id.endsWith('academic_intake_id')) await choose('batches', 'academic_intake_id', /2026.*(Regular|REGULAR)/)
+        if (id.endsWith('itsu_register_id')) await choose('batches', 'itsu_register_id', /Mechanic Diesel/)
+        if (id.endsWith('academic_intake_id')) await choose('batches', 'academic_intake_id', /2025.*(Regular|REGULAR)/)
       }
       await saveRecord()
-      await page.locator('tr', { hasText: '1001-U1-S1-2026' }).first().waitFor()
-      await rowAction('1001-U1-S1-2026', 'Activate')
-      await page.locator('tr', { hasText: '1001-U1-S1-2026' }).filter({ hasText: 'ACTIVE' }).first().waitFor()
+      await page.locator('tr', { hasText: '1006-U1-S1-2025' }).first().waitFor()
+      await rowAction('1006-U1-S1-2025', 'Activate')
+      await page.locator('tr', { hasText: '1006-U1-S1-2025' }).filter({ hasText: 'ACTIVE' }).first().waitFor()
       await shot('04-batch-register')
     })
-    await step('Seat availability shows the batch with 20 vacancies', async () => {
+    await step('Seat availability shows the batch with its unit strength', async () => {
       await open('batches', 'availability')
       await page.waitForTimeout(500)
       const intakeSelect = page.locator('.p-select').first()
       if (await intakeSelect.isVisible()) {
         await intakeSelect.click()
-        const option = page.getByRole('option', { name: /2026.*(Regular|REGULAR)/ }).first()
+        const option = page.getByRole('option', { name: /2025.*(Regular|REGULAR)/ }).first()
         if (await option.count()) await option.click(); else await page.keyboard.press('Escape')
       }
-      await page.getByText('1001-U1-S1-2026').first().waitFor()
+      await page.getByText('1006-U1-S1-2025').first().waitFor()
       await shot('05-seat-availability')
     })
     await step('Fee head, fee structure and activation', async () => {
@@ -205,9 +215,9 @@ async function main() {
       await saveRecord()
       await open('fees', 'structures')
       await openCreate(await page.locator('.command-actions button').last().textContent().then(t => t.trim()))
-      await choose('structures', 'cts_trade_id', /Electrician/)
+      await choose('structures', 'cts_trade_id', /Mechanic Diesel/)
       await fill('structures', 'structure_code', `EL${RUN}`)
-      await fill('structures', 'structure_name', 'Electrician 2026')
+      await fill('structures', 'structure_name', 'Mechanic Diesel 2025')
       await dialog().locator('#structures-version_no').fill('1')
       await typeDate('structures', 'effective_from', '01/08/2026')
       await dialog().getByLabel('Fee head 1').first().click()
@@ -221,11 +231,11 @@ async function main() {
     await step('New admission through the admission form', async () => {
       await open('admissions', 'application')
       await openCreate('New admission')
-      await choose('application', 'batch_id', /1001-U1-S1-2026/)
+      await choose('application', 'batch_id', /1006-U1-S1-2025/)
       await fill('application', 'state_registration_number', `UISRN${RUN}`)
       const session = dialog().locator('#application-dgt_session_code')
-      if (!(await session.inputValue())) await session.fill('82026')
-      await typeDate('application', 'admitted_on', '05/08/2026')
+      if (!(await session.inputValue())) await session.fill('82025')
+      await typeDate('application', 'admitted_on', '20/09/2025')
       await choose('application', 'trainee_type', 'TRAINEE')
       const undertaking = dialog().locator('#application-undertaking_received')
       if (await undertaking.count()) await choose('application', 'undertaking_received', /Yes/)
@@ -261,6 +271,10 @@ async function main() {
       await open('admissions', 'enrollment')
       await page.locator('tr', { hasText: 'Priya Kumari' }).filter({ hasText: 'ACTIVE' }).first().waitFor()
       await shot('07-enrollments')
+      await open('admissions', 'enrollmentStatus')
+      const row = page.locator('tr', { hasText: 'Priya Kumari' }).first()
+      await row.waitFor()
+      await expectIst(row, 'enrollment status (enrolled at)')
     })
     await step('Fee account shows the posted charge', async () => {
       await open('fees', 'accounts')
@@ -300,7 +314,7 @@ async function main() {
       }
       await page.locator('tr', { hasText: `UIPRN${RUN}` }).first().waitFor()
     })
-    for (const year of [1, 2]) {
+    for (const year of [1]) {
       await step(`Exam Course Year ${year} main attempt PASS`, async () => {
         await open('examinations', null)
         await page.getByRole('button', { name: 'Record attempt' }).click()
@@ -308,7 +322,7 @@ async function main() {
         await dialog().locator('#exam-enrollment').click()
         await page.locator('.p-select-overlay:visible').getByRole('option', { name: /Priya Kumari/ }).click()
         if (year === 2) { await dialog().locator('#course-year').click(); await page.locator('.p-select-overlay:visible').getByRole('option', { name: 'Year 2' }).click() }
-        await dialog().locator('#exam-date').fill(`2026-11-2${year}`)
+        await dialog().locator('#exam-date').fill('2026-07-08')
         await dialog().locator('#exam-attendance').fill('88')
         const marks = [[100, 75], [100, 80], [100, 60], [50, 30]]
         for (let i = 0; i < 4; i += 1) {
@@ -317,7 +331,7 @@ async function main() {
           await dialog().locator(`#result-${i}`).click()
           await page.locator('.p-select-overlay:visible').getByRole('option', { name: 'PASS', exact: true }).last().click()
         }
-        await dialog().locator('#result-date').fill('2026-11-28')
+        await dialog().locator('#result-date').fill('2026-08-10')
         await dialog().getByRole('button', { name: 'Save attempt' }).click()
         await dialog().waitFor({ state: 'hidden', timeout: 15000 }).catch(async () => { throw new Error(await dialog().locator('.error-notice').first().textContent().catch(() => 'not saved')) })
         await page.getByText('Exam attempt recorded').waitFor()
@@ -329,7 +343,7 @@ async function main() {
       await openCreate('Update enrollment status')
       await choose('enrollmentStatus', 'enrollment_id', /Priya Kumari/)
       await choose('enrollmentStatus', 'status', 'COMPLETED')
-      await dialog().locator('#enrollmentStatus-reason').fill('Passed AITT in both course years')
+      await dialog().locator('#enrollmentStatus-reason').fill('Passed AITT 2026')
       await saveRecord()
       const text = await noticeText()
       if (!/Enrollment COMPLETED/.test(text)) throw new Error(`Unexpected notice: ${text}`)
@@ -340,7 +354,7 @@ async function main() {
       await page.waitForLoadState('networkidle')
       await page.locator('tr', { hasText: 'Priya Kumari' }).getByRole('button', { name: 'Record issue details' }).click()
       await dialog().locator('#certificate-number').fill(`UINTC${RUN}`)
-      await dialog().locator('#issued-on').fill('2026-11-30')
+      await dialog().locator('#issued-on').fill('2026-08-20')
       await dialog().getByRole('button', { name: 'Record issue details' }).click()
       await page.getByText('Official certificate issue details recorded.').waitFor()
       await page.locator('tr', { hasText: 'Priya Kumari' }).filter({ hasText: 'ISSUED' }).first().waitFor()

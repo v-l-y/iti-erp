@@ -2,7 +2,7 @@
 // Institute -> Trade Unit -> ITSU -> Academic Intake -> Batch -> Admission -> Enrollment -> Fees -> Exam -> Certificate
 //
 // Run against a development database that has the shared masters seeded (CTS trades with entry rules,
-// shifts 1,2,3,6,7,8, a 6-month trade and ACTIVE 2026 REGULAR and BATCH_II intakes). Every run creates its own institutes, users and
+// shifts 1,2,3,6,7,8, a 6-month trade, ACTIVE 2025 REGULAR and 2026 intakes - see backend/README.md). Every run creates its own institutes, users and
 // trainees with unique values, so it is safe to rerun.
 //
 //   php -S 127.0.0.1:8000 -t backend/public backend/public/router.php
@@ -216,7 +216,12 @@ async function main() {
   await expectOk('Portal status MIGRATED', p1.post(`${I}/admissions/${admission}/portal-status`, { portal_status: 'MIGRATED', portal_reference: `SIDH-UP-${RUN}` }))
   await expectOk('Portal status SIDH_VERIFIED with PRN', p1.post(`${I}/admissions/${admission}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: `SIDH-VER-${RUN}`, prn: `PRN${RUN}` }))
 
-  // Attendance gate for a non-Principal
+  // AITT dates follow the official schedule: the 2026 session's AITT is June/July 2027, after training ends.
+  await expectError('2026 session AITT result before training ends is refused', p1.post(`${I}/enrollments/${enrollment.id}/exams`, {
+    course_year: 1, exam_date: '2026-11-20', result_status: 'PASS', result_declared_on: '2026-11-28', attendance_percentage: 90, subjects: subjects(),
+  }), 'EXAM_BEFORE_TRAINING_END', 422)
+
+  // Attendance gate for a non-Principal (checked on the 2025 session trainee below)
   const adminUser = `admin${RUN}`
   await expectOk('Create Administrator with exam permission', p1.post(`${I}/memberships`, {
     username: adminUser, email: `${adminUser}@example.test`, temporary_password: `Temp-${PASSWORD}`,
@@ -226,10 +231,6 @@ async function main() {
   await expectOk('Administrator login', admin.post('/api/auth/login', { identifier: adminUser, password: `Temp-${PASSWORD}` }))
   await expectOk('Administrator replaces temporary password', admin.post('/api/auth/change-temporary-password', { new_password: `New-${PASSWORD}` }))
   await expectOk('Administrator logs in again', admin.post('/api/auth/login', { identifier: adminUser, password: `New-${PASSWORD}` }))
-  await expectError('Attendance below 80% relaxed by a non-Principal', admin.post(`${I}/enrollments/${enrollment.id}/exams`, {
-    course_year: 1, exam_date: '2026-11-20', result_status: 'PASS', result_declared_on: '2026-11-28', attendance_percentage: 70,
-    attendance_relaxation_reason: 'Medical leave', subjects: subjects(),
-  }), 'ATTENDANCE_BELOW_80', 409)
   await expectError('Undeclared (PENDING) result is not recorded', p1.post(`${I}/enrollments/${enrollment.id}/exams`, {
     course_year: 1, exam_date: '2026-11-20', result_status: 'PENDING', attendance_percentage: 90, subjects: subjects(),
   }), 'RESULT_NOT_DECLARED', 422)
@@ -240,18 +241,60 @@ async function main() {
   await expectError('Issue certificate before completion', p1.post(`${I}/enrollments/${enrollment.id}/certificate/issue`, { certificate_number: `NTC${RUN}`, issued_on: '2026-11-30' }), 'ENROLLMENT_NOT_COMPLETED', 409)
   await expectError('Cancel batch with an active enrollment', p1.post(`${I}/batches/${batch.id}/status`, { status: 'CANCELLED' }), 'BATCH_HAS_OPEN_TRAINEES', 409)
 
-  // Exams
-  await expectOk('Course Year 1 main attempt PASS (attendance 90%)', p1.post(`${I}/enrollments/${enrollment.id}/exams`, {
-    course_year: 1, exam_date: '2026-11-20', result_status: 'PASS', result_declared_on: '2026-11-28', attendance_percentage: 90, subjects: subjects(),
-  }))
-  await expectOk('Course Year 2 main attempt PASS (attendance 85%)', p1.post(`${I}/enrollments/${enrollment.id}/exams`, {
-    course_year: 2, exam_date: '2026-11-21', result_status: 'PASS', result_declared_on: '2026-11-28', attendance_percentage: 85, subjects: subjects(),
-  }))
-  const done = await expectOk('Complete enrollment', p1.post(`${I}/enrollments/${enrollment.id}/status`, { status: 'COMPLETED', ended_reason: 'Passed AITT for both years' }))
-  record('Completion response reports the fee account', done.fee_account?.id === Number(account.account.id) && Number(done.fee_account.balance) === 7000)
-  await expectOk('Issue NTC certificate', p1.post(`${I}/enrollments/${enrollment.id}/certificate/issue`, { certificate_number: `NTC${RUN}`, issued_on: '2026-11-30' }))
+  // Session 2025: training 01.09.2025-16.06.2026, AITT 2026 practicals 06-10.07.2026, result 10.08.2026.
+  const regular2025 = intakes.find(x => Number(x.dgt_session) === 2025 && x.training_pattern === 'REGULAR' && x.status === 'ACTIVE')
+  const diesel = trades.find(t => t.trade_name === 'Mechanic Diesel')
+  record('Seeded 2025 REGULAR intake and Mechanic Diesel present', Boolean(regular2025 && diesel))
+  const dieselUnit = (await expectOk('2025: create Mechanic Diesel unit', p1.post(`${I}/trade-units`, { cts_trade_id: diesel.id, unit_number: 1 }))).id
+  await expectOk('2025: confirm affiliation', p1.post(`${I}/trade-units/${dieselUnit}/affiliation`, { affiliation_status: 'AFFILIATED', affiliation_order_number: `DGT-6/1/2016-TC/D${dieselUnit}`, reason: 'Affiliation order verified on NCVT MIS' }))
+  const dieselItsu = (await expectOk('2025: ITSU on shift 1', p1.post(`${I}/itsu`, { trade_unit_id: dieselUnit, shift_id: shift(1).id, is_dst_affiliated: false }))).id
+  const dieselBatch = await expectOk('2025: batch on the 2025 REGULAR intake', p1.post(`${I}/batches`, { itsu_register_id: dieselItsu, academic_intake_id: regular2025.id }))
+  record('2025 batch code', dieselBatch.batch_code === '1006-U1-S1-2025', dieselBatch.batch_code)
+  await expectOk('2025: activate batch', p1.post(`${I}/batches/${dieselBatch.id}/status`, { status: 'ACTIVE' }))
+  const dieselYears = (await p1.get(`${I}/course-years`)).body.data.filter(y => Number(y.batch_id) === dieselBatch.id)
+  record('One course year for a 1-year trade with the 2025 training dates', dieselYears.length === 1 && dieselYears[0].training_start_date === '2025-09-01' && dieselYears[0].expected_end_date === '2026-06-16')
+  const in2025 = (overrides = {}, student = {}) => trainee(dieselBatch.id, { admitted_on: '2025-09-20', dgt_session_code: '82025', ...overrides }, student)
+  await expectError('2025: admission after the 17.10.2025 last date', p1.post(`${I}/admissions`, in2025({ admitted_on: '2025-10-20' })), 'INVALID_ADMISSION_DATE')
+  await expectError('Mobile number with a 0 prefix is refused', p1.post(`${I}/admissions`, in2025({}, { mobile_number: '0987654321' })), 'VALIDATION_FAILED', 422)
+  await expectError('Name with a character outside the SIDH list is refused', p1.post(`${I}/admissions`, in2025({}, { full_name: 'Ravi_Kumar' })), 'VALIDATION_FAILED', 422)
+  const passer = (await expectOk('2025: admission (apostrophe in name, SIDH allowed)', p1.post(`${I}/admissions`, in2025({}, { full_name: "Ankit D'Souza" })))).id
+  const failer = (await expectOk('2025: second admission', p1.post(`${I}/admissions`, in2025()))).id
+  const prn = {}
+  for (const [id, label] of [[passer, 'P'], [failer, 'F']]) {
+    await expectOk(`2025: approve admission ${label}`, p1.post(`${I}/admissions/${id}/decision`, { decision: 'APPROVED' }))
+    await p1.post(`${I}/admissions/${id}/portal-status`, { portal_status: 'MIGRATED', portal_reference: `SIDH-UP-${label}${RUN}` })
+    await expectOk(`2025: SIDH verified with PRN ${label}`, p1.post(`${I}/admissions/${id}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: `SIDH-VER-${label}${RUN}`, prn: `PRN${label}${RUN}` }))
+    prn[label] = (await p1.get(`${I}/enrollments`)).body.data.find(e => Number(e.admission_id) === id).id
+  }
+  const aitt = { course_year: 1, exam_date: '2026-07-08', result_declared_on: '2026-08-10' }
+  await expectError('AITT dated before the 16.06.2026 training end is refused', p1.post(`${I}/enrollments/${prn.P}/exams`, { ...aitt, exam_date: '2026-06-10', result_status: 'PASS', attendance_percentage: 90, subjects: subjects() }), 'EXAM_BEFORE_TRAINING_END', 422)
+  await expectError('Result declared before the exam date is refused', p1.post(`${I}/enrollments/${prn.P}/exams`, { ...aitt, result_declared_on: '2026-07-01', result_status: 'PASS', attendance_percentage: 90, subjects: subjects() }), 'RESULT_NOT_DECLARED', 422)
+  await expectError('Attendance below 80% relaxed by a non-Principal', admin.post(`${I}/enrollments/${prn.P}/exams`, { ...aitt, result_status: 'PASS', attendance_percentage: 70, attendance_relaxation_reason: 'Medical leave', subjects: subjects() }), 'ATTENDANCE_BELOW_80', 409)
+  await expectOk('2025: AITT 2026 main attempt PASS (practical 08.07.2026, result 10.08.2026)', p1.post(`${I}/enrollments/${prn.P}/exams`, { ...aitt, result_status: 'PASS', attendance_percentage: 90, subjects: subjects() }))
+  await expectOk('2025: AITT 2026 main attempt FAIL for the second trainee', p1.post(`${I}/enrollments/${prn.F}/exams`, { ...aitt, result_status: 'FAIL', attendance_percentage: 86, subjects: subjects('FAIL') }))
+  await expectError('Supplementary exam before the main result is refused', p1.post(`${I}/enrollments/${prn.F}/exams`, {
+    course_year: 1, exam_date: '2026-08-05', result_status: 'PASS', result_declared_on: '2026-08-20',
+    subjects: [{ subject_name: 'Trade Practical', maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' }],
+  }), 'SUPPLEMENTARY_BEFORE_RESULT', 422)
+  await expectOk('2025: complete enrollment after passing', p1.post(`${I}/enrollments/${prn.P}/status`, { status: 'COMPLETED', ended_reason: 'Passed AITT 2026' }))
+  await expectError('Certificate dated before the result is refused', p1.post(`${I}/enrollments/${prn.P}/certificate/issue`, { certificate_number: `NTC${RUN}`, issued_on: '2026-08-05' }), 'CERTIFICATE_DATE_INVALID', 422)
+  await expectOk('2025: issue NTC certificate', p1.post(`${I}/enrollments/${prn.P}/certificate/issue`, { certificate_number: `NTC${RUN}`, issued_on: '2026-08-20' }))
   const certs = (await expectOk('Read certificate register', p1.get(`${I}/certificate-records`))).data
-  record('Certificate ISSUED in register', certs.some(c => Number(c.enrollment_id) === Number(enrollment.id) && c.issue_status === 'ISSUED'))
+  record('Certificate ISSUED in register', certs.some(c => Number(c.enrollment_id) === Number(prn.P) && c.issue_status === 'ISSUED'))
+
+  // Two-year trade admitted in 2025: Course Year 2 runs 10.08.2026-29.05.2027 (2026 calendar rows 11-12).
+  const twoYearBatch = await expectOk('2025: Electrician batch on the 2025 intake', p1.post(`${I}/batches`, { itsu_register_id: itsu1, academic_intake_id: regular2025.id }))
+  await expectOk('2025: activate Electrician batch', p1.post(`${I}/batches/${twoYearBatch.id}/status`, { status: 'ACTIVE' }))
+  const twoYears = (await p1.get(`${I}/course-years`)).body.data.filter(y => Number(y.batch_id) === twoYearBatch.id).sort((a, b) => a.course_year - b.course_year)
+  record('Course Year 2 takes the 2026 calendar dates', twoYears.length === 2 && twoYears[1].training_start_date === '2026-08-10' && twoYears[1].expected_end_date === '2027-05-29')
+  const twoAdmission = (await expectOk('2025: Electrician admission', p1.post(`${I}/admissions`, trainee(twoYearBatch.id, { admitted_on: '2025-09-20', dgt_session_code: '82025' })))).id
+  await expectOk('2025: approve Electrician admission', p1.post(`${I}/admissions/${twoAdmission}/decision`, { decision: 'APPROVED' }))
+  await p1.post(`${I}/admissions/${twoAdmission}/portal-status`, { portal_status: 'MIGRATED', portal_reference: `SIDH-UP-E${RUN}` })
+  await expectOk('2025: Electrician PRN', p1.post(`${I}/admissions/${twoAdmission}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: `SIDH-VER-E${RUN}`, prn: `PRNE${RUN}` }))
+  const twoEnrollment = (await p1.get(`${I}/enrollments`)).body.data.find(e => Number(e.admission_id) === twoAdmission).id
+  await expectOk('2025: Course Year 1 AITT 2026 PASS', p1.post(`${I}/enrollments/${twoEnrollment}/exams`, { ...aitt, result_status: 'PASS', attendance_percentage: 91, subjects: subjects() }))
+  await expectError('Course Year 2 AITT before 29.05.2027 is refused', p1.post(`${I}/enrollments/${twoEnrollment}/exams`, { ...aitt, course_year: 2, exam_date: '2026-11-20', result_declared_on: '2026-11-28', result_status: 'PASS', attendance_percentage: 91, subjects: subjects() }), 'EXAM_BEFORE_TRAINING_END', 422)
+  await expectError('2-year trainee cannot complete after Course Year 1 only', p1.post(`${I}/enrollments/${twoEnrollment}/status`, { status: 'COMPLETED', ended_reason: 'Early' }), 'COURSE_RESULTS_INCOMPLETE', 409)
 
   // Withdrawal keeps the fee account open
   const second = (await expectOk('Create second admission', p1.post(`${I}/admissions`, trainee(batch.id)))).id
@@ -308,11 +351,10 @@ async function main() {
     await expectError('6-month trade has no Course Year 2', p1.post(`${I}/enrollments/${sixEnrollment.id}/exams`, {
       course_year: 2, exam_date: '2026-11-26', result_status: 'PASS', result_declared_on: '2026-11-28', attendance_percentage: 90, subjects: subjects(),
     }), 'ENROLLMENT_OR_YEAR_INVALID', 422)
-    await expectOk('6-month: Course Year 1 main attempt PASS', p1.post(`${I}/enrollments/${sixEnrollment.id}/exams`, {
+    // Batch II 2026 trains 25.01.2027-29.05.2027 with AITT June/July 2027, so no result can exist yet.
+    await expectError('6-month: Batch II AITT before training ends is refused', p1.post(`${I}/enrollments/${sixEnrollment.id}/exams`, {
       course_year: 1, exam_date: '2026-11-26', result_status: 'PASS', result_declared_on: '2026-11-28', attendance_percentage: 92, subjects: subjects(),
-    }))
-    await expectOk('6-month: complete enrollment', p1.post(`${I}/enrollments/${sixEnrollment.id}/status`, { status: 'COMPLETED', ended_reason: 'Passed AITT' }))
-    await expectOk('6-month: issue NTC certificate', p1.post(`${I}/enrollments/${sixEnrollment.id}/certificate/issue`, { certificate_number: `NTCS${RUN}`, issued_on: '2026-11-30' }))
+    }), 'EXAM_BEFORE_TRAINING_END', 422)
   }
 
   // Cross-institute isolation
