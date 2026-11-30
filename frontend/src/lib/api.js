@@ -10,8 +10,9 @@ async function request(path, options = {}) {
   const payload = response.status === 204 ? null : await response.json().catch(() => null)
   if (!response.ok) {
     const validationErrors = payload?.error?.details?.fields || null
-    const fieldMessage = validationErrors ? Object.values(validationErrors).join(' ') : ''
     const message = payload?.error?.message || `Request failed (${response.status})`
+    // Add field messages that say something the main message does not already say.
+    const fieldMessage = validationErrors ? [...new Set(Object.values(validationErrors))].filter(text => text !== message).join(' ') : ''
     const error = new Error(fieldMessage ? `${message} ${fieldMessage}` : message)
     error.status = response.status
     error.code = payload?.error?.code

@@ -176,7 +176,7 @@ async function loadDependentOptions(field) {
     const rows = response.data?.[source.rowsKey || 'charges'] || []
     referenceOptions.value[field.name] = rows
       .map(row => ({ row, remaining: Number(row.amount) - Number(row.paid_amount) - Number(row.waived_amount) + Number(row.adjusted_amount || 0) }))
-      .filter(item => item.remaining > 0)
+      .filter(item => source.includeSettled || item.remaining > 0)
       .map(({ row, remaining }) => ({
         label: `${row.head_name} - ${row.description || `Charge #${row.id}`} - Rs. ${remaining.toFixed(2)} remaining`,
         value: Number(row.id),
