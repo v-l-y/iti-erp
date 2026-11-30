@@ -205,7 +205,7 @@ final class AccountLifecycleApi extends ApiModule
             if(!$row||$row['status']!=='ACTIVE'){
                 $pdo->rollBack();ApiResponse::error('INVALID_RESET_TOKEN','Reset token or password is invalid.',400);
             }
-            $update=$pdo->prepare('UPDATE users SET password_hash=?,must_change_password=0,password_changed_at=UTC_TIMESTAMP(6),auth_version=auth_version+1 WHERE id=? AND status="ACTIVE"');
+            $update=$pdo->prepare('UPDATE users SET password_hash=?,must_change_password=0,password_changed_at=UTC_TIMESTAMP(6),auth_version=auth_version+1 WHERE id=? AND status=\'ACTIVE\'');
             $update->execute([password_hash($password,PASSWORD_ARGON2ID),$row['user_id']]);
             $pdo->prepare("UPDATE password_reset_tokens SET consumed_at=UTC_TIMESTAMP(6) WHERE id=? AND consumed_at IS NULL")->execute([$row['token_id']]);
             $pdo->prepare("UPDATE password_reset_tokens SET invalidated_at=UTC_TIMESTAMP(6) WHERE user_id=? AND id<>? AND consumed_at IS NULL AND invalidated_at IS NULL")->execute([$row['user_id'],$row['token_id']]);

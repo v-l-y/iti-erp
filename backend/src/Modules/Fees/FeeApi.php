@@ -205,9 +205,11 @@ final class FeeApi extends ApiModule
         $accountId = (int) $pdo->lastInsertId();
         $items = $pdo->prepare(
             'SELECT i.id, i.fee_head_id, i.amount, h.head_name FROM fee_structure_items i
-             JOIN fee_heads h ON h.id = i.fee_head_id AND h.institute_id = i.institute_id AND h.status = "ACTIVE"
+             JOIN fee_heads h ON h.id = i.fee_head_id AND h.institute_id = i.institute_id
              WHERE i.institute_id = ? AND i.fee_structure_id = ? ORDER BY i.id'
         );
+        // The activated structure is the charge snapshot: every item is posted even if its fee head
+        // was later deactivated (deactivation only stops the head being used in new structures).
         $items->execute([$instituteId, $structureId]);
         $charge = $pdo->prepare(
             'INSERT INTO student_fee_charges (institute_id, student_fee_account_id, fee_head_id, source_structure_item_id, fee_structure_id, description, amount, charged_at, created_by)
@@ -237,10 +239,11 @@ final class FeeApi extends ApiModule
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN fee_structures f ON f.institute_id = e.institute_id AND f.cts_trade_id = u.cts_trade_id
              WHERE e.id = ? AND e.institute_id = ? AND f.status = 'ACTIVE'
-               AND f.effective_from <= CURRENT_DATE AND (f.effective_to IS NULL OR f.effective_to >= CURRENT_DATE)
+               AND f.effective_from <= ? AND (f.effective_to IS NULL OR f.effective_to >= ?)
              ORDER BY f.version_no DESC LIMIT 1"
         );
-        $stmt->execute([$enrollmentId, $instituteId]);
+        $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+        $stmt->execute([$enrollmentId, $instituteId, $today, $today]);
         $id = $stmt->fetchColumn();
         return $id === false ? null : (int) $id;
     }
@@ -263,10 +266,11 @@ final class FeeApi extends ApiModule
                  JOIN fee_structures f ON f.institute_id = e.institute_id AND f.cts_trade_id = u.cts_trade_id
                  WHERE e.id = ? AND e.institute_id = ? AND e.status = 'ACTIVE'
                    AND a.admission_status = 'APPROVED' AND f.id = ? AND f.status = 'ACTIVE'
-                   AND f.effective_from <= CURRENT_DATE AND (f.effective_to IS NULL OR f.effective_to >= CURRENT_DATE)
+                   AND f.effective_from <= ? AND (f.effective_to IS NULL OR f.effective_to >= ?)
                  FOR UPDATE"
             );
-            $eligible->execute([$enrollmentId, $instituteId, $structureId]);
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            $eligible->execute([$enrollmentId, $instituteId, $structureId, $today, $today]);
             if (!$eligible->fetchColumn()) {
                 $pdo->rollBack();
                 ApiResponse::error('FEE_ACCOUNT_NOT_ELIGIBLE', 'Approved enrollment and active matching fee structure are required.', 422);
@@ -404,10 +408,10 @@ final class FeeApi extends ApiModule
                 $q = $pdo->prepare(
                     'SELECT c.amount, c.fee_head_id, c.fee_structure_id,
                         COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p
-                            ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = "POSTED"
+                            ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = \'POSTED\'
                             WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) AS paid,
                         COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w
-                            ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = "APPROVED"
+                            ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = \'APPROVED\'
                             WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived,
                         COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = \'DEBIT\' THEN ad.amount ELSE -ad.amount END)
                             FROM student_fee_charge_adjustments ad

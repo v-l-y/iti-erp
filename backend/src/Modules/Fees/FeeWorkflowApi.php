@@ -157,8 +157,8 @@ final class FeeWorkflowApi extends ApiModule
             if($decision==='APPROVED' && $a['adjustment_type']==='CREDIT'){
                 $balance=$pdo->prepare(
                     'SELECT c.amount,
-                     COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status="APPROVED" WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
-                     COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type="DEBIT" THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status="APPROVED"),0) AS adjusted
+                     COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status=\'APPROVED\' WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
+                     COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted
                      FROM student_fee_charges c WHERE c.id=? AND c.institute_id=? AND c.student_fee_account_id=? FOR UPDATE'
                 );
                 $balance->execute([$a['student_fee_charge_id'],$instituteId,$a['student_fee_account_id']]);$charge=$balance->fetch();
@@ -170,7 +170,7 @@ final class FeeWorkflowApi extends ApiModule
                 if(Money::parseCents($a['amount'])>$correctableLiability){$pdo->rollBack();ApiResponse::error('ADJUSTMENT_EXCEEDS_BALANCE','Credit adjustment exceeds the remaining assessed charge amount.',409);}
             }
             $approvedBy=$decision==='APPROVED'?(int)$session['user_id']:null;
-            $upd=$pdo->prepare('UPDATE student_fee_charge_adjustments SET status=?, approved_by=?, approved_at=IF(?="APPROVED",UTC_TIMESTAMP(),NULL) WHERE id=? AND institute_id=?');
+            $upd=$pdo->prepare('UPDATE student_fee_charge_adjustments SET status=?, approved_by=?, approved_at=IF(?=\'APPROVED\',UTC_TIMESTAMP(),NULL) WHERE id=? AND institute_id=?');
             $upd->execute([$decision,$approvedBy,$decision,$adjustmentId,$instituteId]);
             if($decision==='APPROVED'){
                 $this->feeLedgerWriter->post($instituteId,(int)$a['student_fee_account_id'],'ADJUSTMENT','ADJUSTMENT',$adjustmentId,
@@ -231,9 +231,9 @@ final class FeeWorkflowApi extends ApiModule
                     $seenChargeIds[$cid]=true;
                     $c=$pdo->prepare(
                         'SELECT c.amount,
-                         COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id AND p.status="POSTED" WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id),0) AS paid,
-                         COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status="APPROVED" WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
-                         COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type="DEBIT" THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status="APPROVED"),0) AS adjusted
+                         COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id AND p.status=\'POSTED\' WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id),0) AS paid,
+                         COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status=\'APPROVED\' WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
+                         COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted
                          FROM student_fee_charges c WHERE c.id=? AND c.institute_id=? AND c.student_fee_account_id=? FOR UPDATE'
                     );
                     $c->execute([$cid,$instituteId,$w['student_fee_account_id']]);$charge=$c->fetch();
