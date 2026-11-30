@@ -91,6 +91,20 @@ final class InstituteSetupApi extends ApiModule
                  VALUES (?, ?, ?, 'ACTIVE', ?, UTC_TIMESTAMP(6))"
             );
             $membership->execute([$user['id'], $instituteId, $roleId, $user['id']]);
+            $membershipId = (int) $pdo->lastInsertId();
+            $bootstrapPermissions = [
+                'institute.view', 'institute.manage', 'masters.manage', 'users.manage',
+                'admission.view', 'admission.manage', 'admission.review',
+                'examination.view', 'examination.manage', 'certificate.issue',
+                'fees.view', 'fees.manage', 'fees.approve',
+            ];
+            $grantPermission = $pdo->prepare(
+                'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
+                 VALUES (?, ?, ?, UTC_TIMESTAMP(6))'
+            );
+            foreach ($bootstrapPermissions as $permission) {
+                $grantPermission->execute([$membershipId, $permission, $user['id']]);
+            }
 
             $consume = $pdo->prepare(
                 'UPDATE users SET first_institute_setup_consumed_at = UTC_TIMESTAMP(6)

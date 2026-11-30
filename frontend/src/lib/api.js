@@ -38,9 +38,9 @@ export async function apiMutate(path, body) {
   }
 }
 
-export async function apiLogin(email, password) {
+export async function apiLogin(identifier, password) {
   csrfToken = null
-  const data = await apiPost('/api/auth/login', { email, password })
+  const data = await apiPost('/api/auth/login', { identifier, password })
   csrfToken = null
   return data
 }

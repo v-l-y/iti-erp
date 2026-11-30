@@ -6,11 +6,11 @@ const definition = {
   writePermission: 'institute.manage',
   title: 'ITSU register', subtitle: 'Institute trade and shift unit mappings', readiness: 'Connected to backend',
   sections: [
-    { id: 'register', columns: ['id','trade_name','unit_number','shift_name','is_dst_affiliated','status'], label: 'ITSU mappings', title: 'Register ITSU', description: 'Connect an institute trade unit to a shared shift. The selected trade unit and shift must belong to the active institute scope.', endpoint: id => id ? `/api/institutes/${id}/itsu` : null, toPayload: ({ is_dst_affiliated, status, ...data }) => ({ ...data, is_dst_affiliated: is_dst_affiliated === 'Yes' }), rowActions: [
+    { id: 'register', columns: ['id','trade_name','shift_name','unit_number','unit_strength','is_dst_affiliated','affiliation_status','affiliation_order_number','status'], label: 'ITSU mappings', title: 'Register ITSU', description: 'Register only unit/shift combinations covered by the official affiliation order. Confirm affiliation in Trade Units first.', endpoint: id => id ? `/api/institutes/${id}/itsu` : null, toPayload: ({ is_dst_affiliated, status, ...data }) => ({ ...data, is_dst_affiliated: is_dst_affiliated === 'Yes' }), rowActions: [
         { label: 'Deactivate', icon: 'pi pi-ban', when: row => can('institute.manage') && row.status === 'ACTIVE', endpoint: (row,id) => `/api/institutes/${id}/itsu/${row.id}/status`, payload: () => ({ status: 'INACTIVE' }), confirm: row => `Deactivate ITSU ${row.id}? Existing batches remain, but new batches cannot use it.` },
         { label: 'Activate', icon: 'pi pi-check', when: row => can('institute.manage') && row.status === 'INACTIVE', endpoint: (row,id) => `/api/institutes/${id}/itsu/${row.id}/status`, payload: () => ({ status: 'ACTIVE' }) },
       ], fields: [
-      field('trade_unit_id','Trade unit','select',true,[],'Choose an institute trade unit',false,{ endpoint: id => id ? `/api/institutes/${id}/trade-units` : null, filter: row => row.status === 'ACTIVE', label: row => `${row.trade_name} · Unit ${row.unit_number}` }),
+      field('trade_unit_id','Trade unit','select',true,[],'Choose an institute trade unit',false,{ endpoint: id => id ? `/api/institutes/${id}/trade-units` : null, filter: row => row.status === 'ACTIVE' && row.affiliation_status === 'AFFILIATED', label: row => `${row.trade_name} · Unit ${row.unit_number}` }),
       field('shift_id','Shift','select',true,[],'Choose a shared shift',false,{ endpoint: id => id ? `/api/master/shifts?institute_id=${id}` : null, label: row => `Shift ${row.shift_number} · ${row.shift_name}` }),
       select('is_dst_affiliated','DST affiliated',['Yes','No']),
     ]},

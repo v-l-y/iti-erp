@@ -1,106 +1,162 @@
 <script setup>
+import { can } from '../lib/session'
 import RecordDraft from '../components/RecordDraft.vue'
+import SeatAvailability from '../components/SeatAvailability.vue'
 import { field, select } from '../lib/fields'
 
-// The shared DGT calendar is maintained by the trusted operator CLI.
-// Institute users select a compatible intake, never create a separate Academic Year.
+// The global calendar is maintained by a trusted operator; institutes consume it.
 function eligibleIntakes(values, references) {
   const itsu = references.itsu_register_id?.find(item => Number(item.value) === Number(values.itsu_register_id))
-  const months = Number(itsu?.source?.duration_months)
-  if (!months) return []
-  const expected = months <= 6 ? ['BATCH_I','BATCH_II'] : ['REGULAR']
-  return (references.academic_intake_id || []).filter(item =>
-    item.source?.status === 'ACTIVE' && expected.includes(item.source?.training_pattern)
-  )
+  const duration = Number(itsu?.source?.duration_months)
+  const shift = Number(itsu?.source?.shift_number)
+  if (!duration) return []
+  const patterns = duration <= 6 ? ['BATCH_I', 'BATCH_II'] : ['REGULAR']
+  return (references.academic_intake_id || []).filter(({ source }) => {
+    const allowedShifts = source.training_pattern === 'BATCH_II' ? [6, 7, 8] : [1, 2, 3]
+    return source.status === 'ACTIVE' && patterns.includes(source.training_pattern) && allowedShifts.includes(shift)
+  })
 }
 
+const instituteEndpoint = (id, resource) => id ? `/api/institutes/${id}/${resource}` : null
 const definition = {
   writePermission: 'institute.manage',
   title: 'Batches',
-  subtitle: 'Choose an ITSU and approved Academic Intake; course years are created automatically',
-  readiness: 'Academic Intake-based batch and course-year workflow',
+  sectionGroups: [
+    {title:'Academic Intake',subtitle:'View the shared admission sessions and training calendars.',ids:['intakes','calendarHistory']},
+    {title:'Batch',subtitle:'Create a batch from an active ITSU and compatible intake. Course-year dates are created with the batch and can be adjusted here.',ids:['batches','availability','courseYears','courseYearHistory']},
+  ],
+  subtitle: 'Use the shared DGT calendar to create institute batches and manage course-year dates.',
+  readiness: 'Academic Intake, batch and course-year workflow',
   sections: [
     {
-      id: 'intakes', label: 'Academic intakes', title: 'Official Academic Intakes',
-      description: 'Shared DGT/State calendar reference. A trusted operator maintains intake dates and amendments; institute users can view them.',
-      endpoint: id => id ? `/api/institutes/${id}/academic-intakes` : null,
+      id: 'intakes', label: 'Academic Intake Master', title: 'Shared DGT Calendar',
+      description: 'Shared calendar reference. Choose an active compatible intake when creating a batch.',
+      endpoint: id => instituteEndpoint(id, 'academic-intakes'),
       readOnly: true,
-      columns: ['dgt_session','training_pattern','admission_start_date','admission_end_date','training_start_date','training_period_end_date','status'],
+      columnLabels: {dgt_session:'Admission Session', training_pattern_label:'Training Pattern'},
+      columns: ['dgt_session', 'training_pattern_label', 'intake_month', 'admission_start_date', 'admission_end_date', 'training_start_date', 'training_period_end_date', 'expected_aitt_period', 'status', 'source_order_reference'],
       fields: [],
     },
     {
-      id: 'batches', label: 'Batch register', title: 'Create Batch',
-      description: 'Select an active ITSU and the matching academic intake. The batch code and Course Year plans are generated when you save.',
-      endpoint: id => id ? `/api/institutes/${id}/batches` : null,
-      columns: ['batch_code','trade_name','shift_name','dgt_session','training_pattern','status'],
+      id: 'calendarHistory', label: 'Official Calendar History', title: 'DGT Calendar Amendments',
+      description: 'Read-only audit of official admission and training date revisions to the shared calendar.',
+      endpoint: id => instituteEndpoint(id, 'academic-intake-date-history'),
+      readOnly: true,
+      columns: ['dgt_session', 'training_pattern_label', 'previous_admission_end_date', 'new_admission_end_date', 'previous_training_start_date', 'previous_training_period_end_date', 'new_training_start_date', 'new_training_period_end_date', 'previous_source_order_reference', 'new_source_order_reference', 'change_reason', 'changed_by', 'changed_at'],
+      fields: [],
+    },
+    {
+      id: 'batches', createLabel: 'Create batch', formTitle: 'Create batch', label: 'Batch Register', title: 'Institute Batches',
+      description: 'Select an active affiliated ITSU and compatible Active Academic Intake. Batch code and Course Year plans are created automatically.',
+      endpoint: id => instituteEndpoint(id, 'batches'),
+      columns: ['trade_name', 'shift_name', 'unit_number', 'dgt_session', 'duration_months', 'batch_code', 'seat_capacity', 'approved_admissions', 'status'],
+      columnLabels: {trade_name:'Trade',shift_name:'Shift',unit_number:'Unit',dgt_session:'Admission Session',duration_months:'Duration',seat_capacity:'Seats',approved_admissions:'Filled Seats',status:'Batch Status'},
+      cellValue: (row, column) => column === 'duration_months' ? `${row.duration_months} months` : row[column],
       fields: [
-        field('itsu_register_id','Trade unit and shift (ITSU)','select',true,[],
-          'Choose an active ITSU',false,{
-            endpoint: id => id ? `/api/institutes/${id}/itsu` : null,
-            filter: row => row.status === 'ACTIVE',
-            label: row => `${row.trade_name} · Unit ${row.unit_number} · ${row.shift_name}`,
-          }),
+        field('itsu_register_id', 'Trade Unit and Shift (ITSU)', 'select', true, [], 'Choose an active ITSU with confirmed affiliation', false, {
+          endpoint: id => instituteEndpoint(id, 'itsu'),
+          filter: row => row.status === 'ACTIVE' && row.affiliation_status === 'AFFILIATED' && row.affiliation_order_number && [row.unit_status, row.trade_status, row.shift_status].every(status => status === 'ACTIVE'),
+          label: row => `${row.trade_name} — Unit ${row.unit_number} — ${row.shift_name}`,
+        }),
         {
-          ...field('academic_intake_id','Academic Intake','select',true,[],
-            'Official session, training pattern and admission window',false,{
-              endpoint: id => id ? `/api/institutes/${id}/academic-intakes` : null,
-              label: row => `Session ${row.dgt_session} · ${row.training_pattern} · ${row.training_start_date}`,
-            }),
+          ...field('academic_intake_id', 'Academic Intake', 'select', true, [], 'Choose a compatible Active DGT calendar entry', false, {
+            endpoint: id => instituteEndpoint(id, 'academic-intakes'),
+            label: row => `Session ${row.dgt_session} — ${row.training_pattern_label} — ${row.intake_month}`,
+          }),
           dependentOptions: eligibleIntakes,
         },
-        { ...select('status','Batch status',['PLANNED','ACTIVE']),defaultValue:'PLANNED' },
+        { ...select('status', 'Batch status', ['PLANNED', 'ACTIVE']), defaultValue: 'PLANNED' },
       ],
+      toPayload: values => ({
+        itsu_register_id: Number(values.itsu_register_id),
+        academic_intake_id: Number(values.academic_intake_id),
+        status: values.status || 'PLANNED',
+      }),
       rowActions: [
-        { label:'Activate',icon:'pi pi-play',permission:'institute.manage',when:row=>row.status==='PLANNED',
-          endpoint:(row,id)=>`/api/institutes/${id}/batches/${row.id}/status`,payload:()=>({status:'ACTIVE'}) },
-        { label:'Complete',icon:'pi pi-check',permission:'institute.manage',when:row=>row.status==='ACTIVE',
-          endpoint:(row,id)=>`/api/institutes/${id}/batches/${row.id}/status`,payload:()=>({status:'COMPLETED'}),
-          confirm:row=>`Mark batch ${row.batch_code} completed?` },
-        { label:'Cancel',icon:'pi pi-times',permission:'institute.manage',when:row=>['PLANNED','ACTIVE'].includes(row.status),
-          endpoint:(row,id)=>`/api/institutes/${id}/batches/${row.id}/status`,payload:()=>({status:'CANCELLED'}),
-          confirm:row=>`Cancel batch ${row.batch_code}?` },
+        { label: 'Activate', icon: 'pi pi-play', permission: 'institute.manage', when: row => row.status === 'PLANNED', endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'ACTIVE' }) },
+        { label: 'Complete', icon: 'pi pi-check', permission: 'institute.manage', when: row => row.status === 'ACTIVE', endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'COMPLETED' }), confirm: row => `Mark batch ${row.batch_code} completed?` },
+        { label: 'Cancel', icon: 'pi pi-times', permission: 'institute.manage', when: row => ['PLANNED', 'ACTIVE'].includes(row.status), endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'CANCELLED' }), confirm: row => `Cancel batch ${row.batch_code}?` },
       ],
     },
     {
-      id:'courseYears',label:'Course year plan',title:'Course Year Plan',
-      description:'Automatically generated when the batch is created. Second Year may remain PLANNED until the applicable official calendar is available.',
-      endpoint:id=>id?`/api/institutes/${id}/course-years`:null,
-      columns:['batch_code','course_year','dgt_session','planning_status','training_start_date','expected_end_date'],
-      readOnly:true,fields:[],
+      id: 'availability', label: 'Seat Availability', title: 'Intake-wise Seat Availability',
+      description: 'Choose an intake and trade to see unit/shift capacity, filled seats, vacancies and pending applications.',
+      endpoint: id => instituteEndpoint(id, 'batches'), readOnly: true, preserveRecordsOnRefresh: true, fields: [],
     },
     {
-      id:'updateDates',label:'Update training dates',title:'Change Course Year Training Dates',
-      description:'Authorised institute changes require a reason. Old and new values are retained.',
-      endpoint:id=>id?`/api/institutes/${id}/course-year-date-history`:null,
-      submitEndpoint:(values,id)=>`/api/institutes/${id}/course-years/${Number(values.course_year_id)}/dates`,
-      validate:values=>({
-        training_start_date:Boolean(values.training_start_date)!==Boolean(values.expected_end_date)?'Enter both dates or leave both blank.':
-          !values.training_start_date&&values.planning_status!=='PLANNED'?'Select PLANNED when dates are blank.':'',
-      }),
-      toPayload:({course_year_id,planning_status,...values})=>({
-        ...values,training_start_date:values.training_start_date||null,
-        expected_end_date:values.expected_end_date||null,
-        ...(planning_status?{planning_status}:{}),
-      }),
-      fields:[
-        field('course_year_id','Batch course year','select',true,[],
-          'Choose Course Year 1 or Course Year 2',false,{
-            endpoint:id=>id?`/api/institutes/${id}/course-years`:null,
-            label:row=>`${row.batch_code} · Year ${row.course_year}`,
-          }),
-        field('training_start_date','New training start','date'),
-        field('expected_end_date','New expected completion','date'),
-        select('planning_status','Planning status',['PLANNED','CONFIRMED','COMPLETED'],false),
-        field('change_reason','Reason for change','text',true,[],'Required audit explanation'),
+      id: 'courseYears', searchableSlot: true, label: 'Course Year Plans', title: 'Batch Course Year Plans',
+      description: 'One admission covers the full course. Manage First/Second Year dates within the original batch; no new admission is needed for Second Year.',
+      endpoint: id => instituteEndpoint(id, 'course-years'),
+      noCreate: true, formTitle: 'Update training dates',
+      columns: ['batch_code', 'course_year', 'dgt_session', 'training_pattern_label', 'planning_status', 'training_start_date', 'expected_end_date'],
+      fields: [
+        field('course_year_id', 'Batch Course Year', 'select', true, [], 'Choose the course-year plan', false, {
+          endpoint: id => instituteEndpoint(id, 'course-years'),
+          label: row => `${row.batch_code} — Year ${row.course_year}`,
+        }),
+        field('training_start_date', 'Training Start Date', 'date'),
+        field('expected_end_date', 'Expected End Date', 'date'),
+        select('planning_status', 'Planning Status', ['PLANNED', 'CONFIRMED', 'COMPLETED'], true),
+        field('change_reason', 'Reason for Change', 'text', true, [], 'Required audit explanation'),
       ],
+      submitEndpoint: (values, id) => instituteEndpoint(id, `course-years/${Number(values.course_year_id)}/dates`),
+      toPayload: ({ course_year_id, ...values }) => ({
+        ...values,
+        training_start_date: values.training_start_date || null,
+        expected_end_date: values.expected_end_date || null,
+      }),
+      validate: values => ({
+        training_start_date: Boolean(values.training_start_date) !== Boolean(values.expected_end_date)
+          ? 'Enter both dates or leave both blank.'
+          : !values.training_start_date && values.planning_status !== 'PLANNED'
+            ? 'Confirmed or completed plans need both dates.' : '',
+      }),
+      rowActions: [{
+        label: 'Update training dates', icon: 'pi pi-pencil', permission: 'institute.manage',
+        openForm: row => ({
+          course_year_id: row.id,
+          training_start_date: row.training_start_date || '',
+          expected_end_date: row.expected_end_date || '',
+          planning_status: row.planning_status,
+        }),
+      }],
     },
     {
-      id:'dateHistory',label:'Date history',title:'Course Year Date History',
-      description:'Read-only record of changes to institute training plans.',
-      endpoint:id=>id?`/api/institutes/${id}/course-year-date-history`:null,
-      readOnly:true,fields:[],
+      id: 'courseYearHistory', label: 'Course Year Date History', title: 'Institute Training Date History',
+      description: 'Read-only audit showing the previous and new course-year dates, status, reason and operator.',
+      endpoint: id => instituteEndpoint(id, 'course-year-date-history'),
+      readOnly: true,
+      columns: ['batch_code', 'course_year', 'previous_training_start_date', 'previous_expected_end_date', 'new_training_start_date', 'new_expected_end_date', 'previous_planning_status', 'new_planning_status', 'change_reason', 'changed_by', 'changed_at'],
+      fields: [],
     },
   ],
 }
 </script>
-<template><RecordDraft :definition="definition" /></template>
+
+<template>
+  <RecordDraft :definition="definition">
+    <template #courseYears="{ records, loading, openForm }">
+      <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code" sort-field="batch_code" :sort-order="1" responsive-layout="scroll" class="erp-table">
+        <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · {{ data.shift_name }} · Unit {{ data.unit_number }}</strong><span>Admission session {{ data.dgt_session }} · {{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
+        <Column header="Course Year"><template #body="{ data }">{{ data.course_year === 1 || Number(data.course_year) === 1 ? 'First Year' : 'Second Year' }}</template></Column>
+        <Column header="Training Plan Status"><template #body="{ data }">{{ {PLANNED:'Planned',CONFIRMED:'Dates confirmed',COMPLETED:'Completed'}[data.planning_status] || data.planning_status }}</template></Column>
+        <Column header="Training Start"><template #body="{ data }">{{ data.training_start_date || 'Dates pending' }}</template></Column>
+        <Column header="Training End"><template #body="{ data }">{{ data.expected_end_date || 'Dates pending' }}</template></Column>
+        <Column header="Actions"><template #body="{ data }"><Button v-if="can('institute.manage')" label="Update training dates" icon="pi pi-pencil" size="small" severity="secondary" @click="openForm({course_year_id:data.id,training_start_date:data.training_start_date || '',expected_end_date:data.expected_end_date || '',planning_status:data.planning_status})" /></template></Column>
+        <template #empty>No training plans match. Plans are created automatically with a batch.</template>
+      </DataTable>
+    </template>
+    <template #availability="{ records, loading }"><SeatAvailability :records="records" :loading="loading" /></template>
+    <template #form-context="{ section, form, references }">
+      <div v-if="section.id === 'batches'" class="surface-100 border-round p-3 mb-3" aria-live="polite">
+        <p class="m-0">Batch code and course-year plans are generated automatically.</p>
+        <p v-if="!(references.itsu_register_id || []).length" class="mb-0" role="status">No eligible ITSU is available. Confirm trade-unit affiliation and active status first. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>
+        <p v-if="form.itsu_register_id" class="mb-0">Admission capacity: <strong>{{ references.itsu_register_id?.find(item => Number(item.value) === Number(form.itsu_register_id))?.source.unit_strength }}</strong> seats from the affiliated trade unit.</p>
+        <template v-for="item in (references.academic_intake_id || []).filter(item => Number(item.value) === Number(form.academic_intake_id))" :key="item.value">
+          <p>Admission: {{ item.source.admission_start_date || 'Opening unverified' }} to {{ item.source.admission_end_date }}</p>
+          <p class="mb-0">Training: {{ item.source.training_start_date }} to {{ item.source.training_period_end_date }}</p>
+        </template>
+      </div>
+    </template>
+  </RecordDraft>
+</template>

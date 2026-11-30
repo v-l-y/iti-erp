@@ -5,18 +5,25 @@ require_once __DIR__ . '/InstituteOperationsApi.php';
 
 final class MembershipApi extends ApiModule
 {
+    private const MANAGEABLE_PERMISSIONS = [
+        'institute.view', 'institute.manage', 'masters.manage', 'users.manage',
+        'admission.view', 'admission.manage', 'admission.review',
+        'examination.view', 'examination.manage', 'certificate.issue',
+        'fees.view', 'fees.manage', 'fees.approve',
+    ];
+
 
     public function membershipList(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'users.manage');
         $stmt = $this->db->prepare(
-            "SELECT m.id, u.id AS user_id, u.display_name, u.email, r.code AS role,
+            "SELECT m.id, u.id AS user_id, u.username, u.email, r.code AS role,
                     m.status, m.granted_at
              FROM user_institute_roles m
              JOIN users u ON u.id = m.user_id
              JOIN roles r ON r.id = m.role_id
              WHERE m.institute_id = ? AND m.status = 'ACTIVE'
-             ORDER BY r.code, u.display_name, u.email"
+             ORDER BY r.code, u.username, u.email"
         );
         $stmt->execute([$instituteId]);
         ApiResponse::json(['data' => $stmt->fetchAll()]);
@@ -27,40 +34,331 @@ final class MembershipApi extends ApiModule
         $this->security->csrfGuard($session);
         $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
         if ($access['role'] !== 'PRINCIPAL') {
-            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only an institute Principal can grant Administrator access.', 403);
+            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can create an Administrator account.', 403);
         }
         $body = $this->validatedBody();
         $email = strtolower(trim((string) ($body['email'] ?? '')));
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191) {
-            ApiResponse::error('VALIDATION_FAILED', 'Enter a valid account email.', 422);
+        $username = strtolower(trim((string) ($body['username'] ?? '')));
+        $temporaryPassword = $body['temporary_password'] ?? null;
+        $permissions = $body['permissions'] ?? null;
+        $validPermissionList = is_array($permissions) && $permissions !== []
+            && count(array_filter($permissions, static fn(mixed $permission): bool =>
+                is_string($permission) && in_array($permission, self::MANAGEABLE_PERMISSIONS, true)
+            )) === count($permissions);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191
+            || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $username) !== 1
+            || !PasswordPolicy::isValid($temporaryPassword)
+            || !$validPermissionList
+            || count($permissions) !== count(array_unique($permissions))
+            || !in_array('institute.view', $permissions, true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter a valid email, username, temporary password (at least 12 characters), and permission list including institute.view.', 422);
         }
 
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $target = $pdo->prepare("SELECT id FROM users WHERE email = ? AND status = 'ACTIVE' AND email_verified_at IS NOT NULL FOR UPDATE");
-            $target->execute([$email]);
-            $userId = $target->fetchColumn();
-            if (!$userId) {
-                $pdo->rollBack();
-                ApiResponse::error('ACTIVE_USER_REQUIRED', 'The account must be invited and activated before institute access can be granted.', 422);
+            // Serialize Administrator creation per institute so simultaneous requests
+            // cannot both pass the one-active-Administrator check.
+            $instituteLock = $pdo->prepare("SELECT id FROM institutes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE");
+            $instituteLock->execute([$instituteId]);
+            if (!$instituteLock->fetchColumn()) {
+                ApiResponse::error('INSTITUTE_NOT_FOUND', 'Active institute was not found.', 404);
             }
+
             $role = $pdo->query("SELECT id FROM roles WHERE code = 'ADMINISTRATOR' AND status = 'ACTIVE' LIMIT 1")->fetchColumn();
             if (!$role) throw new RuntimeException('The ADMINISTRATOR role is not provisioned.');
+            $activeAdministrator = $pdo->prepare(
+                "SELECT u.username FROM user_institute_roles m
+                 JOIN users u ON u.id = m.user_id
+                 WHERE m.institute_id = ? AND m.role_id = ? AND m.status = 'ACTIVE'
+                 FOR UPDATE"
+            );
+            $activeAdministrator->execute([$instituteId, $role]);
+            $currentAdministrators = $activeAdministrator->fetchAll(PDO::FETCH_COLUMN);
+            if ($currentAdministrators !== []) {
+                $pdo->rollBack();
+                ApiResponse::error(
+                    'ADMINISTRATOR_ALREADY_ACTIVE',
+                    'Active Administrator account(s) already exist: ' . implode(', ', $currentAdministrators)
+                        . '. Deactivate all active Administrator accounts before creating another one.',
+                    409
+                );
+            }
+
+            $existing = $pdo->prepare('SELECT id FROM users WHERE email = ? OR username = ? FOR UPDATE');
+            $existing->execute([$email, $username]);
+            if ($existing->fetch()) {
+                throw new RuntimeException('Email or username is already registered.');
+            }
+            $insertUser = $pdo->prepare(
+                "INSERT INTO users (username, email, password_hash, status, must_change_password, email_verified_at, password_changed_at)
+                 VALUES (?, ?, ?, 'ACTIVE', 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))"
+            );
+            $insertUser->execute([$username, $email, password_hash($temporaryPassword, PASSWORD_ARGON2ID)]);
+            $userId = (int) $pdo->lastInsertId();
             $insert = $pdo->prepare("INSERT INTO user_institute_roles (user_id,institute_id,role_id,status,granted_by,granted_at) VALUES (?,?,?,'ACTIVE',?,UTC_TIMESTAMP(6))");
             $insert->execute([$userId,$instituteId,$role,$session['user_id']]);
             $membershipId = (int)$pdo->lastInsertId();
-            $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'MEMBERSHIP_GRANTED','SUCCESS');
+            $grantPermission = $pdo->prepare(
+                'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
+                 VALUES (?, ?, ?, UTC_TIMESTAMP(6))'
+            );
+            foreach ($permissions as $permission) {
+                $grantPermission->execute([$membershipId, $permission, $session['user_id']]);
+            }
+            $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'ADMINISTRATOR_CREATED','SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if ((string)$error->getCode() === '23000') ApiResponse::error('MEMBERSHIP_EXISTS','This account already has active access to the institute.',409);
+            if ((string)$error->getCode() === '23000') ApiResponse::error('ACCOUNT_CONFLICT','Email or username is already registered.',409);
+            throw $error;
+        } catch (RuntimeException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($error->getMessage() === 'Email or username is already registered.') {
+                ApiResponse::error('ACCOUNT_CONFLICT', $error->getMessage(), 409);
+            }
             throw $error;
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id'=>$membershipId,'user_id'=>(int)$userId,'role'=>'ADMINISTRATOR','status'=>'ACTIVE'],201);
+        ApiResponse::json([
+            'id' => $membershipId,
+            'user_id' => $userId,
+            'role' => 'ADMINISTRATOR',
+            'status' => 'ACTIVE',
+            'must_change_password' => true,
+        ], 201);
+    }
+
+    public function membershipPermissions(array $session, int $instituteId, int $membershipId): never
+    {
+        $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
+        if ($access['role'] !== 'PRINCIPAL') {
+            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can manage Administrator permissions.', 403);
+        }
+        $target = $this->activeAdministratorMembership($instituteId, $membershipId);
+        ApiResponse::json(['permissions' => $this->activePermissions($membershipId)]);
+    }
+
+    public function membershipPermissionsUpdate(array $session, int $instituteId, int $membershipId): never
+    {
+        $this->security->csrfGuard($session);
+        $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
+        if ($access['role'] !== 'PRINCIPAL') {
+            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can manage Administrator permissions.', 403);
+        }
+
+        $target = $this->activeAdministratorMembership($instituteId, $membershipId);
+        $body = $this->validatedBody();
+        $permissions = $body['permissions'] ?? null;
+        $validPermissionList = is_array($permissions) && $permissions !== []
+            && count(array_filter($permissions, static fn(mixed $permission): bool =>
+                is_string($permission) && in_array($permission, self::MANAGEABLE_PERMISSIONS, true)
+            )) === count($permissions);
+        if (!$validPermissionList || count($permissions) !== count(array_unique($permissions))
+            || !in_array('institute.view', $permissions, true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Select valid permissions, including institute.view.', 422);
+        }
+
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $current = $pdo->prepare(
+                'SELECT permission_code FROM user_institute_permissions
+                 WHERE membership_id = ? AND revoked_at IS NULL FOR UPDATE'
+            );
+            $current->execute([$membershipId]);
+            $currentPermissions = $current->fetchAll(PDO::FETCH_COLUMN);
+            $toRevoke = array_values(array_diff($currentPermissions, $permissions));
+            if ($toRevoke !== []) {
+                $marks = implode(',', array_fill(0, count($toRevoke), '?'));
+                $revoke = $pdo->prepare(
+                    "UPDATE user_institute_permissions
+                     SET revoked_at = UTC_TIMESTAMP(6), revoked_by = ?
+                     WHERE membership_id = ? AND revoked_at IS NULL AND permission_code IN ({$marks})"
+                );
+                $revoke->execute([$session['user_id'], $membershipId, ...$toRevoke]);
+            }
+            $insert = $pdo->prepare(
+                'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
+                 VALUES (?, ?, ?, UTC_TIMESTAMP(6))'
+            );
+            foreach (array_diff($permissions, $currentPermissions) as $permission) {
+                $insert->execute([$membershipId, $permission, $session['user_id']]);
+            }
+            $this->audit((int) $session['user_id'], (int) $target['user_id'], $instituteId, 'MEMBERSHIP_PERMISSIONS_UPDATED', 'SUCCESS');
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+
+        ApiResponse::json(['ok' => true, 'permissions' => $permissions]);
+    }
+
+    private function activeAdministratorMembership(int $instituteId, int $membershipId): array
+    {
+        $query = $this->db->prepare(
+            "SELECT m.id, m.user_id FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id AND r.code = 'ADMINISTRATOR'
+             WHERE m.id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'"
+        );
+        $query->execute([$membershipId, $instituteId]);
+        $target = $query->fetch();
+        if (!$target) {
+            ApiResponse::error('ADMINISTRATOR_NOT_FOUND', 'Active Administrator membership was not found.', 404);
+        }
+        return $target;
+    }
+
+    private function activePermissions(int $membershipId): array
+    {
+        $query = $this->db->prepare(
+            'SELECT permission_code FROM user_institute_permissions
+             WHERE membership_id = ? AND revoked_at IS NULL ORDER BY permission_code'
+        );
+        $query->execute([$membershipId]);
+        return array_column($query->fetchAll(), 'permission_code');
+    }
+
+    public function principalInvitation(array $session, int $instituteId): never
+    {
+        $this->security->csrfGuard($session);
+        $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
+        if ($access['role'] !== 'ADMINISTRATOR') {
+            ApiResponse::error('ADMINISTRATOR_REQUIRED', 'Only this institute Administrator can invite or replace its Principal.', 403);
+        }
+
+        $body = $this->validatedBody();
+        $email = strtolower(trim((string) ($body['email'] ?? '')));
+        $username = strtolower(trim((string) ($body['username'] ?? '')));
+        $permissions = $body['permissions'] ?? null;
+        $validPermissionList = is_array($permissions) && $permissions !== []
+            && count(array_filter($permissions, static fn(mixed $permission): bool =>
+                is_string($permission) && in_array($permission, self::MANAGEABLE_PERMISSIONS, true)
+            )) === count($permissions);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191
+            || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $username) !== 1
+            || !$validPermissionList
+            || count($permissions) !== count(array_unique($permissions))
+            || !in_array('institute.view', $permissions, true)
+            || !in_array('users.manage', $permissions, true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Provide a valid Principal email, username, and permission list including institute.view and users.manage.', 422);
+        }
+
+        $pdo = $this->db;
+        $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $pdo->beginTransaction();
+        try {
+            $instituteLock = $pdo->prepare("SELECT id FROM institutes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE");
+            $instituteLock->execute([$instituteId]);
+            if (!$instituteLock->fetchColumn()) {
+                throw new RuntimeException('Active institute not found.');
+            }
+
+            $principalRoleId = $pdo->query("SELECT id FROM roles WHERE code = 'PRINCIPAL' AND status = 'ACTIVE'")->fetchColumn();
+            if (!$principalRoleId) {
+                throw new RuntimeException('The active PRINCIPAL role is not provisioned.');
+            }
+            $currentQuery = $pdo->prepare(
+                "SELECT id FROM user_institute_roles
+                 WHERE institute_id = ? AND role_id = ? AND status = 'ACTIVE' FOR UPDATE"
+            );
+            $currentQuery->execute([$instituteId, $principalRoleId]);
+            $currentRows = $currentQuery->fetchAll(PDO::FETCH_COLUMN);
+            if (count($currentRows) > 1) {
+                $pdo->rollBack();
+                ApiResponse::error('PRINCIPAL_CONFLICT', 'More than one active Principal exists. Resolve institute memberships before inviting a replacement.', 409);
+            }
+
+            $userQuery = $pdo->prepare('SELECT id, status, first_institute_setup_authorized_at FROM users WHERE email = ? FOR UPDATE');
+            $userQuery->execute([$email]);
+            $user = $userQuery->fetch();
+            if ($user && $user['status'] !== 'INVITED') {
+                $pdo->rollBack();
+                ApiResponse::error('ACCOUNT_CONFLICT', 'This email already belongs to a registered account.', 409);
+            }
+            if ($user) {
+                // An email match is not authority over another institute's invitation
+                // or a trusted operator's first-institute bootstrap authorization.
+                $invitationScopes = $pdo->prepare(
+                    "SELECT pc.institute_id FROM password_reset_tokens t
+                     LEFT JOIN pending_principal_changes pc ON pc.token_id = t.id
+                     WHERE t.user_id = ? AND t.token_purpose = 'INVITATION' FOR UPDATE"
+                );
+                $invitationScopes->execute([$user['id']]);
+                $scopes = $invitationScopes->fetchAll(PDO::FETCH_COLUMN);
+                if ($user['first_institute_setup_authorized_at'] !== null || $scopes === []
+                    || count(array_filter($scopes, static fn($scope): bool => (int) $scope !== $instituteId)) > 0) {
+                    $pdo->rollBack();
+                    ApiResponse::error('ACCOUNT_CONFLICT', 'This email is already reserved for another invitation.', 409);
+                }
+            }
+
+            $usernameQuery = $pdo->prepare('SELECT id FROM users WHERE username = ? FOR UPDATE');
+            $usernameQuery->execute([$username]);
+            $usernameOwner = $usernameQuery->fetchColumn();
+            if ($usernameOwner && (!$user || (int) $usernameOwner !== (int) $user['id'])) {
+                $pdo->rollBack();
+                ApiResponse::error('ACCOUNT_CONFLICT', 'This username is already in use.', 409);
+            }
+
+            if ($user) {
+                $newUserId = (int) $user['id'];
+                $pdo->prepare(
+                    "UPDATE users SET username = ? WHERE id = ? AND status = 'INVITED'"
+                )->execute([$username, $newUserId]);
+            } else {
+                $insertUser = $pdo->prepare("INSERT INTO users (username, email, status) VALUES (?, ?, 'INVITED')");
+                $insertUser->execute([$username, $email]);
+                $newUserId = (int) $pdo->lastInsertId();
+            }
+
+            $pdo->prepare(
+                "UPDATE password_reset_tokens SET invalidated_at = UTC_TIMESTAMP(6)
+                 WHERE user_id = ? AND token_purpose = 'INVITATION'
+                   AND consumed_at IS NULL AND invalidated_at IS NULL"
+            )->execute([$newUserId]);
+            $issue = $pdo->prepare(
+                "INSERT INTO password_reset_tokens (user_id, token_purpose, token_hash, created_at, expires_at)
+                 VALUES (?, 'INVITATION', UNHEX(?), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
+            );
+            $issue->execute([$newUserId, hash('sha256', $token)]);
+            $tokenId = (int) $pdo->lastInsertId();
+            $change = $pdo->prepare(
+                'INSERT INTO pending_principal_changes (token_id, institute_id, current_membership_id, new_user_id)
+                 VALUES (?, ?, ?, ?)'
+            );
+            $change->execute([$tokenId, $instituteId, $currentRows[0] ?? null, $newUserId]);
+            $grant = $pdo->prepare(
+                'INSERT INTO pending_principal_permissions (token_id, permission_code, granted_by)
+                 VALUES (?, ?, ?)'
+            );
+            foreach ($permissions as $permission) {
+                $grant->execute([$tokenId, $permission, $session['user_id']]);
+            }
+
+            $this->audit((int) $session['user_id'], $newUserId, $instituteId, 'PRINCIPAL_INVITATION_CREATED', 'SUCCESS');
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000') {
+                ApiResponse::error('ACCOUNT_CONFLICT', 'Email or username is already assigned to another account.', 409);
+            }
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+
+        ApiResponse::json([
+            'email' => $email,
+            'username' => $username,
+            'token' => $token,
+            'expires_in_hours' => 24,
+            'message' => 'The current Principal remains active until the invitation is accepted.',
+        ], 201);
     }
 
     public function membershipRevoke(array $session, int $instituteId, int $membershipId): never
@@ -109,6 +407,10 @@ final class MembershipApi extends ApiModule
 
     public function accessRoutes(string $method, string $path, ?array $session): bool
     {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/principal-invitations$#', $path, $m) === 1 && $method === 'POST') {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            $this->principalInvitation($session, (int) $m[1]);
+        }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/memberships$#',$path,$m)===1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
             $instituteId=(int)$m[1];
@@ -119,6 +421,12 @@ final class MembershipApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/memberships/([1-9][0-9]*)/revoke$#',$path,$m)===1&&$method==='POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
             $this->membershipRevoke($session,(int)$m[1],(int)$m[2]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/memberships/([1-9][0-9]*)/permissions$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'GET') $this->membershipPermissions($session, (int) $m[1], (int) $m[2]);
+            if ($method === 'POST') $this->membershipPermissionsUpdate($session, (int) $m[1], (int) $m[2]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         return false;
     }

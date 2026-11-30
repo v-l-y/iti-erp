@@ -1,32 +1,24 @@
+export const workflowNavigation = [
+  { path:'/app/institute', label:'Institute', icon:'pi pi-building' },
+  { path:'/app/trade-units', label:'Trade Unit', icon:'pi pi-objects-column' },
+  { path:'/app/itsu', label:'ITSU', icon:'pi pi-sitemap' },
+  { path:'/app/batches?tab=intakes', label:'Academic Intake', icon:'pi pi-calendar', tabs:['intakes','calendarHistory'] },
+  { path:'/app/batches?tab=batches', label:'Batch', icon:'pi pi-calendar', tabs:['batches','availability','courseYears','courseYearHistory'] },
+  { path:'/app/admissions?tab=application', label:'Admission', icon:'pi pi-user-plus', tabs:['application','imports','resubmit','portal','verification'] },
+  { path:'/app/admissions?tab=enrollment', label:'Enrollment', icon:'pi pi-users', tabs:['enrollment','enrollmentStatus'] },
+  { path:'/app/fees?tab=accounts', label:'Fees', icon:'pi pi-wallet' },
+  { path:'/app/examinations?tab=attempts', label:'Exam', icon:'pi pi-graduation-cap', tabs:['attempts'] },
+  { path:'/app/examinations?tab=certificates', label:'Certificate', icon:'pi pi-verified', tabs:['certificates'] },
+]
 export const navigationGroups = [
-  {
-    label: 'Workspace',
-    items: [
-      { path: '/app', label: 'Overview', icon: 'pi pi-home' },
-    ],
-  },
-  {
-    label: 'Institute setup',
-    items: [
-      { path: '/app/institute', label: 'Institute profile', icon: 'pi pi-building' },
-      { path: '/app/trade-units', label: 'Trade units', icon: 'pi pi-objects-column' },
-      { path: '/app/itsu', label: 'ITSU register', icon: 'pi pi-sitemap' },
-      { path: '/app/batches', label: 'Batches', icon: 'pi pi-calendar' },
-    ],
-  },
-  {
-    label: 'Academic operations',
-    items: [
-      { path: '/app/admissions', label: 'Admissions', icon: 'pi pi-user-plus' },
-      { path: '/app/examinations', label: 'Exams & certificates', icon: 'pi pi-graduation-cap' },
-    ],
-  },
-  {
-    label: 'Finance & access',
-    items: [
-      { path: '/app/fees', label: 'Fee management', icon: 'pi pi-wallet' },
-      { path: '/app/authentication', label: 'Users & permissions', icon: 'pi pi-shield' },
-    ],
-  },
+  {label:'Workspace',items:[{path:'/app',label:'Overview',icon:'pi pi-home'}]},
+  {label:'Institute workflow',items:workflowNavigation},
+  {label:'Access',items:[{path:'/app/authentication',label:'Users & permissions',icon:'pi pi-shield'}]},
 ]
 export const navigation = navigationGroups.flatMap(group => group.items)
+export function currentNavigation(route) {
+  const path = route.path.replace(/^\/ui(?=\/|$)/,'/app')
+  const defaults = {'/app/batches':'intakes','/app/admissions':'application','/app/examinations':'attempts'}
+  const tab = String(route.query.tab || defaults[path] || '')
+  return navigation.find(item => item.path.split('?')[0] === path && (!item.tabs || item.tabs.includes(tab)))
+}

@@ -126,20 +126,21 @@ final class FeeWorkflowApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
         }
         if(!in_array($decision,['APPROVED','REJECTED'],true)) ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
+        // Resolve the immutable account ID before starting the transaction. A plain
+        // SELECT inside it would establish a repeatable-read snapshot before the
+        // account lock, hiding postings committed while we wait for that lock.
+        $lookup = $pdo->prepare(
+            'SELECT student_fee_account_id FROM student_fee_charge_adjustments
+             WHERE id = ? AND institute_id = ?'
+        );
+        $lookup->execute([$adjustmentId, $instituteId]);
+        $accountId = $lookup->fetchColumn();
+        if (!$accountId) {
+            ApiResponse::error('ADJUSTMENT_NOT_PENDING', 'Adjustment was not found.', 409);
+        }
         $pdo->beginTransaction();
         try{
-            // Read the account ID without locking charge rows; acquire the account lock
-            // first, matching the payment transaction lock order.
-            $lookup = $pdo->prepare(
-                'SELECT student_fee_account_id FROM student_fee_charge_adjustments
-                 WHERE id = ? AND institute_id = ?'
-            );
-            $lookup->execute([$adjustmentId, $instituteId]);
-            $accountId = $lookup->fetchColumn();
-            if (!$accountId) {
-                $pdo->rollBack();
-                ApiResponse::error('ADJUSTMENT_NOT_PENDING', 'Adjustment was not found.', 409);
-            }
+            // Acquire the account lock first, matching payment posting lock order.
             $postingAccount = $decision === 'APPROVED'
                 ? $this->lockPostingAccount($instituteId, (int)$accountId)
                 : null;
@@ -156,14 +157,17 @@ final class FeeWorkflowApi extends ApiModule
             if($decision==='APPROVED' && $a['adjustment_type']==='CREDIT'){
                 $balance=$pdo->prepare(
                     'SELECT c.amount,
-                     COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id AND p.status="POSTED" WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id),0) AS paid,
                      COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status="APPROVED" WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
                      COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type="DEBIT" THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status="APPROVED"),0) AS adjusted
                      FROM student_fee_charges c WHERE c.id=? AND c.institute_id=? AND c.student_fee_account_id=? FOR UPDATE'
                 );
                 $balance->execute([$a['student_fee_charge_id'],$instituteId,$a['student_fee_account_id']]);$charge=$balance->fetch();
-                $available=Money::parseCents($charge['amount'])-Money::parseCents($charge['paid'])-Money::parseCents($charge['waived'])+Money::parseSignedCents((string)$charge['adjusted']);
-                if(Money::parseCents($a['amount'])>$available){$pdo->rollBack();ApiResponse::error('ADJUSTMENT_EXCEEDS_BALANCE','Credit adjustment exceeds the unpaid charge balance.',409);}
+                // A credit adjustment corrects the assessed charge. Validate it against
+                // the charge liability before payments so a correction after collection
+                // can create refundable account credit for any amount already paid above
+                // the corrected liability.
+                $correctableLiability=Money::parseCents($charge['amount'])-Money::parseCents($charge['waived'])+Money::parseSignedCents((string)$charge['adjusted']);
+                if(Money::parseCents($a['amount'])>$correctableLiability){$pdo->rollBack();ApiResponse::error('ADJUSTMENT_EXCEEDS_BALANCE','Credit adjustment exceeds the remaining assessed charge amount.',409);}
             }
             $approvedBy=$decision==='APPROVED'?(int)$session['user_id']:null;
             $upd=$pdo->prepare('UPDATE student_fee_charge_adjustments SET status=?, approved_by=?, approved_at=IF(?="APPROVED",UTC_TIMESTAMP(),NULL) WHERE id=? AND institute_id=?');
@@ -335,6 +339,10 @@ final class FeeWorkflowApi extends ApiModule
                 $pdo->prepare('UPDATE fee_payment_reversals SET status=?,approved_by=?,reversed_at=NULL WHERE id=? AND institute_id=?')->execute([$decision,$session['user_id'],$reversalId,$instituteId]);
             }else{
                 $postingAccount = $this->lockPostingAccount($instituteId, (int)$r['student_fee_account_id'], true);
+                if ($r['payment_status'] !== 'POSTED') {
+                    $pdo->rollBack();
+                    ApiResponse::error('PAYMENT_NOT_REVERSIBLE', 'The original payment is no longer posted.', 409);
+                }
                 $paidRefund=$pdo->prepare("SELECT COUNT(*) FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? AND status='PAID'");$paidRefund->execute([$instituteId,$r['student_fee_account_id']]);
                 if((int)$paidRefund->fetchColumn()>0){$pdo->rollBack();ApiResponse::error('REVERSAL_BLOCKED_BY_REFUND','Payment cannot be reversed after a refund payout.',409);}
                 $drawerId=null;
@@ -342,8 +350,18 @@ final class FeeWorkflowApi extends ApiModule
                     $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");$drawer->execute([$instituteId,$session['user_id']]);$drawerId=$drawer->fetchColumn();
                     if(!$drawerId){$pdo->rollBack();ApiResponse::error('CASH_DRAWER_REQUIRED','Open a cash drawer before reversing cash.',409);}
                 }
-                $pdo->prepare("UPDATE fee_payments SET status='REVERSED' WHERE id=? AND institute_id=? AND status='POSTED'")->execute([$r['original_payment_id'],$instituteId]);
-                $pdo->prepare("UPDATE fee_receipts SET status='VOID',voided_at=UTC_TIMESTAMP(),void_reason=? WHERE payment_id=? AND institute_id=? AND status='ISSUED'")->execute([$r['reason'],$r['original_payment_id'],$instituteId]);
+                $paymentUpdate = $pdo->prepare("UPDATE fee_payments SET status='REVERSED' WHERE id=? AND institute_id=? AND status='POSTED'");
+                $paymentUpdate->execute([$r['original_payment_id'],$instituteId]);
+                if ($paymentUpdate->rowCount() !== 1) {
+                    $pdo->rollBack();
+                    ApiResponse::error('PAYMENT_NOT_REVERSIBLE', 'The original payment changed before reversal execution.', 409);
+                }
+                // Reversal reasons are TEXT; receipt summaries are limited to 500 characters.
+                // Retain the complete reason on the immutable reversal request.
+                $voidReason = Text::length($r['reason']) > 500
+                    ? 'See payment reversal #' . $reversalId . ' for the full reason.'
+                    : $r['reason'];
+                $pdo->prepare("UPDATE fee_receipts SET status='VOID',voided_at=UTC_TIMESTAMP(),void_reason=? WHERE payment_id=? AND institute_id=? AND status='ISSUED'")->execute([$voidReason,$r['original_payment_id'],$instituteId]);
                 $amount=Money::parseCents($r['amount']);
                 $this->feeLedgerWriter->post($instituteId,(int)$r['student_fee_account_id'],'REVERSAL','REVERSAL',$reversalId,$amount,0,(int)$session['user_id']);
                 $this->reconcilePostingDue(
@@ -352,7 +370,7 @@ final class FeeWorkflowApi extends ApiModule
                     $requestedDueDate, $r['reason']
                 );
                 if($drawerId){$movement=$pdo->prepare("INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,created_by) VALUES (?,?,'PAYMENT_REVERSAL_OUT','REVERSAL',?,?,?)");$movement->execute([$instituteId,$drawerId,$reversalId,$r['amount'],$session['user_id']]);}
-                $pdo->prepare("UPDATE fee_payment_reversals SET status='EXECUTED',approved_by=?,reversed_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$reversalId,$instituteId]);
+                $pdo->prepare("UPDATE fee_payment_reversals SET status='EXECUTED',reversed_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$reversalId,$instituteId]);
             }
             $pdo->commit();
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}

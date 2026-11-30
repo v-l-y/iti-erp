@@ -6,6 +6,55 @@ require_once __DIR__ . '/../../Core/bootstrap.php';
 final class AccountLifecycleApi extends ApiModule
 {
 
+    public function changeTemporaryPassword(array $session): never
+    {
+        $this->security->csrfGuard($session);
+        $body = $this->validatedBody();
+        $newPassword = $body['new_password'] ?? null;
+        if (!PasswordPolicy::isValid($newPassword)) {
+            ApiResponse::error('PASSWORD_POLICY_FAILED', 'Password must contain at least 12 characters.', 422);
+        }
+
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $userQuery = $pdo->prepare(
+                "SELECT id, password_hash, must_change_password FROM users WHERE id = ? AND status = 'ACTIVE' FOR UPDATE"
+            );
+            $userQuery->execute([$session['user_id']]);
+            $user = $userQuery->fetch();
+            if (!$user || !(bool) $user['must_change_password']) {
+                $pdo->rollBack();
+                ApiResponse::error('PASSWORD_CHANGE_NOT_REQUIRED', 'This account has no temporary password to replace.', 409);
+            }
+            if (is_string($user['password_hash']) && password_verify($newPassword, $user['password_hash'])) {
+                $pdo->rollBack();
+                ApiResponse::error('PASSWORD_REUSE', 'Choose a password different from the temporary password.', 422);
+            }
+
+            $update = $pdo->prepare(
+                'UPDATE users SET password_hash = ?, must_change_password = 0,
+                        password_changed_at = UTC_TIMESTAMP(6), auth_version = auth_version + 1
+                 WHERE id = ? AND must_change_password = 1'
+            );
+            $update->execute([password_hash($newPassword, PASSWORD_ARGON2ID), $user['id']]);
+            $pdo->prepare(
+                "UPDATE auth_sessions SET revoked_at = UTC_TIMESTAMP(6), revoke_reason = 'TEMP_PASSWORD_CHANGED'
+                 WHERE user_id = ? AND revoked_at IS NULL"
+            )->execute([$user['id']]);
+            $this->audit((int) $user['id'], (int) $user['id'], null, 'TEMPORARY_PASSWORD_CHANGED', 'SUCCESS');
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+
+        $this->security->clearSessionCookie();
+        ApiResponse::json(['ok' => true]);
+    }
+
     public function activateInvitation(): never
     {
         $this->security->requireOrigin();
@@ -23,9 +72,13 @@ final class AccountLifecycleApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $query = $pdo->prepare(
-                "SELECT t.id AS token_id, t.user_id, u.status
+                "SELECT t.id AS token_id, t.user_id, u.status,
+                        pc.institute_id AS change_institute_id,
+                        pc.current_membership_id AS old_membership_id,
+                        pc.new_user_id AS change_new_user_id
                  FROM password_reset_tokens t
                  JOIN users u ON u.id = t.user_id
+                 LEFT JOIN pending_principal_changes pc ON pc.token_id = t.id
                  WHERE t.token_hash = UNHEX(?) AND t.token_purpose = 'INVITATION'
                    AND t.consumed_at IS NULL AND t.invalidated_at IS NULL
                    AND t.expires_at > UTC_TIMESTAMP(6)
@@ -48,6 +101,75 @@ final class AccountLifecycleApi extends ApiModule
                 'UPDATE password_reset_tokens SET consumed_at = UTC_TIMESTAMP(6) WHERE id = ? AND consumed_at IS NULL'
             );
             $consume->execute([$invite['token_id']]);
+            if ($invite['change_institute_id'] !== null) {
+                if ((int) $invite['change_new_user_id'] !== (int) $invite['user_id']) {
+                    throw new RuntimeException('Principal change invitation does not match its target account.');
+                }
+
+                $roles = $pdo->prepare("SELECT id FROM roles WHERE code = 'PRINCIPAL' AND status = 'ACTIVE'");
+                $roles->execute();
+                $principalRoleId = $roles->fetchColumn();
+                if (!$principalRoleId) {
+                    throw new RuntimeException('The active PRINCIPAL role is not provisioned.');
+                }
+
+                $oldMembership = null;
+                if ($invite['old_membership_id'] !== null) {
+                    $lockOld = $pdo->prepare(
+                        "SELECT id, user_id, institute_id FROM user_institute_roles
+                         WHERE id = ? AND status = 'ACTIVE' AND institute_id = ? AND role_id = ? FOR UPDATE"
+                    );
+                    $lockOld->execute([$invite['old_membership_id'], $invite['change_institute_id'], $principalRoleId]);
+                    $oldMembership = $lockOld->fetch();
+                    if (!$oldMembership) {
+                        throw new RuntimeException('Current Principal membership changed before invitation acceptance; no Principal was replaced.');
+                    }
+                }
+
+                $alreadyMember = $pdo->prepare(
+                    "SELECT id FROM user_institute_roles WHERE user_id = ? AND institute_id = ? AND status = 'ACTIVE' FOR UPDATE"
+                );
+                $alreadyMember->execute([$invite['user_id'], $invite['change_institute_id']]);
+                $existingMembership = $alreadyMember->fetchColumn();
+                if ($existingMembership) {
+                    throw new RuntimeException('Replacement account already has an active membership in this institute.');
+                }
+
+                if ($oldMembership) {
+                    $revoke = $pdo->prepare(
+                        "UPDATE user_institute_roles SET status = 'REVOKED', revoked_at = UTC_TIMESTAMP(6),
+                                revoked_by = NULL, revoked_reason = 'Principal changed after invitation acceptance'
+                         WHERE id = ? AND status = 'ACTIVE'"
+                    );
+                    $revoke->execute([$oldMembership['id']]);
+                }
+                $grant = $pdo->prepare(
+                    "INSERT INTO user_institute_roles (user_id, institute_id, role_id, status, granted_by, granted_at)
+                     VALUES (?, ?, ?, 'ACTIVE', NULL, UTC_TIMESTAMP(6))"
+                );
+                $grant->execute([$invite['user_id'], $invite['change_institute_id'], $principalRoleId]);
+                $newMembershipId = (int) $pdo->lastInsertId();
+
+                $permissionRows = $pdo->prepare(
+                    'SELECT permission_code, granted_by FROM pending_principal_permissions WHERE token_id = ?'
+                );
+                $permissionRows->execute([$invite['token_id']]);
+                $grantPermission = $pdo->prepare(
+                    'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
+                     VALUES (?, ?, ?, UTC_TIMESTAMP(6))'
+                );
+                foreach ($permissionRows->fetchAll() as $permissionRow) {
+                    $grantPermission->execute([$newMembershipId, $permissionRow['permission_code'], $permissionRow['granted_by']]);
+                }
+
+                if ($oldMembership) {
+                    $this->audit(null, (int) $oldMembership['user_id'], (int) $invite['change_institute_id'], 'PRINCIPAL_REPLACED', 'SUCCESS');
+                }
+                $this->audit(null, (int) $invite['user_id'], (int) $invite['change_institute_id'], 'PRINCIPAL_ASSIGNED', 'SUCCESS');
+
+                $pdo->prepare('DELETE FROM pending_principal_permissions WHERE token_id = ?')->execute([$invite['token_id']]);
+                $pdo->prepare('DELETE FROM pending_principal_changes WHERE token_id = ?')->execute([$invite['token_id']]);
+            }
             $this->audit(null, (int) $invite['user_id'], null, 'INVITATION_ACTIVATED', 'SUCCESS');
             $pdo->commit();
         } catch (Throwable $error) {
@@ -83,7 +205,7 @@ final class AccountLifecycleApi extends ApiModule
             if(!$row||$row['status']!=='ACTIVE'){
                 $pdo->rollBack();ApiResponse::error('INVALID_RESET_TOKEN','Reset token or password is invalid.',400);
             }
-            $update=$pdo->prepare('UPDATE users SET password_hash=?,password_changed_at=UTC_TIMESTAMP(6),auth_version=auth_version+1 WHERE id=? AND status="ACTIVE"');
+            $update=$pdo->prepare('UPDATE users SET password_hash=?,must_change_password=0,password_changed_at=UTC_TIMESTAMP(6),auth_version=auth_version+1 WHERE id=? AND status="ACTIVE"');
             $update->execute([password_hash($password,PASSWORD_ARGON2ID),$row['user_id']]);
             $pdo->prepare("UPDATE password_reset_tokens SET consumed_at=UTC_TIMESTAMP(6) WHERE id=? AND consumed_at IS NULL")->execute([$row['token_id']]);
             $pdo->prepare("UPDATE password_reset_tokens SET invalidated_at=UTC_TIMESTAMP(6) WHERE user_id=? AND id<>? AND consumed_at IS NULL AND invalidated_at IS NULL")->execute([$row['user_id'],$row['token_id']]);

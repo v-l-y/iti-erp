@@ -1,42 +1,67 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { apiLogin, apiPost } from '../lib/api'
+import { apiLogin, apiMutate, apiPost } from '../lib/api'
 import { refreshSession } from '../lib/session'
 
 const route = useRoute()
 const router = useRouter()
 const mode = ref('login')
-const email = ref('')
+const identifier = ref('')
 const password = ref('')
+const confirmation = ref('')
 const token = ref('')
 const visible = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 const hasError = computed(() => route.query.backend === 'unavailable')
-const title = computed(() => ({ login: 'Welcome back', reset: 'Reset your password', invite: 'Activate your account' }[mode.value]))
+const title = computed(() => ({ login: 'Welcome back', reset: 'Reset your password', invite: 'Activate your account', temporary: 'Change temporary password' }[mode.value]))
 const description = computed(() => ({
   login: 'Sign in to manage your institute workspace.',
-  reset: 'Use the one-time reset code delivered by your trusted administrator and choose a new password.',
+  reset: 'Contact the ERP developer and provide your account email or username. Enter the one-time reset token they issue, then choose a new password.',
   invite: 'Use the invitation sent by your institute to activate your account.',
+  temporary: 'Set a personal password to finish activating your Administrator access.',
 }[mode.value]))
+
+const resetLink = new URLSearchParams(window.location.hash.slice(1)).get('reset_token')
+if (resetLink) {
+  mode.value = 'reset'
+  token.value = resetLink
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+}
+
 async function submit() {
   busy.value = true
   errorMessage.value = ''
   successMessage.value = ''
   try {
     if (mode.value === 'login') {
-      await apiLogin(email.value, password.value)
+      const login = await apiLogin(identifier.value, password.value)
+      if (login.user?.must_change_password) {
+        password.value = ''
+        mode.value = 'temporary'
+        return
+      }
       if (!await refreshSession()) throw new Error('Signed in, but the session could not be loaded. Check institute access and try again.')
       await router.replace('/app')
+    } else if (mode.value === 'temporary') {
+      if (password.value !== confirmation.value) throw new Error('The new passwords do not match.')
+      await apiMutate('/api/auth/change-temporary-password', { new_password: password.value })
+      password.value = ''
+      confirmation.value = ''
+      identifier.value = ''
+      mode.value = 'login'
+      successMessage.value = 'Password updated. Sign in with your new password.'
     } else if (mode.value === 'invite') {
+      if (password.value !== confirmation.value) throw new Error('The passwords do not match.')
       await apiPost('/api/auth/activate', { token: token.value.trim(), password: password.value })
       mode.value = 'login'
       password.value = ''
       token.value = ''
       successMessage.value = 'Account activated. Sign in with your new password.'
     } else {
+      if (password.value !== confirmation.value) throw new Error('The passwords do not match.')
       await apiPost('/api/auth/password-reset', { token: token.value.trim(), password: password.value })
       mode.value = 'login'
       password.value = ''
@@ -73,14 +98,14 @@ async function submit() {
         <div v-if="errorMessage" class="notice error-notice" role="alert">{{ errorMessage }}</div>
         <form @submit.prevent="submit">
           <div v-if="mode === 'login'" class="form-field">
-            <label for="auth-email">Email address</label>
-            <input id="auth-email" v-model="email" type="email" autocomplete="email" placeholder="name@institute.edu.in" required />
+            <label for="auth-identifier">Username or email</label>
+            <input id="auth-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter username or email" required />
           </div>
-          <div v-if="mode !== 'login'" class="form-field">
+          <div v-if="mode === 'invite' || mode === 'reset'" class="form-field">
             <label for="invite-token">{{ mode === 'invite' ? 'Invitation code' : 'Password reset code' }}</label>
             <input id="invite-token" v-model="token" type="text" autocomplete="one-time-code" placeholder="Enter one-time code" required />
           </div>
-          <div class="form-field">
+          <div v-if="mode !== 'temporary'" class="form-field">
             <div class="label-row">
               <label for="auth-password">{{ mode === 'invite' ? 'Create password' : 'Password' }}</label>
               <button v-if="mode === 'login'" class="text-action" type="button" @click="mode = 'reset'">Forgot password?</button>
@@ -91,13 +116,24 @@ async function submit() {
             </div>
             <small v-if="mode !== 'login'" class="field-hint">Use at least 12 characters.</small>
           </div>
+          <div v-else-if="mode === 'temporary'" class="form-field">
+            <label for="temporary-new-password">New password</label>
+            <input id="temporary-new-password" v-model="password" type="password" autocomplete="new-password" placeholder="Create your personal password" minlength="12" required />
+            <small class="field-hint">Use at least 12 characters.</small>
+            <label for="temporary-confirm-password">Confirm new password</label>
+            <input id="temporary-confirm-password" v-model="confirmation" type="password" autocomplete="new-password" placeholder="Enter it again" minlength="12" required />
+          </div>
+          <div v-if="mode === 'reset' || mode === 'invite'" class="form-field">
+            <label for="auth-confirm-password">Confirm password</label>
+            <input id="auth-confirm-password" v-model="confirmation" type="password" autocomplete="new-password" placeholder="Enter your password again" minlength="12" required />
+          </div>
           <button type="submit" class="button button-primary auth-submit" :disabled="busy">
-            {{ mode === 'login' ? 'Sign in' : mode === 'reset' ? 'Update password' : 'Activate account' }}
+            {{ mode === 'login' ? 'Sign in' : mode === 'reset' || mode === 'temporary' ? 'Update password' : 'Activate account' }}
           </button>
         </form>
         <div class="auth-switch">
           <button v-if="mode === 'reset'" type="button" class="text-action" @click="mode = 'login'">Back to sign in</button>
-          <button v-if="mode !== 'reset'" type="button" class="text-action" @click="mode = mode === 'login' ? 'invite' : 'login'">
+          <button v-if="mode !== 'reset' && mode !== 'temporary'" type="button" class="text-action" @click="mode = mode === 'login' ? 'invite' : 'login'">
             {{ mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in' }}
           </button>
         </div>

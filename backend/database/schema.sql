@@ -15,6 +15,11 @@ CREATE TABLE cts_trades (
 
     duration_months SMALLINT UNSIGNED NOT NULL,
     unit_strength SMALLINT UNSIGNED NOT NULL,
+    -- DGT curriculum "Entry Qualification" and "Minimum Age" for this trade.
+    -- NULL until the operator records them from the trade curriculum (global-master.php trade entry).
+    entry_qualification ENUM('8TH','10TH') NULL,
+    entry_subjects ENUM('ANY','SCIENCE_MATHEMATICS') NULL,
+    minimum_age_years TINYINT UNSIGNED NULL,
 
     status ENUM('ACTIVE', 'INACTIVE')
         NOT NULL DEFAULT 'ACTIVE',
@@ -30,7 +35,10 @@ CREATE TABLE cts_trades (
         CHECK (duration_months > 0),
 
     CONSTRAINT chk_cts_strength
-        CHECK (unit_strength > 0)
+        CHECK (unit_strength > 0),
+
+    CONSTRAINT chk_cts_minimum_age
+        CHECK (minimum_age_years IS NULL OR minimum_age_years BETWEEN 14 AND 25)
 
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4
@@ -103,7 +111,7 @@ CREATE TABLE institutes (
 
 
 -- =======================================================
--- AUTHENTICATION (8 TABLES) - DESIGN BASELINE ONLY
+-- AUTHENTICATION AND ACCESS CONTROL (10 TABLES)
 -- Global user identity; institute-scoped access via memberships.
 -- No migrations, credentials, or seed data executed by this file.
 -- The application's transaction/authentication layer MUST enforce
@@ -112,11 +120,12 @@ CREATE TABLE institutes (
 
 CREATE TABLE users (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(50) NOT NULL,
     email VARCHAR(191) NOT NULL,
     -- Invited identities have no password until secure activation.
     password_hash VARCHAR(255) NULL,
-    display_name VARCHAR(191) NOT NULL,
     status ENUM('INVITED','ACTIVE','SUSPENDED','DISABLED') NOT NULL DEFAULT 'INVITED',
+    must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
     email_verified_at DATETIME(6) NULL,
     password_changed_at DATETIME(6) NULL,
     last_login_at DATETIME(6) NULL,
@@ -127,6 +136,7 @@ CREATE TABLE users (
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     UNIQUE KEY uq_auth_user_email (email),
+    UNIQUE KEY uq_auth_user_username (username),
     CONSTRAINT chk_auth_user_version CHECK (auth_version > 0),
     CONSTRAINT chk_auth_user_active_credentials CHECK (
         status <> 'ACTIVE' OR (password_hash IS NOT NULL AND email_verified_at IS NOT NULL)
@@ -144,17 +154,6 @@ CREATE TABLE roles (
     name VARCHAR(100) NOT NULL,
     status ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
     UNIQUE KEY uq_auth_role_code (code)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- Global role-permission grants; institute access requires active membership.
--- Missing grant means DENY. Permission codes are predefined by application policy.
-CREATE TABLE role_permissions (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    role_id SMALLINT UNSIGNED NOT NULL,
-    permission_code VARCHAR(100) NOT NULL,
-    UNIQUE KEY uq_role_permission (role_id, permission_code),
-    CONSTRAINT fk_role_permission_role FOREIGN KEY (role_id)
-        REFERENCES roles(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE user_institute_roles (
@@ -185,6 +184,31 @@ CREATE TABLE user_institute_roles (
          AND revoked_reason IS NULL)
         OR (status = 'REVOKED' AND revoked_at IS NOT NULL
             AND revoked_reason IS NOT NULL)
+    )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Institute-scoped permissions assigned to a specific membership by its Principal.
+CREATE TABLE user_institute_permissions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    membership_id BIGINT UNSIGNED NOT NULL,
+    permission_code VARCHAR(100) NOT NULL,
+    granted_by BIGINT UNSIGNED NULL,
+    granted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    revoked_by BIGINT UNSIGNED NULL,
+    revoked_at DATETIME(6) NULL,
+    active_permission_code VARCHAR(100) GENERATED ALWAYS AS
+        (CASE WHEN revoked_at IS NULL THEN permission_code ELSE NULL END) STORED,
+    UNIQUE KEY uq_membership_active_permission (membership_id, active_permission_code),
+    KEY idx_membership_permission_active (membership_id, revoked_at, permission_code),
+    CONSTRAINT fk_membership_permission_membership FOREIGN KEY (membership_id)
+        REFERENCES user_institute_roles(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_membership_permission_granter FOREIGN KEY (granted_by)
+        REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_membership_permission_revoker FOREIGN KEY (revoked_by)
+        REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_membership_permission_revoke CHECK (
+        (revoked_at IS NULL AND revoked_by IS NULL)
+        OR revoked_at IS NOT NULL
     )
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -224,6 +248,35 @@ CREATE TABLE password_reset_tokens (
     CONSTRAINT fk_auth_reset_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT chk_auth_reset_expiry CHECK (expires_at > created_at),
     CONSTRAINT chk_auth_reset_terminal CHECK (consumed_at IS NULL OR invalidated_at IS NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Links a Principal replacement invitation to the institute and current membership.
+-- The role switch happens only when that invitation is accepted successfully.
+CREATE TABLE pending_principal_changes (
+    token_id BIGINT UNSIGNED PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    current_membership_id BIGINT UNSIGNED NULL,
+    new_user_id BIGINT UNSIGNED NOT NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    CONSTRAINT fk_pending_principal_token FOREIGN KEY (token_id)
+        REFERENCES password_reset_tokens(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_pending_principal_institute FOREIGN KEY (institute_id)
+        REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_pending_principal_membership FOREIGN KEY (current_membership_id)
+        REFERENCES user_institute_roles(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_pending_principal_user FOREIGN KEY (new_user_id)
+        REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE pending_principal_permissions (
+    token_id BIGINT UNSIGNED NOT NULL,
+    permission_code VARCHAR(100) NOT NULL,
+    granted_by BIGINT UNSIGNED NULL,
+    PRIMARY KEY (token_id, permission_code),
+    CONSTRAINT fk_pending_principal_permission_change FOREIGN KEY (token_id)
+        REFERENCES pending_principal_changes(token_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_pending_principal_permission_granter FOREIGN KEY (granted_by)
+        REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE auth_login_attempts (
@@ -359,7 +412,6 @@ CREATE TABLE itsu_register (
 
 -- Shared DGT/State calendar references; these are not institute admissions.
 -- One row per DGT session + training pattern. Dates reflect applicable orders.
--- Intake month is derived from training_start_date, never stored separately.
 -- For REGULAR 2-year trades, the calendar end is the relevant course-year end,
 -- not necessarily completion of the entire two-year trade.
 CREATE TABLE academic_intakes (
@@ -480,17 +532,30 @@ CREATE TABLE students (
     father_guardian_name VARCHAR(99) NOT NULL,
     mother_name VARCHAR(99) NOT NULL,
     email VARCHAR(254) NOT NULL,
-    category ENUM('GENERAL','OBC','SC','ST') NOT NULL,
+    -- Bihar ITICAT categories add EBC and BC; OBC stays for SIDH/other-state records.
+    category ENUM('GENERAL','OBC','SC','ST','EBC','BC') NOT NULL,
     highest_qualification ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
     has_disability BOOLEAN NOT NULL,
     pwd_category ENUM('BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY') NULL,
     economically_weaker_section BOOLEAN NOT NULL,
     apaar_id CHAR(12) NULL,
+    -- Address (domicile) and 10th/SSC details, matched against the certificate SIDH verifies.
+    -- Nullable for trainees recorded before these fields existed; required by the API for new admissions.
+    address_line VARCHAR(255) NULL,
+    address_district VARCHAR(100) NULL,
+    address_state VARCHAR(100) NULL,
+    address_pin_code CHAR(6) NULL,
+    tenth_board VARCHAR(150) NULL,
+    tenth_roll_number VARCHAR(50) NULL,
+    tenth_passing_year SMALLINT UNSIGNED NULL,
+    tenth_marks_percentage DECIMAL(5,2) NULL,
+    -- 10th passed with Science and Mathematics (or a vocational subject in the same sector), per trade curriculum.
+    tenth_science_mathematics BOOLEAN NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    KEY idx_student_mobile (institute_id, mobile_number),
+    UNIQUE KEY uq_student_mobile (mobile_number),
     UNIQUE KEY uq_student_uid (institute_id, uid_number),
-    KEY idx_student_email (institute_id, email),
+    UNIQUE KEY uq_student_email (email),
     UNIQUE KEY uq_student_apaar (institute_id, apaar_id),
     UNIQUE KEY uq_student_tenant (institute_id, id),
     CONSTRAINT fk_student_institute FOREIGN KEY (institute_id)
@@ -515,12 +580,18 @@ CREATE TABLE admissions (
     state_registration_number VARCHAR(30) NOT NULL,
     dgt_session_code VARCHAR(15) NOT NULL,
     admitted_on DATE NOT NULL,
+    recorded_admission_reference VARCHAR(191) NULL,
     trainee_type ENUM('PRIVATE','TRAINEE') NOT NULL,
     is_dual_mode BOOLEAN NOT NULL,
+    active_admission_undertaking_received BOOLEAN NOT NULL DEFAULT FALSE,
     admission_status ENUM('PENDING','CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED')
         NOT NULL DEFAULT 'PENDING',
     verification_status ENUM('PENDING','VERIFIED','INELIGIBLE')
         NOT NULL DEFAULT 'PENDING',
+    portal_status ENUM('NOT_TRACKED','SENT_BACK','MIGRATED','SIDH_VERIFIED') NOT NULL DEFAULT 'NOT_TRACKED',
+    portal_reference VARCHAR(191) NULL,
+    portal_updated_at DATETIME NULL,
+    portal_updated_by BIGINT UNSIGNED NULL,
     prn VARCHAR(30) NULL,
     decision_on DATE NULL,
     decision_note VARCHAR(500) NULL,
@@ -559,6 +630,23 @@ CREATE TABLE admission_review_history (
     CONSTRAINT fk_admission_review_history_admission FOREIGN KEY (admission_id)
         REFERENCES admissions(id) ON DELETE RESTRICT,
     CONSTRAINT fk_admission_review_history_actor FOREIGN KEY (actor_user_id)
+        REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE admission_portal_history (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    admission_id BIGINT UNSIGNED NOT NULL,
+    event_type ENUM('OBSERVED','RESET_FOR_RESUBMISSION') NOT NULL,
+    portal_status ENUM('NOT_TRACKED','SENT_BACK','MIGRATED','SIDH_VERIFIED') NOT NULL,
+    portal_reference VARCHAR(191) NULL,
+    prn VARCHAR(30) NULL,
+    recorded_by BIGINT UNSIGNED NOT NULL,
+    recorded_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    KEY idx_admission_portal_history_time (institute_id, admission_id, recorded_at, id),
+    CONSTRAINT fk_admission_portal_history_admission FOREIGN KEY (institute_id, admission_id)
+        REFERENCES admissions(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_admission_portal_history_actor FOREIGN KEY (recorded_by)
         REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -603,6 +691,9 @@ CREATE TABLE student_exam_attempts (
     result_status ENUM('PENDING','PASS','FAIL','ABSENT') NOT NULL DEFAULT 'PENDING',
     exam_date DATE NULL,
     result_declared_on DATE NULL,
+    -- AITT eligibility (DGT order, July 2025 mains): attendance >= 80% unless relaxed by the Principal.
+    attendance_percentage DECIMAL(5,2) NULL,
+    attendance_relaxation_reason VARCHAR(255) NULL,
     remarks VARCHAR(500) NULL,
     recorded_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -1063,3 +1154,32 @@ CREATE TABLE student_fee_ledger_entries (
 
 -- =======================================================
 
+
+
+-- Additive source capture only. These rows are not approved admissions or enrollments.
+CREATE TABLE admission_import_rows (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    academic_intake_id BIGINT UNSIGNED NOT NULL,
+    source_key VARCHAR(100) NOT NULL,
+    source_row_number SMALLINT UNSIGNED NOT NULL,
+    source_reference VARCHAR(191) NOT NULL,
+    source_library_file_id VARCHAR(100) NULL,
+    source_data LONGTEXT NOT NULL,
+    details_data LONGTEXT NOT NULL,
+    admission_id BIGINT UNSIGNED NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 1,
+    created_by BIGINT UNSIGNED NOT NULL,
+    updated_by BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_admission_import_source (institute_id, academic_intake_id, source_key, source_row_number),
+    UNIQUE KEY uq_admission_import_link (admission_id),
+    CONSTRAINT fk_import_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_import_intake FOREIGN KEY (academic_intake_id) REFERENCES academic_intakes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_import_admission FOREIGN KEY (admission_id) REFERENCES admissions(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_import_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_import_editor FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_import_source_json CHECK (JSON_VALID(source_data)),
+    CONSTRAINT chk_import_details_json CHECK (JSON_VALID(details_data))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

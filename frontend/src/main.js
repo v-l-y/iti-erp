@@ -18,7 +18,7 @@ import 'primeicons/primeicons.css'
 import 'primeflex/primeflex.css'
 import './styles.css'
 
-const Windows10Preset = definePreset(Aura, {
+const Windows11Preset = definePreset(Aura, {
   semantic: {
     primary: {
       50: '#eff6fc', 100: '#deecf9', 200: '#c7e0f4', 300: '#83b9e8',
@@ -30,7 +30,7 @@ const Windows10Preset = definePreset(Aura, {
 
 const app = createApp(App)
 app.use(router)
-app.use(PrimeVue, { theme: { preset: Windows10Preset, options: { darkModeSelector: '.app-dark' } } })
+app.use(PrimeVue, { theme: { preset: Windows11Preset, options: { darkModeSelector: '.app-dark' } } })
 app.component('Button', Button)
 app.component('InputText', InputText)
 app.component('InputNumber', InputNumber)

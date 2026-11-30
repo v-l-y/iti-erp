@@ -1,6 +1,6 @@
 # Backend API
 
-PHP 8.2+ API using PDO and the proposed consolidated MySQL DDL in `database/schema.sql`. No package dependency or automatic schema modification.
+PHP 8.2+ API using PDO and the consolidated fresh-install MySQL DDL in `database/schema.sql`. No package dependency or automatic schema modification at request time.
 
 ## Request flow
 
@@ -14,7 +14,7 @@ The structure stays framework-like without adding a framework or ORM. API/domain
 
 ```text
 backend/
-|-- bin/                 # Trusted CLI account and permission commands
+|-- bin/                 # Trusted CLI bootstrap, recovery fallback and schema upgrade commands
 |-- database/            # MySQL schema
 |-- public/              # HTTP entry point and PHP development router
 |-- routes/              # API route groups
@@ -28,7 +28,14 @@ backend/
 
 ## Run locally
 
-1. Create the database and apply `database/schema.sql`.
+1. Create the empty database and apply the consolidated schema:
+
+   ```powershell
+   php backend/bin/create-db.php
+   php backend/bin/apply-schema.php
+   ```
+
+   `apply-schema.php` reads the target from `backend/.env`, requires typing `APPLY <database-name>`, and refuses to run if that database already contains tables or views. It is for fresh databases only.
 2. Export the settings from `.env.example`. Use distinct random values for `AUTH_HMAC_KEY` and `CSRF_SECRET`, each at least 32 characters.
 3. From the repository root, start PHP:
 
@@ -43,24 +50,23 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 
 ## Schema installation and safe upgrades
 
-**Fresh, empty database:** apply `database/schema.sql` once. Do not subsequently run the dated upgrade scripts on that fresh schema: they are for databases built from older versions.
+**Fresh, empty database:** apply `database/schema.sql` once. The consolidated schema includes the definitions previously introduced by the dated migration files.
 
-**Existing database:** first run the read-only preflight `php backend/bin/schema-upgrade-check.php` against the configured database; it exits 0 when expected definitions are present and 2 when an upgrade is required. Take a tested backup and capture `SHOW CREATE TABLE students`, `SHOW INDEX FROM students`, and `SHOW CREATE TABLE fee_payments` before changing anything. Confirm which upgrades are already applied. Run only the missing scripts in `database/migrations/` in the appropriate order. In particular:
+**Existing database:** run the read-only preflight `php backend/bin/schema-upgrade-check.php`; it compares the required table inventory from `schema.sql` and checks critical indexes/columns. It exits 0 when those checks pass and 2 when an upgrade is needed; it is not a complete column-by-column schema diff. Before changing an existing database, take and verify a backup and use the applicable confirmation-gated upgrade command. Do not import the fresh schema over an existing database, or reset, DROP, or TRUNCATE it.
 
-- `20261119_admission_review.sql` adds admission review history to older installations. Fresh schema already has this table.
-- `20261119_student_identity_scope.sql` changes student contact fields to nonunique tenant indexes and scopes UID/APAAR uniqueness to each institute; it does not modify or merge student records.
-- `20261119_payment_idempotency.sql` adds nullable request fingerprints and original posting balances. Legacy payments keep NULL values, so their old idempotency keys intentionally return conflict rather than guessing a prior request.
-- `20261119_fee_due_reconciliation.sql` adds the WAIVER and ADJUSTMENT history-source enum values needed before deploying the updated financial workflow code.
+For authentication changes only, `php backend/bin/upgrade-auth-schema.php` is a confirmation-gated additive upgrade. It preserves existing users and memberships, adds required authentication columns/tables, and copies legacy role grants into active institute memberships. It does not upgrade academic or fee schema. Set `DB_NAME` to the intended database, take and verify a backup, then type the exact confirmation shown by the command.
 
-Verify actual index definitions and new columns after each script. MySQL DDL implicitly commits, so do not assume a transaction will undo a partial upgrade. Never run a fresh-schema import, reset, DROP or TRUNCATE against an existing database.
+For admission compliance changes, run `php backend/bin/upgrade-admission-schema.php` on the intended existing database after backup, then rerun the schema preflight. The confirmation-gated upgrade adds late-entry evidence, DET/SIDH tracking and batch seat-matrix fields, and checks existing trainee contact uniqueness. Before new approvals, verify affiliation and intake dates and record the official allocation in **Batches → Official Seat Matrix**. Existing enrollments, PRNs and portal history are retained.
+
+For the focused payment-retry and due-history additions, run `php backend/bin/upgrade-fee-schema.php` on the intended database after backup, then rerun the schema preflight. Historical payments receive `legacy-<payment-id>` idempotency keys with no replay fingerprint or posting balance, so they cannot be replayed as new cashier submissions. This upgrade does not initialize the full fee schema or modify posted amounts, allocations, receipts, balances, or drawer history.
 
 **Payment retry contract (after the new schema and backend are both deployed):** an identical canonical request with the same key returns the original payment ID, receipt number and posting-time balance with `replayed: true`. Different payload/account with the same key returns 409. Existing, pre-upgrade payment keys cannot be safely replayed. Keep the unique `(institute_id, idempotency_key)` constraint, and verify concurrent requests against a local test database before deploying.
 
 **Financial consistency rules:** Approved waivers/adjustments reconcile the fee account's next due date after posting. Reversal execution accepts an optional `next_due_date` and requires it when a newly outstanding debit has no existing due date. Executing a reversal can reopen a previously closed account and writes a REVERSAL due-update record. All three workflows serialize on the fee account row. Do not execute these updated financial routes against a database that lacks the new history enum values.
 
-**Existing trainee reuse:** New admissions may supply `reuse_student_id` for a previously recorded trainee in the same institute. The submitted identity/profile details must match the stored record; an active enrollment or pending admission blocks re-admission. Reusing a phone number or email does not assert identity. For an existing non-null UID, explicit trainee selection is required. The existing student record and its historical admissions are preserved.
+**Existing trainee reuse:** New admissions may supply `reuse_student_id` for a previously recorded trainee in the same institute. The submitted identity/profile details must match the stored record; an active enrollment or pending admission blocks re-admission. Mobile number and email are unique across this ERP database, but matching contact details alone do not establish identity. For an existing non-null UID, explicit trainee selection is required. The existing student record and its historical admissions are preserved.
 
-**Verification status:** GitHub source inspection alone does not establish that migrations, local API tests, parallel payment requests or browser journeys passed. Execute those against the locally configured database and record their results before release.
+**Verification status:** The preflight checks the required table inventory and selected critical definitions; it does not prove a full column-by-column match. Verify upgrades, local API behavior, parallel payment requests, and browser journeys against the locally configured database before release.
 
 ## Routes
 
@@ -74,22 +80,26 @@ Verify actual index definitions and new columns after each script. MySQL DDL imp
 | POST | `/api/auth/logout` | Revoke current session |
 | POST | `/api/auth/password-reset` | Consume reset token, change password, revoke sessions |
 | POST | `/api/institutes/initial` | Atomically create authorized Principal's first institute |
-| GET/POST | `/api/institutes/<id>/memberships` | List active members or grant an activated user the Administrator role (`users.manage`; Principal grant authority) |
+| GET/POST | `/api/institutes/<id>/memberships` | List active members or create an Administrator account with a temporary password and institute-scoped permissions (`users.manage`; Principal authority) |
+| GET/POST | `/api/institutes/<id>/memberships/<membership-id>/permissions` | Read or replace an Administrator's institute-scoped permission grants; Principal only |
 | POST | `/api/institutes/<id>/memberships/<membership-id>/revoke` | Revoke another Administrator membership with an audited reason |
+| POST | `/api/institutes/<id>/principal-invitations` | Administrator creates a Principal invitation and chooses institute-scoped permissions; handover occurs when the token is accepted |
 | GET | `/api/master/cts-trades?institute_id=<id>` | List global CTS trades |
 | GET | `/api/master/shifts?institute_id=<id>` | List global shifts |
 | GET/POST | `/api/institutes/<id>/trade-units` | Read/create institute trade units |
 | GET/POST | `/api/institutes/<id>/itsu` | Read/create institute ITSU registrations |
 | POST | `/api/institutes/<id>/{trade-units|itsu}/<record-id>/status` | Activate/deactivate an institute unit or ITSU while retaining history |
-| GET | `/api/institutes/<id>/academic-years` | Read shared Academic Year records |
-| GET/POST | `/api/institutes/<id>/batches` | Read/create batches linked to ITSU and Academic Year |
+| GET | `/api/institutes/<id>/academic-intakes` | Read shared Academic Intake records |
+| GET/POST | `/api/institutes/<id>/batches` | Read/create batches linked to ITSU and Academic Intake |
 | POST | `/api/institutes/<id>/batches/<batch-id>/status` | Transition a planned batch to active/cancelled, or an active batch to completed/cancelled |
 | GET/POST | `/api/institutes/<id>/course-years` | Read/create institute batch Course Year plans and training dates |
 | POST | `/api/institutes/<id>/course-years/<course-year-id>/dates` | Change training dates with a required reason and retained history |
 | GET | `/api/institutes/<id>/course-year-date-history` | Read institute Course Year date changes |
-| GET/POST | `/api/institutes/<id>/admissions` | Read/create admission applications and student records |
-| POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Request correction or approve/reject/withdraw/cancel a pending admission; approval creates enrollment atomically |
-| POST | `/api/institutes/<id>/admissions/<admission-id>/resubmit` | Resubmit corrected trainee data without changing the original batch or Academic Year |
+| GET/POST | `/api/institutes/<id>/admissions` | Read/create admission records. Entry after cutoff requires the original in-window date and official admission reference |
+| POST | `/api/institutes/<id>/admissions/<admission-id>/portal-status` | Record the observed Bihar DET/SIDH status, reference and official PRN when verified (`admission.review`) |
+| POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Request correction or approve/reject/withdraw/cancel a pending admission. Approval checks recorded SIDH verification and available seats before creating enrollment |
+| POST | `/api/institutes/<id>/batches/<batch-id>/seat-matrix` | Record the official ITSU/intake matrix reference, seat count and applicable instructor IPRN before admission |
+| POST | `/api/institutes/<id>/admissions/<admission-id>/resubmit` | Edit an eligible pending or returned application while retaining its original batch, intake and observed portal state |
 | GET | `/api/institutes/<id>/admissions/<admission-id>/history` | Read admission submission, correction and decision history |
 | GET | `/api/institutes/<id>/enrollments` | Read institute-scoped enrollments created when an admission is approved |
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/status` | Complete after required Course Years pass, or record withdrawal/cancellation with a reason |
@@ -130,13 +140,16 @@ Verify actual index definitions and new columns after each script. MySQL DDL imp
 | POST | `/api/institutes/<id>/payment-reversals/<id>/execute` | Reverse payment, void receipt, post ledger/cash movement |
 | GET | `/api/institutes/<id>/{fee-adjustments\|fee-waivers\|fee-refunds\|payment-reversals}` | Read institute-scoped review queues for those fee workflows |
 
-Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit role-permission grant. Core reads use `institute.view`; institute core writes use `institute.manage`; shared masters are maintained with `php backend/bin/global-master.php --help`; membership reads/writes use `users.manage` and only a Principal can grant/revoke Administrator memberships. Module routes use `admission.*`, `examination.*`, `certificate.issue`, and `fees.*` grants. Missing grants deny access. There are no default grants; trusted operators can explicitly grant/revoke catalog codes with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
+Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit permission grant. Principal and Administrator permissions are stored against the institute membership and do not affect the same account in other institutes. The bootstrap Principal receives the full permission set when creating the first institute. A Principal can create one active Administrator per institute, set its temporary password, select and later update its institute-scoped permissions; all active Administrator accounts must be revoked before a replacement can be created, and the new Administrator must change that password at first sign-in. An Administrator with `users.manage` can invite/replace the Principal for their own institute. A replacement Principal must receive `institute.view` and `users.manage`.
 
 ## Trusted Principal invitation
 
-Run `php backend/bin/invite-principal.php <email> <display-name>` from a trusted server shell. It creates an invitation, one-time setup authorization and fixed Principal/Administrator role records. It prints the invitation token once; deliver it through a trusted channel. Only the token hash is stored.
+The first Principal is provisioned with `php backend/bin/invite-principal.php <email> <username>` from a trusted server shell. It creates an invitation, one-time setup authorization and fixed Principal/Administrator role records. When that Principal creates the first institute, the full Principal permission set is assigned to that institute membership. After setup, the Principal creates Administrator accounts from **Users & permissions → Create Administrator**, enters username/email/temporary password, and selects institute-scoped permissions. The Administrator must change the temporary password before using other ERP features. An existing institute Administrator can invite/replace the Principal from the same screen; the old Principal remains active until the new invitation is accepted and the handover commits.
 
-For password recovery, run `php backend/bin/issue-password-reset.php <email>` from a trusted shell and deliver the one-time token. Explicit role grants can be managed with `php backend/bin/role-permission.php <grant|revoke> <PRINCIPAL|ADMINISTRATOR> <permission-code>`.
+## Global Academic Intake master
+
+Academic Intake records are shared by all institutes and maintained by a trusted developer from the server shell. Use only verified DGT calendar dates and order references; do not guess dates. Run `php backend/bin/academic-intake.php --help` for syntax. Create syntax: `php backend/bin/academic-intake.php create <session> <pattern> <admission-start|-> <admission-end> <training-start> <training-end> <official-order-reference> [expected-AITT-period]`. `create` adds a DGT session and pattern (`REGULAR`, `BATCH_I`, or `BATCH_II`), with an optional expected AITT period; `list` shows existing entries; `update` revises admission/training dates and official reference while recording the previous and new values plus a reason in `academic_intake_date_history`; `status` changes availability. The `update` command expects `<id> <admission-start|-> <admission-end> <training-start> <training-end> <new-order-reference> <reason>`. The intake month is derived for display from `training_start_date`; it is not stored as a separate column.
+For a forgotten password, the user contacts the ERP developer and provides their account email or username. The developer verifies the account and issues a one-time token from the trusted server shell with `php backend/bin/issue-password-reset.php <email-or-username>`, then delivers it through a trusted channel. The user enters that token on the reset screen and sets a new password. Tokens expire after 30 minutes; only their hashes are stored, and issuing a new token invalidates an older unused token.
 
 ## Remaining contract gaps
 
@@ -146,5 +159,18 @@ Course-year plans, institute-managed training dates and date-change history are 
 
 Uncaught PHP errors, exceptions, `TypeError`s and database failures pass through the global API error handler. Clients receive a stable JSON error code, safe message and request ID; diagnostic details stay in the server log. Database constraint conflicts return `409`, database connection failures return `503`, and unexpected failures return `500`. Malformed or non-object JSON returns `400`; request bodies over 1 MB return `413`.
 
-Every module request body passes shared structure checks for field names, nesting depth, collection size, text size and finite numbers. Each module then applies its field and business rules; Institute Setup, Academic Year and Batch creation also use the shared required/type/length/range/date/email/pattern/allowed-value rule definitions. Validation failures return `422` and may include `error.details.fields`, keyed by field name. The frontend API client exposes field errors as `error.validationErrors` and the request ID as `error.requestId`.
+Every module request body passes shared structure checks for field names, nesting depth, collection size, text size and finite numbers. Each module then applies its field and business rules; Institute Setup, Academic Intake and Batch creation also use the shared required/type/length/range/date/email/pattern/allowed-value rule definitions. Validation failures return `422` and may include `error.details.fields`, keyed by field name. The frontend API client exposes field errors as `error.validationErrors` and the request ID as `error.requestId`.
 
+# Changing an Institute Principal
+
+Use this command when the institute and its current Principal account already exist:
+
+```powershell
+php backend/bin/change-principal.php
+```
+
+The script asks for the ITI MIS Code, then the current Principal's email or username. It proceeds only when both identify the same active Principal membership. It then asks for the replacement Principal's email and username, creates an invitation token, and displays that token once. Send it through a trusted channel; the new Principal accepts it through the existing invitation activation flow and sets their own password.
+
+The old Principal stays active while the invitation is pending or expires. When the new Principal successfully accepts the invitation, the account activation and Principal handover happen in one database transaction: the old institute membership is revoked and the new Principal membership is granted. Existing ERP records and audit history remain attached to their original users.
+
+The CLI change script is retained for trusted maintenance, but the normal Principal replacement flow is through the institute Administrator dashboard. The current schema includes `pending_principal_changes`, `pending_principal_permissions`, and `user_institute_permissions`; fresh databases receive them from `database/schema.sql`.

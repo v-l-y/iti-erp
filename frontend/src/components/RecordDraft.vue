@@ -1,13 +1,20 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 
 const props = defineProps({ definition: { type: Object, required: true } })
 const route = useRoute()
+const router = useRouter()
 const module = computed(() => props.definition)
 const selected = ref('')
+const currentGroup = computed(() => module.value.sectionGroups?.find(group => group.ids.includes(selected.value)))
+const screenTitle = computed(() => currentGroup.value?.title || module.value.title)
+const menuSections = computed(() => currentGroup.value
+  ? module.value.sections.filter(item => currentGroup.value.ids.includes(item.id))
+  : module.value.sections)
+
 const form = ref({})
 const dialogVisible = ref(false)
 const preview = ref(false)
@@ -20,12 +27,26 @@ const listError = ref('')
 const invalidDates = ref({})
 const notice = ref('')
 const referenceOptions = ref({})
+const requestAttemptFingerprint = ref('')
+const requestAttemptKey = ref('')
 const detailRecord = ref(null)
 const detailTitle = ref('')
 let loadVersion = 0
+let recordsEndpoint = null
+const dependentLoadVersions = new Map()
+const openedInitialForms = new Set()
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detailError = ref('')
+const actionDialogVisible = ref(false)
+const actionConfirmVisible = ref(false)
+const actionConfirmText = ref('')
+const actionDueDate = ref(null)
+const actionPending = ref(null)
+const actionPromptVisible = ref(false)
+const actionPromptValue = ref('')
+const actionPromptError = ref('')
+const actionSaving = ref(false)
 const detailSections = computed(() => Object.entries(detailRecord.value || {}).filter(([, rows]) => Array.isArray(rows)))
 const previewMode = computed(() => route.path.startsWith('/ui'))
 const section = computed(() => module.value.sections.find(item => item.id === selected.value) || module.value.sections[0])
@@ -35,35 +56,64 @@ const canCreate = computed(() => {
   const permission = section.value.writePermission || module.value.writePermission
   return Boolean(endpoint.value) && (!permission || [permission].flat().some(can))
 })
-const previewFields = computed(() => section.value.fields.filter(f => String(form.value[f.name] ?? '').trim() !== '').map(f => ({ label: f.label, value: String(form.value[f.name]) })))
+const previewFields = computed(() => section.value.fields.filter(f => {
+  const value = form.value[f.name]
+  return Array.isArray(value) ? value.length > 0 : String(value ?? '').trim() !== ''
+}).map(f => ({ label: f.label, value: Array.isArray(form.value[f.name]) ? JSON.stringify(form.value[f.name]) : String(form.value[f.name]) })))
 const endpoint = computed(() => {
   const configured = section.value.endpoint
   return typeof configured === 'function' ? configured(session.activeInstitute?.id) : configured
 })
 const columns = computed(() => {
   const row = records.value[0]
-  if (!row) return []
   if (section.value.columns) return section.value.columns
+  if (!row) return []
   const hidden = new Set(['created_at', 'updated_at', 'institute_id'])
   const keys = Object.keys(row).filter(key => !hidden.has(key))
   return keys.filter((key, index) => index < 7 || key === 'status' || key.endsWith('_status'))
 })
+const searchText = ref('')
+const firstRow = ref(0)
+watch([searchText, section, () => session.activeInstitute?.id], () => { firstRow.value = 0 })
+const filteredRecords = computed(() => {
+  const query = searchText.value.trim().toLocaleLowerCase()
+  if (!query) return records.value
+  return records.value.filter(row => Object.values(row).some(value =>
+    value !== null && value !== undefined && String(value).toLocaleLowerCase().includes(query),
+  ))
+})
+watch(() => section.value.deriveValues?.(form.value, referenceOptions.value), values => {
+  if (values) Object.assign(form.value, values)
+})
+function humanize(value) {
+  const acronyms = { dgt: 'DGT', itsu: 'ITSU', uid: 'UID', inr: 'INR', iprn: 'IPRN', sidh: 'SIDH', cts: 'CTS', aitt: 'AITT' }
+  return String(value).split('_').filter(Boolean).map(part => acronyms[part.toLowerCase()] || part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
+}
 
 function initForm() {
   const defaults = {}
-  for (const f of section.value.fields) defaults[f.name] = f.defaultValue ?? ''
+  for (const f of section.value.fields) {
+    defaults[f.name] = f.type === 'feeItems'
+      ? [{ fee_head_id: '', amount: null }]
+      : f.defaultValue ?? ''
+  }
   invalidDates.value = {}
   form.value = defaults
   errors.value = {}
   preview.value = false
   apiError.value = ''
   notice.value = ''
+  requestAttemptFingerprint.value = ''
+  requestAttemptKey.value = ''
 }
 async function loadRecords() {
   listError.value = ''
+  const preserve = section.value.preserveRecordsOnRefresh && recordsEndpoint === endpoint.value
+  if (!preserve) searchText.value = ''
   const version = ++loadVersion
   loading.value = false
-  records.value = []
+  if (!preserve) records.value = []
+  recordsEndpoint = endpoint.value
   referenceOptions.value = {}
   apiError.value = ''
   if (!endpoint.value || previewMode.value || section.value.writeOnly) return
@@ -87,6 +137,12 @@ async function loadRecords() {
       const rows = resultByPath[path]?.data || []
       referenceOptions.value[item.name] = rows.filter(row => !source.filter || source.filter(row)).map(row => ({ label: source.label(row), value: row[source.value || 'id'], source: row }))
     }
+    const initial = section.value.initialValues?.(route.query, referenceOptions.value)
+    const initialKey = `${session.activeInstitute?.id}:${section.value.id}:${JSON.stringify(initial)}`
+    if (initial && canCreate.value && !openedInitialForms.has(initialKey)) {
+      openedInitialForms.add(initialKey)
+      openForm(initial)
+    }
   } catch (error) {
     if (version === loadVersion) listError.value = error.message
   } finally {
@@ -94,8 +150,46 @@ async function loadRecords() {
   }
 }
 function optionsFor(field) {
+  if (field.loadOptionsFrom) return referenceOptions.value[field.name] || []
   if (field.dependentOptions) return field.dependentOptions(form.value, referenceOptions.value)
   return referenceOptions.value[field.name] || (typeof field.options === 'function' ? field.options() : field.options || []).map(value => ({ label: value, value }))
+}
+async function loadDependentOptions(field) {
+  const source = field.loadOptionsFrom
+  const currentForm = form.value
+  const currentSection = section.value
+  const instituteId = session.activeInstitute?.id
+  const accountId = form.value[source.accountField]
+  const version = (dependentLoadVersions.get(field.name) || 0) + 1
+  dependentLoadVersions.set(field.name, version)
+  const isCurrent = () => dependentLoadVersions.get(field.name) === version
+    && form.value === currentForm && section.value === currentSection
+    && session.activeInstitute?.id === instituteId && form.value[source.accountField] === accountId
+  referenceOptions.value[field.name] = []
+  form.value[field.name] = ''
+  if (!accountId) return
+  try {
+    const response = await apiGet(source.endpoint(accountId, instituteId))
+    if (!isCurrent()) return
+    const rows = response.data?.[source.rowsKey || 'charges'] || []
+    referenceOptions.value[field.name] = rows
+      .map(row => ({ row, remaining: Number(row.amount) - Number(row.paid_amount) - Number(row.waived_amount) + Number(row.adjusted_amount || 0) }))
+      .filter(item => item.remaining > 0)
+      .map(({ row, remaining }) => ({
+        label: `${row.head_name} - ${row.description || `Charge #${row.id}`} - Rs. ${remaining.toFixed(2)} remaining`,
+        value: Number(row.id),
+      }))
+  } catch (error) {
+    if (isCurrent()) apiError.value = error.message
+  }
+}
+async function loadDependentOptionsFor(changedField) {
+  for (const candidate of section.value.fields) {
+    if (candidate.loadOptionsFrom?.accountField === changedField.name) await loadDependentOptions(candidate)
+  }
+}
+function addFeeItem(fieldName) {
+  form.value[fieldName].push({ fee_head_id: '', amount: null })
 }
 watch(() => section.value.fields.filter(field => field.dependentOptions).map(field => ({
   name: field.name, options: optionsFor(field),
@@ -109,11 +203,24 @@ watch(() => section.value.fields.filter(field => field.dependentOptions).map(fie
 watch(() => [props.definition, route.query.tab], () => {
   const requested = String(route.query.tab || '')
   selected.value = module.value.sections.some(s => s.id === requested) ? requested : module.value.sections[0].id
+  dialogVisible.value = false
   initForm()
 }, { immediate: true })
 watch(() => [selected.value, session.activeInstitute?.id, route.path], loadRecords, { immediate: true })
-function pick(id) { selected.value = id; initForm() }
-function openForm() { initForm(); dialogVisible.value = true }
+function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
+function openForm(initialValues = {}) {
+  initForm()
+  const normalized = { ...initialValues }
+  for (const item of section.value.fields) {
+    const value = normalized[item.name]
+    if (item.type === 'date' && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [year, month, day] = value.split('-').map(Number)
+      normalized[item.name] = new Date(year, month - 1, day)
+    }
+  }
+  form.value = { ...form.value, ...normalized }
+  dialogVisible.value = true
+}
 function checkTypedDate(name, event) {
   const text = event.target.value.trim()
   const date = form.value[name]
@@ -130,6 +237,16 @@ function validate() {
   for (const f of section.value.fields) {
     const raw = form.value[f.name]
     const value = raw instanceof Date ? raw.toISOString() : String(raw ?? '').trim()
+    if (f.type === 'feeItems') {
+      if (!Array.isArray(raw) || raw.length < 1) found[f.name] = 'Add at least one fee head.'
+      else {
+        const heads = raw.map(item => String(item.fee_head_id || ''))
+        if (heads.some(head => !head)) found[f.name] = 'Choose a fee head for every item.'
+        else if (new Set(heads).size !== heads.length) found[f.name] = 'Each fee head can appear only once.'
+        else if (raw.some(item => item.amount === null || item.amount === '' || !Number.isFinite(Number(item.amount)) || Number(item.amount) < 0)) found[f.name] = 'Enter a valid nonnegative amount for every fee head.'
+      }
+      continue
+    }
     if (f.required && !value) found[f.name] = 'This field is required'
     if (value && f.type === 'number' && !Number.isFinite(Number(raw))) found[f.name] = 'Enter a valid number'
     if (value && f.type === 'number' && Number(raw) < 0) found[f.name] = 'Must not be negative'
@@ -161,16 +278,26 @@ function apiValue(value) {
   return value
 }
 async function submitForm() {
-  if (!canCreate.value || !validate()) return
+  if (saving.value || !canCreate.value || !validate()) return
   if (!endpoint.value || previewMode.value) return
   saving.value = true
   apiError.value = ''
   try {
-    const values = Object.fromEntries(Object.entries(form.value).map(([key, value]) => [key, apiValue(value)]))
+    const values = Object.fromEntries(section.value.fields.map(field => [field.name, apiValue(form.value[field.name])]))
     const payload = section.value.toPayload ? section.value.toPayload(values, referenceOptions.value) : values
     const submitPath = section.value.submitEndpoint
       ? section.value.submitEndpoint(values, session.activeInstitute?.id)
       : endpoint.value
+    if (section.value.requestKeyField) {
+      const fingerprint = JSON.stringify({ submitPath, payload })
+      if (fingerprint !== requestAttemptFingerprint.value || !requestAttemptKey.value) {
+        requestAttemptFingerprint.value = fingerprint
+        requestAttemptKey.value = globalThis.crypto?.randomUUID?.()
+          || `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
+      }
+      payload[section.value.requestKeyField] = requestAttemptKey.value
+      form.value[section.value.requestKeyField] = requestAttemptKey.value
+    }
     const result = await apiMutate(submitPath, payload)
     dialogVisible.value = false
     notice.value = result?.id ? `Saved as record #${result.id}.` : 'Changes saved.'
@@ -186,6 +313,7 @@ async function submitForm() {
   }
 }
 async function runAction(row, action) {
+  if (actionSaving.value || previewMode.value) return
   if (action.detailsEndpoint) {
     detailTitle.value = action.label
     detailLoading.value = true
@@ -204,81 +332,152 @@ async function runAction(row, action) {
     }
     return
   }
-  if (action.confirm && !window.confirm(action.confirm(row))) return
-  let dueDate = null
-  if (action.collectDueDate && (typeof action.collectDueDate !== 'function' || action.collectDueDate(row))) {
-    const response = window.prompt(
-      'Next due date (YYYY-MM-DD). Required if this operation creates an outstanding balance without a due date. Leave blank to retain an existing date:',
-      ''
-    )
-    if (response === null) return
-    dueDate = response.trim() || null
-    if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
-      apiError.value = 'Next due date must use YYYY-MM-DD.'
-      return
-    }
+  if (action.confirm) {
+    actionPending.value = { row, action, promptedValue: undefined }
+    actionConfirmText.value = typeof action.confirm === 'function' ? action.confirm(row) : action.confirm
+    actionConfirmVisible.value = true
+    return
   }
+  await continueRowAction(row, action)
+}
+
+async function continueRowAction(row, action, confirmed = false) {
+  let promptedValue
+  if (action.prompt) {
+    actionPending.value = { row, action }
+    actionPromptValue.value = String(action.prompt.defaultValue ?? action.payload?.(row)?.[action.prompt.field] ?? '')
+    actionPromptError.value = ''
+    actionPromptVisible.value = true
+    return
+  }
+  if (action.collectDueDate && (typeof action.collectDueDate !== 'function' || action.collectDueDate(row))) {
+    actionPending.value = { row, action, promptedValue }
+    actionDueDate.value = null
+    actionDialogVisible.value = true
+    return
+  }
+  await submitRowAction(row, action, null, promptedValue)
+}
+
+async function submitPromptAction() {
+  if (!actionPending.value) return
+  const { row, action } = actionPending.value
+  const value = actionPromptValue.value.trim()
+  if (action.prompt.required !== false && !value) {
+    actionPromptError.value = 'Enter a value to continue.'
+    return
+  }
+  actionPromptVisible.value = false
+  actionPending.value = null
+  if (action.collectDueDate && (typeof action.collectDueDate !== 'function' || action.collectDueDate(row))) {
+    actionPending.value = { row, action, promptedValue: value }
+    actionDueDate.value = null
+    actionDialogVisible.value = true
+    return
+  }
+  await submitRowAction(row, action, null, value)
+}
+
+async function confirmRowAction() {
+  if (!actionPending.value) return
+  const { row, action } = actionPending.value
+  actionConfirmVisible.value = false
+  actionPending.value = null
+  await continueRowAction(row, action, true)
+}
+
+function formatActionDate(value) {
+  if (!(value instanceof Date)) return value ? String(value) : null
+  const year = value.getFullYear()
+  const month = String(value.getMonth() + 1).padStart(2, '0')
+  const day = String(value.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+async function submitRowAction(row, action, dueDate = null, promptedValue = undefined) {
+  if (actionSaving.value || previewMode.value) return
   apiError.value = ''
   notice.value = ''
+  actionSaving.value = true
   try {
     const path = action.endpoint(row, session.activeInstitute?.id)
     const payload = action.payload ? action.payload(row) : {}
+    if (action.prompt) payload[action.prompt.field] = promptedValue
     if (dueDate) payload.next_due_date = dueDate
     const result = await apiMutate(path, payload)
     notice.value = result?.status ? `${action.label}: ${result.status}.` : `${action.label} completed.`
+    actionDialogVisible.value = false
+    actionPending.value = null
     await loadRecords()
   } catch (error) {
     apiError.value = error.message
+  } finally {
+    actionSaving.value = false
   }
+}
+
+async function submitActionDueDate() {
+  if (!actionPending.value) return
+  const { row, action, promptedValue } = actionPending.value
+  await submitRowAction(row, action, formatActionDate(actionDueDate.value), promptedValue)
 }
 </script>
 
 <template>
   <section class="module-page">
     <div class="page-heading">
-      <div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> {{ module.title }}</p><h1>{{ module.title }}</h1><p class="page-subtitle">{{ module.subtitle }}</p></div>
-      <Tag :value="module.readiness || 'UI preview'" severity="secondary" />
+      <div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> {{ screenTitle }}</p><h1>{{ screenTitle }}</h1><p class="page-subtitle">{{ currentGroup?.subtitle || module.subtitle }}</p></div>
     </div>
     <div class="erp-command-bar">
       <div class="command-context"><i class="pi pi-table"></i><strong>{{ section.label }}</strong><span class="command-count">{{ listError ? 'Register unavailable' : previewMode ? 'Preview only' : (loading ? 'Loading…' : `${records.length} records`) }}</span></div>
-      <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><Button label="New record" icon="pi pi-plus" :disabled="!canCreate" @click="openForm" /></div>
+      <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><Button v-if="!section.noCreate && !section.readOnly" :label="section.createLabel || 'New record'" icon="pi pi-plus" :disabled="!canCreate" @click="openForm" /></div>
     </div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div>
     <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
     <div class="erp-record-layout">
-      <aside class="section-menu" :aria-label="module.title + ' sections'">
-        <p class="section-label">{{ module.title }}</p>
-        <button v-for="item in module.sections" :key="item.id" type="button" :class="['section-button',{selected:section.id===item.id}]" :aria-current="section.id===item.id?'page':undefined" @click="pick(item.id)">
+      <aside class="section-menu" :aria-label="screenTitle + ' sections'">
+        <p class="section-label">{{ screenTitle }}</p>
+        <button v-for="item in menuSections" :key="item.id" type="button" :class="['section-button',{selected:section.id===item.id}]" :aria-current="section.id===item.id?'page':undefined" @click="pick(item.id)">
           <i class="pi pi-folder section-menu-icon"></i><span>{{ item.label }}</span><i class="pi pi-angle-right section-chevron"></i>
         </button>
       </aside>
       <section class="erp-list-panel">
-        <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><span class="table-filter-hint"><i class="pi pi-database"></i> {{ endpoint && !previewMode ? 'Live institute data' : 'Local preview' }}</span></div>
+        <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><div class="list-tools"><InputText v-if="records.length && (!$slots[section.id] || section.searchableSlot)" v-model="searchText" class="erp-search" type="search" :aria-label="`Search ${section.title}`" :placeholder="`Search ${section.title.toLocaleLowerCase()}…`" /><span class="table-filter-hint"><i class="pi pi-database"></i> {{ endpoint && !previewMode ? 'Institute records' : 'Local preview' }}</span></div></div>
         <div v-if="listError" class="notice error-notice" role="alert">{{ listError }}</div>
-        <DataTable v-else :value="records" class="erp-table" :row-hover="true" responsive-layout="scroll" :loading="loading">
-          <Column v-for="column in columns" :key="column" :field="column" :header="column.replaceAll('_',' ')" />
-          <Column v-if="section.rowActions?.length" header="Actions"><template #body="{ data }"><Button v-for="action in section.rowActions.filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(data)))" :key="action.label" :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="runAction(data, action)" /></template></Column>
-          <template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>{{ previewMode ? 'Preview has no saved records' : (endpoint ? 'No records found' : 'This workflow is not connected yet') }}</strong><span>{{ previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (section.readOnly ? 'Saved history will appear here.' : 'Create the first record for this institute.') : 'This workflow needs a backend endpoint before it can save records.') }}</span><Button v-if="canCreate && !previewMode" label="Create record" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
+        <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :open-form="openForm" />
+        <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :paginator="filteredRecords.length > 25" :rows="25" class="erp-table" :row-hover="true" responsive-layout="scroll" :loading="loading">
+          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)"><template #body="{ data }">{{ section.cellValue ? section.cellValue(data, column) : data[column] }}</template></Column>
+          <Column v-if="section.rowActions?.length" header="Actions"><template #body="{ data }"><template v-for="action in section.rowActions.filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(data)))" :key="action.label"><RouterLink v-if="action.to" :to="action.to(data)" class="p-button p-button-sm p-button-secondary">{{ action.label }}</RouterLink><Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="action.openForm ? openForm(action.openForm(data)) : runAction(data, action)" /></template></template></Column>
+          <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (section.readOnly ? 'Saved history will appear here after an action is recorded.' : 'Create a record to start using this register.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
         </DataTable>
-        <div v-if="!listError" class="erp-list-footer"><span>{{ records.length }} saved records</span><span>{{ endpoint && !previewMode ? 'Connected to backend' : 'Local preview · no database connection' }}</span></div>
+        <div v-if="!listError && !$slots[section.id]" class="erp-list-footer"><span>{{ filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records` }}</span><span>{{ endpoint && !previewMode ? 'Connected to institute workspace' : 'Local preview: changes are not saved' }}</span></div>
       </section>
     </div>
-    <Dialog v-model:visible="dialogVisible" modal :header="'New ' + section.title" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+    <Dialog v-model:visible="dialogVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <div class="dialog-context"><i class="pi pi-file-edit"></i><span>{{ section.description }}</span></div>
       <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
       <form class="details-form" novalidate @submit.prevent="submitForm">
+        <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
         <div class="form-grid">
-          <div v-for="field in section.fields" :key="section.id + field.name" :class="['form-field', { 'wide-field': field.type === 'textarea' }]">
+          <div v-for="field in section.fields.filter(item => !item.hidden)" :key="section.id + field.name" :class="['form-field', { 'wide-field': field.type === 'textarea' || field.type === 'feeItems' }]">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="field.required" class="required">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
-            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Select an option" :invalid="Boolean(errors[field.name])" />
-            <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="0" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:0" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
+            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Select an option" :invalid="Boolean(errors[field.name])" @update:model-value="loadDependentOptionsFor(field)" />
+            <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="0" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
+            <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">
+              <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
+                <Select v-model="item.fee_head_id" class="flex-1" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
+                <InputNumber v-model="item.amount" class="flex-1" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :use-grouping="true" mode="currency" currency="INR" locale="en-IN" :aria-label="`Amount for fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
+                <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
+              </div>
+              <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
+            </div>
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" />
             <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.hint||undefined" :readonly="field.readOnly" :invalid="Boolean(errors[field.name])" />
             <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small><small v-else-if="field.hint" class="field-hint">{{ field.hint }}</small>
           </div>
         </div>
-        <div v-if="preview" class="erp-draft-review" aria-live="polite"><strong><i class="pi pi-check-circle"></i> {{ endpoint && !previewMode ? 'Ready to save' : 'Draft reviewed' }}</strong><span>{{ endpoint && !previewMode ? 'Validation passed. Saving will submit this record to the institute API.' : 'Validation passed. This preview has not been saved or submitted.' }}</span><dl class="preview-grid"><div v-for="item in previewFields" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div></dl></div>
+        <div v-if="preview && previewMode" class="erp-draft-review" aria-live="polite"><strong><i class="pi pi-check-circle"></i> {{ endpoint && !previewMode ? 'Ready to save' : 'Draft reviewed' }}</strong><span>{{ endpoint && !previewMode ? 'Validation passed. Saving will submit this record to the institute API.' : 'Validation passed. This preview has not been saved or submitted.' }}</span><dl class="preview-grid"><div v-for="item in previewFields" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div></dl></div>
         <div class="form-actions"><Button label="Close" severity="secondary" type="button" @click="dialogVisible=false" /><Button :label="endpoint && !previewMode ? 'Save record' : 'Review draft'" :icon="endpoint && !previewMode ? 'pi pi-save' : 'pi pi-check'" type="submit" :loading="saving" /></div>
       </form>
     </Dialog>
@@ -286,9 +485,31 @@ async function runAction(row, action) {
       <div v-if="detailLoading" class="loading-state">Loading records…</div>
       <div v-else-if="detailError" class="notice error-notice" role="alert">{{ detailError }}</div>
       <div v-else-if="detailRecord" class="account-history">
-        <section v-if="detailRecord.account" class="account-history-summary"><h3>Account summary</h3><dl class="access-summary"><div v-for="(value,key) in detailRecord.account" :key="key"><dt>{{ key.replaceAll('_',' ') }}</dt><dd>{{ value ?? '—' }}</dd></div></dl></section>
-        <section v-for="([name,rows]) in detailSections" :key="name" class="account-history-section"><h3>{{ name.replaceAll('_',' ') }} <span>({{ rows.length }})</span></h3><DataTable v-if="rows.length" :value="rows" responsive-layout="scroll" class="erp-table"><Column v-for="column in Object.keys(rows[0])" :key="column" :field="column" :header="column.replaceAll('_',' ')"/></DataTable><p v-else class="field-hint">No {{ name.replaceAll('_',' ') }} recorded.</p></section>
+        <section v-if="detailRecord.account" class="account-history-summary"><h3>Account summary</h3><dl class="access-summary"><div v-for="(value,key) in detailRecord.account" :key="key"><dt>{{ humanize(key) }}</dt><dd>{{ value ?? '-' }}</dd></div></dl></section>
+        <section v-for="([name,rows]) in detailSections" :key="name" class="account-history-section"><h3>{{ humanize(name) }} <span>({{ rows.length }})</span></h3><DataTable v-if="rows.length" :value="rows" responsive-layout="scroll" class="erp-table"><Column v-for="column in Object.keys(rows[0])" :key="column" :field="column" :header="humanize(column)"/></DataTable><p v-else class="field-hint">No {{ humanize(name).toLocaleLowerCase() }} recorded yet.</p></section>
       </div>
+    </Dialog>
+    <Dialog v-model:visible="actionDialogVisible" modal header="Set next due date" :style="{ width: 'min(520px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+      <div class="dialog-context"><i class="pi pi-calendar"></i><span>Choose a next due date for any balance created by this action. Leave blank to retain the account’s current date.</span></div>
+      <div class="form-field"><label for="row-action-due-date">Next due date</label><DatePicker input-id="row-action-due-date" v-model="actionDueDate" date-format="dd/mm/yy" show-icon /></div>
+      <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
+      <div class="form-actions"><Button label="Cancel" severity="secondary" type="button" :disabled="actionSaving" @click="actionDialogVisible=false"/><Button :label="actionPending?.action.label || 'Continue'" icon="pi pi-check" type="button" :loading="actionSaving" @click="submitActionDueDate"/></div>
+    </Dialog>
+    <Dialog v-model:visible="actionConfirmVisible" modal header="Confirm action" :style="{ width: 'min(560px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+      <div class="dialog-context"><i class="pi pi-exclamation-triangle"></i><span>{{ actionConfirmText }}</span></div>
+      <div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="actionConfirmVisible=false; actionPending=null"/><Button label="Confirm and continue" icon="pi pi-check" type="button" @click="confirmRowAction"/></div>
+    </Dialog>
+    <Dialog v-if="actionPending?.action.prompt" v-model:visible="actionPromptVisible" modal :header="actionPending.action.prompt.title || 'Enter required information'" :style="{ width: 'min(560px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+      <form class="details-form" novalidate @submit.prevent="submitPromptAction">
+        <div class="dialog-context"><i class="pi pi-info-circle"></i><span>{{ actionPending?.action.prompt.message }}</span></div>
+        <p v-if="actionPending?.action.prompt.context" class="surface-100 border-round p-3">{{ actionPending.action.prompt.context(actionPending.row) }}</p>
+        <div class="form-field">
+          <label for="row-action-prompt">{{ actionPending?.action.prompt.label || 'Value' }} <span v-if="actionPending?.action.prompt.required !== false" class="required">*</span></label>
+          <InputText id="row-action-prompt" v-model="actionPromptValue" :type="actionPending?.action.prompt.type || 'text'" :invalid="Boolean(actionPromptError)" :maxlength="actionPending?.action.prompt.maxLength || 255" autofocus />
+          <small v-if="actionPromptError" class="field-error" role="alert">{{ actionPromptError }}</small>
+        </div>
+        <div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="actionPromptVisible=false; actionPending=null"/><Button label="Continue" icon="pi pi-check" type="submit"/></div>
+      </form>
     </Dialog>
   </section>
 </template>

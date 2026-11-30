@@ -1,25 +1,31 @@
-# Authentication Workflow — V1
+# Authentication Workflow - V1
 
-**Status:** invitation activation, login/session, institute authorization reads, logout and first-institute setup have PHP runtime support. A Principal with an explicit `users.manage` grant can add an activated account as Administrator or revoke another Administrator membership. Principal role transfer, general account administration and email delivery remain outside the current API.
+## 1. Initial Principal and institute setup
 
-## 1. Principal invitation and activation
-Trusted provisioner creates INVITED user with no password, records a one-time first-institute authorization, and issues a random single-use INVITATION token (24-hour expiry; hash stored in existing `password_reset_tokens`). Invitee verifies mailbox, sets an Argon2id password of at least 12 Unicode characters (maximum 1024 UTF-8 bytes), and becomes ACTIVE in one transaction. Invalid, expired or replayed tokens fail without mutation. Public signup must never assign PRINCIPAL.
+A trusted operator issues the first Principal invitation. The invitee sets a password, activates the account, signs in and creates the first institute under the one-time setup authorization. In the same institute-creation transaction, the system creates the Principal membership and grants the full permission catalog to that membership.
 
-## 2. First institute setup
-Authenticated ACTIVE/verified invitee may create an initial institute **only** if `first_institute_setup_authorized_at` is non-NULL, not future-dated, within the previous 24 hours, and `first_institute_setup_consumed_at` is NULL. Under a user-row lock and one transaction: validate authorization and absence of an active Principal membership; create new institute; grant the creator PRINCIPAL on that institute; mark consumed; write audit. Any failure rolls back all changes. No existing-institute data access or second creation can use this exception.
+## 2. Administrator invites or replaces an institute Principal
 
-## 3. Login and session
-Normalize email; rate-limit identifier and source; verify password, ACTIVE state and email verification. Reject generically on failures. On success, issue fresh opaque session token (hash stored) and secure cookie. Check idle/absolute expiries and `auth_version` every request; use CSRF protection for cookie-authenticated mutations. Suggested expiry: 30-minute idle / 12-hour absolute.
+An Administrator with `users.manage` signs in and opens **Users & permissions** for their active institute. They enter the new Principal's email and username and select institute-scoped permissions, including required `institute.view` and `users.manage`. The backend validates the Administrator's active membership, creates the invited account and one-time token, and stores the pending handover and permission selection. The token is displayed once for secure delivery. The current Principal remains active while the invitation is pending or expired.
 
-## 4. Institute authorization
-After session validation, select an institute explicitly if the user belongs to more than one. Resolve a fresh ACTIVE membership for that institute and a single enabled role (PRINCIPAL or ADMINISTRATOR); check a matching `role_permissions(role_id, permission_code)` grant (default deny), ACTIVE institute, and institute ownership for every target and related record. Deny unlisted institutes and revoked roles. Only initial institute bootstrap bypasses the membership prerequisite, for that one action alone.
+When the invitee accepts the token and sets a password, one transaction activates the account, revokes the old Principal membership (if present), creates the new Principal membership, applies the selected permissions, consumes the token, and records audit events. If any step fails, the transaction rolls back and the old Principal remains active.
 
-## 5. Role change, logout and recovery
-A trusted security administrator maintains the approved global role-permission grants; every change is audited. Permissions apply only through an ACTIVE institute membership; missing grants always deny and no client can set them. A Principal with `users.manage` can grant Administrator membership to an activated account or revoke another Administrator membership with a reason. The API blocks self-revocation and Principal membership changes; Principal role transfer remains a trusted provisioning operation. Membership changes take effect on subsequent protected requests.
+## 3. Authorization
 
-Logout revokes current session and clears cookie; logout-all and password change/reset invalidate affected sessions. Password recovery uses only unused PASSWORD_RESET-purpose tokens (30-minute expiry); atomically consume token, save new password hash, bump auth_version, invalidate outstanding grants/sessions, and log the event. Never reveal whether an email exists.
+Login accepts username or email plus password. The backend verifies account state, password, rate limit and session expiry. For every institute request, it checks an active institute membership and the permission code on that membership. Roles identify authority, but never grant permissions by themselves. Grants do not carry into another institute.
 
-## 6. Audit and cleanup
-Record security events in the minimal `auth_audit_logs` fields: code, outcome, timestamp, actor, target, institute and optional IP. Do not store passwords, token strings, reset URLs or sensitive free-form metadata. Proposed retention is 90 days for login attempts and 365 days for audit records; cleanup uses separately approved privileged access.
+The `/api/me` response returns effective permissions for the selected institute. The frontend uses that response for display; the backend independently authorizes every protected operation.
 
-**Exceptions:** expired invitation, missing bootstrap authorization, concurrent bootstrap request, expired/revoked session, inactive user/institute, revoked role, wrong institute, replayed reset token and failed CSRF all deny without data mutation. Policy defaults still await owner sign-off; the DDL is proposed and has not been applied to a database.
+## 4. Administrator account and permissions
+
+A Principal opens **Users & permissions**, enters the Administrator's username, email and temporary password, and selects permissions for that institute. Only one Administrator can be active in an institute: if any are active, creation returns an error listing them and asks the Principal to deactivate all of them first. After revocation, the replacement account and active membership are created together. The Principal can edit permissions; removed grants are recorded as revoked. On first login, the Administrator must choose a permanent password; all other authenticated ERP routes remain blocked until the password changes. The password change increments `auth_version`, revokes the temporary session, and requires a normal sign-in.
+
+An Administrator can invite or replace the Principal of their own institute. The new Principal's selected permissions are applied when the invitation is accepted. The current Principal remains active until that handover succeeds.
+
+## 5. Login, password recovery and audit
+
+Sessions use an opaque random cookie whose hash is stored server-side. Cookie-authenticated mutations require the configured Origin and CSRF token. For a forgotten password, the user contacts the ERP developer and provides the account email. The developer verifies the account and issues a one-time reset token from the trusted CLI, then delivers it through a trusted channel. The user enters the token in the reset form and chooses a new password. Only the token hash is stored; reset tokens expire after 30 minutes, and issuing a new token invalidates any previous unused token. Invitation and password-reset tokens are single-use and purpose-specific; invitations expire after 24 hours. Security events, membership transitions and permission assignment are recorded in `auth_audit_logs` without storing passwords or plaintext tokens.
+
+When the additive authentication upgrade copies legacy role grants, it skips a membership/permission pair if any grant history already exists, including a revoked grant. This makes an interrupted rerun safe without reactivating an explicitly revoked permission. Existing grants are not removed by rerunning the upgrade.
+
+**Verified locally:** The upgrade was run twice on a disposable fresh-schema database with two synthetic institute memberships. After revoking `institute.view` for one membership, the rerun preserved that revocation and retained the grant for the other institute. This does not verify login/session lifecycle, first-Principal setup, Principal handover, or API permission enforcement.

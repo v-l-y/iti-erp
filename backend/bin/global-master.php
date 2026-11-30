@@ -12,8 +12,11 @@ final class GlobalMasterCommand
     php backend/bin/global-master.php <kind> update <id> <fields>
     php backend/bin/global-master.php <kind> status <id> <status>
     php backend/bin/global-master.php <kind> delete <id>
+    php backend/bin/global-master.php trade entry <id> <8TH|10TH> <ANY|SCIENCE_MATHEMATICS> <minimum-age>
 
-    trade fields: "Trade name" DGT-code duration-months unit-strength [trade-code]
+    trade fields: "Trade name" DGT-code duration-months unit-strength [8TH|10TH ANY|SCIENCE_MATHEMATICS minimum-age] [trade-code]
+    Entry rules come from the trade's DGT curriculum ("Entry Qualification", "Minimum Age").
+    Admissions to a trade are refused until its entry rules are recorded; "entry" works on linked trades too.
     shift fields: shift-number "Shift name"
     Academic Intakes: use php backend/bin/academic-intake.php instead.
     Trade and shift default to ACTIVE. Status values: ACTIVE, INACTIVE.
@@ -32,7 +35,8 @@ final class GlobalMasterCommand
         if ($kind === 'year') {
             throw new InvalidArgumentException('Academic Year Master is retired. Use php backend/bin/academic-intake.php.');
         }
-        if (!$table || !in_array($action, ['list', 'create', 'update', 'status', 'delete'], true)) {
+        if (!$table || !in_array($action, ['list', 'create', 'update', 'status', 'delete', 'entry'], true)
+            || ($action === 'entry' && $kind !== 'trade')) {
             throw new InvalidArgumentException(self::USAGE);
         }
         $db = Database::connection();
@@ -62,6 +66,11 @@ final class GlobalMasterCommand
             }
             if ($action === 'delete' && !$args) {
                 $db->prepare("DELETE FROM $table WHERE id = ?")->execute([$id]);
+            } elseif ($action === 'entry') {
+                if (count($args) !== 3) throw new InvalidArgumentException(self::USAGE);
+                $rules = $this->entryRules($args);
+                $db->prepare('UPDATE cts_trades SET entry_qualification = ?, entry_subjects = ?, minimum_age_years = ? WHERE id = ?')
+                    ->execute([...array_values($rules), $id]);
             } elseif ($action === 'status') {
                 $allowed = ['ACTIVE', 'INACTIVE'];
                 if (count($args) !== 1 || !in_array($args[0], $allowed, true)) {
@@ -97,19 +106,31 @@ final class GlobalMasterCommand
     private function fields(string $kind, array $args): array
     {
         $args = array_map('trim', $args);
-        if ($kind === 'trade' && in_array(count($args), [4, 5], true)) {
+        if ($kind === 'trade' && in_array(count($args), [4, 5, 7, 8], true)) {
+            $withRules = count($args) >= 7;
+            $tradeCode = $args[$withRules ? 7 : 4] ?? null;
             return [
                 'trade_name' => $this->text($args[0], 200),
                 'dgt_trade_code' => $this->text($args[1], 50),
                 'duration_months' => $this->number($args[2]),
                 'unit_strength' => $this->number($args[3]),
-                'trade_code' => isset($args[4]) ? $this->text($args[4], 50) : null,
-            ];
+                'trade_code' => $tradeCode !== null ? $this->text($tradeCode, 50) : null,
+            ] + ($withRules ? $this->entryRules(array_slice($args, 4, 3)) : []);
         }
         if ($kind === 'shift' && count($args) === 2) {
             return ['shift_number' => $this->number($args[0]), 'shift_name' => $this->text($args[1], 100)];
         }
         throw new InvalidArgumentException(self::USAGE);
+    }
+
+    private function entryRules(array $args): array
+    {
+        [$qualification, $subjects, $age] = array_map('trim', $args);
+        if (!in_array($qualification, ['8TH', '10TH'], true) || !in_array($subjects, ['ANY', 'SCIENCE_MATHEMATICS'], true)
+            || !ctype_digit($age) || (int) $age < 14 || (int) $age > 25) {
+            throw new InvalidArgumentException('Entry rules: qualification 8TH or 10TH, subjects ANY or SCIENCE_MATHEMATICS, minimum age 14 to 25.');
+        }
+        return ['entry_qualification' => $qualification, 'entry_subjects' => $subjects, 'minimum_age_years' => (int) $age];
     }
 
     private function number(string $value): int

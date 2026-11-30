@@ -9,6 +9,8 @@ This is the governing design workflow. Initial exam-attempt, subject-result and 
 5. Repeat supplementary attempts as needed without changing previous attempts. Determine course completion from the required course-year outcomes.
 6. Record the CTS final certificate as NOT_ISSUED until authorized issuance is confirmed. On issue, record a non-blank certificate number, issue date and issuing user (`issued_by`); `recorded_by` remains the user who created the certificate record.
 
+The local action is labelled **Record official NTC**. It creates the local certificate record; actual official issuance details remain separately recorded with the official number, issue date, and recording/issuing actors. The ERP does not track AITT readiness evidence for attendance, formative assessment, or CBT/practical fee status. Add a cycle-specific checklist only after the applicable DGT circular and approved local workflow are confirmed.
+
 ## Failure and control paths
 - Reject an attempt for an enrollment from another institute or one without an approved admission.
 - Reject an invalid Course Year for the linked CTS trade duration.

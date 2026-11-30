@@ -194,6 +194,57 @@ final class FeeApi extends ApiModule
             'waivers'=>$waivers->fetchAll(),'refunds'=>$refunds->fetchAll(),'reversals'=>$reversals->fetchAll()]);
     }
 
+    /**
+     * Opens a fee account and posts the structure charges. Call inside the caller's transaction.
+     * Used by the manual "open account" route and by admission approval (automatic opening).
+     */
+    public static function postFeeAccount(PDO $pdo, int $instituteId, int $enrollmentId, int $structureId, int $userId): int
+    {
+        $insert = $pdo->prepare('INSERT INTO student_fee_accounts (institute_id, enrollment_id, fee_structure_id) VALUES (?, ?, ?)');
+        $insert->execute([$instituteId, $enrollmentId, $structureId]);
+        $accountId = (int) $pdo->lastInsertId();
+        $items = $pdo->prepare(
+            'SELECT i.id, i.fee_head_id, i.amount, h.head_name FROM fee_structure_items i
+             JOIN fee_heads h ON h.id = i.fee_head_id AND h.institute_id = i.institute_id AND h.status = "ACTIVE"
+             WHERE i.institute_id = ? AND i.fee_structure_id = ? ORDER BY i.id'
+        );
+        $items->execute([$instituteId, $structureId]);
+        $charge = $pdo->prepare(
+            'INSERT INTO student_fee_charges (institute_id, student_fee_account_id, fee_head_id, source_structure_item_id, fee_structure_id, description, amount, charged_at, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?)'
+        );
+        $ledger = $pdo->prepare(
+            "INSERT INTO student_fee_ledger_entries (institute_id, student_fee_account_id, entry_type, source_type, source_id, debit_amount, credit_amount, posted_at, posted_by)
+             VALUES (?, ?, 'CHARGE', 'CHARGE', ?, ?, 0, UTC_TIMESTAMP(), ?)"
+        );
+        foreach ($items->fetchAll(PDO::FETCH_ASSOC) as $item) {
+            if (Money::parseCents((string) $item['amount']) === 0) continue;
+            $charge->execute([$instituteId, $accountId, $item['fee_head_id'], $item['id'], $structureId, $item['head_name'], $item['amount'], $userId]);
+            $chargeId = (int) $pdo->lastInsertId();
+            $ledger->execute([$instituteId, $accountId, $chargeId, $item['amount'], $userId]);
+        }
+        return $accountId;
+    }
+
+    /** Active fee structure for the enrollment's trade that is effective today, or null. */
+    public static function activeStructureForEnrollment(PDO $pdo, int $instituteId, int $enrollmentId): ?int
+    {
+        $stmt = $pdo->prepare(
+            "SELECT f.id FROM enrollments e
+             JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+             JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+             JOIN fee_structures f ON f.institute_id = e.institute_id AND f.cts_trade_id = u.cts_trade_id
+             WHERE e.id = ? AND e.institute_id = ? AND f.status = 'ACTIVE'
+               AND f.effective_from <= CURRENT_DATE AND (f.effective_to IS NULL OR f.effective_to >= CURRENT_DATE)
+             ORDER BY f.version_no DESC LIMIT 1"
+        );
+        $stmt->execute([$enrollmentId, $instituteId]);
+        $id = $stmt->fetchColumn();
+        return $id === false ? null : (int) $id;
+    }
+
     public function openFeeAccount(array $session, int $instituteId, int $enrollmentId): never
     {
         $this->security->csrfGuard($session);
@@ -220,30 +271,7 @@ final class FeeApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('FEE_ACCOUNT_NOT_ELIGIBLE', 'Approved enrollment and active matching fee structure are required.', 422);
             }
-            $insert = $pdo->prepare('INSERT INTO student_fee_accounts (institute_id, enrollment_id, fee_structure_id) VALUES (?, ?, ?)');
-            $insert->execute([$instituteId, $enrollmentId, $structureId]);
-            $accountId = (int) $pdo->lastInsertId();
-
-            $items = $pdo->prepare(
-                'SELECT i.id, i.fee_head_id, i.amount, h.head_name FROM fee_structure_items i
-                 JOIN fee_heads h ON h.id = i.fee_head_id AND h.institute_id = i.institute_id AND h.status = "ACTIVE"
-                 WHERE i.institute_id = ? AND i.fee_structure_id = ? ORDER BY i.id'
-            );
-            $items->execute([$instituteId, $structureId]);
-            $charge = $pdo->prepare(
-                'INSERT INTO student_fee_charges (institute_id, student_fee_account_id, fee_head_id, source_structure_item_id, fee_structure_id, description, amount, charged_at, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?)'
-            );
-            $ledger = $pdo->prepare(
-                "INSERT INTO student_fee_ledger_entries (institute_id, student_fee_account_id, entry_type, source_type, source_id, debit_amount, credit_amount, posted_at, posted_by)
-                 VALUES (?, ?, 'CHARGE', 'CHARGE', ?, ?, 0, UTC_TIMESTAMP(), ?)"
-            );
-            foreach ($items->fetchAll() as $item) {
-                if (Money::parseCents((string) $item['amount']) === 0) continue;
-                $charge->execute([$instituteId, $accountId, $item['fee_head_id'], $item['id'], $structureId, $item['head_name'], $item['amount'], $session['user_id']]);
-                $chargeId = (int) $pdo->lastInsertId();
-                $ledger->execute([$instituteId, $accountId, $chargeId, $item['amount'], $session['user_id']]);
-            }
+            $accountId = self::postFeeAccount($pdo, $instituteId, $enrollmentId, (int) $structureId, (int) $session['user_id']);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -272,6 +300,7 @@ final class FeeApi extends ApiModule
         if ($number === '' || strlen($number) > 60 || $idempotency === '' || strlen($idempotency) > 100
             || $amount === false || $amount < 1 || !in_array($method, ['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER'], true)
             || ($reference !== null && strlen($reference) > 100) || ($dueDate !== null && !DateValue::isValid($dueDate))
+            || ($reason !== null && Text::length($reason) > 500)
             || !is_array($allocations) || count($allocations) < 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Payment details are invalid.', 422);
         }
@@ -506,7 +535,12 @@ final class FeeApi extends ApiModule
                  FROM cash_drawer_movements WHERE institute_id = ? AND cash_drawer_session_id = ?"
             );
             $movements->execute([$instituteId, $drawerId]);
-            $expected = Money::parseCents((string) $drawer['opening_balance']) + Money::parseCents((string) $movements->fetchColumn());
+            $openingCents = Money::parseCents((string) $drawer['opening_balance']);
+            $movementCents = Money::parseSignedCents((string) $movements->fetchColumn());
+            if ($openingCents === false || $movementCents === false) {
+                throw new RuntimeException('Invalid cash drawer balance.');
+            }
+            $expected = $openingCents + $movementCents;
             $difference = $actual - $expected;
             $close = $pdo->prepare(
                 "UPDATE cash_drawer_sessions SET closed_by = ?, closed_at = UTC_TIMESTAMP(),

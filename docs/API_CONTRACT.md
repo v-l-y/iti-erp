@@ -2,6 +2,15 @@
 
 This document describes the shared HTTP behavior implemented by the PHP API. Route-specific request fields and business rules remain in the backend module handlers and their module blueprints. This is an implementation guide, not a new business scope.
 
+## Admission controls
+
+- `GET /api/institutes/{id}/batches` returns CTS unit strength as `seat_capacity` and `approved_admissions` for each batch.
+- Admission capture requires an actual `admitted_on` no later than today in India and not before a known intake opening. Cutoff dates do not block entry or approval; `recorded_admission_reference` is optional. A full batch returns `409 SEAT_CAPACITY_REACHED`.
+- `POST /api/institutes/{id}/admissions/{admissionId}/portal-status` accepts `portal_status` (`SENT_BACK`, `MIGRATED`, `SIDH_VERIFIED`) and `portal_reference`. Supply `prn` for `SIDH_VERIFIED`.
+- `POST /api/institutes/{id}/admissions/{admissionId}/resubmit` edits a pending or returned application before migration, or after an official sent-back observation. It retains the observed portal state and preserves shared trainee details. Admission-date corrections follow the same nonfuture and known-opening checks.
+- `GET /api/institutes/{id}/admissions/{admissionId}/history` returns `data.review_history` and `data.portal_history`, including historical portal observations and legacy resubmission resets.
+- `POST /api/institutes/{id}/admissions/{admissionId}/decision` checks local eligibility and available capacity again before creating enrollment. SIDH verification and PRN are not prerequisites for institute approval.
+
 ## Request lifecycle
 
 ```text
@@ -60,3 +69,18 @@ Module handlers may return additional domain-specific codes and HTTP statuses. U
 ## Local setup pointers
 
 See [Backend README](../backend/README.md) for environment variables, database preparation, local server commands, route inventory and trusted CLI operations. The DDL must be reviewed and applied separately; the API does not create or migrate tables automatically.
+
+## Derived batch capacity and availability (30 November 2026)
+`GET /api/institutes/{id}/batches` returns `unit_number`, `unit_strength`, `affiliation_order_number`, `pending_applications` and effective `seat_capacity` alongside approved counts and existing eligibility fields. Capacity equals the linked CTS trade unit strength. Admission creation and approval recheck capacity under the batch lock. No batch-specific seat limit, seat-matrix evidence or instructor IPRN fields or POST endpoint are used.
+
+## Per-ITSU shift affiliation approval
+- `POST /api/institutes/{id}/itsu` creates an active mapping for an eligible affiliated trade unit and active shift. No separate unit-shift approval fields or endpoint are used.
+- ITSU/batch GET responses expose the approval state/reference. Batch creation, activation and admission capture/approval enforce APPROVED plus reference under their transaction locks. Eligible `seat_capacity` is zero while mapping approval is pending/suspended; approved historical admission counts are unchanged.
+- Existing databases: preview with `php backend/bin/upgrade-itsu-schema.php`, then explicitly apply with `--apply`. Existing rows start PENDING; no evidence is fabricated. The preflight checks all five new columns.
+- Seat Availability search filters table, summary totals and actions. Successful Refresh retains filters/search within the same institute; changing institute clears old rows and filter context.
+
+## Admission source rows
+`GET /api/institutes/{id}/admissions/imports` and `POST /api/institutes/{id}/admissions/imports/{row_id}` require `admission.manage`; POST also requires CSRF and the current `version`. The write is a sparse detail update, retains immutable raw provenance, increments version and rejects linked or stale rows. Missing fields remain nullable in the source row; these are not normal approved admissions. Fields include the original trade/unit/shift, trainee details, actual admission-date evidence and a human transcription-review confirmation. JSON/source identifiers and identity numbers are private institute data.
+`POST /admissions` accepts optional `source_import_id`; it requires a complete reviewed source, verifies institute/intake/mapping and identity, creates a normal pending admission and links the source in the same transaction. Duplicate links are rejected.
+`php backend/bin/upgrade-admission-import-schema.php --apply` adds only the source table using the consolidated schema definition. Existing admissions are retained.
+Where a calendar opening is NULL, date validation requires `recorded_admission_reference` rather than inventing a date. Cutoff, future dates and published opening dates are still enforced on create, correction and approval.
