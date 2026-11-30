@@ -477,11 +477,10 @@ final class AcademicAdmissionApi extends ApiModule
         }
 
         $names = [];
-        $namePatterns = [
-            'full_name' => '/^[A-Za-z \x{2013}."-]+$/uD',
-            'father_guardian_name' => '/^[A-Za-z \x{2013}."-]+$/uD',
-            'mother_name' => '/^[A-Za-z _."-]+$/uD',
-        ];
+        // SIDH upload checklist (DGT CTS calendar 2026, Annexure-II rows 4, 7, 8): only letters A-Z and the four
+        // special characters en dash, hyphen, apostrophe and full stop (spaces separate words).
+        $namePattern = "/^[A-Za-z \x{2013}'.-]+$/uD";
+        $namePatterns = ['full_name' => $namePattern, 'father_guardian_name' => $namePattern, 'mother_name' => $namePattern];
         foreach (['full_name' => 99, 'father_guardian_name' => 99, 'mother_name' => 99] as $field => $maxLength) {
             $value = $student[$field];
             if (!is_string($value)) {
@@ -509,7 +508,8 @@ final class AcademicAdmissionApi extends ApiModule
         $qualification = $student['highest_qualification'];
         $hasDisability = $student['has_disability'];
         $ews = $student['economically_weaker_section'];
-        if (!preg_match('/^[0-9]{10}$/', $mobile) || $emailLength === false || $emailLength > 254
+        // Annexure-II row 2: 10 digits without the +91 or 0 prefix (Indian mobile numbers begin with 6-9).
+        if (!preg_match('/^[6-9][0-9]{9}$/D', $mobile) || $emailLength === false || $emailLength > 254
             || !filter_var($email, FILTER_VALIDATE_EMAIL)
             || !in_array($gender, ['MALE','FEMALE','OTHERS'], true)
             || !in_array($category, ['GENERAL','OBC','SC','ST','EBC','BC'], true)

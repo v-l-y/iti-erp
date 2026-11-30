@@ -67,7 +67,7 @@ final class AdmissionImport
         foreach (self::FIELDS as $field) $rules[$field] = ['max' => 191];
         foreach (['full_name','father_guardian_name','mother_name'] as $field) $rules[$field] = ['max' => 99];
         $rules['email'] = ['max' => 254, 'email' => true];
-        $rules['mobile_number'] = ['pattern' => '/^[0-9]{10}$/D'];
+        $rules['mobile_number'] = ['pattern' => '/^[6-9][0-9]{9}$/D'];
         $rules['uid_number'] = ['pattern' => '/^[1-9][0-9]{11}$/D'];
         foreach (['date_of_birth','admitted_on'] as $field) $rules[$field] = ['date' => true];
         $rules['unit_number'] = ['type'=>'integer','min'=>1,'max'=>40];
