@@ -65,7 +65,12 @@ final class AcademicAdmissionApi extends ApiModule
              WHERE b.institute_id = ? ORDER BY ai.training_start_date DESC, t.trade_name, b.batch_code"
         );
         $stmt->execute([$instituteId]);
-        ApiResponse::json(['data' => $stmt->fetchAll()]);
+        // Admission status follows the linked intake's effective closing date (extensions update it) and today's IST date.
+        $today = DateValue::todayIst();
+        $rows = array_map(static fn(array $row): array => $row + [
+            'admission_status' => DateValue::admissionStatus($row['admission_end_date'], $today),
+        ], $stmt->fetchAll());
+        ApiResponse::json(['data' => $rows]);
     }
 
     /** Serialize occupancy checks on the physical unit/shift. Unknown year dates reserve it conservatively. */

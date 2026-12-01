@@ -11,4 +11,16 @@ final class DateValue
         $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
         return $date !== false && $date->format('Y-m-d') === $value;
     }
+
+    /** Today's calendar date in India (all regulatory dates are IST calendar dates). */
+    public static function todayIst(): string
+    {
+        return (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+    }
+
+    /** Batch admission status: Open up to and including the intake's effective closing date, Closed after it. */
+    public static function admissionStatus(?string $endDate, string $today): string
+    {
+        return $endDate !== null && self::isValid($endDate) && $today <= $endDate ? 'Open' : 'Closed';
+    }
 }

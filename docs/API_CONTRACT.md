@@ -4,7 +4,7 @@ This document describes the shared HTTP behavior implemented by the PHP API. Rou
 
 ## Admission controls
 
-- `GET /api/institutes/{id}/batches` returns CTS unit strength as `seat_capacity` and `approved_admissions` for each batch.
+- `GET /api/institutes/{id}/batches` returns CTS unit strength as `seat_capacity` and `approved_admissions` for each batch, and a read-only `admission_status`. It is `Open` while today's date in Asia/Kolkata is on or before the linked intake's effective `admission_end_date` (the latest extension), and `Closed` after it.
 - Admission capture requires an actual `admitted_on` no later than today in India, not before a known intake opening and not after the intake's effective closing date (`422 INVALID_ADMISSION_DATE` on create, correction and approval); `recorded_admission_reference` is optional. A full batch returns `409 SEAT_CAPACITY_REACHED`. Duplicate trainee values return `409 MOBILE_IN_USE`, `EMAIL_IN_USE`, `UID_IN_USE` or `SRN_IN_USE` with `error.details.fields`.
 - `GET|POST /api/institutes/{id}` reads (`institute.view`) or updates (`institute.manage`) the institute profile; `mis_code` is read-only (`422 MIS_CODE_READ_ONLY`).
 - `GET /api/me` includes `first_institute_setup_available`. It is true only for a verified, active user whose one-time first-institute setup is authorised (within 24 hours), unconsumed, and who has no Principal membership. The UI uses it to show the Institute setup entry on the Overview and in the menu; `POST /api/institutes/initial` still enforces the same rule and consumes the authorisation atomically.
