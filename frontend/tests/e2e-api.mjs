@@ -10,8 +10,7 @@
 //
 // Env: API_BASE (default http://127.0.0.1:8000), APP_ORIGIN (default http://127.0.0.1:5173), PHP (php binary).
 import { execFileSync } from 'node:child_process'
-import { existsSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -280,6 +279,15 @@ async function main() {
     course_year: 1, exam_date: '2026-08-05', result_status: 'PASS', result_declared_on: '2026-08-20',
     subjects: [{ subject_name: 'Trade Practical', maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' }],
   }), 'SUPPLEMENTARY_BEFORE_RESULT', 422)
+  // Three supplementary attempts are permitted (DGT-18011/4/2023, 14.11.2025). Dates below are test values after each result.
+  const failedPaper = [{ subject_name: 'Trade Practical', maximum_marks: 100, marks_obtained: 40, result_status: 'FAIL' }]
+  for (const [n, exam_date, result_declared_on] of [[1, '2026-08-20', '2026-09-01'], [2, '2026-09-10', '2026-09-20'], [3, '2026-10-01', '2026-10-10']]) {
+    await expectOk(`2025: supplementary attempt ${n} FAIL`, p1.post(`${I}/enrollments/${prn.F}/exams`, { course_year: 1, exam_date, result_declared_on, result_status: 'FAIL', subjects: failedPaper }))
+  }
+  await expectError('A fourth supplementary attempt is refused', p1.post(`${I}/enrollments/${prn.F}/exams`, {
+    course_year: 1, exam_date: '2026-10-20', result_declared_on: '2026-10-30', result_status: 'PASS',
+    subjects: [{ subject_name: 'Trade Practical', maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' }],
+  }), 'SUPPLEMENTARY_LIMIT_REACHED', 409)
   await expectOk('2025: complete enrollment after passing', p1.post(`${I}/enrollments/${prn.P}/status`, { status: 'COMPLETED', ended_reason: 'Passed AITT 2026' }))
   await expectError('Certificate dated before the result is refused', p1.post(`${I}/enrollments/${prn.P}/certificate/issue`, { certificate_number: `NTC${RUN}`, issued_on: '2026-08-05' }), 'CERTIFICATE_DATE_INVALID', 422)
   await expectOk('2025: issue NTC certificate', p1.post(`${I}/enrollments/${prn.P}/certificate/issue`, { certificate_number: `NTC${RUN}`, issued_on: '2026-08-20' }))
@@ -320,16 +328,9 @@ async function main() {
   record(`Fill batch to unit strength (${electrician.unit_strength})`, filled === Number(electrician.unit_strength), `${filled} approved`)
   await expectError('Admission beyond unit strength', p1.post(`${I}/admissions`, trainee(fullBatch.id)), 'SEAT_CAPACITY_REACHED', 409)
 
-  // Source admission list import (trusted CLI)
-  const dir = mkdtempSync(join(tmpdir(), 'iti-import-'))
-  const file = join(dir, 'list.admission-import.json')
-  writeFileSync(file, JSON.stringify({ source_key: `det-${RUN}`, rows: [{ source_row_number: 1, source_reference: 'Merit list p.1 row 1', source_data: { name: 'Asha Kumari', trade: 'Electrician' }, details_data: { full_name: 'Asha Kumari', trade_name: 'Electrician' } }] }))
-  const importOut = php('backend/bin/admission-import.php', String(inst.id), String(regular.id), file)
-  const importAgain = php('backend/bin/admission-import.php', String(inst.id), String(regular.id), file)
-  rmSync(dir, { recursive: true, force: true })
-  record('Import CLI stores a source row and is idempotent', /inserted 1/.test(importOut) && /inserted 0; already present 1/.test(importAgain))
-  const imports = (await expectOk('Read imported source rows', p1.get(`${I}/admissions/imports`))).data
-  record('Imported row is listed as DETAILS_PENDING', imports.some(r => r.full_name === 'Asha Kumari' && r.import_status === 'DETAILS_PENDING' && r.missing_fields.length > 0))
+  // The retired admission-import feature has no API any more.
+  const gone = await p1.get(`${I}/admissions/imports`)
+  record('Removed admission-import endpoint is not served', gone.status === 404 || gone.status === 405, `HTTP ${gone.status}`)
 
   // Six-month trade on the Batch II intake (shifts 6, 7, 8)
   if (sixMonth && batchTwo) {

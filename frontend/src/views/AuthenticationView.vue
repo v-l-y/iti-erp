@@ -1,4 +1,5 @@
 <script setup>
+import { permissionChoices } from '../lib/permissions'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
@@ -32,14 +33,6 @@ const principalPermissions = ref([
   'fees.view', 'fees.manage', 'fees.approve',
 ])
 const invitationToken = ref('')
-const permissionChoices = [
-  ['institute.view', 'View institute'], ['institute.manage', 'Manage institute'],
-  ['masters.manage', 'Manage shared masters'], ['users.manage', 'Manage users'],
-  ['admission.view', 'View admissions'], ['admission.manage', 'Manage admissions'],
-  ['admission.review', 'Review admissions'], ['examination.view', 'View exams'],
-  ['examination.manage', 'Manage exams'], ['certificate.issue', 'Issue certificates'],
-  ['fees.view', 'View fees'], ['fees.manage', 'Manage fees'], ['fees.approve', 'Approve fees'],
-]
 // Operations need the corresponding register to be visible in the workspace.
 const permissionViews = {
   'admission.manage': 'admission.view', 'admission.review': 'admission.view',

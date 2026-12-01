@@ -4,7 +4,7 @@ export const workflowNavigation = [
   { path:'/app/itsu', label:'ITSU', permission:'institute.view', icon:'pi pi-sitemap' },
   { path:'/app/batches?tab=intakes', label:'Academic Intake', permission:'institute.view', icon:'pi pi-calendar', tabs:['intakes','calendarHistory'] },
   { path:'/app/batches?tab=batches', label:'Batch', permission:'institute.view', icon:'pi pi-calendar', tabs:['batches','availability','courseYears','courseYearHistory'] },
-  { path:'/app/admissions?tab=application', label:'Admission', permission:'admission.view', icon:'pi pi-user-plus', tabs:['application','imports','resubmit','portal','verification'] },
+  { path:'/app/admissions?tab=application', label:'Admission', permission:'admission.view', icon:'pi pi-user-plus', tabs:['application','resubmit','portal','verification'] },
   { path:'/app/admissions?tab=enrollment', label:'Enrollment', permission:'institute.view', icon:'pi pi-users', tabs:['enrollment','enrollmentStatus'] },
   { path:'/app/fees?tab=accounts', label:'Fees', permission:'fees.view', icon:'pi pi-wallet' },
   { path:'/app/examinations?tab=attempts', label:'Exam', permission:'examination.view', icon:'pi pi-graduation-cap', tabs:['attempts'] },

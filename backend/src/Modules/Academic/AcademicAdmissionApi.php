@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
-require_once __DIR__ . '/AdmissionImport.php';
 require_once __DIR__ . '/../Fees/FeeApi.php';
 
 final class AcademicAdmissionApi extends ApiModule
@@ -743,10 +742,6 @@ final class AcademicAdmissionApi extends ApiModule
             'recorded_admission_reference' => ['type' => 'string', 'max' => 191],
         ]);
         $recordedReference = trim($body['recorded_admission_reference'] ?? '');
-        $importId = $body['source_import_id'] ?? null;
-        if ($importId !== null && (filter_var($importId, FILTER_VALIDATE_INT) === false || (int)$importId < 1)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Source import ID must be a positive integer.', 422);
-        }
         $batchId = $admission['batch_id'];
         $srn = $admission['state_registration_number'];
         $sessionCode = $admission['dgt_session_code'];
@@ -768,27 +763,6 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $batchRow = $this->lockAdmissionBatch($instituteId, $batchId);
-            if ($importId !== null) {
-                $findImport = $pdo->prepare('SELECT academic_intake_id, details_data, admission_id FROM admission_import_rows WHERE id = ? AND institute_id = ? FOR UPDATE');
-                $findImport->execute([(int)$importId,$instituteId]);
-                $import = $findImport->fetch();
-                if (!$import) ApiResponse::error('IMPORT_NOT_FOUND', 'Source row not found in this institute.', 404);
-                if ($import['admission_id']) ApiResponse::error('IMPORT_ALREADY_LINKED', 'This source row already has an admission.', 409);
-                $details = json_decode($import['details_data'],true,512,JSON_THROW_ON_ERROR);
-                if (AdmissionImport::missing($details)) ApiResponse::error('IMPORT_DETAILS_INCOMPLETE', 'Complete and review the imported source details first.', 422);
-                $tradeName = trim(preg_replace('/\s*\([^)]*\)/', '', $batchRow['trade_name']));
-                if ((int)$import['academic_intake_id'] !== (int)$batchRow['academic_intake_id']
-                    || strcasecmp($details['trade_name'],$tradeName) !== 0
-                    || (int)$details['unit_number'] !== (int)$batchRow['unit_number']
-                    || (int)$details['shift_number'] !== (int)$batchRow['shift_number']) {
-                    ApiResponse::error('IMPORT_BATCH_MISMATCH', 'Use the intake, trade, unit and shift recorded in the source row.', 422);
-                }
-                foreach (['full_name','father_guardian_name','mobile_number','uid_number','date_of_birth'] as $key) {
-                    if (strcasecmp((string)($details[$key] ?? ''),(string)($student[$key] ?? '')) !== 0) {
-                        ApiResponse::error('IMPORT_IDENTITY_MISMATCH', 'Correct the source draft before changing its trainee identity.', 422);
-                    }
-                }
-            }
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             $this->requireAdmissionDate($batchRow, $admittedOn, $today);
             if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batchRow['seat_capacity']) {
@@ -887,10 +861,6 @@ final class AcademicAdmissionApi extends ApiModule
                  VALUES (?, NULL, 'PENDING', ?)"
             );
             $history->execute([$admissionId, $session['user_id']]);
-            if ($importId !== null) {
-                $pdo->prepare('UPDATE admission_import_rows SET admission_id = ?, version = version + 1, updated_by = ? WHERE id = ? AND institute_id = ?')
-                    ->execute([$admissionId,$session['user_id'],(int)$importId,$instituteId]);
-            }
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -1270,13 +1240,6 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
-    public function createBatchCourseYear(array $session, int $instituteId): never
-    {
-        $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
-        ApiResponse::error('COURSE_YEAR_AUTOMATIC', 'Course Years are created automatically when a batch is saved.', 405);
-    }
-
     public function updateBatchCourseYearDates(array $session, int $instituteId, int $courseYearId): never
     {
         $this->security->csrfGuard($session);
@@ -1358,71 +1321,11 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
-    public function admissionImports(array $session, int $instituteId): never
-    {
-        $this->authorizeInstitute($session, $instituteId, 'admission.manage');
-        $query = $this->db->prepare('SELECT r.*, ai.dgt_session FROM admission_import_rows r
-            JOIN academic_intakes ai ON ai.id = r.academic_intake_id WHERE r.institute_id = ? ORDER BY ai.dgt_session DESC, r.source_key, r.source_row_number');
-        $query->execute([$instituteId]);
-        $rows = [];
-        foreach ($query->fetchAll() as $record) {
-            $details = json_decode($record['details_data'], true, 512, JSON_THROW_ON_ERROR);
-            $source = json_decode($record['source_data'], true, 512, JSON_THROW_ON_ERROR);
-            $rows[] = array_merge($details, [
-                'id'=>(int)$record['id'], 'academic_intake_id'=>(int)$record['academic_intake_id'],
-                'source_row_number'=>(int)$record['source_row_number'], 'source_reference'=>$record['source_reference'],
-                'source_review_notes'=>implode('; ', $source['review_notes'] ?? []),
-                'source_date_of_birth'=>$source['date_of_birth'] ?? '',
-                'source_library_file_id'=>$record['source_library_file_id'],
-                'dgt_session'=>(int)$record['dgt_session'], 'version'=>(int)$record['version'],
-                'admission_id'=>$record['admission_id'], 'import_status'=>$record['admission_id'] ? 'LINKED' : 'DETAILS_PENDING',
-                'missing_fields'=>AdmissionImport::missing($details),
-                'missing_details'=>implode(', ', array_map(static fn($field) => str_replace('_',' ',$field),AdmissionImport::missing($details))),
-            ]);
-        }
-        ApiResponse::json(['data'=>$rows]);
-    }
-
-    public function updateAdmissionImport(array $session, int $instituteId, int $recordId): never
-    {
-        $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'admission.manage');
-        $body = $this->validatedBody();
-        ApiValidator::requireValid($body, ['version'=>['required'=>true,'type'=>'integer','min'=>1]]);
-        $unknown = array_diff(array_keys($body), array_merge(AdmissionImport::FIELDS, ['version']));
-        if ($unknown) ApiResponse::error('VALIDATION_FAILED', 'Unsupported source-detail field.', 422);
-        $errors = AdmissionImport::errors($body);
-        if ($errors) ApiResponse::error('VALIDATION_FAILED', 'Correct the supplied details.', 422, ['fields'=>$errors]);
-        $pdo = $this->db;
-        $pdo->beginTransaction();
-        try {
-            $find = $pdo->prepare('SELECT details_data, version, admission_id FROM admission_import_rows WHERE institute_id = ? AND id = ? FOR UPDATE');
-            $find->execute([$instituteId,$recordId]);
-            $row = $find->fetch();
-            if (!$row) ApiResponse::error('IMPORT_NOT_FOUND', 'Source row not found in this institute.', 404);
-            if ($row['admission_id']) ApiResponse::error('IMPORT_ALREADY_LINKED', 'Use the existing admission correction flow for this linked record.', 409);
-            if ((int)$row['version'] !== (int)$body['version']) ApiResponse::error('IMPORT_CHANGED', 'This source row changed. Refresh and reopen it.', 409);
-            $details = AdmissionImport::normalise(array_merge(json_decode($row['details_data'],true,512,JSON_THROW_ON_ERROR), array_intersect_key($body,array_flip(AdmissionImport::FIELDS))));
-            $save = $pdo->prepare('UPDATE admission_import_rows SET details_data = ?, version = version + 1, updated_by = ? WHERE institute_id = ? AND id = ?');
-            $save->execute([json_encode($details,JSON_THROW_ON_ERROR),$session['user_id'],$instituteId,$recordId]);
-            $this->audit((int)$session['user_id'],null,$instituteId,'ADMISSION_SOURCE_UPDATED','SUCCESS');
-            $pdo->commit();
-        } catch (Throwable $error) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $error; }
-        ApiResponse::json(['id'=>$recordId,'version'=>(int)$row['version']+1]);
-    }
-
     public function academicAdmissionRoutes(string $method, string $path, ?array $session): bool
     {
-        if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/imports(?:/([1-9][0-9]*))?$#', $path, $m) === 1) {
-            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
-            if ($method === 'GET' && !isset($m[2])) $this->admissionImports($session,(int)$m[1]);
-            if ($method === 'POST' && isset($m[2])) $this->updateAdmissionImport($session,(int)$m[1],(int)$m[2]);
-            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this source register.', 405);
-        }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/course-years$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method === 'GET') $this->batchCourseYears($session, (int) $m[1]);
-            if ($method === 'POST') $this->createBatchCourseYear($session, (int) $m[1]);
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/course-years/([1-9][0-9]*)/dates$#', $path, $m) === 1 && $method === 'POST') {

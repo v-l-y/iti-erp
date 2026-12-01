@@ -36,5 +36,5 @@ No cross-institute references; no duplicate active enrollment for the same inten
 Authentication for authorization; core institute/ITSU/trade masters; governing calendar publication; approved enrollment before Fee Management account opening.
 
 
-## Source-list imports and unpublished opening dates
-Capture incomplete historical lists in `admission_import_rows`; retain the original transcription and source reference separately from corrections. Missing details are not filled with defaults or fabricated contacts, SRNs, dates or portal status. Completion requires human source review and the normal admission/approval checks; source imports alone do not reserve seats. Require an actual admission date; supporting evidence is optional. Validate known opening dates and future-date restrictions. A source photo is not evidence of current institute affiliation, a 2026 NIMI seat allocation or SIDH verification.
+## Unpublished opening dates
+Missing details are not filled with defaults or fabricated contacts, SRNs, dates or portal status. Require an actual admission date; supporting evidence is optional. Validate known opening dates and future-date restrictions. A source photo is not evidence of current institute affiliation, a 2026 NIMI seat allocation or SIDH verification.
