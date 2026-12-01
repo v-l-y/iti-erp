@@ -179,7 +179,7 @@ final class FeeApi extends ApiModule
              FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ? ORDER BY id'
         );
         $ledger->execute([$instituteId, $account['id']]);
-        $due = $this->db->prepare('SELECT previous_due_date,next_due_date,change_source,reason,updated_by,created_at FROM fee_due_updates WHERE institute_id=? AND student_fee_account_id=? ORDER BY id DESC');
+        $due = $this->db->prepare('SELECT previous_due_date,next_due_date,change_source,reason,(SELECT username FROM users WHERE users.id=fee_due_updates.updated_by) AS updated_by,created_at FROM fee_due_updates WHERE institute_id=? AND student_fee_account_id=? ORDER BY id DESC');
         $due->execute([$instituteId,$account['id']]);
         $adjustments = $this->db->prepare('SELECT id,student_fee_charge_id,adjustment_number,adjustment_type,amount,reason,status,requested_by,approved_by,approved_at,created_at FROM student_fee_charge_adjustments WHERE institute_id=? AND student_fee_account_id=? ORDER BY id DESC');
         $adjustments->execute([$instituteId,$account['id']]);
