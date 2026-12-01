@@ -225,8 +225,8 @@ async function main() {
   await ok('approve waiver', p.post(`${I}/fee-waivers/${waiver}/decision`, { decision: 'APPROVED', allocations: wAcc.charges.map(c => ({ charge_id: c.id, amount: Number(c.amount).toFixed(2) })) }))
   checks.push({ label: 'Withdrawn trainee dues settled by waiver', pass: Number((await account(w.e)).account.balance) === 0 })
   bump('waivers')
-  // AITT 2026 (practical from 06.07.2026, result 10.08.2026 - DGT CTS Mains 2026 schedule): 20 pass, 3 fail.
-  const aitt = { course_year: 1, exam_date: '2026-07-08', result_declared_on: '2026-08-10' }
+  // AITT 2026 (2025-session practicals 06.07.2026, result 10.08.2026 - DGT CTS Mains 2026 schedule Rev 2.0): 20 pass, 3 fail.
+  const aitt = { course_year: 1, exam_date: '2026-07-06', result_declared_on: '2026-08-10' }
   for (const [i, a] of md.slice(0, 23).entries()) {
     const fail = i >= 20
     await ok('exam', p.post(`${I}/enrollments/${a.e.id}/exams`, { ...aitt, result_status: fail ? 'FAIL' : 'PASS', attendance_percentage: 82 + (i % 15), subjects: marks(fail) }))

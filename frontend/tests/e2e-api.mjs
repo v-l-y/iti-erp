@@ -114,6 +114,7 @@ async function main() {
   const p1 = await principal('a')
   const before = (await expectOk('New Principal session before setup', p1.get('/api/me')))
   record('First-institute setup is offered before any membership', before.first_institute_setup_available === true && before.institutes.length === 0)
+  await expectError('MIS code with a special character is refused (Annexure-II row 12)', p1.post('/api/institutes/initial', { official_name: 'Govt Test ITI', mis_code: 'PR-12/3', address_line: 'NH 30', village_city: 'Danapur', district: 'Patna', pin_code: '801503' }), 'VALIDATION_FAILED', 422)
   const inst = (await expectOk('Create first institute', p1.post('/api/institutes/initial', {
     official_name: `Govt Test ITI ${RUN}`, mis_code: `PR${RUN}`, address_line: 'NH 30', village_city: 'Danapur',
     district: 'Patna', pin_code: '801503', contact_number: '0612000000', email: `iti${RUN}@example.test`,
@@ -269,11 +270,11 @@ async function main() {
     await expectOk(`2025: SIDH verified with PRN ${label}`, p1.post(`${I}/admissions/${id}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: `SIDH-VER-${label}${RUN}`, prn: `PRN${label}${RUN}` }))
     prn[label] = (await p1.get(`${I}/enrollments`)).body.data.find(e => Number(e.admission_id) === id).id
   }
-  const aitt = { course_year: 1, exam_date: '2026-07-08', result_declared_on: '2026-08-10' }
+  const aitt = { course_year: 1, exam_date: '2026-07-06', result_declared_on: '2026-08-10' }
   await expectError('AITT dated before the 16.06.2026 training end is refused', p1.post(`${I}/enrollments/${prn.P}/exams`, { ...aitt, exam_date: '2026-06-10', result_status: 'PASS', attendance_percentage: 90, subjects: subjects() }), 'EXAM_BEFORE_TRAINING_END', 422)
   await expectError('Result declared before the exam date is refused', p1.post(`${I}/enrollments/${prn.P}/exams`, { ...aitt, result_declared_on: '2026-07-01', result_status: 'PASS', attendance_percentage: 90, subjects: subjects() }), 'RESULT_NOT_DECLARED', 422)
   await expectError('Attendance below 80% relaxed by a non-Principal', admin.post(`${I}/enrollments/${prn.P}/exams`, { ...aitt, result_status: 'PASS', attendance_percentage: 70, attendance_relaxation_reason: 'Medical leave', subjects: subjects() }), 'ATTENDANCE_BELOW_80', 409)
-  await expectOk('2025: AITT 2026 main attempt PASS (practical 08.07.2026, result 10.08.2026)', p1.post(`${I}/enrollments/${prn.P}/exams`, { ...aitt, result_status: 'PASS', attendance_percentage: 90, subjects: subjects() }))
+  await expectOk('2025: AITT 2026 main attempt PASS (practical 06.07.2026, result 10.08.2026)', p1.post(`${I}/enrollments/${prn.P}/exams`, { ...aitt, result_status: 'PASS', attendance_percentage: 90, subjects: subjects() }))
   await expectOk('2025: AITT 2026 main attempt FAIL for the second trainee', p1.post(`${I}/enrollments/${prn.F}/exams`, { ...aitt, result_status: 'FAIL', attendance_percentage: 86, subjects: subjects('FAIL') }))
   await expectError('Supplementary exam before the main result is refused', p1.post(`${I}/enrollments/${prn.F}/exams`, {
     course_year: 1, exam_date: '2026-08-05', result_status: 'PASS', result_declared_on: '2026-08-20',

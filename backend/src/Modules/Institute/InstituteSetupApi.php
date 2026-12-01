@@ -31,7 +31,11 @@ final class InstituteSetupApi extends ApiModule
         $phone = isset($body['contact_number']) ? trim((string) $body['contact_number']) : null;
         $email = isset($body['email']) ? strtolower(trim((string) $body['email'])) : null;
 
-        if ($name === '' || strlen($name) > 200 || $misCode === '' || strlen($misCode) > 30
+        // ITI MIS code: "Only Alphanumeric values (A to Z, 0 to 9) without any special characters" (DGT CTS calendar 2026, Annexure-II row 12).
+        if ($misCode !== '' && !preg_match('/^[A-Z0-9]{1,30}$/', $misCode)) {
+            ApiResponse::error('VALIDATION_FAILED', 'The ITI MIS code uses only letters A-Z and digits 0-9, up to 30 characters.', 422);
+        }
+        if ($name === '' || strlen($name) > 200 || $misCode === ''
             || $address === '' || strlen($address) > 255 || $village === '' || strlen($village) > 150
             || ($block !== null && strlen($block) > 150) || $district === '' || strlen($district) > 100
             || !preg_match('/^[0-9]{6}$/', $pin)
