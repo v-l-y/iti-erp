@@ -280,6 +280,15 @@ async function main() {
     course_year: 1, exam_date: '2026-08-05', result_status: 'PASS', result_declared_on: '2026-08-20',
     subjects: [{ subject_name: 'Trade Practical', maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' }],
   }), 'SUPPLEMENTARY_BEFORE_RESULT', 422)
+  // Three supplementary attempts are permitted (DGT-18011/4/2023, 14.11.2025). Dates below are test values after each result.
+  const failedPaper = [{ subject_name: 'Trade Practical', maximum_marks: 100, marks_obtained: 40, result_status: 'FAIL' }]
+  for (const [n, exam_date, result_declared_on] of [[1, '2026-08-20', '2026-09-01'], [2, '2026-09-10', '2026-09-20'], [3, '2026-10-01', '2026-10-10']]) {
+    await expectOk(`2025: supplementary attempt ${n} FAIL`, p1.post(`${I}/enrollments/${prn.F}/exams`, { course_year: 1, exam_date, result_declared_on, result_status: 'FAIL', subjects: failedPaper }))
+  }
+  await expectError('A fourth supplementary attempt is refused', p1.post(`${I}/enrollments/${prn.F}/exams`, {
+    course_year: 1, exam_date: '2026-10-20', result_declared_on: '2026-10-30', result_status: 'PASS',
+    subjects: [{ subject_name: 'Trade Practical', maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' }],
+  }), 'SUPPLEMENTARY_LIMIT_REACHED', 409)
   await expectOk('2025: complete enrollment after passing', p1.post(`${I}/enrollments/${prn.P}/status`, { status: 'COMPLETED', ended_reason: 'Passed AITT 2026' }))
   await expectError('Certificate dated before the result is refused', p1.post(`${I}/enrollments/${prn.P}/certificate/issue`, { certificate_number: `NTC${RUN}`, issued_on: '2026-08-05' }), 'CERTIFICATE_DATE_INVALID', 422)
   await expectOk('2025: issue NTC certificate', p1.post(`${I}/enrollments/${prn.P}/certificate/issue`, { certificate_number: `NTC${RUN}`, issued_on: '2026-08-20' }))

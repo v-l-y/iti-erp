@@ -209,8 +209,14 @@ final class ExaminationApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('SUPPLEMENTARY_NOT_ALLOWED', 'A supplementary attempt requires a prior failed or absent attempt.', 409);
             }
-            // A supplementary examination is scheduled after the earlier result is declared (DGT leftover/supplementary
-            // examination guidelines, e.g. order dated 21.11.2025 following the AITT 2025 mains result).
+            // "the three permissible number of supplementary attempts": the main AITT plus at most three supplementary
+            // attempts per course year (DGT order File No. DGT-18011/4/2023-O/o DIR (TT), FTS E-62494, dated 14.11.2025, para 1).
+            if ($attemptNumber > 4) {
+                $pdo->rollBack();
+                ApiResponse::error('SUPPLEMENTARY_LIMIT_REACHED', 'All three permissible supplementary attempts for this course year have been used.', 409);
+            }
+            // A supplementary examination is scheduled after the earlier result is declared (DGT order DGT-18011/4/2023,
+            // 14.11.2025: the leftover/supplementary examination follows the AITT mains result).
             if ($prior && ($prior['result_declared_on'] === null || $examDate <= $prior['result_declared_on'])) {
                 $pdo->rollBack();
                 ApiResponse::error('SUPPLEMENTARY_BEFORE_RESULT', 'A supplementary exam must be held after the previous result was declared on ' . ($prior['result_declared_on'] ?? 'its declaration date') . '.', 422);
