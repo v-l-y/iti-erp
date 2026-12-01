@@ -50,7 +50,7 @@ function validateApplication(values, references) {
   }
 }
 const studentFields = [
-  text('full_name','Trainee name',true), field('mobile_number','Mobile number','tel',true,[],'10 digits; unique for this trainee'),
+  {...text('full_name','Trainee name',true),group:'Trainee details'}, field('mobile_number','Mobile number','tel',true,[],'10 digits; unique for this trainee'),
   field('uid_number','UID / Aadhaar number','text',false,[],'Optional (SIDH allows the non-Aadhaar flow) · 12 digits'),
   select('gender','Gender',['MALE','FEMALE','OTHERS']), field('date_of_birth','Date of birth','date',true,[],'Must meet the trade\'s DGT minimum age on the session start date'),
   field('father_guardian_name','Father / guardian name','text',true,[],'English letters; DGT-supported punctuation'), field('mother_name','Mother name','text',true,[],'English letters; DGT-supported punctuation'),
@@ -62,10 +62,10 @@ const studentFields = [
 ]
 // Address (domicile) and 10th/SSC details: SIDH verifies trainee details against the 10th certificate.
 const profileFields = [
-  field('address_line','Address (house, village / town, post office)','text',true),
+  {...field('address_line','Address (house, village / town, post office)','text',true),group:'Address'},
   text('address_district','District',true), { ...text('address_state','State',true), hint: 'State of domicile' },
   field('address_pin_code','PIN code','text',true,[],'6 digits'),
-  field('tenth_board','10th / SSC board','text',false,[],'Required unless highest qualification is 8th'),
+  {...field('tenth_board','10th / SSC board','text',false,[],'Required unless highest qualification is 8th'),group:'10th / SSC certificate'},
   field('tenth_roll_number','10th roll number','text',false,[],'As printed on the 10th certificate'),
   field('tenth_passing_year','10th passing year','number',false,[],'YYYY'),
   { ...field('tenth_marks_percentage','10th marks (%)','number',false,[],'Optional · used for merit'), decimals: 2 },
@@ -75,7 +75,7 @@ function batchValues(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
   return batch ? { dgt_session_code: `8${batch.dgt_session}`, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No' } : {}
 }
-const application = { id: 'application', createLabel: 'New admission', formTitle: 'New admission', deriveValues: batchValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Capture the trainee details and confirm receipt of the signed undertaking.', endpoint: admissionEndpoint,
+const application = { id: 'application', createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission', deriveValues: batchValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Capture the trainee details and confirm receipt of the signed undertaking.', endpoint: admissionEndpoint,
   columns: ['id', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
   initialValues: (query, references) => {
     const imported = references.source_import_id?.find(item => Number(item.value) === Number(query.source_import_id))?.source
@@ -119,7 +119,7 @@ const application = { id: 'application', createLabel: 'New admission', formTitle
         }),
       ...studentFields,
       ...profileFields,
-      text('state_registration_number','State Registration Number (SRN)',true),
+      {...text('state_registration_number','State Registration Number (SRN)',true),group:'Admission details'},
       { ...text('dgt_session_code','DGT session code',true), readOnly: true, hint: 'From the selected admission session' }, date('admitted_on','Admission date',true),
       field('recorded_admission_reference','Admission reference','text',false,[],'Optional supporting reference.'),
       select('trainee_type','Trainee type',['PRIVATE','TRAINEE']),
@@ -168,8 +168,8 @@ function prefillResubmission(values, options) {
 const definition = {
   writePermission: 'admission.manage',
   sectionGroups: [
-    {title:'Admission',ids:['application','imports','resubmit','portal','verification']},
-    {title:'Enrollment',ids:['enrollment','enrollmentStatus']},
+    {title:'Admission',subtitle:'Record a trainee\'s application for a batch, track Bihar DET/SIDH status and approve it. Approval creates the enrollment.',ids:['application','imports','resubmit','portal','verification']},
+    {title:'Enrollment',subtitle:'One enrollment per approved admission, kept for the whole course (no new admission for Second Year). Complete, withdraw or cancel it here; its fee account stays in Fees.',ids:['enrollment','enrollmentStatus']},
   ],
   title: 'Admissions', subtitle: 'Capture trainee information, review the application and link approved enrollment', readiness: 'Applications & decisions connected',
   sections: [

@@ -540,3 +540,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .p-dialog-content .form-actions { position: sticky; bottom: 0; z-index: 2; margin-top: 8px; padding-bottom: 12px; background: #fff; }
 .p-select-overlay { max-width: calc(100vw - 16px); }
 .p-select-overlay .p-select-option { white-space: normal; }
+
+/* UI review fixes (Medium/Low): readable helper text, visible focus, form grouping, table text. */
+.erp-list-footer span, .command-count, .erp-list-toolbar p, .access-summary dt { color: #5b6675; }
+.p-inputtext.p-inputtext:enabled:focus, .p-textarea.p-textarea:enabled:focus, .p-select.p-select.p-focus, .p-inputnumber-input.p-inputnumber-input:enabled:focus, .p-datepicker-input.p-datepicker-input:enabled:focus { box-shadow: 0 0 0 3px rgb(0 120 212 / .28); }
+.form-group-heading { grid-column: 1 / -1; margin: 10px 0 -6px; padding-top: 12px; border-top: 1px solid #e3e8ee; color: #263a52; font-size: .82rem; font-weight: 700; letter-spacing: .02em; }
+.form-grid > .form-group-heading:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.erp-table .p-datatable-tbody > tr > td { font-size: .8125rem; color: #4f5d6e; }
+.erp-table .p-datatable-thead > tr > th { font-size: .72rem; }
+.access-layout .access-summary { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.access-layout .access-summary dd { font-size: .9rem; overflow-wrap: break-word; word-break: normal; }
+@media (min-width: 761px) { .erp-record-layout.access-layout { grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); } }
+.app-loading { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #4f5d6e; font-size: .95rem; background: #f4f6fa; }
+.forgot-link { align-self: flex-end; margin-top: 4px; }

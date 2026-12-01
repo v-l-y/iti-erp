@@ -87,6 +87,24 @@ const filteredRecords = computed(() => {
 watch(() => section.value.deriveValues?.(form.value, referenceOptions.value), values => {
   if (values) Object.assign(form.value, values)
 })
+// A field may be shown or required only for some form states (for example the chosen action).
+function isHidden(f) { return typeof f.hidden === 'function' ? f.hidden(form.value) : Boolean(f.hidden) }
+function isRequired(f) { return typeof f.required === 'function' ? f.required(form.value) : Boolean(f.required) }
+const visibleFields = computed(() => section.value.fields.filter(item => !isHidden(item)))
+// Escape closes the form unless an open dropdown or date panel should close first.
+function escapeDialog(close) { if (!document.querySelector('.p-select-overlay, .p-datepicker-panel')) close() }
+// Detail dialogs: hide internal record numbers and show money in rupees.
+const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
+const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_no$)/.test(key))
+function formatDetail(key, value) {
+  if (value !== null && value !== '' && /(amount|balance)$/.test(key) && Number.isFinite(Number(value))) return rupees.format(Number(value))
+  return formatIst(value) ?? '-'
+}
+function createDisabledReason() {
+  if (canCreate.value || previewMode.value) return undefined
+  const permission = [section.value.writePermission || module.value.writePermission].flat().filter(Boolean)[0]
+  return permission ? `Needs the "${humanize(permission.replace('.', '_'))}" permission for this institute.` : undefined
+}
 // Codes, registration numbers, dates and shift names read wrongly when broken across lines.
 function nowrapColumn(name) {
   return /(^|_)code$|(^|_)date$|_on$|_at$|^shift_name$|^prn$|registration_number$/.test(name) ? 'cell-nowrap' : undefined
@@ -150,7 +168,9 @@ async function loadRecords() {
       openForm(initial)
     }
   } catch (error) {
-    if (version === loadVersion) listError.value = error.message
+    if (version === loadVersion) listError.value = error.status === 403
+      ? 'You do not have permission to view this register in this institute. Ask the Principal to grant the matching view permission.'
+      : error.message
   } finally {
     if (version === loadVersion) loading.value = false
   }
@@ -243,6 +263,7 @@ function checkTypedDate(name, event) {
 function validate() {
   const found = {}
   for (const f of section.value.fields) {
+    if (isHidden(f)) continue
     const raw = form.value[f.name]
     const value = raw instanceof Date ? raw.toISOString() : String(raw ?? '').trim()
     if (f.type === 'feeItems') {
@@ -255,7 +276,7 @@ function validate() {
       }
       continue
     }
-    if (f.required && !value) found[f.name] = 'This field is required'
+    if (isRequired(f) && !value) found[f.name] = 'This field is required'
     if (value && f.type === 'number' && !Number.isFinite(Number(raw))) found[f.name] = 'Enter a valid number'
     if (value && f.type === 'number' && Number(raw) < 0) found[f.name] = 'Must not be negative'
     if (f.name === 'pin_code' && value && !/^\d{6}$/.test(value)) found[f.name] = 'Enter a six-digit PIN code'
@@ -444,7 +465,7 @@ async function submitActionDueDate() {
     </div>
     <div class="erp-command-bar">
       <div class="command-context"><i class="pi pi-table"></i><strong>{{ section.label }}</strong><span class="command-count">{{ listError ? 'Register unavailable' : previewMode ? 'Preview only' : (loading ? 'Loading…' : `${records.length} records`) }}</span></div>
-      <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><Button v-if="!section.noCreate && !section.readOnly" :label="section.createLabel || 'New record'" icon="pi pi-plus" :disabled="!canCreate" @click="openForm" /></div>
+      <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><span v-if="!section.noCreate && !section.readOnly" :title="createDisabledReason()"><Button :label="section.createLabel || 'New record'" icon="pi pi-plus" :disabled="!canCreate" @click="openForm" /></span></div>
     </div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div>
     <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
@@ -462,7 +483,7 @@ async function submitActionDueDate() {
         <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :paginator="filteredRecords.length > 25" :rows="25" class="erp-table" :row-hover="true" scrollable responsive-layout="scroll" :loading="loading">
           <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :body-class="nowrapColumn(column)"><template #body="{ data }">{{ formatIst(section.cellValue ? section.cellValue(data, column) : data[column]) }}</template></Column>
           <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right" body-class="cell-actions"><template #body="{ data }"><template v-for="action in section.rowActions.filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(data)))" :key="action.label"><RouterLink v-if="action.to" :to="action.to(data)" class="p-button p-button-sm p-button-secondary">{{ action.label }}</RouterLink><Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="action.openForm ? openForm(action.openForm(data)) : runAction(data, action)" /></template></template></Column>
-          <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (canCreate && !section.noCreate ? 'Create a record to start using this register.' : 'Saved records will appear here when available.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
+          <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (canCreate && !section.noCreate ? (section.emptyHint || 'Create a record to start using this register.') : 'Saved records will appear here when available.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
         </DataTable>
         <div v-if="!listError && !$slots[section.id]" class="erp-list-footer"><span>{{ filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records` }}</span><span>{{ endpoint && !previewMode ? 'Connected to institute workspace' : 'Local preview: changes are not saved' }}</span></div>
       </section>
@@ -470,11 +491,13 @@ async function submitActionDueDate() {
     <Dialog v-model:visible="dialogVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <div class="dialog-context"><i class="pi pi-file-edit"></i><span>{{ section.description }}</span></div>
       <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
-      <form class="details-form" novalidate @submit.prevent="submitForm">
+      <form class="details-form" novalidate @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">
         <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
         <div class="form-grid">
-          <div v-for="field in section.fields.filter(item => !item.hidden)" :key="section.id + field.name" :class="['form-field', { 'wide-field': field.type === 'textarea' || field.type === 'feeItems' }]">
-            <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="field.required" class="required">*</span></label>
+          <template v-for="field in visibleFields" :key="section.id + field.name">
+          <h3 v-if="field.group" class="form-group-heading wide-field">{{ field.group }}</h3>
+          <div :class="['form-field', { 'wide-field': field.type === 'textarea' || field.type === 'feeItems' }]">
+            <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="required">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
             <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Select an option" :invalid="Boolean(errors[field.name])" @update:model-value="loadDependentOptionsFor(field)" />
             <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="0" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
@@ -487,20 +510,21 @@ async function submitActionDueDate() {
               <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
             </div>
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" />
-            <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.hint||undefined" :readonly="field.readOnly" :invalid="Boolean(errors[field.name])" />
+            <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :invalid="Boolean(errors[field.name])" />
             <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small><small v-else-if="field.hint" class="field-hint">{{ field.hint }}</small>
           </div>
+          </template>
         </div>
         <div v-if="preview && previewMode" class="erp-draft-review" aria-live="polite"><strong><i class="pi pi-check-circle"></i> {{ endpoint && !previewMode ? 'Ready to save' : 'Draft reviewed' }}</strong><span>{{ endpoint && !previewMode ? 'Validation passed. Saving will submit this record to the institute API.' : 'Validation passed. This preview has not been saved or submitted.' }}</span><dl class="preview-grid"><div v-for="item in previewFields" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div></dl></div>
-        <div class="form-actions"><Button label="Close" severity="secondary" type="button" @click="dialogVisible=false" /><Button :label="endpoint && !previewMode ? 'Save record' : 'Review draft'" :icon="endpoint && !previewMode ? 'pi pi-save' : 'pi pi-check'" type="submit" :loading="saving" /></div>
+        <div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="dialogVisible=false" /><Button :label="endpoint && !previewMode ? (section.saveLabel || 'Save record') : 'Review draft'" :icon="endpoint && !previewMode ? 'pi pi-save' : 'pi pi-check'" type="submit" :loading="saving" /></div>
       </form>
     </Dialog>
     <Dialog v-model:visible="detailVisible" modal :header="detailTitle" :style="{ width: 'min(1100px, 96vw)' }" :breakpoints="{ '640px': '98vw' }">
       <div v-if="detailLoading" class="loading-state">Loading records…</div>
       <div v-else-if="detailError" class="notice error-notice" role="alert">{{ detailError }}</div>
       <div v-else-if="detailRecord" class="account-history">
-        <section v-if="detailRecord.account" class="account-history-summary"><h3>Account summary</h3><dl class="access-summary"><div v-for="(value,key) in detailRecord.account" :key="key"><dt>{{ humanize(key) }}</dt><dd>{{ formatIst(value) ?? '-' }}</dd></div></dl></section>
-        <section v-for="([name,rows]) in detailSections" :key="name" class="account-history-section"><h3>{{ humanize(name) }} <span>({{ rows.length }})</span></h3><DataTable v-if="rows.length" :value="rows" responsive-layout="scroll" class="erp-table"><Column v-for="column in Object.keys(rows[0])" :key="column" :field="column" :header="humanize(column)"><template #body="{ data }">{{ formatIst(data[column]) }}</template></Column></DataTable><p v-else class="field-hint">No {{ humanize(name).toLocaleLowerCase() }} recorded yet.</p></section>
+        <section v-if="detailRecord.account" class="account-history-summary"><h3>Account summary</h3><dl class="access-summary"><div v-for="key in detailKeys(detailRecord.account)" :key="key"><dt>{{ humanize(key) }}</dt><dd>{{ formatDetail(key, detailRecord.account[key]) }}</dd></div></dl></section>
+        <section v-for="([name,rows]) in detailSections" :key="name" class="account-history-section"><h3>{{ humanize(name) }} <span>({{ rows.length }})</span></h3><DataTable v-if="rows.length" :value="rows" responsive-layout="scroll" class="erp-table"><Column v-for="column in detailKeys(rows[0])" :key="column" :field="column" :header="humanize(column)"><template #body="{ data }">{{ formatDetail(column, data[column]) }}</template></Column></DataTable><p v-else class="field-hint">No {{ humanize(name).toLocaleLowerCase() }} recorded yet.</p></section>
       </div>
     </Dialog>
     <Dialog v-model:visible="actionDialogVisible" modal header="Set next due date" :style="{ width: 'min(520px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">

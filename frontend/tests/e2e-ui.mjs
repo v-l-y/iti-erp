@@ -60,7 +60,7 @@ async function typeDate(sid, name, ddmmyyyy) {
   await input.press('Escape')
 }
 async function saveRecord(expectText = null) {
-  await dialog().getByRole('button', { name: 'Save record' }).click()
+  await dialog().locator('.form-actions button[type=submit]').click()
   // Saved when no dialog remains visible; failed when the dialog shows an error.
   const handle = await page.waitForFunction(() => {
     const visible = [...document.querySelectorAll('.p-dialog')].filter(node => node.offsetParent !== null)
