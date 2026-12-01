@@ -11,7 +11,7 @@ The initial trusted Principal invitation remains the bootstrap path because a ne
 - `users`: username/email identity, password hash, activation state and one-time initial setup authorization.
 - `roles`: fixed `PRINCIPAL` and `ADMINISTRATOR` roles.
 - `user_institute_roles`: institute memberships and role grant/revocation history.
-- `user_institute_permissions`: per-membership permission grants and revocation history.
+- `user_institute_permissions`: per-membership permission grants and revocation history. The legacy `role_permissions` table is not part of the schema; upgraded databases remove it with `bin/upgrade-remove-role-permissions.php` (backup first, drop only after every grant is in memberships).
 - `pending_principal_changes`: institute and old-membership reference for a pending Principal handover.
 - `pending_principal_permissions`: selected permissions to apply atomically when the invitation is accepted.
 - `auth_sessions`: hashed session token and expiry/revocation state.
