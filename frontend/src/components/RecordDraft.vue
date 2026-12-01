@@ -161,12 +161,14 @@ async function loadDependentOptions(field) {
   const currentForm = form.value
   const currentSection = section.value
   const instituteId = session.activeInstitute?.id
-  const accountId = form.value[source.accountField]
+  // The account comes from a form field, or is derived from another choice (for example a pending waiver).
+  const accountOf = () => source.accountFrom ? source.accountFrom(form.value, referenceOptions.value) : form.value[source.accountField]
+  const accountId = accountOf()
   const version = (dependentLoadVersions.get(field.name) || 0) + 1
   dependentLoadVersions.set(field.name, version)
   const isCurrent = () => dependentLoadVersions.get(field.name) === version
     && form.value === currentForm && section.value === currentSection
-    && session.activeInstitute?.id === instituteId && form.value[source.accountField] === accountId
+    && session.activeInstitute?.id === instituteId && accountOf() === accountId
   referenceOptions.value[field.name] = []
   form.value[field.name] = ''
   if (!accountId) return
@@ -178,7 +180,7 @@ async function loadDependentOptions(field) {
       .map(row => ({ row, remaining: Number(row.amount) - Number(row.paid_amount) - Number(row.waived_amount) + Number(row.adjusted_amount || 0) }))
       .filter(item => source.includeSettled || item.remaining > 0)
       .map(({ row, remaining }) => ({
-        label: `${row.head_name} - ${row.description || `Charge #${row.id}`} - Rs. ${remaining.toFixed(2)} remaining`,
+        label: `${row.head_name} · Charge #${row.id}${row.description && row.description !== row.head_name ? ` · ${row.description}` : ''} · Rs. ${remaining.toFixed(2)} remaining`,
         value: Number(row.id),
       }))
   } catch (error) {
@@ -456,7 +458,7 @@ async function submitActionDueDate() {
         <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :paginator="filteredRecords.length > 25" :rows="25" class="erp-table" :row-hover="true" responsive-layout="scroll" :loading="loading">
           <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)"><template #body="{ data }">{{ formatIst(section.cellValue ? section.cellValue(data, column) : data[column]) }}</template></Column>
           <Column v-if="section.rowActions?.length" header="Actions"><template #body="{ data }"><template v-for="action in section.rowActions.filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(data)))" :key="action.label"><RouterLink v-if="action.to" :to="action.to(data)" class="p-button p-button-sm p-button-secondary">{{ action.label }}</RouterLink><Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="action.openForm ? openForm(action.openForm(data)) : runAction(data, action)" /></template></template></Column>
-          <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (section.readOnly ? 'Saved history will appear here after an action is recorded.' : 'Create a record to start using this register.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
+          <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (canCreate && !section.noCreate ? 'Create a record to start using this register.' : 'Saved records will appear here when available.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
         </DataTable>
         <div v-if="!listError && !$slots[section.id]" class="erp-list-footer"><span>{{ filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records` }}</span><span>{{ endpoint && !previewMode ? 'Connected to institute workspace' : 'Local preview: changes are not saved' }}</span></div>
       </section>

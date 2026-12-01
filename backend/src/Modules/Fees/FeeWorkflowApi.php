@@ -249,7 +249,7 @@ final class FeeWorkflowApi extends ApiModule
                 $this->feeLedgerWriter->post($instituteId,(int)$w['student_fee_account_id'],'WAIVER','WAIVER',$waiverId,0,$waiveCents,(int)$session['user_id']);
                 $this->reconcilePostingDue(
                     $instituteId, (int)$w['student_fee_account_id'], $postingAccount,
-                    'WAIVER', (int)$session['user_id'], null, $w['reason']
+                    'WAIVER', (int)$session['user_id'], $body['next_due_date'] ?? null, $w['reason']
                 );
             }else $pdo->prepare("UPDATE fee_waivers SET status='REJECTED',approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$waiverId,$instituteId]);
             $pdo->commit();
