@@ -285,7 +285,30 @@ final class AcademicAdmissionApi extends ApiModule
         return true;
     }
 
+    // Admission lists carry only what the registers and pickers show; personal details (Aadhaar, date of birth,
+    // parents, address, 10th certificate) come from the single-record detail below.
+    private const ADMISSION_FROM = "FROM admissions a
+             JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
+             JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+             JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+             LEFT JOIN users portal_user ON portal_user.id = a.portal_updated_by";
+
     public function admissions(array $session, int $instituteId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'admission.view');
+        $this->respondList(
+            "SELECT a.id, a.student_id, st.full_name, st.mobile_number,
+                    a.batch_id, b.batch_code, ai.dgt_session AS academic_year,
+                    a.state_registration_number, a.dgt_session_code, a.admitted_on, a.trainee_type, a.admission_status,
+                    a.recorded_admission_reference, a.portal_status, a.portal_reference, a.portal_updated_at,
+                    portal_user.username AS portal_updated_by,
+                    a.verification_status, a.prn, a.decision_on, a.decision_note",
+            self::ADMISSION_FROM, 'a.institute_id = ?', [$instituteId], 'a.created_at DESC, a.id DESC',
+            ['st.full_name', 'st.mobile_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
+        );
+    }
+
+    public function admissionDetail(array $session, int $instituteId, int $admissionId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
         $stmt = $this->db->prepare(
@@ -301,28 +324,26 @@ final class AcademicAdmissionApi extends ApiModule
                     a.recorded_admission_reference, a.portal_status, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note
-             FROM admissions a
-             JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
-             JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
-             JOIN academic_intakes ai ON ai.id = b.academic_intake_id
-             LEFT JOIN users portal_user ON portal_user.id = a.portal_updated_by
-             WHERE a.institute_id = ? ORDER BY a.created_at DESC, a.id DESC"
+             " . self::ADMISSION_FROM . "
+             WHERE a.institute_id = ? AND a.id = ?"
         );
-        $stmt->execute([$instituteId]);
-        ApiResponse::json(['data' => $stmt->fetchAll()]);
+        $stmt->execute([$instituteId, $admissionId]);
+        $row = $stmt->fetch();
+        if (!$row) ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found.', 404);
+        ApiResponse::json(['data' => $row]);
     }
 
     public function enrollments(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
-        $stmt = $this->db->prepare(
+        $this->respondList(
             "SELECT e.id, e.admission_id, e.student_id, st.full_name, st.mobile_number,
                     e.status, e.enrolled_at, e.ended_at, e.ended_reason,
                     ended_user.username AS ended_by,
                     a.state_registration_number, a.prn, a.portal_status,
                     b.id AS batch_id, b.batch_code, ai.dgt_session AS year_code, t.trade_name, t.duration_months,
-                    u.cts_trade_id, u.unit_number, s.shift_name
-             FROM enrollments e
+                    u.cts_trade_id, u.unit_number, s.shift_name",
+            "FROM enrollments e
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
              JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
              JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
@@ -331,11 +352,10 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
-             LEFT JOIN users ended_user ON ended_user.id = e.ended_by
-             WHERE e.institute_id = ? ORDER BY e.enrolled_at DESC, e.id DESC"
+             LEFT JOIN users ended_user ON ended_user.id = e.ended_by",
+            'e.institute_id = ?', [$instituteId], 'e.enrolled_at DESC, e.id DESC',
+            ['st.full_name', 'st.mobile_number', 'a.state_registration_number', 'a.prn', 'b.batch_code', 't.trade_name', 'e.status', 'CAST(e.id AS CHAR)'],
         );
-        $stmt->execute([$instituteId]);
-        ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
     public function enrollmentStatus(array $session, int $instituteId, int $enrollmentId): never
@@ -1386,6 +1406,11 @@ final class AcademicAdmissionApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/([1-9][0-9]*)/resubmit$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $this->resubmitAdmission($session, (int) $m[1], (int) $m[2]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/([1-9][0-9]*)$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'GET') $this->admissionDetail($session, (int) $m[1], (int) $m[2]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/([1-9][0-9]*)/history$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);

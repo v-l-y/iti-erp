@@ -194,6 +194,22 @@ async function main() {
   await expectError('Duplicate mobile number', p1.post(`${I}/admissions`, trainee(batch.id, {}, { mobile_number: main.student.mobile_number })), 'MOBILE_IN_USE', 409)
   await expectError('Duplicate email', p1.post(`${I}/admissions`, trainee(batch.id, {}, { email: main.student.email })), 'EMAIL_IN_USE', 409)
   await expectOk('Approve admission', p1.post(`${I}/admissions/${admission}/decision`, { decision: 'APPROVED', decision_note: 'Documents verified' }))
+  // Lists carry only what the registers show; personal details come from the single-record detail.
+  const personal = ['uid_number', 'date_of_birth', 'father_guardian_name', 'mother_name', 'email', 'address_line', 'tenth_roll_number']
+  const fullList = (await expectOk('Read admissions list', p1.get(`${I}/admissions`))).data
+  record('Admissions list leaves out Aadhaar and other personal details', fullList.length > 0 && personal.every(k => !(k in fullList[0])))
+  const detail = (await expectOk('Read one admission in full', p1.get(`${I}/admissions/${admission}`))).data
+  record('Admission detail has the personal details for editing', detail.id === admission && 'uid_number' in detail && detail.date_of_birth === main.student.date_of_birth)
+  const page = await expectOk('Read one page of admissions', p1.get(`${I}/admissions?limit=1&offset=0&q=`))
+  record('A page has at most the limit and the total count', page.data.length === 1 && page.total >= 1 && page.limit === 1)
+  const found = await expectOk('Server-side search by SRN', p1.get(`${I}/admissions?limit=25&offset=0&q=${main.state_registration_number}`))
+  record('Search covers every record, not only the loaded page', found.total === 1 && found.data[0].id === admission)
+  const pagedEnrollments = await expectOk('Read one page of enrollments', p1.get(`${I}/enrollments?limit=5&offset=0&q=`))
+  record('Enrollment page reports its total', Array.isArray(pagedEnrollments.data) && Number.isInteger(pagedEnrollments.total))
+  const pagedAccounts = await expectOk('Read one page of fee accounts', p1.get(`${I}/fee-accounts?limit=5&offset=0&q=`))
+  record('Fee account page reports its total', Array.isArray(pagedAccounts.data) && Number.isInteger(pagedAccounts.total))
+  await expectError('Paging limit above 100 is refused', p1.get(`${I}/admissions?limit=500`), 'VALIDATION_FAILED', 422)
+  await expectError('Unknown admission detail', p1.get(`${I}/admissions/99999999`), 'ADMISSION_NOT_FOUND', 404)
   const enrollments = (await expectOk('List enrollments', p1.get(`${I}/enrollments`))).data
   const enrollment = enrollments.find(e => Number(e.admission_id) === admission)
   record('Enrollment created on approval', Boolean(enrollment && enrollment.status === 'ACTIVE'))
@@ -369,6 +385,7 @@ async function main() {
     district: 'Gaya', pin_code: '823001',
   }))
   await expectError('Other institute cannot read batches', p2.get(`${I}/batches`), 'FORBIDDEN', 403)
+  await expectError('Other institute cannot read an admission in full', p2.get(`${I}/admissions/${admission}`), 'FORBIDDEN', 403)
   await expectError('Other institute cannot read the institute profile', p2.get(I), 'FORBIDDEN', 403)
   await expectError('Other institute cannot approve admissions', p2.post(`${I}/admissions/${second}/decision`, { decision: 'REJECTED' }), 'FORBIDDEN', 403)
 }

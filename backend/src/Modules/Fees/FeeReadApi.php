@@ -9,17 +9,20 @@ final class FeeReadApi extends ApiModule
     public function feeAccountList(array $session,int $instituteId):never
     {
         $this->authorizeInstitute($session,$instituteId,'fees.view');
-        $stmt=$this->db->prepare(
+        $this->respondList(
             'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,
-                    st.full_name,st.mobile_number,ad.state_registration_number,
-                    COALESCE((SELECT SUM(l.debit_amount-l.credit_amount) FROM student_fee_ledger_entries l WHERE l.institute_id=a.institute_id AND l.student_fee_account_id=a.id),0) AS balance
-             FROM student_fee_accounts a
+                    st.full_name,st.mobile_number,ad.state_registration_number,COALESCE(lb.balance,0) AS balance',
+            // The institute's ledger is totalled once per account and joined, so the cost does not depend on
+            // the database choosing the right index for a per-row subquery (it can pick a full scan per account).
+            'FROM student_fee_accounts a
+             LEFT JOIN (SELECT student_fee_account_id,SUM(debit_amount-credit_amount) AS balance FROM student_fee_ledger_entries
+                        WHERE institute_id=? GROUP BY student_fee_account_id) lb ON lb.student_fee_account_id=a.id
              JOIN enrollments e ON e.id=a.enrollment_id AND e.institute_id=a.institute_id
              JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
-             JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id
-             WHERE a.institute_id=? ORDER BY st.full_name,a.id'
+             JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id',
+            'a.institute_id=?',[$instituteId,$instituteId],'st.full_name,a.id',
+            ['st.full_name','st.mobile_number','ad.state_registration_number','a.account_status','CAST(a.id AS CHAR)'],
         );
-        $stmt->execute([$instituteId]);ApiResponse::json(['data'=>$stmt->fetchAll()]);
     }
 
     public function feeReceipts(array $session,int $instituteId,int $accountId):never

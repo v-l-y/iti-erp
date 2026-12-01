@@ -28,6 +28,41 @@ abstract class ApiModule
         $this->auditLogger->record($actorId, $targetId, $instituteId, $event, $outcome);
     }
 
+    /**
+     * Respond with a register list. Without `limit` the whole list is returned as before (form dropdowns use it).
+     * With `?limit=1..100&offset=N&q=text` one page is returned with the total matching count, and `q` searches
+     * the given columns on the server, so search covers every record rather than only the loaded page.
+     *
+     * @param list<mixed> $params values for the placeholders in $where
+     * @param list<string> $searchColumns SQL expressions matched with LIKE '%q%'
+     */
+    protected function respondList(string $select, string $from, string $where, array $params, string $order, array $searchColumns): never
+    {
+        $limitParam = $this->request->query('limit');
+        if ($limitParam === null) {
+            $stmt = $this->db->prepare("$select $from WHERE $where ORDER BY $order");
+            $stmt->execute($params);
+            ApiResponse::json(['data' => $stmt->fetchAll()]);
+        }
+        $limit = filter_var($limitParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
+        $offset = filter_var($this->request->query('offset', '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        $search = $this->request->query('q', '');
+        if ($limit === false || $offset === false || !is_string($search) || strlen($search) > 100) {
+            ApiResponse::error('VALIDATION_FAILED', 'Use limit 1-100, a non-negative offset and a search of up to 100 characters.', 422);
+        }
+        $search = trim($search);
+        if ($search !== '') {
+            $like = '%' . addcslashes($search, '%_\\') . '%';
+            $where .= ' AND (' . implode(' OR ', array_map(static fn(string $column): string => "$column LIKE ?", $searchColumns)) . ')';
+            $params = [...$params, ...array_fill(0, count($searchColumns), $like)];
+        }
+        $count = $this->db->prepare("SELECT COUNT(*) $from WHERE $where");
+        $count->execute($params);
+        $stmt = $this->db->prepare("$select $from WHERE $where ORDER BY $order LIMIT $limit OFFSET $offset");
+        $stmt->execute($params);
+        ApiResponse::json(['data' => $stmt->fetchAll(), 'total' => (int) $count->fetchColumn(), 'limit' => $limit, 'offset' => $offset]);
+    }
+
     /** @return array<string, mixed> */
     protected function validatedBody(): array
     {

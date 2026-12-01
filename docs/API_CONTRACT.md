@@ -18,6 +18,12 @@ This document describes the shared HTTP behavior implemented by the PHP API. Rou
 - `GET /api/institutes/{id}/admissions/{admissionId}/history` returns `data.review_history` and `data.portal_history`, including historical portal observations and legacy resubmission resets.
 - `POST /api/institutes/{id}/admissions/{admissionId}/decision` checks local eligibility and available capacity again before creating enrollment. SIDH verification and PRN are not prerequisites for institute approval.
 
+## Register lists and paging
+
+- `GET /api/institutes/{id}/admissions`, `/enrollments` and `/fee-accounts` return only the columns the registers and pickers show (name, mobile, SRN, batch, dates, statuses, PRN, balance). Aadhaar, date of birth, parents, email, address and 10th-certificate details are not in any list.
+- `GET /api/institutes/{id}/admissions/{admissionId}` (`admission.view`) returns one admission with the trainee's full details; the Edit application form loads it when an application is chosen. `ADMISSION_NOT_FOUND` (404) for an unknown id; another institute gets `FORBIDDEN` (403).
+- Paging: add `?limit=1..100&offset=N&q=text`. The response is `{data, total, limit, offset}`; `q` is matched on the server against name, mobile, SRN, PRN, batch code and status (fee accounts: name, mobile, SRN, status), so search covers every record. Without `limit` the full list is returned as before; form pickers use that. Invalid paging values give `VALIDATION_FAILED` (422).
+
 ## Request lifecycle
 
 ```text
