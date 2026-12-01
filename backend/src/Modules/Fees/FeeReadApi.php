@@ -115,6 +115,8 @@ final class FeeReadApi extends ApiModule
                 $pdo->prepare("INSERT INTO fee_due_updates (institute_id,student_fee_account_id,previous_due_date,next_due_date,change_source,reason,updated_by) VALUES (?,?,NULL,?,'MANUAL',?,?)")
                     ->execute([$instituteId,$accountId,$date,$reason,$session['user_id']]);
             }
+            // Who closed or reopened the account, and when (audit log; the account row keeps only its status).
+            $this->audit((int)$session['user_id'],null,$instituteId,$action==='close'?'FEE_ACCOUNT_CLOSED':'FEE_ACCOUNT_REOPENED','SUCCESS');
             $pdo->commit();
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'account_status'=>$status]);
