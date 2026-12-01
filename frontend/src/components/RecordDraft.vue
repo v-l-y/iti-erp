@@ -190,7 +190,8 @@ async function loadRecords() {
   if (!endpoint.value || previewMode.value || section.value.writeOnly) return
   loading.value = true
   try {
-    const dynamicFields = canCreate.value ? section.value.fields.filter(item => item.optionsFrom) : []
+    // Pickers with optionsFrom.serverSearch load matches as the user types instead of the whole list.
+    const dynamicFields = canCreate.value ? section.value.fields.filter(item => item.optionsFrom && !item.optionsFrom.serverSearch) : []
     const recordsPath = serverPaged.value ? pagedPath() : endpoint.value
     const paths = [...new Set([recordsPath, ...dynamicFields.map(item => {
       const path = item.optionsFrom.endpoint
@@ -286,6 +287,40 @@ watch(() => [props.definition, route.query.tab], () => {
 }, { immediate: true })
 watch(() => [selected.value, session.activeInstitute?.id, route.path], loadRecords, { immediate: true })
 function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
+// Server-searched pickers: up to 20 matches per query; the chosen record is kept so the field always shows it.
+const SEARCH_LIMIT = 20
+const optionSearchTimers = {}
+const optionSearchVersions = {}
+async function searchOptions(field, query = '') {
+  const source = field.optionsFrom
+  const path = typeof source.endpoint === 'function' ? source.endpoint(session.activeInstitute?.id) : source.endpoint
+  if (!path) return
+  const version = (optionSearchVersions[field.name] || 0) + 1
+  optionSearchVersions[field.name] = version
+  try {
+    const result = await apiGet(`${path}${path.includes('?') ? '&' : '?'}limit=${SEARCH_LIMIT}&offset=0&q=${encodeURIComponent(query.trim())}${source.serverQuery ? `&${source.serverQuery}` : ''}`)
+    if (optionSearchVersions[field.name] !== version) return
+    const found = (result?.data || []).filter(row => !source.filter || source.filter(row))
+      .map(row => ({ label: source.label(row), value: row[source.value || 'id'], source: row, searchText: Object.values(row).filter(v => v !== null && typeof v !== 'object').join(' ') }))
+    const current = (referenceOptions.value[field.name] || []).find(option => option.value === form.value[field.name])
+    referenceOptions.value[field.name] = current && !found.some(option => option.value === current.value) ? [current, ...found] : found
+  } catch (error) {
+    apiError.value = error.message
+  }
+}
+function searchOptionsSoon(field, query) {
+  clearTimeout(optionSearchTimers[field.name])
+  optionSearchTimers[field.name] = setTimeout(() => searchOptions(field, query), 250)
+}
+// When a form opens, each searched picker loads its first matches; a value set beforehand (an edit form or a
+// row action) is looked up by its id so its label shows.
+function resolveSearchedValues() {
+  for (const field of section.value.fields.filter(item => item.optionsFrom?.serverSearch)) {
+    const value = form.value[field.name]
+    if (value && !(referenceOptions.value[field.name] || []).some(option => option.value === value)) searchOptions(field, String(value))
+    else if (!value) searchOptions(field)
+  }
+}
 function openForm(initialValues = {}) {
   initForm()
   const normalized = { ...initialValues }
@@ -298,6 +333,7 @@ function openForm(initialValues = {}) {
   }
   form.value = { ...form.value, ...normalized }
   dialogVisible.value = true
+  resolveSearchedValues()
 }
 function checkTypedDate(name, event) {
   const text = event.target.value.trim()
@@ -550,7 +586,7 @@ async function submitActionDueDate() {
           <div v-else :class="['form-field', { 'wide-field': field.wide || field.type === 'textarea' || field.type === 'feeItems' }]">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="required">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
-            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Select an option" :invalid="Boolean(errors[field.name])" @update:model-value="loadDependentOptionsFor(field)" />
+            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? 'Type a name, SRN or mobile' : 'Select an option'" :invalid="Boolean(errors[field.name])" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
             <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="0" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
             <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">
               <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">

@@ -22,6 +22,7 @@ final class FeeReadApi extends ApiModule
              JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id',
             'a.institute_id=?',[$instituteId,$instituteId],'st.full_name,a.id',
             ['st.full_name','st.mobile_number','ad.state_registration_number','a.account_status','CAST(a.id AS CHAR)'],
+            ['account_status'=>'a.account_status'],
         );
     }
 

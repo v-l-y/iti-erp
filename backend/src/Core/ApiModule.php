@@ -35,9 +35,20 @@ abstract class ApiModule
      *
      * @param list<mixed> $params values for the placeholders in $where
      * @param list<string> $searchColumns SQL expressions matched with LIKE '%q%'
+     * @param array<string, string> $filters optional query keys mapped to columns; `key=A,B` keeps rows whose column is A or B
      */
-    protected function respondList(string $select, string $from, string $where, array $params, string $order, array $searchColumns): never
+    protected function respondList(string $select, string $from, string $where, array $params, string $order, array $searchColumns, array $filters = []): never
     {
+        foreach ($filters as $key => $column) {
+            $value = $this->request->query($key);
+            if ($value === null || $value === '') continue;
+            $values = is_string($value) ? explode(',', $value) : [];
+            if ($values === [] || count($values) > 10 || array_filter($values, static fn(string $item): bool => preg_match('/\A[A-Z_]{1,40}\z/', $item) !== 1)) {
+                ApiResponse::error('VALIDATION_FAILED', "Filter {$key} must be a comma-separated list of status codes.", 422);
+            }
+            $where .= " AND {$column} IN (" . implode(',', array_fill(0, count($values), '?')) . ')';
+            $params = [...$params, ...$values];
+        }
         $limitParam = $this->request->query('limit');
         if ($limitParam === null) {
             $stmt = $this->db->prepare("$select $from WHERE $where ORDER BY $order");

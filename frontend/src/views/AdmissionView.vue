@@ -148,7 +148,7 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
       info('is_dual_mode','Dual mode / DST'),
       field('reuse_student_id','Existing trainee (optional)','select',false,[],
         'केवल पुराने trainee के पुनः प्रवेश के लिए चुनें।',false,{
-          endpoint: id => id ? `/api/institutes/${id}/admissions` : null,
+          serverSearch: true, endpoint: id => id ? `/api/institutes/${id}/admissions` : null,
           label: row => `#${row.student_id} · ${row.full_name} · ${row.mobile_number}`,
           value: 'student_id',
         }),
@@ -196,7 +196,7 @@ const definition = {
       description: 'Choosing an application fills in its saved details; change only what needs correcting. Keep the saved trainee details if the profile is shared with an earlier admission. Resolve migrated or verified record corrections through Bihar DET or SIDH.',
       fields: [
         field('admission_id','Application','select',true,[],'',false,{
-          endpoint: application.endpoint, filter: editableAdmission,
+          serverSearch: true, serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED&portal_status=NOT_TRACKED,SENT_BACK', endpoint: application.endpoint, filter: editableAdmission,
           label: row => `#${row.id} · ${row.full_name} · ${row.batch_code}`,
         }),
         ...application.fields.filter(item => !['batch_id','reuse_student_id','recorded_admission_reference'].includes(item.name) && !(item.batchInfo && !['dgt_session_code','is_dual_mode'].includes(item.name))).map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? {...item, readOnly:false, ...(item.name==='is_dual_mode'?{type:'select',options:['No','Yes']}:{}),hint:'Match the original admission batch',...(item.name==='dgt_session_code'?{group:'1. Admission batch'}:{})} : item),
@@ -214,7 +214,7 @@ const definition = {
       columns: ['id','full_name','state_registration_number','admission_status','portal_status','portal_reference','recorded_admission_reference','prn','portal_updated_by','portal_updated_at'],
       fields: [
         field('admission_id','Admission','select',true,[],'',false,{
-          endpoint: admissionEndpoint, filter: row => ['PENDING','CORRECTION_REQUIRED','APPROVED'].includes(row.admission_status),
+          serverSearch: true, serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED,APPROVED', endpoint: admissionEndpoint, filter: row => ['PENDING','CORRECTION_REQUIRED','APPROVED'].includes(row.admission_status),
           label: row => `#${row.id} · ${row.full_name} · ${row.batch_code} · SRN ${row.state_registration_number}`,
         }),
         select('portal_status','Official status',['SENT_BACK','MIGRATED','SIDH_VERIFIED']),
@@ -240,7 +240,7 @@ const definition = {
         decision_note: values.admission_status === 'CORRECTION_REQUIRED' && !values.decision_note?.trim() ? 'Describe the correction required.' : '',
       }
     }, submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${Number(values.admission_id)}/decision`, toPayload: ({ admission_status, decision_note }) => ({ decision: admission_status, ...(decision_note ? { decision_note } : {}) }), fields: [
-      field('admission_id','Admission to review','select',true,[],'Choose the application to review',false,{ endpoint: id => id ? `/api/institutes/${id}/admissions` : null, filter: row => ['PENDING','CORRECTION_REQUIRED'].includes(row.admission_status), label: row => `#${row.id} · ${row.full_name} · ${row.batch_code} · ${row.admission_status}` }),
+      field('admission_id','Admission to review','select',true,[],'Choose the application to review',false,{ serverSearch: true, serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED', endpoint: id => id ? `/api/institutes/${id}/admissions` : null, filter: row => ['PENDING','CORRECTION_REQUIRED'].includes(row.admission_status), label: row => `#${row.id} · ${row.full_name} · ${row.batch_code} · ${row.admission_status}` }),
       select('admission_status','Decision',['CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED']),
       field('decision_note','Decision note','textarea'),
     ]},
@@ -248,7 +248,7 @@ const definition = {
       label: 'Fee account', when: () => can('fees.view'), detailsEndpoint: (row,id) => `/api/institutes/${id}/enrollments/${row.id}/fee-account`,
     }], fields: [] },
     { id: 'enrollmentStatus', serverPaging: true, createLabel: 'Update enrollment status', formTitle: 'Update enrollment status', writePermission: 'admission.review', label: 'Enrollment status', title: 'Complete or end enrollment', description: 'Complete an enrollment after the required Course Years pass, or record a withdrawal or cancellation with a reason. The fee account stays open: settle dues or refund any credit in Fees.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, submitEndpoint: (values,id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`, toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }), fields: [
-      field('enrollment_id','Active enrollment','select',true,[],'Choose the enrollment to update',false,{ endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, filter: row => row.status === 'ACTIVE', label: row => `#${row.id} · ${row.full_name} · ${row.batch_code}` }),
+      field('enrollment_id','Active enrollment','select',true,[],'Choose the enrollment to update',false,{ serverSearch: true, serverQuery: 'status=ACTIVE', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, filter: row => row.status === 'ACTIVE', label: row => `#${row.id} · ${row.full_name} · ${row.batch_code}` }),
       select('status','Final status',['COMPLETED','WITHDRAWN','CANCELLED']),
       field('reason','Reason','textarea',true),
     ]},

@@ -50,8 +50,10 @@ async function openCreate(label) {
 }
 const dialog = () => page.getByRole('dialog')
 async function fill(sid, name, value) { await dialog().locator(`#${sid}-${name}`).fill(String(value)) }
+const typeInPicker = async (text) => { const box = page.locator('.p-select-overlay:visible input.p-select-filter'); if (await box.count()) { const term = typeof text === 'string' ? text : text.source.split('.*').join(' ').split('\\').join('').split('^').join('').split('$').join('').trim(); await box.fill(''); await box.pressSequentially(term, { delay: 25 }); await page.waitForTimeout(1200) } }
 async function choose(sid, name, text) {
   await dialog().locator(`#${sid}-${name}`).click()
+  await typeInPicker(text)
   await page.locator('.p-select-overlay:visible').getByRole('option', { name: text }).first().click()
 }
 async function typeDate(sid, name, ddmmyyyy) {

@@ -213,6 +213,9 @@ async function main() {
   const pagedAccounts = await expectOk('Read one page of fee accounts', p1.get(`${I}/fee-accounts?limit=5&offset=0&q=`))
   record('Fee account page reports its total', Array.isArray(pagedAccounts.data) && Number.isInteger(pagedAccounts.total))
   await expectError('Paging limit above 100 is refused', p1.get(`${I}/admissions?limit=500`), 'VALIDATION_FAILED', 422)
+  const approvedOnly = await expectOk('Filter admissions by status on the server', p1.get(`${I}/admissions?limit=20&offset=0&q=&admission_status=APPROVED`))
+  record('Status filter keeps only that status', approvedOnly.data.length > 0 && approvedOnly.data.every(r => r.admission_status === 'APPROVED'))
+  await expectError('Status filter accepts only status codes', p1.get(`${I}/admissions?admission_status=approved;drop`), 'VALIDATION_FAILED', 422)
   await expectError('Unknown admission detail', p1.get(`${I}/admissions/99999999`), 'ADMISSION_NOT_FOUND', 404)
   const enrollments = (await expectOk('List enrollments', p1.get(`${I}/enrollments`))).data
   const enrollment = enrollments.find(e => Number(e.admission_id) === admission)

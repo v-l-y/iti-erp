@@ -23,6 +23,7 @@ This document describes the shared HTTP behavior implemented by the PHP API. Rou
 - `GET /api/institutes/{id}/admissions`, `/enrollments` and `/fee-accounts` return only the columns the registers and pickers show (name, mobile, SRN, batch, dates, statuses, PRN, balance). Aadhaar, date of birth, parents, email, address and 10th-certificate details are not in any list.
 - `GET /api/institutes/{id}/admissions/{admissionId}` (`admission.view`) returns one admission with the trainee's full details; the Edit application form loads it when an application is chosen. `ADMISSION_NOT_FOUND` (404) for an unknown id; another institute gets `FORBIDDEN` (403).
 - Paging: add `?limit=1..100&offset=N&q=text`. The response is `{data, total, limit, offset}`; `q` is matched on the server against name, mobile, SRN, PRN, batch code and status (fee accounts: name, mobile, SRN, status), so search covers every record. Without `limit` the full list is returned as before; form pickers use that. Invalid paging values give `VALIDATION_FAILED` (422).
+- Status filters: admissions accept `admission_status` and `portal_status`, enrollments `status`, fee accounts `account_status`, each a comma-separated list of codes (for example `admission_status=PENDING,CORRECTION_REQUIRED`); other values give `VALIDATION_FAILED`. Form pickers use them with `limit=20` and the typed text, so a picker never downloads the whole list and its search covers every matching record.
 
 ## Request lifecycle
 

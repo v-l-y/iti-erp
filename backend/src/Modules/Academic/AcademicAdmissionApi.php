@@ -326,6 +326,7 @@ final class AcademicAdmissionApi extends ApiModule
                     a.verification_status, a.prn, a.decision_on, a.decision_note",
             self::ADMISSION_FROM, 'a.institute_id = ?', [$instituteId], 'a.created_at DESC, a.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
+            ['admission_status' => 'a.admission_status', 'portal_status' => 'a.portal_status'],
         );
     }
 
@@ -376,6 +377,7 @@ final class AcademicAdmissionApi extends ApiModule
              LEFT JOIN users ended_user ON ended_user.id = e.ended_by",
             'e.institute_id = ?', [$instituteId], 'e.enrolled_at DESC, e.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.state_registration_number', 'a.prn', 'b.batch_code', 't.trade_name', 'e.status', 'CAST(e.id AS CHAR)'],
+            ['status' => 'e.status'],
         );
     }
 
