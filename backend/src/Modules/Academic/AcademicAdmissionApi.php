@@ -1240,13 +1240,6 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
-    public function createBatchCourseYear(array $session, int $instituteId): never
-    {
-        $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
-        ApiResponse::error('COURSE_YEAR_AUTOMATIC', 'Course Years are created automatically when a batch is saved.', 405);
-    }
-
     public function updateBatchCourseYearDates(array $session, int $instituteId, int $courseYearId): never
     {
         $this->security->csrfGuard($session);
@@ -1333,7 +1326,6 @@ final class AcademicAdmissionApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/course-years$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method === 'GET') $this->batchCourseYears($session, (int) $m[1]);
-            if ($method === 'POST') $this->createBatchCourseYear($session, (int) $m[1]);
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/course-years/([1-9][0-9]*)/dates$#', $path, $m) === 1 && $method === 'POST') {
