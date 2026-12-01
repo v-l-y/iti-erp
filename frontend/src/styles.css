@@ -532,3 +532,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .list-tools { width: 100%; min-width: 0; align-items: stretch; flex-direction: column; }
   .list-tools .erp-search { width: 100%; }
 }
+
+/* UI review fixes (High): table codes/actions, reachable dialog buttons, phone-width dropdowns. */
+.erp-table .cell-nowrap { white-space: nowrap; }
+.erp-table .p-datatable-tbody > tr > td.cell-actions,
+.erp-table .p-datatable-thead > tr > th.p-datatable-frozen-column { background: #fff; box-shadow: inset 1px 0 0 #e5e9ef; }
+.p-dialog-content .form-actions { position: sticky; bottom: 0; z-index: 2; margin-top: 8px; padding-bottom: 12px; background: #fff; }
+.p-select-overlay { max-width: calc(100vw - 16px); }
+.p-select-overlay .p-select-option { white-space: normal; }
