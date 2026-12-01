@@ -576,6 +576,8 @@ CREATE TABLE students (
     tenth_marks_percentage DECIMAL(5,2) NULL,
     -- 10th passed with Science and Mathematics (or a vocational subject in the same sector), per trade curriculum.
     tenth_science_mathematics BOOLEAN NULL,
+    -- How the subject requirement is met: Science and Mathematics, a same-sector vocational subject, or neither.
+    tenth_subject_basis ENUM('SCIENCE_MATHEMATICS','SAME_SECTOR_VOCATIONAL','NEITHER') NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_mobile (mobile_number),

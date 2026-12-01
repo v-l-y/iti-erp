@@ -27,6 +27,7 @@ try {
             'tenth_passing_year' => 'SMALLINT UNSIGNED NULL',
             'tenth_marks_percentage' => 'DECIMAL(5,2) NULL',
             'tenth_science_mathematics' => 'BOOLEAN NULL',
+            'tenth_subject_basis' => "ENUM('SCIENCE_MATHEMATICS','SAME_SECTOR_VOCATIONAL','NEITHER') NULL",
         ]],
         'student_exam_attempts' => ['result_declared_on', [
             'attendance_percentage' => 'DECIMAL(5,2) NULL',
