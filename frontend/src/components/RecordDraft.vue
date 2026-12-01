@@ -1,4 +1,5 @@
 <script setup>
+import { permissionLabel } from '../lib/permissions'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
@@ -111,7 +112,7 @@ function formatDetail(key, value) {
 function createDisabledReason() {
   if (canCreate.value || previewMode.value) return undefined
   const permission = [section.value.writePermission || module.value.writePermission].flat().filter(Boolean)[0]
-  return permission ? `Needs the "${humanize(permission.replace('.', '_'))}" permission for this institute.` : undefined
+  return permission ? `Needs the "${permissionLabel(permission)}" permission for this institute.` : undefined
 }
 // Codes, registration numbers, dates and shift names read wrongly when broken across lines.
 function nowrapColumn(name) {
