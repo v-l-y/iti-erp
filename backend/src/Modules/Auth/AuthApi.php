@@ -210,12 +210,26 @@ final class AuthApi extends ApiModule
             }
         }
 
+        // Discovery only: tells the UI to offer the one-time first-institute setup. The setup endpoint
+        // re-checks the same conditions and consumes the authorization atomically.
+        $setup = $pdo->prepare(
+            "SELECT 1 FROM users u
+             WHERE u.id = ? AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+               AND u.first_institute_setup_consumed_at IS NULL
+               AND u.first_institute_setup_authorized_at > UTC_TIMESTAMP(6) - INTERVAL 24 HOUR
+               AND u.first_institute_setup_authorized_at <= UTC_TIMESTAMP(6)
+               AND NOT EXISTS (SELECT 1 FROM user_institute_roles m JOIN roles r ON r.id = m.role_id
+                               WHERE m.user_id = u.id AND m.status = 'ACTIVE' AND r.code = 'PRINCIPAL')"
+        );
+        $setup->execute([$session['user_id']]);
+
         ApiResponse::json([
             'user' => [
                 'id' => (int) $session['user_id'],
                 'email' => $session['email'],
                 'username' => $session['username'],
             ],
+            'first_institute_setup_available' => (bool) $setup->fetchColumn(),
             'institutes' => array_map(static fn(array $item): array => [
                 'id' => (int) $item['id'],
                 'official_name' => $item['official_name'],

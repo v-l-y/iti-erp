@@ -78,7 +78,7 @@ For the focused payment-retry and due-history additions, run `php backend/bin/up
 | POST | `/api/auth/activate` | Consume an invitation and activate the account |
 | POST | `/api/auth/login` | Create opaque authenticated session |
 | GET | `/api/auth/csrf` | Retrieve the session-bound CSRF token |
-| GET | `/api/me` | Read user, institute memberships, role and permissions |
+| GET | `/api/me` | Read user, institute memberships, role, permissions and `first_institute_setup_available` (true only while an authorised, unconsumed first-institute setup exists and the user has no Principal membership; discovery only, the setup endpoint re-checks it) |
 | POST | `/api/auth/logout` | Revoke current session |
 | POST | `/api/auth/password-reset` | Consume reset token, change password, revoke sessions |
 | POST | `/api/institutes/initial` | Atomically create authorized Principal's first institute |

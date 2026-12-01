@@ -129,6 +129,13 @@ async function main() {
       await page.waitForURL(/\/app/)
       await shot('01-first-login')
     })
+    await step('Overview leads a new Principal to institute setup', async () => {
+      await page.getByText('Set up your institute.').waitFor()
+      await page.getByRole('link', { name: 'Start institute setup' }).click()
+      await page.waitForURL(/\/app\/institute/)
+      await page.waitForLoadState('networkidle')
+      if (!(await page.locator('nav').getByText('Institute', { exact: true }).count())) throw new Error('Institute is missing from the menu before setup')
+    })
     await step('First institute setup', async () => {
       await open('institute', 'profile')
       await openCreate(await page.getByRole('button', { name: /New|Create|Set up/ }).first().textContent().then(t => t.trim()))

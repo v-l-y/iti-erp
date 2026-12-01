@@ -1,13 +1,16 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { clearSession, refreshSession, session } from '../lib/session'
+import { canSee, clearSession, refreshSession, session } from '../lib/session'
 import { apiLogout } from '../lib/api'
 import { navigationGroups, currentNavigation } from '../navigation'
 
 const route = useRoute()
 const router = useRouter()
 const previewMode = computed(() => route.path.startsWith('/ui'))
+const visibleNavigationGroups = computed(() => navigationGroups
+  .map(group => ({ ...group, items: group.items.filter(item => previewMode.value || canSee(item)) }))
+  .filter(group => group.items.length))
 const mobileOpen = ref(false)
 const signingOut = ref(false)
 const signOutError = ref('')
@@ -45,7 +48,7 @@ async function signOut() {
       <aside :class="['sidebar pt-2', { 'sidebar-open': mobileOpen }]" aria-label="Main navigation">
         <div class="brand-lockup pb-2"><span class="brand-icon pi pi-building" aria-hidden="true"></span><div><div class="brand-name">ITI ERP</div><span class="brand-small">INSTITUTE MANAGEMENT</span></div></div>
         <nav class="sidebar-nav">
-          <section v-for="group in navigationGroups" :key="group.label" class="nav-group mb-1">
+          <section v-for="group in visibleNavigationGroups" :key="group.label" class="nav-group mb-1">
             <p class="sidebar-section">{{ group.label }}</p>
             <RouterLink v-for="item in group.items" :key="item.path" :to="previewMode ? item.path.replace('/app', '/ui') : item.path" custom v-slot="{ href, navigate: follow }">
               <a :href="href" class="nav-link py-1 min-h-0" :class="{ 'nav-link-active': currentItem === item }" :aria-current="currentItem === item ? 'page' : undefined" @click="event => navigate(event, follow)">
@@ -67,7 +70,7 @@ async function signOut() {
             </select>
             <span v-else class="institute-name">{{ instituteName }}</span>
           </div>
-          <div class="topbar-actions"><Tag :value="previewMode ? 'LOCAL PREVIEW' : (session.status === 'authenticated' ? 'CONNECTED' : 'SESSION REQUIRED')" :severity="previewMode ? 'warn' : (session.status === 'authenticated' ? 'success' : 'secondary')" /><span class="role-chip">{{ session.role || 'No role loaded' }}</span><div class="user-avatar" :title="session.user?.email || 'Signed-in user'">{{ (session.user?.username || session.user?.email || 'U').charAt(0).toUpperCase() }}</div><button v-if="!previewMode" class="logout-button" type="button" :disabled="signingOut" @click="signOut">Sign out</button></div>
+          <div class="topbar-actions"><Tag :value="previewMode ? 'LOCAL PREVIEW' : (session.status === 'authenticated' ? 'CONNECTED' : 'SESSION REQUIRED')" :severity="previewMode ? 'warn' : (session.status === 'authenticated' ? 'success' : 'secondary')" /><span class="role-chip">{{ session.role || (session.firstSetupAvailable ? 'Institute setup pending' : 'No role loaded') }}</span><div class="user-avatar" :title="session.user?.email || 'Signed-in user'">{{ (session.user?.username || session.user?.email || 'U').charAt(0).toUpperCase() }}</div><button v-if="!previewMode" class="logout-button" type="button" :disabled="signingOut" @click="signOut">Sign out</button></div>
         </header>
         <main id="main-content" class="content">
           <div v-if="signOutError" class="notice error-notice" role="alert">{{ signOutError }}</div><div v-if="previewMode" class="preview-mode-banner" role="status"><i class="pi pi-info-circle"></i><span>Blueprint UI preview. Forms can be reviewed locally; no records are submitted or persisted.</span></div>

@@ -112,11 +112,14 @@ async function main() {
 
   // Institute
   const p1 = await principal('a')
+  const before = (await expectOk('New Principal session before setup', p1.get('/api/me')))
+  record('First-institute setup is offered before any membership', before.first_institute_setup_available === true && before.institutes.length === 0)
   const inst = (await expectOk('Create first institute', p1.post('/api/institutes/initial', {
     official_name: `Govt Test ITI ${RUN}`, mis_code: `PR${RUN}`, address_line: 'NH 30', village_city: 'Danapur',
     district: 'Patna', pin_code: '801503', contact_number: '0612000000', email: `iti${RUN}@example.test`,
   }))).institute
   const I = `/api/institutes/${inst.id}`
+  record('Setup is no longer offered once the institute exists', (await p1.get('/api/me')).body.first_institute_setup_available === false)
   await p1.get(`/api/me?institute_id=${inst.id}`)
   await expectOk('Read institute profile', p1.get(I))
   const updated = await expectOk('Update institute profile', p1.post(I, {
