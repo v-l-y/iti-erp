@@ -2,14 +2,16 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/AdmissionImport.php';
+require_once __DIR__ . '/../Fees/FeeApi.php';
 
 final class AcademicAdmissionApi extends ApiModule
 {
 
-    public function academicYears(array $session, int $instituteId): never
+    public function academicIntakes(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
-        $stmt = $this->db->query("SELECT id, dgt_session, training_pattern,
+        $stmt = $this->db->query("SELECT id, dgt_session, training_pattern, CASE training_pattern WHEN 'REGULAR' THEN 'Regular (1-Year Trades / 2-Year Trades)' WHEN 'BATCH_I' THEN '6-Month Batch-I' WHEN 'BATCH_II' THEN '6-Month Batch-II' END AS training_pattern_label,
             DATE_FORMAT(training_start_date, '%Y-%m') AS intake_month,
             admission_start_date, admission_end_date, training_start_date,
             training_period_end_date, expected_aitt_period, status, source_order_reference
@@ -17,13 +19,42 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
+    public function academicIntakeDateHistory(array $session, int $instituteId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'institute.view');
+        $stmt = $this->db->query(
+            "SELECT h.id, ai.dgt_session, ai.training_pattern,
+                    CASE ai.training_pattern WHEN 'REGULAR' THEN 'Regular (1-Year Trades / 2-Year Trades)' WHEN 'BATCH_I' THEN '6-Month Batch-I' WHEN 'BATCH_II' THEN '6-Month Batch-II' END AS training_pattern_label,
+                    h.previous_admission_start_date, h.previous_admission_end_date,
+                    h.new_admission_start_date, h.new_admission_end_date,
+                    h.previous_training_start_date, h.previous_training_period_end_date,
+                    h.new_training_start_date, h.new_training_period_end_date,
+                    h.previous_source_order_reference, h.new_source_order_reference,
+                    h.change_reason, COALESCE(u.username, 'Trusted operator') AS changed_by,
+                    h.changed_at
+             FROM academic_intake_date_history h
+             JOIN academic_intakes ai ON ai.id = h.academic_intake_id
+             LEFT JOIN users u ON u.id = h.changed_by
+             ORDER BY h.changed_at DESC, h.id DESC"
+        );
+        ApiResponse::json(['data' => $stmt->fetchAll()]);
+    }
+
     public function batches(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $stmt = $this->db->prepare(
-            "SELECT b.id, b.batch_code, b.status, b.itsu_register_id, g.trade_unit_id, u.cts_trade_id,
-                    t.trade_name, t.dgt_trade_code, t.duration_months, g.shift_id, s.shift_name,
-                    b.academic_intake_id, ai.dgt_session, ai.training_pattern,
+            "SELECT b.id, b.batch_code, b.status, b.itsu_register_id, g.trade_unit_id, g.is_dst_affiliated, u.cts_trade_id,
+                    t.unit_strength AS seat_capacity,
+                    t.unit_strength, u.unit_number, u.affiliation_order_number,
+                    g.status AS itsu_status, u.status AS unit_status,
+                    (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id
+                        AND a.admission_status = 'APPROVED') AS approved_admissions,
+                    (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id
+                        AND a.admission_status IN ('PENDING', 'CORRECTION_REQUIRED')) AS pending_applications,
+                    t.trade_name, t.dgt_trade_code, t.duration_months, t.status AS trade_status,
+                    u.affiliation_status, g.shift_id, s.shift_name, s.shift_number, s.status AS shift_status,
+                    b.academic_intake_id, ai.dgt_session, ai.training_pattern, CASE ai.training_pattern WHEN 'REGULAR' THEN 'Regular (1-Year Trades / 2-Year Trades)' WHEN 'BATCH_I' THEN '6-Month Batch-I' WHEN 'BATCH_II' THEN '6-Month Batch-II' END AS training_pattern_label,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
                     ai.training_period_end_date, ai.status AS intake_status
              FROM batches b
@@ -64,11 +95,13 @@ final class AcademicAdmissionApi extends ApiModule
                  JOIN cts_trades t ON t.id = u.cts_trade_id
                  JOIN shifts s ON s.id = g.shift_id
                  WHERE g.id = ? AND g.institute_id = ? AND g.status = 'ACTIVE'
-                   AND u.status = 'ACTIVE' AND t.status = 'ACTIVE' AND s.status = 'ACTIVE'"
+                   AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED'
+                   AND TRIM(COALESCE(u.affiliation_order_number, '')) <> ''
+                   AND t.status = 'ACTIVE' AND s.status = 'ACTIVE' FOR UPDATE"
             );
             $context->execute([$itsuId, $instituteId]);
             $registration = $context->fetch(PDO::FETCH_ASSOC);
-            if (!$registration) ApiResponse::error('ITSU_NOT_FOUND', 'Selected ITSU is not active.', 422);
+            if (!$registration) ApiResponse::error('ITSU_NOT_ELIGIBLE', 'Selected ITSU must be active with confirmed trade-unit affiliation.', 422);
             $query = $pdo->prepare('SELECT * FROM academic_intakes WHERE id = ? FOR UPDATE');
             $query->execute([$intakeId]);
             $intake = $query->fetch(PDO::FETCH_ASSOC);
@@ -80,6 +113,7 @@ final class AcademicAdmissionApi extends ApiModule
             if (!in_array($intake['training_pattern'], $allowed, true)) {
                 ApiResponse::error('INVALID_TRAINING_PATTERN', 'Academic Intake is not compatible with the trade duration.', 422);
             }
+            $this->requireIntakeShift($intake['training_pattern'], (int) $registration['shift_number']);
             $trade = (string) $registration['trade_code'];
             if (!preg_match('/^[0-9]{1,16}$/D', $trade)) $trade = 'T' . $registration['trade_id'];
             $suffix = match ($intake['training_pattern']) {
@@ -99,7 +133,17 @@ final class AcademicAdmissionApi extends ApiModule
             );
             $plan->execute([$instituteId, $batchId, 1, 'CONFIRMED',
                 $intake['training_start_date'], $intake['training_period_end_date']]);
-            if ($months > 12) $plan->execute([$instituteId, $batchId, 2, 'PLANNED', null, null]);
+            if ($months > 12) {
+                $nextCalendar = $pdo->prepare(
+                    "SELECT training_start_date, training_period_end_date FROM academic_intakes
+                     WHERE dgt_session = ? AND training_pattern = 'REGULAR' AND status IN ('ACTIVE', 'COMPLETED')"
+                );
+                $nextCalendar->execute([(int) $intake['dgt_session'] + 1]);
+                $nextDates = $nextCalendar->fetch();
+                $plan->execute([$instituteId, $batchId, 2, 'PLANNED',
+                    $nextDates['training_start_date'] ?? null, $nextDates['training_period_end_date'] ?? null]);
+            }
+            $this->audit((int) $session['user_id'], null, $instituteId, 'BATCH_CREATED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -126,19 +170,30 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $query = $pdo->prepare('SELECT status FROM batches WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $query = $pdo->prepare(
+                "SELECT b.status, u.status AS unit_status, u.affiliation_status, u.affiliation_order_number, g.status AS itsu_status,
+                        t.status AS trade_status, s.status AS shift_status, s.shift_number,
+                        ai.status AS intake_status, ai.training_pattern
+                 FROM batches b
+                 JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+                 JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+                 JOIN cts_trades t ON t.id = u.cts_trade_id
+                 JOIN shifts s ON s.id = g.shift_id
+                 JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+                 WHERE b.id = ? AND b.institute_id = ? FOR UPDATE"
+            );
             $query->execute([$batchId, $instituteId]);
-            $current = $query->fetchColumn();
-            if ($current === false) {
+            $current = $query->fetch(PDO::FETCH_ASSOC);
+            if (!$current) {
                 $pdo->rollBack();
                 ApiResponse::error('BATCH_NOT_FOUND', 'Batch was not found in this institute.', 404);
             }
-            if ($current === $status) {
+            if ($current['status'] === $status) {
                 $pdo->commit();
                 ApiResponse::json(['ok' => true, 'status' => $status, 'no_change' => true]);
             }
 
-            $allowed = match ($current) {
+            $allowed = match ($current['status']) {
                 'PLANNED' => ['ACTIVE', 'CANCELLED'],
                 'ACTIVE' => ['COMPLETED', 'CANCELLED'],
                 default => [],
@@ -146,6 +201,37 @@ final class AcademicAdmissionApi extends ApiModule
             if (!in_array($status, $allowed, true)) {
                 $pdo->rollBack();
                 ApiResponse::error('INVALID_BATCH_TRANSITION', 'This batch status cannot transition to the requested status.', 409);
+            }
+            if ($status === 'ACTIVE') {
+                if ($current['unit_status'] !== 'ACTIVE' || $current['affiliation_status'] !== 'AFFILIATED'
+                    || trim((string) $current['affiliation_order_number']) === ''
+                    || $current['itsu_status'] !== 'ACTIVE' || $current['intake_status'] !== 'ACTIVE'
+                    || $current['trade_status'] !== 'ACTIVE' || $current['shift_status'] !== 'ACTIVE') {
+                    ApiResponse::error('BATCH_NOT_READY', 'Activate the intake, trade, shift and ITSU, and confirm trade-unit affiliation.', 422);
+                }
+                $this->requireIntakeShift($current['training_pattern'], (int) $current['shift_number']);
+            }
+            if ($status === 'COMPLETED' || $status === 'CANCELLED') {
+                $open = $pdo->prepare(
+                    "SELECT
+                        (SELECT COUNT(*) FROM admissions a
+                         WHERE a.institute_id = ? AND a.batch_id = ?
+                           AND a.admission_status IN ('PENDING','CORRECTION_REQUIRED')) AS pending_admissions,
+                        (SELECT COUNT(*) FROM enrollments e
+                         JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+                         WHERE e.institute_id = ? AND a.batch_id = ? AND e.status = 'ACTIVE') AS active_enrollments"
+                );
+                $open->execute([$instituteId, $batchId, $instituteId, $batchId]);
+                $counts = $open->fetch(PDO::FETCH_ASSOC);
+                $pending = (int) $counts['pending_admissions'];
+                $active = (int) $counts['active_enrollments'];
+                if ($pending > 0 || $active > 0) {
+                    $pdo->rollBack();
+                    ApiResponse::error('BATCH_HAS_OPEN_TRAINEES', sprintf(
+                        'Resolve the %d pending admission(s) and %d active enrollment(s) in this batch before marking it %s.',
+                        $pending, $active, $status
+                    ), 409);
+                }
             }
 
             $update = $pdo->prepare('UPDATE batches SET status = ? WHERE id = ? AND institute_id = ?');
@@ -159,19 +245,68 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['ok' => true, 'status' => $status]);
     }
 
+    /**
+     * DGT CTS Training Calendar Session 2026 (File DGT-MIS011/1/2026-O/o DIR (TC) [77713], 08.05.2026),
+     * Annexure-II row 14: shifts 1,2,3 for 1-/2-year trades and 6-month session I; 6,7,8 for 6-month session II.
+     */
+    private function requireIntakeShift(string $pattern, int $shift): void
+    {
+        $allowed = $pattern === 'BATCH_II' ? [6, 7, 8] : [1, 2, 3];
+        if (!in_array($shift, $allowed, true)) {
+            ApiResponse::error('INVALID_INTAKE_SHIFT', 'This intake requires shift ' . implode(', ', $allowed) . '.', 422);
+        }
+    }
+
+    private function saveTraineeProfile(int $studentId, int $instituteId, array $student): void
+    {
+        $sets = implode(', ', array_map(static fn(string $field) => "$field = ?", self::PROFILE_FIELDS));
+        $this->db->prepare("UPDATE students SET $sets WHERE id = ? AND institute_id = ?")->execute([
+            ...array_map(static fn(string $field) => $student[$field], self::PROFILE_FIELDS), $studentId, $instituteId,
+        ]);
+    }
+
+    private function approvedAdmissionCount(int $instituteId, int $batchId): int
+    {
+        $count = $this->db->prepare(
+            "SELECT COUNT(*) FROM admissions WHERE institute_id = ? AND batch_id = ? AND admission_status = 'APPROVED'"
+        );
+        $count->execute([$instituteId, $batchId]);
+        return (int) $count->fetchColumn();
+    }
+
+    private function traineeDetailsMatch(array $submitted, array $stored): bool
+    {
+        foreach ($submitted as $field => $value) {
+            if (in_array($field, self::PROFILE_FIELDS, true)) continue;
+            if (is_bool($value) ? (int) $value !== (int) $stored[$field]
+                : (string) ($value ?? '') !== (string) ($stored[$field] ?? '')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public function admissions(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
         $stmt = $this->db->prepare(
             "SELECT a.id, a.student_id, st.full_name, st.mobile_number, st.email,
+                    st.uid_number, st.gender, st.date_of_birth, st.father_guardian_name, st.mother_name, st.category,
+                    st.highest_qualification, st.has_disability, st.pwd_category, st.economically_weaker_section,
+                    st.address_line, st.address_district, st.address_state, st.address_pin_code, st.tenth_board,
+                    st.tenth_roll_number, st.tenth_passing_year, st.tenth_marks_percentage, st.tenth_science_mathematics,
+                    a.active_admission_undertaking_received,
                     a.batch_id, b.batch_code, ai.dgt_session AS academic_year,
                     a.state_registration_number, a.dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,
+                    a.recorded_admission_reference, a.portal_status, a.portal_reference, a.portal_updated_at,
+                    portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note
              FROM admissions a
              JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
              JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+             LEFT JOIN users portal_user ON portal_user.id = a.portal_updated_by
              WHERE a.institute_id = ? ORDER BY a.created_at DESC, a.id DESC"
         );
         $stmt->execute([$instituteId]);
@@ -184,8 +319,8 @@ final class AcademicAdmissionApi extends ApiModule
         $stmt = $this->db->prepare(
             "SELECT e.id, e.admission_id, e.student_id, st.full_name, st.mobile_number,
                     e.status, e.enrolled_at, e.ended_at, e.ended_reason,
-                    ended_user.display_name AS ended_by,
-                    a.state_registration_number, a.prn,
+                    ended_user.username AS ended_by,
+                    a.state_registration_number, a.prn, a.portal_status,
                     b.id AS batch_id, b.batch_code, ai.dgt_session AS year_code, t.trade_name, t.duration_months,
                     u.cts_trade_id, u.unit_number, s.shift_name
              FROM enrollments e
@@ -271,13 +406,35 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_TRANSITION_CONFLICT', 'Enrollment changed before this status was saved.', 409);
             }
+            if ($status === 'COMPLETED') {
+                // Certificate step: a completed enrollment gets its NOT_ISSUED CTS certificate record.
+                $pdo->prepare(
+                    "INSERT IGNORE INTO student_certificates (institute_id, enrollment_id, issue_status, recorded_by)
+                     VALUES (?, ?, 'NOT_ISSUED', ?)"
+                )->execute([$instituteId, $enrollmentId, $session['user_id']]);
+            }
             $this->audit((int) $session['user_id'], null, $instituteId, 'ENROLLMENT_' . $status, 'SUCCESS');
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['ok' => true, 'status' => $status]);
+        // Ending an enrollment never closes or refunds its fee account; dues and any credit are settled in Fees.
+        $account = $pdo->prepare(
+            "SELECT f.id, f.account_status,
+                    COALESCE((SELECT SUM(l.debit_amount) - SUM(l.credit_amount) FROM student_fee_ledger_entries l
+                              WHERE l.institute_id = f.institute_id AND l.student_fee_account_id = f.id), 0) AS balance
+             FROM student_fee_accounts f WHERE f.institute_id = ? AND f.enrollment_id = ?"
+        );
+        $account->execute([$instituteId, $enrollmentId]);
+        $fee = $account->fetch() ?: null;
+        $message = "Enrollment {$status}.";
+        if ($fee && $fee['account_status'] === 'OPEN') {
+            $message .= " Fee account #{$fee['id']} stays open with balance Rs. {$fee['balance']}; settle dues or refund any credit in Fees.";
+        }
+        ApiResponse::json(['ok' => true, 'status' => $status, 'fee_account' => $fee ? [
+            'id' => (int) $fee['id'], 'account_status' => $fee['account_status'], 'balance' => $fee['balance'],
+        ] : null, 'message' => $message]);
     }
 
     public function validateAdmissionPayload(array $body): array
@@ -303,9 +460,15 @@ final class AcademicAdmissionApi extends ApiModule
         $admittedOn = $body['admitted_on'] ?? null;
         $traineeType = $body['trainee_type'] ?? null;
         $dual = $body['is_dual_mode'] ?? null;
+        $undertakingReceived = $body['active_admission_undertaking_received'] ?? null;
         if (!$batchId || !is_string($srnValue) || !is_string($sessionCodeValue)
-            || !is_string($admittedOn) || !is_string($traineeType) || !is_bool($dual)) {
+            || !is_string($admittedOn) || !is_string($traineeType) || !is_bool($dual)
+            || !is_bool($undertakingReceived)) {
             ApiResponse::error('VALIDATION_FAILED', 'Admission details are invalid.', 422);
+        }
+        if (!$undertakingReceived) {
+            ApiResponse::error('ACTIVE_CTS_ADMISSION_UNDECLARED',
+                'Obtain and confirm the signed declaration that the trainee has no active CTS admission at another ITI.', 422);
         }
 
         $srn = strtoupper(trim($srnValue));
@@ -319,6 +482,10 @@ final class AcademicAdmissionApi extends ApiModule
         }
 
         $names = [];
+        // SIDH upload checklist (DGT CTS calendar 2026, Annexure-II rows 4, 7, 8): only letters A-Z and the four
+        // special characters en dash, hyphen, apostrophe and full stop (spaces separate words).
+        $namePattern = "/^[A-Za-z \x{2013}'.-]+$/uD";
+        $namePatterns = ['full_name' => $namePattern, 'father_guardian_name' => $namePattern, 'mother_name' => $namePattern];
         foreach (['full_name' => 99, 'father_guardian_name' => 99, 'mother_name' => 99] as $field => $maxLength) {
             $value = $student[$field];
             if (!is_string($value)) {
@@ -326,8 +493,9 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $value = trim($value);
             $length = Text::length($value);
-            if ($value === '' || $length === false || $length > $maxLength) {
-                ApiResponse::error('VALIDATION_FAILED', 'Student names are required and must fit the allowed length.', 422);
+            if ($value === '' || $length === false || $length > $maxLength
+                || preg_match($namePatterns[$field], $value) !== 1) {
+                ApiResponse::error('VALIDATION_FAILED', 'Names must use English letters and DGT-allowed punctuation, within 99 characters.', 422);
             }
             $names[$field] = $value;
         }
@@ -345,24 +513,32 @@ final class AcademicAdmissionApi extends ApiModule
         $qualification = $student['highest_qualification'];
         $hasDisability = $student['has_disability'];
         $ews = $student['economically_weaker_section'];
-        if (!preg_match('/^[0-9]{10}$/', $mobile) || $emailLength === false || $emailLength > 254
+        // Annexure-II row 2: 10 digits without the +91 or 0 prefix (Indian mobile numbers begin with 6-9).
+        if (!preg_match('/^[6-9][0-9]{9}$/D', $mobile) || $emailLength === false || $emailLength > 254
             || !filter_var($email, FILTER_VALIDATE_EMAIL)
             || !in_array($gender, ['MALE','FEMALE','OTHERS'], true)
-            || !in_array($category, ['GENERAL','OBC','SC','ST'], true)
+            || !in_array($category, ['GENERAL','OBC','SC','ST','EBC','BC'], true)
             || !in_array($qualification, ['8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE'], true)
             || !is_bool($hasDisability) || !is_bool($ews) || !DateValue::isValid($dob) || $dob > $admittedOn) {
             ApiResponse::error('VALIDATION_FAILED', 'Student details are invalid.', 422);
         }
 
+        // EWS reservation is only for applicants not covered by SC/ST/OBC/EBC/BC reservation (GoI OM 31.01.2019; Bihar ITICAT).
+        if ($ews && $category !== 'GENERAL') {
+            ApiResponse::error('VALIDATION_FAILED', 'EWS applies only to the General (unreserved) category.', 422);
+        }
+        // Aadhaar is optional: SIDH has a non-Aadhaar trainee flow. When given it must be a valid UIDAI number.
         $uid = $student['uid_number'] ?? null;
-        if ($uid !== null && (!is_string($uid) || !preg_match('/^[1-9][0-9]{11}$/', $uid))) {
-            ApiResponse::error('VALIDATION_FAILED', 'UID must be 12 digits and cannot start with zero.', 422);
+        if ($uid !== null && (!is_string($uid) || !preg_match('/^[2-9][0-9]{11}$/D', $uid) || !self::validAadhaar($uid))) {
+            ApiResponse::error('VALIDATION_FAILED', 'Aadhaar must be a valid 12-digit UIDAI number (first digit 2-9, Verhoeff check digit).', 422);
         }
         $pwdCategory = $student['pwd_category'] ?? null;
         if (($hasDisability === false && $pwdCategory !== null)
             || ($hasDisability === true && !in_array($pwdCategory, ['BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY'], true))) {
             ApiResponse::error('VALIDATION_FAILED', 'Disability category does not match the disability answer.', 422);
         }
+
+        $profile = $this->validateTraineeProfile($student, $qualification, $dob, $admittedOn);
 
         return [
             'batch_id' => (int) $batchId,
@@ -371,6 +547,7 @@ final class AcademicAdmissionApi extends ApiModule
             'admitted_on' => $admittedOn,
             'trainee_type' => $traineeType,
             'is_dual_mode' => $dual,
+            'active_admission_undertaking_received' => true,
             'student' => [
                 'full_name' => $names['full_name'],
                 'mobile_number' => $mobile,
@@ -385,15 +562,180 @@ final class AcademicAdmissionApi extends ApiModule
                 'has_disability' => $hasDisability,
                 'pwd_category' => $pwdCategory,
                 'economically_weaker_section' => $ews,
-            ],
+            ] + $profile,
         ];
+    }
+
+    /** Trainee profile fields matched against the 10th/SSC certificate and used for state domicile. */
+    public const PROFILE_FIELDS = ['address_line','address_district','address_state','address_pin_code',
+        'tenth_board','tenth_roll_number','tenth_passing_year','tenth_marks_percentage','tenth_science_mathematics'];
+
+    /** UIDAI Aadhaar numbers end in a Verhoeff check digit. */
+    public static function validAadhaar(string $number): bool
+    {
+        static $d = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],
+            [4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],
+            [8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+        static $p = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],
+            [9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+        $check = 0;
+        foreach (array_reverse(str_split($number)) as $i => $digit) {
+            $check = $d[$check][$p[$i % 8][(int) $digit]];
+        }
+        return $check === 0;
+    }
+
+    private const QUALIFICATION_RANK = ['8TH' => 1, '10TH' => 2, '12TH' => 3, 'DIPLOMA' => 3, 'GRADUATE_AND_ABOVE' => 4];
+
+    /**
+     * DGT trade curriculum: "Entry Qualification" (8th or 10th pass, some trades with Science and Mathematics)
+     * and "Minimum Age ... as on first day of academic session" (the intake's training start date).
+     */
+    private function requireTradeEntry(array $trade, array $student): void
+    {
+        if ($trade['entry_qualification'] === null || $trade['entry_subjects'] === null || $trade['minimum_age_years'] === null) {
+            ApiResponse::error('TRADE_ENTRY_RULES_MISSING',
+                "Record the DGT entry qualification and minimum age for {$trade['trade_name']} (global-master.php trade entry) before admitting trainees.", 422);
+        }
+        $rank = self::QUALIFICATION_RANK[$student['highest_qualification']] ?? 0;
+        if ($rank < self::QUALIFICATION_RANK[$trade['entry_qualification']]) {
+            $needed = $trade['entry_qualification'] === '8TH' ? '8th' : '10th';
+            ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} requires a {$needed} pass trainee (DGT entry qualification).", 422);
+        }
+        if ($trade['entry_subjects'] === 'SCIENCE_MATHEMATICS' && (int) ($student['tenth_science_mathematics'] ?? 0) !== 1) {
+            ApiResponse::error('TRADE_SUBJECTS_NOT_MET',
+                "{$trade['trade_name']} requires 10th pass with Science and Mathematics, or a vocational subject in the same sector.", 422);
+        }
+        $years = (int) $trade['minimum_age_years'];
+        $latestBirth = (new DateTimeImmutable($trade['training_start_date']))->modify("-{$years} years")->format('Y-m-d');
+        if ($student['date_of_birth'] > $latestBirth) {
+            ApiResponse::error('TRADE_MINIMUM_AGE_NOT_MET',
+                "{$trade['trade_name']} requires a minimum age of {$years} years on the session start date {$trade['training_start_date']}.", 422);
+        }
+    }
+
+    private function validateTraineeProfile(array $student, string $qualification, string $dob, string $admittedOn): array
+    {
+        $text = static function (mixed $value, int $max): ?string {
+            if ($value === null) return null;
+            if (!is_string($value)) return '';
+            $value = trim($value);
+            $length = Text::length($value);
+            return $length === false || $length > $max ? '' : $value;
+        };
+        $address = $text($student['address_line'] ?? null, 255);
+        $district = $text($student['address_district'] ?? null, 100);
+        $state = $text($student['address_state'] ?? null, 100);
+        $pin = $student['address_pin_code'] ?? null;
+        if ($address === null || $address === '' || $district === null || $district === '' || $state === null || $state === ''
+            || !is_string($pin) || !preg_match('/^[1-9][0-9]{5}$/D', $pin)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter the trainee address with district, state and a 6-digit PIN code.', 422);
+        }
+        $board = $text($student['tenth_board'] ?? null, 150);
+        $roll = $text($student['tenth_roll_number'] ?? null, 50);
+        $year = $student['tenth_passing_year'] ?? null;
+        $marks = $student['tenth_marks_percentage'] ?? null;
+        $needsTenth = $qualification !== '8TH';
+        $scienceMaths = $student['tenth_science_mathematics'] ?? null;
+        $anyTenth = ($board ?? '') !== '' || ($roll ?? '') !== '' || $year !== null || $marks !== null;
+        if ($needsTenth || $anyTenth) {
+            $birthYear = (int) substr($dob, 0, 4);
+            if ($board === null || $board === '' || $roll === null || $roll === ''
+                || !is_int($year) || $year <= $birthYear + 9 || $year > (int) substr($admittedOn, 0, 4)
+                || ($marks !== null && (!is_numeric($marks) || (float) $marks < 0 || (float) $marks > 100))
+                || !is_bool($scienceMaths)) {
+                ApiResponse::error('VALIDATION_FAILED', 'Enter the 10th/SSC board, roll number, passing year and whether Science and Mathematics were passed (marks between 0 and 100, if given).', 422);
+            }
+        }
+        return [
+            'address_line' => $address, 'address_district' => $district, 'address_state' => $state, 'address_pin_code' => $pin,
+            'tenth_board' => $anyTenth || $needsTenth ? $board : null,
+            'tenth_roll_number' => $anyTenth || $needsTenth ? $roll : null,
+            'tenth_passing_year' => is_int($year) ? $year : null,
+            'tenth_marks_percentage' => $marks === null ? null : number_format((float) $marks, 2, '.', ''),
+            'tenth_science_mathematics' => is_bool($scienceMaths) && ($anyTenth || $needsTenth) ? (int) $scienceMaths : null,
+        ];
+    }
+
+    private function lockAdmissionBatch(int $instituteId, int $batchId): array
+    {
+        $batch = $this->db->prepare(
+            "SELECT t.unit_strength AS seat_capacity,
+                    u.affiliation_order_number,
+                    b.academic_intake_id, t.trade_name, u.unit_number,
+                    ai.dgt_session, ai.training_pattern,
+                    ai.admission_start_date, ai.admission_end_date, ai.training_start_date, g.is_dst_affiliated, s.shift_number,
+                    t.entry_qualification, t.entry_subjects, t.minimum_age_years
+             FROM batches b
+             JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+             JOIN cts_trades t ON t.id = u.cts_trade_id
+             JOIN shifts s ON s.id = g.shift_id
+             WHERE b.id = ? AND b.institute_id = ? AND b.status = 'ACTIVE' AND ai.status = 'ACTIVE'
+               AND g.status = 'ACTIVE' AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED'
+                   AND TRIM(COALESCE(u.affiliation_order_number, '')) <> ''
+               AND t.status = 'ACTIVE' AND s.status = 'ACTIVE' FOR UPDATE"
+        );
+        $batch->execute([$batchId, $instituteId]);
+        $row = $batch->fetch();
+        if (!$row) {
+            ApiResponse::error('BATCH_NOT_READY', 'Select an active batch, intake and affiliated ITSU in this institute.', 422);
+        }
+        $this->requireIntakeShift($row['training_pattern'], (int) $row['shift_number']);
+        if (trim((string) $row['affiliation_order_number']) === '') {
+            $this->db->rollBack();
+            ApiResponse::error('AFFILIATION_REQUIRED', 'Confirm the trade-unit affiliation order before admitting trainees.', 422);
+        }
+        return $row;
+    }
+
+    private function requireAdmissionDate(array $intake, string $admittedOn, string $today): void
+    {
+        if ($admittedOn > $today) {
+            ApiResponse::error('INVALID_ADMISSION_DATE', 'Admission date cannot be in the future.', 422);
+        }
+        if ($intake['admission_start_date'] !== null && $admittedOn < $intake['admission_start_date']) {
+            ApiResponse::error('INVALID_ADMISSION_DATE', 'Admission date cannot precede the intake opening date.', 422);
+        }
+        // DGT admission calendar: no admission after the notified last date. Extensions are
+        // recorded by amending the intake dates (with the order reference), not per trainee.
+        if ($admittedOn > $intake['admission_end_date']) {
+            ApiResponse::error('INVALID_ADMISSION_DATE', 'Admission date is after the intake closing date (' . $intake['admission_end_date'] . ').', 422);
+        }
+    }
+
+    /**
+     * SIDH upload checklist for the session (DGT CTS calendar 2026, Annexure-II): row 6 "Trainee Age should be
+     * greater than 14 years as on 2026-08-17" and row 16 "Session number must be 82026". The 2025 values come
+     * from the CTS 2025 calendar checklist.
+     */
+    private function requireSessionEligibility(int $year, string $sessionCode, string $birthDate, ?string $trainingStart = null): void
+    {
+        $cutoff = [2025 => '2011-09-01', 2026 => '2012-08-17'][$year] ?? null;
+        if ($cutoff !== null) {
+            if ($sessionCode !== '8' . $year || $birthDate >= $cutoff) {
+                ApiResponse::error('DGT_SESSION_ELIGIBILITY_FAILED',
+                    "CTS Session {$year} requires session code 8{$year} and a birth date before {$cutoff}.", 422);
+            }
+        }
+        // Minimum age for every session is the trade's DGT minimum age on the session start date (requireTradeEntry).
     }
 
     public function createAdmission(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'admission.manage');
-        $admission = $this->validateAdmissionPayload($this->validatedBody());
+        $body = $this->validatedBody();
+        $admission = $this->validateAdmissionPayload($body);
+        ApiValidator::requireValid($body, [
+            'recorded_admission_reference' => ['type' => 'string', 'max' => 191],
+        ]);
+        $recordedReference = trim($body['recorded_admission_reference'] ?? '');
+        $importId = $body['source_import_id'] ?? null;
+        if ($importId !== null && (filter_var($importId, FILTER_VALIDATE_INT) === false || (int)$importId < 1)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Source import ID must be a positive integer.', 422);
+        }
         $batchId = $admission['batch_id'];
         $srn = $admission['state_registration_number'];
         $sessionCode = $admission['dgt_session_code'];
@@ -403,7 +745,7 @@ final class AcademicAdmissionApi extends ApiModule
         $student = $admission['student'];
         // Explicit reuse prevents treating a returning trainee as a new identity.
         // Never infer identity solely from shared mobile numbers, email or names.
-        $reuseId = $this->request->body()['reuse_student_id'] ?? null;
+        $reuseId = $body['reuse_student_id'] ?? null;
         if ($reuseId !== null) {
             $reuseId = filter_var($reuseId, FILTER_VALIDATE_INT);
             if ($reuseId === false || $reuseId < 1) {
@@ -414,26 +756,35 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $batch = $pdo->prepare(
-                "SELECT b.itsu_register_id, b.academic_intake_id, ai.dgt_session, ai.admission_start_date, ai.admission_end_date, ai.status AS intake_status, g.is_dst_affiliated
-                 FROM batches b JOIN academic_intakes ai ON ai.id = b.academic_intake_id JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
-                 WHERE b.id = ? AND b.institute_id = ? AND b.status IN ('PLANNED','ACTIVE')
-                   AND g.status = 'ACTIVE' FOR UPDATE"
-            );
-            $batch->execute([$batchId, $instituteId]);
-            $batchRow = $batch->fetch();
-            if (!$batchRow) {
-                $pdo->rollBack();
-                ApiResponse::error('BATCH_NOT_FOUND', 'The selected batch is not available in this institute.', 422);
+            $batchRow = $this->lockAdmissionBatch($instituteId, $batchId);
+            if ($importId !== null) {
+                $findImport = $pdo->prepare('SELECT academic_intake_id, details_data, admission_id FROM admission_import_rows WHERE id = ? AND institute_id = ? FOR UPDATE');
+                $findImport->execute([(int)$importId,$instituteId]);
+                $import = $findImport->fetch();
+                if (!$import) ApiResponse::error('IMPORT_NOT_FOUND', 'Source row not found in this institute.', 404);
+                if ($import['admission_id']) ApiResponse::error('IMPORT_ALREADY_LINKED', 'This source row already has an admission.', 409);
+                $details = json_decode($import['details_data'],true,512,JSON_THROW_ON_ERROR);
+                if (AdmissionImport::missing($details)) ApiResponse::error('IMPORT_DETAILS_INCOMPLETE', 'Complete and review the imported source details first.', 422);
+                $tradeName = trim(preg_replace('/\s*\([^)]*\)/', '', $batchRow['trade_name']));
+                if ((int)$import['academic_intake_id'] !== (int)$batchRow['academic_intake_id']
+                    || strcasecmp($details['trade_name'],$tradeName) !== 0
+                    || (int)$details['unit_number'] !== (int)$batchRow['unit_number']
+                    || (int)$details['shift_number'] !== (int)$batchRow['shift_number']) {
+                    ApiResponse::error('IMPORT_BATCH_MISMATCH', 'Use the intake, trade, unit and shift recorded in the source row.', 422);
+                }
+                foreach (['full_name','father_guardian_name','mobile_number','uid_number','date_of_birth'] as $key) {
+                    if (strcasecmp((string)($details[$key] ?? ''),(string)($student[$key] ?? '')) !== 0) {
+                        ApiResponse::error('IMPORT_IDENTITY_MISMATCH', 'Correct the source draft before changing its trainee identity.', 422);
+                    }
+                }
             }
-            if ($batchRow['intake_status'] !== 'ACTIVE'
-                || $batchRow['admission_start_date'] === null
-                || $admittedOn < $batchRow['admission_start_date']
-                || $admittedOn > $batchRow['admission_end_date']) {
-                $pdo->rollBack();
-                ApiResponse::error('ADMISSION_WINDOW_CLOSED',
-                    'Admission date is outside the verified, active intake admission window.', 422);
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            $this->requireAdmissionDate($batchRow, $admittedOn, $today);
+            if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batchRow['seat_capacity']) {
+                ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
             }
+            $this->requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date']);
+            $this->requireTradeEntry($batchRow, $student);
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
                  AND course_year = 1'
@@ -458,22 +809,9 @@ final class AcademicAdmissionApi extends ApiModule
                     $pdo->rollBack();
                     ApiResponse::error('STUDENT_NOT_FOUND', 'Existing trainee does not belong to this institute.', 404);
                 }
-                $canonical = [
-                    'full_name', 'mobile_number', 'uid_number', 'gender', 'date_of_birth',
-                    'father_guardian_name', 'mother_name', 'email', 'category', 'highest_qualification',
-                    'has_disability', 'pwd_category', 'economically_weaker_section'
-                ];
-                foreach ($canonical as $field) {
-                    $submitted = $student[$field];
-                    if (in_array($field, ['has_disability', 'economically_weaker_section'], true)) {
-                        if ((int) $submitted !== (int) $existing[$field]) {
-                            $pdo->rollBack();
-                            ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
-                        }
-                    } elseif ((string) ($submitted ?? '') !== (string) ($existing[$field] ?? '')) {
-                        $pdo->rollBack();
-                        ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
-                    }
+                if (!$this->traineeDetailsMatch($student, $existing)) {
+                    $pdo->rollBack();
+                    ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
                 }
                 $open = $pdo->prepare(
                     "SELECT 1 FROM admissions a
@@ -490,6 +828,7 @@ final class AcademicAdmissionApi extends ApiModule
                     ApiResponse::error('STUDENT_ADMISSION_EXISTS', 'Trainee already has an active or pending admission.', 409);
                 }
                 $studentId = (int) $reuseId;
+                $this->saveTraineeProfile($studentId, $instituteId, $student);
             } else {
                 // UID is an identity signal. An explicit reuse is required when it already exists.
                 if ($student['uid_number'] !== null) {
@@ -508,25 +847,28 @@ final class AcademicAdmissionApi extends ApiModule
                 $insertStudent = $pdo->prepare(
                     'INSERT INTO students (institute_id, full_name, mobile_number, uid_number, gender, date_of_birth,
                      father_guardian_name, mother_name, email, category, highest_qualification, has_disability,
-                     pwd_category, economically_weaker_section)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                     pwd_category, economically_weaker_section, address_line, address_district, address_state,
+                     address_pin_code, tenth_board, tenth_roll_number, tenth_passing_year, tenth_marks_percentage, tenth_science_mathematics)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $insertStudent->execute([
                     $instituteId, $student['full_name'], $student['mobile_number'], $student['uid_number'], $student['gender'],
                     $student['date_of_birth'], $student['father_guardian_name'],
                     $student['mother_name'], $student['email'], $student['category'], $student['highest_qualification'],
                     (int) $student['has_disability'], $student['pwd_category'], (int) $student['economically_weaker_section'],
+                    ...array_map(static fn(string $field) => $student[$field], self::PROFILE_FIELDS),
                 ]);
                 $studentId = (int) $pdo->lastInsertId();
             }
             $insertAdmission = $pdo->prepare(
                 "INSERT INTO admissions (institute_id, student_id, batch_id, state_registration_number,
-                 dgt_session_code, admitted_on, trainee_type, is_dual_mode, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                 dgt_session_code, admitted_on, recorded_admission_reference, trainee_type, is_dual_mode,
+                 active_admission_undertaking_received, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
             $insertAdmission->execute([
-                $instituteId, $studentId, $batchId, $srn, $sessionCode, $admittedOn,
-                $traineeType, (int) $dual, $session['user_id'],
+                $instituteId, $studentId, $batchId, $srn, $sessionCode, $admittedOn, $recordedReference === '' ? null : $recordedReference,
+                $traineeType, (int) $dual, 1, $session['user_id'],
             ]);
             $admissionId = (int) $pdo->lastInsertId();
             $history = $pdo->prepare(
@@ -534,11 +876,15 @@ final class AcademicAdmissionApi extends ApiModule
                  VALUES (?, NULL, 'PENDING', ?)"
             );
             $history->execute([$admissionId, $session['user_id']]);
+            if ($importId !== null) {
+                $pdo->prepare('UPDATE admission_import_rows SET admission_id = ?, version = version + 1, updated_by = ? WHERE id = ? AND institute_id = ?')
+                    ->execute([$admissionId,$session['user_id'],(int)$importId,$instituteId]);
+            }
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
-                ApiResponse::error('ADMISSION_DUPLICATE', 'A student or registration value already exists.', 409);
+                $this->duplicateError($error);
             }
             throw $error;
         } catch (Throwable $error) {
@@ -548,6 +894,87 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['id' => $admissionId, 'student_id' => $studentId, 'admission_status' => 'PENDING'], 201);
     }
 
+    /**
+     * Names the conflicting value. DGT CTS calendar 2026 para 6.1(b)/6.2(b): each trainee needs a unique
+     * mobile number and email for the SIDH account, and the SRN is unique per trainee.
+     */
+    private function duplicateError(PDOException $error): never
+    {
+        $message = $error->getMessage();
+        foreach ([
+            'uq_student_mobile' => ['MOBILE_IN_USE', 'mobile_number', 'This mobile number is already registered for another trainee. SIDH needs a unique mobile number per trainee.'],
+            'uq_student_email' => ['EMAIL_IN_USE', 'email', 'This email address is already registered for another trainee. SIDH needs a unique email per trainee.'],
+            'uq_student_uid' => ['UID_IN_USE', 'uid_number', 'This Aadhaar number is already recorded for a trainee in this institute.'],
+            'uq_admission_srn' => ['SRN_IN_USE', 'state_registration_number', 'This State Registration Number is already recorded on another admission.'],
+        ] as $key => [$code, $field, $text]) {
+            if (str_contains($message, $key)) {
+                ApiResponse::error($code, $text, 409, ['fields' => [$field => $text]]);
+            }
+        }
+        ApiResponse::error('ADMISSION_DUPLICATE', 'A student or registration value already exists.', 409);
+    }
+
+    public function updateAdmissionPortalStatus(array $session, int $instituteId, int $admissionId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'admission.review');
+        $body = $this->validatedBody();
+        ApiValidator::requireValid($body, [
+            'portal_status' => ['required' => true, 'values' => ['SENT_BACK', 'MIGRATED', 'SIDH_VERIFIED']],
+            'portal_reference' => ['required' => true, 'max' => 191],
+            'prn' => ['required' => ($body['portal_status'] ?? null) === 'SIDH_VERIFIED', 'max' => 30],
+        ]);
+        $status = $body['portal_status'];
+        $reference = trim($body['portal_reference']);
+        $prn = $status === 'SIDH_VERIFIED' ? trim($body['prn']) : null;
+
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $lock = $pdo->prepare('SELECT admission_status, portal_status, verification_status, prn FROM admissions WHERE institute_id = ? AND id = ? FOR UPDATE');
+            $lock->execute([$instituteId, $admissionId]);
+            $admission = $lock->fetch();
+            if (!$admission) {
+                ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
+            }
+            if (!in_array($admission['admission_status'], ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)
+                || ($admission['portal_status'] === 'SIDH_VERIFIED' && $status !== 'SIDH_VERIFIED')) {
+                $pdo->rollBack();
+                ApiResponse::error('INVALID_PORTAL_TRANSITION', 'This admission cannot receive the selected portal status.', 409);
+            }
+            if ($status === 'SIDH_VERIFIED' && $admission['prn'] !== null && $admission['prn'] !== $prn) {
+                $pdo->rollBack();
+                ApiResponse::error('OFFICIAL_PRN_LOCKED', 'The recorded PRN is retained. Resolve discrepancies through the official SIDH process.', 409);
+            }
+            $verification = $status === 'SIDH_VERIFIED' ? 'VERIFIED' : 'PENDING';
+            if ($admission['admission_status'] === 'APPROVED' && $status !== 'SIDH_VERIFIED') {
+                // Local institute approval and official portal verification are separate.
+                $verification = $admission['verification_status'];
+                $prn = $admission['prn'];
+            }
+            $save = $pdo->prepare(
+                'UPDATE admissions SET portal_status = ?, portal_reference = ?, portal_updated_at = UTC_TIMESTAMP(),
+                        portal_updated_by = ?, verification_status = ?, prn = ? WHERE institute_id = ? AND id = ?'
+            );
+            $save->execute([$status, $reference, $session['user_id'], $verification, $prn, $instituteId, $admissionId]);
+            $history = $pdo->prepare(
+                "INSERT INTO admission_portal_history
+                 (institute_id, admission_id, event_type, portal_status, portal_reference, prn, recorded_by)
+                 VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?)"
+            );
+            $history->execute([$instituteId, $admissionId, $status, $reference, $prn, $session['user_id']]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_PORTAL_' . $status, 'SUCCESS');
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($error instanceof PDOException && (string) $error->getCode() === '23000') {
+                ApiResponse::error('PRN_CONFLICT', 'This PRN is already recorded on an admission.', 409);
+            }
+            throw $error;
+        }
+        ApiResponse::json(['ok' => true, 'portal_status' => $status, 'prn' => $prn]);
+    }
+
     public function admissionDecision(array $session, int $instituteId, int $admissionId): never
     {
         $this->security->csrfGuard($session);
@@ -555,19 +982,14 @@ final class AcademicAdmissionApi extends ApiModule
         $body = $this->validatedBody();
         $decision = $body['decision'] ?? '';
         $noteValue = $body['decision_note'] ?? null;
-        $prnValue = $body['prn'] ?? null;
-        if (!is_string($decision) || ($noteValue !== null && !is_string($noteValue))
-            || ($prnValue !== null && !is_string($prnValue))) {
+        if (!is_string($decision) || ($noteValue !== null && !is_string($noteValue))) {
             ApiResponse::error('VALIDATION_FAILED', 'Admission decision details are invalid.', 422);
         }
         $note = $noteValue === null ? null : trim($noteValue);
-        $prn = $prnValue === null ? null : trim($prnValue);
         $noteLength = $note === null ? null : Text::length($note);
-        $prnLength = $prn === null ? null : Text::length($prn);
         if (!in_array($decision, ['CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED'], true)
             || ($note !== null && ($noteLength === false || $noteLength > 500))
-            || ($decision === 'CORRECTION_REQUIRED' && ($note === null || $note === ''))
-            || ($decision === 'APPROVED' && ($prn === null || $prn === '' || $prnLength === false || $prnLength > 30))) {
+            || ($decision === 'CORRECTION_REQUIRED' && ($note === null || $note === ''))) {
             ApiResponse::error('VALIDATION_FAILED', 'Admission decision details are invalid.', 422);
         }
 
@@ -575,8 +997,11 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $query = $pdo->prepare(
-                "SELECT admission_status, verification_status, student_id
-                 FROM admissions WHERE id = ? AND institute_id = ? FOR UPDATE"
+                "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
+                        a.portal_status, a.prn, a.dgt_session_code, a.recorded_admission_reference, s.date_of_birth,
+                        s.highest_qualification, s.tenth_science_mathematics
+                 FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
+                 WHERE a.id = ? AND a.institute_id = ? FOR UPDATE"
             );
             $query->execute([$admissionId, $instituteId]);
             $admission = $query->fetch();
@@ -586,22 +1011,45 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $canDecideFromCurrent = $admission['admission_status'] === 'PENDING'
                 || ($admission['admission_status'] === 'CORRECTION_REQUIRED'
-                    && in_array($decision, ['WITHDRAWN','CANCELLED'], true));
+                    && (in_array($decision, ['WITHDRAWN','CANCELLED'], true)
+                        || ($decision === 'APPROVED' && $admission['portal_status'] === 'SIDH_VERIFIED')));
             if (!$canDecideFromCurrent) {
                 $pdo->rollBack();
                 ApiResponse::error('INVALID_ADMISSION_TRANSITION', 'This admission cannot receive the requested decision from its current status.', 409);
             }
+            if ($decision === 'CORRECTION_REQUIRED'
+                && (!empty($admission['prn']) || in_array($admission['portal_status'], ['MIGRATED', 'SIDH_VERIFIED'], true))) {
+                $pdo->rollBack();
+                ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'Resolve corrections in Bihar DET or SIDH before editing the local admission.', 409);
+            }
             if ($decision === 'APPROVED') {
+                $batchId = (int) $admission['batch_id'];
+                $batch = $this->lockAdmissionBatch($instituteId, $batchId);
+                $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+                $this->requireAdmissionDate($batch, $admission['admitted_on'], $today);
+                $this->requireSessionEligibility((int) $batch['dgt_session'], $admission['dgt_session_code'], $admission['date_of_birth'], $batch['training_start_date']);
+                $this->requireTradeEntry($batch, $admission);
+                // The batch lock ensures concurrent approvals share the same seat limit.
+                if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batch['seat_capacity']) {
+                    ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
+                }
                 $update = $pdo->prepare(
-                    "UPDATE admissions SET admission_status = 'APPROVED', verification_status = 'VERIFIED',
-                        prn = ?, decision_on = UTC_DATE(), decision_note = ? WHERE id = ? AND institute_id = ?"
+                    "UPDATE admissions SET admission_status = 'APPROVED',
+                        decision_on = UTC_DATE(), decision_note = ? WHERE id = ? AND institute_id = ?"
                 );
-                $update->execute([$prn, $note, $admissionId, $instituteId]);
+                $update->execute([$note, $admissionId, $instituteId]);
                 $enrollment = $pdo->prepare(
                     "INSERT INTO enrollments (institute_id, admission_id, student_id, status, enrolled_at, created_by)
                      VALUES (?, ?, ?, 'ACTIVE', UTC_TIMESTAMP(), ?)"
                 );
                 $enrollment->execute([$instituteId, $admissionId, $admission['student_id'], $session['user_id']]);
+                $enrollmentId = (int) $pdo->lastInsertId();
+                // Fees step: open the trainee's fee account from the trade's active fee structure.
+                // Without an active structure the account can still be opened later from Fees.
+                $structureId = FeeApi::activeStructureForEnrollment($pdo, $instituteId, $enrollmentId);
+                if ($structureId !== null) {
+                    FeeApi::postFeeAccount($pdo, $instituteId, $enrollmentId, $structureId, (int) $session['user_id']);
+                }
             } else {
                 $verificationStatus = $decision === 'REJECTED' ? 'INELIGIBLE' : $admission['verification_status'];
                 $update = $pdo->prepare(
@@ -653,10 +1101,15 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $query = $pdo->prepare(
-                'SELECT a.admission_status, a.student_id, a.batch_id, g.is_dst_affiliated
+                'SELECT a.admission_status, a.student_id, a.batch_id, a.admitted_on, a.recorded_admission_reference, a.portal_status, a.prn, g.is_dst_affiliated,
+                        ai.dgt_session, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
+                        t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years
                  FROM admissions a
                  JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+                 JOIN academic_intakes ai ON ai.id = b.academic_intake_id
                  JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+                 JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+                 JOIN cts_trades t ON t.id = u.cts_trade_id
                  WHERE a.id = ? AND a.institute_id = ? FOR UPDATE'
             );
             $query->execute([$admissionId, $instituteId]);
@@ -665,60 +1118,79 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
             }
-            if ($current['admission_status'] !== 'CORRECTION_REQUIRED') {
+            if (!in_array($current['admission_status'], ['PENDING', 'CORRECTION_REQUIRED'], true)) {
                 $pdo->rollBack();
-                ApiResponse::error('INVALID_ADMISSION_TRANSITION', 'Only an admission requiring correction can be resubmitted.', 409);
+                ApiResponse::error('INVALID_ADMISSION_TRANSITION', 'Only a pending or returned admission can be edited.', 409);
+            }
+            if ($current['prn'] !== null || !in_array($current['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true)) {
+                $pdo->rollBack();
+                ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'Resolve corrections through Bihar DET or SIDH. Migrated and verified details are protected.', 409);
             }
             if ((int) $current['batch_id'] !== $admission['batch_id']) {
                 $pdo->rollBack();
                 ApiResponse::error('ADMISSION_BATCH_IMMUTABLE', 'The original admission batch cannot be changed.', 409);
             }
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            $this->requireAdmissionDate($current, $admission['admitted_on'], $today);
+            $this->requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date']);
+            $this->requireTradeEntry($current, $admission['student']);
             if ((int) $current['is_dst_affiliated'] !== (int) $admission['is_dual_mode']) {
                 $pdo->rollBack();
                 ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);
             }
 
             $student = $admission['student'];
+            $storedStudent = $pdo->prepare('SELECT * FROM students WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $storedStudent->execute([$current['student_id'], $instituteId]);
+            $hasProfileChanges = !$this->traineeDetailsMatch($student, $storedStudent->fetch());
+            if ($hasProfileChanges) {
+                $otherAdmission = $pdo->prepare(
+                    'SELECT 1 FROM admissions WHERE institute_id = ? AND student_id = ? AND id <> ? LIMIT 1'
+                );
+                $otherAdmission->execute([$instituteId, $current['student_id'], $admissionId]);
+                if ($otherAdmission->fetchColumn()) {
+                    $pdo->rollBack();
+                    ApiResponse::error('SHARED_TRAINEE_PROFILE_LOCKED', 'This trainee profile is linked to another admission. Keep its saved details and resolve profile discrepancies through the official process.', 409);
+                }
+            }
             $updateStudent = $pdo->prepare(
                 'UPDATE students SET full_name = ?, mobile_number = ?, uid_number = ?, gender = ?, date_of_birth = ?,
                         father_guardian_name = ?, mother_name = ?, email = ?, category = ?, highest_qualification = ?,
                         has_disability = ?, pwd_category = ?, economically_weaker_section = ?
                  WHERE id = ? AND institute_id = ?'
             );
-            $updateStudent->execute([
+            if ($hasProfileChanges) $updateStudent->execute([
                 $student['full_name'], $student['mobile_number'], $student['uid_number'], $student['gender'],
                 $student['date_of_birth'], $student['father_guardian_name'], $student['mother_name'], $student['email'],
                 $student['category'], $student['highest_qualification'], (int) $student['has_disability'],
                 $student['pwd_category'], (int) $student['economically_weaker_section'],
                 $current['student_id'], $instituteId,
             ]);
+            $this->saveTraineeProfile((int) $current['student_id'], $instituteId, $student);
 
             $updateAdmission = $pdo->prepare(
                 "UPDATE admissions SET state_registration_number = ?, dgt_session_code = ?, admitted_on = ?,
-                        trainee_type = ?, is_dual_mode = ?, admission_status = 'PENDING',
-                        verification_status = 'PENDING', prn = NULL, decision_on = NULL, decision_note = NULL
-                 WHERE id = ? AND institute_id = ? AND admission_status = 'CORRECTION_REQUIRED'"
+                        trainee_type = ?, is_dual_mode = ?, active_admission_undertaking_received = ?,
+                        admission_status = 'PENDING', verification_status = 'PENDING',
+                        decision_on = NULL, decision_note = NULL
+                 WHERE id = ? AND institute_id = ?"
             );
             $updateAdmission->execute([
                 $admission['state_registration_number'], $admission['dgt_session_code'], $admission['admitted_on'],
-                $admission['trainee_type'], (int) $admission['is_dual_mode'], $admissionId, $instituteId,
+                $admission['trainee_type'], (int) $admission['is_dual_mode'],
+                (int) $admission['active_admission_undertaking_received'], $admissionId, $instituteId,
             ]);
-            if ($updateAdmission->rowCount() !== 1) {
-                $pdo->rollBack();
-                ApiResponse::error('ADMISSION_TRANSITION_CONFLICT', 'Admission changed before resubmission was saved.', 409);
-            }
-
             $history = $pdo->prepare(
                 "INSERT INTO admission_review_history (admission_id, from_status, to_status, decision_note, actor_user_id)
-                 VALUES (?, 'CORRECTION_REQUIRED', 'PENDING', ?, ?)"
+                 VALUES (?, ?, 'PENDING', ?, ?)"
             );
-            $history->execute([$admissionId, $note, $session['user_id']]);
+            $history->execute([$admissionId, $current['admission_status'], $note, $session['user_id']]);
             $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_RESUBMITTED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
-                ApiResponse::error('ADMISSION_DUPLICATE', 'A student or registration value already exists.', 409);
+                $this->duplicateError($error);
             }
             throw $error;
         } catch (Throwable $error) {
@@ -740,7 +1212,7 @@ final class AcademicAdmissionApi extends ApiModule
         }
         $stmt = $pdo->prepare(
             'SELECT h.id, h.from_status, h.to_status, h.decision_note, h.occurred_at,
-                    u.display_name AS actor_name
+                    u.username AS actor_name
              FROM admission_review_history h
              JOIN admissions a ON a.id = h.admission_id
              JOIN users u ON u.id = h.actor_user_id
@@ -748,20 +1220,40 @@ final class AcademicAdmissionApi extends ApiModule
              ORDER BY h.occurred_at, h.id'
         );
         $stmt->execute([$admissionId, $instituteId]);
-        ApiResponse::json(['data' => $stmt->fetchAll()]);
+        $portal = $pdo->prepare(
+            'SELECT h.id, h.event_type, h.portal_status, h.portal_reference, h.prn,
+                    h.recorded_at, u.username AS actor_name
+             FROM admission_portal_history h
+             JOIN admissions a ON a.id = h.admission_id AND a.institute_id = h.institute_id
+             JOIN users u ON u.id = h.recorded_by
+             WHERE h.admission_id = ? AND h.institute_id = ?
+             ORDER BY h.recorded_at, h.id'
+        );
+        $portal->execute([$admissionId, $instituteId]);
+        ApiResponse::json(['data' => [
+            'review_history' => $stmt->fetchAll(),
+            'portal_history' => $portal->fetchAll(),
+        ]]);
     }
 
     public function batchCourseYears(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $stmt = $this->db->prepare(
-            'SELECT cy.id, cy.batch_id, b.batch_code, cy.course_year,
-                    ai.dgt_session, ai.training_pattern, cy.planning_status,
+            "SELECT cy.id, cy.batch_id, b.batch_code, cy.course_year,
+                    t.trade_name, t.duration_months, u.unit_number, s.shift_name,
+                    ai.dgt_session, ai.training_pattern,
+                    CASE ai.training_pattern WHEN 'REGULAR' THEN 'Regular (1-Year Trades / 2-Year Trades)' WHEN 'BATCH_I' THEN '6-Month Batch-I' WHEN 'BATCH_II' THEN '6-Month Batch-II' END AS training_pattern_label,
+                    cy.planning_status,
                     cy.training_start_date, cy.expected_end_date
              FROM batch_course_years cy
              JOIN batches b ON b.id = cy.batch_id AND b.institute_id = cy.institute_id
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
-             WHERE cy.institute_id = ? ORDER BY b.batch_code, cy.course_year'
+             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+             JOIN cts_trades t ON t.id = u.cts_trade_id
+             JOIN shifts s ON s.id = g.shift_id
+             WHERE cy.institute_id = ? ORDER BY b.batch_code, cy.course_year"
         );
         $stmt->execute([$instituteId]);
         ApiResponse::json(['data' => $stmt->fetchAll()]);
@@ -844,7 +1336,7 @@ final class AcademicAdmissionApi extends ApiModule
             'SELECT h.id, b.batch_code, cy.course_year, h.previous_training_start_date,
                     h.previous_expected_end_date, h.new_training_start_date, h.new_expected_end_date,
                     h.previous_planning_status, h.new_planning_status,
-                    h.change_reason, u.display_name AS changed_by, h.changed_at
+                    h.change_reason, u.username AS changed_by, h.changed_at
              FROM batch_course_year_date_history h
              JOIN batch_course_years cy ON cy.id = h.batch_course_year_id AND cy.institute_id = h.institute_id
              JOIN batches b ON b.id = cy.batch_id AND b.institute_id = cy.institute_id
@@ -855,8 +1347,67 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
+    public function admissionImports(array $session, int $instituteId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'admission.manage');
+        $query = $this->db->prepare('SELECT r.*, ai.dgt_session FROM admission_import_rows r
+            JOIN academic_intakes ai ON ai.id = r.academic_intake_id WHERE r.institute_id = ? ORDER BY ai.dgt_session DESC, r.source_key, r.source_row_number');
+        $query->execute([$instituteId]);
+        $rows = [];
+        foreach ($query->fetchAll() as $record) {
+            $details = json_decode($record['details_data'], true, 512, JSON_THROW_ON_ERROR);
+            $source = json_decode($record['source_data'], true, 512, JSON_THROW_ON_ERROR);
+            $rows[] = array_merge($details, [
+                'id'=>(int)$record['id'], 'academic_intake_id'=>(int)$record['academic_intake_id'],
+                'source_row_number'=>(int)$record['source_row_number'], 'source_reference'=>$record['source_reference'],
+                'source_review_notes'=>implode('; ', $source['review_notes'] ?? []),
+                'source_date_of_birth'=>$source['date_of_birth'] ?? '',
+                'source_library_file_id'=>$record['source_library_file_id'],
+                'dgt_session'=>(int)$record['dgt_session'], 'version'=>(int)$record['version'],
+                'admission_id'=>$record['admission_id'], 'import_status'=>$record['admission_id'] ? 'LINKED' : 'DETAILS_PENDING',
+                'missing_fields'=>AdmissionImport::missing($details),
+                'missing_details'=>implode(', ', array_map(static fn($field) => str_replace('_',' ',$field),AdmissionImport::missing($details))),
+            ]);
+        }
+        ApiResponse::json(['data'=>$rows]);
+    }
+
+    public function updateAdmissionImport(array $session, int $instituteId, int $recordId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'admission.manage');
+        $body = $this->validatedBody();
+        ApiValidator::requireValid($body, ['version'=>['required'=>true,'type'=>'integer','min'=>1]]);
+        $unknown = array_diff(array_keys($body), array_merge(AdmissionImport::FIELDS, ['version']));
+        if ($unknown) ApiResponse::error('VALIDATION_FAILED', 'Unsupported source-detail field.', 422);
+        $errors = AdmissionImport::errors($body);
+        if ($errors) ApiResponse::error('VALIDATION_FAILED', 'Correct the supplied details.', 422, ['fields'=>$errors]);
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $find = $pdo->prepare('SELECT details_data, version, admission_id FROM admission_import_rows WHERE institute_id = ? AND id = ? FOR UPDATE');
+            $find->execute([$instituteId,$recordId]);
+            $row = $find->fetch();
+            if (!$row) ApiResponse::error('IMPORT_NOT_FOUND', 'Source row not found in this institute.', 404);
+            if ($row['admission_id']) ApiResponse::error('IMPORT_ALREADY_LINKED', 'Use the existing admission correction flow for this linked record.', 409);
+            if ((int)$row['version'] !== (int)$body['version']) ApiResponse::error('IMPORT_CHANGED', 'This source row changed. Refresh and reopen it.', 409);
+            $details = AdmissionImport::normalise(array_merge(json_decode($row['details_data'],true,512,JSON_THROW_ON_ERROR), array_intersect_key($body,array_flip(AdmissionImport::FIELDS))));
+            $save = $pdo->prepare('UPDATE admission_import_rows SET details_data = ?, version = version + 1, updated_by = ? WHERE institute_id = ? AND id = ?');
+            $save->execute([json_encode($details,JSON_THROW_ON_ERROR),$session['user_id'],$instituteId,$recordId]);
+            $this->audit((int)$session['user_id'],null,$instituteId,'ADMISSION_SOURCE_UPDATED','SUCCESS');
+            $pdo->commit();
+        } catch (Throwable $error) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $error; }
+        ApiResponse::json(['id'=>$recordId,'version'=>(int)$row['version']+1]);
+    }
+
     public function academicAdmissionRoutes(string $method, string $path, ?array $session): bool
     {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/imports(?:/([1-9][0-9]*))?$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'GET' && !isset($m[2])) $this->admissionImports($session,(int)$m[1]);
+            if ($method === 'POST' && isset($m[2])) $this->updateAdmissionImport($session,(int)$m[1],(int)$m[2]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this source register.', 405);
+        }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/course-years$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method === 'GET') $this->batchCourseYears($session, (int) $m[1]);
@@ -872,6 +1423,11 @@ final class AcademicAdmissionApi extends ApiModule
             if ($method === 'GET') $this->batchCourseYearDateHistory($session, (int) $m[1]);
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/academic-intake-date-history$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'GET') $this->academicIntakeDateHistory($session, (int) $m[1]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+        }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method === 'GET') $this->enrollments($session, (int) $m[1]);
@@ -879,7 +1435,9 @@ final class AcademicAdmissionApi extends ApiModule
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/batches/([1-9][0-9]*)/status$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
-            if ($method === 'POST') $this->updateBatchStatus($session, (int) $m[1], (int) $m[2]);
+            if ($method === 'POST') {
+                $this->updateBatchStatus($session, (int) $m[1], (int) $m[2]);
+            }
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/status$#', $path, $m) === 1 && $method === 'POST') {
@@ -890,7 +1448,7 @@ final class AcademicAdmissionApi extends ApiModule
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $instituteId = (int) $m[1];
             if ($m[2] === 'academic-intakes') {
-                if ($method === 'GET') $this->academicYears($session, $instituteId);
+                if ($method === 'GET') $this->academicIntakes($session, $instituteId);
             }
             if ($m[2] === 'batches') {
                 if ($method === 'GET') $this->batches($session, $instituteId);
@@ -905,6 +1463,11 @@ final class AcademicAdmissionApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/([1-9][0-9]*)/decision$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $this->admissionDecision($session, (int) $m[1], (int) $m[2]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/([1-9][0-9]*)/portal-status$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'POST') $this->updateAdmissionPortalStatus($session, (int) $m[1], (int) $m[2]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/([1-9][0-9]*)/resubmit$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);

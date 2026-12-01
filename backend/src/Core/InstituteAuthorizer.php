@@ -20,11 +20,14 @@ final class InstituteAuthorizer
              FROM user_institute_roles m
              JOIN institutes i ON i.id = m.institute_id AND i.status = 'ACTIVE'
              JOIN roles r ON r.id = m.role_id AND r.status = 'ACTIVE'
-             JOIN role_permissions p ON p.role_id = r.id AND p.permission_code = ?
              WHERE m.user_id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'
+               AND EXISTS (
+                   SELECT 1 FROM user_institute_permissions up
+                   WHERE up.membership_id = m.id AND up.permission_code = ? AND up.revoked_at IS NULL
+               )
              LIMIT 1"
         );
-        $stmt->execute([$permission, $session['user_id'], $instituteId]);
+        $stmt->execute([$session['user_id'], $instituteId, $permission]);
         $access = $stmt->fetch();
         if (!$access) {
             $this->auditLogger->record((int) $session['user_id'], (int) $session['user_id'], $instituteId, 'INSTITUTE_ACCESS', 'DENIED');

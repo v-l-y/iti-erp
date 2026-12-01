@@ -7,6 +7,7 @@ export const session = reactive({
   activeInstitute: null,
   role: null,
   permissions: [],
+  firstSetupAvailable: false,
   status: 'unknown',
 })
 
@@ -16,6 +17,7 @@ export function clearSession() {
   session.activeInstitute = null
   session.role = null
   session.permissions = []
+  session.firstSetupAvailable = false
   session.status = 'guest'
 }
 
@@ -29,13 +31,21 @@ export async function refreshSession(instituteId = null) {
     session.activeInstitute = data.active_institute ?? null
     session.role = data.role ?? null
     session.permissions = Array.isArray(data.permissions) ? data.permissions : []
+    session.firstSetupAvailable = data.first_institute_setup_available === true
     session.status = 'authenticated'
     return true
   } catch (error) {
     clearSession()
-    if (error.status !== 401) session.status = 'unavailable'
+    if (error.code === 'PASSWORD_CHANGE_REQUIRED') session.status = 'password_change'
+    else if (error.status !== 401) session.status = 'unavailable'
     return false
   }
+}
+
+// A navigation item is shown when its permission is granted, or when it is the first-institute
+// setup screen and this account may still create its first institute (no membership yet).
+export function canSee(item) {
+  return !item.permission || can(item.permission) || Boolean(item.firstSetup && session.firstSetupAvailable)
 }
 
 export function can(permission) {

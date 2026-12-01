@@ -1,10 +1,10 @@
 # Fee Management — Blueprint
 
 ## Authority and current DDL
-The following **17 fee tables currently exist** in `backend/database/schema.sql`:
+The following **17 fee tables are defined** in `backend/database/schema.sql`:
 `fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
 
-Fee Management V1 is **17 tables**. The earlier 18-table draft is superseded by the current workflow: `fee_refund_allocations` is intentionally omitted because V1 checks refunds against verified net refundable account credit and records the refund in the ledger. No separate refund-allocation table is needed for this workflow. This is proposed schema DDL, not evidence of migrated database tables or production readiness. Initial transactional Fee API paths now exist.
+Fee Management V1 is **17 tables**. The earlier 18-table draft is superseded by the current workflow: `fee_refund_allocations` is intentionally omitted because V1 checks refunds against verified net refundable account credit and records the refund in the ledger. No separate refund-allocation table is needed for this workflow. The schema defines these tables; that does not prove every database is upgraded or that production readiness has been established. Transactional Fee API paths exist but require local runtime verification before release.
 
 ## Approved business policy
 - Fee structure applies by **institute and CTS trade only**. No Academic Year, Session, Course Year or Batch Type in fee-structure applicability.
@@ -19,7 +19,7 @@ Fee Management V1 is **17 tables**. The earlier 18-table draft is superseded by 
 
 ## Financial checks implemented in the API
 - Payments cannot allocate more than the payment amount or a charge's outstanding balance.
-- Waiver allocations are bounded by the approved amount and unpaid charge balances; refund requests and payouts are bounded by available account credit.
+- Waiver allocations are bounded by the approved amount and unpaid charge balances. A credit charge adjustment is bounded by the assessed charge liability before payments; if payments exceed the corrected liability, the difference becomes refundable account credit. Refund requests and payouts are bounded by available account credit.
 - A posted payment can be reversed only once.
 - Related source-state changes, allocations and ledger postings are committed in transactions; payment requests also use institute-scoped idempotency keys.
 - Account balances and due dates are recalculated from ledger entries and retained due-date history.

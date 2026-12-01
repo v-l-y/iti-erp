@@ -1,8 +1,9 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
+import { formatIst } from '../lib/datetime'
 
 const activeTab = ref('attempts')
 const enrollments = ref([])
@@ -20,10 +21,17 @@ const correctionSaving = ref(false)
 const resultReadOnly = ref(false)
 const correctionHistory = ref([])
 const correctionSubjects = ref([])
-const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_result_id: '', subject_name: '', result_status: 'PENDING', maximum_marks: null, marks_obtained: null, result_declared_on: '', reason: '' })
-const form = reactive({ enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', subjects: [] })
+const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_result_id: '', subject_name: '', result_status: 'PASS', maximum_marks: null, marks_obtained: null, result_declared_on: '', reason: '' })
+const form = reactive({ enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
+// CTS assessment subjects (DGT curriculum): Trade Practical and Formative Assessment pass at 60%, the others at 33%.
+const ctsSubjects = ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills', 'Workshop Calculation and Science', 'Engineering Drawing']
 
 const route = useRoute()
+const router = useRouter()
+watch(() => route.query.tab, value => {
+  activeTab.value = value === 'certificates' ? 'certificates' : 'attempts'
+  dialogVisible.value = false
+}, { immediate: true })
 const base = computed(() => !route.path.startsWith('/ui') && session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}` : null)
 const allowedEnrollments = computed(() => enrollments.value.filter(item => dialogMode.value === 'attempt' ? item.status === 'ACTIVE' : ['ACTIVE','COMPLETED'].includes(item.status)))
 const courseYearOptions = computed(() => {
@@ -32,7 +40,7 @@ const courseYearOptions = computed(() => {
 })
 const aggregateResult = computed(() => {
   const statuses = form.subjects.map(item => item.result_status)
-  if (!statuses.length || statuses.includes('PENDING')) return 'PENDING'
+  if (!statuses.length || statuses.some(status => !status)) return ''
   if (statuses.includes('FAIL')) return 'FAIL'
   if (statuses.includes('ABSENT')) return 'ABSENT'
   return 'PASS'
@@ -44,9 +52,6 @@ const correctionOverall = computed(() => {
   if (statuses.includes('FAIL')) return 'FAIL'
   if (statuses.includes('ABSENT')) return 'ABSENT'
   return 'PASS'
-})
-watch(correctionOverall, value => {
-  if (value === 'PENDING') correctionForm.result_declared_on = ''
 })
 
 async function loadAll() {
@@ -73,6 +78,19 @@ watch(() => session.activeInstitute?.id, loadAll, { immediate: true })
 watch(() => form.enrollment_id, () => {
   if (!courseYearOptions.value.includes(Number(form.course_year))) form.course_year = 1
 })
+// After a failed or absent attempt, the next attempt is supplementary and may contain only the papers that were
+// failed or absent (the API refuses any other paper); otherwise start from the main-attempt papers.
+const priorPapers = computed(() => {
+  const rows = attempts.value.filter(row => Number(row.enrollment_id) === Number(form.enrollment_id) && Number(row.course_year) === Number(form.course_year))
+  const last = Math.max(0, ...rows.map(row => Number(row.attempt_number)))
+  return rows.filter(row => Number(row.attempt_number) === last)
+})
+const supplementaryPapers = computed(() => priorPapers.value.filter(row => ['FAIL', 'ABSENT'].includes(row.subject_result)).map(row => row.subject_name))
+watch(() => [form.enrollment_id, form.course_year], () => {
+  if (dialogMode.value !== 'attempt' || !form.enrollment_id) return
+  form.subjects = []
+  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : ctsSubjects.slice(0, 4)) addSubject(name)
+})
 
 const latestResults = computed(() => {
   const latest = new Map()
@@ -94,14 +112,14 @@ function eligibility(record) {
   if (!enrollment) return 'Checked on issue'
   if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) return 'Enrollment inactive'
   const years = Number(enrollment.duration_months) > 12 ? [1, 2] : [1]
-  return years.every(year => latestResults.value.get(`${enrollment.id}/${year}`)?.result_status === 'PASS')
-    ? 'Eligible' : 'Passing result required'
+  if (!years.every(year => latestResults.value.get(`${enrollment.id}/${year}`)?.result_status === 'PASS')) return 'Passing result required'
+  return enrollment.status === 'COMPLETED' ? 'Eligible' : 'Complete enrollment first'
 }
 function enrollmentLabel(row) { return `#${row.id} · ${row.full_name} · ${row.trade_name} · ${row.batch_code}` }
-function addSubject() { form.subjects.push({ subject_name: '', maximum_marks: null, marks_obtained: null, result_status: 'PENDING' }) }
+function addSubject(name = '') { form.subjects.push({ subject_name: name, maximum_marks: null, marks_obtained: null, result_status: '' }) }
 function openAttempt() {
-  Object.assign(form, { enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', subjects: [] })
-  addSubject()
+  Object.assign(form, { enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
+  for (const name of ctsSubjects.slice(0, 4)) addSubject(name)
   dialogMode.value = 'attempt'
   error.value = ''
   dialogVisible.value = true
@@ -144,12 +162,8 @@ async function submitCorrection() {
     error.value = 'Enter the reason for correcting this result.'
     return
   }
-  if (correctionOverall.value !== 'PENDING' && !correctionForm.result_declared_on) {
-    error.value = 'Add a result declaration date for a decided result.'
-    return
-  }
-  if (correctionOverall.value === 'PENDING' && correctionForm.result_declared_on) {
-    error.value = 'Clear the declaration date while the result is pending.'
+  if (!correctionForm.result_declared_on) {
+    error.value = 'Add the result declaration date.'
     return
   }
   error.value = ''
@@ -182,14 +196,16 @@ function openIssue(certificate) {
 
 function validateAttempt() {
   if (!form.enrollment_id) return 'Choose an enrollment.'
-  if (!form.subjects.length || form.subjects.some(item => !item.subject_name.trim())) return 'Enter a subject name for every row.'
+  if (!form.exam_date) return 'Enter the AITT exam date.'
+  if (!form.subjects.length || form.subjects.some(item => !item.subject_name.trim())) return 'Choose a subject for every row.'
+  if (form.attendance_percentage != null && (Number(form.attendance_percentage) < 0 || Number(form.attendance_percentage) > 100)) return 'Attendance must be between 0 and 100%.'
   for (const subject of form.subjects) {
     if (subject.maximum_marks != null && Number(subject.maximum_marks) < 0) return 'Maximum marks cannot be negative.'
     if (subject.marks_obtained != null && Number(subject.marks_obtained) < 0) return 'Obtained marks cannot be negative.'
     if (subject.maximum_marks != null && subject.result_status !== 'ABSENT' && subject.marks_obtained != null && Number(subject.marks_obtained) > Number(subject.maximum_marks)) return 'Obtained marks cannot exceed maximum marks.'
   }
-  if (aggregateResult.value === 'PENDING' && form.result_declared_on) return 'Pending results cannot have a declaration date.'
-  if (aggregateResult.value !== 'PENDING' && !form.result_declared_on) return 'Add the result declaration date.'
+  if (!aggregateResult.value) return 'Choose the declared result (PASS, FAIL or ABSENT) for every subject.'
+  if (!form.result_declared_on) return 'Add the result declaration date.'
   return ''
 }
 async function submit() {
@@ -221,20 +237,22 @@ async function submit() {
         course_year: Number(form.course_year), exam_date: form.exam_date || null,
         result_status: aggregateResult.value, result_declared_on: form.result_declared_on || null,
         remarks: form.remarks || null, subjects,
+        attendance_percentage: form.attendance_percentage ?? null,
+        attendance_relaxation_reason: form.attendance_relaxation_reason.trim() || null,
       })
       notice.value = 'Exam attempt recorded. The server assigned its attempt number and type.'
-      activeTab.value = 'attempts'
+      await router.replace({query:{...route.query,tab:'attempts'}})
     } else if (dialogMode.value === 'certificate') {
       await apiMutate(`${base.value}/enrollments/${enrollmentId}/certificate`, { remarks: form.remarks || null })
       notice.value = 'Certificate record created as NOT_ISSUED.'
-      activeTab.value = 'certificates'
+      await router.replace({query:{...route.query,tab:'certificates'}})
     } else {
       await apiMutate(`${base.value}/enrollments/${enrollmentId}/certificate/issue`, {
         certificate_number: form.certificate_number.trim(), issued_on: form.issued_on,
         remarks: form.remarks || null,
       })
-      notice.value = 'Certificate issued.'
-      activeTab.value = 'certificates'
+      notice.value = 'Official certificate issue details recorded.'
+      await router.replace({query:{...route.query,tab:'certificates'}})
     }
     dialogVisible.value = false
     await loadAll()
@@ -248,28 +266,31 @@ async function submit() {
 
 <template>
   <section class="module-page">
-    <div class="page-heading"><div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> Examinations</p><h1>Exams & certificates</h1><p class="page-subtitle">Record subject outcomes, preserve supplementary attempts and manage CTS certificates.</p></div><Tag value="Connected to backend" severity="success" /></div>
-    <div class="erp-command-bar"><div class="command-context"><i class="pi pi-graduation-cap"></i><strong>{{ activeTab === 'attempts' ? 'Exam attempts' : 'CTS certificates' }}</strong><span class="command-count">{{ registerError ? 'Register unavailable' : loading ? 'Loading…' : activeTab === 'attempts' ? `${attempts.length} results` : `${certificates.length} records` }}</span></div><div v-if="base" class="command-actions"><Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" /><Button v-if="activeTab === 'attempts'" :disabled="!session.permissions.includes('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" /><Button v-else :disabled="!session.permissions.includes('examination.manage')" label="Create certificate record" icon="pi pi-plus" @click="openCertificate" /></div></div>
+    <div class="page-heading"><div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> Examinations</p><h1>{{ activeTab === 'attempts' ? 'Exam' : 'Certificate' }}</h1><p class="page-subtitle">Record subject outcomes, preserve supplementary attempts and manage CTS certificates.</p></div><Tag value="Connected to backend" severity="success" /></div>
+    <div class="erp-command-bar"><div class="command-context"><i class="pi pi-graduation-cap"></i><strong>{{ activeTab === 'attempts' ? 'Exam attempts' : 'CTS certificates' }}</strong><span class="command-count">{{ registerError ? 'Register unavailable' : loading ? 'Loading…' : activeTab === 'attempts' ? `${attempts.length} results` : `${certificates.length} records` }}</span></div><div v-if="base" class="command-actions"><Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" /><Button v-if="activeTab === 'attempts'" :disabled="!session.permissions.includes('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" /><Button v-else :disabled="!session.permissions.includes('examination.manage')" label="Add certificate record" icon="pi pi-plus" @click="openCertificate" /></div></div>
+    <div v-if="base && !loading && !registerError && !enrollments.some(row => ['ACTIVE','COMPLETED'].includes(row.status))" class="surface-100 border-round p-3 mb-3" role="status">No enrolled trainees yet. Approve an admission to create an enrollment before recording exam results or certificates. <RouterLink v-if="session.permissions.includes('admission.review')" to="/app/admissions?tab=verification">Open admission review</RouterLink></div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div><div v-if="error && !dialogVisible" class="notice error-notice" role="alert">{{ error }}</div>
-    <div class="section-menu" role="tablist" aria-label="Exams and certificates"><button type="button" role="tab" :aria-selected="activeTab==='attempts'" :class="['section-button',{selected:activeTab==='attempts'}]" @click="activeTab='attempts'">Exam attempts</button><button type="button" role="tab" :aria-selected="activeTab==='certificates'" :class="['section-button',{selected:activeTab==='certificates'}]" @click="activeTab='certificates'">CTS certificates</button></div>
+    <div class="section-menu" role="tablist" aria-label="Exams and certificates"><button type="button" role="tab" :aria-selected="activeTab==='attempts'" :class="['section-button',{selected:activeTab==='attempts'}]" @click="router.replace({query:{...route.query,tab:'attempts'}})">Exam attempts</button><button type="button" role="tab" :aria-selected="activeTab==='certificates'" :class="['section-button',{selected:activeTab==='certificates'}]" @click="router.replace({query:{...route.query,tab:'certificates'}})">CTS certificates</button></div>
     <div v-if="registerError" class="notice error-notice" role="alert">{{ registerError }}</div>
     <section v-else-if="activeTab==='attempts'" class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Attempt and paper results</h2><p>Overall results are derived from the subject outcomes and checked by the backend.</p></div></div><DataTable :value="attempts" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="course_year" header="Course year"/><Column field="attempt_number" header="Attempt"/><Column field="attempt_type" header="Type"/><Column field="subject_name" header="Subject"/><Column field="subject_result" header="Subject result"/><Column field="result_status" header="Overall result"/><Column field="result_declared_on" header="Declared"/><Column header="Actions"><template #body="{data}"><Button v-if="session.permissions.includes('examination.manage') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" @click="openCorrection(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No exam attempts yet</strong><span>Choose an active enrollment to record its main or supplementary attempt.</span></div></template></DataTable></section>
-    <section v-else class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Certificate register</h2><p>Certificate issue eligibility is verified by the backend against required passing results.</p></div></div><DataTable :value="certificates" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="certificate_type" header="Type"/><Column field="issue_status" header="Status"/><Column header="Eligibility"><template #body="{data}">{{ eligibility(data) }}</template></Column><Column field="certificate_number" header="Certificate number"/><Column field="issued_on" header="Issued on"/><Column header="Actions"><template #body="{data}"><Button v-if="session.permissions.includes('certificate.issue') && data.issue_status==='NOT_ISSUED'" :disabled="!['Eligible', 'Checked on issue'].includes(eligibility(data))" label="Issue certificate" icon="pi pi-check" size="small" @click="openIssue(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No certificate records yet</strong><span>Create a NOT_ISSUED record before issuing a certificate.</span></div></template></DataTable></section>
+    <section v-else class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Certificate register</h2><p>Completing an enrollment adds its certificate record here. Record the NTC number and date once every course year is passed and the enrollment is completed.</p></div></div><DataTable :value="certificates" :loading="loading" responsive-layout="scroll" class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="certificate_type" header="Type"/><Column field="issue_status" header="Status"/><Column header="Eligibility"><template #body="{data}">{{ eligibility(data) }}</template></Column><Column field="certificate_number" header="Certificate number"/><Column field="issued_on" header="Issued on"/><Column header="Actions"><template #body="{data}"><Button v-if="session.permissions.includes('certificate.issue') && data.issue_status==='NOT_ISSUED'" :disabled="!['Eligible', 'Checked on issue'].includes(eligibility(data))" label="Record issue details" icon="pi pi-check" size="small" @click="openIssue(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No certificate records yet</strong><span>Add a certificate record, then record official issue details when available.</span></div></template></DataTable></section>
     <div v-if="!registerError" class="erp-list-footer"><span>{{ activeTab==='attempts' ? attempts.length : certificates.length }} saved records</span><span>Server authorization and eligibility checks apply</span></div>
 
-    <Dialog v-model:visible="dialogVisible" modal :header="dialogMode==='attempt'?'Record exam attempt':dialogMode==='certificate'?'Create certificate record':'Issue CTS certificate'" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
+    <Dialog v-model:visible="dialogVisible" modal :header="dialogMode==='attempt'?'Record exam attempt':dialogMode==='certificate'?'Add certificate record':'Record official issue details'" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
       <form class="details-form" novalidate @submit.prevent="submit">
         <div v-if="dialogMode==='attempt'" class="form-grid">
-          <div class="form-field wide-field"><label for="exam-enrollment">Active enrollment <span class="required">*</span></label><Select id="exam-enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/><small class="field-hint">Supplementary attempts are accepted only for previously failed or absent papers.</small></div>
-          <div class="form-field"><label for="course-year">Course year</label><Select id="course-year" v-model="form.course_year" :options="courseYearOptions.map(year=>({label:`Year ${year}`,value:year}))" option-label="label" option-value="value"/></div>
-          <div class="form-field"><label for="exam-date">Exam date</label><input id="exam-date" v-model="form.exam_date" type="date"/></div>
+          <div class="form-field wide-field"><label for="exam-enrollment">Active enrollment <span class="required">*</span></label><Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/><small class="field-hint">{{ supplementaryPapers.length ? `Supplementary attempt: only the papers still failed or absent are listed (${supplementaryPapers.join(', ')}).` : 'Supplementary attempts are accepted only for previously failed or absent papers.' }}</small></div>
+          <div class="form-field"><label for="course-year">Course year</label><Select input-id="course-year" aria-label="Course year" v-model="form.course_year" :options="courseYearOptions.map(year=>({label:`Year ${year}`,value:year}))" option-label="label" option-value="value"/></div>
+          <div class="form-field"><label for="exam-date">AITT exam date <span class="required">*</span></label><input id="exam-date" v-model="form.exam_date" type="date" required/><small class="field-hint">After the Course Year training end date; a supplementary exam after the previous result.</small></div>
+          <div class="form-field"><label for="exam-attendance">Attendance (%)</label><InputNumber input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2"/><small class="field-hint">Required for regular trainees' main attempt; AITT needs at least 80%.</small></div>
+          <div v-if="form.attendance_percentage != null && form.attendance_percentage < 80" class="form-field wide-field"><label for="exam-relaxation">Principal's attendance relaxation</label><InputText id="exam-relaxation" v-model="form.attendance_relaxation_reason"/><small class="field-hint">Only the Principal can record this (MSDE order dated 05.07.2017).</small></div>
           <div class="form-field"><label>Overall result</label><InputText :model-value="aggregateResult" readonly/></div>
-          <div class="form-field"><label for="result-date">Result declaration date</label><input id="result-date" v-model="form.result_declared_on" type="date" :disabled="aggregateResult==='PENDING'"/></div>
+          <div class="form-field"><label for="result-date">Result declaration date</label><input id="result-date" v-model="form.result_declared_on" type="date" required/><small class="field-hint">Record only declared AITT results.</small></div>
           <div class="form-field wide-field"><label for="exam-remarks">Remarks</label><Textarea id="exam-remarks" v-model="form.remarks" rows="2" auto-resize/></div>
         </div>
-        <div v-if="dialogMode==='attempt'" class="subject-editor"><div class="workspace-section-heading"><h3>Subject outcomes</h3><Button label="Add subject" icon="pi pi-plus" severity="secondary" type="button" @click="addSubject"/></div><div v-for="(subject,index) in form.subjects" :key="index" class="subject-row"><div class="form-field"><label :for="`subject-${index}`">Subject / paper</label><InputText :id="`subject-${index}`" v-model="subject.subject_name" required/></div><div class="form-field"><label :for="`max-${index}`">Maximum marks</label><InputNumber :id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2"/></div><div class="form-field"><label :for="`marks-${index}`">Marks obtained</label><InputNumber :id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status==='ABSENT'"/></div><div class="form-field"><label :for="`result-${index}`">Result</label><Select :id="`result-${index}`" v-model="subject.result_status" :options="['PENDING','PASS','FAIL','ABSENT']"/></div><Button v-if="form.subjects.length>1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index+1}`" @click="form.subjects.splice(index,1)"/></div></div>
-        <div v-else class="form-grid"><div class="form-field wide-field"><label for="certificate-enrollment">Enrollment <span class="required">*</span></label><Select id="certificate-enrollment" :disabled="dialogMode==='issue'" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="certificate-number">Certificate number <span class="required">*</span></label><InputText id="certificate-number" v-model="form.certificate_number" required/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="issued-on">Issue date <span class="required">*</span></label><input id="issued-on" v-model="form.issued_on" type="date" required/></div><div class="form-field wide-field"><label for="certificate-remarks">Remarks</label><Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize/></div></div>
-        <div v-if="error && dialogVisible" class="notice error-notice" role="alert">{{ error }}</div><div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="dialogVisible=false"/><Button :label="dialogMode==='attempt'?'Save attempt':dialogMode==='certificate'?'Create record':'Issue certificate'" icon="pi pi-save" type="submit" :loading="saving"/></div>
+        <div v-if="dialogMode==='attempt'" class="subject-editor"><div class="workspace-section-heading"><h3>Subject outcomes</h3><Button label="Add subject" icon="pi pi-plus" severity="secondary" type="button" @click="addSubject()"/></div><div v-for="(subject,index) in form.subjects" :key="index" class="subject-row"><div class="form-field"><label :for="`subject-${index}`">Subject / paper</label><Select :input-id="`subject-${index}`" aria-label="Subject / paper" v-model="subject.subject_name" :options="ctsSubjects" placeholder="Choose subject"/></div><div class="form-field"><label :for="`max-${index}`">Maximum marks</label><InputNumber :input-id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2"/></div><div class="form-field"><label :for="`marks-${index}`">Marks obtained</label><InputNumber :input-id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status==='ABSENT'"/></div><div class="form-field"><label :for="`result-${index}`">Result</label><Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="['PASS','FAIL','ABSENT']" placeholder="Declared result"/></div><Button v-if="form.subjects.length>1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index+1}`" @click="form.subjects.splice(index,1)"/></div></div>
+        <div v-else class="form-grid"><div class="form-field wide-field"><label for="certificate-enrollment">Enrollment <span class="required">*</span></label><Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="dialogMode==='issue'" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="certificate-number">Certificate number <span class="required">*</span></label><InputText id="certificate-number" v-model="form.certificate_number" required/></div><div v-if="dialogMode==='issue'" class="form-field"><label for="issued-on">Issue date <span class="required">*</span></label><input id="issued-on" v-model="form.issued_on" type="date" required/></div><div class="form-field wide-field"><label for="certificate-remarks">Remarks</label><Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize/></div></div>
+        <div v-if="error && dialogVisible" class="notice error-notice" role="alert">{{ error }}</div><div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="dialogVisible=false"/><Button :label="dialogMode==='attempt'?'Save attempt':dialogMode==='certificate'?'Create record':'Record issue details'" icon="pi pi-save" type="submit" :loading="saving"/></div>
       </form>
     </Dialog>
     <Dialog v-model:visible="correctionDialogVisible" modal :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
@@ -277,17 +298,17 @@ async function submit() {
         <div class="notice" role="note">Correct only the latest attempt for an active enrollment. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</div>
         <fieldset class="form-grid correction-fields" :disabled="resultReadOnly">
           <div class="form-field wide-field"><label>Subject / paper</label><InputText :model-value="correctionForm.subject_name" readonly/></div>
-          <div class="form-field"><label for="correction-status">Subject result</label><Select :disabled="resultReadOnly" id="correction-status" v-model="correctionForm.result_status" :options="['PENDING','PASS','FAIL','ABSENT']"/></div>
-          <div class="form-field"><label for="correction-maximum">Maximum marks</label><InputNumber id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2"/></div>
-          <div class="form-field"><label for="correction-marks">Marks obtained</label><InputNumber id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status==='ABSENT'"/></div>
+          <div class="form-field"><label for="correction-status">Subject result</label><Select :disabled="resultReadOnly" input-id="correction-status" aria-label="Subject result" v-model="correctionForm.result_status" :options="['PASS','FAIL','ABSENT']"/></div>
+          <div class="form-field"><label for="correction-maximum">Maximum marks</label><InputNumber input-id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2"/></div>
+          <div class="form-field"><label for="correction-marks">Marks obtained</label><InputNumber input-id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status==='ABSENT'"/></div>
           <div class="form-field"><label>Overall result</label><InputText :model-value="correctionOverall" readonly/></div>
-          <div class="form-field"><label for="correction-date">Result declaration date</label><input id="correction-date" v-model="correctionForm.result_declared_on" type="date" :disabled="correctionOverall==='PENDING'"/></div>
+          <div class="form-field"><label for="correction-date">Result declaration date</label><input id="correction-date" v-model="correctionForm.result_declared_on" type="date"/></div>
           <div v-if="!resultReadOnly" class="form-field wide-field"><label for="correction-reason">Correction reason <span class="required">*</span></label><Textarea id="correction-reason" v-model="correctionForm.reason" rows="3" auto-resize maxlength="500" required/></div>
         </fieldset>
         <section class="account-history-section">
           <h3>Correction history <span>({{ correctionHistory.length }})</span></h3>
           <div v-for="item in correctionHistory" :key="item.id" class="correction-history-item">
-            <strong>{{ item.corrected_at }} · {{ item.reason }}</strong>
+            <strong>{{ formatIst(item.corrected_at) }} · {{ item.reason }}</strong>
             <details><summary>Before</summary><pre>{{ snapshotText(item.before_snapshot) }}</pre></details>
             <details><summary>After</summary><pre>{{ snapshotText(item.after_snapshot) }}</pre></details>
           </div>

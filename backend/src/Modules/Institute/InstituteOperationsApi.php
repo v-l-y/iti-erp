@@ -70,6 +70,8 @@ final class InstituteOperationsApi extends ApiModule
                  VALUES (?, ?, ?, ?, 'PENDING', 'ACTIVE')"
             );
             $stmt->execute([$instituteId, $tradeId, $unitNumber, $orderNumber === '' ? null : $orderNumber]);
+            $unitId = (int) $pdo->lastInsertId();
+            $this->audit((int) $session['user_id'], null, $instituteId, 'TRADE_UNIT_CREATED', 'SUCCESS');
         } catch (PDOException $error) {
             if ((string) $error->getCode() === '23000') {
                 ApiResponse::error('TRADE_UNIT_EXISTS', 'This trade unit number is already registered for the institute and trade.', 409);
@@ -77,7 +79,7 @@ final class InstituteOperationsApi extends ApiModule
             throw $error;
         }
 
-        ApiResponse::json(['id' => (int) $pdo->lastInsertId()], 201);
+        ApiResponse::json(['id' => $unitId], 201);
     }
 
     public function listItsu(array $session, int $instituteId): never
@@ -85,6 +87,8 @@ final class InstituteOperationsApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $stmt = $this->db->prepare(
             "SELECT g.id, g.trade_unit_id, u.cts_trade_id, t.trade_name, t.duration_months, u.unit_number,
+                    u.affiliation_status, u.affiliation_order_number, t.unit_strength,
+                    u.status AS unit_status, t.status AS trade_status, s.status AS shift_status,
                     g.shift_id, s.shift_number, s.shift_name, g.is_dst_affiliated, g.status
              FROM itsu_register g
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
@@ -110,35 +114,45 @@ final class InstituteOperationsApi extends ApiModule
         }
 
         $pdo = $this->db;
-        $unit = $pdo->prepare(
-            "SELECT u.id FROM trade_units u
-             JOIN cts_trades t ON t.id = u.cts_trade_id AND t.status = 'ACTIVE'
-             WHERE u.id = ? AND u.institute_id = ? AND u.status = 'ACTIVE'"
-        );
-        $unit->execute([$unitId, $instituteId]);
-        if (!$unit->fetchColumn()) {
-            ApiResponse::error('TRADE_UNIT_NOT_FOUND', 'The selected trade unit is not active in this institute.', 422);
-        }
-        $shift = $pdo->prepare("SELECT id FROM shifts WHERE id = ? AND status = 'ACTIVE'");
-        $shift->execute([$shiftId]);
-        if (!$shift->fetchColumn()) {
-            ApiResponse::error('SHIFT_NOT_FOUND', 'The selected shift is not active.', 422);
-        }
-
+        $pdo->beginTransaction();
         try {
+            $unit = $pdo->prepare(
+                "SELECT u.id FROM trade_units u
+                 JOIN cts_trades t ON t.id = u.cts_trade_id AND t.status = 'ACTIVE'
+                 WHERE u.id = ? AND u.institute_id = ? AND u.status = 'ACTIVE'
+                   AND u.affiliation_status = 'AFFILIATED' FOR UPDATE"
+            );
+            $unit->execute([$unitId, $instituteId]);
+            if (!$unit->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('TRADE_UNIT_NOT_ELIGIBLE', 'The selected trade unit must be active and have confirmed affiliation before creating an ITSU.', 422);
+            }
+            $shift = $pdo->prepare("SELECT id FROM shifts WHERE id = ? AND status = 'ACTIVE'");
+            $shift->execute([$shiftId]);
+            if (!$shift->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('SHIFT_NOT_FOUND', 'The selected shift is not active.', 422);
+            }
             $stmt = $pdo->prepare(
                 "INSERT INTO itsu_register (institute_id, trade_unit_id, shift_id, is_dst_affiliated, status)
                  VALUES (?, ?, ?, ?, 'ACTIVE')"
             );
             $stmt->execute([$instituteId, $unitId, $shiftId, (int) $dst]);
+            $itsuId = (int) $pdo->lastInsertId();
+            $this->audit((int) $session['user_id'], null, $instituteId, 'ITSU_CREATED', 'SUCCESS');
+            $pdo->commit();
         } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
                 ApiResponse::error('ITSU_EXISTS', 'This trade unit and shift are already registered together.', 409);
             }
             throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
         }
 
-        ApiResponse::json(['id' => (int) $pdo->lastInsertId()], 201);
+        ApiResponse::json(['id' => $itsuId], 201);
     }
 
     public function updateInstituteMasterStatus(array $session, int $instituteId, string $kind, int $recordId): never
@@ -151,18 +165,120 @@ final class InstituteOperationsApi extends ApiModule
         }
         $table = $kind === 'trade-units' ? 'trade_units' : 'itsu_register';
         $pdo = $this->db;
-        $exists = $pdo->prepare("SELECT id FROM {$table} WHERE id = ? AND institute_id = ?");
-        $exists->execute([$recordId, $instituteId]);
-        if (!$exists->fetchColumn()) {
-            ApiResponse::error('CORE_RECORD_NOT_FOUND', 'Institute record was not found.', 404);
+        $pdo->beginTransaction();
+        try {
+            if ($kind === 'itsu' && $status === 'ACTIVE') {
+                $eligible = $pdo->prepare(
+                    "SELECT 1 FROM itsu_register g
+                     JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+                     JOIN cts_trades t ON t.id = u.cts_trade_id
+                     JOIN shifts s ON s.id = g.shift_id
+                     WHERE g.id = ? AND g.institute_id = ?
+                       AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED'
+                       AND t.status = 'ACTIVE' AND s.status = 'ACTIVE' FOR UPDATE"
+                );
+                $eligible->execute([$recordId, $instituteId]);
+                if (!$eligible->fetchColumn()) {
+                    $pdo->rollBack();
+                    ApiResponse::error('ITSU_NOT_ELIGIBLE', 'Activate this ITSU only after its trade unit affiliation, CTS trade, and shift are active.', 422);
+                }
+            }
+            $exists = $pdo->prepare("SELECT id FROM {$table} WHERE id = ? AND institute_id = ? FOR UPDATE");
+            $exists->execute([$recordId, $instituteId]);
+            if (!$exists->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('CORE_RECORD_NOT_FOUND', 'Institute record was not found.', 404);
+            }
+            $update = $pdo->prepare("UPDATE {$table} SET status = ? WHERE id = ? AND institute_id = ?");
+            $update->execute([$status, $recordId, $instituteId]);
+            $this->audit((int) $session['user_id'], null, $instituteId, ($kind === 'trade-units' ? 'TRADE_UNIT_' : 'ITSU_') . $status, 'SUCCESS');
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
         }
-        $update = $pdo->prepare("UPDATE {$table} SET status = ? WHERE id = ? AND institute_id = ?");
-        $update->execute([$status, $recordId, $instituteId]);
         ApiResponse::json(['id' => $recordId, 'status' => $status]);
+    }
+
+    public function updateTradeUnitAffiliation(array $session, int $instituteId, int $recordId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
+        $body = $this->validatedBody();
+        $status = $body['affiliation_status'] ?? null;
+        $hasOrderNumber = array_key_exists('affiliation_order_number', $body);
+        $orderValue = $hasOrderNumber ? $body['affiliation_order_number'] : null;
+        $reasonValue = $body['reason'] ?? null;
+        if (($hasOrderNumber && !is_string($orderValue) && $orderValue !== null) || !is_string($reasonValue)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Affiliation changes need text values and a reason.', 422);
+        }
+        $orderNumber = $hasOrderNumber && $orderValue !== null ? trim($orderValue) : null;
+        $reason = trim($reasonValue);
+        if (!in_array($status, ['PENDING', 'AFFILIATED', 'SUSPENDED', 'DEAFFILIATED'], true)
+            || ($orderNumber !== null && strlen($orderNumber) > 100)
+            || ($status === 'AFFILIATED' && ($orderNumber === null || $orderNumber === ''))) {
+            ApiResponse::error('VALIDATION_FAILED', 'A confirmed affiliation requires its official order number.', 422);
+        }
+        if ($reason === '' || strlen($reason) > 500) {
+            ApiResponse::error('VALIDATION_FAILED', 'Give a reason (up to 500 characters) for the affiliation change.', 422);
+        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $current = $pdo->prepare('SELECT affiliation_status, affiliation_order_number FROM trade_units WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $current->execute([$recordId, $instituteId]);
+            $before = $current->fetch();
+            if (!$before) {
+                $pdo->rollBack();
+                ApiResponse::error('CORE_RECORD_NOT_FOUND', 'Trade unit was not found.', 404);
+            }
+            $newOrder = $hasOrderNumber ? ($orderNumber === '' ? null : $orderNumber) : $before['affiliation_order_number'];
+            if ($before['affiliation_status'] === $status && $before['affiliation_order_number'] === $newOrder) {
+                $pdo->rollBack();
+                ApiResponse::error('AFFILIATION_UNCHANGED', 'The trade unit already has this affiliation status and order number.', 409);
+            }
+            $pdo->prepare('UPDATE trade_units SET affiliation_status = ?, affiliation_order_number = ? WHERE id = ? AND institute_id = ?')
+                ->execute([$status, $newOrder, $recordId, $instituteId]);
+            $pdo->prepare(
+                'INSERT INTO trade_unit_affiliation_history
+                 (institute_id, trade_unit_id, previous_status, new_status, previous_order_number, new_order_number, reason, changed_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([$instituteId, $recordId, $before['affiliation_status'], $status,
+                $before['affiliation_order_number'], $newOrder, $reason, $session['user_id']]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'TRADE_UNIT_AFFILIATION_' . $status, 'SUCCESS');
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        ApiResponse::json(['id' => $recordId, 'affiliation_status' => $status, 'status' => $status]);
+    }
+
+    public function tradeUnitAffiliationHistory(array $session, int $instituteId, int $recordId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'institute.view');
+        $stmt = $this->db->prepare(
+            'SELECT h.id, h.previous_status, h.new_status, h.previous_order_number, h.new_order_number, h.reason,
+                    h.changed_at, u.username AS changed_by
+             FROM trade_unit_affiliation_history h JOIN users u ON u.id = h.changed_by
+             WHERE h.institute_id = ? AND h.trade_unit_id = ? ORDER BY h.changed_at DESC, h.id DESC'
+        );
+        $stmt->execute([$instituteId, $recordId]);
+        ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
     public function coreRoutes(string $method, string $path, ?array $session): bool
     {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/trade-units/([1-9][0-9]*)/affiliation-history$#', $path, $matches) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method !== 'GET') ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+            $this->tradeUnitAffiliationHistory($session, (int) $matches[1], (int) $matches[2]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/trade-units/([1-9][0-9]*)/affiliation$#', $path, $matches) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method !== 'POST') ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+            $this->updateTradeUnitAffiliation($session, (int) $matches[1], (int) $matches[2]);
+        }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/(trade-units|itsu)/([1-9][0-9]*)/status$#', $path, $matches) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method !== 'POST') ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);

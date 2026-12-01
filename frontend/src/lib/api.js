@@ -10,8 +10,9 @@ async function request(path, options = {}) {
   const payload = response.status === 204 ? null : await response.json().catch(() => null)
   if (!response.ok) {
     const validationErrors = payload?.error?.details?.fields || null
-    const fieldMessage = validationErrors ? Object.values(validationErrors).join(' ') : ''
     const message = payload?.error?.message || `Request failed (${response.status})`
+    // Add field messages that say something the main message does not already say.
+    const fieldMessage = validationErrors ? [...new Set(Object.values(validationErrors))].filter(text => text !== message).join(' ') : ''
     const error = new Error(fieldMessage ? `${message} ${fieldMessage}` : message)
     error.status = response.status
     error.code = payload?.error?.code
@@ -38,9 +39,9 @@ export async function apiMutate(path, body) {
   }
 }
 
-export async function apiLogin(email, password) {
+export async function apiLogin(identifier, password) {
   csrfToken = null
-  const data = await apiPost('/api/auth/login', { email, password })
+  const data = await apiPost('/api/auth/login', { identifier, password })
   csrfToken = null
   return data
 }

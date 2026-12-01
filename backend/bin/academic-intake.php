@@ -8,9 +8,9 @@ require_once __DIR__ . '/../src/Core/bootstrap.php';
  *
  * Examples:
  * php backend/bin/academic-intake.php list
- * php backend/bin/academic-intake.php create 2026 BATCH_II - 2027-01-18 2027-01-25 2027-05-29 "DGT CTS Calendar 2026"
- * php backend/bin/academic-intake.php status 1 ACTIVE
- * php backend/bin/academic-intake.php revise 1 - 2027-01-18 2027-01-25 2027-05-29 "Order reference" "Reason for revision"
+ * php backend/bin/academic-intake.php create 2026 BATCH_II - 2027-01-18 2027-01-25 2027-05-29 "DGT CTS Calendar 2026" "June/July 2027"
+ * php backend/bin/academic-intake.php update 1 - 2027-01-18 2027-01-25 2027-05-29 "Order reference" "Reason for revision"
+ * php backend/bin/academic-intake.php status 1 ACTIVE "Admissions open as per the DGT calendar"
  *
  * '-' represents an unverified/unknown admission opening date; never invent it.
  */
@@ -18,43 +18,73 @@ final class AcademicIntakeCommand
 {
     private const PATTERNS = ['REGULAR', 'BATCH_I', 'BATCH_II'];
     private const STATUSES = ['PLANNED', 'ACTIVE', 'COMPLETED'];
-    private const HELP = 'Usage: list | create <session> <REGULAR|BATCH_I|BATCH_II> <admission-start|-> <admission-end> <training-start> <training-period-end> <order-reference> | status <id> <PLANNED|ACTIVE|COMPLETED> | revise <id> <admission-start|-> <admission-end> <training-start> <training-period-end> <new-order-reference> <reason>';
+    private const HELP = <<<'HELP'
+Academic Intake master (trusted developer CLI)
+
+  php backend/bin/academic-intake.php list
+  php backend/bin/academic-intake.php create <DGT-session> <REGULAR|BATCH_I|BATCH_II> <admission-start|-> <admission-end> <training-start> <training-end> <official-order-reference> [expected-AITT-period]
+  php backend/bin/academic-intake.php update <id> <admission-start|-> <admission-end> <training-start> <training-end> <new-official-order-reference> <change-reason>
+  php backend/bin/academic-intake.php status <id> <PLANNED|ACTIVE|COMPLETED> <reason>
+
+Dates use YYYY-MM-DD. Intake month is derived from training-start when displayed.
+Use '-' only when the admission opening date is not yet officially known.
+Create the original calendar values first; use update for each applicable later order.
+HELP;
 
     public function run(array $args): void
     {
         $action = array_shift($args);
-        $pdo = Database::connection();
-        if ($action === 'list' && $args === []) {
-            echo json_encode($pdo->query('SELECT id, dgt_session, training_pattern, DATE_FORMAT(training_start_date, \'%Y-%m\') AS intake_month, admission_start_date, admission_end_date, training_start_date, training_period_end_date, expected_aitt_period, status, source_order_reference FROM academic_intakes ORDER BY dgt_session DESC, training_pattern')->fetchAll(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), PHP_EOL;
+        if ($action === '--help' || $action === 'help' || $action === null) {
+            echo self::HELP, PHP_EOL;
             return;
         }
-        if ($action === 'create' && count($args) === 7) {
-            [$session, $pattern, $adStart, $adEnd, $trainStart, $trainEnd, $reference] = $args;
+        $pdo = Database::connection();
+        if ($action === 'list' && $args === []) {
+            echo json_encode($pdo->query('SELECT id, dgt_session, training_pattern, admission_start_date, admission_end_date, training_start_date, training_period_end_date, expected_aitt_period, status, source_order_reference, created_at, updated_at FROM academic_intakes ORDER BY dgt_session DESC, training_pattern')->fetchAll(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), PHP_EOL;
+            return;
+        }
+        if ($action === 'create' && in_array(count($args), [7, 8], true)) {
+            [$session, $pattern, $adStart, $adEnd, $trainStart, $trainEnd, $reference] = array_slice($args, 0, 7);
+            $expectedAittPeriod = isset($args[7]) ? $this->optionalPeriod($args[7]) : null;
             if (!preg_match('/^[0-9]{4}$/D', $session) || !in_array($pattern, self::PATTERNS, true)) {
                 throw new InvalidArgumentException(self::HELP);
             }
             $dates = $this->dates($adStart, $adEnd, $trainStart, $trainEnd);
             $reference = $this->required($reference, 'Order reference');
-            $stmt = $pdo->prepare('INSERT INTO academic_intakes (dgt_session, training_pattern, admission_start_date, admission_end_date, training_start_date, training_period_end_date, source_order_reference) VALUES (?, ?, ?, ?, ?, ?, ?)');
-            $stmt->execute([(int) $session, $pattern, ...$dates, $reference]);
+            $stmt = $pdo->prepare('INSERT INTO academic_intakes (dgt_session, training_pattern, admission_start_date, admission_end_date, training_start_date, training_period_end_date, expected_aitt_period, source_order_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+            $stmt->execute([(int) $session, $pattern, ...$dates, $expectedAittPeriod, $reference]);
             echo 'Created academic intake ID ', $pdo->lastInsertId(), PHP_EOL;
             return;
         }
-        if ($action === 'status' && count($args) === 2) {
-            [$id, $status] = $args;
+        if ($action === 'status' && count($args) === 3) {
+            [$id, $status, $reason] = $args;
             $id = $this->id($id);
             if (!in_array($status, self::STATUSES, true)) throw new InvalidArgumentException(self::HELP);
-            $stmt = $pdo->prepare('UPDATE academic_intakes SET status = ? WHERE id = ?');
-            $stmt->execute([$status, $id]);
-            if ($stmt->rowCount() === 0) {
-                $exists = $pdo->prepare('SELECT id FROM academic_intakes WHERE id = ?');
-                $exists->execute([$id]);
-                if (!$exists->fetchColumn()) throw new RuntimeException('Academic intake not found.');
+            $reason = $this->required($reason, 'Status change reason');
+            $pdo->beginTransaction();
+            try {
+                $stmt = $pdo->prepare('SELECT status, admission_start_date, admission_end_date, training_start_date, training_period_end_date, source_order_reference FROM academic_intakes WHERE id = ? FOR UPDATE');
+                $stmt->execute([$id]);
+                $before = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$before) throw new RuntimeException('Academic intake not found.');
+                if ($before['status'] === $status) throw new InvalidArgumentException("Academic intake is already {$status}.");
+                $pdo->prepare('UPDATE academic_intakes SET status = ? WHERE id = ?')->execute([$status, $id]);
+                // The status change and its reason are kept in the intake history (dates unchanged) and the audit log.
+                $log = $pdo->prepare('INSERT INTO academic_intake_date_history (academic_intake_id, previous_admission_start_date, previous_admission_end_date, new_admission_start_date, new_admission_end_date, previous_training_start_date, previous_training_period_end_date, new_training_start_date, new_training_period_end_date, previous_source_order_reference, new_source_order_reference, change_reason, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)');
+                $log->execute([$id, $before['admission_start_date'], $before['admission_end_date'], $before['admission_start_date'], $before['admission_end_date'],
+                    $before['training_start_date'], $before['training_period_end_date'], $before['training_start_date'], $before['training_period_end_date'],
+                    $before['source_order_reference'], $before['source_order_reference'],
+                    substr("Status {$before['status']} -> {$status}: {$reason}", 0, 255)]);
+                (new AuditLogger($pdo))->record(null, null, null, 'ACADEMIC_INTAKE_' . $status, 'SUCCESS');
+                $pdo->commit();
+            } catch (Throwable $error) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $error;
             }
-            echo 'Academic intake status saved.', PHP_EOL;
+            echo "Academic intake status saved ({$before['status']} -> {$status}). Reason recorded: {$reason}", PHP_EOL;
             return;
         }
-        if ($action === 'revise' && count($args) === 7) {
+        if (in_array($action, ['update', 'revise'], true) && count($args) === 7) {
             [$id, $adStart, $adEnd, $trainStart, $trainEnd, $reference, $reason] = $args;
             $id = $this->id($id);
             $dates = $this->dates($adStart, $adEnd, $trainStart, $trainEnd);
@@ -93,6 +123,14 @@ final class AcademicIntakeCommand
     {
         $value = trim($raw);
         if ($value === '' || strlen($value) > 255) throw new InvalidArgumentException($label . ' must be 1-255 bytes.');
+        return $value;
+    }
+
+    private function optionalPeriod(string $raw): ?string
+    {
+        $value = trim($raw);
+        if ($value === '' || $value === '-') return null;
+        if (strlen($value) > 80) throw new InvalidArgumentException('Expected AITT period must be 80 bytes or fewer.');
         return $value;
     }
 

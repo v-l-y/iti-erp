@@ -22,10 +22,15 @@ final class ApiMiddleware
         }
     }
 
-    public function requireSession(?array $session): array
+    public function requireSession(?array $session, string $path): array
     {
         if ($session === null) {
             ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+        }
+
+        if ((bool) ($session['must_change_password'] ?? false)
+            && !in_array($path, ['/api/auth/csrf', '/api/auth/change-temporary-password', '/api/auth/logout'], true)) {
+            ApiResponse::error('PASSWORD_CHANGE_REQUIRED', 'Change the temporary password before using the ERP.', 403);
         }
 
         return $session;

@@ -15,7 +15,7 @@ final class ExaminationApi extends ApiModule
         if (!$owner->fetchColumn()) ApiResponse::error('ENROLLMENT_NOT_FOUND', 'Enrollment was not found.', 404);
 
         $attempts = $pdo->prepare(
-            'SELECT id, course_year, attempt_number, attempt_type, result_status, exam_date, result_declared_on, remarks
+            'SELECT id, course_year, attempt_number, attempt_type, result_status, exam_date, result_declared_on, attendance_percentage, attendance_relaxation_reason, remarks
              FROM student_exam_attempts WHERE institute_id = ? AND enrollment_id = ?
              ORDER BY course_year, attempt_number'
         );
@@ -78,25 +78,41 @@ final class ExaminationApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
+    /**
+     * CTS assessment subjects and minimum pass percentage (DGT trade curriculum, e.g. Electrician CTS 2.0:
+     * "The minimum pass percent for Trade Practical and Formative assessment is 60% & for all other subjects is 33%").
+     */
+    public const AITT_PASS_PERCENT = ['trade practical' => 60, 'formative assessment' => 60, 'trade theory' => 33,
+        'employability skills' => 33, 'workshop calculation and science' => 33, 'engineering drawing' => 33];
+    public const AITT_REQUIRED_SUBJECTS = ['trade practical', 'formative assessment', 'trade theory'];
+
     public function createExamAttempt(array $session, int $instituteId, int $enrollmentId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'examination.manage');
+        $access = $this->authorizeInstitute($session, $instituteId, 'examination.manage');
         $body = $this->validatedBody();
+        $attendance = $body['attendance_percentage'] ?? null;
+        $relaxation = isset($body['attendance_relaxation_reason']) ? trim((string) $body['attendance_relaxation_reason']) : '';
+        $relaxation = $relaxation === '' ? null : $relaxation;
+        if (($attendance !== null && (!is_numeric($attendance) || (float) $attendance < 0 || (float) $attendance > 100))
+            || ($relaxation !== null && strlen($relaxation) > 255)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Attendance must be a percentage from 0 to 100.', 422);
+        }
         $courseYear = filter_var($body['course_year'] ?? null, FILTER_VALIDATE_INT);
         $examDate = $body['exam_date'] ?? null;
         $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
         $subjects = $body['subjects'] ?? null;
-        if (!in_array($courseYear, [1,2], true) || ($examDate !== null && !DateValue::isValid($examDate))
+        if (!in_array($courseYear, [1,2], true) || !DateValue::isValid($examDate)
             || ($remarks !== null && strlen($remarks) > 500) || !is_array($subjects) || count($subjects) < 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Exam attempt details are invalid.', 422);
         }
-        $overall = $body['result_status'] ?? 'PENDING';
+        // The ERP records declared official AITT outcomes only; undeclared (PENDING) attempts are not stored.
+        $overall = $body['result_status'] ?? null;
         $declared = $body['result_declared_on'] ?? null;
-        if (!in_array($overall, ['PENDING','PASS','FAIL','ABSENT'], true)
-            || ($overall === 'PENDING' && $declared !== null)
-            || ($overall !== 'PENDING' && !DateValue::isValid($declared))) {
-            ApiResponse::error('VALIDATION_FAILED', 'Exam result status and declaration date do not match.', 422);
+        if (!in_array($overall, ['PASS','FAIL','ABSENT'], true) || !DateValue::isValid($declared)
+            || $declared > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')
+            || ($examDate !== null && $declared < $examDate)) {
+            ApiResponse::error('RESULT_NOT_DECLARED', 'Record a declared result (PASS, FAIL or ABSENT) with its declaration date, not before the exam date or in the future.', 422);
         }
 
         $aggregate = 'PASS';
@@ -104,20 +120,19 @@ final class ExaminationApi extends ApiModule
         foreach ($subjects as $subject) {
             if (!is_array($subject) || !isset($subject['subject_name']) || !is_string($subject['subject_name'])
                 || trim($subject['subject_name']) === '' || strlen($subject['subject_name']) > 150
-                || !in_array($subject['result_status'] ?? null, ['PENDING','PASS','FAIL','ABSENT'], true)) {
-                ApiResponse::error('VALIDATION_FAILED', 'Subject result details are invalid.', 422);
+                || !in_array($subject['result_status'] ?? null, ['PASS','FAIL','ABSENT'], true)) {
+                ApiResponse::error('VALIDATION_FAILED', 'Each subject needs a declared result: PASS, FAIL or ABSENT.', 422);
             }
             $subjectKey = strtolower(trim($subject['subject_name']));
             if (isset($subjectNames[$subjectKey])) {
                 ApiResponse::error('DUPLICATE_SUBJECT_RESULT', 'A subject can be recorded only once per attempt.', 422);
             }
             $subjectNames[$subjectKey] = true;
-            if (($subject['result_status'] ?? '') === 'PENDING') $aggregate = 'PENDING';
-            if (($subject['result_status'] ?? '') === 'FAIL' && $aggregate !== 'PENDING') $aggregate = 'FAIL';
+            if (($subject['result_status'] ?? '') === 'FAIL') $aggregate = 'FAIL';
             if (($subject['result_status'] ?? '') === 'ABSENT' && $aggregate === 'PASS') $aggregate = 'ABSENT';
             foreach (['maximum_marks','marks_obtained'] as $field) {
-                if (isset($subject[$field]) && (!is_numeric($subject[$field]) || (float) $subject[$field] < 0)) {
-                    ApiResponse::error('VALIDATION_FAILED', 'Subject marks must be nonnegative numbers.', 422);
+                if (!$this->validMarks($subject[$field] ?? null)) {
+                    ApiResponse::error('VALIDATION_FAILED', 'Subject marks must be numbers between 0 and 99999.99.', 422);
                 }
             }
             if (isset($subject['maximum_marks'], $subject['marks_obtained'])
@@ -127,6 +142,10 @@ final class ExaminationApi extends ApiModule
             if (($subject['result_status'] ?? '') === 'ABSENT' && isset($subject['marks_obtained'])) {
                 ApiResponse::error('VALIDATION_FAILED', 'Absent subjects cannot have obtained marks.', 422);
             }
+            if (!isset(self::AITT_PASS_PERCENT[$subjectKey])) {
+                ApiResponse::error('SUBJECT_NOT_IN_CTS_SCHEME', 'Use the CTS assessment subjects: ' . implode(', ', array_map('ucwords', array_keys(self::AITT_PASS_PERCENT))) . '.', 422);
+            }
+            $this->requirePassMark($subject['subject_name'], $subject['result_status'], $subject['maximum_marks'] ?? null, $subject['marks_obtained'] ?? null);
         }
         if ($overall !== $aggregate) {
             ApiResponse::error('RESULT_MISMATCH', 'Overall result must match the recorded subject outcomes.', 422);
@@ -136,7 +155,7 @@ final class ExaminationApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $context = $pdo->prepare(
-                "SELECT e.id, b.id AS batch_id, t.duration_months FROM enrollments e
+                "SELECT e.id, b.id AS batch_id, t.duration_months, ad.prn, ad.trainee_type FROM enrollments e
                  JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
                  JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
                  JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
@@ -151,17 +170,35 @@ final class ExaminationApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_OR_YEAR_INVALID', 'Approved enrollment or Course Year was not found.', 422);
             }
+            // NCVET/DGT AITT: only SIDH-verified trainees with a PRN are registered for the exam.
+            if (trim((string) ($row['prn'] ?? '')) === '') {
+                $pdo->rollBack();
+                ApiResponse::error('PRN_REQUIRED', 'Record the SIDH verification and PRN for this trainee before recording exam results.', 409);
+            }
             $plan = $pdo->prepare(
-                'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ? AND course_year = ?'
+                'SELECT id, training_start_date, expected_end_date FROM batch_course_years WHERE institute_id = ? AND batch_id = ? AND course_year = ?'
             );
             $plan->execute([$instituteId, $row['batch_id'], $courseYear]);
-            if (!$plan->fetchColumn()) {
+            $yearPlan = $plan->fetch();
+            if (!$yearPlan) {
                 $pdo->rollBack();
                 ApiResponse::error('COURSE_YEAR_PLAN_REQUIRED', 'Create the batch Course Year plan before recording exam results.', 422);
             }
+            // The AITT for a course year follows the end of its training period: DGT CTS calendar 2026 rows 12 and 14
+            // (training closes 29.05.2027, AITT June/July 2027); AITT 2026 schedule (MSDE-18011/08/CTS/CTS/Dec-21/2021-TTC):
+            // training session ended 16.06.2026, practicals 06-10.07.2026, CBT 09.07-03.08.2026, results 10.08.2026.
+            if ($yearPlan['expected_end_date'] === null) {
+                $pdo->rollBack();
+                ApiResponse::error('COURSE_YEAR_DATES_REQUIRED', "Record the Course Year {$courseYear} training dates before recording its AITT result.", 409);
+            }
+            if ($examDate <= $yearPlan['expected_end_date']) {
+                $pdo->rollBack();
+                ApiResponse::error('EXAM_BEFORE_TRAINING_END',
+                    "The AITT for Course Year {$courseYear} is held after its training period ends on {$yearPlan['expected_end_date']}.", 422);
+            }
 
             $last = $pdo->prepare(
-                'SELECT id, attempt_number, result_status FROM student_exam_attempts
+                'SELECT id, attempt_number, result_status, result_declared_on FROM student_exam_attempts
                  WHERE institute_id = ? AND enrollment_id = ? AND course_year = ?
                  ORDER BY attempt_number DESC LIMIT 1 FOR UPDATE'
             );
@@ -171,6 +208,12 @@ final class ExaminationApi extends ApiModule
             if ($prior && !in_array($prior['result_status'], ['FAIL','ABSENT'], true)) {
                 $pdo->rollBack();
                 ApiResponse::error('SUPPLEMENTARY_NOT_ALLOWED', 'A supplementary attempt requires a prior failed or absent attempt.', 409);
+            }
+            // A supplementary examination is scheduled after the earlier result is declared (DGT leftover/supplementary
+            // examination guidelines, e.g. order dated 21.11.2025 following the AITT 2025 mains result).
+            if ($prior && ($prior['result_declared_on'] === null || $examDate <= $prior['result_declared_on'])) {
+                $pdo->rollBack();
+                ApiResponse::error('SUPPLEMENTARY_BEFORE_RESULT', 'A supplementary exam must be held after the previous result was declared on ' . ($prior['result_declared_on'] ?? 'its declaration date') . '.', 422);
             }
             if ($prior) {
                 $failedQuery = $pdo->prepare("SELECT subject_name FROM student_exam_subject_results WHERE institute_id=? AND exam_attempt_id=? AND result_status IN ('FAIL','ABSENT')");
@@ -188,12 +231,36 @@ final class ExaminationApi extends ApiModule
                 }
             }
             $type = $attemptNumber === 1 ? 'MAIN' : 'SUPPLEMENTARY';
+            if ($type === 'MAIN') {
+                $missing = array_diff(self::AITT_REQUIRED_SUBJECTS, array_keys($subjectNames));
+                if ($missing) {
+                    $pdo->rollBack();
+                    ApiResponse::error('CTS_SUBJECTS_REQUIRED', 'A main attempt must record ' . implode(', ', array_map('ucwords', $missing)) . '.', 422);
+                }
+                // DGT AITT eligibility: regular trainees need >= 80% attendance; only the Principal may relax it
+                // (MSDE order MSDE-19/01/2017-CD dated 05.07.2017).
+                if ($row['trainee_type'] === 'TRAINEE') {
+                    if ($attendance === null) {
+                        $pdo->rollBack();
+                        ApiResponse::error('ATTENDANCE_REQUIRED', 'Enter the trainee attendance percentage for this course year.', 422);
+                    }
+                    if ((float) $attendance < 80 && ($relaxation === null || ($access['role'] ?? '') !== 'PRINCIPAL')) {
+                        $pdo->rollBack();
+                        ApiResponse::error('ATTENDANCE_BELOW_80', 'Attendance below 80% needs the Principal\'s recorded relaxation before the AITT.', 409);
+                    }
+                }
+            }
+            if ($relaxation !== null && ($attendance === null || (float) $attendance >= 80)) {
+                $relaxation = null;
+            }
             $insert = $pdo->prepare(
                 'INSERT INTO student_exam_attempts
-                 (institute_id, enrollment_id, course_year, attempt_number, attempt_type, result_status, exam_date, result_declared_on, remarks, recorded_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                 (institute_id, enrollment_id, course_year, attempt_number, attempt_type, result_status, exam_date, result_declared_on,
+                  attendance_percentage, attendance_relaxation_reason, remarks, recorded_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             );
-            $insert->execute([$instituteId, $enrollmentId, $courseYear, $attemptNumber, $type, $overall, $examDate, $declared, $remarks, $session['user_id']]);
+            $insert->execute([$instituteId, $enrollmentId, $courseYear, $attemptNumber, $type, $overall, $examDate, $declared,
+                $attendance === null ? null : number_format((float) $attendance, 2, '.', ''), $relaxation, $remarks, $session['user_id']]);
             $attemptId = (int) $pdo->lastInsertId();
 
             $insertSubject = $pdo->prepare(
@@ -233,9 +300,9 @@ final class ExaminationApi extends ApiModule
         $maximum = $body['maximum_marks'] ?? null;
         $marks = $body['marks_obtained'] ?? null;
         if ($reason === '' || strlen($reason) > 500
-            || !in_array($status, ['PENDING','PASS','FAIL','ABSENT'], true)
-            || ($maximum !== null && (!is_numeric($maximum) || (float) $maximum < 0))
-            || ($marks !== null && (!is_numeric($marks) || (float) $marks < 0))
+            || !in_array($status, ['PASS','FAIL','ABSENT'], true)
+            || !$this->validMarks($maximum)
+            || !$this->validMarks($marks)
             || ($maximum !== null && $marks !== null && (float) $marks > (float) $maximum)
             || ($status === 'ABSENT' && $marks !== null)) {
             ApiResponse::error('VALIDATION_FAILED', 'Correction details and a reason are required.', 422);
@@ -253,7 +320,7 @@ final class ExaminationApi extends ApiModule
                 ApiResponse::error('EXAM_CORRECTION_UNAVAILABLE', 'Only an active enrollment can be corrected.', 409);
             }
             $attemptQuery = $pdo->prepare(
-                'SELECT id, course_year, result_status, result_declared_on
+                'SELECT id, course_year, result_status, result_declared_on, exam_date
                  FROM student_exam_attempts
                  WHERE id = ? AND institute_id = ? AND enrollment_id = ? FOR UPDATE'
             );
@@ -304,6 +371,7 @@ final class ExaminationApi extends ApiModule
                 'attempt' => ['result_status' => $attempt['result_status'], 'result_declared_on' => $attempt['result_declared_on']],
                 'subjects' => $subjects,
             ];
+            $this->requirePassMark($subjects[$index]['subject_name'], $status, $maximum, $marks);
             $subjects[$index]['maximum_marks'] = $maximum;
             $subjects[$index]['marks_obtained'] = $marks;
             $subjects[$index]['result_status'] = $status;
@@ -314,10 +382,11 @@ final class ExaminationApi extends ApiModule
                 if ($subject['result_status'] === 'FAIL' && $aggregate !== 'PENDING') $aggregate = 'FAIL';
                 if ($subject['result_status'] === 'ABSENT' && $aggregate === 'PASS') $aggregate = 'ABSENT';
             }
-            if (($aggregate === 'PENDING' && $declared !== null)
-                || ($aggregate !== 'PENDING' && !DateValue::isValid($declared))) {
+            if (!DateValue::isValid($declared)
+                || ($attempt['exam_date'] !== null && $declared < $attempt['exam_date'])
+                || $declared > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
                 $pdo->rollBack();
-                ApiResponse::error('RESULT_DATE_MISMATCH', 'A pending result must not have a declaration date; a decided result requires one.', 422);
+                ApiResponse::error('RESULT_DATE_MISMATCH', 'The declaration date is required, cannot precede the exam date and cannot be in the future.', 422);
             }
 
             $after = [
@@ -380,6 +449,7 @@ final class ExaminationApi extends ApiModule
         $date = $body['issued_on'] ?? '';
         $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
         if ($number === '' || strlen($number) > 100 || !DateValue::isValid($date)
+            || $date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')
             || ($remarks !== null && strlen($remarks) > 500)) {
             ApiResponse::error('VALIDATION_FAILED', 'Certificate issue details are invalid.', 422);
         }
@@ -388,7 +458,7 @@ final class ExaminationApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $enrollment = $pdo->prepare(
-                "SELECT e.id, t.duration_months FROM enrollments e
+                "SELECT e.id, e.status, t.duration_months FROM enrollments e
                  JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
                  JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
                  JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
@@ -403,6 +473,10 @@ final class ExaminationApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_NOT_FOUND', 'Approved enrollment was not found.', 404);
             }
+            if ($row['status'] !== 'COMPLETED') {
+                $pdo->rollBack();
+                ApiResponse::error('ENROLLMENT_NOT_COMPLETED', 'Mark the enrollment Completed before issuing the certificate.', 409);
+            }
             $years = (int) $row['duration_months'] > 12 ? [1,2] : [1];
             foreach ($years as $year) {
                 $result = $pdo->prepare(
@@ -416,12 +490,27 @@ final class ExaminationApi extends ApiModule
                     ApiResponse::error('CERTIFICATE_NOT_ELIGIBLE', 'All required Course Years must have a passing result.', 409);
                 }
             }
+            $latestResult = $pdo->prepare('SELECT MAX(result_declared_on) FROM student_exam_attempts WHERE institute_id=? AND enrollment_id=?');
+            $latestResult->execute([$instituteId, $enrollmentId]);
+            if ($date < $latestResult->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('CERTIFICATE_DATE_INVALID', 'Certificate issue date cannot precede the recorded exam results.', 422);
+            }
+            $duplicateNumber = $pdo->prepare("SELECT 1 FROM student_certificates WHERE institute_id=? AND certificate_number=? AND enrollment_id<>?");
+            $duplicateNumber->execute([$instituteId, $number, $enrollmentId]);
+            if ($duplicateNumber->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('CERTIFICATE_NUMBER_IN_USE', 'This certificate number is already recorded for another trainee.', 409);
+            }
             $record = $pdo->prepare("SELECT id FROM student_certificates WHERE institute_id=? AND enrollment_id=? AND certificate_type='CTS_FINAL' AND issue_status='NOT_ISSUED' FOR UPDATE");
             $record->execute([$instituteId,$enrollmentId]);
             $certificateId = $record->fetchColumn();
             if (!$certificateId) {
-                $pdo->rollBack();
-                ApiResponse::error('CERTIFICATE_RECORD_REQUIRED', 'Create the NOT_ISSUED certificate record before issuing it.', 409);
+                // One-step issue: create the NOT_ISSUED record when completion did not already create it.
+                // A duplicate key here means the certificate was already issued (handled below as 409).
+                $pdo->prepare("INSERT INTO student_certificates (institute_id,enrollment_id,issue_status,recorded_by) VALUES (?,?,'NOT_ISSUED',?)")
+                    ->execute([$instituteId, $enrollmentId, $session['user_id']]);
+                $certificateId = (int) $pdo->lastInsertId();
             }
             $save = $pdo->prepare("UPDATE student_certificates SET issue_status='ISSUED',certificate_number=?,issued_on=?,remarks=?,issued_by=? WHERE id=? AND institute_id=? AND issue_status='NOT_ISSUED'");
             $save->execute([$number,$date,$remarks,$session['user_id'],$certificateId,$instituteId]);
@@ -437,6 +526,24 @@ final class ExaminationApi extends ApiModule
             throw $error;
         }
         ApiResponse::json(['id' => $certificateId, 'issue_status' => 'ISSUED'], 201);
+    }
+
+    /** A PASS/FAIL with marks must agree with the subject's CTS pass percentage. */
+    private function requirePassMark(string $name, string $status, mixed $maximum, mixed $marks): void
+    {
+        $pass = self::AITT_PASS_PERCENT[strtolower(trim($name))] ?? null;
+        if ($pass === null || !in_array($status, ['PASS', 'FAIL'], true) || $maximum === null || $marks === null || (float) $maximum <= 0) return;
+        $expected = (float) $marks * 100 / (float) $maximum + 1e-9 >= $pass ? 'PASS' : 'FAIL';
+        if ($status !== $expected) {
+            ApiResponse::error('SUBJECT_PASS_MARK_MISMATCH', sprintf('%s needs %d%% to pass; these marks are a %s.', trim($name), $pass, $expected), 422);
+        }
+    }
+
+    private function validMarks(mixed $value): bool
+    {
+        // Both result columns are DECIMAL(7,2); reject overflow before any write.
+        return $value === null || (is_numeric($value) && is_finite((float) $value)
+            && (float) $value >= 0 && (float) $value <= 99999.99);
     }
 
     public function examRoutes(string $method, string $path, ?array $session): bool

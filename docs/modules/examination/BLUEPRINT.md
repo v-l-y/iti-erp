@@ -1,13 +1,14 @@
 # Examination and Certification - Blueprint
 
 ## Scope
-Institute-scoped recording of student CTS exam outcomes, supplementary attempts, and final certificate issue status. These records remain proposed DDL (not migrated). Initial exam-attempt, subject-result and certificate APIs are implemented against the schema.
+Institute-scoped recording of student CTS exam outcomes, supplementary attempts, and final certificate issue status. The schema defines exam-attempt, subject-result and certificate tables; their presence in the schema is not evidence that every database is upgraded. The APIs are implemented against these definitions and need local runtime verification before release.
 
 ## Core policy
 - Attach exam records to the approved `enrollments` row. This preserves institute scope and the admission identity without duplicating student, batch, or trade data.
 - Store each main or supplementary attempt as a new record. Never replace a failed or absent result with a later attempt's result.
 - Record paper/subject outcomes so failed papers can be identified for supplementary attempts. Store the subject name as it appeared for that attempt.
-- Use `PENDING`, `PASS`, `FAIL`, and `ABSENT` for outcome status. `SUPPLEMENTARY` describes the attempt type, not an outcome.
+- Record only declared outcomes: `PASS`, `FAIL` or `ABSENT`, with the result declaration date. `PENDING` remains in the schema for older rows only; new attempts and corrections cannot use it. `SUPPLEMENTARY` describes the attempt type, not an outcome.
+- Every attempt has its AITT exam date, after the course year's training end date; a supplementary attempt follows the previous result's declaration date. The declaration date cannot precede the exam date or be in the future, and the certificate issue date cannot precede the latest declaration (see the master blueprint's Regulatory rules for sources).
 - Keep certificate issue status separate from exam results. Certificate eligibility is derived from the required course-year outcomes and must be enforced by the authorized workflow.
 - A certificate marked `ISSUED` must have a non-blank certificate number, issue date and issuing user. `NOT_ISSUED` must not carry those issue details.
 - Keep all records institute-scoped. `recorded_by` identifies who created the certificate record; `issued_by` identifies who confirmed issuance.
@@ -28,5 +29,5 @@ Institute-scoped recording of student CTS exam outcomes, supplementary attempts,
 Correct only the latest attempt for an active enrollment and only before a CTS certificate is issued. A correction requires a reason, recalculates the overall outcome from all subject results, and stores before/after snapshots with the actor. Earlier attempts and subject names remain unchanged.
 
 ## Dependencies and status
-Depends on admissions/enrollments, the batch Course Year plan, and CTS trade duration. The DDL is proposed design only. Exam rules such as passing thresholds, official exam identifiers, and certificate authority-specific fields are not specified here and need an approved source before adding them.
+Depends on admissions/enrollments, the batch Course Year plan (with training dates), and CTS trade duration. Pass marks (60% Trade Practical and Formative Assessment, 33% others), the 80% attendance rule and the AITT timing are enforced from the sources listed in the master blueprint. Official exam identifiers and certificate authority-specific fields are not specified and need an approved source before adding them.
 

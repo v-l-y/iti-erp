@@ -16,8 +16,8 @@ final class AuthApi extends ApiModule
         $pdo = $this->db;
         $stmt = $pdo->prepare(
             'SELECT s.id AS session_id, s.user_id, s.auth_version AS session_auth_version,
-                    s.expires_at, s.absolute_expires_at, u.email, u.display_name, u.status,
-                    u.email_verified_at, u.auth_version
+                    s.expires_at, s.absolute_expires_at, u.email, u.username, u.status,
+                    u.email_verified_at, u.auth_version, u.must_change_password
              FROM auth_sessions s
              JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = UNHEX(?) AND s.revoked_at IS NULL
@@ -58,11 +58,13 @@ final class AuthApi extends ApiModule
     {
         $this->security->requireOrigin();
         $body = $this->validatedBody();
-        $email = strtolower(trim((string) ($body['email'] ?? '')));
+        $identifier = strtolower(trim((string) ($body['identifier'] ?? $body['email'] ?? '')));
         $password = $body['password'] ?? null;
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191
+        $validIdentifier = (strlen($identifier) <= 191 && filter_var($identifier, FILTER_VALIDATE_EMAIL))
+            || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $identifier) === 1;
+        if (!$validIdentifier
             || !is_string($password) || $password === '' || strlen($password) > 1024) {
-            ApiResponse::error('INVALID_CREDENTIALS', 'Email or password is incorrect.', 401);
+            ApiResponse::error('INVALID_CREDENTIALS', 'Username/email or password is incorrect.', 401);
         }
 
         $hmacKey = ApiConfig::get('AUTH_HMAC_KEY');
@@ -71,7 +73,7 @@ final class AuthApi extends ApiModule
         }
 
         $pdo = $this->db;
-        $identifierHash = hash_hmac('sha256', $email, $hmacKey, true);
+        $identifierHash = hash_hmac('sha256', $identifier, $hmacKey, true);
         $ip = $this->security->ipBinary();
         $limiter = $pdo->prepare(
             'SELECT COUNT(*) FROM auth_login_attempts
@@ -89,8 +91,8 @@ final class AuthApi extends ApiModule
             ApiResponse::error('LOGIN_RATE_LIMITED', 'Too many login attempts. Try again later.', 429);
         }
 
-        $find = $pdo->prepare('SELECT id, email, password_hash, display_name, status, email_verified_at, auth_version FROM users WHERE email = ? LIMIT 1');
-        $find->execute([$email]);
+        $find = $pdo->prepare('SELECT id, email, username, password_hash, status, email_verified_at, auth_version, must_change_password FROM users WHERE email = ? OR username = ? LIMIT 1');
+        $find->execute([$identifier, $identifier]);
         $user = $find->fetch();
         $validPassword = $user && is_string($user['password_hash'])
             ? password_verify($password, $user['password_hash'])
@@ -104,7 +106,7 @@ final class AuthApi extends ApiModule
             );
             $record->execute([$identifierHash, $user['id'] ?? null, $outcome, $ip, substr((string) $this->request->header('User-Agent', ''), 0, 255)]);
             $this->audit(null, isset($user['id']) ? (int) $user['id'] : null, null, 'LOGIN', 'DENIED');
-            ApiResponse::error('INVALID_CREDENTIALS', 'Email or password is incorrect.', 401);
+            ApiResponse::error('INVALID_CREDENTIALS', 'Username/email or password is incorrect.', 401);
         }
 
         if (password_needs_rehash($user['password_hash'], PASSWORD_ARGON2ID)) {
@@ -143,14 +145,19 @@ final class AuthApi extends ApiModule
         }
 
         $this->security->setSessionCookie($token, $absoluteExpiry->getTimestamp());
-        ApiResponse::json(['user' => ['id' => (int) $user['id'], 'email' => $user['email'], 'display_name' => $user['display_name']]]);
+        ApiResponse::json(['user' => [
+            'id' => (int) $user['id'],
+            'email' => $user['email'],
+            'username' => $user['username'],
+            'must_change_password' => (bool) $user['must_change_password'],
+        ]]);
     }
 
     public function me(array $session): never
     {
         $pdo = $this->db;
         $membershipsQuery = $pdo->prepare(
-            "SELECT i.id, i.official_name, i.mis_code, r.code AS role
+            "SELECT i.id, m.id AS membership_id, i.official_name, i.mis_code, r.code AS role
              FROM user_institute_roles m
              JOIN institutes i ON i.id = m.institute_id AND i.status = 'ACTIVE'
              JOIN roles r ON r.id = m.role_id AND r.status = 'ACTIVE'
@@ -184,12 +191,17 @@ final class AuthApi extends ApiModule
                 ApiResponse::error('INSTITUTE_ACCESS_DENIED', 'You do not have access to this institute.', 403);
             }
             $query = $pdo->prepare(
-                'SELECT p.permission_code
-                 FROM role_permissions p
-                 JOIN roles r ON r.id = p.role_id AND r.status = \'ACTIVE\'
-                 WHERE r.code = ? ORDER BY p.permission_code'
+                'SELECT permission_code FROM user_institute_permissions
+                 WHERE membership_id = ? AND revoked_at IS NULL ORDER BY permission_code'
             );
-            $query->execute([$role]);
+            $activeMembershipId = null;
+            foreach ($memberships as $membership) {
+                if ((int) $membership['id'] === $selectedId) {
+                    $activeMembershipId = (int) $membership['membership_id'];
+                    break;
+                }
+            }
+            $query->execute([$activeMembershipId]);
             $permissions = array_column($query->fetchAll(), 'permission_code');
             if (in_array('institute.view', $permissions, true)) {
                 $profile = $pdo->prepare('SELECT address_line, village_city, block_locality, district, pin_code, contact_number, email FROM institutes WHERE id = ?');
@@ -198,12 +210,26 @@ final class AuthApi extends ApiModule
             }
         }
 
+        // Discovery only: tells the UI to offer the one-time first-institute setup. The setup endpoint
+        // re-checks the same conditions and consumes the authorization atomically.
+        $setup = $pdo->prepare(
+            "SELECT 1 FROM users u
+             WHERE u.id = ? AND u.status = 'ACTIVE' AND u.email_verified_at IS NOT NULL
+               AND u.first_institute_setup_consumed_at IS NULL
+               AND u.first_institute_setup_authorized_at > UTC_TIMESTAMP(6) - INTERVAL 24 HOUR
+               AND u.first_institute_setup_authorized_at <= UTC_TIMESTAMP(6)
+               AND NOT EXISTS (SELECT 1 FROM user_institute_roles m JOIN roles r ON r.id = m.role_id
+                               WHERE m.user_id = u.id AND m.status = 'ACTIVE' AND r.code = 'PRINCIPAL')"
+        );
+        $setup->execute([$session['user_id']]);
+
         ApiResponse::json([
             'user' => [
                 'id' => (int) $session['user_id'],
                 'email' => $session['email'],
-                'display_name' => $session['display_name'],
+                'username' => $session['username'],
             ],
+            'first_institute_setup_available' => (bool) $setup->fetchColumn(),
             'institutes' => array_map(static fn(array $item): array => [
                 'id' => (int) $item['id'],
                 'official_name' => $item['official_name'],

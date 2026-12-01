@@ -1,24 +1,23 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { clearSession, refreshSession, session } from '../lib/session'
+import { canSee, clearSession, refreshSession, session } from '../lib/session'
 import { apiLogout } from '../lib/api'
-import { navigationGroups } from '../navigation'
+import { navigationGroups, currentNavigation } from '../navigation'
 
 const route = useRoute()
 const router = useRouter()
 const previewMode = computed(() => route.path.startsWith('/ui'))
+const visibleNavigationGroups = computed(() => navigationGroups
+  .map(group => ({ ...group, items: group.items.filter(item => previewMode.value || canSee(item)) }))
+  .filter(group => group.items.length))
 const mobileOpen = ref(false)
 const signingOut = ref(false)
 const signOutError = ref('')
 const instituteName = computed(() => session.activeInstitute?.official_name || session.activeInstitute?.name || 'Institute workspace')
-const pageTitle = computed(() => {
-  const currentPath = previewMode.value ? route.path.replace('/ui', '/app') : route.path
-  return navigationGroups.flatMap(group => group.items).find(item =>
-    item.path === currentPath || (item.path !== '/app' && currentPath.startsWith(item.path))
-  )?.label || 'ITI ERP'
-})
-function navigate() { mobileOpen.value = false }
+const currentItem = computed(() => currentNavigation(route))
+const pageTitle = computed(() => currentItem.value?.label || 'ITI ERP')
+function navigate(event, follow) { mobileOpen.value = false; follow(event) }
 async function switchInstitute(event) {
   const ok = await refreshSession(Number(event.target.value))
   if (!ok) await router.replace('/login?backend=unavailable')
@@ -44,19 +43,17 @@ async function signOut() {
 
 <template>
   <div class="desktop-shell">
-    <header class="window-titlebar">
-      <div class="window-brand"><span class="window-brand-mark pi pi-building" aria-hidden="true"></span><span>ITI ERP</span><span class="window-divider">›</span><span class="window-context">{{ pageTitle }}</span></div>
-      <div class="window-controls" aria-hidden="true"><span>—</span><span>□</span><span class="window-close">×</span></div>
-    </header>
     <div class="app-shell">
       <div v-if="mobileOpen" class="mobile-overlay" @click="mobileOpen = false"></div>
-      <aside :class="['sidebar', { 'sidebar-open': mobileOpen }]" aria-label="Main navigation">
-        <div class="brand-lockup"><span class="brand-icon pi pi-building" aria-hidden="true"></span><div><div class="brand-name">ITI ERP</div><span class="brand-small">INSTITUTE MANAGEMENT</span></div></div>
+      <aside :class="['sidebar pt-2', { 'sidebar-open': mobileOpen }]" aria-label="Main navigation">
+        <div class="brand-lockup pb-2"><span class="brand-icon pi pi-building" aria-hidden="true"></span><div><div class="brand-name">ITI ERP</div><span class="brand-small">INSTITUTE MANAGEMENT</span></div></div>
         <nav class="sidebar-nav">
-          <section v-for="group in navigationGroups" :key="group.label" class="nav-group">
+          <section v-for="group in visibleNavigationGroups" :key="group.label" class="nav-group mb-1">
             <p class="sidebar-section">{{ group.label }}</p>
-            <RouterLink v-for="item in group.items" :key="item.path" :to="previewMode ? item.path.replace('/app', '/ui') : item.path" class="nav-link" :class="{ 'nav-link-active': route.path === (previewMode ? item.path.replace('/app', '/ui') : item.path) }" @click="navigate">
-              <i :class="item.icon" aria-hidden="true"></i><span>{{ item.label }}</span>
+            <RouterLink v-for="item in group.items" :key="item.path" :to="previewMode ? item.path.replace('/app', '/ui') : item.path" custom v-slot="{ href, navigate: follow }">
+              <a :href="href" class="nav-link py-1 min-h-0" :class="{ 'nav-link-active': currentItem === item }" :aria-current="currentItem === item ? 'page' : undefined" @click="event => navigate(event, follow)">
+                <i :class="item.icon" aria-hidden="true"></i><span>{{ item.label }}</span>
+              </a>
             </RouterLink>
           </section>
         </nav>
@@ -73,7 +70,7 @@ async function signOut() {
             </select>
             <span v-else class="institute-name">{{ instituteName }}</span>
           </div>
-          <div class="topbar-actions"><Tag :value="previewMode ? 'LOCAL PREVIEW' : (session.status === 'authenticated' ? 'CONNECTED' : 'SESSION REQUIRED')" :severity="previewMode ? 'warn' : (session.status === 'authenticated' ? 'success' : 'secondary')" /><span class="role-chip">{{ session.role || 'No role loaded' }}</span><div class="user-avatar" :title="session.user?.email || 'Signed-in user'">{{ (session.user?.display_name || session.user?.email || 'U').charAt(0).toUpperCase() }}</div><button v-if="!previewMode" class="logout-button" type="button" :disabled="signingOut" @click="signOut">Sign out</button></div>
+          <div class="topbar-actions"><Tag :value="previewMode ? 'LOCAL PREVIEW' : (session.status === 'authenticated' ? 'CONNECTED' : 'SESSION REQUIRED')" :severity="previewMode ? 'warn' : (session.status === 'authenticated' ? 'success' : 'secondary')" /><span class="role-chip">{{ session.role || (session.firstSetupAvailable ? 'Institute setup pending' : 'No role loaded') }}</span><div class="user-avatar" :title="session.user?.email || 'Signed-in user'">{{ (session.user?.username || session.user?.email || 'U').charAt(0).toUpperCase() }}</div><button v-if="!previewMode" class="logout-button" type="button" :disabled="signingOut" @click="signOut">Sign out</button></div>
         </header>
         <main id="main-content" class="content">
           <div v-if="signOutError" class="notice error-notice" role="alert">{{ signOutError }}</div><div v-if="previewMode" class="preview-mode-banner" role="status"><i class="pi pi-info-circle"></i><span>Blueprint UI preview. Forms can be reviewed locally; no records are submitted or persisted.</span></div>

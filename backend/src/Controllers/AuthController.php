@@ -16,7 +16,6 @@ final class AuthController
         if ($request->method === 'POST' && $request->path === '/api/auth/password-reset') {
             (new AccountLifecycleApi(Database::connection(), $request))->resetPassword();
         }
-
         $session = $request->session;
         if ($request->method === 'GET' && $request->path === '/api/auth/csrf') {
             if ($session === null) {
@@ -40,6 +39,12 @@ final class AuthController
                 ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             }
             $auth->logout($session);
+        }
+        if ($request->method === 'POST' && $request->path === '/api/auth/change-temporary-password') {
+            if ($session === null) {
+                ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            }
+            (new AccountLifecycleApi(Database::connection(), $request))->changeTemporaryPassword($session);
         }
 
         ApiResponse::error('NOT_FOUND', 'API endpoint not found.', 404);

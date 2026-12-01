@@ -4,10 +4,12 @@ This is the governing design workflow. Initial exam-attempt, subject-result and 
 
 1. Select an approved enrollment in the active institute and its planned Course Year.
 2. Select the applicable Course Year and create a MAIN attempt with its exam date and subject/paper results.
-3. Record the official overall attempt outcome and result declaration date. Keep pending results without a declaration date.
-4. If papers are failed or absent, retain those results and create a new SUPPLEMENTARY attempt when the student takes it. Include every paper still failed or absent from the previous attempt, record each once, and retain the new outcomes as a separate attempt.
+3. Record the declared official outcome (PASS, FAIL or ABSENT) for every paper, the AITT exam date and the result declaration date. The exam date must fall after the course year's training end date (`EXAM_BEFORE_TRAINING_END`; DGT calendar 2026: training to 29.05.2027, AITT June/July 2027; AITT 2026: session ended 16.06.2026, practicals 06-10.07.2026, result 10.08.2026). The declaration date cannot precede the exam date or be in the future. Undeclared (pending) results are not recorded; enter the attempt once DGT declares the result.
+4. If papers are failed or absent, retain those results and create a new SUPPLEMENTARY attempt when the student takes it; its exam date must follow the previous result's declaration date (`SUPPLEMENTARY_BEFORE_RESULT`). Include every paper still failed or absent from the previous attempt, record each once, and retain the new outcomes as a separate attempt.
 5. Repeat supplementary attempts as needed without changing previous attempts. Determine course completion from the required course-year outcomes.
-6. Record the CTS final certificate as NOT_ISSUED until authorized issuance is confirmed. On issue, record a non-blank certificate number, issue date and issuing user (`issued_by`); `recorded_by` remains the user who created the certificate record.
+6. Record the CTS final certificate as NOT_ISSUED until authorized issuance is confirmed. The issue date cannot precede the latest result declaration or be in the future (`CERTIFICATE_DATE_INVALID`). On issue, record a non-blank certificate number, issue date and issuing user (`issued_by`); `recorded_by` remains the user who created the certificate record.
+
+The local action is labelled **Record official NTC**. It creates the local certificate record; actual official issuance details remain separately recorded with the official number, issue date, and recording/issuing actors. The ERP does not track AITT readiness evidence for attendance, formative assessment, or CBT/practical fee status. Add a cycle-specific checklist only after the applicable DGT circular and approved local workflow are confirmed.
 
 ## Failure and control paths
 - Reject an attempt for an enrollment from another institute or one without an approved admission.

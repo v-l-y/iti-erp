@@ -14,9 +14,10 @@ final class InvitePrincipalCommand
         }
 
         $email = strtolower(trim($arguments[1] ?? ''));
-        $name = trim($arguments[2] ?? '');
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191 || $name === '' || strlen($name) > 191) {
-            fwrite(STDERR, "Usage: php backend/bin/invite-principal.php <email> <display-name>\n");
+        $username = strtolower(trim($arguments[2] ?? ''));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191
+            || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $username) !== 1) {
+            fwrite(STDERR, "Usage: php backend/bin/invite-principal.php <email> <username>\n");
             exit(2);
         }
 
@@ -43,16 +44,16 @@ final class InvitePrincipalCommand
             if ($user) {
                 $userId = (int) $user['id'];
                 $pdo->prepare(
-                    "UPDATE users SET display_name = ?, first_institute_setup_authorized_at = UTC_TIMESTAMP(6),
+                    "UPDATE users SET username = ?, first_institute_setup_authorized_at = UTC_TIMESTAMP(6),
                             first_institute_setup_consumed_at = NULL
                      WHERE id = ? AND status = 'INVITED'"
-                )->execute([$name, $userId]);
+                )->execute([$username, $userId]);
             } else {
                 $insert = $pdo->prepare(
-                    "INSERT INTO users (email, display_name, status, first_institute_setup_authorized_at)
+                    "INSERT INTO users (email, username, status, first_institute_setup_authorized_at)
                      VALUES (?, ?, 'INVITED', UTC_TIMESTAMP(6))"
                 );
-                $insert->execute([$email, $name]);
+                $insert->execute([$email, $username]);
                 $userId = (int) $pdo->lastInsertId();
             }
 
@@ -77,7 +78,7 @@ final class InvitePrincipalCommand
             exit(1);
         }
 
-        fwrite(STDOUT, "Invitation created for {$email}. Deliver this token through the trusted invitation channel; it is shown only once:\n{$token}\n");
+        fwrite(STDOUT, "Invitation created for {$email} (username: {$username}). Deliver this token through the trusted invitation channel; it is shown only once:\n{$token}\n");
     }
 }
 

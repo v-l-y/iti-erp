@@ -41,8 +41,9 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 
 ### B. Student fee account and charges
 1. On eligible enrollment, validate that its institute and CTS trade match the active structure; create exactly one fee account per institute+enrollment.
-2. Pin the fee structure version, create itemized charges and the initial CHARGE ledger entries atomically.
+2. Pin the fee structure version, create itemized charges and the initial CHARGE ledger entries atomically. The active structure is the charge snapshot: every non-zero item is posted, even if its fee head was deactivated after activation (an inactive head only cannot be used in new structures). Effective dates are checked against the India (Asia/Kolkata) date.
 3. Never silently reprice existing accounts when a fee structure is revised. Any authorized charge correction uses approved adjustment records and balancing ledger entries.
+4. When an enrollment is WITHDRAWN or CANCELLED its fee account stays OPEN. The enrollment-status response returns the account id and balance, and staff settle outstanding dues or request a refund of any credit through workflows C-F here. Nothing is refunded or written off automatically. Fee dues never block exams or the NTC.
 
 ### C. Repeated partial payment with optional next due date
 1. Check institute access and outstanding/eligible charge amounts; lock the affected fee account and charge allocation state.
@@ -53,11 +54,13 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 6. If the ledger shows no outstanding balance, derive the account as settled, clear the next due date with a SETTLEMENT due-update history record, and do not create an installment schedule. Persist only the account lifecycle (`OPEN` or `CLOSED`); do not store `SETTLED` as a second balance state.
 7. Prevent duplicate posting when clients retry or multiple collectors act concurrently.
 
+The cashier screen creates one request key for each payment payload. A retry with the same values reuses that key; changing the payload starts a new attempt and receives a new key. The selected account's charge list shows only charges with a positive remaining amount after posted payments, approved waivers, and approved adjustments. The API still performs the authoritative locked allocation check.
+
 ### D. Waiver and adjustment
 1. Request a waiver or charge adjustment with a reason and supporting amount.
 2. An authorized approver accepts or rejects. Enforce separation of duties where required by institute policy.
 3. Allocate the approved waiver to eligible charges, prevent cumulative over-credit, and post the corresponding credit to the ledger atomically.
-4. Record charge adjustments with appropriate debit/credit orientation and immutable history; never delete posted financial evidence. Approved adjustments and waivers lock the OPEN fee account and reconcile its next due date in the same transaction; a new debit with no existing due date requires a supplied date.
+4. Record charge adjustments with appropriate debit/credit orientation and immutable history; never delete posted financial evidence. A credit adjustment corrects the assessed charge and is capped at the remaining charge liability before payments; any prior payment above the corrected liability becomes refundable account credit. Approved adjustments and waivers lock the OPEN fee account and reconcile its next due date in the same transaction; a new debit with no existing due date requires a supplied date.
 
 ### E. Payment reversal and receipts
 1. Open a reversal request against an existing posted payment with reason and approver.
@@ -98,5 +101,6 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 
 ## Current phase gate
 **Included now:** existing schema definitions in `backend/database/schema.sql`, this workflow blueprint, institute-scoped API operations, and connected protected frontend flows. Account history includes charges, payments, receipts, ledger entries and due-date changes. Manual cash adjustments require a reason, retained in institute cash movement history.
-**Not verified:** The repository now includes incremental migrations and Postman regression cases, but the latest changes have not been executed against the user's local MySQL/Chrome runtime. Do not interpret source review as a test PASS.
-**Verification:** API/frontend builds and PHP syntax have been checked; no live DB execution or production-readiness claim. Apply the proposed DDL to a configured database before runtime use.
+**Verified locally:** Fresh schema installation passed on a disposable database. The focused fee schema upgrade passed on a simulated older fee schema, then passed a rerun and read-only preflight. No production database was modified.
+**Not verified:** Historical dated migration files and Postman collections are absent from this worktree. Fee posting and adjustment transactions have not been exercised through authenticated API/browser journeys. Same-key payment retry, changed-payload rejection, charge eligibility, ledger/receipt/drawer reconciliation still need an authenticated disposable-database run.
+**Verification:** Frontend production build and PHP syntax checks pass. These checks do not establish transaction correctness or production readiness.

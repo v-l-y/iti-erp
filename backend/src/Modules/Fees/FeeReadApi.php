@@ -52,8 +52,9 @@ final class FeeReadApi extends ApiModule
 
         $queries=[
             'charges'=>['SELECT c.id,c.fee_head_id,h.head_name,c.description,c.amount,c.charged_at,
-                               COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id AND p.status="POSTED"),0) AS paid_amount,
-                               COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id AND w.status="APPROVED"),0) AS waived_amount
+                               COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id AND p.status=\'POSTED\'),0) AS paid_amount,
+                               COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id AND w.status=\'APPROVED\'),0) AS waived_amount
+                               ,COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted_amount
                         FROM student_fee_charges c JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
                         WHERE c.institute_id=? AND c.student_fee_account_id=? ORDER BY c.charged_at,c.id'],
             'payments'=>['SELECT p.id,p.payment_number,p.amount,p.payment_method,p.reference_number,p.payment_date,p.status,r.receipt_number
@@ -75,7 +76,7 @@ final class FeeReadApi extends ApiModule
         if(($date!==null&&!DateValue::isValid($date))||$reason===''||strlen($reason)>500)ApiResponse::error('VALIDATION_FAILED','Due date and reason are invalid.',422);
         $pdo=$this->db;$pdo->beginTransaction();
         try{
-            $account=$pdo->prepare('SELECT next_due_date FROM student_fee_accounts WHERE id=? AND institute_id=? AND account_status="OPEN" FOR UPDATE');
+            $account=$pdo->prepare('SELECT next_due_date FROM student_fee_accounts WHERE id=? AND institute_id=? AND account_status=\'OPEN\' FOR UPDATE');
             $account->execute([$accountId,$instituteId]);$row=$account->fetch();
             if(!$row){$pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_NOT_FOUND','Open fee account was not found.',404);}
             $q=$pdo->prepare('SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');$q->execute([$instituteId,$accountId]);
@@ -158,7 +159,7 @@ final class FeeReadApi extends ApiModule
         $this->authorizeInstitute($session,$instituteId,'fees.view');
         $stmt=$this->db->prepare(
             'SELECT m.id,m.cash_drawer_session_id,m.movement_type,m.source_type,m.source_id,
-                    m.amount,m.reason,m.created_by,u.display_name AS created_by_name,m.created_at
+                    m.amount,m.reason,m.created_by,u.username AS created_by_name,m.created_at
              FROM cash_drawer_movements m
              JOIN users u ON u.id=m.created_by
              WHERE m.institute_id=?

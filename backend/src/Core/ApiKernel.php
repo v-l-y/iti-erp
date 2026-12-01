@@ -33,7 +33,7 @@ final class ApiKernel
             ? (new AuthApi(Database::connection(), $request))->session()
             : null;
         if ($route['authenticated']) {
-            $session = $this->middleware->requireSession($session);
+            $session = $this->middleware->requireSession($session, $request->path);
         }
 
         $request = $request->withSession($session);
