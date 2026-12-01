@@ -17,7 +17,7 @@ export const navigationGroups = [
 ]
 export const navigation = navigationGroups.flatMap(group => group.items)
 export function currentNavigation(route) {
-  const path = route.path.replace(/^\/ui(?=\/|$)/,'/app')
+  const path = route.path.replace(/^\/ui(?=\/|$)/,'/app').replace(/(.)\/$/,'$1')
   const defaults = {'/app/batches':'intakes','/app/admissions':'application','/app/examinations':'attempts'}
   const tab = String(route.query.tab || defaults[path] || '')
   return navigation.find(item => item.path.split('?')[0] === path && (!item.tabs || item.tabs.includes(tab)))

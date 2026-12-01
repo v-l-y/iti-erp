@@ -25,7 +25,7 @@ final class FeeReadApi extends ApiModule
     public function feeReceipts(array $session,int $instituteId,int $accountId):never
     {
         $this->authorizeInstitute($session,$instituteId,'fees.view');
-        $stmt=$this->db->prepare('SELECT id,payment_id,receipt_number,received_amount,payment_method,payment_reference,issued_at,issued_by,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC');
+        $stmt=$this->db->prepare('SELECT id,payment_id,receipt_number,received_amount,payment_method,payment_reference,issued_at,(SELECT username FROM users WHERE users.id=fee_receipts.issued_by) AS issued_by,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC');
         $stmt->execute([$instituteId,$accountId]);ApiResponse::json(['data'=>$stmt->fetchAll()]);
     }
 
@@ -62,7 +62,7 @@ final class FeeReadApi extends ApiModule
                           WHERE p.institute_id=? AND p.student_fee_account_id=? ORDER BY p.payment_date DESC,p.id DESC'],
             'receipts'=>['SELECT id,payment_id,receipt_number,received_amount,payment_method,payment_reference,issued_at,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC,id DESC'],
             'ledger'=>['SELECT id,entry_type,source_type,source_id,debit_amount,credit_amount,posted_at FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=? ORDER BY posted_at DESC,id DESC'],
-            'due_updates'=>['SELECT id,payment_id,previous_due_date,next_due_date,change_source,reason,updated_by,created_at FROM fee_due_updates WHERE institute_id=? AND student_fee_account_id=? ORDER BY created_at DESC,id DESC'],
+            'due_updates'=>['SELECT id,payment_id,previous_due_date,next_due_date,change_source,reason,(SELECT username FROM users WHERE users.id=fee_due_updates.updated_by) AS updated_by,created_at FROM fee_due_updates WHERE institute_id=? AND student_fee_account_id=? ORDER BY created_at DESC,id DESC'],
         ];
         $data=['account'=>$row];
         foreach($queries as $key=>[$sql]){$q=$pdo->prepare($sql);$q->execute([$instituteId,$accountId]);$data[$key]=$q->fetchAll();}

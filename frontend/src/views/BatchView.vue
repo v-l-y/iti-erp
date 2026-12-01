@@ -47,7 +47,8 @@ const definition = {
     },
     {
       id: 'batches', createLabel: 'Create batch', formTitle: 'Create batch', label: 'Batch Register', title: 'Institute Batches',
-      description: 'Select an active affiliated ITSU and compatible Active Academic Intake. Batch code and Course Year plans are created automatically.',
+      description: 'Select an active affiliated ITSU and compatible Active Academic Intake. Batch code and Course Year plans are created automatically. Code = DGT trade code – Unit – Shift – Session (–I/–II for 6-month batches).',
+      emptyHint: 'Create a batch for each affiliated ITSU and active intake you will admit trainees to.',
       endpoint: id => instituteEndpoint(id, 'batches'),
       columns: ['trade_name', 'shift_name', 'unit_number', 'dgt_session', 'duration_months', 'batch_code', 'seat_capacity', 'approved_admissions', 'status'],
       columnLabels: {trade_name:'Trade',shift_name:'Shift',unit_number:'Unit',dgt_session:'Admission Session',duration_months:'Duration',seat_capacity:'Seats',approved_admissions:'Filled Seats',status:'Batch Status'},
@@ -148,9 +149,8 @@ const definition = {
     </template>
     <template #availability="{ records, loading }"><SeatAvailability :records="records" :loading="loading" /></template>
     <template #form-context="{ section, form, references }">
-      <div v-if="section.id === 'batches'" class="surface-100 border-round p-3 mb-3" aria-live="polite">
-        <p class="m-0">Batch code and course-year plans are generated automatically.</p>
-        <p v-if="!(references.itsu_register_id || []).length" class="mb-0" role="status">No eligible ITSU is available. Confirm trade-unit affiliation and active status first. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>
+      <div v-if="section.id === 'batches' && (!(references.itsu_register_id || []).length || form.itsu_register_id || form.academic_intake_id)" class="surface-100 border-round p-3 mb-3" aria-live="polite">
+        <p v-if="!(references.itsu_register_id || []).length" class="m-0" role="status">No eligible ITSU is available. Confirm trade-unit affiliation and active status first. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>
         <p v-if="form.itsu_register_id" class="mb-0">Admission capacity: <strong>{{ references.itsu_register_id?.find(item => Number(item.value) === Number(form.itsu_register_id))?.source.unit_strength }}</strong> seats from the affiliated trade unit.</p>
         <template v-for="item in (references.academic_intake_id || []).filter(item => Number(item.value) === Number(form.academic_intake_id))" :key="item.value">
           <p>Admission: {{ item.source.admission_start_date || 'Opening unverified' }} to {{ item.source.admission_end_date }}</p>

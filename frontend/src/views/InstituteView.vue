@@ -76,7 +76,7 @@ async function save() {
     <Dialog v-model:visible="editing" modal header="Edit institute profile" :style="{ width: 'min(720px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <form class="details-form" novalidate @submit.prevent="save">
         <div class="form-grid">
-          <div class="form-field wide-field"><label>ITI MIS code</label><InputText :model-value="profile?.mis_code" readonly /><small class="field-hint">The official MIS code cannot be changed.</small></div>
+          <div class="form-field wide-field"><label for="institute-mis-code">ITI MIS code</label><InputText id="institute-mis-code" :model-value="profile?.mis_code" readonly /><small class="field-hint">The official MIS code cannot be changed.</small></div>
           <div v-for="item in editable" :key="item.name" class="form-field">
             <label :for="`institute-${item.name}`">{{ item.label }} <span v-if="item.required" class="required">*</span></label>
             <InputText :id="`institute-${item.name}`" v-model="form[item.name]" :type="item.type === 'email' ? 'email' : 'text'" :required="item.required" />

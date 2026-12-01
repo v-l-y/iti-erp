@@ -165,7 +165,7 @@ async function savePermissions() {
 <template>
   <section class="module-page">
     <div class="page-heading"><div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> Access</p><h1>Users & permissions</h1><p class="page-subtitle">Review the signed-in account, institute memberships and server-granted access.</p></div><Tag value="Live access context" severity="success" /></div>
-    <div class="notice" role="note">Permissions shown here are effective for this institute. An Administrator can invite or replace its Principal. Each institute can have one active Administrator; deactivate all current active Administrator accounts before creating a replacement.</div>
+    <div class="notice" role="note">Permissions shown here are effective for this institute only.<template v-if="canManage"> An Administrator can invite or replace its Principal. Each institute can have one active Administrator; revoke the current Administrator before creating a replacement.</template></div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div><div v-if="error" class="notice error-notice" role="alert">{{ error }}</div>
     <div class="erp-record-layout access-layout">
       <section class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Current account</h2><p>Identity and login context for this session.</p></div></div><dl class="access-summary"><div><dt>Username</dt><dd>{{ session.user?.username || '—' }}</dd></div><div><dt>Email</dt><dd>{{ session.user?.email || '—' }}</dd></div><div><dt>Active role</dt><dd>{{ session.role || 'No institute selected' }}</dd></div><div><dt>Active institute</dt><dd>{{ session.activeInstitute?.official_name || 'Select an institute to load its role' }}</dd></div></dl></section>
