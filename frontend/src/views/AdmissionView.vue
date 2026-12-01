@@ -4,7 +4,6 @@ import RecordDraft from '../components/RecordDraft.vue'
 import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select, date } from '../lib/fields'
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
-const importEndpoint = id => id ? `/api/institutes/${id}/admissions/imports` : null
 const admissionEndpoint = id => id ? `/api/institutes/${id}/admissions` : null
 const editableAdmission = row => ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status)
   && ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status) && !row.prn
@@ -55,7 +54,7 @@ const subjectBasisOptions = [
   { label: 'Same-sector vocational subject', value: 'SAME_SECTOR_VOCATIONAL' },
   { label: 'Neither', value: 'NEITHER' },
 ]
-// 2. Trainee details and 3. Category & disability (also used, optional, to complete imported source rows).
+// 2. Trainee details and 3. Category & disability.
 const studentFields = [
   { ...text('full_name','Trainee name',true), group: '2. Trainee details', hint: 'जैसा qualifying certificate पर दर्ज है।' },
   field('father_guardian_name','Father / guardian name','text',true,[],'English letters; DGT-supported punctuation'),
@@ -118,18 +117,10 @@ const batchInfoFields = [
 const application = { id: 'application', createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: batchValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'सभी विवरण मूल प्रमाणपत्र और संबंधित admission records के अनुसार भरें।', endpoint: admissionEndpoint,
   columns: ['id', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
   initialValues: (query, references) => {
-    const imported = references.source_import_id?.find(item => Number(item.value) === Number(query.source_import_id))?.source
-    if (imported) {
-      const batch = references.batch_id?.find(item => Number(item.source.academic_intake_id) === Number(imported.academic_intake_id)
-        && item.source.trade_name.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase() === String(imported.trade_name || '').toLowerCase()
-        && Number(item.source.unit_number) === Number(imported.unit_number) && Number(item.source.shift_number) === Number(imported.shift_number))
-      return { ...imported, source_import_id: imported.id, batch_id: batch?.value || '' }
-    }
     const id = Number(query.batch_id)
     return id > 0 && references.batch_id?.some(item => Number(item.value) === id) ? { batch_id: id } : null
   },
   validate: validateApplication, toPayload: ({ has_disability, economically_weaker_section, pwd_category, uid_number, reuse_student_id, undertaking_received, ...data }) => ({
-      ...(data.source_import_id ? { source_import_id: Number(data.source_import_id) } : {}),
       ...(reuse_student_id ? { reuse_student_id: Number(reuse_student_id) } : {}),
       ...(data.recorded_admission_reference?.trim() ? { recorded_admission_reference: data.recorded_admission_reference.trim() } : {}),
       batch_id: data.batch_id, state_registration_number: data.state_registration_number, dgt_session_code: data.dgt_session_code,
@@ -150,9 +141,6 @@ const application = { id: 'application', createLabel: 'New admission', emptyHint
         } : { tenth_board: null, tenth_roll_number: null, tenth_passing_year: null, tenth_marks_percentage: null, tenth_subject_basis: null }) },
     }), fields: [
       { ...info('info_institute','Institute / ITI MIS code'), group: '1. Institute & batch', wide: true },
-      { ...field('source_import_id','Source import','select',false,[], '',false,{
-        endpoint: importEndpoint, filter: row => !row.admission_id, label: row => `${row.source_row_number} - ${row.full_name}`,
-      }), hidden: true },
       field('batch_id','Batch','select',true,[],'Choose an active affiliated batch with vacant seats. See Batches > Seat Availability.',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: admissionBatchAvailable, label: row => `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${Math.max(0, Number(row.seat_capacity) - Number(row.approved_admissions))} vacant` }),
       ...batchInfoFields,
       info('dgt_session_code','DGT session code'),
@@ -174,28 +162,6 @@ const application = { id: 'application', createLabel: 'New admission', emptyHint
         'नाम और DOB मूल प्रमाणपत्र से मिलते हैं।', 'Trade qualification और age eligibility पूरी है।', 'सही batch, unit, shift और session चुना गया है।',
         'SRN और admission date वास्तविक हैं।', 'Mobile/email और identity details सही हैं।'] },
     ]}
-const importedSources = {
-  id: 'imports', label: 'Imported admission list', title: 'Imported source records', endpoint: importEndpoint,
-  description: 'Source-based draft records. Complete missing details and check transcription against the original list. Saving a draft does not approve admission or reserve a seat.',
-  noCreate: true, formTitle: 'Complete imported source details',
-  columns: ['source_row_number','dgt_session','full_name','father_guardian_name','trade_name','unit_number','shift_number','date_of_birth','mobile_number','import_status','missing_details','source_review_notes'],
-  fields: [
-    { ...field('source_import_id','Source ID'), hidden: true }, { ...field('version','Version'), hidden: true },
-    ...[...studentFields, highestQualification].map(item => ({ ...item, required: false, hint: item.name === 'mobile_number' ? 'Complete from the original record when unclear.' : item.hint })),
-    field('source_date_of_birth','DOB as printed in source','text',false,[], 'Original text retained; correct the date field above when verified.',true),
-    select('trade_name','Trade',['Electrician','Fitter'],false), field('unit_number','Unit number','number'), field('shift_number','Shift number','number'),
-    text('state_registration_number','State Registration Number (SRN)'), text('dgt_session_code','DGT session code'), date('admitted_on','Actual admission date'),
-    text('recorded_admission_reference','Official evidence of actual admission date'), select('trainee_type','Trainee type',['PRIVATE','TRAINEE'],false),
-    select('is_dual_mode','Dual Mode',['No','Yes'],false), select('undertaking_received','Signed undertaking received',['No','Yes'],false),
-    select('source_review_confirmed','Transcription checked against source',['No','Yes'],false),
-  ],
-  submitEndpoint: (values,id) => `${importEndpoint(id)}/${Number(values.source_import_id)}`,
-  toPayload: ({ source_import_id, source_date_of_birth, version, ...details }) => ({ ...details, version: Number(version) }),
-  rowActions: [
-    { label: 'Complete details', icon: 'pi pi-pencil', permission: 'admission.manage', when: row => !row.admission_id, openForm: row => ({ ...row, source_import_id: row.id }) },
-    { label: 'Start admission', permission: 'admission.manage', when: row => !row.admission_id && !row.missing_details, to: row => `/app/admissions?tab=application&source_import_id=${row.id}` },
-  ],
-}
 // Edit admission: once an application is chosen, fill the form with its saved details (dates as Date objects for the date pickers).
 function prefillResubmission(values, options) {
   const row = options.admission_id?.find(item => Number(item.value) === Number(values.admission_id))?.source
@@ -216,13 +182,12 @@ function prefillResubmission(values, options) {
 const definition = {
   writePermission: 'admission.manage',
   sectionGroups: [
-    {title:'Admission',subtitle:'Record a trainee\'s application for a batch, track Bihar DET/SIDH status and approve it. Approval creates the enrollment.',ids:['application','imports','resubmit','portal','verification']},
+    {title:'Admission',subtitle:'Record a trainee\'s application for a batch, track Bihar DET/SIDH status and approve it. Approval creates the enrollment.',ids:['application','resubmit','portal','verification']},
     {title:'Enrollment',subtitle:'One enrollment per approved admission, kept for the whole course (no new admission for Second Year). Complete, withdraw or cancel it here; its fee account stays in Fees.',ids:['enrollment','enrollmentStatus']},
   ],
   title: 'Admissions', subtitle: 'Capture trainee information, review the application and link approved enrollment', readiness: 'Applications & decisions connected',
   sections: [
     application,
-    importedSources,
     {
       ...application, id: 'resubmit', createLabel: 'Edit admission', formTitle: 'Edit admission', deriveValues: prefillResubmission, label: 'Edit application', title: 'Edit pending or returned application',
       description: 'Choosing an application fills in its saved details; change only what needs correcting. Keep the saved trainee details if the profile is shared with an earlier admission. Resolve migrated or verified record corrections through Bihar DET or SIDH.',
@@ -231,7 +196,7 @@ const definition = {
           endpoint: application.endpoint, filter: editableAdmission,
           label: row => `#${row.id} · ${row.full_name} · ${row.batch_code}`,
         }),
-        ...application.fields.filter(item => !['batch_id','reuse_student_id','recorded_admission_reference','source_import_id'].includes(item.name) && !(item.batchInfo && !['dgt_session_code','is_dual_mode'].includes(item.name))).map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? {...item, readOnly:false, ...(item.name==='is_dual_mode'?{type:'select',options:['No','Yes']}:{}),hint:'Match the original admission batch',...(item.name==='dgt_session_code'?{group:'1. Admission batch'}:{})} : item),
+        ...application.fields.filter(item => !['batch_id','reuse_student_id','recorded_admission_reference'].includes(item.name) && !(item.batchInfo && !['dgt_session_code','is_dual_mode'].includes(item.name))).map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? {...item, readOnly:false, ...(item.name==='is_dual_mode'?{type:'select',options:['No','Yes']}:{}),hint:'Match the original admission batch',...(item.name==='dgt_session_code'?{group:'1. Admission batch'}:{})} : item),
         field('resubmission_note','Resubmission note','textarea'),
       ],
       submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${values.admission_id}/resubmit`,
@@ -289,13 +254,6 @@ const definition = {
 </script>
 <template>
   <RecordDraft :definition="definition">
-    <template #form-context="{ section, form, references }">
-      <div v-if="section.id === 'imports'" class="surface-100 border-round p-3 mb-3">
-        <strong>Source row {{ form.source_row_number }}: {{ form.full_name }}</strong>
-        <p>{{ form.source_reference }}</p><p>{{ form.source_review_notes }}</p>
-        <p class="mb-0">Leave unknown details blank. No gender, category, qualification, date or portal verification is assumed from a name or photograph.</p>
-      </div>
-    </template>
   </RecordDraft>
 </template>
 

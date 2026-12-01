@@ -10,8 +10,7 @@
 //
 // Env: API_BASE (default http://127.0.0.1:8000), APP_ORIGIN (default http://127.0.0.1:5173), PHP (php binary).
 import { execFileSync } from 'node:child_process'
-import { existsSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -329,16 +328,9 @@ async function main() {
   record(`Fill batch to unit strength (${electrician.unit_strength})`, filled === Number(electrician.unit_strength), `${filled} approved`)
   await expectError('Admission beyond unit strength', p1.post(`${I}/admissions`, trainee(fullBatch.id)), 'SEAT_CAPACITY_REACHED', 409)
 
-  // Source admission list import (trusted CLI)
-  const dir = mkdtempSync(join(tmpdir(), 'iti-import-'))
-  const file = join(dir, 'list.admission-import.json')
-  writeFileSync(file, JSON.stringify({ source_key: `det-${RUN}`, rows: [{ source_row_number: 1, source_reference: 'Merit list p.1 row 1', source_data: { name: 'Asha Kumari', trade: 'Electrician' }, details_data: { full_name: 'Asha Kumari', trade_name: 'Electrician' } }] }))
-  const importOut = php('backend/bin/admission-import.php', String(inst.id), String(regular.id), file)
-  const importAgain = php('backend/bin/admission-import.php', String(inst.id), String(regular.id), file)
-  rmSync(dir, { recursive: true, force: true })
-  record('Import CLI stores a source row and is idempotent', /inserted 1/.test(importOut) && /inserted 0; already present 1/.test(importAgain))
-  const imports = (await expectOk('Read imported source rows', p1.get(`${I}/admissions/imports`))).data
-  record('Imported row is listed as DETAILS_PENDING', imports.some(r => r.full_name === 'Asha Kumari' && r.import_status === 'DETAILS_PENDING' && r.missing_fields.length > 0))
+  // The retired admission-import feature has no API any more.
+  const gone = await p1.get(`${I}/admissions/imports`)
+  record('Removed admission-import endpoint is not served', gone.status === 404 || gone.status === 405, `HTTP ${gone.status}`)
 
   // Six-month trade on the Batch II intake (shifts 6, 7, 8)
   if (sixMonth && batchTwo) {

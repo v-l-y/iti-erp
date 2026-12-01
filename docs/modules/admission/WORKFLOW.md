@@ -16,8 +16,6 @@ Missing trade-unit affiliation evidence, a full batch, an invalid shift or futur
 **Status:** Admission fields and local-preview form are represented in the proposed schema/UI. Base enrollment persistence, one active enrollment per student record, course-year plans, institute-managed training dates and date-change history are represented in the DDL. PRN is recorded after trainee verification. Admission create/list, correction request/resubmission with review history, atomic enrollment creation, and authorized completion/withdrawal/cancellation transitions are implemented. APAAR consent persistence remains open. End-to-end API and browser tests for this workflow are in `frontend/tests`.
 
 
-## Incomplete historical lists
-1. The trusted operator imports the supplied list with `php backend/bin/admission-import.php <institute-id> <intake-id> <json-file> [actor-user-id]` as source rows for the correct institute/intake, without changing live admissions or enrollments. Keep the JSON file outside the repository. Preserve raw entries and flag unclear dates/numbers.
-2. In Admissions > Imported admission list, open Complete details, enter available verified details and save even while others remain unknown. Concurrent stale saves are rejected.
-3. After the source is reviewed and mandatory details are complete, Start admission prefills the standard form. Select the original intake/trade/unit/shift batch; wrong mapping or duplicate source linking is rejected. The normal affiliation/capacity/date/undertaking checks still apply.
-4. Actual admission date evidence is optional. A later data migration is not a new admission. SIDH verification and approval remain separate.
+## Admission date evidence
+Admission lists are entered through the normal New admission form; the former import feature was removed on 01.12.2026.
+1. Actual admission date evidence is optional. A later data migration is not a new admission. SIDH verification and approval remain separate.
