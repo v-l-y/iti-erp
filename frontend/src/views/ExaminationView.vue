@@ -78,6 +78,19 @@ watch(() => session.activeInstitute?.id, loadAll, { immediate: true })
 watch(() => form.enrollment_id, () => {
   if (!courseYearOptions.value.includes(Number(form.course_year))) form.course_year = 1
 })
+// After a failed or absent attempt, the next attempt is supplementary and may contain only the papers that were
+// failed or absent (the API refuses any other paper); otherwise start from the main-attempt papers.
+const priorPapers = computed(() => {
+  const rows = attempts.value.filter(row => Number(row.enrollment_id) === Number(form.enrollment_id) && Number(row.course_year) === Number(form.course_year))
+  const last = Math.max(0, ...rows.map(row => Number(row.attempt_number)))
+  return rows.filter(row => Number(row.attempt_number) === last)
+})
+const supplementaryPapers = computed(() => priorPapers.value.filter(row => ['FAIL', 'ABSENT'].includes(row.subject_result)).map(row => row.subject_name))
+watch(() => [form.enrollment_id, form.course_year], () => {
+  if (dialogMode.value !== 'attempt' || !form.enrollment_id) return
+  form.subjects = []
+  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : ctsSubjects.slice(0, 4)) addSubject(name)
+})
 
 const latestResults = computed(() => {
   const latest = new Map()
@@ -266,7 +279,7 @@ async function submit() {
     <Dialog v-model:visible="dialogVisible" modal :header="dialogMode==='attempt'?'Record exam attempt':dialogMode==='certificate'?'Add certificate record':'Record official issue details'" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
       <form class="details-form" novalidate @submit.prevent="submit">
         <div v-if="dialogMode==='attempt'" class="form-grid">
-          <div class="form-field wide-field"><label for="exam-enrollment">Active enrollment <span class="required">*</span></label><Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/><small class="field-hint">Supplementary attempts are accepted only for previously failed or absent papers.</small></div>
+          <div class="form-field wide-field"><label for="exam-enrollment">Active enrollment <span class="required">*</span></label><Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/><small class="field-hint">{{ supplementaryPapers.length ? `Supplementary attempt: only the papers still failed or absent are listed (${supplementaryPapers.join(', ')}).` : 'Supplementary attempts are accepted only for previously failed or absent papers.' }}</small></div>
           <div class="form-field"><label for="course-year">Course year</label><Select input-id="course-year" aria-label="Course year" v-model="form.course_year" :options="courseYearOptions.map(year=>({label:`Year ${year}`,value:year}))" option-label="label" option-value="value"/></div>
           <div class="form-field"><label for="exam-date">AITT exam date <span class="required">*</span></label><input id="exam-date" v-model="form.exam_date" type="date" required/><small class="field-hint">After the Course Year training end date; a supplementary exam after the previous result.</small></div>
           <div class="form-field"><label for="exam-attendance">Attendance (%)</label><InputNumber input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2"/><small class="field-hint">Required for regular trainees' main attempt; AITT needs at least 80%.</small></div>
