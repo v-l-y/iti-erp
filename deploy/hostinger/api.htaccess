@@ -1,0 +1,9 @@
+# public_html/api/public/.htaccess: document root of the API subdomain. Every request goes to index.php,
+# which keeps REQUEST_URI (/api/...) for the router. The internal/ folder holds the code and .env.
+Options -Indexes
+DirectoryIndex index.php
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+RewriteRule ^internal(?:/|$) - [F,L]
+RewriteRule ^ index.php [L]

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Builds an upload package for Hostinger shared hosting (see DEPLOYMENT.md, section 8).
+# Usage: bash deploy/hostinger/make-package.sh <output-dir> https://api.your-domain.tld
+# The package holds the production frontend build and the backend only: no tests, no dummy-data loader,
+# no node_modules and no .env. The output directory must not exist yet.
+set -euo pipefail
+
+OUT="${1:?usage: make-package.sh <output-dir> <api-origin>}"
+API_ORIGIN="${2:?usage: make-package.sh <output-dir> <api-origin>}"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+HERE="$ROOT/deploy/hostinger"
+
+[[ "$API_ORIGIN" =~ ^https://[a-z0-9.-]+$ ]] || { echo "API origin must look like https://api.example.in" >&2; exit 2; }
+[[ -e "$OUT" ]] && { echo "$OUT already exists; choose a new folder." >&2; exit 2; }
+
+WEB="$OUT/public_html"
+API="$WEB/api/public"
+INTERNAL="$API/internal"
+mkdir -p "$INTERNAL/public" "$INTERNAL/database"
+
+(cd "$ROOT/frontend" && VITE_API_BASE_URL="$API_ORIGIN" npx vite build --outDir "$WEB" --emptyOutDir false --logLevel warn)
+
+cp -r "$ROOT/backend/src" "$ROOT/backend/routes" "$ROOT/backend/bin" "$INTERNAL/"
+cp "$ROOT/backend/public/index.php" "$INTERNAL/public/index.php"
+cp "$ROOT/backend/database/schema.sql" "$INTERNAL/database/schema.sql"
+cp "$ROOT/backend/.env.example" "$INTERNAL/.env.example"
+
+cp "$HERE/main.htaccess" "$WEB/.htaccess"
+cp "$HERE/api.htaccess" "$API/.htaccess"
+cp "$HERE/api-index.php" "$API/index.php"
+cp "$HERE/internal.htaccess" "$INTERNAL/.htaccess"
+cp "$HERE/PACKAGE-README.txt" "$OUT/README.txt"
+
+# Nothing from development may slip in.
+if find "$OUT" \( -name '.env' -o -name 'router.php' -o -name '*.mjs' -o -name 'node_modules' -o -name 'tests' \) | grep -q .; then
+  echo "Package contains a development file; aborting." >&2; exit 1
+fi
+echo "Package written to $OUT"

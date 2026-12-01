@@ -38,7 +38,7 @@ class Client {
     const set = response.headers.getSetCookie?.() || []
     for (const item of set) {
       const pair = item.split(';')[0]
-      if (pair.startsWith('iti_session=')) { this.cookie = pair.endsWith('=') ? '' : pair; this.csrf = null }
+      if (/^(__Host-)?iti_session=/.test(pair)) { this.cookie = pair.endsWith('=') ? '' : pair; this.csrf = null }
     }
     const text = await response.text()
     let parsed = null

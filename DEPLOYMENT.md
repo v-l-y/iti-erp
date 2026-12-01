@@ -1,6 +1,7 @@
 # Deployment and backup
 
-How to put ITI ERP on a server, start using it, keep it backed up and upgrade it. Commands run from the
+How to put ITI ERP on a server, start using it, keep it backed up and upgrade it (Hostinger shared hosting:
+section 8). Commands run from the
 repository root on the server unless noted.
 
 ## 1. Server
@@ -121,3 +122,120 @@ The address is the one the PHP server sees. If the ERP runs behind a reverse pro
 appears to come from the proxy, so all staff share the per-address limit of 30. In that setup either serve PHP
 directly, or have the proxy pass the real client address to PHP as `REMOTE_ADDR` (for Apache, `mod_remoteip`
 with only your proxy listed as trusted). Never trust a client-supplied `X-Forwarded-For` header directly.
+
+## 8. Hostinger shared hosting (hPanel)
+
+This is the layout used for `iti-erp.in`. Shared hosting has no Node.js build step and no long-running
+processes, so the frontend is built on your own computer and uploaded as files. The frontend and the API use two
+hosts: `https://<domain>` (main site) and `https://api.<domain>` (API subdomain). The browser calls the API
+across these two hosts with credentials. The API answers only `APP_ORIGIN`, and its session cookie
+(`__Host-iti_session`, Secure, HttpOnly, SameSite=Lax) is sent because both hosts are the same site.
+
+Status: the package and the `.htaccess` files were tested under Apache 2.4 + PHP 8.3 with the same two-host
+layout, production cookie settings and the full API (168 checks) and browser (23 checks) suites. They have not
+yet been run on the Hostinger server itself; do the checks in step 6 after uploading.
+
+**1. Build the package (on your computer, from the repository root):**
+
+```sh
+bash deploy/hostinger/make-package.sh ../iti-erp-backups/<date>-hostinger-package https://api.<domain>
+```
+
+The package holds the production frontend build plus the backend under `public_html/api/public/internal`, with
+`.htaccess` files that deny `internal/` and the `/api` path on the main host. It holds no `.env`, tests,
+dummy-data loader, `node_modules` or dev-server `router.php`, and the script refuses to finish if any appear.
+Its `README.txt` repeats where each folder goes.
+
+**2. hPanel steps you do yourself:**
+
+- Websites → `<domain>` → Advanced → PHP Configuration: PHP 8.3. The app needs only `pdo_mysql`
+  (`nd_pdo_mysql` in hPanel), `ctype` and `json`, which are on by default. It uses none of the functions shared
+  hosting disables (`exec`, `proc_open` and so on).
+- Domains → Subdomains: `api.<domain>` with document root `public_html/api/public`.
+- Security → SSL: install the free certificate for `<domain>` and `api.<domain>` and switch on Force HTTPS.
+  The `.htaccess` files also redirect HTTP to HTTPS. Login cannot work over plain HTTP, because the cookie is
+  Secure.
+- Databases → MySQL: create the database and its user, for example `u123_itierp`. Note the name, user and
+  password. From the app the host is `127.0.0.1` and the port is `3306`. The `srvNNNN.hstgr.io` host is only for
+  remote connections.
+- Advanced → SSH Access: enable it. The setup scripts read confirmations from the keyboard, so they are run
+  over SSH. If your plan has no SSH, a one-time cron job can run a non-interactive command, as shown below.
+
+**3. Upload (File Manager or SFTP):** put the contents of the package's `public_html/` into
+`domains/<domain>/public_html/`. This includes `api/public/`. Remove any old installation's files first, after
+taking a backup.
+
+**4. Environment file:** on your computer run
+`php backend/bin/prepare-production-env.php https://<domain>`. Fill in `DB_NAME`, `DB_USER` and
+`DB_PASSWORD`, and keep `DB_HOST=127.0.0.1` and `DB_PORT=3306` (not the local development port). Upload the
+file as `public_html/api/public/internal/.env`. That folder is denied to the web; check it in step 6. Never commit
+this file and never put it anywhere else under `public_html`.
+
+**5. Database and first use (SSH, in `domains/<domain>/public_html/api/public/internal`):**
+
+```sh
+php bin/create-db.php                      # reports "already exists": hPanel created it
+php bin/apply-schema.php                   # new, empty database only; type APPLY <db_name>
+php bin/schema-upgrade-check.php           # must report all definitions present
+php bin/global-master.php ...              # verified DGT trade values only (section 4)
+php bin/academic-intake.php ...            # verified DGT calendar entries only
+php bin/invite-principal.php <email> <username>   # prints a one-time code; give it to the Principal privately
+```
+
+For an existing database, use section 6 (`schema-upgrade-check.php`, then only the upgrade scripts it names)
+instead of `apply-schema.php`. Without SSH, a one-time cron job can run
+`cd ~/domains/<domain>/public_html/api/public/internal && echo "APPLY <db_name>" | php bin/apply-schema.php`.
+Delete the cron job after it runs once and read its output in hPanel. Do not run `invite-principal.php` that way:
+its code would remain in the cron output.
+
+Never run the dummy-data loader (`frontend/tests/dummy-data.mjs`) or any test script against the live site or its
+database. They are not in the package.
+
+**6. Checks after upload:**
+
+| URL | Expected |
+|---|---|
+| `https://api.<domain>/api/health` | `{"status":"ok"}` |
+| `https://api.<domain>/internal/.env`, `/internal/bin/create-db.php` | 403 |
+| `https://<domain>/api/` | 403 |
+| `https://<domain>/` and `https://<domain>/app/admissions` | the login page (the single-page app) |
+| `http://<domain>/` | redirect to `https://` |
+
+Then do a first run in the browser:
+
+1. Sign in as the Principal and set up the institute.
+2. Add a trade unit, an ITSU and a batch on a verified intake.
+3. Record one admission, enroll it and record one payment.
+4. In the browser's developer tools, check that the cookie `__Host-iti_session` is Secure and HttpOnly, the
+   console shows no errors, and no request returned a 5xx.
+
+Leave this first institute in place only if its data is real.
+
+**7. Daily backup on shared hosting (hPanel → Advanced → Cron Jobs):**
+
+1. With File Manager, create `~/.my.cnf` in the home folder (not under `public_html`), permission 600:
+
+   ```ini
+   [client]
+   user=<db_user>
+   password=<db_password>
+   ```
+
+2. Add a daily cron job at 01:30. In crontab commands every `%` must be written as `\%`:
+
+   ```sh
+   mkdir -p ~/backups/iti-erp && mysqldump --defaults-extra-file=~/.my.cnf --single-transaction --routines --triggers --no-tablespaces <db_name> | gzip > ~/backups/iti-erp/iti-erp-$(date +\%F).sql.gz && find ~/backups/iti-erp -name 'iti-erp-*.sql.gz' -mtime +30 -delete
+   ```
+
+   This keeps 30 days outside the web root. Download one copy a week to another place, because the hosting
+   account is a single point of failure.
+
+3. Do the monthly restore test from section 5 into a second, empty database created in hPanel. Never restore
+   into the live one.
+
+**Upgrading later:**
+
+1. Take a backup.
+2. Build a new package and upload it over the old files, keeping `internal/.env`.
+3. Run `php bin/schema-upgrade-check.php` and only the upgrade scripts it names (section 6).
+4. Old hashed files in `assets/` can be deleted once the new version works.

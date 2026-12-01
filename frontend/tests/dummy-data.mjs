@@ -34,7 +34,7 @@ class Client {
     const response = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
     for (const item of response.headers.getSetCookie?.() || []) {
       const pair = item.split(';')[0]
-      if (pair.startsWith('iti_session=')) { this.cookie = pair.endsWith('=') ? '' : pair; this.csrf = null }
+      if (/^(__Host-)?iti_session=/.test(pair)) { this.cookie = pair.endsWith('=') ? '' : pair; this.csrf = null }
     }
     const text = await response.text()
     let parsed = null
