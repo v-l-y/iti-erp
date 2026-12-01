@@ -30,9 +30,13 @@ cp "$HERE/api.htaccess" "$API/.htaccess"
 cp "$HERE/api-index.php" "$API/index.php"
 cp "$HERE/internal.htaccess" "$INTERNAL/.htaccess"
 cp "$HERE/PACKAGE-README.txt" "$OUT/README.txt"
+cp "$HERE/deploy-sync.php" "$INTERNAL/deploy-sync.php"
 
 # Nothing from development may slip in.
 if find "$OUT" \( -name '.env' -o -name 'router.php' -o -name '*.mjs' -o -name 'node_modules' -o -name 'tests' \) | grep -q .; then
   echo "Package contains a development file; aborting." >&2; exit 1
 fi
-echo "Package written to $OUT"
+# Manifest of every packaged file and its md5, read on the server by internal/deploy-sync.php.
+(cd "$WEB" && find . -type f | sed 's#^\./##' | sort | while read -r f; do echo "$(md5sum < "$f" | cut -d' ' -f1)  $f"; done) > "$OUT/deploy-manifest.txt"
+mv "$OUT/deploy-manifest.txt" "$INTERNAL/deploy-manifest.txt"
+echo "Package written to $OUT ($(wc -l < "$INTERNAL/deploy-manifest.txt") files in the manifest)"

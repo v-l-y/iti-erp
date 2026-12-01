@@ -6,7 +6,8 @@ Full guide: DEPLOYMENT.md, section 8 "Hostinger shared hosting", in the reposito
 This package contains ONLY:
   public_html/                      built frontend (index.html, assets/) + .htaccess
   public_html/api/public/           API subdomain document root: index.php + .htaccess
-  public_html/api/public/internal/  backend code, setup scripts (bin/), schema.sql, .env.example
+  public_html/api/public/internal/  backend code, setup scripts (bin/), schema.sql, .env.example,
+                                    deploy-manifest.txt + deploy-sync.php (makes the server match the package)
                                     (.htaccess there denies all web access)
 
 It does NOT contain: .env, tests, the dummy-data loader, node_modules, the PHP dev-server router.

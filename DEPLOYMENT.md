@@ -236,6 +236,18 @@ Leave this first institute in place only if its data is real.
 **Upgrading later:**
 
 1. Take a backup.
-2. Build a new package and upload it over the old files, keeping `internal/.env`.
-3. Run `php bin/schema-upgrade-check.php` and only the upgrade scripts it names (section 6).
-4. Old hashed files in `assets/` can be deleted once the new version works.
+2. Commit the local work, then build a package from it:
+   `bash deploy/hostinger/make-package.sh ../iti-erp-backups/<date>-hostinger-package https://api.<domain>`.
+   The package includes `internal/deploy-manifest.txt`, which lists the md5 of every packaged file, and
+   `internal/deploy-sync.php`.
+3. Upload it over the old files and keep `internal/.env`. An upload adds and replaces files but does not
+   remove files that the new package no longer has.
+4. Make the server match the package exactly. Run each command as a one-time cron job, or over SSH, from
+   `domains/<domain>/public_html/api/public/internal`:
+   - `php deploy-sync.php` only reports. It lists files whose content differs, files the package has but
+     the server lacks, and extra files on the server.
+   - `php deploy-sync.php --apply` deletes the extra files and any folders left empty. It never touches
+     `internal/.env` or anything outside `public_html`, so the database, `~/.my.cnf`, `~/backups` and
+     cron jobs are safe.
+   - Run the report once more. It must show `differ: 0`, `missing: 0` and `extra: 0`.
+5. Run `php bin/schema-upgrade-check.php` and only the upgrade scripts it names (section 6).
