@@ -241,7 +241,7 @@ async function main() {
       await choose('application', 'batch_id', /1006-U1-S1-2025/)
       await fill('application', 'state_registration_number', `UISRN${RUN}`)
       const session = dialog().locator('#application-dgt_session_code')
-      if (!(await session.inputValue())) await session.fill('82025')
+      if ((await session.inputValue()) !== '82025') throw new Error('DGT session code was not filled from the batch')
       await typeDate('application', 'admitted_on', '20/09/2025')
       await choose('application', 'trainee_type', 'TRAINEE')
       const undertaking = dialog().locator('#application-undertaking_received')
@@ -264,7 +264,7 @@ async function main() {
       await fill('application', 'tenth_board', 'BSEB')
       await fill('application', 'tenth_roll_number', `UIR${RUN}`)
       await dialog().locator('#application-tenth_passing_year').fill('2025')
-      await choose('application', 'tenth_science_mathematics', 'Yes')
+      await choose('application', 'tenth_subject_basis', 'Science and Mathematics')
       await saveRecord()
       await page.locator('tr', { hasText: 'Priya Kumari' }).first().waitFor()
       await shot('06-admission-created')
@@ -285,7 +285,7 @@ async function main() {
     })
     await step('Fee account shows the posted charge', async () => {
       await open('fees', 'accounts')
-      await page.locator('tr', { hasText: 'Priya Kumari' }).filter({ hasText: '12000' }).first().waitFor()
+      await page.locator('tr', { hasText: 'Priya Kumari' }).filter({ hasText: '₹12,000.00' }).first().waitFor()
     })
     await step('Open cash drawer and post a partial payment with receipt', async () => {
       await open('fees', 'cash')

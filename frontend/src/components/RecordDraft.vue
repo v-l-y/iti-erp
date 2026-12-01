@@ -71,7 +71,7 @@ const columns = computed(() => {
   if (section.value.columns) return section.value.columns
   if (!row) return []
   const hidden = new Set(['created_at', 'updated_at', 'institute_id'])
-  const keys = Object.keys(row).filter(key => !hidden.has(key))
+  const keys = Object.keys(row).filter(key => !hidden.has(key) && !key.endsWith('_id'))
   return keys.filter((key, index) => index < 7 || key === 'status' || key.endsWith('_status'))
 })
 const searchText = ref('')
@@ -87,6 +87,14 @@ const filteredRecords = computed(() => {
 watch(() => section.value.deriveValues?.(form.value, referenceOptions.value), values => {
   if (values) Object.assign(form.value, values)
 })
+// A field's error goes away as soon as that field is changed, instead of staying until the next save.
+let erroredValues = {}
+watch(errors, found => { erroredValues = Object.fromEntries(Object.keys(found).map(name => [name, JSON.stringify(form.value[name] ?? '')])) })
+watch(form, values => {
+  for (const name of Object.keys(errors.value)) {
+    if (name in erroredValues && JSON.stringify(values[name] ?? '') !== erroredValues[name]) delete errors.value[name]
+  }
+}, { deep: true })
 // A field may be shown or required only for some form states (for example the chosen action).
 function isHidden(f) { return typeof f.hidden === 'function' ? f.hidden(form.value) : Boolean(f.hidden) }
 function isRequired(f) { return typeof f.required === 'function' ? f.required(form.value) : Boolean(f.required) }
@@ -178,7 +186,7 @@ async function loadRecords() {
 function optionsFor(field) {
   if (field.loadOptionsFrom) return referenceOptions.value[field.name] || []
   if (field.dependentOptions) return field.dependentOptions(form.value, referenceOptions.value)
-  return referenceOptions.value[field.name] || (typeof field.options === 'function' ? field.options() : field.options || []).map(value => ({ label: value, value }))
+  return referenceOptions.value[field.name] || (typeof field.options === 'function' ? field.options() : field.options || []).map(value => typeof value === 'object' ? value : ({ label: value, value }))
 }
 async function loadDependentOptions(field) {
   const source = field.loadOptionsFrom
@@ -481,7 +489,7 @@ async function submitActionDueDate() {
         <div v-if="listError" class="notice error-notice" role="alert">{{ listError }}</div>
         <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :open-form="openForm" />
         <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :paginator="filteredRecords.length > 25" :rows="25" class="erp-table" :row-hover="true" scrollable responsive-layout="scroll" :loading="loading">
-          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :body-class="nowrapColumn(column)"><template #body="{ data }">{{ formatIst(section.cellValue ? section.cellValue(data, column) : data[column]) }}</template></Column>
+          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :body-class="nowrapColumn(column)"><template #body="{ data }">{{ section.cellValue ? formatIst(section.cellValue(data, column)) : formatDetail(column, data[column]) }}</template></Column>
           <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right" body-class="cell-actions"><template #body="{ data }"><template v-for="action in section.rowActions.filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(data)))" :key="action.label"><RouterLink v-if="action.to" :to="action.to(data)" class="p-button p-button-sm p-button-secondary">{{ action.label }}</RouterLink><Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="action.openForm ? openForm(action.openForm(data)) : runAction(data, action)" /></template></template></Column>
           <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (canCreate && !section.noCreate ? (section.emptyHint || 'Create a record to start using this register.') : 'Saved records will appear here when available.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
         </DataTable>
@@ -489,14 +497,15 @@ async function submitActionDueDate() {
       </section>
     </div>
     <Dialog v-model:visible="dialogVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
-      <div class="dialog-context"><i class="pi pi-file-edit"></i><span>{{ section.description }}</span></div>
+      <div class="dialog-context"><i class="pi pi-file-edit"></i><span>{{ section.formDescription || section.description }}</span></div>
       <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
       <form class="details-form" novalidate @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">
         <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
         <div class="form-grid">
           <template v-for="field in visibleFields" :key="section.id + field.name">
           <h3 v-if="field.group" class="form-group-heading wide-field">{{ field.group }}</h3>
-          <div :class="['form-field', { 'wide-field': field.type === 'textarea' || field.type === 'feeItems' }]">
+          <div v-if="field.type === 'info'" class="form-checklist wide-field" role="note"><strong>{{ field.label }}</strong><ul><li v-for="line in field.lines" :key="line">{{ line }}</li></ul></div>
+          <div v-else :class="['form-field', { 'wide-field': field.wide || field.type === 'textarea' || field.type === 'feeItems' }]">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="required">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
             <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Select an option" :invalid="Boolean(errors[field.name])" @update:model-value="loadDependentOptionsFor(field)" />

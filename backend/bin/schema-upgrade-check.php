@@ -110,7 +110,7 @@ try {
 
     foreach ([
         'students' => ['address_line', 'address_district', 'address_state', 'address_pin_code', 'tenth_board',
-            'tenth_roll_number', 'tenth_passing_year', 'tenth_marks_percentage', 'tenth_science_mathematics'],
+            'tenth_roll_number', 'tenth_passing_year', 'tenth_marks_percentage', 'tenth_science_mathematics', 'tenth_subject_basis'],
         'cts_trades' => ['entry_qualification', 'entry_subjects', 'minimum_age_years'],
         'student_exam_attempts' => ['attendance_percentage', 'attendance_relaxation_reason'],
     ] as $table => $names) {

@@ -52,7 +52,7 @@ final class AcademicAdmissionApi extends ApiModule
                         AND a.admission_status = 'APPROVED') AS approved_admissions,
                     (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id
                         AND a.admission_status IN ('PENDING', 'CORRECTION_REQUIRED')) AS pending_applications,
-                    t.trade_name, t.dgt_trade_code, t.duration_months, t.status AS trade_status,
+                    t.trade_name, t.dgt_trade_code, t.duration_months, t.status AS trade_status, t.entry_qualification, t.entry_subjects, t.minimum_age_years,
                     u.affiliation_status, g.shift_id, s.shift_name, s.shift_number, s.status AS shift_status,
                     b.academic_intake_id, ai.dgt_session, ai.training_pattern, CASE ai.training_pattern WHEN 'REGULAR' THEN 'Regular (1-Year Trades / 2-Year Trades)' WHEN 'BATCH_I' THEN '6-Month Batch-I' WHEN 'BATCH_II' THEN '6-Month Batch-II' END AS training_pattern_label,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
@@ -294,7 +294,7 @@ final class AcademicAdmissionApi extends ApiModule
                     st.uid_number, st.gender, st.date_of_birth, st.father_guardian_name, st.mother_name, st.category,
                     st.highest_qualification, st.has_disability, st.pwd_category, st.economically_weaker_section,
                     st.address_line, st.address_district, st.address_state, st.address_pin_code, st.tenth_board,
-                    st.tenth_roll_number, st.tenth_passing_year, st.tenth_marks_percentage, st.tenth_science_mathematics,
+                    st.tenth_roll_number, st.tenth_passing_year, st.tenth_marks_percentage, st.tenth_science_mathematics, st.tenth_subject_basis,
                     a.active_admission_undertaking_received,
                     a.batch_id, b.batch_code, ai.dgt_session AS academic_year,
                     a.state_registration_number, a.dgt_session_code, a.admitted_on,
@@ -568,7 +568,7 @@ final class AcademicAdmissionApi extends ApiModule
 
     /** Trainee profile fields matched against the 10th/SSC certificate and used for state domicile. */
     public const PROFILE_FIELDS = ['address_line','address_district','address_state','address_pin_code',
-        'tenth_board','tenth_roll_number','tenth_passing_year','tenth_marks_percentage','tenth_science_mathematics'];
+        'tenth_board','tenth_roll_number','tenth_passing_year','tenth_marks_percentage','tenth_science_mathematics','tenth_subject_basis'];
 
     /** UIDAI Aadhaar numbers end in a Verhoeff check digit. */
     public static function validAadhaar(string $number): bool
@@ -637,6 +637,16 @@ final class AcademicAdmissionApi extends ApiModule
         $marks = $student['tenth_marks_percentage'] ?? null;
         $needsTenth = $qualification !== '8TH';
         $scienceMaths = $student['tenth_science_mathematics'] ?? null;
+        // DGT entry rule: "10th pass with Science and Mathematics or with vocational subject of same sector".
+        // When the basis is given it decides the eligibility flag; older clients may still send only the flag.
+        $basis = $student['tenth_subject_basis'] ?? null;
+        if ($basis !== null) {
+            if (!in_array($basis, ['SCIENCE_MATHEMATICS','SAME_SECTOR_VOCATIONAL','NEITHER'], true)
+                || (is_bool($scienceMaths) && $scienceMaths !== ($basis !== 'NEITHER'))) {
+                ApiResponse::error('VALIDATION_FAILED', 'Choose how the trade subject requirement is met: Science and Mathematics, a same-sector vocational subject, or neither.', 422);
+            }
+            $scienceMaths = $basis !== 'NEITHER';
+        }
         $anyTenth = ($board ?? '') !== '' || ($roll ?? '') !== '' || $year !== null || $marks !== null;
         if ($needsTenth || $anyTenth) {
             $birthYear = (int) substr($dob, 0, 4);
@@ -644,7 +654,7 @@ final class AcademicAdmissionApi extends ApiModule
                 || !is_int($year) || $year <= $birthYear + 9 || $year > (int) substr($admittedOn, 0, 4)
                 || ($marks !== null && (!is_numeric($marks) || (float) $marks < 0 || (float) $marks > 100))
                 || !is_bool($scienceMaths)) {
-                ApiResponse::error('VALIDATION_FAILED', 'Enter the 10th/SSC board, roll number, passing year and whether Science and Mathematics were passed (marks between 0 and 100, if given).', 422);
+                ApiResponse::error('VALIDATION_FAILED', 'Enter the 10th/SSC board, roll number, passing year and the trade subject eligibility (marks between 0 and 100, if given).', 422);
             }
         }
         return [
@@ -654,6 +664,7 @@ final class AcademicAdmissionApi extends ApiModule
             'tenth_passing_year' => is_int($year) ? $year : null,
             'tenth_marks_percentage' => $marks === null ? null : number_format((float) $marks, 2, '.', ''),
             'tenth_science_mathematics' => is_bool($scienceMaths) && ($anyTenth || $needsTenth) ? (int) $scienceMaths : null,
+            'tenth_subject_basis' => $anyTenth || $needsTenth ? $basis : null,
         ];
     }
 
@@ -848,8 +859,8 @@ final class AcademicAdmissionApi extends ApiModule
                     'INSERT INTO students (institute_id, full_name, mobile_number, uid_number, gender, date_of_birth,
                      father_guardian_name, mother_name, email, category, highest_qualification, has_disability,
                      pwd_category, economically_weaker_section, address_line, address_district, address_state,
-                     address_pin_code, tenth_board, tenth_roll_number, tenth_passing_year, tenth_marks_percentage, tenth_science_mathematics)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                     address_pin_code, tenth_board, tenth_roll_number, tenth_passing_year, tenth_marks_percentage, tenth_science_mathematics, tenth_subject_basis)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $insertStudent->execute([
                     $instituteId, $student['full_name'], $student['mobile_number'], $student['uid_number'], $student['gender'],

@@ -1,5 +1,5 @@
 <script setup>
-import { can } from '../lib/session'
+import { can, session } from '../lib/session'
 import RecordDraft from '../components/RecordDraft.vue'
 import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select, date } from '../lib/fields'
@@ -43,39 +43,79 @@ function validateApplication(values, references) {
       tenth_board: String(values.tenth_board || '').trim() ? '' : 'Enter the 10th / SSC board.',
       tenth_roll_number: String(values.tenth_roll_number || '').trim() ? '' : 'Enter the 10th roll number.',
       tenth_passing_year: /^[0-9]{4}$/.test(String(values.tenth_passing_year || '')) ? '' : 'Enter the 4-digit passing year.',
-      tenth_science_mathematics: values.tenth_science_mathematics ? '' : 'Answer whether 10th was passed with Science and Mathematics.',
     } : {}),
     tenth_marks_percentage: values.tenth_marks_percentage !== '' && values.tenth_marks_percentage != null
       && !(Number(values.tenth_marks_percentage) >= 0 && Number(values.tenth_marks_percentage) <= 100) ? 'Enter a percentage from 0 to 100.' : '',
   }
 }
+const yesNoOptions = [{ label: 'No', value: 'No' }, { label: 'Yes', value: 'Yes' }]
+const tenthApplies = v => Boolean(v.highest_qualification) && v.highest_qualification !== '8TH'
+const subjectBasisOptions = [
+  { label: 'Science and Mathematics', value: 'SCIENCE_MATHEMATICS' },
+  { label: 'Same-sector vocational subject', value: 'SAME_SECTOR_VOCATIONAL' },
+  { label: 'Neither', value: 'NEITHER' },
+]
+// 2. Trainee details and 3. Category & disability (also used, optional, to complete imported source rows).
 const studentFields = [
-  {...text('full_name','Trainee name',true),group:'Trainee details'}, field('mobile_number','Mobile number','tel',true,[],'10 digits; unique for this trainee'),
-  field('uid_number','UID / Aadhaar number','text',false,[],'Optional (SIDH allows the non-Aadhaar flow) · 12 digits'),
-  select('gender','Gender',['MALE','FEMALE','OTHERS']), field('date_of_birth','Date of birth','date',true,[],'Must meet the trade\'s DGT minimum age on the session start date'),
-  field('father_guardian_name','Father / guardian name','text',true,[],'English letters; DGT-supported punctuation'), field('mother_name','Mother name','text',true,[],'English letters; DGT-supported punctuation'),
-  field('email','Email address','email',true,[],'Unique for this trainee'), { ...select('category','Category',['GENERAL','EBC','BC','SC','ST','OBC']), hint: 'Bihar: EBC = BC-I, BC = BC-II; OBC for other states' },
-  select('highest_qualification','Highest qualification',['8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE']),
-  select('has_disability','Person with disability',['No','Yes']),
-  select('pwd_category','PWD category',['BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY'],false),
-  select('economically_weaker_section','EWS',['No','Yes']),
+  { ...text('full_name','Trainee name',true), group: '2. Trainee details', hint: 'जैसा qualifying certificate पर दर्ज है।' },
+  field('father_guardian_name','Father / guardian name','text',true,[],'English letters; DGT-supported punctuation'),
+  field('mother_name','Mother name','text',true,[],'English letters; DGT-supported punctuation'),
+  field('date_of_birth','Date of birth','date',true,[],'Trade minimum age on the session start date applies'),
+  select('gender','Gender',[{label:'Male',value:'MALE'},{label:'Female',value:'FEMALE'},{label:'Others',value:'OTHERS'}]),
+  field('mobile_number','Mobile number','tel',true,[],'10 digits; trainee का अलग और operational number।'),
+  field('email','Email address','email',true,[],'Trainee का अलग और operational email।'),
+  { ...field('uid_number','Aadhaar number','text',false,[],'Optional; उपलब्ध हो तो सही 12-digit number भरें। बिना Aadhaar वाले trainee की verification निर्धारित non-Aadhaar प्रक्रिया से होगी।'), wide: true },
+  { ...select('category','Category',[{label:'General',value:'GENERAL'},{label:'EBC',value:'EBC'},{label:'BC',value:'BC'},{label:'SC',value:'SC'},{label:'ST',value:'ST'},{label:'OBC',value:'OBC'}]), group: '3. Category & disability',
+    hint: 'Bihar category और SIDH category की mapping लागू official instructions के अनुसार होगी (Bihar EBC = BC-I, BC = BC-II).' },
+  { ...select('economically_weaker_section','Economically Weaker Section',yesNoOptions), defaultValue: 'No', hint: 'General category में लागू होने पर ही Yes चुनें।' },
+  { ...select('has_disability','Person with disability',yesNoOptions), defaultValue: 'No' },
+  { ...select('pwd_category','PWD category',[{label:'Blind',value:'BLIND'},{label:'Deaf',value:'DEAF'},{label:'Motor disability',value:'MOTOR_DISABILITY'},{label:'Mental disability',value:'MENTAL_DISABILITY'}]),
+    hidden: v => v.has_disability !== 'Yes' },
 ]
-// Address (domicile) and 10th/SSC details: SIDH verifies trainee details against the 10th certificate.
+const highestQualification = select('highest_qualification','Highest qualification',[{label:'8th',value:'8TH'},{label:'10th',value:'10TH'},{label:'12th',value:'12TH'},{label:'Diploma',value:'DIPLOMA'},{label:'Graduate and above',value:'GRADUATE_AND_ABOVE'}])
+const formatDate = value => value ? String(value).slice(0, 10).split('-').reverse().join('/') : ''
+const info = (name, label, hint = '') => ({ ...field(name, label, 'text', false, [], hint, true), batchInfo: true })
+// 4. Address and 5. Educational qualification: SIDH verifies trainee details against the 10th certificate.
 const profileFields = [
-  {...field('address_line','Address (house, village / town, post office)','text',true),group:'Address'},
-  text('address_district','District',true), { ...text('address_state','State',true), hint: 'State of domicile' },
+  { ...field('address_line','House / village / town / post office','text',true), group: '4. Address', wide: true },
+  text('address_district','District',true), text('address_state','State / UT',true),
   field('address_pin_code','PIN code','text',true,[],'6 digits'),
-  {...field('tenth_board','10th / SSC board','text',false,[],'Required unless highest qualification is 8th'),group:'10th / SSC certificate'},
-  field('tenth_roll_number','10th roll number','text',false,[],'As printed on the 10th certificate'),
-  field('tenth_passing_year','10th passing year','number',false,[],'YYYY'),
-  { ...field('tenth_marks_percentage','10th marks (%)','number',false,[],'Optional · used for merit'), decimals: 2 },
-  { ...select('tenth_science_mathematics','10th passed with Science and Mathematics',['Yes','No'],false), hint: 'Or a vocational subject in the same sector; required by trades such as Electrician' },
+  { ...highestQualification, group: '5. Educational qualification' },
+  info('info_entry_qualification','Entry qualification of the chosen trade','From the DGT curriculum recorded for the trade'),
+  { ...field('tenth_board','10th / SSC board','text',true), hidden: v => !tenthApplies(v) },
+  { ...field('tenth_roll_number','10th roll number','text',true,[],'As printed on the 10th certificate'), hidden: v => !tenthApplies(v) },
+  { ...field('tenth_passing_year','10th passing year','number',true,[],'YYYY'), hidden: v => !tenthApplies(v) },
+  { ...field('tenth_marks_percentage','10th marks (%)','number',false,[],'Optional'), decimals: 2, hidden: v => !tenthApplies(v) },
+  { ...select('tenth_subject_basis','Trade subject eligibility',subjectBasisOptions), hidden: v => !tenthApplies(v), wide: true,
+    hint: 'Eligibility चुने हुए trade के official entry rules के अनुसार जाँची जाएगी।' },
 ]
+const qualificationText = { '8TH': '8th pass', '10TH': '10th pass' }
 function batchValues(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
-  return batch ? { dgt_session_code: `8${batch.dgt_session}`, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No' } : {}
+  const institute = session.activeInstitute
+  const base = { info_institute: institute ? `${institute.official_name || institute.name} · MIS ${institute.mis_code || '-'}` : '' }
+  if (!batch) return { ...base, info_trade: '', info_unit_shift: '', info_session: '', info_duration: '', info_window: '', info_seats: '', info_entry_qualification: '', dgt_session_code: '', is_dual_mode: '' }
+  const entry = batch.entry_qualification
+    ? `${qualificationText[batch.entry_qualification]}${batch.entry_subjects === 'SCIENCE_MATHEMATICS' ? ' with Science and Mathematics (or a same-sector vocational subject)' : ''}${batch.minimum_age_years ? ` · minimum age ${batch.minimum_age_years} years` : ''}`
+    : 'Not recorded for this trade yet'
+  return {
+    ...base,
+    info_trade: `${batch.trade_name} (${batch.dgt_trade_code})`,
+    info_unit_shift: `Unit ${batch.unit_number} · ${batch.shift_name}`,
+    info_session: `${batch.dgt_session} · ${batch.training_pattern_label}`,
+    info_duration: `${batch.duration_months} months`,
+    info_window: `${formatDate(batch.admission_start_date) || 'Opening unverified'} to ${formatDate(batch.admission_end_date)}`,
+    info_seats: `${Math.max(0, Number(batch.seat_capacity) - Number(batch.approved_admissions))} of ${batch.seat_capacity} vacant${Number(batch.pending_applications) ? ` · ${batch.pending_applications} pending` : ''}`,
+    info_entry_qualification: entry,
+    dgt_session_code: `8${batch.dgt_session}`, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
+  }
 }
-const application = { id: 'application', createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission', deriveValues: batchValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Capture the trainee details and confirm receipt of the signed undertaking.', endpoint: admissionEndpoint,
+// 1. Institute & batch: the details after the batch come from the selected batch and cannot be typed.
+const batchInfoFields = [
+  info('info_trade','Trade'), info('info_unit_shift','Unit / shift'), info('info_session','Admission session'),
+  info('info_duration','Course duration'), info('info_window','Admission window'), info('info_seats','Available seats'),
+]
+const application = { id: 'application', createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: batchValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'सभी विवरण मूल प्रमाणपत्र और संबंधित admission records के अनुसार भरें।', endpoint: admissionEndpoint,
   columns: ['id', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
   initialValues: (query, references) => {
     const imported = references.source_import_id?.find(item => Number(item.value) === Number(query.source_import_id))?.source
@@ -102,29 +142,37 @@ const application = { id: 'application', createLabel: 'New admission', emptyHint
         economically_weaker_section: economically_weaker_section === 'Yes',
         address_line: data.address_line?.trim(), address_district: data.address_district?.trim(),
         address_state: data.address_state?.trim(), address_pin_code: String(data.address_pin_code || '').trim(),
-        tenth_board: data.tenth_board?.trim() || null, tenth_roll_number: data.tenth_roll_number?.trim() || null,
-        tenth_passing_year: data.tenth_passing_year ? Number(data.tenth_passing_year) : null,
-        tenth_marks_percentage: data.tenth_marks_percentage !== '' && data.tenth_marks_percentage != null ? Number(data.tenth_marks_percentage) : null,
-        tenth_science_mathematics: data.tenth_science_mathematics === 'Yes' ? true : data.tenth_science_mathematics === 'No' ? false : null },
+        ...(tenthApplies(data) ? {
+          tenth_board: data.tenth_board?.trim() || null, tenth_roll_number: data.tenth_roll_number?.trim() || null,
+          tenth_passing_year: data.tenth_passing_year ? Number(data.tenth_passing_year) : null,
+          tenth_marks_percentage: data.tenth_marks_percentage !== '' && data.tenth_marks_percentage != null ? Number(data.tenth_marks_percentage) : null,
+          tenth_subject_basis: data.tenth_subject_basis || null,
+        } : { tenth_board: null, tenth_roll_number: null, tenth_passing_year: null, tenth_marks_percentage: null, tenth_subject_basis: null }) },
     }), fields: [
+      { ...info('info_institute','Institute / ITI MIS code'), group: '1. Institute & batch', wide: true },
       { ...field('source_import_id','Source import','select',false,[], '',false,{
         endpoint: importEndpoint, filter: row => !row.admission_id, label: row => `${row.source_row_number} - ${row.full_name}`,
       }), hidden: true },
       field('batch_id','Batch','select',true,[],'Choose an active affiliated batch with vacant seats. See Batches > Seat Availability.',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: admissionBatchAvailable, label: row => `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${Math.max(0, Number(row.seat_capacity) - Number(row.approved_admissions))} vacant` }),
+      ...batchInfoFields,
+      info('dgt_session_code','DGT session code'),
+      info('is_dual_mode','Dual mode / DST'),
       field('reuse_student_id','Existing trainee (optional)','select',false,[],
-        'Choose only when readmitting a previously recorded trainee. Enter the matching trainee details below.',false,{
+        'केवल पुराने trainee के पुनः प्रवेश के लिए चुनें।',false,{
           endpoint: id => id ? `/api/institutes/${id}/admissions` : null,
           label: row => `#${row.student_id} · ${row.full_name} · ${row.mobile_number}`,
           value: 'student_id',
         }),
       ...studentFields,
       ...profileFields,
-      {...text('state_registration_number','State Registration Number (SRN)',true),group:'Admission details'},
-      { ...text('dgt_session_code','DGT session code',true), readOnly: true, hint: 'From the selected admission session' }, date('admitted_on','Admission date',true),
-      field('recorded_admission_reference','Admission reference','text',false,[],'Optional supporting reference.'),
-      select('trainee_type','Trainee type',['PRIVATE','TRAINEE']),
-      field('is_dual_mode','Dual Mode','text',true,[],'From the selected ITSU DST affiliation',true),
-      field('undertaking_received','Signed undertaking received','select',true,['No','Yes'],'Confirm the signed declaration that the trainee has no active CTS admission at another ITI.'),
+      { ...field('state_registration_number','State Registration Number (SRN)','text',true,[],'State/UT द्वारा allotted वास्तविक SRN भरें।'), group: '6. Admission details' },
+      field('admitted_on','Actual admission date','date',true,[],'लागू admission window के भीतर की वास्तविक तारीख।'),
+      { ...select('trainee_type','Trainee type',[{label:'Trainee',value:'TRAINEE'},{label:'Private',value:'PRIVATE'}]), hint: 'यह institute के Government/Private होने का चयन नहीं है।' },
+      field('recorded_admission_reference','Admission reference','text',false,[],'Optional supporting reference।'),
+      { ...field('undertaking_received','Signed trainee undertaking received','select',true,yesNoOptions,'Undertaking: Trainee का किसी अन्य ITI में निषिद्ध active CTS admission नहीं है।'), group: '7. Declaration & review', wide: true },
+      { name: 'review_checklist', type: 'info', label: 'Save करने से पहले जाँचें:', lines: [
+        'नाम और DOB मूल प्रमाणपत्र से मिलते हैं।', 'Trade qualification और age eligibility पूरी है।', 'सही batch, unit, shift और session चुना गया है।',
+        'SRN और admission date वास्तविक हैं।', 'Mobile/email और identity details सही हैं।'] },
     ]}
 const importedSources = {
   id: 'imports', label: 'Imported admission list', title: 'Imported source records', endpoint: importEndpoint,
@@ -133,7 +181,7 @@ const importedSources = {
   columns: ['source_row_number','dgt_session','full_name','father_guardian_name','trade_name','unit_number','shift_number','date_of_birth','mobile_number','import_status','missing_details','source_review_notes'],
   fields: [
     { ...field('source_import_id','Source ID'), hidden: true }, { ...field('version','Version'), hidden: true },
-    ...studentFields.map(item => ({ ...item, required: false, hint: item.name === 'mobile_number' ? 'Complete from the original record when unclear.' : item.hint })),
+    ...[...studentFields, highestQualification].map(item => ({ ...item, required: false, hint: item.name === 'mobile_number' ? 'Complete from the original record when unclear.' : item.hint })),
     field('source_date_of_birth','DOB as printed in source','text',false,[], 'Original text retained; correct the date field above when verified.',true),
     select('trade_name','Trade',['Electrician','Fitter'],false), field('unit_number','Unit number','number'), field('shift_number','Shift number','number'),
     text('state_registration_number','State Registration Number (SRN)'), text('dgt_session_code','DGT session code'), date('admitted_on','Actual admission date'),
@@ -161,7 +209,7 @@ function prefillResubmission(values, options) {
     ...Object.fromEntries(keep.map(name => [name, row[name] ?? ''])),
     date_of_birth: asDate(row.date_of_birth), admitted_on: asDate(row.admitted_on),
     has_disability: yesNo(row.has_disability), economically_weaker_section: yesNo(row.economically_weaker_section),
-    tenth_science_mathematics: yesNo(row.tenth_science_mathematics), is_dual_mode: yesNo(row.is_dual_mode),
+    tenth_subject_basis: row.tenth_subject_basis || (row.tenth_science_mathematics == null ? '' : Number(row.tenth_science_mathematics) ? 'SCIENCE_MATHEMATICS' : 'NEITHER'), is_dual_mode: yesNo(row.is_dual_mode),
     undertaking_received: yesNo(row.active_admission_undertaking_received), prefilled_admission_id: row.id,
   }
 }
@@ -183,7 +231,7 @@ const definition = {
           endpoint: application.endpoint, filter: editableAdmission,
           label: row => `#${row.id} · ${row.full_name} · ${row.batch_code}`,
         }),
-        ...application.fields.filter(item => !['batch_id','reuse_student_id','recorded_admission_reference','source_import_id'].includes(item.name)).map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? {...item, readOnly:false, ...(item.name==='is_dual_mode'?{type:'select',options:['No','Yes']}:{}),hint:'Match the original admission batch'} : item),
+        ...application.fields.filter(item => !['batch_id','reuse_student_id','recorded_admission_reference','source_import_id'].includes(item.name) && !(item.batchInfo && !['dgt_session_code','is_dual_mode'].includes(item.name))).map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? {...item, readOnly:false, ...(item.name==='is_dual_mode'?{type:'select',options:['No','Yes']}:{}),hint:'Match the original admission batch',...(item.name==='dgt_session_code'?{group:'1. Admission batch'}:{})} : item),
         field('resubmission_note','Resubmission note','textarea'),
       ],
       submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${values.admission_id}/resubmit`,
@@ -199,7 +247,7 @@ const definition = {
       fields: [
         field('admission_id','Admission','select',true,[],'',false,{
           endpoint: admissionEndpoint, filter: row => ['PENDING','CORRECTION_REQUIRED','APPROVED'].includes(row.admission_status),
-          label: row => `#${row.id} · ${row.full_name} · ${row.state_registration_number}`,
+          label: row => `#${row.id} · ${row.full_name} · ${row.batch_code} · SRN ${row.state_registration_number}`,
         }),
         select('portal_status','Official status',['SENT_BACK','MIGRATED','SIDH_VERIFIED']),
         text('portal_reference','Official portal reference',true),
@@ -224,7 +272,7 @@ const definition = {
         decision_note: values.admission_status === 'CORRECTION_REQUIRED' && !values.decision_note?.trim() ? 'Describe the correction required.' : '',
       }
     }, submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${Number(values.admission_id)}/decision`, toPayload: ({ admission_status, decision_note }) => ({ decision: admission_status, ...(decision_note ? { decision_note } : {}) }), fields: [
-      field('admission_id','Admission to review','select',true,[],'Choose the application to review',false,{ endpoint: id => id ? `/api/institutes/${id}/admissions` : null, filter: row => ['PENDING','CORRECTION_REQUIRED'].includes(row.admission_status), label: row => `#${row.id} · ${row.full_name}` }),
+      field('admission_id','Admission to review','select',true,[],'Choose the application to review',false,{ endpoint: id => id ? `/api/institutes/${id}/admissions` : null, filter: row => ['PENDING','CORRECTION_REQUIRED'].includes(row.admission_status), label: row => `#${row.id} · ${row.full_name} · ${row.batch_code} · ${row.admission_status}` }),
       select('admission_status','Decision',['CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED']),
       field('decision_note','Decision note','textarea'),
     ]},
@@ -246,13 +294,6 @@ const definition = {
         <strong>Source row {{ form.source_row_number }}: {{ form.full_name }}</strong>
         <p>{{ form.source_reference }}</p><p>{{ form.source_review_notes }}</p>
         <p class="mb-0">Leave unknown details blank. No gender, category, qualification, date or portal verification is assumed from a name or photograph.</p>
-      </div>
-      <div v-if="section.id === 'application' && form.batch_id" class="surface-100 border-round p-3 mb-3" aria-live="polite">
-        <template v-for="item in (references.batch_id || []).filter(item => Number(item.value) === Number(form.batch_id))" :key="item.value">
-          <strong>{{ item.source.trade_name }} · Unit {{ item.source.unit_number }} · {{ item.source.shift_name }}</strong>
-          <p>Admission session: {{ item.source.dgt_session }} · {{ item.source.training_pattern_label }}</p>
-          <p class="mb-0">Calendar dates (reference): {{ item.source.admission_start_date }} to {{ item.source.admission_end_date }} · {{ Math.max(0, Number(item.source.seat_capacity) - Number(item.source.approved_admissions)) }} vacant seats</p>
-        </template>
       </div>
     </template>
   </RecordDraft>

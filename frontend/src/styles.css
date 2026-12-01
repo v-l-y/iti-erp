@@ -553,3 +553,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (min-width: 761px) { .erp-record-layout.access-layout { grid-template-columns: minmax(300px, 1fr) minmax(0, 2fr); } }
 .app-loading { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #4f5d6e; font-size: .95rem; background: #f4f6fa; }
 .forgot-link { align-self: flex-end; margin-top: 4px; }
+/* Auto-filled fields read as information, not as inputs to type into. */
+.form-field .p-inputtext[readonly] { background: #f4f6fa; color: #33475b; border-style: dashed; }
+.form-checklist { margin-top: 4px; padding: 12px 16px; border: 1px solid #d8e2ee; border-radius: 6px; background: #f7f9fc; color: #33475b; font-size: .82rem; }
+.form-checklist strong { display: block; margin-bottom: 6px; font-size: .84rem; }
+.form-checklist ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
