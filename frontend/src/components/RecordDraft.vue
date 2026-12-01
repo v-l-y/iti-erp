@@ -78,15 +78,52 @@ const columns = computed(() => {
 const searchText = ref('')
 const firstRow = ref(0)
 watch([searchText, section, () => session.activeInstitute?.id], () => { firstRow.value = 0 })
+// Large registers (section.serverPaging) load one page at a time; the server applies the search to every record.
+const PAGE_SIZE = 25
+const serverPaged = computed(() => Boolean(section.value.serverPaging))
+const totalRecords = ref(0)
+let pageVersion = 0
+let pagedQuery = ''
+let searchTimer = null
+const pagedPath = () => `${endpoint.value}${endpoint.value.includes('?') ? '&' : '?'}limit=${PAGE_SIZE}&offset=${firstRow.value}&q=${encodeURIComponent(searchText.value.trim())}`
+async function loadPage() {
+  if (!serverPaged.value || !endpoint.value || previewMode.value) return
+  const version = ++pageVersion
+  loading.value = true
+  try {
+    const result = await apiGet(pagedPath())
+    if (version !== pageVersion) return
+    records.value = Array.isArray(result?.data) ? result.data : []
+    totalRecords.value = Number(result?.total ?? records.value.length)
+    pagedQuery = searchText.value.trim()
+  } catch (error) {
+    if (version === pageVersion) listError.value = error.message
+  } finally {
+    if (version === pageVersion) loading.value = false
+  }
+}
+watch(searchText, value => {
+  if (!serverPaged.value || value.trim() === pagedQuery) return
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { firstRow.value = 0; loadPage() }, 300)
+})
+function onPage(event) {
+  if (!serverPaged.value) return
+  firstRow.value = event.first
+  loadPage()
+}
+const recordCount = computed(() => serverPaged.value ? totalRecords.value : records.value.length)
 const filteredRecords = computed(() => {
   const query = searchText.value.trim().toLocaleLowerCase()
-  if (!query) return records.value
+  if (!query || serverPaged.value) return records.value
   return records.value.filter(row => Object.values(row).some(value =>
     value !== null && value !== undefined && String(value).toLocaleLowerCase().includes(query),
   ))
 })
+// deriveValues may return values directly or a promise of them (for example a record loaded on demand).
 watch(() => section.value.deriveValues?.(form.value, referenceOptions.value), values => {
-  if (values) Object.assign(form.value, values)
+  if (values && typeof values.then === 'function') values.then(resolved => { if (resolved) Object.assign(form.value, resolved) }).catch(error => { apiError.value = error.message })
+  else if (values) Object.assign(form.value, values)
 })
 // A field's error goes away as soon as that field is changed, instead of staying until the next save.
 let erroredValues = {}
@@ -142,8 +179,9 @@ function initForm() {
 async function loadRecords() {
   listError.value = ''
   const preserve = section.value.preserveRecordsOnRefresh && recordsEndpoint === endpoint.value
-  if (!preserve) searchText.value = ''
+  if (!preserve) { searchText.value = ''; pagedQuery = ''; firstRow.value = 0 }
   const version = ++loadVersion
+  pageVersion++
   loading.value = false
   if (!preserve) records.value = []
   recordsEndpoint = endpoint.value
@@ -153,7 +191,8 @@ async function loadRecords() {
   loading.value = true
   try {
     const dynamicFields = canCreate.value ? section.value.fields.filter(item => item.optionsFrom) : []
-    const paths = [...new Set([endpoint.value, ...dynamicFields.map(item => {
+    const recordsPath = serverPaged.value ? pagedPath() : endpoint.value
+    const paths = [...new Set([recordsPath, ...dynamicFields.map(item => {
       const path = item.optionsFrom.endpoint
       return typeof path === 'function' ? path(session.activeInstitute?.id) : path
     })].filter(Boolean))]
@@ -163,7 +202,9 @@ async function loadRecords() {
     const resultByPath = Object.fromEntries(paths.map((path, index) => [path, responses[index].value]))
     const failedLookup = responses.find(result => result.status === 'rejected')
     if (failedLookup) apiError.value = failedLookup.reason.message
-    records.value = Array.isArray(resultByPath[endpoint.value]?.data) ? resultByPath[endpoint.value].data : []
+    records.value = Array.isArray(resultByPath[recordsPath]?.data) ? resultByPath[recordsPath].data : []
+    totalRecords.value = Number(resultByPath[recordsPath]?.total ?? records.value.length)
+    pagedQuery = searchText.value.trim()
     for (const item of dynamicFields) {
       const source = item.optionsFrom
       const path = typeof source.endpoint === 'function' ? source.endpoint(session.activeInstitute?.id) : source.endpoint
@@ -473,7 +514,7 @@ async function submitActionDueDate() {
       <div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> {{ screenTitle }}</p><h1>{{ screenTitle }}</h1><p class="page-subtitle">{{ currentGroup?.subtitle || module.subtitle }}</p></div>
     </div>
     <div class="erp-command-bar">
-      <div class="command-context"><i class="pi pi-table"></i><strong>{{ section.label }}</strong><span class="command-count">{{ listError ? 'Register unavailable' : previewMode ? 'Preview only' : (loading ? 'Loading…' : `${records.length} records`) }}</span></div>
+      <div class="command-context"><i class="pi pi-table"></i><strong>{{ section.label }}</strong><span class="command-count">{{ listError ? 'Register unavailable' : previewMode ? 'Preview only' : (loading ? 'Loading…' : `${recordCount} records`) }}</span></div>
       <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><span v-if="!section.noCreate && !section.readOnly" :title="createDisabledReason()"><Button :label="section.createLabel || 'New record'" icon="pi pi-plus" :disabled="!canCreate" @click="openForm" /></span></div>
     </div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div>
@@ -486,15 +527,15 @@ async function submitActionDueDate() {
         </button>
       </aside>
       <section class="erp-list-panel">
-        <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><div class="list-tools"><InputText v-if="records.length && (!$slots[section.id] || section.searchableSlot)" v-model="searchText" class="erp-search" type="search" :aria-label="`Search ${section.title}`" :placeholder="`Search ${section.title.toLocaleLowerCase()}…`" /><span class="table-filter-hint"><i class="pi pi-database"></i> {{ endpoint && !previewMode ? 'Institute records' : 'Local preview' }}</span></div></div>
+        <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><div class="list-tools"><InputText v-if="(recordCount || searchText) && (!$slots[section.id] || section.searchableSlot)" v-model="searchText" class="erp-search" type="search" :aria-label="`Search ${section.title}`" :placeholder="`Search ${section.title.toLocaleLowerCase()}…`" /><span class="table-filter-hint"><i class="pi pi-database"></i> {{ endpoint && !previewMode ? 'Institute records' : 'Local preview' }}</span></div></div>
         <div v-if="listError" class="notice error-notice" role="alert">{{ listError }}</div>
         <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :open-form="openForm" />
-        <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :paginator="filteredRecords.length > 25" :rows="25" class="erp-table" :row-hover="true" scrollable responsive-layout="scroll" :loading="loading">
+        <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :lazy="serverPaged" :total-records="serverPaged ? totalRecords : undefined" :paginator="(serverPaged ? totalRecords : filteredRecords.length) > PAGE_SIZE" :rows="PAGE_SIZE" @page="onPage" class="erp-table" :row-hover="true" scrollable responsive-layout="scroll" :loading="loading">
           <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :body-class="nowrapColumn(column)"><template #body="{ data }">{{ section.cellValue ? formatIst(section.cellValue(data, column)) : formatDetail(column, data[column]) }}</template></Column>
           <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right" body-class="cell-actions"><template #body="{ data }"><template v-for="action in section.rowActions.filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(data)))" :key="action.label"><RouterLink v-if="action.to" :to="action.to(data)" class="p-button p-button-sm p-button-secondary">{{ action.label }}</RouterLink><Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="action.openForm ? openForm(action.openForm(data)) : runAction(data, action)" /></template></template></Column>
           <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (canCreate && !section.noCreate ? (section.emptyHint || 'Create a record to start using this register.') : 'Saved records will appear here when available.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
         </DataTable>
-        <div v-if="!listError && !$slots[section.id]" class="erp-list-footer"><span>{{ filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records` }}</span><span>{{ endpoint && !previewMode ? 'Connected to institute workspace' : 'Local preview: changes are not saved' }}</span></div>
+        <div v-if="!listError && !$slots[section.id]" class="erp-list-footer"><span>{{ serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : `${totalRecords} records`) : (filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records`) }}</span><span>{{ endpoint && !previewMode ? 'Connected to institute workspace' : 'Local preview: changes are not saved' }}</span></div>
       </section>
     </div>
     <Dialog v-model:visible="dialogVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">

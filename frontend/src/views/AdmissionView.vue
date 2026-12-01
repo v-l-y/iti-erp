@@ -1,5 +1,6 @@
 <script setup>
 import { can, session } from '../lib/session'
+import { apiGet } from '../lib/api'
 import RecordDraft from '../components/RecordDraft.vue'
 import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select, date } from '../lib/fields'
@@ -114,7 +115,7 @@ const batchInfoFields = [
   info('info_trade','Trade'), info('info_unit_shift','Unit / shift'), info('info_session','Admission session'),
   info('info_duration','Course duration'), info('info_window','Admission window'), info('info_seats','Available seats'),
 ]
-const application = { id: 'application', createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: batchValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'सभी विवरण मूल प्रमाणपत्र और संबंधित admission records के अनुसार भरें।', endpoint: admissionEndpoint,
+const application = { id: 'application', serverPaging: true, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: batchValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'सभी विवरण मूल प्रमाणपत्र और संबंधित admission records के अनुसार भरें।', endpoint: admissionEndpoint,
   columns: ['id', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
   initialValues: (query, references) => {
     const id = Number(query.batch_id)
@@ -162,10 +163,12 @@ const application = { id: 'application', createLabel: 'New admission', emptyHint
         'नाम और DOB मूल प्रमाणपत्र से मिलते हैं।', 'Trade qualification और age eligibility पूरी है।', 'सही batch, unit, shift और session चुना गया है।',
         'SRN और admission date वास्तविक हैं।', 'Mobile/email और identity details सही हैं।'] },
     ]}
-// Edit admission: once an application is chosen, fill the form with its saved details (dates as Date objects for the date pickers).
-function prefillResubmission(values, options) {
-  const row = options.admission_id?.find(item => Number(item.value) === Number(values.admission_id))?.source
-  if (!row || values.prefilled_admission_id === row.id) return null
+// Edit admission: once an application is chosen, load its full record (personal details are not in the list).
+async function prefillResubmission(values) {
+  const id = Number(values.admission_id)
+  if (!id || values.prefilled_admission_id === id) return null
+  const row = (await apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${id}`)).data
+  if (Number(values.admission_id) !== id) return null
   const yesNo = value => value === null || value === undefined ? '' : (Number(value) ? 'Yes' : 'No')
   const asDate = value => { if (!value) return ''; const [y, m, d] = String(value).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d) }
   const keep = ['full_name','mobile_number','uid_number','gender','father_guardian_name','mother_name','email','category','highest_qualification',
@@ -205,7 +208,7 @@ const definition = {
         resubmission_note: values.resubmission_note || null,
       }),
     },
-    { id: 'portal', writePermission: 'admission.review', label: 'Bihar DET / SIDH', title: 'Bihar DET and SIDH status',
+    { id: 'portal', serverPaging: true, writePermission: 'admission.review', label: 'Bihar DET / SIDH', title: 'Bihar DET and SIDH status',
       description: 'Record the status shown in Bihar DET or SIDH. Enter the official PRN when SIDH verification is confirmed.',
       endpoint: admissionEndpoint, createLabel: 'Update portal status', formTitle: 'Update official portal status',
       columns: ['id','full_name','state_registration_number','admission_status','portal_status','portal_reference','recorded_admission_reference','prn','portal_updated_by','portal_updated_at'],
@@ -222,7 +225,7 @@ const definition = {
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${values.admission_id}/portal-status`,
       toPayload: ({ portal_status, portal_reference, prn }) => ({ portal_status, portal_reference, ...(portal_status === 'SIDH_VERIFIED' ? { prn } : {}) }),
     },
-    { id: 'verification', createLabel: 'Review admission', formTitle: 'Review admission', writePermission: 'admission.review', label: 'Admission review', title: 'Admission review', description: 'Request corrections, approve, or end an application. Approval creates one enrollment and occupies one seat after the details are checked. Record Bihar DET/SIDH status and PRN separately.', endpoint: admissionEndpoint,
+    { id: 'verification', serverPaging: true, createLabel: 'Review admission', formTitle: 'Review admission', writePermission: 'admission.review', label: 'Admission review', title: 'Admission review', description: 'Request corrections, approve, or end an application. Approval creates one enrollment and occupies one seat after the details are checked. Record Bihar DET/SIDH status and PRN separately.', endpoint: admissionEndpoint,
       columns: ['id','full_name','batch_code','admitted_on','recorded_admission_reference','admission_status','portal_status','prn','decision_note'], rowActions: [{
       label: 'Admission history', detailsEndpoint: (row,id) => `/api/institutes/${id}/admissions/${row.id}/history`,
     }], validate: (values, options) => {
@@ -241,10 +244,10 @@ const definition = {
       select('admission_status','Decision',['CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED']),
       field('decision_note','Decision note','textarea'),
     ]},
-    { id: 'enrollment', columns: ['id','full_name','prn','state_registration_number','batch_code','trade_name','shift_name','portal_status','status'], label: 'Enrollments', title: 'Approved enrollment register', description: 'Created automatically when an admission is approved. Do not create another admission for Second Year. SIDH verification and PRN are tracked separately.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, readOnly: true, rowActions: [{
+    { id: 'enrollment', serverPaging: true, columns: ['id','full_name','prn','state_registration_number','batch_code','trade_name','shift_name','portal_status','status'], label: 'Enrollments', title: 'Approved enrollment register', description: 'Created automatically when an admission is approved. Do not create another admission for Second Year. SIDH verification and PRN are tracked separately.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, readOnly: true, rowActions: [{
       label: 'Fee account', when: () => can('fees.view'), detailsEndpoint: (row,id) => `/api/institutes/${id}/enrollments/${row.id}/fee-account`,
     }], fields: [] },
-    { id: 'enrollmentStatus', createLabel: 'Update enrollment status', formTitle: 'Update enrollment status', writePermission: 'admission.review', label: 'Enrollment status', title: 'Complete or end enrollment', description: 'Complete an enrollment after the required Course Years pass, or record a withdrawal or cancellation with a reason. The fee account stays open: settle dues or refund any credit in Fees.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, submitEndpoint: (values,id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`, toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }), fields: [
+    { id: 'enrollmentStatus', serverPaging: true, createLabel: 'Update enrollment status', formTitle: 'Update enrollment status', writePermission: 'admission.review', label: 'Enrollment status', title: 'Complete or end enrollment', description: 'Complete an enrollment after the required Course Years pass, or record a withdrawal or cancellation with a reason. The fee account stays open: settle dues or refund any credit in Fees.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, submitEndpoint: (values,id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`, toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }), fields: [
       field('enrollment_id','Active enrollment','select',true,[],'Choose the enrollment to update',false,{ endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, filter: row => row.status === 'ACTIVE', label: row => `#${row.id} · ${row.full_name} · ${row.batch_code}` }),
       select('status','Final status',['COMPLETED','WITHDRAWN','CANCELLED']),
       field('reason','Reason','textarea',true),
