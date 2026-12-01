@@ -27,7 +27,7 @@ npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. Vite proxies `/api` to the local PHP API. See [backend setup](backend/README.md) and [frontend setup](frontend/README.md).
+Open `http://127.0.0.1:5173`. Vite proxies `/api` to the local PHP API. See [backend setup](backend/README.md) and [frontend setup](frontend/README.md). For a server, first use, daily backups and upgrades, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Trusted master data
 
