@@ -213,7 +213,7 @@ final class AuthApi extends ApiModule
                 }
             }
             $query->execute([$activeMembershipId]);
-            $permissions = array_column($query->fetchAll(), 'permission_code');
+            $permissions = PermissionPolicy::effective((string) $role, array_column($query->fetchAll(), 'permission_code'));
             if (in_array('institute.view', $permissions, true)) {
                 $profile = $pdo->prepare('SELECT address_line, village_city, block_locality, district, pin_code, contact_number, email FROM institutes WHERE id = ?');
                 $profile->execute([$selectedId]);

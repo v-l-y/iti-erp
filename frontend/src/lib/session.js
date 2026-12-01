@@ -51,5 +51,6 @@ export function canSee(item) {
 export function can(permission) {
   return session.status === 'authenticated'
     && Boolean(session.activeInstitute)
+    && (session.role === 'PRINCIPAL' || !['units.manage','batch.status','admission.review','fees.approve','fees.sensitive','users.manage','masters.manage','examination.correct','certificate.issue'].includes(permission))
     && session.permissions.includes(permission)
 }

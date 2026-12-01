@@ -5,14 +5,6 @@ require_once __DIR__ . '/InstituteOperationsApi.php';
 
 final class MembershipApi extends ApiModule
 {
-    private const MANAGEABLE_PERMISSIONS = [
-        'institute.view', 'institute.manage', 'masters.manage', 'users.manage',
-        'admission.view', 'admission.manage', 'admission.review',
-        'examination.view', 'examination.manage', 'certificate.issue',
-        'fees.view', 'fees.manage', 'fees.approve',
-    ];
-
-
     public function membershipList(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'users.manage');
@@ -43,7 +35,7 @@ final class MembershipApi extends ApiModule
         $permissions = $body['permissions'] ?? null;
         $validPermissionList = is_array($permissions) && $permissions !== []
             && count(array_filter($permissions, static fn(mixed $permission): bool =>
-                is_string($permission) && in_array($permission, self::MANAGEABLE_PERMISSIONS, true)
+                is_string($permission) && in_array($permission, PermissionPolicy::ADMINISTRATOR, true)
             )) === count($permissions);
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191
             || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $username) !== 1
@@ -154,7 +146,7 @@ final class MembershipApi extends ApiModule
         $permissions = $body['permissions'] ?? null;
         $validPermissionList = is_array($permissions) && $permissions !== []
             && count(array_filter($permissions, static fn(mixed $permission): bool =>
-                is_string($permission) && in_array($permission, self::MANAGEABLE_PERMISSIONS, true)
+                is_string($permission) && in_array($permission, PermissionPolicy::ADMINISTRATOR, true)
             )) === count($permissions);
         if (!$validPermissionList || count($permissions) !== count(array_unique($permissions))
             || !in_array('institute.view', $permissions, true)) {
@@ -226,8 +218,8 @@ final class MembershipApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
-        if ($access['role'] !== 'ADMINISTRATOR') {
-            ApiResponse::error('ADMINISTRATOR_REQUIRED', 'Only this institute Administrator can invite or replace its Principal.', 403);
+        if ($access['role'] !== 'PRINCIPAL') {
+            ApiResponse::error('ADMINISTRATOR_REQUIRED', 'Only this institute Principal can invite its replacement.', 403);
         }
 
         $body = $this->validatedBody();
@@ -236,7 +228,7 @@ final class MembershipApi extends ApiModule
         $permissions = $body['permissions'] ?? null;
         $validPermissionList = is_array($permissions) && $permissions !== []
             && count(array_filter($permissions, static fn(mixed $permission): bool =>
-                is_string($permission) && in_array($permission, self::MANAGEABLE_PERMISSIONS, true)
+                is_string($permission) && in_array($permission, [...PermissionPolicy::ADMINISTRATOR, ...PermissionPolicy::PRINCIPAL_ONLY], true)
             )) === count($permissions);
         if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191
             || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $username) !== 1

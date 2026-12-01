@@ -135,19 +135,23 @@ async function main() {
     bump('trade units')
   }
   const itsu = {}
-  for (const [key, unit, s] of [['el1s1', 'el1', 1], ['el2s1', 'el2', 1], ['fit1s2', 'fit1', 2], ['md1s1', 'md1', 1], ['deo1s1', 'deo1', 1], ['deo1s6', 'deo1', 6]]) {
+  for (const [key, unit, s] of [['el1s1', 'el1', 1], ['el1s2', 'el1', 2], ['el2s1', 'el2', 1], ['fit1s2', 'fit1', 2], ['md1s1', 'md1', 1], ['deo1s1', 'deo1', 1], ['deo1s6', 'deo1', 6]]) {
     itsu[key] = (await ok(`itsu ${key}`, p.post(`${I}/itsu`, { trade_unit_id: units[unit], shift_id: shift(s).id, is_dst_affiliated: false }))).id
     bump('ITSU')
   }
   // Batches across sessions 2025 and 2026 (Regular, 6-month Batch I and Batch II)
   const batches = {}
-  for (const [key, it, session, pattern] of [['md25', 'md1s1', 2025, 'REGULAR'], ['el25', 'el1s1', 2025, 'REGULAR'], ['el26', 'el1s1', 2026, 'REGULAR'],
+  for (const [key, it, session, pattern] of [['md25', 'md1s1', 2025, 'REGULAR'], ['el25', 'el1s1', 2025, 'REGULAR'], ['el26', 'el1s2', 2026, 'REGULAR'],
     ['el26u2', 'el2s1', 2026, 'REGULAR'], ['fit26', 'fit1s2', 2026, 'REGULAR'], ['deo26b1', 'deo1s1', 2026, 'BATCH_I'], ['deo26b2', 'deo1s6', 2026, 'BATCH_II']]) {
     const b = await ok(`batch ${key}`, p.post(`${I}/batches`, { itsu_register_id: itsu[it], academic_intake_id: intake(session, pattern).id }))
     await ok(`activate ${key}`, p.post(`${I}/batches/${b.id}/status`, { status: 'ACTIVE' }))
     batches[key] = { id: b.id, session, code: b.batch_code }
     bump('batches')
   }
+  // A two-year 2025 batch still occupies its unit and shift during 2026 (DGT NIMS FAQ v4, 01.04.2026, Q25: only ITSUs
+  // "not consumed previous session (in case of two-year trades)" appear in the 2026 seat matrix; Q26: no admission beyond it).
+  await refused('2026 Electrician batch on the unit/shift still used by the 2025 two-year batch', p.post(`${I}/batches`, { itsu_register_id: itsu.el1s1, academic_intake_id: intake(2026, 'REGULAR').id }), 'ITSU_OCCUPIED')
+
   // Fees (DUMMY amounts, not an official fee schedule)
   const tuition = (await ok('head', p.post(`${I}/fee-heads`, { head_code: `DTUI${RUN}`, head_name: 'Tuition fee (DUMMY)' }))).id
   const exam = (await ok('head', p.post(`${I}/fee-heads`, { head_code: `DEXM${RUN}`, head_name: 'Examination fee (DUMMY)' }))).id

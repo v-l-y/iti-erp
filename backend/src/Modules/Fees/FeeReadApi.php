@@ -74,7 +74,7 @@ final class FeeReadApi extends ApiModule
 
     public function feeDueDate(array $session,int $instituteId,int $accountId):never
     {
-        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,'fees.manage');
+        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,'fees.sensitive');
         $body=$this->validatedBody();$date=$body['next_due_date']??null;$reason=trim((string)($body['reason']??''));
         if(($date!==null&&!DateValue::isValid($date))||$reason===''||strlen($reason)>500)ApiResponse::error('VALIDATION_FAILED','Due date and reason are invalid.',422);
         $pdo=$this->db;$pdo->beginTransaction();
@@ -97,7 +97,7 @@ final class FeeReadApi extends ApiModule
 
     public function feeAccountClose(array $session,int $instituteId,int $accountId,string $action):never
     {
-        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,'fees.manage');
+        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,'fees.sensitive');
         $body=$action==='reopen'?$this->validatedBody():[];$date=$body['next_due_date']??null;$reason=trim((string)($body['reason']??''));
         if($action==='reopen'&&(!DateValue::isValid($date)||$reason===''||strlen($reason)>500))ApiResponse::error('VALIDATION_FAILED','Reopening requires a due date and reason.',422);
         $pdo=$this->db;$pdo->beginTransaction();
@@ -127,7 +127,7 @@ final class FeeReadApi extends ApiModule
 
     public function cashAdjustment(array $session,int $instituteId):never
     {
-        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,'fees.manage');
+        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,'fees.sensitive');
         $body=$this->validatedBody();$drawerId=filter_var($body['drawer_id']??null,FILTER_VALIDATE_INT);
         $type=$body['movement_type']??'';$amount=Money::parseCents($body['amount']??null);
         $reason=trim((string)($body['reason']??''));

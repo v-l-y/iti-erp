@@ -19,7 +19,7 @@ final class FeeApi extends ApiModule
     public function createFeeHead(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'fees.manage');
+        $this->authorizeInstitute($session, $instituteId, 'fees.sensitive');
         $body = $this->validatedBody();
         $code = strtoupper(trim((string) ($body['head_code'] ?? '')));
         $name = trim((string) ($body['head_name'] ?? ''));
@@ -119,7 +119,7 @@ final class FeeApi extends ApiModule
     public function activateFeeStructure(array $session, int $instituteId, int $structureId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'fees.manage');
+        $this->authorizeInstitute($session, $instituteId, 'fees.approve');
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
@@ -129,6 +129,10 @@ final class FeeApi extends ApiModule
             if (!$structure || $structure['status'] !== 'DRAFT') {
                 $pdo->rollBack();
                 ApiResponse::error('INVALID_FEE_STRUCTURE_STATE', 'Only a draft fee structure can be activated.', 409);
+            }
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            if ($structure['effective_from'] > $today || ($structure['effective_to'] !== null && $structure['effective_to'] < $today)) {
+                ApiResponse::error('FEE_STRUCTURE_NOT_EFFECTIVE','Activate this draft only during its effective date range. The current structure is retained.',422);
             }
             $count = $pdo->prepare('SELECT COUNT(*) FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?');
             $count->execute([$instituteId, $structureId]);
@@ -251,7 +255,7 @@ final class FeeApi extends ApiModule
     public function openFeeAccount(array $session, int $instituteId, int $enrollmentId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'fees.manage');
+        $this->authorizeInstitute($session, $instituteId, 'fees.sensitive');
         $structureId = filter_var($this->validatedBody()['fee_structure_id'] ?? null, FILTER_VALIDATE_INT);
         if (!$structureId) ApiResponse::error('VALIDATION_FAILED', 'Fee structure is required.', 422);
         $pdo = $this->db;

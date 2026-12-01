@@ -789,6 +789,8 @@ CREATE TABLE student_certificates (
     issue_status ENUM('NOT_ISSUED','ISSUED') NOT NULL DEFAULT 'NOT_ISSUED',
     certificate_number VARCHAR(100) NULL,
     issued_on DATE NULL,
+    draft_certificate_number VARCHAR(100) NULL,
+    draft_issued_on DATE NULL,
     remarks VARCHAR(500) NULL,
     recorded_by BIGINT UNSIGNED NOT NULL,
     issued_by BIGINT UNSIGNED NULL,

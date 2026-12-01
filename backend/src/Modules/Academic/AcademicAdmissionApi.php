@@ -68,10 +68,29 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
+    /** Serialize occupancy checks on the physical unit/shift. Unknown year dates reserve it conservatively. */
+    private function requireFreeItsu(int $instituteId, int $batchId): void
+    {
+        $lock = $this->db->prepare('SELECT g.id FROM itsu_register g JOIN batches b ON b.itsu_register_id=g.id AND b.institute_id=g.institute_id WHERE b.id=? AND b.institute_id=? FOR UPDATE');
+        $lock->execute([$batchId,$instituteId]);
+        $itsuId = $lock->fetchColumn();
+        $query = $this->db->prepare("SELECT other.id FROM batches candidate
+            JOIN academic_intakes ci ON ci.id=candidate.academic_intake_id
+            JOIN batch_course_years cp ON cp.batch_id=candidate.id AND cp.institute_id=candidate.institute_id
+            JOIN batches other ON other.institute_id=candidate.institute_id AND other.itsu_register_id=candidate.itsu_register_id AND other.id<>candidate.id AND other.status IN ('PLANNED','ACTIVE')
+            JOIN academic_intakes oi ON oi.id=other.academic_intake_id
+            JOIN batch_course_years op ON op.batch_id=other.id AND op.institute_id=other.institute_id
+            WHERE candidate.id=? AND candidate.institute_id=? AND candidate.status IN ('PLANNED','ACTIVE')
+              AND COALESCE(cp.training_start_date,ci.training_start_date)<=COALESCE(op.expected_end_date,'9999-12-31')
+              AND COALESCE(op.training_start_date,oi.training_start_date)<=COALESCE(cp.expected_end_date,'9999-12-31') LIMIT 1 FOR UPDATE");
+        $query->execute([$batchId,$instituteId]);
+        if ($query->fetchColumn()) ApiResponse::error('ITSU_OCCUPIED','This ITSU has an overlapping batch. Use another unit/shift or resolve its course-year dates.',409);
+    }
+
     public function createBatch(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
+        $this->authorizeInstitute($session, $instituteId, 'batch.manage');
         $body = $this->validatedBody();
         ApiValidator::requireValid($body, [
             'itsu_register_id' => ['required' => true, 'type' => 'integer', 'min' => 1],
@@ -142,6 +161,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $plan->execute([$instituteId, $batchId, 2, 'PLANNED',
                     $nextDates['training_start_date'] ?? null, $nextDates['training_period_end_date'] ?? null]);
             }
+            $this->requireFreeItsu($instituteId, $batchId);
             $this->audit((int) $session['user_id'], null, $instituteId, 'BATCH_CREATED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
@@ -160,7 +180,7 @@ final class AcademicAdmissionApi extends ApiModule
     public function updateBatchStatus(array $session, int $instituteId, int $batchId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
+        $this->authorizeInstitute($session, $instituteId, 'batch.status');
         $status = $this->validatedBody()['status'] ?? null;
         if (!in_array($status, ['ACTIVE', 'COMPLETED', 'CANCELLED'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Choose ACTIVE, COMPLETED or CANCELLED.', 422);
@@ -202,6 +222,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('INVALID_BATCH_TRANSITION', 'This batch status cannot transition to the requested status.', 409);
             }
             if ($status === 'ACTIVE') {
+                $this->requireFreeItsu($instituteId, $batchId);
                 if ($current['unit_status'] !== 'ACTIVE' || $current['affiliation_status'] !== 'AFFILIATED'
                     || trim((string) $current['affiliation_order_number']) === ''
                     || $current['itsu_status'] !== 'ACTIVE' || $current['intake_status'] !== 'ACTIVE'
@@ -717,6 +738,7 @@ final class AcademicAdmissionApi extends ApiModule
             $this->db->rollBack();
             ApiResponse::error('AFFILIATION_REQUIRED', 'Confirm the trade-unit affiliation order before admitting trainees.', 422);
         }
+        $this->requireFreeItsu($instituteId, $batchId);
         return $row;
     }
 
@@ -918,7 +940,7 @@ final class AcademicAdmissionApi extends ApiModule
     public function updateAdmissionPortalStatus(array $session, int $instituteId, int $admissionId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'admission.review');
+        $this->authorizeInstitute($session, $instituteId, 'admission.portal');
         $body = $this->validatedBody();
         ApiValidator::requireValid($body, [
             'portal_status' => ['required' => true, 'values' => ['SENT_BACK', 'MIGRATED', 'SIDH_VERIFIED']],
@@ -1263,7 +1285,7 @@ final class AcademicAdmissionApi extends ApiModule
     public function updateBatchCourseYearDates(array $session, int $instituteId, int $courseYearId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
+        $this->authorizeInstitute($session, $instituteId, 'batch.manage');
         $body = $this->validatedBody();
         $start = $body['training_start_date'] ?? null;
         $end = $body['expected_end_date'] ?? null;
@@ -1280,7 +1302,7 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $query = $pdo->prepare(
-                'SELECT training_start_date, expected_end_date, planning_status
+                'SELECT batch_id, course_year, training_start_date, expected_end_date, planning_status
                  FROM batch_course_years WHERE id = ? AND institute_id = ? FOR UPDATE'
             );
             $query->execute([$courseYearId, $instituteId]);
@@ -1299,6 +1321,21 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->commit();
                 ApiResponse::json(['ok' => true, 'no_change' => true]);
             }
+            $datesChanged = $start !== $current['training_start_date'] || $end !== $current['expected_end_date'];
+            if ($datesChanged) {
+                // Lock enrollments, as exam recording and certificate issue do, before validating history.
+                $enrollments = $pdo->prepare('SELECT e.id FROM enrollments e JOIN admissions a ON a.id=e.admission_id AND a.institute_id=e.institute_id WHERE a.batch_id=? AND e.institute_id=? FOR UPDATE');
+                $enrollments->execute([$current['batch_id'],$instituteId]);
+                $enrollments->fetchAll();
+                $issued = $pdo->prepare("SELECT c.id FROM student_certificates c JOIN enrollments e ON e.id=c.enrollment_id AND e.institute_id=c.institute_id JOIN admissions a ON a.id=e.admission_id AND a.institute_id=e.institute_id WHERE a.batch_id=? AND c.institute_id=? AND c.issue_status='ISSUED' LIMIT 1 FOR UPDATE");
+                $issued->execute([$current['batch_id'],$instituteId]);
+                if ($issued->fetchColumn()) ApiResponse::error('COURSE_YEAR_FINALIZED','Training dates are locked after certificate issue.',409);
+                $exams = $pdo->prepare('SELECT x.exam_date FROM student_exam_attempts x JOIN enrollments e ON e.id=x.enrollment_id AND e.institute_id=x.institute_id JOIN admissions a ON a.id=e.admission_id AND a.institute_id=e.institute_id WHERE a.batch_id=? AND x.institute_id=? AND x.course_year=? FOR UPDATE');
+                $exams->execute([$current['batch_id'],$instituteId,$current['course_year']]);
+                foreach ($exams->fetchAll(PDO::FETCH_COLUMN) as $examDate) {
+                    if ($end === null || $examDate <= $end) ApiResponse::error('COURSE_YEAR_EXAM_CONFLICT','Training must end before every recorded exam.',409);
+                }
+            }
             $history = $pdo->prepare(
                 'INSERT INTO batch_course_year_date_history
                  (institute_id, batch_course_year_id, previous_training_start_date, previous_expected_end_date,
@@ -1315,6 +1352,7 @@ final class AcademicAdmissionApi extends ApiModule
                  WHERE id = ? AND institute_id = ?'
             );
             $update->execute([$start, $end, $newStatus, $courseYearId, $instituteId]);
+            $this->requireFreeItsu($instituteId, (int)$current['batch_id']);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();

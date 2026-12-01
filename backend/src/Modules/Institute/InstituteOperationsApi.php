@@ -46,7 +46,7 @@ final class InstituteOperationsApi extends ApiModule
     public function createTradeUnit(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
+        $this->authorizeInstitute($session, $instituteId, 'units.manage');
         $body = $this->validatedBody();
         $tradeId = filter_var($body['cts_trade_id'] ?? null, FILTER_VALIDATE_INT);
         $unitNumber = filter_var($body['unit_number'] ?? null, FILTER_VALIDATE_INT);
@@ -104,7 +104,7 @@ final class InstituteOperationsApi extends ApiModule
     public function createItsu(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
+        $this->authorizeInstitute($session, $instituteId, 'units.manage');
         $body = $this->validatedBody();
         $unitId = filter_var($body['trade_unit_id'] ?? null, FILTER_VALIDATE_INT);
         $shiftId = filter_var($body['shift_id'] ?? null, FILTER_VALIDATE_INT);
@@ -158,7 +158,7 @@ final class InstituteOperationsApi extends ApiModule
     public function updateInstituteMasterStatus(array $session, int $instituteId, string $kind, int $recordId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
+        $this->authorizeInstitute($session, $instituteId, 'units.manage');
         $status = $this->validatedBody()['status'] ?? null;
         if (!in_array($status, ['ACTIVE','INACTIVE'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Record status must be ACTIVE or INACTIVE.', 422);
@@ -203,7 +203,7 @@ final class InstituteOperationsApi extends ApiModule
     public function updateTradeUnitAffiliation(array $session, int $instituteId, int $recordId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'institute.manage');
+        $this->authorizeInstitute($session, $instituteId, 'units.manage');
         $body = $this->validatedBody();
         $status = $body['affiliation_status'] ?? null;
         $hasOrderNumber = array_key_exists('affiliation_order_number', $body);

@@ -68,7 +68,7 @@ final class ExaminationApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'examination.view');
         $stmt = $this->db->prepare(
             'SELECT c.id, c.enrollment_id, st.full_name, c.certificate_type,
-                    c.issue_status, c.certificate_number, c.issued_on, c.remarks
+                    c.issue_status, c.certificate_number, c.issued_on, c.remarks, c.draft_certificate_number, c.draft_issued_on
              FROM student_certificates c
              JOIN enrollments e ON e.id = c.enrollment_id AND e.institute_id = c.institute_id
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
@@ -298,7 +298,7 @@ final class ExaminationApi extends ApiModule
     public function correctExamSubjectResult(array $session, int $instituteId, int $enrollmentId, int $attemptId, int $subjectResultId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'examination.manage');
+        $this->authorizeInstitute($session, $instituteId, 'examination.correct');
         $body = $this->validatedBody();
         $reason = trim((string) ($body['reason'] ?? ''));
         $status = $body['result_status'] ?? '';
@@ -433,17 +433,36 @@ final class ExaminationApi extends ApiModule
         $body = $this->validatedBody();
         $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
         if ($remarks !== null && strlen($remarks) > 500) ApiResponse::error('VALIDATION_FAILED', 'Certificate remarks are too long.', 422);
-        $check = $this->db->prepare("SELECT id FROM enrollments WHERE id=? AND institute_id=? AND status IN ('ACTIVE','COMPLETED')");
-        $check->execute([$enrollmentId,$instituteId]);
-        if (!$check->fetchColumn()) ApiResponse::error('ENROLLMENT_NOT_FOUND', 'Enrollment was not found.', 404);
+        $number = trim((string) ($body['certificate_number'] ?? ''));
+        $date = $body['issued_on'] ?? null;
+        if (strlen($number) > 100 || ($date !== null && (!DateValue::isValid($date)
+            || $date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')))) {
+            ApiResponse::error('VALIDATION_FAILED', 'Draft certificate details are invalid.', 422);
+        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
         try {
-            $stmt=$this->db->prepare("INSERT INTO student_certificates (institute_id,enrollment_id,issue_status,remarks,recorded_by) VALUES (?,?,'NOT_ISSUED',?,?)");
-            $stmt->execute([$instituteId,$enrollmentId,$remarks,$session['user_id']]);
-        } catch(PDOException $error) {
-            if ((string)$error->getCode()==='23000') ApiResponse::error('CERTIFICATE_EXISTS','Certificate record already exists.',409);
+            $check = $pdo->prepare("SELECT id FROM enrollments WHERE id=? AND institute_id=? AND status IN ('ACTIVE','COMPLETED') FOR UPDATE");
+            $check->execute([$enrollmentId,$instituteId]);
+            if (!$check->fetchColumn()) ApiResponse::error('ENROLLMENT_NOT_FOUND', 'Enrollment was not found.', 404);
+            $query = $pdo->prepare('SELECT id,issue_status FROM student_certificates WHERE enrollment_id=? AND institute_id=? FOR UPDATE');
+            $query->execute([$enrollmentId,$instituteId]);
+            $record = $query->fetch();
+            if ($record && $record['issue_status'] === 'ISSUED') ApiResponse::error('CERTIFICATE_EXISTS', 'Issued certificates cannot be edited as drafts.', 409);
+            if ($record) {
+                $id = (int) $record['id'];
+                $pdo->prepare('UPDATE student_certificates SET draft_certificate_number=?,draft_issued_on=?,remarks=? WHERE id=? AND institute_id=?')->execute([$number ?: null,$date,$remarks,$id,$instituteId]);
+            } else {
+                $pdo->prepare("INSERT INTO student_certificates (institute_id,enrollment_id,issue_status,remarks,recorded_by,draft_certificate_number,draft_issued_on) VALUES (?,?,'NOT_ISSUED',?,?,?,?)")->execute([$instituteId,$enrollmentId,$remarks,$session['user_id'],$number ?: null,$date]);
+                $id = (int) $pdo->lastInsertId();
+            }
+            $this->audit((int)$session['user_id'],null,$instituteId,'CERTIFICATE_DRAFT_SAVED','SUCCESS');
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id'=>(int)$this->db->lastInsertId(),'issue_status'=>'NOT_ISSUED'],201);
+        ApiResponse::json(['id'=>$id,'issue_status'=>'NOT_ISSUED'], $record ? 200 : 201);
     }
 
     public function issueCertificate(array $session, int $instituteId, int $enrollmentId): never

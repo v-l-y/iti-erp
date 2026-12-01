@@ -3,12 +3,12 @@ import RecordDraft from '../components/RecordDraft.vue'
 import { field, select } from '../lib/fields'
 import { can } from '../lib/session'
 const definition = {
-  writePermission: 'institute.manage',
+  writePermission: 'units.manage',
   title: 'ITSU register', subtitle: 'Institute trade and shift unit mappings', readiness: 'Connected to backend',
   sections: [
     { id: 'register', createLabel: 'New ITSU', formTitle: 'New ITSU', emptyHint: 'Add a shift for each affiliated trade unit to make it available for batches.', columns: ['id','trade_name','shift_name','unit_number','unit_strength','is_dst_affiliated','affiliation_status','affiliation_order_number','status'], label: 'ITSU mappings', title: 'Register ITSU', description: 'Register only unit/shift combinations covered by the official affiliation order. Confirm affiliation in Trade Units first.', endpoint: id => id ? `/api/institutes/${id}/itsu` : null, toPayload: ({ is_dst_affiliated, status, ...data }) => ({ ...data, is_dst_affiliated: is_dst_affiliated === 'Yes' }), rowActions: [
-        { label: 'Deactivate', icon: 'pi pi-ban', when: row => can('institute.manage') && row.status === 'ACTIVE', endpoint: (row,id) => `/api/institutes/${id}/itsu/${row.id}/status`, payload: () => ({ status: 'INACTIVE' }), confirm: row => `Deactivate ITSU ${row.id}? Existing batches remain, but new batches cannot use it.` },
-        { label: 'Activate', icon: 'pi pi-check', when: row => can('institute.manage') && row.status === 'INACTIVE', endpoint: (row,id) => `/api/institutes/${id}/itsu/${row.id}/status`, payload: () => ({ status: 'ACTIVE' }) },
+        { label: 'Deactivate', icon: 'pi pi-ban', when: row => can('units.manage') && row.status === 'ACTIVE', endpoint: (row,id) => `/api/institutes/${id}/itsu/${row.id}/status`, payload: () => ({ status: 'INACTIVE' }), confirm: row => `Deactivate ITSU ${row.id}? Existing batches remain, but new batches cannot use it.` },
+        { label: 'Activate', icon: 'pi pi-check', when: row => can('units.manage') && row.status === 'INACTIVE', endpoint: (row,id) => `/api/institutes/${id}/itsu/${row.id}/status`, payload: () => ({ status: 'ACTIVE' }) },
       ], fields: [
       field('trade_unit_id','Trade unit','select',true,[],'Choose an institute trade unit',false,{ endpoint: id => id ? `/api/institutes/${id}/trade-units` : null, filter: row => row.status === 'ACTIVE' && row.affiliation_status === 'AFFILIATED', label: row => `${row.trade_name} · Unit ${row.unit_number}` }),
       field('shift_id','Shift','select',true,[],'Choose a shared shift',false,{ endpoint: id => id ? `/api/master/shifts?institute_id=${id}` : null, label: row => `Shift ${row.shift_number} · ${row.shift_name}` }),

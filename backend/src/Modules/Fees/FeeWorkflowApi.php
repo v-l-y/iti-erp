@@ -91,7 +91,7 @@ final class FeeWorkflowApi extends ApiModule
     public function feeAdjustment(array $session, int $instituteId, string $action, ?int $adjustmentId = null): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, $action === 'approve' ? 'fees.approve' : 'fees.manage');
+        $this->authorizeInstitute($session, $instituteId, $action === 'approve' ? 'fees.approve' : 'fees.sensitive');
         $pdo = $this->db;
 
         if ($action === 'request') {
@@ -261,7 +261,7 @@ final class FeeWorkflowApi extends ApiModule
     public function refund(array $session,int $instituteId,string $action,?int $refundId=null):never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session,$instituteId,$action==='request'?'fees.manage':'fees.approve');
+        $this->authorizeInstitute($session,$instituteId,$action==='approve'?'fees.approve':'fees.manage');
         $pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$accountId=filter_var($body['fee_account_id']??null,FILTER_VALIDATE_INT);
@@ -314,7 +314,7 @@ final class FeeWorkflowApi extends ApiModule
 
     public function reversal(array $session,int $instituteId,string $action,?int $reversalId=null):never
     {
-        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,$action==='request'?'fees.manage':'fees.approve');$pdo=$this->db;
+        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,$action==='approve'?'fees.approve':'fees.manage');$pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$paymentId=filter_var($body['payment_id']??null,FILTER_VALIDATE_INT);$number=trim((string)($body['reversal_number']??''));$reason=trim((string)($body['reason']??''));
             if(!$paymentId||$number===''||strlen($number)>60||$reason==='')ApiResponse::error('VALIDATION_FAILED','Reversal request is invalid.',422);

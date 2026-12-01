@@ -19,7 +19,7 @@ function eligibleIntakes(values, references) {
 
 const instituteEndpoint = (id, resource) => id ? `/api/institutes/${id}/${resource}` : null
 const definition = {
-  writePermission: 'institute.manage',
+  writePermission: 'batch.manage',
   title: 'Batches',
   sectionGroups: [
     {title:'Academic Intake',subtitle:'View the shared admission sessions and training calendars.',ids:['intakes','calendarHistory']},
@@ -74,9 +74,9 @@ const definition = {
         status: values.status || 'PLANNED',
       }),
       rowActions: [
-        { label: 'Activate', icon: 'pi pi-play', permission: 'institute.manage', when: row => row.status === 'PLANNED', endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'ACTIVE' }) },
-        { label: 'Complete', icon: 'pi pi-check', permission: 'institute.manage', when: row => row.status === 'ACTIVE', endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'COMPLETED' }), confirm: row => `Mark batch ${row.batch_code} completed?` },
-        { label: 'Cancel', icon: 'pi pi-times', permission: 'institute.manage', when: row => ['PLANNED', 'ACTIVE'].includes(row.status), endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'CANCELLED' }), confirm: row => `Cancel batch ${row.batch_code}?` },
+        { label: 'Activate', icon: 'pi pi-play', permission: 'batch.status', when: row => row.status === 'PLANNED', endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'ACTIVE' }) },
+        { label: 'Complete', icon: 'pi pi-check', permission: 'batch.status', when: row => row.status === 'ACTIVE', endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'COMPLETED' }), confirm: row => `Mark batch ${row.batch_code} completed?` },
+        { label: 'Cancel', icon: 'pi pi-times', permission: 'batch.status', when: row => ['PLANNED', 'ACTIVE'].includes(row.status), endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'CANCELLED' }), confirm: row => `Cancel batch ${row.batch_code}?` },
       ],
     },
     {
@@ -113,7 +113,7 @@ const definition = {
             ? 'Confirmed or completed plans need both dates.' : '',
       }),
       rowActions: [{
-        label: 'Update training dates', icon: 'pi pi-pencil', permission: 'institute.manage',
+        label: 'Update training dates', icon: 'pi pi-pencil', permission: 'batch.manage',
         openForm: row => ({
           course_year_id: row.id,
           training_start_date: row.training_start_date || '',
@@ -143,7 +143,7 @@ const definition = {
         <Column header="Training Plan Status"><template #body="{ data }">{{ {PLANNED:'Planned',CONFIRMED:'Dates confirmed',COMPLETED:'Completed'}[data.planning_status] || data.planning_status }}</template></Column>
         <Column header="Training Start"><template #body="{ data }">{{ data.training_start_date || 'Dates pending' }}</template></Column>
         <Column header="Training End"><template #body="{ data }">{{ data.expected_end_date || 'Dates pending' }}</template></Column>
-        <Column header="Actions"><template #body="{ data }"><Button v-if="can('institute.manage')" label="Update training dates" icon="pi pi-pencil" size="small" severity="secondary" @click="openForm({course_year_id:data.id,training_start_date:data.training_start_date || '',expected_end_date:data.expected_end_date || '',planning_status:data.planning_status})" /></template></Column>
+        <Column header="Actions"><template #body="{ data }"><Button v-if="can('batch.manage')" label="Update training dates" icon="pi pi-pencil" size="small" severity="secondary" @click="openForm({course_year_id:data.id,training_start_date:data.training_start_date || '',expected_end_date:data.expected_end_date || '',planning_status:data.planning_status})" /></template></Column>
         <template #empty>No training plans match. Plans are created automatically with a batch.</template>
       </DataTable>
     </template>

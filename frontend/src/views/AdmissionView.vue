@@ -208,7 +208,7 @@ const definition = {
         resubmission_note: values.resubmission_note || null,
       }),
     },
-    { id: 'portal', serverPaging: true, writePermission: 'admission.review', label: 'Bihar DET / SIDH', title: 'Bihar DET and SIDH status',
+    { id: 'portal', serverPaging: true, writePermission: 'admission.portal', label: 'Bihar DET / SIDH', title: 'Bihar DET and SIDH status',
       description: 'Record the status shown in Bihar DET or SIDH. Enter the official PRN when SIDH verification is confirmed.',
       endpoint: admissionEndpoint, createLabel: 'Update portal status', formTitle: 'Update official portal status',
       columns: ['id','full_name','state_registration_number','admission_status','portal_status','portal_reference','recorded_admission_reference','prn','portal_updated_by','portal_updated_at'],

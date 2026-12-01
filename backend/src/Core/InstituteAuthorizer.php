@@ -23,13 +23,14 @@ final class InstituteAuthorizer
              WHERE m.user_id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'
                AND EXISTS (
                    SELECT 1 FROM user_institute_permissions up
-                   WHERE up.membership_id = m.id AND up.permission_code = ? AND up.revoked_at IS NULL
+                   WHERE up.membership_id = m.id AND (up.permission_code = ? OR (r.code = 'PRINCIPAL' AND up.permission_code = ?)) AND up.revoked_at IS NULL
                )
              LIMIT 1"
         );
-        $stmt->execute([$session['user_id'], $instituteId, $permission]);
+        $stmt->execute([$session['user_id'], $instituteId, $permission, PermissionPolicy::LEGACY[$permission] ?? $permission]);
         $access = $stmt->fetch();
-        if (!$access) {
+        if (!$access || !in_array($access['role'], ['PRINCIPAL', 'ADMINISTRATOR'], true) || ($access['role'] !== 'PRINCIPAL' && !in_array($permission, PermissionPolicy::ADMINISTRATOR, true))
+            || str_contains($permission, 'delete')) {
             $this->auditLogger->record((int) $session['user_id'], (int) $session['user_id'], $instituteId, 'INSTITUTE_ACCESS', 'DENIED');
             ApiResponse::error('FORBIDDEN', 'You do not have permission for this institute action.', 403);
         }

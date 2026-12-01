@@ -182,6 +182,10 @@ async function main() {
   }))).id
   await expectOk('Activate fee structure', p1.post(`${I}/fee-structures/${structure}/activate`, {}))
 
+  const future = (await expectOk('Create future fee draft', p1.post(`${I}/fee-structures`, { cts_trade_id: electrician.id, structure_code: `FUT${RUN}`, structure_name: 'Future fees', version_no: 2, effective_from: '2099-01-01', items: [{fee_head_id: head,amount:'15000.00'}] }))).id
+  await expectError('Future fee activation retains current fees', p1.post(`${I}/fee-structures/${future}/activate`, {}), 'FEE_STRUCTURE_NOT_EFFECTIVE', 422)
+  record('Current structure remains active', (await p1.get(`${I}/fee-structures`)).body.data.some(f=>Number(f.id)===structure&&f.status==='ACTIVE'))
+
   // Admission negatives
   await expectError('Admission after the intake closing date', p1.post(`${I}/admissions`, trainee(batch.id, { admitted_on: '2026-10-20' })), 'INVALID_ADMISSION_DATE')
   await expectError('Underage trainee (session cut-off 2012-08-17)', p1.post(`${I}/admissions`, trainee(batch.id, {}, { date_of_birth: '2012-09-01', tenth_passing_year: 2026 })), 'DGT_SESSION_ELIGIBILITY_FAILED')
@@ -310,8 +314,13 @@ async function main() {
   const certs = (await expectOk('Read certificate register', p1.get(`${I}/certificate-records`))).data
   record('Certificate ISSUED in register', certs.some(c => Number(c.enrollment_id) === Number(prn.P) && c.issue_status === 'ISSUED'))
 
+  const finalizedPlan = (await p1.get(`${I}/course-years`)).body.data.find(y=>Number(y.batch_id)===Number(dieselBatch.id))
+  await expectError('Issued certificate freezes course-year dates', p1.post(`${I}/course-years/${finalizedPlan.id}/dates`, { training_start_date: finalizedPlan.training_start_date, expected_end_date:'2027-12-31', planning_status:finalizedPlan.planning_status, change_reason:'Regression test' }), 'COURSE_YEAR_FINALIZED',409)
+
   // Two-year trade admitted in 2025: Course Year 2 runs 10.08.2026-29.05.2027 (2026 calendar rows 11-12).
-  const twoYearBatch = await expectOk('2025: Electrician batch on the 2025 intake', p1.post(`${I}/batches`, { itsu_register_id: itsu1, academic_intake_id: regular2025.id }))
+  await expectError('Overlapping second course year cannot reuse the same ITSU', p1.post(`${I}/batches`, { itsu_register_id: itsu1, academic_intake_id: regular2025.id }), 'ITSU_OCCUPIED', 409)
+  const alternateItsu = (await expectOk('Alternate shift for the overlapping 2025 batch', p1.post(`${I}/itsu`, { trade_unit_id: unit1, shift_id: shift(2).id, is_dst_affiliated: false }))).id
+  const twoYearBatch = await expectOk('2025: Electrician batch on the 2025 intake', p1.post(`${I}/batches`, { itsu_register_id: alternateItsu, academic_intake_id: regular2025.id }))
   await expectOk('2025: activate Electrician batch', p1.post(`${I}/batches/${twoYearBatch.id}/status`, { status: 'ACTIVE' }))
   const twoYears = (await p1.get(`${I}/course-years`)).body.data.filter(y => Number(y.batch_id) === twoYearBatch.id).sort((a, b) => a.course_year - b.course_year)
   record('Course Year 2 takes the 2026 calendar dates', twoYears.length === 2 && twoYears[1].training_start_date === '2026-08-10' && twoYears[1].expected_end_date === '2027-05-29')
