@@ -173,6 +173,20 @@ A fresh development database used by the end-to-end tests is seeded with these c
 | 2026 BATCH_II | closing 18.01.2027; training 25.01.2027 to 29.05.2027; AITT June/July 2027 | Calendar pp. 6 and 8 |
 | 2025 REGULAR | last admission date 17.10.2025; training 01.09.2025 to 16.06.2026; AITT July 2026 (practicals 06-10.07.2026, result 10.08.2026) | DGT letter DGT-MIS011/1/2025-O/o DIR (TC) [71015] dated 13.07.2026 para 2; AITT 2026 tentative and Revised (3.0) schedules MSDE-18011/08/CTS/CTS/Dec-21/2021-TTC ("last date of the training session (i.e. 16 June 2026)"); session start = the 01.09.2025 age reference date of the CTS 2025 SIDH checklist ("first day of academic session" in the curricula) |
 
+### Production master data (iti-erp.in, entered 01.12.2026)
+
+Re-read from the official PDFs on 01.12.2026 before entry; every value matched the table above.
+
+| Record | Entered | Source (page) |
+| --- | --- | --- |
+| Shifts 1, 2, 3 ("Shift 1" to "Shift 3") | Only the shift numbers are official; the names repeat the number | Calendar 2026 Annexure-II row 14, PDF p. 16. Shifts 6, 7, 8 apply only to 6-month Batch II trades. They were not entered because the ITI has no 6-month trade. |
+| Electrician | DGT/1001, Two Years, unit 20, 10th with Science and Mathematics (or same-sector vocational subject), 14 years | Electrician CTS 2.0 NSQF-4, revised July 2022, PDF p. 11 |
+| Fitter | DGT/1002, Two Years, unit 20, same qualification and age | Fitter CTS 2.0, revised July 2022, PDF p. 13. The table on that page says NSQF Level 5 while the cover says Level 4; the ERP does not store NSQF level. |
+| Mechanic Diesel | DGT/1006, One Year, unit 24, same qualification and age | Mechanic Diesel CTS 2.0 NSQF-3, revised July 2022, PDF p. 11 |
+| 2026 REGULAR intake | Original values: admission closing 08.08.2026, training 10.08.2026 to 29.05.2027, AITT June/July 2027, no published opening date. Then updated to closing 15.10.2026 (final), with the original values kept in `academic_intake_date_history`. Status ACTIVE. | Calendar DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 08.05.2026: p. 2 row 1, p. 6 rows 11, 12, 14. Extension order of 09.10.2026, [PDF](https://www.dgt.gov.in/sites/default/files/2026-10/Extension%20of%20closing%20date%20of%20admission%20for%20%28CTS%29%20courses_0.pdf), para 2. The intermediate orders of 12.08, 27.08, 01.09 and 15.09.2026 were not read; they are known only from that order's reference line and para 1. |
+
+BATCH_I and BATCH_II apply only to 6-month trades and were not entered. The 2025 session, whose second-year Electrician and Fitter trainees are in training, is not in production yet. Enter it only if the ITI records those trainees in the ERP.
+
 The CTS 2025 training calendar PDF itself could not be retrieved from dgt.gov.in, so 2025 BATCH_I/BATCH_II intakes are not seeded. SIDH has no published numeric trade code (Annexure-II row 13 matches the Trade Master trade name); `trade_code` holds the digits of the DGT curriculum code for batch-code prefixes.
 
 Timestamps: the API sets the MySQL session time zone to UTC (`+00:00`) and the UI renders every timestamp in Asia/Kolkata. Rows written before this change by `CURRENT_TIMESTAMP` defaults on a server whose system zone is not UTC hold local server time.
