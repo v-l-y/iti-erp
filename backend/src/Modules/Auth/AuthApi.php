@@ -75,14 +75,25 @@ final class AuthApi extends ApiModule
         $pdo = $this->db;
         $identifierHash = hash_hmac('sha256', $identifier, $hmacKey, true);
         $ip = $this->security->ipBinary();
+        // Failed sign-ins in the last 15 minutes. Refused (RATE_LIMITED) attempts are not counted, so a block ends
+        // 15 minutes after the last real failure instead of being extended by every retry. Three limits:
+        //  - this account from this address: 5 (normal protection for one person's mistakes);
+        //  - this account from any address: 20 (stops spread-out guessing, but another office's typos cannot
+        //    lock the account as quickly);
+        //  - this address for any account: 30 (an ITI usually shares one public IP, so one clerk's mistakes
+        //    must not lock every colleague out).
         $limiter = $pdo->prepare(
-            'SELECT COUNT(*) FROM auth_login_attempts
+            'SELECT COALESCE(SUM(normalized_identifier_hash = ? AND ip_address <=> ?), 0) AS same_place,
+                    COALESCE(SUM(normalized_identifier_hash = ?), 0) AS account,
+                    COALESCE(SUM(? IS NOT NULL AND ip_address = ?), 0) AS address
+             FROM auth_login_attempts
              WHERE attempted_at >= UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE
                AND (normalized_identifier_hash = ? OR (? IS NOT NULL AND ip_address = ?))
-               AND outcome IN (\'BAD_CREDENTIALS\', \'ACCOUNT_BLOCKED\', \'RATE_LIMITED\')'
+               AND outcome IN (\'BAD_CREDENTIALS\', \'ACCOUNT_BLOCKED\')'
         );
-        $limiter->execute([$identifierHash, $ip, $ip]);
-        if ((int) $limiter->fetchColumn() >= 5) {
+        $limiter->execute([$identifierHash, $ip, $identifierHash, $ip, $ip, $identifierHash, $ip, $ip]);
+        $failures = $limiter->fetch();
+        if ((int) $failures['same_place'] >= 5 || (int) $failures['account'] >= 20 || (int) $failures['address'] >= 30) {
             $record = $pdo->prepare(
                 "INSERT INTO auth_login_attempts (normalized_identifier_hash, attempted_at, outcome, ip_address, user_agent_summary)
                  VALUES (?, UTC_TIMESTAMP(6), 'RATE_LIMITED', ?, ?)"
