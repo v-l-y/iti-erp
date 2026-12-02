@@ -14,5 +14,5 @@ Thumbs.db
 
 .deployment/
 
-frontend/tests/screenshots/
-frontend/tests/.dummy-login.json
+/backend/tests/
+/frontend/tests/

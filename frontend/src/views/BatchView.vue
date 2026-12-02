@@ -2,7 +2,6 @@
 import { can } from '../lib/session'
 import RecordDraft from '../components/RecordDraft.vue'
 import SeatAvailability from '../components/SeatAvailability.vue'
-import { academicSessionLabel } from '../lib/academic-session'
 import { field, select } from '../lib/fields'
 
 // The global calendar is maintained by a trusted operator; institutes consume it.
@@ -97,7 +96,7 @@ const definition = {
       description: 'One admission covers the full course. Manage First/Second Year dates within the original batch; no new admission is needed for Second Year.',
       endpoint: id => instituteEndpoint(id, 'course-years'),
       noCreate: true, formTitle: 'Update training dates',
-      columns: ['batch_code', 'course_year', 'dgt_session', 'training_pattern_label', 'planning_status', 'training_start_date', 'expected_end_date'],
+      columns: ['batch_code', 'course_year', 'dgt_session', 'training_session_year', 'training_session_code', 'training_pattern_label', 'planning_status', 'training_start_date', 'expected_end_date'],
       fields: [
         field('course_year_id', 'Batch Course Year', 'select', true, [], 'Choose the course-year plan', false, {
           endpoint: id => instituteEndpoint(id, 'course-years'),
@@ -135,7 +134,9 @@ const definition = {
       description: 'Read-only audit showing the previous and new course-year dates, status, reason and operator.',
       endpoint: id => instituteEndpoint(id, 'course-year-date-history'),
       readOnly: true,
-      columns: ['batch_code', 'course_year', 'previous_training_start_date', 'previous_expected_end_date', 'new_training_start_date', 'new_expected_end_date', 'previous_planning_status', 'new_planning_status', 'change_reason', 'changed_by', 'changed_at'],
+      columns: ['batch_code', 'course_year', 'change_source', 'previous_training_calendar', 'new_training_calendar', 'previous_training_start_date', 'previous_expected_end_date', 'new_training_start_date', 'new_expected_end_date', 'previous_planning_status', 'new_planning_status', 'change_reason', 'changed_by', 'changed_at'],
+      columnLabels: { change_source: 'Change Type', previous_training_calendar: 'Previous Calendar', new_training_calendar: 'New Calendar' },
+      cellValue: (row, column) => column === 'change_source' ? ({ MANUAL: 'Manual update', AUTO_CREATE: 'Created with batch', AUTO_LINK: 'Calendar linked', AUTO_DATES: 'Dates initialized' }[row[column]] || row[column]) : row[column],
       fields: [],
     },
   ],
@@ -146,8 +147,10 @@ const definition = {
   <RecordDraft :definition="definition">
     <template #courseYears="{ records, loading, openForm }">
       <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code" sort-field="batch_code" :sort-order="1" responsive-layout="scroll" class="erp-table">
-        <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · {{ data.shift_name }} · Unit {{ data.unit_number }}</strong><span>Admission session {{ academicSessionLabel(data) }} · {{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
+        <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · {{ data.shift_name }} · Unit {{ data.unit_number }}</strong><span>{{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
         <Column header="Course Year"><template #body="{ data }">{{ data.course_year === 1 || Number(data.course_year) === 1 ? 'First Year' : 'Second Year' }}</template></Column>
+        <Column field="training_session_year" header="Session Year"><template #body="{ data }">{{ data.training_session_year ?? 'Calendar pending' }}</template></Column>
+        <Column field="training_session_code" header="Session Code"><template #body="{ data }">{{ data.training_session_code || 'Pending' }}</template></Column>
         <Column header="Training Plan Status"><template #body="{ data }">{{ {PLANNED:'Planned',CONFIRMED:'Dates confirmed',COMPLETED:'Completed'}[data.planning_status] || data.planning_status }}</template></Column>
         <Column header="Training Start"><template #body="{ data }">{{ data.training_start_date || 'Dates pending' }}</template></Column>
         <Column header="Training End"><template #body="{ data }">{{ data.expected_end_date || 'Dates pending' }}</template></Column>

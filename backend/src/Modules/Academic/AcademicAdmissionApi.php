@@ -158,24 +158,31 @@ final class AcademicAdmissionApi extends ApiModule
             $stmt->execute([$instituteId, $itsuId, $intakeId, $code, $status]);
             $batchId = (int) $pdo->lastInsertId();
             $plan = $pdo->prepare(
-                'INSERT INTO batch_course_years (institute_id, batch_id, course_year, planning_status, training_start_date, expected_end_date)
-                 VALUES (?, ?, ?, ?, ?, ?)'
+                'INSERT INTO batch_course_years (institute_id, batch_id, course_year, academic_intake_id, planning_status, training_start_date, expected_end_date)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)'
             );
-            $plan->execute([$instituteId, $batchId, 1, 'CONFIRMED',
+            $plan->execute([$instituteId, $batchId, 1, $intakeId, 'CONFIRMED',
                 $intake['training_start_date'], $intake['training_period_end_date']]);
             if ($months > 12) {
                 $nextCalendar = $pdo->prepare(
-                    "SELECT training_start_date, training_period_end_date FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id
-                     WHERE acs.session_year = ? AND training_pattern = 'REGULAR' AND status IN ('ACTIVE', 'COMPLETED')"
+                    "SELECT ai.id, ai.status, training_start_date, training_period_end_date FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id
+                     WHERE acs.session_year = ? AND training_pattern = 'REGULAR'"
                 );
                 $nextCalendar->execute([(int) $intake['dgt_session'] + 1]);
                 $nextDates = $nextCalendar->fetch();
-                $plan->execute([$instituteId, $batchId, 2, 'PLANNED',
-                    $nextDates['training_start_date'] ?? null, $nextDates['training_period_end_date'] ?? null]);
+                $calendarReady = $nextDates && in_array($nextDates['status'], ['ACTIVE', 'COMPLETED'], true);
+                $plan->execute([$instituteId, $batchId, 2, $nextDates['id'] ?? null, 'PLANNED',
+                    $calendarReady ? $nextDates['training_start_date'] : null,
+                    $calendarReady ? $nextDates['training_period_end_date'] : null]);
             }
+            CourseYearIntake::validateBatch($pdo, $instituteId, $batchId);
+            CourseYearIntake::recordCreation($pdo, $instituteId, $batchId, (int)$session['user_id']);
             $this->requireFreeItsu($instituteId, $batchId);
             $this->audit((int) $session['user_id'], null, $instituteId, 'BATCH_CREATED', 'SUCCESS');
             $pdo->commit();
+        } catch (CourseYearPlanException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            ApiResponse::error($error->errorCode, $error->getMessage(), 422);
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
@@ -1285,13 +1292,18 @@ final class AcademicAdmissionApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $stmt = $this->db->prepare(
-            "SELECT cy.id, cy.batch_id, b.batch_code, cy.course_year,
+            "SELECT cy.id, cy.batch_id, b.batch_code, cy.course_year, cy.academic_intake_id,
+                    calendar_session.session_year AS training_session_year,
+                    calendar_session.session_code AS training_session_code,
+                    calendar.training_pattern AS calendar_training_pattern,
                     t.trade_name, t.duration_months, u.unit_number, s.shift_name,
                     acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern,
                     CASE ai.training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
                     cy.planning_status,
                     cy.training_start_date, cy.expected_end_date
              FROM batch_course_years cy
+             LEFT JOIN academic_intakes calendar ON calendar.id=cy.academic_intake_id
+             LEFT JOIN academic_sessions calendar_session ON calendar_session.id=calendar.academic_session_id
              JOIN batches b ON b.id = cy.batch_id AND b.institute_id = cy.institute_id
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
              JOIN academic_sessions acs ON acs.id = ai.academic_session_id
@@ -1324,8 +1336,15 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
+            $findBatch = $pdo->prepare('SELECT batch_id FROM batch_course_years WHERE id=? AND institute_id=?');
+            $findBatch->execute([$courseYearId,$instituteId]);
+            $batchId = $findBatch->fetchColumn();
+            if ($batchId !== false) {
+                $lock = $pdo->prepare('SELECT id FROM batches WHERE id=? AND institute_id=? FOR UPDATE');
+                $lock->execute([$batchId,$instituteId]);
+            }
             $query = $pdo->prepare(
-                'SELECT batch_id, course_year, training_start_date, expected_end_date, planning_status
+                'SELECT id, institute_id, batch_id, course_year, academic_intake_id, training_start_date, expected_end_date, planning_status
                  FROM batch_course_years WHERE id = ? AND institute_id = ? FOR UPDATE'
             );
             $query->execute([$courseYearId, $instituteId]);
@@ -1335,6 +1354,12 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('COURSE_YEAR_NOT_FOUND', 'Course Year was not found in this institute.', 404);
             }
             $newStatus = $status ?? $current['planning_status'];
+            if (array_key_exists('academic_intake_id', $body)
+                && (string)$body['academic_intake_id'] !== (string)$current['academic_intake_id']) {
+                throw new CourseYearPlanException('COURSE_YEAR_INTAKE_MISMATCH', 'The training calendar is assigned from the original batch and course year; it cannot be replaced in the dates form.');
+            }
+            $after = array_replace($current, ['training_start_date'=>$start,'expected_end_date'=>$end,'planning_status'=>$newStatus]);
+            CourseYearIntake::validateBatch($pdo, $instituteId, (int)$current['batch_id'], $after);
             if ($start === null && $newStatus !== 'PLANNED') {
                 $pdo->rollBack();
                 ApiResponse::error('COURSE_YEAR_DATES_REQUIRED', 'Confirmed and completed Course Years need training dates.', 422);
@@ -1359,17 +1384,7 @@ final class AcademicAdmissionApi extends ApiModule
                     if ($end === null || $examDate <= $end) ApiResponse::error('COURSE_YEAR_EXAM_CONFLICT','Training must end before every recorded exam.',409);
                 }
             }
-            $history = $pdo->prepare(
-                'INSERT INTO batch_course_year_date_history
-                 (institute_id, batch_course_year_id, previous_training_start_date, previous_expected_end_date,
-                  new_training_start_date, new_expected_end_date, previous_planning_status, new_planning_status,
-                  change_reason, changed_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-            );
-            $history->execute([
-                $instituteId, $courseYearId, $current['training_start_date'], $current['expected_end_date'],
-                $start, $end, $current['planning_status'], $newStatus, $reason, $session['user_id'],
-            ]);
+            CourseYearIntake::recordHistory($pdo, $current, $after, 'MANUAL', $reason, (int)$session['user_id']);
             $update = $pdo->prepare(
                 'UPDATE batch_course_years SET training_start_date = ?, expected_end_date = ?, planning_status = ?
                  WHERE id = ? AND institute_id = ?'
@@ -1377,6 +1392,9 @@ final class AcademicAdmissionApi extends ApiModule
             $update->execute([$start, $end, $newStatus, $courseYearId, $instituteId]);
             $this->requireFreeItsu($instituteId, (int)$current['batch_id']);
             $pdo->commit();
+        } catch (CourseYearPlanException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            ApiResponse::error($error->errorCode, $error->getMessage(), 422);
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
@@ -1391,11 +1409,18 @@ final class AcademicAdmissionApi extends ApiModule
             'SELECT h.id, b.batch_code, cy.course_year, h.previous_training_start_date,
                     h.previous_expected_end_date, h.new_training_start_date, h.new_expected_end_date,
                     h.previous_planning_status, h.new_planning_status,
-                    h.change_reason, u.username AS changed_by, h.changed_at
+                    h.previous_academic_intake_id, h.new_academic_intake_id, h.change_source,
+                    CONCAT(previous_session.session_year, CHAR(32), previous_intake.training_pattern) AS previous_training_calendar,
+                    CONCAT(new_session.session_year, CHAR(32), new_intake.training_pattern) AS new_training_calendar,
+                    h.change_reason, COALESCE(u.username, \'Trusted operator\') AS changed_by, h.changed_at
              FROM batch_course_year_date_history h
              JOIN batch_course_years cy ON cy.id = h.batch_course_year_id AND cy.institute_id = h.institute_id
              JOIN batches b ON b.id = cy.batch_id AND b.institute_id = cy.institute_id
-             JOIN users u ON u.id = h.changed_by
+             LEFT JOIN users u ON u.id = h.changed_by
+             LEFT JOIN academic_intakes previous_intake ON previous_intake.id=h.previous_academic_intake_id
+             LEFT JOIN academic_sessions previous_session ON previous_session.id=previous_intake.academic_session_id
+             LEFT JOIN academic_intakes new_intake ON new_intake.id=h.new_academic_intake_id
+             LEFT JOIN academic_sessions new_session ON new_session.id=new_intake.academic_session_id
              WHERE h.institute_id = ? ORDER BY h.changed_at DESC, h.id DESC'
         );
         $stmt->execute([$instituteId]);

@@ -9,6 +9,7 @@ require_once __DIR__ . '/ApiValidator.php';
 require_once __DIR__ . '/PasswordPolicy.php';
 require_once __DIR__ . '/Text.php';
 require_once __DIR__ . '/DateValue.php';
+require_once __DIR__ . '/CourseYearIntake.php';
 require_once __DIR__ . '/Money.php';
 require_once __DIR__ . '/Database.php';
 require_once __DIR__ . '/AuditLogger.php';

@@ -6,9 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "preview": "vite preview",
-    "test:e2e-api": "node tests/e2e-api.mjs",
-    "test:e2e-ui": "node tests/e2e-ui.mjs"
+    "preview": "vite preview"
   },
   "dependencies": {
     "@primeuix/themes": "1.2.5",

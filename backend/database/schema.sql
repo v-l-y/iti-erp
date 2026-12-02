@@ -518,6 +518,7 @@ CREATE TABLE batch_course_years (
     institute_id BIGINT UNSIGNED NOT NULL,
     batch_id BIGINT UNSIGNED NOT NULL,
     course_year TINYINT UNSIGNED NOT NULL,
+    academic_intake_id BIGINT UNSIGNED NULL,
     planning_status ENUM('PLANNED','CONFIRMED','COMPLETED') NOT NULL DEFAULT 'PLANNED',
     training_start_date DATE NULL,
     expected_end_date DATE NULL,
@@ -525,6 +526,8 @@ CREATE TABLE batch_course_years (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_batch_course_year (batch_id, course_year),
     UNIQUE KEY uq_batch_course_year_tenant (institute_id, id),
+    CONSTRAINT fk_course_year_intake FOREIGN KEY (academic_intake_id)
+        REFERENCES academic_intakes(id) ON DELETE RESTRICT,
     CONSTRAINT fk_batch_course_year_batch FOREIGN KEY (institute_id, batch_id)
         REFERENCES batches(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_batch_course_year CHECK (course_year IN (1, 2)),
@@ -541,6 +544,8 @@ CREATE TABLE batch_course_year_date_history (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     batch_course_year_id BIGINT UNSIGNED NOT NULL,
+    previous_academic_intake_id BIGINT UNSIGNED NULL,
+    new_academic_intake_id BIGINT UNSIGNED NULL,
     previous_training_start_date DATE NULL,
     previous_expected_end_date DATE NULL,
     new_training_start_date DATE NULL,
@@ -548,13 +553,18 @@ CREATE TABLE batch_course_year_date_history (
     previous_planning_status ENUM('PLANNED','CONFIRMED','COMPLETED') NOT NULL,
     new_planning_status ENUM('PLANNED','CONFIRMED','COMPLETED') NOT NULL,
     change_reason VARCHAR(255) NOT NULL,
-    changed_by BIGINT UNSIGNED NOT NULL,
+    change_source ENUM('MANUAL','AUTO_CREATE','AUTO_LINK','AUTO_DATES') NOT NULL DEFAULT 'MANUAL',
+    changed_by BIGINT UNSIGNED NULL,
     changed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY idx_course_year_date_history (institute_id, batch_course_year_id, changed_at),
     CONSTRAINT fk_course_year_date_history_record FOREIGN KEY (institute_id, batch_course_year_id)
         REFERENCES batch_course_years(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_course_year_date_history_user FOREIGN KEY (changed_by)
-        REFERENCES users(id) ON DELETE RESTRICT
+        REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_course_year_history_previous_intake FOREIGN KEY (previous_academic_intake_id)
+        REFERENCES academic_intakes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_course_year_history_new_intake FOREIGN KEY (new_academic_intake_id)
+        REFERENCES academic_intakes(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE students (

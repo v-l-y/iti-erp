@@ -56,8 +56,17 @@ HELP;
             $dates = $this->dates($adStart, $adEnd, $trainStart, $trainEnd);
             $reference = $this->required($reference, 'Order reference');
             $stmt = $pdo->prepare('INSERT INTO academic_intakes (academic_session_id, training_pattern, admission_start_date, admission_end_date, training_start_date, training_period_end_date, expected_aitt_period, source_order_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-            $stmt->execute([$sessionId, $pattern, ...$dates, $expectedAittPeriod, $reference]);
-            echo 'Created academic intake ID ', $pdo->lastInsertId(), PHP_EOL;
+            $pdo->beginTransaction();
+            try {
+                $stmt->execute([$sessionId, $pattern, ...$dates, $expectedAittPeriod, $reference]);
+                $intakeId = $pdo->lastInsertId();
+                CourseYearIntake::linkMissing($pdo, (int)$intakeId);
+                $pdo->commit();
+            } catch (Throwable $error) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $error;
+            }
+            echo 'Created academic intake ID ', $intakeId, PHP_EOL;
             return;
         }
         if ($action === 'status' && count($args) === 3) {
@@ -73,6 +82,10 @@ HELP;
                 if (!$before) throw new RuntimeException('Academic intake not found.');
                 if ($before['status'] === $status) throw new InvalidArgumentException("Academic intake is already {$status}.");
                 $pdo->prepare('UPDATE academic_intakes SET status = ? WHERE id = ?')->execute([$status, $id]);
+                if (in_array($status, ['ACTIVE','COMPLETED'], true)) {
+                    CourseYearIntake::linkMissing($pdo, $id);
+                    CourseYearIntake::initializePending($pdo, $id);
+                }
                 // The status change and its reason are kept in the intake history (dates unchanged) and the audit log.
                 $log = $pdo->prepare('INSERT INTO academic_intake_date_history (academic_intake_id, previous_admission_start_date, previous_admission_end_date, new_admission_start_date, new_admission_end_date, previous_training_start_date, previous_training_period_end_date, new_training_start_date, new_training_period_end_date, previous_source_order_reference, new_source_order_reference, change_reason, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)');
                 $log->execute([$id, $before['admission_start_date'], $before['admission_end_date'], $before['admission_start_date'], $before['admission_end_date'],
