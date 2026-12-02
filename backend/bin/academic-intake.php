@@ -26,7 +26,7 @@ Academic Intake master (trusted developer CLI)
   php backend/bin/academic-intake.php update <id> <admission-start|-> <admission-end> <training-start> <training-end> <new-official-order-reference> <change-reason>
   php backend/bin/academic-intake.php status <id> <PLANNED|ACTIVE|COMPLETED> <reason>
 
-Dates use YYYY-MM-DD. Intake month is derived from training-start when displayed.
+Dates use YYYY-MM-DD.
 Use '-' only when the admission opening date is not yet officially known.
 Create the original calendar values first; use update for each applicable later order.
 HELP;

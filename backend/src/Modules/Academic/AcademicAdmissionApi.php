@@ -17,7 +17,6 @@ final class AcademicAdmissionApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $stmt = $this->db->query("SELECT ai.id, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.academic_session_id, training_pattern, CASE training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
-            DATE_FORMAT(training_start_date, '%Y-%m') AS intake_month,
             admission_start_date, admission_end_date, training_start_date,
             training_period_end_date, expected_aitt_period, status, source_order_reference
             FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id ORDER BY acs.session_year DESC, training_start_date, ai.id");

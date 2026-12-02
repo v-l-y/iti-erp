@@ -42,7 +42,7 @@ const definition = {
       endpoint: id => instituteEndpoint(id, 'academic-intakes'),
       readOnly: true,
       columnLabels: {dgt_session:'Academic Session', dgt_session_code:'Session Code', training_pattern_label:'Training Pattern'},
-      columns: ['dgt_session', 'dgt_session_code', 'training_pattern_label', 'intake_month', 'admission_start_date', 'admission_end_date', 'training_start_date', 'training_period_end_date', 'expected_aitt_period', 'status', 'source_order_reference'],
+      columns: ['dgt_session', 'dgt_session_code', 'training_pattern_label', 'admission_start_date', 'admission_end_date', 'training_start_date', 'training_period_end_date', 'expected_aitt_period', 'status', 'source_order_reference'],
       fields: [],
     },
     {
@@ -70,7 +70,7 @@ const definition = {
         {
           ...field('academic_intake_id', 'Academic Intake', 'select', true, [], 'Choose a compatible Active DGT calendar entry', false, {
             endpoint: id => instituteEndpoint(id, 'academic-intakes'),
-            label: row => `Session ${row.dgt_session} — ${row.training_pattern_label} — ${row.intake_month}`,
+            label: row => `Session ${row.dgt_session} — ${row.training_pattern_label}`,
           }),
           dependentOptions: eligibleIntakes,
         },
