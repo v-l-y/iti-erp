@@ -435,13 +435,22 @@ CREATE TABLE itsu_register (
 -- PRN is recorded only after trainee verification.
 -- =======================================================
 
+-- Shared official academic session and SIDH session code; never infer a code from a year.
+CREATE TABLE academic_sessions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    session_year SMALLINT UNSIGNED NOT NULL,
+    session_code VARCHAR(20) NOT NULL,
+    UNIQUE KEY uq_academic_session_year (session_year),
+    UNIQUE KEY uq_academic_session_code (session_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Shared DGT/State calendar references; these are not institute admissions.
 -- One row per DGT session + training pattern. Dates reflect applicable orders.
 -- For REGULAR 2-year trades, the calendar end is the relevant course-year end,
 -- not necessarily completion of the entire two-year trade.
 CREATE TABLE academic_intakes (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    dgt_session SMALLINT UNSIGNED NOT NULL,
+    academic_session_id BIGINT UNSIGNED NOT NULL,
     training_pattern ENUM('REGULAR','BATCH_I','BATCH_II') NOT NULL,
     admission_start_date DATE NULL,
     admission_end_date DATE NOT NULL,
@@ -452,7 +461,9 @@ CREATE TABLE academic_intakes (
     source_order_reference VARCHAR(255) NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_academic_intake_session_pattern (dgt_session, training_pattern),
+    UNIQUE KEY uq_academic_intake_session_pattern (academic_session_id, training_pattern),
+    CONSTRAINT fk_academic_intake_session FOREIGN KEY (academic_session_id)
+        REFERENCES academic_sessions(id) ON DELETE RESTRICT,
     CONSTRAINT chk_intake_admission_dates CHECK
         (admission_start_date IS NULL OR admission_end_date >= admission_start_date),
     CONSTRAINT chk_intake_training_dates CHECK (training_period_end_date >= training_start_date)
@@ -605,7 +616,6 @@ CREATE TABLE admissions (
     student_id BIGINT UNSIGNED NOT NULL,
     batch_id BIGINT UNSIGNED NOT NULL,
     state_registration_number VARCHAR(30) NOT NULL,
-    dgt_session_code VARCHAR(15) NOT NULL,
     admitted_on DATE NOT NULL,
     recorded_admission_reference VARCHAR(191) NULL,
     trainee_type ENUM('PRIVATE','TRAINEE') NOT NULL,

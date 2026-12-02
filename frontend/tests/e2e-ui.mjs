@@ -50,7 +50,7 @@ async function openCreate(label) {
 }
 const dialog = () => page.getByRole('dialog')
 async function fill(sid, name, value) { await dialog().locator(`#${sid}-${name}`).fill(String(value)) }
-const typeInPicker = async (text) => { const box = page.locator('.p-select-overlay:visible input.p-select-filter'); await page.waitForTimeout(250); if (await box.last().isVisible().catch(() => false)) { const term = typeof text === 'string' ? text : text.source.split('.*').join(' ').split('\\').join('').split('^').join('').split('$').join('').trim(); await box.last().fill(''); await box.last().pressSequentially(term, { delay: 25 }); await page.waitForTimeout(1200) } }
+const typeInPicker = async (text) => { const box = page.locator('.p-select-overlay:visible input.p-select-filter'); await page.waitForTimeout(250); if (await box.last().isVisible().catch(() => false)) { const term = typeof text === 'string' ? text : text.source.split('.*').join(' ').split('\\').join('').split('^').join('').split('$').join('').trim(); await box.last().fill(term); await page.waitForTimeout(1200) } }
 async function choose(sid, name, text) {
   await dialog().locator(`#${sid}-${name}`).click()
   await typeInPicker(text)
@@ -161,6 +161,16 @@ async function main() {
       await page.getByText('Hajipur Sadar').first().waitFor()
       await shot('02-institute-profile')
     })
+    await step('Academic Session Master shows the official code and is read-only', async () => {
+      await open('batches', 'sessions')
+      await page.locator('tr', { hasText: '82026' }).first().waitFor()
+      if (await page.locator('.command-actions button').filter({ hasText: /Create|Save/ }).count()) throw new Error('Session Master offers a write action')
+      await shot('academic-session-master')
+      await open('batches', 'intakes')
+      await page.getByRole('columnheader', { name: 'Session Code', exact: true }).waitFor()
+      await page.locator('tr', { hasText: 'Six Months — Batch-II' }).first().waitFor()
+      await shot('academic-intakes-linked-sessions')
+    })
     await step('Create trade unit', async () => {
       await open('trade-units', 'units')
       await openCreate(await page.locator('.command-actions button').last().textContent().then(t => t.trim()))
@@ -196,12 +206,13 @@ async function main() {
       const fields = await dialog().locator('[id^="batches-"]').evaluateAll(els => els.map(e => e.id))
       for (const id of fields) {
         if (id.endsWith('itsu_register_id')) await choose('batches', 'itsu_register_id', /Mechanic Diesel/)
-        if (id.endsWith('academic_intake_id')) await choose('batches', 'academic_intake_id', /2025.*(Regular|REGULAR)/)
+        if (id.endsWith('academic_intake_id')) await choose('batches', 'academic_intake_id', /2025.*(One & Two Year Trades|Regular|REGULAR)/)
       }
       await saveRecord()
       await page.locator('tr', { hasText: '1006-U1-S1-2025' }).first().waitFor()
       await rowAction('1006-U1-S1-2025', 'Activate')
       await page.locator('tr', { hasText: '1006-U1-S1-2025' }).filter({ hasText: 'ACTIVE' }).first().waitFor()
+      await page.locator('tr', { hasText: '1006-U1-S1-2025' }).filter({ hasText: '2025–2026' }).first().waitFor()
       await shot('04-batch-register')
     })
     await step('Seat availability shows the batch with its unit strength', async () => {
@@ -210,7 +221,7 @@ async function main() {
       const intakeSelect = page.locator('.p-select').first()
       if (await intakeSelect.isVisible()) {
         await intakeSelect.click()
-        const option = page.getByRole('option', { name: /2025.*(Regular|REGULAR)/ }).first()
+        const option = page.getByRole('option', { name: /2025.*(One & Two Year Trades|Regular|REGULAR)/ }).first()
         if (await option.count()) await option.click(); else await page.keyboard.press('Escape')
       }
       await page.getByText('1006-U1-S1-2025').first().waitFor()

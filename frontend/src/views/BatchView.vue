@@ -2,6 +2,7 @@
 import { can } from '../lib/session'
 import RecordDraft from '../components/RecordDraft.vue'
 import SeatAvailability from '../components/SeatAvailability.vue'
+import { academicSessionLabel } from '../lib/academic-session'
 import { field, select } from '../lib/fields'
 
 // The global calendar is maintained by a trusted operator; institutes consume it.
@@ -22,19 +23,26 @@ const definition = {
   writePermission: 'batch.manage',
   title: 'Batches',
   sectionGroups: [
-    {title:'Academic Intake',subtitle:'View the shared admission sessions and training calendars.',ids:['intakes','calendarHistory']},
+    {title:'Academic Intake',subtitle:'View the shared admission sessions and training calendars.',ids:['sessions','intakes','calendarHistory']},
     {title:'Batch',subtitle:'Create a batch from an active ITSU and compatible intake. Course-year dates are created with the batch and can be adjusted here.',ids:['batches','availability','courseYears','courseYearHistory']},
   ],
   subtitle: 'Use the shared DGT calendar to create institute batches and manage course-year dates.',
   readiness: 'Academic Intake, batch and course-year workflow',
   sections: [
     {
+      id: 'sessions', label: 'Academic Sessions', title: 'Academic Session Master',
+      description: 'Shared academic session year and official SIDH session code. Maintained by the trusted operator.',
+      endpoint: id => instituteEndpoint(id, 'academic-sessions'), readOnly: true,
+      columns: ['session_year', 'session_code'],
+      columnLabels: {session_year: 'Academic Session', session_code: 'Session Code'}, fields: [],
+    },
+    {
       id: 'intakes', label: 'Academic Intake Master', title: 'Shared DGT Calendar',
       description: 'Shared calendar reference. Choose an active compatible intake when creating a batch.',
       endpoint: id => instituteEndpoint(id, 'academic-intakes'),
       readOnly: true,
-      columnLabels: {dgt_session:'Admission Session', training_pattern_label:'Training Pattern'},
-      columns: ['dgt_session', 'training_pattern_label', 'intake_month', 'admission_start_date', 'admission_end_date', 'training_start_date', 'training_period_end_date', 'expected_aitt_period', 'status', 'source_order_reference'],
+      columnLabels: {dgt_session:'Academic Session', dgt_session_code:'Session Code', training_pattern_label:'Training Pattern'},
+      columns: ['dgt_session', 'dgt_session_code', 'training_pattern_label', 'intake_month', 'admission_start_date', 'admission_end_date', 'training_start_date', 'training_period_end_date', 'expected_aitt_period', 'status', 'source_order_reference'],
       fields: [],
     },
     {
@@ -50,9 +58,9 @@ const definition = {
       description: 'Select an active affiliated ITSU and compatible Active Academic Intake. Batch code and Course Year plans are created automatically. Code = DGT trade code – Unit – Shift – Session (–I/–II for 6-month batches).',
       emptyHint: 'Create a batch for each affiliated ITSU and active intake you will admit trainees to.',
       endpoint: id => instituteEndpoint(id, 'batches'),
-      columns: ['trade_name', 'shift_name', 'unit_number', 'dgt_session', 'duration_months', 'batch_code', 'seat_capacity', 'approved_admissions', 'admission_status', 'status'],
-      columnLabels: {trade_name:'Trade',shift_name:'Shift',unit_number:'Unit',dgt_session:'Admission Session',duration_months:'Duration',seat_capacity:'Seats',approved_admissions:'Filled Seats',admission_status:'Admission Status',status:'Batch Status'},
-      cellValue: (row, column) => column === 'duration_months' ? `${row.duration_months} months` : row[column],
+      columns: ['trade_name', 'shift_name', 'unit_number', 'session_label', 'dgt_session_code', 'duration_months', 'batch_code', 'seat_capacity', 'approved_admissions', 'admission_status', 'status'],
+      columnLabels: {trade_name:'Trade',shift_name:'Shift',unit_number:'Unit',session_label:'Admission Session',dgt_session_code:'Session Code',duration_months:'Duration',seat_capacity:'Seats',approved_admissions:'Filled Seats',admission_status:'Admission Status',status:'Batch Status'},
+      cellValue: (row, column) => column === 'session_label' ? academicSessionLabel(row) : column === 'duration_months' ? `${row.duration_months} months` : row[column],
       fields: [
         field('itsu_register_id', 'Trade Unit and Shift (ITSU)', 'select', true, [], 'Choose an active ITSU with confirmed affiliation', false, {
           endpoint: id => instituteEndpoint(id, 'itsu'),
@@ -138,7 +146,7 @@ const definition = {
   <RecordDraft :definition="definition">
     <template #courseYears="{ records, loading, openForm }">
       <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code" sort-field="batch_code" :sort-order="1" responsive-layout="scroll" class="erp-table">
-        <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · {{ data.shift_name }} · Unit {{ data.unit_number }}</strong><span>Admission session {{ data.dgt_session }} · {{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
+        <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · {{ data.shift_name }} · Unit {{ data.unit_number }}</strong><span>Admission session {{ academicSessionLabel(data) }} · {{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
         <Column header="Course Year"><template #body="{ data }">{{ data.course_year === 1 || Number(data.course_year) === 1 ? 'First Year' : 'Second Year' }}</template></Column>
         <Column header="Training Plan Status"><template #body="{ data }">{{ {PLANNED:'Planned',CONFIRMED:'Dates confirmed',COMPLETED:'Completed'}[data.planning_status] || data.planning_status }}</template></Column>
         <Column header="Training Start"><template #body="{ data }">{{ data.training_start_date || 'Dates pending' }}</template></Column>
@@ -153,6 +161,7 @@ const definition = {
         <p v-if="!(references.itsu_register_id || []).length" class="m-0" role="status">No eligible ITSU is available. Confirm trade-unit affiliation and active status first. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>
         <p v-if="form.itsu_register_id" class="mb-0">Admission capacity: <strong>{{ references.itsu_register_id?.find(item => Number(item.value) === Number(form.itsu_register_id))?.source.unit_strength }}</strong> seats from the affiliated trade unit.</p>
         <template v-for="item in (references.academic_intake_id || []).filter(item => Number(item.value) === Number(form.academic_intake_id))" :key="item.value">
+          <p>Academic Session: {{ item.source.dgt_session }} · Session Code: {{ item.source.dgt_session_code }}</p>
           <p>Admission: {{ item.source.admission_start_date || 'Opening unverified' }} to {{ item.source.admission_end_date }}</p>
           <p class="mb-0">Training: {{ item.source.training_start_date }} to {{ item.source.training_period_end_date }}</p>
         </template>

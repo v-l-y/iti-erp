@@ -2,6 +2,7 @@
 import { can, session } from '../lib/session'
 import { apiGet } from '../lib/api'
 import RecordDraft from '../components/RecordDraft.vue'
+import { academicSessionLabel } from '../lib/academic-session'
 import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select, date } from '../lib/fields'
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -25,8 +26,8 @@ function validateApplication(values, references) {
     : Number(batch?.dgt_session) === 2026 ? '2012-08-17' : null
   return {
     state_registration_number: String(values.state_registration_number || '').length > 30 ? 'Use 30 characters or fewer.' : '',
-    dgt_session_code: sessionCode.length > 15 ? 'Use 15 characters or fewer.'
-      : ageCutoff && sessionCode !== `8${batch.dgt_session}` ? `CTS Session ${batch.dgt_session} uses DGT session code 8${batch.dgt_session}.` : '',
+    dgt_session_code: sessionCode.length > 20 ? 'Use 20 characters or fewer.'
+      : batch && sessionCode !== batch.dgt_session_code ? `CTS Session ${batch.dgt_session} uses session code ${batch.dgt_session_code}.` : '',
     date_of_birth: ageCutoff && birthDate && birthDate >= ageCutoff
       ? Number(batch?.dgt_session) === 2025
         ? 'Trainee must be older than 14 on 1 September 2025.'
@@ -102,12 +103,12 @@ function batchValues(values, references) {
     ...base,
     info_trade: `${batch.trade_name} (${batch.dgt_trade_code})`,
     info_unit_shift: `Unit ${batch.unit_number} · ${batch.shift_name}`,
-    info_session: `${batch.dgt_session} · ${batch.training_pattern_label}`,
+    info_session: `${academicSessionLabel(batch)} · ${batch.training_pattern_label}`,
     info_duration: `${batch.duration_months} months`,
     info_window: `${formatDate(batch.admission_start_date) || 'Opening unverified'} to ${formatDate(batch.admission_end_date)}`,
     info_seats: `${Math.max(0, Number(batch.seat_capacity) - Number(batch.approved_admissions))} of ${batch.seat_capacity} vacant${Number(batch.pending_applications) ? ` · ${batch.pending_applications} pending` : ''}`,
     info_entry_qualification: entry,
-    dgt_session_code: `8${batch.dgt_session}`, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
+    dgt_session_code: batch.dgt_session_code, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
   }
 }
 // 1. Institute & batch: the details after the batch come from the selected batch and cannot be typed.
@@ -199,7 +200,7 @@ const definition = {
           serverSearch: true, serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED&portal_status=NOT_TRACKED,SENT_BACK', endpoint: application.endpoint, filter: editableAdmission,
           label: row => `#${row.id} · ${row.full_name} · ${row.batch_code}`,
         }),
-        ...application.fields.filter(item => !['batch_id','reuse_student_id','recorded_admission_reference'].includes(item.name) && !(item.batchInfo && !['dgt_session_code','is_dual_mode'].includes(item.name))).map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? {...item, readOnly:false, ...(item.name==='is_dual_mode'?{type:'select',options:['No','Yes']}:{}),hint:'Match the original admission batch',...(item.name==='dgt_session_code'?{group:'1. Admission batch'}:{})} : item),
+        ...application.fields.filter(item => !['batch_id','reuse_student_id','recorded_admission_reference'].includes(item.name) && !(item.batchInfo && !['dgt_session_code','is_dual_mode'].includes(item.name))).map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? {...item, readOnly:item.name==='dgt_session_code', ...(item.name==='is_dual_mode'?{type:'select',options:['No','Yes']}:{}),hint:'Match the original admission batch',...(item.name==='dgt_session_code'?{group:'1. Admission batch'}:{})} : item),
         field('resubmission_note','Resubmission note','textarea'),
       ],
       submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${values.admission_id}/resubmit`,

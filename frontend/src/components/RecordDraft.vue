@@ -116,7 +116,8 @@ const recordCount = computed(() => serverPaged.value ? totalRecords.value : reco
 const filteredRecords = computed(() => {
   const query = searchText.value.trim().toLocaleLowerCase()
   if (!query || serverPaged.value) return records.value
-  return records.value.filter(row => Object.values(row).some(value =>
+  return records.value.filter(row => [...Object.values(row), ...(section.value.cellValue
+    ? (section.value.columns || []).map(column => section.value.cellValue(row, column)) : [])].some(value =>
     value !== null && value !== undefined && String(value).toLocaleLowerCase().includes(query),
   ))
 })

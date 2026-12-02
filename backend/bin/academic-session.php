@@ -1,0 +1,38 @@
+<?php
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') exit(2);
+require_once __DIR__ . '/../src/Core/bootstrap.php';
+
+try {
+    $args = array_slice($argv, 1);
+    if ($args === ['list']) {
+        echo json_encode(Database::connection()->query('SELECT id, session_year, session_code FROM academic_sessions ORDER BY session_year DESC')->fetchAll(), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), PHP_EOL;
+    } elseif (count($args) === 3 && $args[0] === 'create') {
+        [$action, $year, $code] = $args;
+        if (!preg_match('/^[1-9][0-9]{3}$/D', $year) || !preg_match('/^[A-Za-z0-9_-]{1,20}$/D', $code)) {
+            throw new InvalidArgumentException('Use a four-digit year and the official session code (1-20 letters, digits, underscores or hyphens).');
+        }
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $db->prepare('INSERT INTO academic_sessions (session_year, session_code) VALUES (?, ?)')->execute([(int) $year, $code]);
+            $id = $db->lastInsertId();
+            (new AuditLogger($db))->record(null, null, null, 'ACADEMIC_SESSION_CREATED', 'SUCCESS');
+            $db->commit();
+            echo "Created Academic Session ID {$id}: {$year} / {$code}", PHP_EOL;
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
+        }
+    } else {
+        echo "Academic Session master (trusted operator; existing sessions are immutable)\n",
+            "  php backend/bin/academic-session.php list\n",
+            "  php backend/bin/academic-session.php create <year> <official-session-code>\n",
+            "Record the code from the applicable official document; it is never generated from the year.\n";
+        if ($args !== [] && $args !== ['--help']) exit(2);
+    }
+} catch (Throwable $error) {
+    fwrite(STDERR, 'Academic Session: ' . $error->getMessage() . PHP_EOL);
+    exit(1);
+}

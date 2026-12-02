@@ -24,7 +24,7 @@ final class ApiRoutes
         $router->add('#^/api/institutes/[1-9][0-9]*/principal-invitations$#', [new ModuleController('access'), 'handle'], true, ['POST']);
         $router->add('#^/api/master/(?:cts-trades|shifts)$#', [new ModuleController('core'), 'handle'], true, ['GET']);
         $router->add('#^/api/institutes/[1-9][0-9]*/(?:trade-units|itsu)(?:/.*)?$#', [new ModuleController('core'), 'handle']);
-        $router->add('#^/api/institutes/[1-9][0-9]*/(?:academic-intakes|academic-intake-date-history)$#', [new ModuleController('academic'), 'handle'], true, ['GET']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/(?:academic-sessions|academic-intakes|academic-intake-date-history)$#', [new ModuleController('academic'), 'handle'], true, ['GET']);
         $router->add('#^/api/institutes/[1-9][0-9]*/(?:(?:course-years|course-year-date-history|batches|admissions)(?:/.*)?|enrollments(?:/[1-9][0-9]*/status)?)$#', [new ModuleController('academic'), 'handle']);
         $router->add('#^/api/institutes/[1-9][0-9]*/(?:exam-records|certificate-records|enrollments/[1-9][0-9]*/(?:exams|certificate))(?:/.*)?$#', [new ModuleController('examination'), 'handle']);
         $router->add('#^/api/institutes/[1-9][0-9]*/(?:fee-[a-z-]+|payment-reversals)(?:/.*)?$#', [new ModuleController('fees'), 'handle']);

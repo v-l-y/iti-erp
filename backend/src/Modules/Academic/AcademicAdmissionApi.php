@@ -7,14 +7,20 @@ require_once __DIR__ . '/../Fees/FeeApi.php';
 final class AcademicAdmissionApi extends ApiModule
 {
 
+    public function academicSessions(array $session, int $instituteId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'institute.view');
+        ApiResponse::json(['data' => $this->db->query('SELECT id, session_year, session_code FROM academic_sessions ORDER BY session_year DESC')->fetchAll()]);
+    }
+
     public function academicIntakes(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
-        $stmt = $this->db->query("SELECT id, dgt_session, training_pattern, CASE training_pattern WHEN 'REGULAR' THEN 'Regular (1-Year Trades / 2-Year Trades)' WHEN 'BATCH_I' THEN '6-Month Batch-I' WHEN 'BATCH_II' THEN '6-Month Batch-II' END AS training_pattern_label,
+        $stmt = $this->db->query("SELECT ai.id, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.academic_session_id, training_pattern, CASE training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
             DATE_FORMAT(training_start_date, '%Y-%m') AS intake_month,
             admission_start_date, admission_end_date, training_start_date,
             training_period_end_date, expected_aitt_period, status, source_order_reference
-            FROM academic_intakes ORDER BY dgt_session DESC, training_start_date, id");
+            FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id ORDER BY acs.session_year DESC, training_start_date, ai.id");
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
@@ -22,8 +28,8 @@ final class AcademicAdmissionApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $stmt = $this->db->query(
-            "SELECT h.id, ai.dgt_session, ai.training_pattern,
-                    CASE ai.training_pattern WHEN 'REGULAR' THEN 'Regular (1-Year Trades / 2-Year Trades)' WHEN 'BATCH_I' THEN '6-Month Batch-I' WHEN 'BATCH_II' THEN '6-Month Batch-II' END AS training_pattern_label,
+            "SELECT h.id, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern,
+                    CASE ai.training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
                     h.previous_admission_start_date, h.previous_admission_end_date,
                     h.new_admission_start_date, h.new_admission_end_date,
                     h.previous_training_start_date, h.previous_training_period_end_date,
@@ -33,6 +39,7 @@ final class AcademicAdmissionApi extends ApiModule
                     h.changed_at
              FROM academic_intake_date_history h
              JOIN academic_intakes ai ON ai.id = h.academic_intake_id
+             JOIN academic_sessions acs ON acs.id = ai.academic_session_id
              LEFT JOIN users u ON u.id = h.changed_by
              ORDER BY h.changed_at DESC, h.id DESC"
         );
@@ -53,7 +60,7 @@ final class AcademicAdmissionApi extends ApiModule
                         AND a.admission_status IN ('PENDING', 'CORRECTION_REQUIRED')) AS pending_applications,
                     t.trade_name, t.dgt_trade_code, t.duration_months, t.status AS trade_status, t.entry_qualification, t.entry_subjects, t.minimum_age_years,
                     u.affiliation_status, g.shift_id, s.shift_name, s.shift_number, s.status AS shift_status,
-                    b.academic_intake_id, ai.dgt_session, ai.training_pattern, CASE ai.training_pattern WHEN 'REGULAR' THEN 'Regular (1-Year Trades / 2-Year Trades)' WHEN 'BATCH_I' THEN '6-Month Batch-I' WHEN 'BATCH_II' THEN '6-Month Batch-II' END AS training_pattern_label,
+                    b.academic_intake_id, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern, CASE ai.training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
                     ai.training_period_end_date, ai.status AS intake_status
              FROM batches b
@@ -62,6 +69,7 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+             JOIN academic_sessions acs ON acs.id = ai.academic_session_id
              WHERE b.institute_id = ? ORDER BY ai.training_start_date DESC, t.trade_name, b.batch_code"
         );
         $stmt->execute([$instituteId]);
@@ -125,7 +133,7 @@ final class AcademicAdmissionApi extends ApiModule
             $context->execute([$itsuId, $instituteId]);
             $registration = $context->fetch(PDO::FETCH_ASSOC);
             if (!$registration) ApiResponse::error('ITSU_NOT_ELIGIBLE', 'Selected ITSU must be active with confirmed trade-unit affiliation.', 422);
-            $query = $pdo->prepare('SELECT * FROM academic_intakes WHERE id = ? FOR UPDATE');
+            $query = $pdo->prepare('SELECT ai.*, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id WHERE ai.id = ? FOR UPDATE');
             $query->execute([$intakeId]);
             $intake = $query->fetch(PDO::FETCH_ASSOC);
             if (!$intake || $intake['status'] !== 'ACTIVE') {
@@ -158,8 +166,8 @@ final class AcademicAdmissionApi extends ApiModule
                 $intake['training_start_date'], $intake['training_period_end_date']]);
             if ($months > 12) {
                 $nextCalendar = $pdo->prepare(
-                    "SELECT training_start_date, training_period_end_date FROM academic_intakes
-                     WHERE dgt_session = ? AND training_pattern = 'REGULAR' AND status IN ('ACTIVE', 'COMPLETED')"
+                    "SELECT training_start_date, training_period_end_date FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id
+                     WHERE acs.session_year = ? AND training_pattern = 'REGULAR' AND status IN ('ACTIVE', 'COMPLETED')"
                 );
                 $nextCalendar->execute([(int) $intake['dgt_session'] + 1]);
                 $nextDates = $nextCalendar->fetch();
@@ -204,6 +212,7 @@ final class AcademicAdmissionApi extends ApiModule
                  JOIN cts_trades t ON t.id = u.cts_trade_id
                  JOIN shifts s ON s.id = g.shift_id
                  JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+                 JOIN academic_sessions acs ON acs.id = ai.academic_session_id
                  WHERE b.id = ? AND b.institute_id = ? FOR UPDATE"
             );
             $query->execute([$batchId, $instituteId]);
@@ -317,6 +326,7 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
              JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+             JOIN academic_sessions acs ON acs.id = ai.academic_session_id
              LEFT JOIN users portal_user ON portal_user.id = a.portal_updated_by";
 
     public function admissions(array $session, int $instituteId): never
@@ -324,8 +334,8 @@ final class AcademicAdmissionApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
         $this->respondList(
             "SELECT a.id, a.student_id, st.full_name, st.mobile_number,
-                    a.batch_id, b.batch_code, ai.dgt_session AS academic_year,
-                    a.state_registration_number, a.dgt_session_code, a.admitted_on, a.trainee_type, a.admission_status,
+                    a.batch_id, b.batch_code, acs.session_year AS academic_year,
+                    a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on, a.trainee_type, a.admission_status,
                     a.recorded_admission_reference, a.portal_status, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note",
@@ -345,8 +355,8 @@ final class AcademicAdmissionApi extends ApiModule
                     st.address_line, st.address_district, st.address_state, st.address_pin_code, st.tenth_board,
                     st.tenth_roll_number, st.tenth_passing_year, st.tenth_marks_percentage, st.tenth_science_mathematics, st.tenth_subject_basis,
                     a.active_admission_undertaking_received,
-                    a.batch_id, b.batch_code, ai.dgt_session AS academic_year,
-                    a.state_registration_number, a.dgt_session_code, a.admitted_on,
+                    a.batch_id, b.batch_code, acs.session_year AS academic_year,
+                    a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,
                     a.recorded_admission_reference, a.portal_status, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
@@ -368,13 +378,14 @@ final class AcademicAdmissionApi extends ApiModule
                     e.status, e.enrolled_at, e.ended_at, e.ended_reason,
                     ended_user.username AS ended_by,
                     a.state_registration_number, a.prn, a.portal_status,
-                    b.id AS batch_id, b.batch_code, ai.dgt_session AS year_code, t.trade_name, t.duration_months,
+                    b.id AS batch_id, b.batch_code, acs.session_year AS year_code, t.trade_name, t.duration_months,
                     u.cts_trade_id, u.unit_number, s.shift_name",
             "FROM enrollments e
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
              JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
              JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+             JOIN academic_sessions acs ON acs.id = ai.academic_session_id
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
@@ -523,7 +534,7 @@ final class AcademicAdmissionApi extends ApiModule
         $srnLength = Text::length($srn);
         $sessionCodeLength = Text::length($sessionCode);
         if (!preg_match('/^[A-Za-z0-9]+$/', $srn) || $srnLength === false || $srnLength > 30
-            || $sessionCode === '' || $sessionCodeLength === false || $sessionCodeLength > 15
+            || $sessionCode === '' || $sessionCodeLength === false || $sessionCodeLength > 20
             || !DateValue::isValid($admittedOn) || !in_array($traineeType, ['PRIVATE','TRAINEE'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Admission details are invalid.', 422);
         }
@@ -721,11 +732,12 @@ final class AcademicAdmissionApi extends ApiModule
             "SELECT t.unit_strength AS seat_capacity,
                     u.affiliation_order_number,
                     b.academic_intake_id, t.trade_name, u.unit_number,
-                    ai.dgt_session, ai.training_pattern,
+                    acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date, g.is_dst_affiliated, s.shift_number,
                     t.entry_qualification, t.entry_subjects, t.minimum_age_years
              FROM batches b
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+             JOIN academic_sessions acs ON acs.id = ai.academic_session_id
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
@@ -769,13 +781,16 @@ final class AcademicAdmissionApi extends ApiModule
      * greater than 14 years as on 2026-08-17" and row 16 "Session number must be 82026". The 2025 values come
      * from the CTS 2025 calendar checklist.
      */
-    private function requireSessionEligibility(int $year, string $sessionCode, string $birthDate, ?string $trainingStart = null): void
+    private function requireSessionEligibility(int $year, string $sessionCode, string $birthDate, ?string $trainingStart, string $expectedCode): void
     {
+        if ($sessionCode !== $expectedCode) {
+            ApiResponse::error('DGT_SESSION_ELIGIBILITY_FAILED', 'Session code must match the selected batch academic session.', 422);
+        }
         $cutoff = [2025 => '2011-09-01', 2026 => '2012-08-17'][$year] ?? null;
         if ($cutoff !== null) {
-            if ($sessionCode !== '8' . $year || $birthDate >= $cutoff) {
+            if ($birthDate >= $cutoff) {
                 ApiResponse::error('DGT_SESSION_ELIGIBILITY_FAILED',
-                    "CTS Session {$year} requires session code 8{$year} and a birth date before {$cutoff}.", 422);
+                    "CTS Session {$year} requires session code {$expectedCode} and a birth date before {$cutoff}.", 422);
             }
         }
         // Minimum age for every session is the trade's DGT minimum age on the session start date (requireTradeEntry).
@@ -817,7 +832,7 @@ final class AcademicAdmissionApi extends ApiModule
             if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batchRow['seat_capacity']) {
                 ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
             }
-            $this->requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date']);
+            $this->requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date'], $batchRow['dgt_session_code']);
             $this->requireTradeEntry($batchRow, $student);
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
@@ -896,12 +911,12 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $insertAdmission = $pdo->prepare(
                 "INSERT INTO admissions (institute_id, student_id, batch_id, state_registration_number,
-                 dgt_session_code, admitted_on, recorded_admission_reference, trainee_type, is_dual_mode,
+                 admitted_on, recorded_admission_reference, trainee_type, is_dual_mode,
                  active_admission_undertaking_received, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
             $insertAdmission->execute([
-                $instituteId, $studentId, $batchId, $srn, $sessionCode, $admittedOn, $recordedReference === '' ? null : $recordedReference,
+                $instituteId, $studentId, $batchId, $srn, $admittedOn, $recordedReference === '' ? null : $recordedReference,
                 $traineeType, (int) $dual, 1, $session['user_id'],
             ]);
             $admissionId = (int) $pdo->lastInsertId();
@@ -1028,7 +1043,7 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
-                        a.portal_status, a.prn, a.dgt_session_code, a.recorded_admission_reference, s.date_of_birth,
+                        a.portal_status, a.prn, a.recorded_admission_reference, s.date_of_birth,
                         s.highest_qualification, s.tenth_science_mathematics
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
                  WHERE a.id = ? AND a.institute_id = ? FOR UPDATE"
@@ -1057,7 +1072,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $batch = $this->lockAdmissionBatch($instituteId, $batchId);
                 $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
                 $this->requireAdmissionDate($batch, $admission['admitted_on'], $today);
-                $this->requireSessionEligibility((int) $batch['dgt_session'], $admission['dgt_session_code'], $admission['date_of_birth'], $batch['training_start_date']);
+                $this->requireSessionEligibility((int) $batch['dgt_session'], $batch['dgt_session_code'], $admission['date_of_birth'], $batch['training_start_date'], $batch['dgt_session_code']);
                 $this->requireTradeEntry($batch, $admission);
                 // The batch lock ensures concurrent approvals share the same seat limit.
                 if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batch['seat_capacity']) {
@@ -1132,11 +1147,12 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $query = $pdo->prepare(
                 'SELECT a.admission_status, a.student_id, a.batch_id, a.admitted_on, a.recorded_admission_reference, a.portal_status, a.prn, g.is_dst_affiliated,
-                        ai.dgt_session, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
+                        acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
                         t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years
                  FROM admissions a
                  JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
                  JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+                 JOIN academic_sessions acs ON acs.id = ai.academic_session_id
                  JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
                  JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
                  JOIN cts_trades t ON t.id = u.cts_trade_id
@@ -1162,7 +1178,7 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             $this->requireAdmissionDate($current, $admission['admitted_on'], $today);
-            $this->requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date']);
+            $this->requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
             $this->requireTradeEntry($current, $admission['student']);
             if ((int) $current['is_dst_affiliated'] !== (int) $admission['is_dual_mode']) {
                 $pdo->rollBack();
@@ -1199,14 +1215,14 @@ final class AcademicAdmissionApi extends ApiModule
             $this->saveTraineeProfile((int) $current['student_id'], $instituteId, $student);
 
             $updateAdmission = $pdo->prepare(
-                "UPDATE admissions SET state_registration_number = ?, dgt_session_code = ?, admitted_on = ?,
+                "UPDATE admissions SET state_registration_number = ?, admitted_on = ?,
                         trainee_type = ?, is_dual_mode = ?, active_admission_undertaking_received = ?,
                         admission_status = 'PENDING', verification_status = 'PENDING',
                         decision_on = NULL, decision_note = NULL
                  WHERE id = ? AND institute_id = ?"
             );
             $updateAdmission->execute([
-                $admission['state_registration_number'], $admission['dgt_session_code'], $admission['admitted_on'],
+                $admission['state_registration_number'], $admission['admitted_on'],
                 $admission['trainee_type'], (int) $admission['is_dual_mode'],
                 (int) $admission['active_admission_undertaking_received'], $admissionId, $instituteId,
             ]);
@@ -1272,13 +1288,14 @@ final class AcademicAdmissionApi extends ApiModule
         $stmt = $this->db->prepare(
             "SELECT cy.id, cy.batch_id, b.batch_code, cy.course_year,
                     t.trade_name, t.duration_months, u.unit_number, s.shift_name,
-                    ai.dgt_session, ai.training_pattern,
-                    CASE ai.training_pattern WHEN 'REGULAR' THEN 'Regular (1-Year Trades / 2-Year Trades)' WHEN 'BATCH_I' THEN '6-Month Batch-I' WHEN 'BATCH_II' THEN '6-Month Batch-II' END AS training_pattern_label,
+                    acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern,
+                    CASE ai.training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
                     cy.planning_status,
                     cy.training_start_date, cy.expected_end_date
              FROM batch_course_years cy
              JOIN batches b ON b.id = cy.batch_id AND b.institute_id = cy.institute_id
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+             JOIN academic_sessions acs ON acs.id = ai.academic_session_id
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
@@ -1388,6 +1405,11 @@ final class AcademicAdmissionApi extends ApiModule
 
     public function academicAdmissionRoutes(string $method, string $path, ?array $session): bool
     {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/academic-sessions$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'GET') $this->academicSessions($session, (int) $m[1]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+        }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/course-years$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method === 'GET') $this->batchCourseYears($session, (int) $m[1]);

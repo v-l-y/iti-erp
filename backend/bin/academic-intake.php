@@ -40,7 +40,7 @@ HELP;
         }
         $pdo = Database::connection();
         if ($action === 'list' && $args === []) {
-            echo json_encode($pdo->query('SELECT id, dgt_session, training_pattern, admission_start_date, admission_end_date, training_start_date, training_period_end_date, expected_aitt_period, status, source_order_reference, created_at, updated_at FROM academic_intakes ORDER BY dgt_session DESC, training_pattern')->fetchAll(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), PHP_EOL;
+            echo json_encode($pdo->query('SELECT ai.id, acs.session_year AS dgt_session, acs.session_code, ai.academic_session_id, training_pattern, admission_start_date, admission_end_date, training_start_date, training_period_end_date, expected_aitt_period, status, source_order_reference, ai.created_at, ai.updated_at FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id ORDER BY acs.session_year DESC, training_pattern')->fetchAll(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), PHP_EOL;
             return;
         }
         if ($action === 'create' && in_array(count($args), [7, 8], true)) {
@@ -49,10 +49,14 @@ HELP;
             if (!preg_match('/^[0-9]{4}$/D', $session) || !in_array($pattern, self::PATTERNS, true)) {
                 throw new InvalidArgumentException(self::HELP);
             }
+            $find = $pdo->prepare('SELECT id FROM academic_sessions WHERE session_year = ?');
+            $find->execute([(int) $session]);
+            $sessionId = $find->fetchColumn();
+            if (!$sessionId) throw new InvalidArgumentException('Create the Academic Session first with academic-session.php create <year> <official-code>.');
             $dates = $this->dates($adStart, $adEnd, $trainStart, $trainEnd);
             $reference = $this->required($reference, 'Order reference');
-            $stmt = $pdo->prepare('INSERT INTO academic_intakes (dgt_session, training_pattern, admission_start_date, admission_end_date, training_start_date, training_period_end_date, expected_aitt_period, source_order_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-            $stmt->execute([(int) $session, $pattern, ...$dates, $expectedAittPeriod, $reference]);
+            $stmt = $pdo->prepare('INSERT INTO academic_intakes (academic_session_id, training_pattern, admission_start_date, admission_end_date, training_start_date, training_period_end_date, expected_aitt_period, source_order_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+            $stmt->execute([$sessionId, $pattern, ...$dates, $expectedAittPeriod, $reference]);
             echo 'Created academic intake ID ', $pdo->lastInsertId(), PHP_EOL;
             return;
         }

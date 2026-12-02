@@ -134,6 +134,10 @@ async function main() {
   const shifts = (await expectOk('List shifts', p1.get(`/api/master/shifts?institute_id=${inst.id}`))).data
   const electrician = trades.find(t => t.trade_name === 'Electrician')
   const shift = number => shifts.find(s => Number(s.shift_number) === number)
+  const sessions = (await expectOk('List Academic Sessions', p1.get(`${I}/academic-sessions`))).data
+  record('2026 official session code comes from master', sessions.some(s => Number(s.session_year) === 2026 && s.session_code === '82026'))
+  await expectError('Academic Sessions require institute membership', p1.get('/api/institutes/999999/academic-sessions'), 'FORBIDDEN', 403)
+  await expectError('Session Master is read-only over the API', p1.post(`${I}/academic-sessions`, {session_year: 2099, session_code: 'INVALID'}), 'METHOD_NOT_ALLOWED', 405)
   const intakes = (await expectOk('List Academic Intakes', p1.get(`${I}/academic-intakes`))).data
   const regular = intakes.find(x => Number(x.dgt_session) === 2026 && x.training_pattern === 'REGULAR' && x.status === 'ACTIVE')
   record('Seeded masters present (Electrician, shifts 1 and 6, 2026 REGULAR intake)', Boolean(electrician && shift(1) && shift(6) && regular))
@@ -192,6 +196,7 @@ async function main() {
   record('Current structure remains active', (await p1.get(`${I}/fee-structures`)).body.data.some(f=>Number(f.id)===structure&&f.status==='ACTIVE'))
 
   // Admission negatives
+  await expectError('Admission rejects a code from another session', p1.post(`${I}/admissions`, trainee(batch.id, { dgt_session_code: '82025' })), 'DGT_SESSION_ELIGIBILITY_FAILED', 422)
   await expectError('Admission after the intake closing date', p1.post(`${I}/admissions`, trainee(batch.id, { admitted_on: '2026-10-20' })), 'INVALID_ADMISSION_DATE')
   await expectError('Underage trainee (session cut-off 2012-08-17)', p1.post(`${I}/admissions`, trainee(batch.id, {}, { date_of_birth: '2012-09-01', tenth_passing_year: 2026 })), 'DGT_SESSION_ELIGIBILITY_FAILED')
   await expectError('8th-pass trainee for a 10th-pass trade', p1.post(`${I}/admissions`, trainee(batch.id, {}, { highest_qualification: '8TH', tenth_board: null, tenth_roll_number: null, tenth_passing_year: null, tenth_marks_percentage: null, tenth_science_mathematics: null })), 'TRADE_QUALIFICATION_NOT_MET')

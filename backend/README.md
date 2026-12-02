@@ -196,6 +196,8 @@ No admission opening date is published, so it stays NULL (Annexure-II row 17 is 
 ```sh
 P=${PHP:-php}
 G="$P backend/bin/global-master.php"; A="$P backend/bin/academic-intake.php"
+$P backend/bin/academic-session.php create 2026 82026
+$P backend/bin/academic-session.php create 2025 82025
 for s in 1 2 3 6 7 8; do $G shift create $s "Shift $s"; done
 $G trade create "Electrician" "DGT/1001" 24 20 10TH SCIENCE_MATHEMATICS 14 1001
 $G trade create "Fitter" "DGT/1002" 24 20 10TH SCIENCE_MATHEMATICS 14 1002
@@ -240,3 +242,15 @@ The script asks for the ITI MIS Code, then the current Principal's email or user
 The old Principal stays active while the invitation is pending or expires. When the new Principal successfully accepts the invitation, the account activation and Principal handover happen in one database transaction: the old institute membership is revoked and the new Principal membership is granted. Existing ERP records and audit history remain attached to their original users.
 
 The CLI change script is retained for trusted maintenance, but the normal Principal replacement flow is through the institute Administrator dashboard. The current schema includes `pending_principal_changes`, `pending_principal_permissions`, and `user_institute_permissions`; fresh databases receive them from `database/schema.sql`.
+
+## Academic Session master (local implementation, 2 December 2026)
+
+`academic_sessions` stores each official `session_year` and `session_code` once, with separate unique constraints. Trusted operators use `academic-session.php create <year> <official-code>` and `list`; the CLI intentionally provides no edit/delete operation. Record the code from the official source; never infer it from the year. Create the session before creating its intakes with `academic-intake.php` (which still accepts the session year and resolves its ID).
+
+`academic_intakes.academic_session_id` references this shared master; its unique key is `(academic_session_id, training_pattern)`. Batch links, dates, nullable admission opening, effective amendments and history remain unchanged. `admissions.dgt_session_code` is removed from storage. Existing API response keys `dgt_session` and `dgt_session_code` are derived aliases for compatibility; submitted admission codes must match the linked master. DOB rules are unchanged. Institute members read sessions at `GET /api/institutes/{id}/academic-sessions` under `institute.view`; writes over HTTP are unavailable.
+
+The Academic Intake screen includes the read-only Academic Sessions tab, intake year/code, and linked batch/admission displays. One-/two-year session ranges and six-month Batch-I/II labels are display values, not stored periods or generated official codes.
+
+For an existing **local** database: stop application writes, take a full backup, then preview `php backend/bin/upgrade-academic-sessions.php --session=2026:82026` (supply an explicitly verified mapping for every existing year). Apply with the same mappings plus `--apply --database=<configured-name>`. The upgrade refuses missing/conflicting codes before mutation, preserves record IDs/dates/history, and supports retry after MariaDB DDL auto-commits. Deploy matching API/UI together; the previous API requires the legacy columns and cannot run against the upgraded schema. Rollback requires the database backup and matching old code. No production upgrade is included.
+
+Migration regression: `php backend/tests/academic-session-migration.php` on a loopback test server creates a uniquely named fixture database without resetting existing data. It covers preview, missing/conflicting mappings, populated data preservation, unique/FK restrictions and rerun. Normal API/UI suites cover session reads and linked admissions.

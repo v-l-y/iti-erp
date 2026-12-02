@@ -111,6 +111,8 @@ try {
     foreach ([
         'students' => ['address_line', 'address_district', 'address_state', 'address_pin_code', 'tenth_board',
             'tenth_roll_number', 'tenth_passing_year', 'tenth_marks_percentage', 'tenth_science_mathematics', 'tenth_subject_basis'],
+        'academic_sessions' => ['session_year', 'session_code'],
+        'academic_intakes' => ['academic_session_id'],
         'cts_trades' => ['entry_qualification', 'entry_subjects', 'minimum_age_years'],
         'student_exam_attempts' => ['attendance_percentage', 'attendance_relaxation_reason'],
     ] as $table => $names) {
@@ -118,10 +120,26 @@ try {
         $tableColumns = $columnQuery->fetchAll(PDO::FETCH_COLUMN);
         foreach ($names as $name) {
             $good = in_array($name, $tableColumns, true);
-            echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "{$table}.{$name} (bin/upgrade-regulatory-schema.php)" . PHP_EOL;
+            echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "{$table}.{$name}" . PHP_EOL;
             $allGood = $allGood && $good;
         }
     }
+
+    foreach (['academic_sessions' => ['uq_academic_session_year' => 'session_year', 'uq_academic_session_code' => 'session_code'], 'academic_intakes' => ['uq_academic_intake_session_pattern' => 'academic_session_id,training_pattern']] as $table => $required) {
+        $indexQuery->execute([$table]);
+        $actual = [];
+        foreach ($indexQuery->fetchAll() as $row) {
+            if ((int) $row['NON_UNIQUE'] === 0) $actual[$row['INDEX_NAME']][] = $row['COLUMN_NAME'];
+        }
+        foreach ($required as $name => $columns) {
+            $good = implode(',', $actual[$name] ?? []) === $columns;
+            echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "$table.$name" . PHP_EOL;
+            $allGood = $allGood && $good;
+        }
+    }
+    $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='academic_intakes' AND COLUMN_NAME='academic_session_id' AND REFERENCED_TABLE_NAME='academic_sessions' AND REFERENCED_COLUMN_NAME='id'")->fetchColumn();
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'academic_intakes session foreign key' . PHP_EOL;
+    $allGood = $allGood && $good;
 
     $columnQuery->execute(['users']);
     $userCols = [];
