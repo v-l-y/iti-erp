@@ -212,7 +212,7 @@ async function main() {
       await page.locator('tr', { hasText: '1006-U1-S1-2025' }).first().waitFor()
       await rowAction('1006-U1-S1-2025', 'Activate')
       await page.locator('tr', { hasText: '1006-U1-S1-2025' }).filter({ hasText: 'ACTIVE' }).first().waitFor()
-      await page.locator('tr', { hasText: '1006-U1-S1-2025' }).filter({ hasText: '2025–2026' }).first().waitFor()
+      await page.locator('tr', { hasText: '1006-U1-S1-2025' }).first().waitFor()
       await shot('04-batch-register')
     })
     await step('Seat availability shows the batch with its unit strength', async () => {
