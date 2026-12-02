@@ -90,14 +90,13 @@ const profileFields = [
   { ...select('tenth_subject_basis','Trade subject eligibility',subjectBasisOptions), hidden: v => !tenthApplies(v), wide: true,
     hint: 'Eligibility चुने हुए trade के official entry rules के अनुसार जाँची जाएगी।' },
 ]
-const qualificationText = { '8TH': '8th pass', '10TH': '10th pass' }
 function batchValues(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
   const institute = session.activeInstitute
   const base = { info_institute: institute ? `${institute.official_name || institute.name} · MIS ${institute.mis_code || '-'}` : '' }
   if (!batch) return { ...base, info_trade: '', info_unit_shift: '', info_session: '', info_duration: '', info_window: '', info_seats: '', info_entry_qualification: '', dgt_session_code: '', is_dual_mode: '' }
   const entry = batch.entry_qualification
-    ? `${qualificationText[batch.entry_qualification]}${batch.entry_subjects === 'SCIENCE_MATHEMATICS' ? ' with Science and Mathematics (or a same-sector vocational subject)' : ''}${batch.minimum_age_years ? ` · minimum age ${batch.minimum_age_years} years` : ''}`
+    ? `${batch.entry_qualification}${batch.entry_subjects ? ` ${batch.entry_subjects}` : ''}${batch.minimum_age_years ? ` · minimum age ${batch.minimum_age_years} years` : ''}${batch.maximum_age_years ? ` · maximum age ${batch.maximum_age_years} years` : ''}`
     : 'Not recorded for this trade yet'
   return {
     ...base,

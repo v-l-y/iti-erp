@@ -57,7 +57,7 @@ final class AcademicAdmissionApi extends ApiModule
                         AND a.admission_status = 'APPROVED') AS approved_admissions,
                     (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id
                         AND a.admission_status IN ('PENDING', 'CORRECTION_REQUIRED')) AS pending_applications,
-                    t.trade_name, t.dgt_trade_code, t.duration_months, t.status AS trade_status, t.entry_qualification, t.entry_subjects, t.minimum_age_years,
+                    t.trade_name, t.dgt_trade_code, t.duration_months, t.status AS trade_status, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule,
                     u.affiliation_status, g.shift_id, s.shift_name, s.shift_number, s.status AS shift_status,
                     b.academic_intake_id, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern, CASE ai.training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
@@ -654,27 +654,39 @@ final class AcademicAdmissionApi extends ApiModule
     /**
      * DGT trade curriculum: "Entry Qualification" (8th or 10th pass, some trades with Science and Mathematics)
      * and "Minimum Age ... as on first day of academic session" (the intake's training start date).
+     * The syllabus wording is shown to users; the check uses the internal level/subject codes recorded with it.
+     * An optional maximum age (NULL = no upper limit) is applied on the same date when one is recorded.
      */
     private function requireTradeEntry(array $trade, array $student): void
     {
-        if ($trade['entry_qualification'] === null || $trade['entry_subjects'] === null || $trade['minimum_age_years'] === null) {
+        if ($trade['entry_qualification'] === null || $trade['entry_qualification_level'] === null
+            || $trade['entry_subject_rule'] === null || $trade['minimum_age_years'] === null) {
             ApiResponse::error('TRADE_ENTRY_RULES_MISSING',
                 "Record the DGT entry qualification and minimum age for {$trade['trade_name']} (global-master.php trade entry) before admitting trainees.", 422);
         }
         $rank = self::QUALIFICATION_RANK[$student['highest_qualification']] ?? 0;
-        if ($rank < self::QUALIFICATION_RANK[$trade['entry_qualification']]) {
-            $needed = $trade['entry_qualification'] === '8TH' ? '8th' : '10th';
-            ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} requires a {$needed} pass trainee (DGT entry qualification).", 422);
+        if ($rank < self::QUALIFICATION_RANK[$trade['entry_qualification_level']]) {
+            ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']}", 422);
         }
-        if ($trade['entry_subjects'] === 'SCIENCE_MATHEMATICS' && (int) ($student['tenth_science_mathematics'] ?? 0) !== 1) {
+        if ($trade['entry_subject_rule'] === 'SCIENCE_MATHEMATICS' && (int) ($student['tenth_science_mathematics'] ?? 0) !== 1) {
             ApiResponse::error('TRADE_SUBJECTS_NOT_MET',
-                "{$trade['trade_name']} requires 10th pass with Science and Mathematics, or a vocational subject in the same sector.", 422);
+                "{$trade['trade_name']} subject condition: " . ($trade['entry_subjects'] ?? 'Science and Mathematics'), 422);
         }
+        $start = new DateTimeImmutable($trade['training_start_date']);
         $years = (int) $trade['minimum_age_years'];
-        $latestBirth = (new DateTimeImmutable($trade['training_start_date']))->modify("-{$years} years")->format('Y-m-d');
+        $latestBirth = $start->modify("-{$years} years")->format('Y-m-d');
         if ($student['date_of_birth'] > $latestBirth) {
             ApiResponse::error('TRADE_MINIMUM_AGE_NOT_MET',
                 "{$trade['trade_name']} requires a minimum age of {$years} years on the session start date {$trade['training_start_date']}.", 422);
+        }
+        if ($trade['maximum_age_years'] !== null) {
+            $maximum = (int) $trade['maximum_age_years'];
+            // Older than the maximum: the (maximum + 1)th birthday falls on or before the session start date.
+            $tooOldBirth = $start->modify('-' . ($maximum + 1) . ' years')->format('Y-m-d');
+            if ($student['date_of_birth'] <= $tooOldBirth) {
+                ApiResponse::error('TRADE_MAXIMUM_AGE_EXCEEDED',
+                    "{$trade['trade_name']} allows a maximum age of {$maximum} years on the session start date {$trade['training_start_date']}.", 422);
+            }
         }
     }
 
@@ -740,7 +752,7 @@ final class AcademicAdmissionApi extends ApiModule
                     b.academic_intake_id, t.trade_name, u.unit_number,
                     acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date, g.is_dst_affiliated, s.shift_number,
-                    t.entry_qualification, t.entry_subjects, t.minimum_age_years
+                    t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
              FROM batches b
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
              JOIN academic_sessions acs ON acs.id = ai.academic_session_id
@@ -1154,7 +1166,7 @@ final class AcademicAdmissionApi extends ApiModule
             $query = $pdo->prepare(
                 'SELECT a.admission_status, a.student_id, a.batch_id, a.admitted_on, a.recorded_admission_reference, a.portal_status, a.prn, g.is_dst_affiliated,
                         acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
-                        t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years
+                        t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
                  FROM admissions a
                  JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
                  JOIN academic_intakes ai ON ai.id = b.academic_intake_id

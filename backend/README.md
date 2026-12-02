@@ -199,10 +199,12 @@ G="$P backend/bin/global-master.php"; A="$P backend/bin/academic-intake.php"
 $P backend/bin/academic-session.php create 2026 82026
 $P backend/bin/academic-session.php create 2025 82025
 for s in 1 2 3 6 7 8; do $G shift create $s "Shift $s"; done
-$G trade create "Electrician" "DGT/1001" 24 20 10TH SCIENCE_MATHEMATICS 14 1001
-$G trade create "Fitter" "DGT/1002" 24 20 10TH SCIENCE_MATHEMATICS 14 1002
-$G trade create "Mechanic Diesel" "DGT/1006" 12 24 10TH SCIENCE_MATHEMATICS 14 1006
-$G trade create "Data Entry Operator" "DGT/2015" 6 24 10TH ANY 14 2015
+$G trade create "Electrician" "DGT/1001" 24 20 1001
+$G trade create "Fitter" "DGT/1002" 24 20 1002
+$G trade create "Mechanic Diesel" "DGT/1006" 12 24 1006
+$G trade create "Data Entry Operator" "DGT/2015" 6 24 2015
+for id in 1 2 3; do $G trade entry $id 10TH SCIENCE_MATHEMATICS 14 - "Passed 10th class examination" "with Science and Mathematics or with vocational subject in same sector or its equivalent."; done
+$G trade entry 4 10TH ANY 14 - "Passed 10th class examination"
 CAL="DGT CTS Training Calendar Session 2026, File No. DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 08.05.2026"
 EXT="DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 09.10.2026 (final extension of CTS 2026-27 admission closing date)"
 WHY="Final extension of the admission closing date (initially 08.08.2026, extended up to 22.09.2026 by orders of 12.08, 27.08, 01.09 and 15.09.2026) to 15.10.2026"

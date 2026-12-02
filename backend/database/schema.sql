@@ -19,11 +19,17 @@ CREATE TABLE cts_trades (
 
     duration_months SMALLINT UNSIGNED NOT NULL,
     unit_strength SMALLINT UNSIGNED NOT NULL,
-    -- DGT curriculum "Entry Qualification" and "Minimum Age" for this trade.
-    -- NULL until the operator records them from the trade curriculum (global-master.php trade entry).
-    entry_qualification ENUM('8TH','10TH') NULL,
-    entry_subjects ENUM('ANY','SCIENCE_MATHEMATICS') NULL,
+    -- DGT curriculum "Entry Qualification" and "Minimum Age" for this trade, recorded with
+    -- global-master.php trade entry. Admissions are refused until the required values are present.
+    -- entry_qualification: the syllabus wording (required); entry_subjects: the syllabus subject
+    -- condition, NULL when there is none; maximum_age_years: NULL means no upper age limit.
+    entry_qualification VARCHAR(255) NULL,
+    entry_subjects VARCHAR(255) NULL,
     minimum_age_years TINYINT UNSIGNED NULL,
+    maximum_age_years TINYINT UNSIGNED NULL,
+    -- Internal codes for the automatic eligibility check (not shown on screen).
+    entry_qualification_level ENUM('8TH','10TH') NULL,
+    entry_subject_rule ENUM('ANY','SCIENCE_MATHEMATICS') NULL,
 
     status ENUM('ACTIVE', 'INACTIVE')
         NOT NULL DEFAULT 'ACTIVE',
@@ -42,7 +48,11 @@ CREATE TABLE cts_trades (
         CHECK (unit_strength > 0),
 
     CONSTRAINT chk_cts_minimum_age
-        CHECK (minimum_age_years IS NULL OR minimum_age_years BETWEEN 14 AND 25)
+        CHECK (minimum_age_years IS NULL OR minimum_age_years BETWEEN 14 AND 25),
+
+    CONSTRAINT chk_cts_maximum_age
+        CHECK (maximum_age_years IS NULL OR (maximum_age_years BETWEEN 14 AND 99
+            AND (minimum_age_years IS NULL OR maximum_age_years >= minimum_age_years)))
 
 ) ENGINE=InnoDB
   DEFAULT CHARSET=utf8mb4

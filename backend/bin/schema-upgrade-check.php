@@ -115,7 +115,7 @@ try {
         'academic_intakes' => ['academic_session_id'],
         'batch_course_years' => ['academic_intake_id'],
         'batch_course_year_date_history' => ['previous_academic_intake_id', 'new_academic_intake_id', 'change_source'],
-        'cts_trades' => ['entry_qualification', 'entry_subjects', 'minimum_age_years'],
+        'cts_trades' => ['entry_qualification', 'entry_subjects', 'minimum_age_years', 'maximum_age_years', 'entry_qualification_level', 'entry_subject_rule'],
         'student_exam_attempts' => ['attendance_percentage', 'attendance_relaxation_reason'],
     ] as $table => $names) {
         $columnQuery->execute([$table]);
@@ -123,7 +123,8 @@ try {
         foreach ($names as $name) {
             $good = in_array($name, $tableColumns, true);
             $script = ['academic_sessions' => ' (bin/upgrade-academic-sessions.php)', 'academic_intakes' => ' (bin/upgrade-academic-sessions.php)',
-                'batch_course_years' => ' (bin/upgrade-course-year-intakes.php)', 'batch_course_year_date_history' => ' (bin/upgrade-course-year-intakes.php)'][$table] ?? ' (bin/upgrade-regulatory-schema.php)';
+                'batch_course_years' => ' (bin/upgrade-course-year-intakes.php)', 'batch_course_year_date_history' => ' (bin/upgrade-course-year-intakes.php)'][$table]
+                ?? (in_array($name, ['maximum_age_years', 'entry_qualification_level', 'entry_subject_rule'], true) ? ' (bin/upgrade-trade-entry-text.php)' : ' (bin/upgrade-regulatory-schema.php)');
             echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "{$table}.{$name}" . ($good ? '' : $script) . PHP_EOL;
             $allGood = $allGood && $good;
         }
@@ -143,6 +144,11 @@ try {
     }
     $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='academic_intakes' AND COLUMN_NAME='academic_session_id' AND REFERENCED_TABLE_NAME='academic_sessions' AND REFERENCED_COLUMN_NAME='id'")->fetchColumn();
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'academic_intakes session foreign key' . PHP_EOL;
+    $allGood = $allGood && $good;
+
+    $textType = $db->query("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='cts_trades' AND COLUMN_NAME='entry_qualification'")->fetchColumn();
+    $good = $textType === 'varchar';
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'cts_trades.entry_qualification holds syllabus text' . ($good ? '' : ' (bin/upgrade-trade-entry-text.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
     $columnQuery->execute(['users']);

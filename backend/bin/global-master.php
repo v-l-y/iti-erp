@@ -12,10 +12,13 @@ final class GlobalMasterCommand
     php backend/bin/global-master.php <kind> update <id> <fields>
     php backend/bin/global-master.php <kind> status <id> <status>
     php backend/bin/global-master.php <kind> delete <id>
-    php backend/bin/global-master.php trade entry <id> <8TH|10TH> <ANY|SCIENCE_MATHEMATICS> <minimum-age>
+    php backend/bin/global-master.php trade entry <id> <8TH|10TH> <ANY|SCIENCE_MATHEMATICS> <minimum-age> <maximum-age|-> "<entry qualification text>" ["<subject condition text>"]
 
-    trade fields: "Trade name" DGT-code duration-months unit-strength [8TH|10TH ANY|SCIENCE_MATHEMATICS minimum-age] [trade-code]
-    Entry rules come from the trade's DGT curriculum ("Entry Qualification", "Minimum Age").
+    trade fields: "Trade name" DGT-code duration-months unit-strength [trade-code]
+    Entry rules come from the trade's DGT curriculum ("Entry Qualification", "Minimum Age"):
+      the qualification text (required) and subject condition text (required for SCIENCE_MATHEMATICS, otherwise
+      optional) are the syllabus wording; 8TH|10TH and ANY|SCIENCE_MATHEMATICS are the codes the admission check
+      uses; maximum-age "-" means no upper age limit.
     Admissions to a trade are refused until its entry rules are recorded; "entry" works on linked trades too.
     shift fields: shift-number "Shift name"
     Academic Intakes: use php backend/bin/academic-intake.php instead.
@@ -67,10 +70,10 @@ final class GlobalMasterCommand
             if ($action === 'delete' && !$args) {
                 $db->prepare("DELETE FROM $table WHERE id = ?")->execute([$id]);
             } elseif ($action === 'entry') {
-                if (count($args) !== 3) throw new InvalidArgumentException(self::USAGE);
+                if (!in_array(count($args), [5, 6], true)) throw new InvalidArgumentException(self::USAGE);
                 $rules = $this->entryRules($args);
-                $db->prepare('UPDATE cts_trades SET entry_qualification = ?, entry_subjects = ?, minimum_age_years = ? WHERE id = ?')
-                    ->execute([...array_values($rules), $id]);
+                $set = implode(' = ?, ', array_keys($rules)) . ' = ?';
+                $db->prepare("UPDATE cts_trades SET $set WHERE id = ?")->execute([...array_values($rules), $id]);
             } elseif ($action === 'status') {
                 $allowed = ['ACTIVE', 'INACTIVE'];
                 if (count($args) !== 1 || !in_array($args[0], $allowed, true)) {
@@ -106,16 +109,15 @@ final class GlobalMasterCommand
     private function fields(string $kind, array $args): array
     {
         $args = array_map('trim', $args);
-        if ($kind === 'trade' && in_array(count($args), [4, 5, 7, 8], true)) {
-            $withRules = count($args) >= 7;
-            $tradeCode = $args[$withRules ? 7 : 4] ?? null;
+        if ($kind === 'trade' && in_array(count($args), [4, 5], true)) {
+            $tradeCode = $args[4] ?? null;
             return [
                 'trade_name' => $this->text($args[0], 200),
                 'dgt_trade_code' => $this->text($args[1], 50),
                 'duration_months' => $this->number($args[2]),
                 'unit_strength' => $this->number($args[3]),
                 'trade_code' => $tradeCode !== null ? $this->text($tradeCode, 50) : null,
-            ] + ($withRules ? $this->entryRules(array_slice($args, 4, 3)) : []);
+            ];
         }
         if ($kind === 'shift' && count($args) === 2) {
             return ['shift_number' => $this->number($args[0]), 'shift_name' => $this->text($args[1], 100)];
@@ -125,12 +127,24 @@ final class GlobalMasterCommand
 
     private function entryRules(array $args): array
     {
-        [$qualification, $subjects, $age] = array_map('trim', $args);
-        if (!in_array($qualification, ['8TH', '10TH'], true) || !in_array($subjects, ['ANY', 'SCIENCE_MATHEMATICS'], true)
-            || !ctype_digit($age) || (int) $age < 14 || (int) $age > 25) {
-            throw new InvalidArgumentException('Entry rules: qualification 8TH or 10TH, subjects ANY or SCIENCE_MATHEMATICS, minimum age 14 to 25.');
+        [$level, $rule, $minimum, $maximum, $qualificationText] = array_map('trim', array_slice($args, 0, 5));
+        $subjectText = trim($args[5] ?? '');
+        if (!in_array($level, ['8TH', '10TH'], true) || !in_array($rule, ['ANY', 'SCIENCE_MATHEMATICS'], true)
+            || !ctype_digit($minimum) || (int) $minimum < 14 || (int) $minimum > 25
+            || ($maximum !== '-' && (!ctype_digit($maximum) || (int) $maximum < (int) $minimum || (int) $maximum > 99))) {
+            throw new InvalidArgumentException('Entry rules: qualification 8TH or 10TH, subjects ANY or SCIENCE_MATHEMATICS, minimum age 14 to 25, maximum age "-" or from the minimum to 99.');
         }
-        return ['entry_qualification' => $qualification, 'entry_subjects' => $subjects, 'minimum_age_years' => (int) $age];
+        if ($rule === 'SCIENCE_MATHEMATICS' && $subjectText === '') {
+            throw new InvalidArgumentException('Record the syllabus subject condition text for a SCIENCE_MATHEMATICS trade.');
+        }
+        return [
+            'entry_qualification' => $this->text($qualificationText, 255),
+            'entry_subjects' => $subjectText === '' ? null : $this->text($subjectText, 255),
+            'minimum_age_years' => (int) $minimum,
+            'maximum_age_years' => $maximum === '-' ? null : (int) $maximum,
+            'entry_qualification_level' => $level,
+            'entry_subject_rule' => $rule,
+        ];
     }
 
     private function number(string $value): int
