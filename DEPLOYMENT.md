@@ -188,8 +188,8 @@ instead of `apply-schema.php`. Without SSH, a one-time cron job can run
 Delete the cron job after it runs once and read its output in hPanel. Do not run `invite-principal.php` that way:
 its code would remain in the cron output.
 
-Never run the dummy-data loader (`frontend/tests/dummy-data.mjs`) or any test script against the live site or its
-database. They are not in the package.
+Never run the dummy-data loader (`frontend/tests/dummy-data.mjs`, recreated from Git history only for local testing) or any
+test script against the live site or its database. They are not in the repository or the package.
 
 **6. Checks after upload:**
 

@@ -113,6 +113,8 @@ try {
             'tenth_roll_number', 'tenth_passing_year', 'tenth_marks_percentage', 'tenth_science_mathematics', 'tenth_subject_basis'],
         'academic_sessions' => ['session_year', 'session_code'],
         'academic_intakes' => ['academic_session_id'],
+        'batch_course_years' => ['academic_intake_id'],
+        'batch_course_year_date_history' => ['previous_academic_intake_id', 'new_academic_intake_id', 'change_source'],
         'cts_trades' => ['entry_qualification', 'entry_subjects', 'minimum_age_years'],
         'student_exam_attempts' => ['attendance_percentage', 'attendance_relaxation_reason'],
     ] as $table => $names) {
@@ -120,7 +122,9 @@ try {
         $tableColumns = $columnQuery->fetchAll(PDO::FETCH_COLUMN);
         foreach ($names as $name) {
             $good = in_array($name, $tableColumns, true);
-            echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "{$table}.{$name}" . PHP_EOL;
+            $script = ['academic_sessions' => ' (bin/upgrade-academic-sessions.php)', 'academic_intakes' => ' (bin/upgrade-academic-sessions.php)',
+                'batch_course_years' => ' (bin/upgrade-course-year-intakes.php)', 'batch_course_year_date_history' => ' (bin/upgrade-course-year-intakes.php)'][$table] ?? ' (bin/upgrade-regulatory-schema.php)';
+            echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "{$table}.{$name}" . ($good ? '' : $script) . PHP_EOL;
             $allGood = $allGood && $good;
         }
     }
