@@ -104,6 +104,11 @@ try {
         echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "admissions.{$name}" . PHP_EOL;
         $allGood = $allGood && $good;
     }
+    // Retired with the NCVT MIS seat matrix screen (03.12.2026).
+    $columnQuery->execute(['itsu_register']);
+    $good = !in_array('instructor_name', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'itsu_register.instructor_name removed' . ($good ? '' : ' (bin/upgrade-remove-itsu-instructor.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
 
 
 
@@ -115,14 +120,13 @@ try {
         'cts_trades' => ['entry_qualification', 'entry_subjects', 'minimum_age_years', 'maximum_age_years', 'entry_qualification_level', 'entry_subject_rule'],
         'student_exam_attempts' => ['attendance_percentage', 'attendance_relaxation_reason'],
         'student_fee_accounts' => ['opening_reason'],
-        'itsu_register' => ['instructor_name'],
     ] as $table => $names) {
         $columnQuery->execute([$table]);
         $tableColumns = $columnQuery->fetchAll(PDO::FETCH_COLUMN);
         foreach ($names as $name) {
             $good = in_array($name, $tableColumns, true);
             $script = ['academic_sessions' => ' (bin/upgrade-academic-sessions.php)', 'academic_intakes' => ' (bin/upgrade-academic-sessions.php)',
-                'batch_course_years' => ' (bin/upgrade-course-year-intakes.php)', 'batch_course_year_date_history' => ' (bin/upgrade-course-year-intakes.php)', 'student_fee_accounts' => ' (bin/upgrade-fee-account-recovery.php)', 'itsu_register' => ' (bin/upgrade-itsu-instructor.php)'][$table]
+                'batch_course_years' => ' (bin/upgrade-course-year-intakes.php)', 'batch_course_year_date_history' => ' (bin/upgrade-course-year-intakes.php)', 'student_fee_accounts' => ' (bin/upgrade-fee-account-recovery.php)'][$table]
                 ?? (in_array($name, ['maximum_age_years', 'entry_qualification_level', 'entry_subject_rule'], true) ? ' (bin/upgrade-trade-entry-text.php)' : ' (bin/upgrade-regulatory-schema.php)');
             echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "{$table}.{$name}" . ($good ? '' : $script) . PHP_EOL;
             $allGood = $allGood && $good;

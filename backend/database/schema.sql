@@ -410,8 +410,6 @@ CREATE TABLE itsu_register (
     trade_unit_id BIGINT UNSIGNED NOT NULL,
     shift_id BIGINT UNSIGNED NOT NULL,
     is_dst_affiliated BOOLEAN NOT NULL,
-    -- Instructor of this unit and shift as shown on the NCVT MIS seat matrix. Optional, free text.
-    instructor_name VARCHAR(99) NULL,
 
     status ENUM('ACTIVE', 'INACTIVE')
         NOT NULL DEFAULT 'ACTIVE',
