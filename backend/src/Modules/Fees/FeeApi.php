@@ -505,12 +505,19 @@ final class FeeApi extends ApiModule
             $balanceQuery = $pdo->prepare('SELECT COALESCE(SUM(debit_amount - credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?');
             $balanceQuery->execute([$instituteId, $accountId]);
             $balance = Money::parseSignedCents((string) $balanceQuery->fetchColumn());
-            $nextDue = $balance <= 0 ? null : $dueDate;
+            $oldDue = $accountRow['next_due_date'];
+            // A part payment keeps the current due date unless one is given. Moving an existing due date is the
+            // Principal's standalone due-date change (fees.sensitive), so a payment cannot be used to postpone it.
+            $nextDue = $balance <= 0 ? null : ($dueDate ?? $oldDue);
             if ($balance > 0 && $nextDue === null) {
                 $pdo->rollBack();
                 ApiResponse::error('NEXT_DUE_DATE_REQUIRED', 'Set the next due date for the remaining balance.', 422);
             }
-            $oldDue = $accountRow['next_due_date'];
+            if ($balance > 0 && $oldDue !== null && $nextDue !== $oldDue
+                && !$this->instituteAuthorizer->allows((int) $session['user_id'], $instituteId, 'fees.sensitive')) {
+                $pdo->rollBack();
+                ApiResponse::error('DUE_DATE_CHANGE_FORBIDDEN', "Only the Principal can change the due date. Leave it as {$oldDue} to record this payment.", 403);
+            }
             if ($oldDue !== $nextDue) {
                 $pdo->prepare('UPDATE student_fee_accounts SET next_due_date = ? WHERE id = ? AND institute_id = ?')->execute([$nextDue, $accountId, $instituteId]);
                 $source = $balance <= 0 ? 'SETTLEMENT' : 'PAYMENT';

@@ -55,6 +55,12 @@ final class FeeWorkflowApi extends ApiModule
         }
 
         $nextDue = $net > 0 ? ($requestedDueDate ?? $account['next_due_date']) : null;
+        // Only the Principal (fees.sensitive) moves an existing due date; other postings keep it.
+        if ($net > 0 && $account['next_due_date'] !== null && $nextDue !== $account['next_due_date']
+            && !$this->instituteAuthorizer->allows($actorId, $instituteId, 'fees.sensitive')) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            ApiResponse::error('DUE_DATE_CHANGE_FORBIDDEN', "Only the Principal can change the due date. Leave it as {$account['next_due_date']}.", 403);
+        }
         if ($net > 0 && $nextDue === null) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error('NEXT_DUE_DATE_REQUIRED', 'Set a next due date for the outstanding balance.', 422);

@@ -15,6 +15,22 @@ final class InstituteAuthorizer
             ApiResponse::error('INSTITUTE_REQUIRED', 'Select an institute.', 400);
         }
 
+        $access = $this->access((int) $session['user_id'], $instituteId, $permission);
+        if (!$access) {
+            $this->auditLogger->record((int) $session['user_id'], (int) $session['user_id'], $instituteId, 'INSTITUTE_ACCESS', 'DENIED');
+            ApiResponse::error('FORBIDDEN', 'You do not have permission for this institute action.', 403);
+        }
+        return $access;
+    }
+
+    /** Whether the user holds an effective institute permission, without responding or auditing. */
+    public function allows(int $userId, int $instituteId, string $permission): bool
+    {
+        return $instituteId > 0 && $this->access($userId, $instituteId, $permission) !== null;
+    }
+
+    private function access(int $userId, int $instituteId, string $permission): ?array
+    {
         $stmt = $this->db->prepare(
             "SELECT i.id, i.official_name, i.mis_code, r.code AS role
              FROM user_institute_roles m
@@ -27,12 +43,11 @@ final class InstituteAuthorizer
                )
              LIMIT 1"
         );
-        $stmt->execute([$session['user_id'], $instituteId, $permission, PermissionPolicy::LEGACY[$permission] ?? $permission]);
+        $stmt->execute([$userId, $instituteId, $permission, PermissionPolicy::LEGACY[$permission] ?? $permission]);
         $access = $stmt->fetch();
         if (!$access || !in_array($access['role'], ['PRINCIPAL', 'ADMINISTRATOR'], true) || ($access['role'] !== 'PRINCIPAL' && !in_array($permission, PermissionPolicy::ADMINISTRATOR, true))
             || str_contains($permission, 'delete')) {
-            $this->auditLogger->record((int) $session['user_id'], (int) $session['user_id'], $instituteId, 'INSTITUTE_ACCESS', 'DENIED');
-            ApiResponse::error('FORBIDDEN', 'You do not have permission for this institute action.', 403);
+            return null;
         }
         return $access;
     }
