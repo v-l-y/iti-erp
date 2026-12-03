@@ -172,6 +172,19 @@ async function prefillResubmission(values) {
     principal_note: row.admission_status === 'CORRECTION_REQUIRED' ? (row.decision_note || '') : '',
   }
 }
+// One admission register: each step opens its form for the chosen row (the forms' own tabs are hidden).
+const registerActions = [{
+  label: 'View application', icon: 'pi pi-eye', detailsEndpoint: (row,id) => `/api/institutes/${id}/admissions/${row.id}`,
+  detailSummaryTitle: 'Submitted application (22 official fields)', detailsTransform: applicationView,
+  // Decide from the application being read: the review form opens with this application and decision chosen.
+  detailActions: [['Approve','APPROVED','pi pi-check','success'],['Return for correction','CORRECTION_REQUIRED','pi pi-undo','warn'],['Reject','REJECTED','pi pi-times','danger']]
+    .map(([label, decision, icon, severity]) => ({ label, icon, severity, permission: 'admission.review', section: 'verification',
+      when: row => row.admission_status === 'PENDING',
+      openForm: row => ({ admission_id: row.id, admission_status: decision }) })),
+}, { label: 'Review', icon: 'pi pi-check-square', permission: 'admission.review', section: 'verification', when: editableAdmission, openForm: row => ({ admission_id: row.id }) },
+{ label: 'Edit application', icon: 'pi pi-pencil', permission: 'admission.manage', section: 'resubmit', when: row => editableAdmission(row) && ['NOT_TRACKED','SENT_BACK'].includes(row.portal_status), openForm: row => ({ admission_id: row.id }) },
+{ label: 'DET / SIDH status', icon: 'pi pi-send', permission: 'admission.portal', section: 'portal', when: row => ['PENDING','CORRECTION_REQUIRED','APPROVED'].includes(row.admission_status), openForm: row => ({ admission_id: row.id }) },
+{ label: 'Admission history', icon: 'pi pi-history', detailsEndpoint: (row,id) => `/api/institutes/${id}/admissions/${row.id}/history` }]
 const definition = {
   writePermission: 'admission.manage',
   sectionGroups: [
@@ -180,9 +193,9 @@ const definition = {
   ],
   title: 'Admissions', subtitle: 'Capture trainee information, review the application and link approved enrollment', readiness: 'Applications & decisions connected',
   sections: [
-    application,
+    { ...application, columns: [...application.columns, 'prn'], rowActions: registerActions },
     {
-      ...application, id: 'resubmit', savedMessage: () => 'Application saved · Principal review pending.', createLabel: 'Edit admission', formTitle: 'Edit admission', deriveValues: prefillResubmission, label: 'Edit application', title: 'Edit pending or returned application',
+      ...application, id: 'resubmit', menuHidden: true, savedMessage: () => 'Application saved · Principal review pending.', createLabel: 'Edit admission', formTitle: 'Edit admission', deriveValues: prefillResubmission, label: 'Edit application', title: 'Edit pending or returned application',
       description: 'Choosing an application fills in its saved details; change only what needs correcting. Keep the saved trainee details if the profile is shared with an earlier admission. Resolve migrated or verified record corrections through Bihar DET or SIDH.',
       fields: [
         field('admission_id','Application','select',true,[],'',false,{
@@ -202,7 +215,7 @@ const definition = {
         resubmission_note: values.resubmission_note || null,
       }),
     },
-    { id: 'portal', serverPaging: true, writePermission: 'admission.portal', label: 'Bihar DET / SIDH', title: 'Bihar DET and SIDH status',
+    { id: 'portal', menuHidden: true, serverPaging: true, writePermission: 'admission.portal', label: 'Bihar DET / SIDH', title: 'Bihar DET and SIDH status',
       description: 'Record the status shown in Bihar DET or SIDH. Enter the official PRN when SIDH verification is confirmed.',
       endpoint: admissionEndpoint, createLabel: 'Update portal status', formTitle: 'Update official portal status',
       columns: ['id','full_name','state_registration_number','admission_status','portal_status','portal_reference','prn','portal_updated_by','portal_updated_at'],
@@ -219,18 +232,8 @@ const definition = {
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${values.admission_id}/portal-status`,
       toPayload: ({ portal_status, portal_reference, prn }) => ({ portal_status, portal_reference, ...(portal_status === 'SIDH_VERIFIED' ? { prn } : {}) }),
     },
-    { id: 'verification', serverPaging: true, createLabel: 'Review admission', formTitle: 'Review admission', writePermission: 'admission.review', label: 'Admission review', title: 'Admission review', description: 'Request corrections, approve, or end an application. Approval creates one enrollment and occupies one seat after the details are checked. Record Bihar DET/SIDH status and PRN separately.', endpoint: admissionEndpoint,
-      columns: ['id','full_name','batch_code','admitted_on','admission_status','portal_status','prn','decision_note'], rowActions: [{
-      label: 'View application', icon: 'pi pi-eye', detailsEndpoint: (row,id) => `/api/institutes/${id}/admissions/${row.id}`,
-      detailSummaryTitle: 'Submitted application (22 official fields)', detailsTransform: applicationView,
-      // Decide from the application being read: the review form opens with this application and decision chosen.
-      detailActions: [['Approve','APPROVED','pi pi-check','success'],['Return for correction','CORRECTION_REQUIRED','pi pi-undo','warn'],['Reject','REJECTED','pi pi-times','danger']]
-        .map(([label, decision, icon, severity]) => ({ label, icon, severity, permission: 'admission.review',
-          when: row => row.admission_status === 'PENDING',
-          openForm: row => ({ admission_id: row.id, admission_status: decision }) })),
-    }, {
-      label: 'Admission history', detailsEndpoint: (row,id) => `/api/institutes/${id}/admissions/${row.id}/history`,
-    }], validate: (values, options) => {
+    { id: 'verification', menuHidden: true, serverPaging: true, createLabel: 'Review admission', formTitle: 'Review admission', writePermission: 'admission.review', label: 'Admission review', title: 'Admission review', description: 'Request corrections, approve, or end an application. Approval creates one enrollment and occupies one seat after the details are checked. Record Bihar DET/SIDH status and PRN separately.', endpoint: admissionEndpoint,
+      columns: ['id','full_name','batch_code','admitted_on','admission_status','portal_status','prn','decision_note'], rowActions: registerActions, validate: (values, options) => {
       const row = options.admission_id?.find(item => item.value === values.admission_id)?.source
       const verified = row?.portal_status === 'SIDH_VERIFIED'
       return {
@@ -252,8 +255,8 @@ const definition = {
       cellValue: (row, column) => column === 'fee_account_status'
         ? ({ OPEN: 'Open', CLOSED: 'Closed', PENDING_STRUCTURE: 'Pending: fee structure required' }[row.fee_account_status] || row.fee_account_status) : row[column], label: 'Enrollments', title: 'Approved enrollment register', description: 'Created automatically when an admission is approved. Do not create another admission for Second Year. SIDH verification and PRN are tracked separately.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, readOnly: true, rowActions: [{
       label: 'Fee account', when: row => can('fees.view') && Boolean(row.fee_account_id), detailsEndpoint: (row,id) => `/api/institutes/${id}/enrollments/${row.id}/fee-account`,
-    }], fields: [] },
-    { id: 'enrollmentStatus', serverPaging: true, createLabel: 'Update enrollment status', formTitle: 'Update enrollment status', writePermission: 'admission.review', label: 'Enrollment status', title: 'Complete or end enrollment', description: 'Complete an enrollment after the required Course Years pass, or record a withdrawal or cancellation with a reason. The fee account stays open: settle dues or refund any credit in Fees.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, submitEndpoint: (values,id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`, toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }), fields: [
+    }, { label: 'Complete or end', icon: 'pi pi-flag', permission: 'admission.review', section: 'enrollmentStatus', when: row => row.status === 'ACTIVE', openForm: row => ({ enrollment_id: row.id }) }], fields: [] },
+    { id: 'enrollmentStatus', menuHidden: true, serverPaging: true, createLabel: 'Update enrollment status', formTitle: 'Update enrollment status', writePermission: 'admission.review', label: 'Enrollment status', title: 'Complete or end enrollment', description: 'Complete an enrollment after the required Course Years pass, or record a withdrawal or cancellation with a reason. The fee account stays open: settle dues or refund any credit in Fees.', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, submitEndpoint: (values,id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`, toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }), fields: [
       field('enrollment_id','Active enrollment','select',true,[],'Choose the enrollment to update',false,{ serverSearch: true, serverQuery: 'status=ACTIVE', endpoint: id => id ? `/api/institutes/${id}/enrollments` : null, filter: row => row.status === 'ACTIVE', label: row => `#${row.id} · ${row.full_name} · ${row.batch_code}` }),
       select('status','Final status',['COMPLETED','WITHDRAWN','CANCELLED']),
       field('reason','Reason','textarea',true),

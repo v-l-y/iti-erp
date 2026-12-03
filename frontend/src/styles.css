@@ -239,6 +239,12 @@ body { background: #edf1f5; color: #26364a; }
 .command-count { border-left: 1px solid #dce3ec; padding-left: 10px; color: #7b8798; font-size: .75rem; }
 .erp-record-layout { display: grid; grid-template-columns: 220px minmax(0,1fr); gap: 14px; align-items: start; }
 .erp-record-layout .section-menu { border-radius: 7px; padding: 12px 7px; }
+.erp-record-layout.single-section { grid-template-columns: minmax(0,1fr); }
+.page-heading > div:first-child { min-width: 0; }
+.page-heading .command-actions { flex: none; flex-wrap: nowrap; }
+/* Row actions stay on one line: at most two buttons, then "More". */
+.erp-table td.cell-actions { white-space: nowrap; }
+.erp-table td.cell-actions .p-button { white-space: nowrap; }
 .section-menu-icon, .section-chevron { color: #8292a6; }
 .section-button { gap: 9px; min-height: 39px; padding: 9px 10px; }
 .section-button span { flex: 1; }

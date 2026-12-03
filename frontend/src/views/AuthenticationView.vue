@@ -152,7 +152,7 @@ async function savePermissions() {
 
 <template>
   <section class="module-page">
-    <div class="page-heading"><div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> Access</p><h1>Users & permissions</h1><p class="page-subtitle">Review the signed-in account, institute memberships and server-granted access.</p></div><Tag value="Live access context" severity="success" /></div>
+    <div class="page-heading"><div><h1>Users & permissions</h1><p class="page-subtitle">Review the signed-in account, institute memberships and server-granted access.</p></div><Tag value="Live access context" severity="success" /></div>
     <div class="notice" role="note">Permissions shown here are effective for this institute only.<template v-if="canManage"> The Principal controls users and permissions. Each institute can have one active Administrator; revoke the current Administrator before creating a replacement.</template></div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div><div v-if="error" class="notice error-notice" role="alert">{{ error }}</div>
     <div class="erp-record-layout access-layout">

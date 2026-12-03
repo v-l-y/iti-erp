@@ -5,17 +5,24 @@ import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { formatIst } from '../lib/datetime'
+import Menu from 'primevue/menu'
 
 const props = defineProps({ definition: { type: Object, required: true } })
 const route = useRoute()
 const router = useRouter()
+function openActionMenu(event, row) {
+  actionMenuItems.value = visibleActions(row).slice(1).map(action => ({ label: action.label, icon: action.icon, command: () => doAction(row, action) }))
+  actionMenu.value.toggle(event)
+}
 const module = computed(() => props.definition)
 const selected = ref('')
 const currentGroup = computed(() => module.value.sectionGroups?.find(group => group.ids.includes(selected.value)))
 const screenTitle = computed(() => currentGroup.value?.title || module.value.title)
-const menuSections = computed(() => currentGroup.value
+// A section marked menuHidden lists the same records as another one; it is reached through that list's row
+// actions (its form opens prefilled) and appears in the menu only while it is open.
+const menuSections = computed(() => (currentGroup.value
   ? module.value.sections.filter(item => currentGroup.value.ids.includes(item.id))
-  : module.value.sections)
+  : module.value.sections).filter(item => !item.menuHidden || item.id === selected.value))
 
 const form = ref({})
 const dialogVisible = ref(false)
@@ -292,6 +299,40 @@ watch(() => [props.definition, route.query.tab], () => {
 }, { immediate: true })
 watch(() => [selected.value, session.activeInstitute?.id, route.path], loadRecords, { immediate: true })
 function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
+// Row actions: up to two show as buttons; with more, the first stays a button and the rest go under "More".
+const actionMenu = ref(null)
+const actionMenuItems = ref([])
+function visibleActions(row) {
+  return (section.value.rowActions || []).filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(row)))
+}
+function doAction(row, action) {
+  if (action.to) return router.push(action.to(row))
+  if (action.section) return openSectionForm(action.section, action.openForm?.(row) || {})
+  return action.openForm ? openForm(action.openForm(row)) : runAction(row, action)
+}
+// Opens another section's form from this list; when that form closes, the list it was opened from returns
+// with its search, and the saved message stays.
+const returnSection = ref(null)
+async function openSectionForm(sectionId, values) {
+  if (sectionId && sectionId !== section.value.id) {
+    const from = { id: section.value.id, search: searchText.value }
+    await router.replace({ query: { ...route.query, tab: sectionId } })
+    await nextTick()
+    returnSection.value = from
+  }
+  openForm(values)
+}
+watch(dialogVisible, async open => {
+  if (open || !returnSection.value) return
+  const back = returnSection.value
+  returnSection.value = null
+  await nextTick()
+  const kept = notice.value
+  await router.replace({ query: { ...route.query, tab: back.id } })
+  await nextTick()
+  notice.value = kept
+  searchText.value = back.search
+})
 // Server-searched pickers: up to 20 matches per query; the chosen record is kept so the field always shows it.
 const SEARCH_LIMIT = 20
 const optionSearchTimers = {}
@@ -339,6 +380,8 @@ function openForm(initialValues = {}) {
   form.value = { ...form.value, ...normalized }
   dialogVisible.value = true
   resolveSearchedValues()
+  // A preset account (row action) loads the charges that depend on it.
+  for (const item of section.value.fields) if (normalized[item.name]) loadDependentOptionsFor(item)
 }
 function checkTypedDate(name, event) {
   const text = event.target.value.trim()
@@ -460,7 +503,7 @@ async function runAction(row, action) {
       const shaped = action.detailsTransform ? action.detailsTransform(data) : data
       detailSummaryTitle.value = action.detailSummaryTitle || 'Account summary'
       detailFollowUps.value = (action.detailActions || []).filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(row)))
-        .map(item => ({ label: item.label, icon: item.icon, severity: item.severity, open: () => { detailVisible.value = false; openForm(item.openForm(row)) } }))
+        .map(item => ({ label: item.label, icon: item.icon, severity: item.severity, open: () => { detailVisible.value = false; openSectionForm(item.section, item.openForm(row)) } }))
       detailRecord.value = Array.isArray(shaped) ? { [action.label]: shaped } : shaped
     } catch (error) {
       detailRecord.value = null
@@ -569,32 +612,31 @@ async function submitActionDueDate() {
 
 <template>
   <section class="module-page">
+    <!-- The top bar already shows the breadcrumb; the section title, count and source appear once, in the list panel. -->
     <div class="page-heading">
-      <div><p class="eyebrow">ITI ERP <span class="crumb-separator">/</span> {{ screenTitle }}</p><h1>{{ screenTitle }}</h1><p class="page-subtitle">{{ currentGroup?.subtitle || module.subtitle }}</p></div>
-    </div>
-    <div class="erp-command-bar">
-      <div class="command-context"><i class="pi pi-table"></i><strong>{{ section.label }}</strong><span class="command-count">{{ listError ? 'Register unavailable' : previewMode ? 'Preview only' : (loading ? 'Loading…' : `${recordCount} records`) }}</span></div>
+      <div><h1>{{ screenTitle }}</h1><p class="page-subtitle">{{ currentGroup?.subtitle || module.subtitle }}</p></div>
       <div class="command-actions"><Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" /><span v-if="!section.noCreate && !section.readOnly" :title="createDisabledReason()"><Button :label="section.createLabel || 'New record'" icon="pi pi-plus" :disabled="!canCreate" @click="openForm" /></span></div>
     </div>
     <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div>
     <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
-    <div class="erp-record-layout">
-      <aside class="section-menu" :aria-label="screenTitle + ' sections'">
+    <div :class="['erp-record-layout', { 'single-section': menuSections.length < 2 }]">
+      <aside v-if="menuSections.length > 1" class="section-menu" :aria-label="screenTitle + ' sections'">
         <p class="section-label">{{ screenTitle }}</p>
         <button v-for="item in menuSections" :key="item.id" type="button" :class="['section-button',{selected:section.id===item.id}]" :aria-current="section.id===item.id?'page':undefined" @click="pick(item.id)">
           <i class="pi pi-folder section-menu-icon"></i><span>{{ item.label }}</span><i class="pi pi-angle-right section-chevron"></i>
         </button>
       </aside>
       <section class="erp-list-panel">
-        <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><div class="list-tools"><InputText v-if="(recordCount || searchText) && (!$slots[section.id] || section.searchableSlot)" v-model="searchText" class="erp-search" type="search" :aria-label="`Search ${section.title}`" :placeholder="`Search ${section.title.toLocaleLowerCase()}…`" /><span class="table-filter-hint"><i class="pi pi-database"></i> {{ endpoint && !previewMode ? 'Institute records' : 'Local preview' }}</span></div></div>
+        <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><div class="list-tools"><InputText v-if="(recordCount || searchText) && (!$slots[section.id] || section.searchableSlot)" v-model="searchText" class="erp-search" type="search" :aria-label="`Search ${section.title}`" :placeholder="`Search ${section.title.toLocaleLowerCase()}…`" /><span v-if="previewMode || !endpoint" class="table-filter-hint"><i class="pi pi-database"></i> Local preview</span></div></div>
         <div v-if="listError" class="notice error-notice" role="alert">{{ listError }}</div>
         <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :open-form="openForm" />
         <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :lazy="serverPaged" :total-records="serverPaged ? totalRecords : undefined" :paginator="(serverPaged ? totalRecords : filteredRecords.length) > PAGE_SIZE" :rows="PAGE_SIZE" @page="onPage" class="erp-table" :row-hover="true" scrollable responsive-layout="scroll" :loading="loading">
           <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :body-class="nowrapColumn(column)"><template #body="{ data }">{{ section.cellValue ? formatIst(section.cellValue(data, column)) : formatDetail(column, data[column]) }}</template></Column>
-          <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right" body-class="cell-actions"><template #body="{ data }"><template v-for="action in section.rowActions.filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(data)))" :key="action.label"><RouterLink v-if="action.to" :to="action.to(data)" class="p-button p-button-sm p-button-secondary">{{ action.label }}</RouterLink><Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="action.openForm ? openForm(action.openForm(data)) : runAction(data, action)" /></template></template></Column>
+          <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right" body-class="cell-actions"><template #body="{ data }"><template v-for="(action, index) in visibleActions(data)" :key="action.label"><template v-if="index === 0 || visibleActions(data).length <= 2"><RouterLink v-if="action.to" :to="action.to(data)" class="p-button p-button-sm p-button-secondary">{{ action.label }}</RouterLink><Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="doAction(data, action)" /></template></template><Button v-if="visibleActions(data).length > 2" label="More" icon="pi pi-angle-down" icon-pos="right" size="small" severity="secondary" text aria-haspopup="true" :aria-label="`More actions`" @click="openActionMenu($event, data)" /></template></Column>
           <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (canCreate && !section.noCreate ? (section.emptyHint || 'Create a record to start using this register.') : 'Saved records will appear here when available.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
         </DataTable>
-        <div v-if="!listError && !$slots[section.id]" class="erp-list-footer"><span>{{ serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : `${totalRecords} records`) : (filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records`) }}</span><span>{{ endpoint && !previewMode ? 'Connected to institute workspace' : 'Local preview: changes are not saved' }}</span></div>
+        <div v-if="!listError && !$slots[section.id]" class="erp-list-footer"><span>{{ serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : `${totalRecords} records`) : (filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records`) }}</span><span v-if="previewMode || !endpoint">Local preview: changes are not saved</span></div>
+        <Menu ref="actionMenu" :model="actionMenuItems" popup />
       </section>
     </div>
     <Dialog v-model:visible="dialogVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">

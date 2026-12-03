@@ -57,7 +57,7 @@ async function signOut() {
             </RouterLink>
           </section>
         </nav>
-        <div class="sidebar-bottom"><span class="sidebar-status-dot"></span><span>{{ previewMode ? 'Blueprint preview' : 'Institute workspace' }}</span></div>
+        <div v-if="previewMode" class="sidebar-bottom"><span class="sidebar-status-dot"></span><span>Blueprint preview</span></div>
       </aside>
       <div class="workspace">
         <header class="topbar">
