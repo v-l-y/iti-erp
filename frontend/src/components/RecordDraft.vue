@@ -10,10 +10,6 @@ import Menu from 'primevue/menu'
 const props = defineProps({ definition: { type: Object, required: true } })
 const route = useRoute()
 const router = useRouter()
-function openActionMenu(event, row) {
-  actionMenuItems.value = visibleActions(row).slice(1).map(action => ({ label: action.label, icon: action.icon, command: () => doAction(row, action) }))
-  actionMenu.value.toggle(event)
-}
 const module = computed(() => props.definition)
 const selected = ref('')
 const currentGroup = computed(() => module.value.sectionGroups?.find(group => group.ids.includes(selected.value)))
@@ -304,6 +300,10 @@ const actionMenu = ref(null)
 const actionMenuItems = ref([])
 function visibleActions(row) {
   return (section.value.rowActions || []).filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(row)))
+}
+function openActionMenu(event, row) {
+  actionMenuItems.value = visibleActions(row).slice(1).map(action => ({ label: action.label, icon: action.icon, command: () => doAction(row, action) }))
+  actionMenu.value.toggle(event)
 }
 function doAction(row, action) {
   if (action.to) return router.push(action.to(row))
