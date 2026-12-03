@@ -2,6 +2,7 @@
 import { can } from '../lib/session'
 import RecordDraft from '../components/RecordDraft.vue'
 import SeatAvailability from '../components/SeatAvailability.vue'
+import SeatMatrix from '../components/SeatMatrix.vue'
 import { field, select } from '../lib/fields'
 
 // The global calendar is maintained by a trusted operator; institutes consume it.
@@ -23,7 +24,7 @@ const definition = {
   title: 'Batches',
   sectionGroups: [
     {title:'Academic Intake',subtitle:'View the shared admission sessions and training calendars.',ids:['sessions','intakes','calendarHistory']},
-    {title:'Batch',subtitle:'Create a batch from an active ITSU and compatible intake. Course-year dates are created with the batch and can be adjusted here.',ids:['batches','availability','courseYears','courseYearHistory']},
+    {title:'Batch',subtitle:'Create a batch from an active ITSU and compatible intake. Course-year dates are created with the batch and can be adjusted here.',ids:['batches','availability','seatMatrix','courseYears','courseYearHistory']},
   ],
   subtitle: 'Use the shared DGT calendar to create institute batches and manage course-year dates.',
   readiness: 'Academic Intake, batch and course-year workflow',
@@ -90,6 +91,11 @@ const definition = {
       id: 'availability', label: 'Seat Availability', title: 'Intake-wise Seat Availability',
       description: 'Choose an intake and trade to see unit/shift capacity, filled seats, vacancies and pending applications.',
       endpoint: id => instituteEndpoint(id, 'batches'), readOnly: true, preserveRecordsOnRefresh: true, fields: [],
+    },
+    {
+      id: 'seatMatrix', label: 'Seat Matrix', title: 'Seat Matrix (NCVT MIS layout)',
+      description: 'Choose an intake to see which ITSUs are available or consumed, with seats filled, vacant seats and instructors.',
+      endpoint: id => instituteEndpoint(id, 'academic-intakes'), readOnly: true, preserveRecordsOnRefresh: true, fields: [],
     },
     {
       id: 'courseYears', searchableSlot: true, label: 'Course Year Plans', title: 'Batch Course Year Plans',
@@ -159,6 +165,7 @@ const definition = {
       </DataTable>
     </template>
     <template #availability="{ records, loading }"><SeatAvailability :records="records" :loading="loading" /></template>
+    <template #seatMatrix="{ records, loading }"><SeatMatrix :records="records" :loading="loading" /></template>
     <template #form-context="{ section, form, references }">
       <div v-if="section.id === 'batches' && (!(references.itsu_register_id || []).length || form.itsu_register_id || form.academic_intake_id)" class="surface-100 border-round p-3 mb-3" aria-live="polite">
         <p v-if="!(references.itsu_register_id || []).length" class="m-0" role="status">No eligible ITSU is available. Confirm trade-unit affiliation and active status first. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>

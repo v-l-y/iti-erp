@@ -45,6 +45,84 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
+    /**
+     * Seat matrix for one Academic Intake, laid out like the NCVT MIS "Affiliated ITSU Details" and "Dynamic Seat
+     * Matrix" pages. One row per active ITSU of an affiliated unit whose shift and trade duration suit the intake.
+     * An ITSU is Consumed when a batch of an earlier intake still trains on it during this intake (for example a
+     * 2-year batch in its second year); its vacant seats are then not applicable. Previous-session figures come from
+     * the latest earlier batch (its approved admissions); current-session filled seats are the active enrollments of the
+     * occupying batch. Vacant seats of an available ITSU are unit strength minus the approved admissions of this intake's batch (none yet: all seats).
+     */
+    public function seatMatrix(array $session, int $instituteId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'institute.view');
+        $intakeId = filter_var($_GET['academic_intake_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!$intakeId) ApiResponse::error('VALIDATION_FAILED', 'Choose an Academic Intake.', 422);
+        $intake = $this->db->prepare(
+            "SELECT ai.id, ai.training_pattern, ai.training_start_date, ai.training_period_end_date, acs.session_year, acs.session_code
+             FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id WHERE ai.id = ?"
+        );
+        $intake->execute([$intakeId]);
+        $intakeRow = $intake->fetch();
+        if (!$intakeRow) ApiResponse::error('ACADEMIC_INTAKE_NOT_FOUND', 'Academic Intake was not found.', 404);
+        $shifts = $intakeRow['training_pattern'] === 'BATCH_II' ? [6, 7, 8] : [1, 2, 3];
+        $durationRule = $intakeRow['training_pattern'] === 'REGULAR' ? 't.duration_months > 6' : 't.duration_months <= 6';
+        // Earlier batches on the ITSU: an intake that started before this one, batch not cancelled. The occupying one
+        // (PLANNED/ACTIVE) still has a course year running on this intake's training start, as the ITSU_OCCUPIED check reads it.
+        $start = $this->db->quote((string) $intakeRow['training_start_date']);
+        $earlier = "FROM batches pb JOIN academic_intakes pi ON pi.id = pb.academic_intake_id
+                    WHERE pb.institute_id = g.institute_id AND pb.itsu_register_id = g.id AND pb.status <> 'CANCELLED'
+                      AND pi.training_start_date < {$start}";
+        $occupying = "{$earlier} AND pb.status IN ('PLANNED','ACTIVE') AND EXISTS (SELECT 1 FROM batch_course_years cy
+                      WHERE cy.institute_id = pb.institute_id AND cy.batch_id = pb.id AND COALESCE(cy.expected_end_date, '9999-12-31') >= {$start})";
+        $stmt = $this->db->prepare(
+            "SELECT g.id AS itsu_register_id, t.trade_code, t.dgt_trade_code, t.trade_name, t.duration_months, s.shift_number, u.unit_number,
+                    t.unit_strength AS seats, g.is_dst_affiliated, g.instructor_name,
+                    cur.batch_code,
+                    (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = g.institute_id AND a.batch_id = cur.id AND a.admission_status = 'APPROVED') AS current_admissions,
+                    prev.batch_code AS previous_batch_code,
+                    (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = g.institute_id AND a.batch_id = prev.id AND a.admission_status = 'APPROVED') AS seats_filled_previous,
+                    occ.batch_code AS occupying_batch_code,
+                    (SELECT COUNT(*) FROM enrollments e JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+                       WHERE e.institute_id = g.institute_id AND a.batch_id = occ.id AND e.status = 'ACTIVE') AS occupying_active
+             FROM itsu_register g
+             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+             JOIN cts_trades t ON t.id = u.cts_trade_id
+             JOIN shifts s ON s.id = g.shift_id
+             LEFT JOIN batches cur ON cur.institute_id = g.institute_id AND cur.itsu_register_id = g.id AND cur.academic_intake_id = ? AND cur.status <> 'CANCELLED'
+             LEFT JOIN batches prev ON prev.id = (SELECT pb.id {$earlier} ORDER BY pi.training_start_date DESC, pb.id DESC LIMIT 1)
+             LEFT JOIN batches occ ON occ.id = (SELECT pb.id {$occupying} ORDER BY pi.training_start_date DESC, pb.id DESC LIMIT 1)
+             WHERE g.institute_id = ? AND g.status = 'ACTIVE' AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED'
+               AND s.shift_number IN (" . implode(',', $shifts) . ") AND {$durationRule}
+             ORDER BY t.trade_name, s.shift_number, u.unit_number"
+        );
+        $stmt->execute([$intakeId, $instituteId]);
+        $rows = array_map(static function (array $row): array {
+            $consumed = $row['occupying_batch_code'] !== null;
+            $months = (int) $row['duration_months'];
+            return [
+                'itsu_register_id' => (int) $row['itsu_register_id'],
+                'trade_code' => $row['trade_code'] ?? $row['dgt_trade_code'],
+                'trade_name' => $row['trade_name'],
+                'duration' => $months % 12 === 0 ? ($months / 12) . ' Year' : "{$months} Months",
+                'shift' => (int) $row['shift_number'],
+                'unit' => (int) $row['unit_number'],
+                'seats' => (int) $row['seats'],
+                'seats_filled_previous' => (int) $row['seats_filled_previous'],
+                'seats_filled_current' => $consumed ? (int) $row['occupying_active'] : 0,
+                'vacant_seats' => $consumed ? null : max(0, (int) $row['seats'] - (int) $row['current_admissions']),
+                'dst_status' => (int) $row['is_dst_affiliated'] === 1 ? 'Yes' : 'No',
+                'availability_status' => $consumed ? 'Consumed' : 'Available',
+                'instructor_name' => $row['instructor_name'],
+                'batch_code' => $row['batch_code'],
+                'previous_batch_code' => $row['previous_batch_code'],
+                'occupying_batch_code' => $row['occupying_batch_code'],
+            ];
+        }, $stmt->fetchAll());
+        ApiResponse::json(['intake' => ['id' => (int) $intakeRow['id'], 'session_year' => (int) $intakeRow['session_year'],
+            'session_code' => $intakeRow['session_code'], 'training_pattern' => $intakeRow['training_pattern']], 'data' => $rows]);
+    }
+
     public function batches(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
@@ -1410,6 +1488,11 @@ final class AcademicAdmissionApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/status$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $this->enrollmentStatus($session, (int) $m[1], (int) $m[2]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/batches/seat-matrix$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'GET') $this->seatMatrix($session, (int) $m[1]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/(academic-intakes|batches|admissions)$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);

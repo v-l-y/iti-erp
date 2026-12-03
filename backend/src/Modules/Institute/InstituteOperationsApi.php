@@ -89,7 +89,7 @@ final class InstituteOperationsApi extends ApiModule
             "SELECT g.id, g.trade_unit_id, u.cts_trade_id, t.trade_name, t.duration_months, u.unit_number,
                     u.affiliation_status, u.affiliation_order_number, t.unit_strength,
                     u.status AS unit_status, t.status AS trade_status, s.status AS shift_status,
-                    g.shift_id, s.shift_number, s.shift_name, g.is_dst_affiliated, g.status
+                    g.shift_id, s.shift_number, s.shift_name, g.is_dst_affiliated, g.instructor_name, g.status
              FROM itsu_register g
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
@@ -112,6 +112,7 @@ final class InstituteOperationsApi extends ApiModule
         if (!$unitId || !$shiftId || !in_array($dst, [true, false, 0, 1, '0', '1'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'ITSU details do not match the schema.', 422);
         }
+        $instructor = $this->instructorName($body['instructor_name'] ?? null);
 
         $pdo = $this->db;
         $pdo->beginTransaction();
@@ -134,10 +135,10 @@ final class InstituteOperationsApi extends ApiModule
                 ApiResponse::error('SHIFT_NOT_FOUND', 'The selected shift is not active.', 422);
             }
             $stmt = $pdo->prepare(
-                "INSERT INTO itsu_register (institute_id, trade_unit_id, shift_id, is_dst_affiliated, status)
-                 VALUES (?, ?, ?, ?, 'ACTIVE')"
+                "INSERT INTO itsu_register (institute_id, trade_unit_id, shift_id, is_dst_affiliated, instructor_name, status)
+                 VALUES (?, ?, ?, ?, ?, 'ACTIVE')"
             );
-            $stmt->execute([$instituteId, $unitId, $shiftId, (int) $dst]);
+            $stmt->execute([$instituteId, $unitId, $shiftId, (int) $dst, $instructor]);
             $itsuId = (int) $pdo->lastInsertId();
             $this->audit((int) $session['user_id'], null, $instituteId, 'ITSU_CREATED', 'SUCCESS');
             $pdo->commit();
@@ -153,6 +154,35 @@ final class InstituteOperationsApi extends ApiModule
         }
 
         ApiResponse::json(['id' => $itsuId], 201);
+    }
+
+    /** Optional instructor name as on NCVT MIS: trimmed, single-spaced, letters and . ' - only; blank means none. */
+    private function instructorName(mixed $value): ?string
+    {
+        if ($value === null) return null;
+        if (!is_string($value)) ApiResponse::error('VALIDATION_FAILED', 'Instructor name must be text.', 422);
+        $name = trim((string) preg_replace('/\s+/u', ' ', $value));
+        if ($name === '') return null;
+        if (mb_strlen($name) > 99 || preg_match("/^[\p{L}][\p{L}\p{M} .'-]*$/u", $name) !== 1) {
+            ApiResponse::error('VALIDATION_FAILED', 'Instructor name may use letters, spaces, dot, apostrophe and hyphen (up to 99 characters).', 422);
+        }
+        return $name;
+    }
+
+    public function updateItsuInstructor(array $session, int $instituteId, int $itsuId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'units.manage');
+        $body = $this->validatedBody();
+        if (!array_key_exists('instructor_name', $body)) ApiResponse::error('VALIDATION_FAILED', 'Instructor name is required (blank clears it).', 422);
+        $name = $this->instructorName($body['instructor_name']);
+        $stmt = $this->db->prepare('UPDATE itsu_register SET instructor_name = ? WHERE id = ? AND institute_id = ?');
+        $stmt->execute([$name, $itsuId, $instituteId]);
+        $found = $this->db->prepare('SELECT id FROM itsu_register WHERE id = ? AND institute_id = ?');
+        $found->execute([$itsuId, $instituteId]);
+        if (!$found->fetchColumn()) ApiResponse::error('ITSU_NOT_FOUND', 'ITSU was not found.', 404);
+        $this->audit((int) $session['user_id'], null, $instituteId, 'ITSU_INSTRUCTOR_UPDATED', 'SUCCESS');
+        ApiResponse::json(['id' => $itsuId, 'instructor_name' => $name]);
     }
 
     public function updateInstituteMasterStatus(array $session, int $instituteId, string $kind, int $recordId): never
@@ -278,6 +308,11 @@ final class InstituteOperationsApi extends ApiModule
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method !== 'POST') ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
             $this->updateTradeUnitAffiliation($session, (int) $matches[1], (int) $matches[2]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/itsu/([1-9][0-9]*)/instructor$#', $path, $matches) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method !== 'POST') ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+            $this->updateItsuInstructor($session, (int) $matches[1], (int) $matches[2]);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/(trade-units|itsu)/([1-9][0-9]*)/status$#', $path, $matches) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
