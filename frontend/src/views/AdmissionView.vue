@@ -9,6 +9,10 @@ const admissionEndpoint = id => id ? `/api/institutes/${id}/admissions` : null
 const editableAdmission = row => ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status)
   && ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status) && !row.prn
 
+// Aadhaar check digit (Verhoeff), the same check the server applies, so a mistyped number is caught at the field.
+const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]]
+const VP = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]]
+const verhoeffValid = digits => [...digits].reverse().reduce((c, d, i) => VD[c][VP[i % 8][Number(d)]], 0) === 0
 function validateApplication(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
   const today = indiaDate.format(new Date())
@@ -37,7 +41,8 @@ function validateApplication(values, references) {
       ? 'Enter a date within the intake admission window and no later than today.' : '',
     economically_weaker_section: values.economically_weaker_section === 'Yes' && values.category && values.category !== 'GENERAL'
       ? 'EWS applies only to the General (unreserved) category.' : '',
-    uid_number: values.uid_number && !/^[2-9][0-9]{11}$/.test(String(values.uid_number)) ? 'Enter a 12-digit Aadhaar number starting with 2-9, or leave it blank.' : '',
+    uid_number: values.uid_number && (!/^[2-9][0-9]{11}$/.test(String(values.uid_number)) || !verhoeffValid(String(values.uid_number)))
+      ? 'Enter a valid 12-digit Aadhaar number (first digit 2-9, valid check digit), or leave it blank.' : '',
   }
 }
 const yesNoOptions = [{ label: 'No', value: 'No' }, { label: 'Yes', value: 'Yes' }]
@@ -109,7 +114,7 @@ const officialFields = [
   field('mother_name','Mother Name','text',true),
   { ...field('mobile_number','Mobile Number','tel',true,[],'10 digits without +91 or 0; one number per trainee'), group: 'Contact & Aadhaar' },
   field('email','Email ID','email',true,[],'Valid and unique'),
-  field('uid_number','UID / Aadhaar Number','text',false,[],'Optional; 12 digits, first digit 2–9'),
+  field('uid_number','UID / Aadhaar Number','text',false,[],'Optional; 12 digits, first digit 2–9, as printed on the Aadhaar card'),
   { ...select('highest_qualification','Highest Qualification',[{label:'8th',value:'8TH'},{label:'10th',value:'10TH'},{label:'12th',value:'12TH'},{label:'Diploma',value:'DIPLOMA'},{label:'Graduate and Above',value:'GRADUATE_AND_ABOVE'}]), group: 'Qualification' },
   { ...info('info_entry','Entry qualification of the trade','Check the subject condition against the original certificate.'), wide: true },
   { ...select('category','Category',[{label:'General',value:'GENERAL'},{label:'OBC',value:'OBC'},{label:'SC',value:'SC'},{label:'ST',value:'ST'}]), group: 'Category & disability' },
