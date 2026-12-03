@@ -1,4 +1,5 @@
 <script setup>
+import Checkbox from 'primevue/checkbox'
 import { permissionLabel } from '../lib/permissions'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -363,7 +364,7 @@ function validate() {
       }
       continue
     }
-    if (isRequired(f) && !value) found[f.name] = 'This field is required'
+    if (isRequired(f) && (f.type === 'checkbox' ? raw !== true : !value)) found[f.name] = 'This field is required'
     if (value && f.type === 'number' && !Number.isFinite(Number(raw))) found[f.name] = 'Enter a valid number'
     if (value && f.type === 'number' && Number(raw) < 0) found[f.name] = 'Must not be negative'
     if (f.name === 'pin_code' && value && !/^\d{6}$/.test(value)) found[f.name] = 'Enter a six-digit PIN code'
@@ -586,7 +587,8 @@ async function submitActionDueDate() {
           <div v-if="field.type === 'info'" class="form-checklist wide-field" role="note"><strong>{{ field.label }}</strong><ul><li v-for="line in field.lines" :key="line">{{ line }}</li></ul></div>
           <div v-else :class="['form-field', { 'wide-field': field.wide || field.type === 'textarea' || field.type === 'feeItems' }]">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="required">*</span></label>
-            <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
+            <Checkbox v-if="field.type==='checkbox'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" binary :invalid="Boolean(errors[field.name])" />
+            <Textarea v-else-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
             <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? 'Type a name, SRN or mobile' : 'Select an option'" :invalid="Boolean(errors[field.name])" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
             <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="0" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
             <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">

@@ -588,7 +588,7 @@ CREATE TABLE students (
     father_guardian_name VARCHAR(99) NOT NULL,
     mother_name VARCHAR(99) NOT NULL,
     email VARCHAR(254) NOT NULL,
-    -- Bihar ITICAT categories add EBC and BC; OBC stays for SIDH/other-state records.
+    -- Bihar category codes include EBC and BC; OBC stays for SIDH/other-state records.
     category ENUM('GENERAL','OBC','SC','ST','EBC','BC') NOT NULL,
     highest_qualification ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
     has_disability BOOLEAN NOT NULL,
@@ -638,6 +638,7 @@ CREATE TABLE admissions (
     state_registration_number VARCHAR(30) NOT NULL,
     admitted_on DATE NOT NULL,
     recorded_admission_reference VARCHAR(191) NULL,
+    form_details JSON NULL,
     trainee_type ENUM('PRIVATE','TRAINEE') NOT NULL,
     is_dual_mode BOOLEAN NOT NULL,
     active_admission_undertaking_received BOOLEAN NOT NULL DEFAULT FALSE,
