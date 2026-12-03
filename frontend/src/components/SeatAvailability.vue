@@ -53,10 +53,10 @@ function newAdmission(row) {
       <Column header="Vacant"><template #body="{ data }">{{ vacantSeats(data) }}</template></Column>
       <Column field="pending_applications" header="Pending" />
       <Column header="Admission"><template #body="{ data }">
-        <Tag v-if="admissionBlockReason(data)" :value="admissionBlockReason(data)" severity="secondary" />
-        <Tag v-if="!admissionBlockReason(data) && data.admission_status === 'Closed'" value="Admissions closed: record only admissions dated on or before the closing date" severity="warn" class="mr-2" />
-        <Button v-if="!admissionBlockReason(data) && can('admission.manage')" :label="data.admission_status === 'Closed' ? 'Record past admission' : 'New Admission'" :title="data.admission_status === 'Closed' ? 'Late entry of an admission dated on or before the closing date' : undefined" icon="pi pi-plus" size="small" @click="newAdmission(data)" />
-        <Tag v-else-if="!admissionBlockReason(data) && data.admission_status !== 'Closed'" value="Available" severity="success" />
+        <Button v-if="admissionBlockReason(data) === 'Admission closed' && can('admission.manage')" label="Admission closed" icon="pi pi-lock" size="small" severity="secondary" disabled :title="`Admissions closed on ${data.admission_end_date}`" />
+        <Tag v-else-if="admissionBlockReason(data)" :value="admissionBlockReason(data)" severity="secondary" />
+        <Button v-else-if="can('admission.manage')" label="New Admission" icon="pi pi-plus" size="small" @click="newAdmission(data)" />
+        <Tag v-else value="Available" severity="success" />
       </template></Column>
       <template #empty>{{ search.trim() ? 'No matching batches. Clear or change your search.' : 'No batches for this intake and trade. Create a batch from an approved ITSU first.' }}</template>
     </DataTable>

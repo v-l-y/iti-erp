@@ -28,7 +28,6 @@ function validateApplication(values, references) {
   const ageCutoff = Number(batch?.dgt_session) === 2025 ? '2011-09-01'
     : Number(batch?.dgt_session) === 2026 ? '2012-08-17' : null
   return {
-    state_registration_number: String(values.state_registration_number || '').length > 30 ? 'Use 30 characters or fewer.' : '',
     dgt_session_code: sessionCode.length > 20 ? 'Use 20 characters or fewer.'
       : batch && sessionCode !== batch.dgt_session_code ? `CTS Session ${batch.dgt_session} uses session code ${batch.dgt_session_code}.` : '',
     date_of_birth: ageCutoff && birthDate && birthDate >= ageCutoff
@@ -50,7 +49,7 @@ const yesNoText = value => value === null || value === undefined ? '' : (Number(
 const dateText = value => value ? String(value).slice(0, 10).split('-').reverse().join('/') : ''
 // Admission review: the submitted application as the 22 official fields (SIDH Annexure-II order).
 const applicationView = d => ({ account: {
-  '1. SRN': d.state_registration_number, '2. Mobile Number': d.mobile_number, '3. UID / Aadhaar Number': d.uid_number || 'Not given',
+  '1. SRN': d.state_registration_number || 'Not issued yet (recorded at the DET portal upload)', '2. Mobile Number': d.mobile_number, '3. UID / Aadhaar Number': d.uid_number || 'Not given',
   '4. Trainee Name': d.full_name, '5. Gender': d.gender, '6. Date of Birth': dateText(d.date_of_birth),
   '7. Father / Guardian Name': d.father_guardian_name, '8. Mother Name': d.mother_name, '9. Email ID': d.email,
   '10. Category': d.category, '11. Highest Qualification': d.highest_qualification, '12. ITI MIS Code': d.mis_code,
@@ -95,7 +94,7 @@ function batchValues(values, references) {
     ...base,
     info_trade: batch.trade_name, info_shift: batch.shift_name, info_unit: String(batch.unit_number),
     dgt_session_code: batch.dgt_session_code, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
-    info_window: `${batch.admission_start_date ? `Admission dates ${dateText(batch.admission_start_date)} to` : 'Admissions up to'} ${dateText(batch.admission_end_date)}${batch.admission_status === 'Closed' ? ' (closed: late entry of an admission dated within these dates only)' : ''} · ${vacant} of ${batch.seat_capacity} seats vacant`,
+    info_window: `${batch.admission_start_date ? `Admission dates ${dateText(batch.admission_start_date)} to` : 'Admissions up to'} ${dateText(batch.admission_end_date)} · ${vacant} of ${batch.seat_capacity} seats vacant`,
     info_entry: [batch.entry_qualification, batch.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
   }
 }
@@ -124,7 +123,6 @@ const officialFields = [
   { ...select('pwd_category','PwD Category',[{label:'Blind',value:'BLIND'},{label:'Deaf',value:'DEAF'},{label:'Motor Disability',value:'MOTOR_DISABILITY'},{label:'Mental Disability',value:'MENTAL_DISABILITY'}]),
     hidden: v => v.has_disability !== 'Yes' },
   { ...field('admitted_on','Admission Date','date',true,[],'Within the admission dates shown above, not later than today'), group: 'Admission details' },
-  field('state_registration_number','State Registration Number (SRN)','text',true,[],'Letters and numbers only (A–Z, 0–9), no hyphen; as allotted by the State/UT'),
   { ...select('trainee_type','Trainee Type',[{label:'Trainee',value:'TRAINEE'},{label:'Private',value:'PRIVATE'}]), hint: 'As in the trainee’s record (SIDH values: Trainee / Private)' },
 ]
 const application = { id: 'application', serverPaging: true, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: applicationValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'Choose the batch, then fill the 22 official SIDH admission fields from the original documents.', endpoint: admissionEndpoint,
@@ -136,7 +134,7 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
   },
   validate: validateApplication, toPayload: ({ has_disability, economically_weaker_section, pwd_category, uid_number, reuse_student_id, ...data }) => ({
       ...(reuse_student_id ? { reuse_student_id: Number(reuse_student_id) } : {}),
-      batch_id: data.batch_id, state_registration_number: data.state_registration_number, dgt_session_code: data.dgt_session_code,
+      batch_id: data.batch_id, dgt_session_code: data.dgt_session_code,
       admitted_on: data.admitted_on, trainee_type: data.trainee_type, is_dual_mode: data.is_dual_mode === 'Yes',
       student: { full_name: data.full_name, mobile_number: data.mobile_number, uid_number: uid_number || null, gender: data.gender,
         date_of_birth: data.date_of_birth, father_guardian_name: data.father_guardian_name, mother_name: data.mother_name,
@@ -163,7 +161,7 @@ async function prefillResubmission(values) {
   const yesNo = value => value === null || value === undefined ? '' : (Number(value) ? 'Yes' : 'No')
   const asDate = value => { if (!value) return ''; const [y, m, d] = String(value).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d) }
   const keep = ['full_name','mobile_number','uid_number','gender','father_guardian_name','mother_name','email','category','highest_qualification',
-    'pwd_category','state_registration_number','dgt_session_code','trainee_type']
+    'pwd_category','dgt_session_code','trainee_type']
   return {
     ...Object.fromEntries(keep.map(name => [name, row[name] ?? ''])),
     date_of_birth: asDate(row.date_of_birth), admitted_on: asDate(row.admitted_on),
@@ -222,15 +220,25 @@ const definition = {
       fields: [
         field('admission_id','Admission','select',true,[],'',false,{
           serverSearch: true, serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED,APPROVED', endpoint: admissionEndpoint, filter: row => ['PENDING','CORRECTION_REQUIRED','APPROVED'].includes(row.admission_status),
-          label: row => `#${row.id} · ${row.full_name} · ${row.batch_code} · SRN ${row.state_registration_number}`,
+          label: row => `#${row.id} · ${row.full_name} · ${row.batch_code} · ${row.state_registration_number ? `SRN ${row.state_registration_number}` : 'SRN not issued'}`,
         }),
         select('portal_status','Official status',['SENT_BACK','MIGRATED','SIDH_VERIFIED']),
         text('portal_reference','Official portal reference',true),
+        { ...text('state_registration_number','State Registration Number (SRN)'), hint: 'Issued by the DET portal when the admission is uploaded. Letters and numbers only.' },
         text('prn','PRN for SIDH verification'),
       ],
-      validate: values => ({ prn: values.portal_status === 'SIDH_VERIFIED' && !values.prn?.trim() ? 'Enter the official PRN.' : '' }),
+      validate: (values, options) => {
+        const admission = options.admission_id?.find(item => Number(item.value) === Number(values.admission_id))?.source
+        const srn = String(values.state_registration_number || '').trim()
+        return {
+          prn: values.portal_status === 'SIDH_VERIFIED' && !values.prn?.trim() ? 'Enter the official PRN.' : '',
+          state_registration_number: srn && !/^[A-Za-z0-9]{1,30}$/.test(srn) ? 'Use letters and numbers only, up to 30 characters.'
+            : ['MIGRATED','SIDH_VERIFIED'].includes(values.portal_status) && !srn && !admission?.state_registration_number ? 'Enter the SRN issued by the DET portal.' : '',
+        }
+      },
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${values.admission_id}/portal-status`,
-      toPayload: ({ portal_status, portal_reference, prn }) => ({ portal_status, portal_reference, ...(portal_status === 'SIDH_VERIFIED' ? { prn } : {}) }),
+      toPayload: ({ portal_status, portal_reference, prn, state_registration_number }) => ({ portal_status, portal_reference, ...(portal_status === 'SIDH_VERIFIED' ? { prn } : {}),
+        ...(String(state_registration_number || '').trim() ? { state_registration_number: String(state_registration_number).trim().toUpperCase() } : {}) }),
     },
     { id: 'verification', menuHidden: true, serverPaging: true, createLabel: 'Review admission', formTitle: 'Review admission', writePermission: 'admission.review', label: 'Admission review', title: 'Admission review', description: 'Request corrections, approve, or end an application. Approval creates one enrollment and occupies one seat after the details are checked. Record Bihar DET/SIDH status and PRN separately.', endpoint: admissionEndpoint,
       columns: ['id','full_name','batch_code','admitted_on','admission_status','portal_status','prn','decision_note'], rowActions: registerActions, validate: (values, options) => {

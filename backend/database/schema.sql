@@ -622,7 +622,7 @@ CREATE TABLE admissions (
     institute_id BIGINT UNSIGNED NOT NULL,
     student_id BIGINT UNSIGNED NOT NULL,
     batch_id BIGINT UNSIGNED NOT NULL,
-    state_registration_number VARCHAR(30) NOT NULL,
+    state_registration_number VARCHAR(30) NULL,
     admitted_on DATE NOT NULL,
     trainee_type ENUM('PRIVATE','TRAINEE') NOT NULL,
     is_dual_mode BOOLEAN NOT NULL,
@@ -652,6 +652,8 @@ CREATE TABLE admissions (
     CONSTRAINT chk_admission_srn CHECK
         (CHAR_LENGTH(state_registration_number) > 0
          AND state_registration_number NOT REGEXP '[^A-Za-z0-9]'),
+    CONSTRAINT chk_admission_portal_srn CHECK
+        (portal_status NOT IN ('MIGRATED','SIDH_VERIFIED') OR state_registration_number IS NOT NULL),
     CONSTRAINT chk_admission_verified_prn CHECK
         (verification_status <> 'VERIFIED' OR prn IS NOT NULL),
     CONSTRAINT chk_admission_decision_date CHECK

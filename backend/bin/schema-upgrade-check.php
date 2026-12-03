@@ -104,6 +104,12 @@ try {
         echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "admissions.{$name}" . PHP_EOL;
         $allGood = $allGood && $good;
     }
+    // The State Registration Number is recorded with the portal upload, not on the application (04.12.2026).
+    $srnQuery = $db->query("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND COLUMN_NAME='state_registration_number'");
+    $good = $srnQuery->fetchColumn() === 'YES'
+        && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND CONSTRAINT_NAME='chk_admission_portal_srn'")->fetchColumn();
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admissions.state_registration_number optional until portal upload' . ($good ? '' : ' (bin/upgrade-admission-srn-optional.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);
     $good = !in_array('instructor_name', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);

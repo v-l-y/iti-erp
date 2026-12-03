@@ -515,22 +515,20 @@ final class AcademicAdmissionApi extends ApiModule
         }
 
         $batchId = filter_var($body['batch_id'] ?? null, FILTER_VALIDATE_INT);
-        $srnValue = $body['state_registration_number'] ?? null;
         $sessionCodeValue = $body['dgt_session_code'] ?? null;
         $admittedOn = $body['admitted_on'] ?? null;
         $traineeType = $body['trainee_type'] ?? null;
         $dual = $body['is_dual_mode'] ?? null;
-        if (!$batchId || !is_string($srnValue) || !is_string($sessionCodeValue)
+        if (!$batchId || !is_string($sessionCodeValue)
             || !is_string($admittedOn) || !is_string($traineeType) || !is_bool($dual)) {
             ApiResponse::error('VALIDATION_FAILED', 'Admission details are invalid.', 422);
         }
 
-        $srn = strtoupper(trim($srnValue));
+        // The State Registration Number is issued when the institute uploads the admission to the state portal,
+        // so it is recorded with the portal status (MIGRATED), not on the application.
         $sessionCode = trim($sessionCodeValue);
-        $srnLength = Text::length($srn);
         $sessionCodeLength = Text::length($sessionCode);
-        if (!preg_match('/^[A-Za-z0-9]+$/', $srn) || $srnLength === false || $srnLength > 30
-            || $sessionCode === '' || $sessionCodeLength === false || $sessionCodeLength > 20
+        if ($sessionCode === '' || $sessionCodeLength === false || $sessionCodeLength > 20
             || !DateValue::isValid($admittedOn) || !in_array($traineeType, ['PRIVATE','TRAINEE'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Admission details are invalid.', 422);
         }
@@ -595,7 +593,6 @@ final class AcademicAdmissionApi extends ApiModule
 
         return [
             'batch_id' => (int) $batchId,
-            'state_registration_number' => $srn,
             'dgt_session_code' => $sessionCode,
             'admitted_on' => $admittedOn,
             'trainee_type' => $traineeType,
@@ -749,7 +746,6 @@ final class AcademicAdmissionApi extends ApiModule
         $body = $this->validatedBody();
         $admission = $this->validateAdmissionPayload($body);
         $batchId = $admission['batch_id'];
-        $srn = $admission['state_registration_number'];
         $sessionCode = $admission['dgt_session_code'];
         $admittedOn = $admission['admitted_on'];
         $traineeType = $admission['trainee_type'];
@@ -770,6 +766,11 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $batchRow = $this->lockAdmissionBatch($instituteId, $batchId);
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            // New admissions close with the intake's last admission date; an extension amends the intake dates.
+            if ($today > $batchRow['admission_end_date']) {
+                $pdo->rollBack();
+                ApiResponse::error('ADMISSION_CLOSED', 'Admissions for this batch closed on ' . $batchRow['admission_end_date'] . '.', 409);
+            }
             $this->requireAdmissionDate($batchRow, $admittedOn, $today);
             if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batchRow['seat_capacity']) {
                 ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
@@ -849,12 +850,12 @@ final class AcademicAdmissionApi extends ApiModule
                 $studentId = (int) $pdo->lastInsertId();
             }
             $insertAdmission = $pdo->prepare(
-                "INSERT INTO admissions (institute_id, student_id, batch_id, state_registration_number,
+                "INSERT INTO admissions (institute_id, student_id, batch_id,
                  admitted_on, trainee_type, is_dual_mode, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+                 VALUES (?, ?, ?, ?, ?, ?, ?)"
             );
             $insertAdmission->execute([
-                $instituteId, $studentId, $batchId, $srn, $admittedOn,
+                $instituteId, $studentId, $batchId, $admittedOn,
                 $traineeType, (int) $dual, $session['user_id'],
             ]);
             $admissionId = (int) $pdo->lastInsertId();
@@ -906,15 +907,22 @@ final class AcademicAdmissionApi extends ApiModule
             'portal_status' => ['required' => true, 'values' => ['SENT_BACK', 'MIGRATED', 'SIDH_VERIFIED']],
             'portal_reference' => ['required' => true, 'max' => 191],
             'prn' => ['required' => ($body['portal_status'] ?? null) === 'SIDH_VERIFIED', 'max' => 30],
+            'state_registration_number' => ['max' => 30],
         ]);
         $status = $body['portal_status'];
         $reference = trim($body['portal_reference']);
         $prn = $status === 'SIDH_VERIFIED' ? trim($body['prn']) : null;
+        // The state portal issues the State Registration Number when the admission is uploaded (MIGRATED).
+        $srnValue = $body['state_registration_number'] ?? null;
+        $srn = is_string($srnValue) && trim($srnValue) !== '' ? strtoupper(trim($srnValue)) : null;
+        if ($srn !== null && preg_match('/^[A-Z0-9]{1,30}$/D', $srn) !== 1) {
+            ApiResponse::error('VALIDATION_FAILED', 'State Registration Number uses only letters and digits, up to 30 characters.', 422);
+        }
 
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $lock = $pdo->prepare('SELECT admission_status, portal_status, verification_status, prn FROM admissions WHERE institute_id = ? AND id = ? FOR UPDATE');
+            $lock = $pdo->prepare('SELECT admission_status, portal_status, verification_status, prn, state_registration_number FROM admissions WHERE institute_id = ? AND id = ? FOR UPDATE');
             $lock->execute([$instituteId, $admissionId]);
             $admission = $lock->fetch();
             if (!$admission) {
@@ -929,6 +937,15 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('OFFICIAL_PRN_LOCKED', 'The recorded PRN is retained. Resolve discrepancies through the official SIDH process.', 409);
             }
+            if ($srn !== null && $admission['state_registration_number'] !== null && $admission['state_registration_number'] !== $srn) {
+                $pdo->rollBack();
+                ApiResponse::error('OFFICIAL_SRN_LOCKED', 'The recorded State Registration Number is retained. Resolve discrepancies through the state portal.', 409);
+            }
+            $srn ??= $admission['state_registration_number'];
+            if ($srn === null && in_array($status, ['MIGRATED', 'SIDH_VERIFIED'], true)) {
+                $pdo->rollBack();
+                ApiResponse::error('SRN_REQUIRED', 'Enter the State Registration Number issued by the state portal.', 422);
+            }
             $verification = $status === 'SIDH_VERIFIED' ? 'VERIFIED' : 'PENDING';
             if ($admission['admission_status'] === 'APPROVED' && $status !== 'SIDH_VERIFIED') {
                 // Local institute approval and official portal verification are separate.
@@ -937,9 +954,9 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $save = $pdo->prepare(
                 'UPDATE admissions SET portal_status = ?, portal_reference = ?, portal_updated_at = UTC_TIMESTAMP(),
-                        portal_updated_by = ?, verification_status = ?, prn = ? WHERE institute_id = ? AND id = ?'
+                        portal_updated_by = ?, verification_status = ?, prn = ?, state_registration_number = ? WHERE institute_id = ? AND id = ?'
             );
-            $save->execute([$status, $reference, $session['user_id'], $verification, $prn, $instituteId, $admissionId]);
+            $save->execute([$status, $reference, $session['user_id'], $verification, $prn, $srn, $instituteId, $admissionId]);
             $history = $pdo->prepare(
                 "INSERT INTO admission_portal_history
                  (institute_id, admission_id, event_type, portal_status, portal_reference, prn, recorded_by)
@@ -950,6 +967,9 @@ final class AcademicAdmissionApi extends ApiModule
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($error instanceof PDOException && (string) $error->getCode() === '23000' && str_contains($error->getMessage(), 'uq_admission_srn')) {
+                ApiResponse::error('SRN_IN_USE', 'This State Registration Number is already recorded on another admission.', 409);
+            }
             if ($error instanceof PDOException && (string) $error->getCode() === '23000') {
                 ApiResponse::error('PRN_CONFLICT', 'This PRN is already recorded on an admission.', 409);
             }
@@ -1164,14 +1184,14 @@ final class AcademicAdmissionApi extends ApiModule
             ]);
 
             $updateAdmission = $pdo->prepare(
-                "UPDATE admissions SET state_registration_number = ?, admitted_on = ?,
+                "UPDATE admissions SET admitted_on = ?,
                         trainee_type = ?, is_dual_mode = ?,
                         admission_status = 'PENDING', verification_status = 'PENDING',
                         decision_on = NULL, decision_note = NULL
                  WHERE id = ? AND institute_id = ?"
             );
             $updateAdmission->execute([
-                $admission['state_registration_number'], $admission['admitted_on'],
+                $admission['admitted_on'],
                 $admission['trainee_type'], (int) $admission['is_dual_mode'], $admissionId, $instituteId,
             ]);
             $history = $pdo->prepare(
