@@ -44,18 +44,19 @@ function newAdmission(row) {
       <div class="flex flex-column gap-2"><label for="seat-search">Search seat availability</label><InputText id="seat-search" v-model="search" type="search" placeholder="Search batch, trade, unit or shift" /></div>
     </div>
     <div class="grid" aria-label="Seat totals" aria-live="polite">
-      <div v-for="(value, key) in totals" :key="key" class="col-6 md:col-3"><div class="surface-100 border-round p-3"><div>{{ { capacity: 'Batch capacity', filled: 'Filled seats', vacant: 'Vacant seats', pending: 'Pending applications' }[key] }}</div><strong class="text-2xl">{{ value }}</strong></div></div>
+      <div v-for="(value, key) in totals" :key="key" class="col-6 md:col-3"><div class="surface-100 border-round p-3"><div>{{ { capacity: 'Batch capacity', filled: 'Approved admissions (seats used)', vacant: 'Vacant seats', pending: 'Pending applications' }[key] }}</div><strong class="text-2xl">{{ value }}</strong></div></div>
     </div>
-    <p class="m-0">Capacity comes from CTS unit strength for the affiliated Trade Unit and active ITSU. Vacancies in closed or inactive batches are shown for reference; pending applications do not reserve seats. Totals reflect the selected filters and search.</p>
+    <p class="m-0">Capacity comes from CTS unit strength for the affiliated Trade Unit and active ITSU. Vacancies in closed or inactive batches are shown for reference; pending applications do not reserve seats. A seat stays used by its approved admission even after the trainee withdraws, so seats used can be more than the current trainees. Totals reflect the selected filters and search.</p>
     <DataTable :value="rows" :loading="loading" v-model:first="first" :paginator="rows.length > 25" :rows="25" responsive-layout="scroll" class="erp-table">
       <Column field="trade_name" header="Trade" /><Column field="unit_number" header="Unit" /><Column field="shift_name" header="Shift" />
-      <Column field="batch_code" header="Batch" /><Column field="seat_capacity" header="Capacity" /><Column field="approved_admissions" header="Filled" />
+      <Column field="batch_code" header="Batch" /><Column field="seat_capacity" header="Capacity" /><Column field="approved_admissions" header="Approved admissions" />
       <Column header="Vacant"><template #body="{ data }">{{ vacantSeats(data) }}</template></Column>
       <Column field="pending_applications" header="Pending" />
       <Column header="Admission"><template #body="{ data }">
         <Tag v-if="admissionBlockReason(data)" :value="admissionBlockReason(data)" severity="secondary" />
-        <Button v-else-if="can('admission.manage')" label="New Admission" icon="pi pi-plus" size="small" @click="newAdmission(data)" />
-        <Tag v-else value="Available" severity="success" />
+        <Tag v-if="!admissionBlockReason(data) && data.admission_status === 'Closed'" value="Admissions closed: record only admissions dated on or before the closing date" severity="warn" class="mr-2" />
+        <Button v-if="!admissionBlockReason(data) && can('admission.manage')" :label="data.admission_status === 'Closed' ? 'Record past admission' : 'New Admission'" :title="data.admission_status === 'Closed' ? 'Late entry of an admission dated on or before the closing date' : undefined" icon="pi pi-plus" size="small" @click="newAdmission(data)" />
+        <Tag v-else-if="!admissionBlockReason(data) && data.admission_status !== 'Closed'" value="Available" severity="success" />
       </template></Column>
       <template #empty>{{ search.trim() ? 'No matching batches. Clear or change your search.' : 'No batches for this intake and trade. Create a batch from an approved ITSU first.' }}</template>
     </DataTable>

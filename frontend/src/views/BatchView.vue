@@ -58,7 +58,7 @@ const definition = {
       emptyHint: 'Create a batch for each affiliated ITSU and active intake you will admit trainees to.',
       endpoint: id => instituteEndpoint(id, 'batches'),
       columns: ['trade_name', 'shift_name', 'unit_number', 'dgt_session_code', 'duration_months', 'batch_code', 'seat_capacity', 'approved_admissions', 'admission_status', 'status'],
-      columnLabels: {trade_name:'Trade',shift_name:'Shift',unit_number:'Unit',dgt_session_code:'Session Code',duration_months:'Duration',seat_capacity:'Seats',approved_admissions:'Filled Seats',admission_status:'Admission Status',status:'Batch Status'},
+      columnLabels: {trade_name:'Trade',shift_name:'Shift',unit_number:'Unit',dgt_session_code:'Session Code',duration_months:'Duration',seat_capacity:'Seats',approved_admissions:'Approved Admissions',admission_status:'Admission Status',status:'Batch Status'},
       cellValue: (row, column) => column === 'duration_months' ? `${row.duration_months} months` : row[column],
       fields: [
         field('itsu_register_id', 'Trade Unit and Shift (ITSU)', 'select', true, [], 'Choose an active ITSU with confirmed affiliation', false, {

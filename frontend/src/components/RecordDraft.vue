@@ -1,6 +1,6 @@
 <script setup>
 import { permissionLabel } from '../lib/permissions'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
@@ -32,6 +32,9 @@ const referenceOptions = ref({})
 const requestAttemptFingerprint = ref('')
 const requestAttemptKey = ref('')
 const detailRecord = ref(null)
+const detailSummaryTitle = ref('Account summary')
+// Follow-up actions offered inside a details dialog (for example deciding on the application being read).
+const detailFollowUps = ref([])
 const detailTitle = ref('')
 let loadVersion = 0
 let recordsEndpoint = null
@@ -258,6 +261,7 @@ async function loadDependentOptions(field) {
       .map(({ row, remaining }) => ({
         label: `${row.head_name} · Charge #${row.id}${row.description && row.description !== row.head_name ? ` · ${row.description}` : ''} · Rs. ${remaining.toFixed(2)} remaining`,
         value: Number(row.id),
+        source: { ...row, remaining: Number(remaining.toFixed(2)) },
       }))
   } catch (error) {
     if (isCurrent()) apiError.value = error.message
@@ -368,7 +372,7 @@ function validate() {
     if (value && f.type === 'number' && Number(raw) < 0) found[f.name] = 'Must not be negative'
     if (f.name === 'pin_code' && value && !/^\d{6}$/.test(value)) found[f.name] = 'Enter a six-digit PIN code'
     if (f.name === 'mobile_number' && value && !/^\d{10}$/.test(value)) found[f.name] = 'Enter a 10-digit mobile number'
-    if (f.name === 'uid_number' && value && !/^[1-9]\d{11}$/.test(value)) found[f.name] = 'Enter a valid 12-digit UID'
+    if (f.name === 'uid_number' && value && !/^[2-9]\d{11}$/.test(value)) found[f.name] = 'Enter a 12-digit Aadhaar number starting with 2-9'
     if (f.name === 'state_registration_number' && value && !/^[A-Za-z0-9]+$/.test(value)) found[f.name] = 'Use letters and numbers only'
     if (f.type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) found[f.name] = 'Enter a valid email address'
     if (['full_name','father_guardian_name','mother_name'].includes(f.name) && value.length > 99) found[f.name] = 'Use 99 characters or fewer'
@@ -393,8 +397,19 @@ function apiValue(value) {
   }
   return value
 }
+// After a failed save, move to the first field to fix (in form order) so it is not lost below the fold.
+const errorCount = computed(() => Object.values(errors.value).filter(Boolean).length)
+async function focusFirstError() {
+  await nextTick()
+  const first = visibleFields.value.find(item => errors.value[item.name])
+  const element = first && document.getElementById(`${section.value.id}-${first.name}`)
+  if (!element) return
+  element.scrollIntoView({ block: 'center' })
+  element.focus({ preventScroll: true })
+}
 async function submitForm() {
-  if (saving.value || !canCreate.value || !validate()) return
+  if (saving.value || !canCreate.value) return
+  if (!validate()) { await focusFirstError(); return }
   if (!endpoint.value || previewMode.value) return
   saving.value = true
   apiError.value = ''
@@ -416,7 +431,7 @@ async function submitForm() {
     }
     const result = await apiMutate(submitPath, payload)
     dialogVisible.value = false
-    notice.value = result?.message || (result?.id ? `Saved as record #${result.id}.` : 'Changes saved.')
+    notice.value = result?.message || section.value.savedMessage?.(result) || (result?.id ? `Saved as record #${result.id}.` : 'Changes saved.')
     if (result?.batch_code) notice.value = `Batch ${result.batch_code} saved.`
     if (section.value.afterSave) await section.value.afterSave()
     await loadRecords()
@@ -424,6 +439,7 @@ async function submitForm() {
     preview.value = false
     errors.value = error.validationErrors || {}
     apiError.value = error.message
+    if (errorCount.value) await focusFirstError()
   } finally {
     saving.value = false
   }
@@ -435,11 +451,17 @@ async function runAction(row, action) {
     detailLoading.value = true
     detailError.value = ''
     detailVisible.value = true
+    detailFollowUps.value = []
     try {
       const path = action.detailsEndpoint(row, session.activeInstitute?.id)
       const result = await apiGet(path)
       const data = result.data ?? result
-      detailRecord.value = Array.isArray(data) ? { [action.label]: data } : data
+      // A row action may reshape a single record into a labelled summary (for example a full application).
+      const shaped = action.detailsTransform ? action.detailsTransform(data) : data
+      detailSummaryTitle.value = action.detailSummaryTitle || 'Account summary'
+      detailFollowUps.value = (action.detailActions || []).filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(row)))
+        .map(item => ({ label: item.label, icon: item.icon, severity: item.severity, open: () => { detailVisible.value = false; openForm(item.openForm(row)) } }))
+      detailRecord.value = Array.isArray(shaped) ? { [action.label]: shaped } : shaped
     } catch (error) {
       detailRecord.value = null
       detailError.value = error.message
@@ -578,6 +600,7 @@ async function submitActionDueDate() {
     <Dialog v-model:visible="dialogVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <div class="dialog-context"><i class="pi pi-file-edit"></i><span>{{ section.formDescription || section.description }}</span></div>
       <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
+      <div v-if="errorCount" class="notice error-notice" role="alert">{{ errorCount === 1 ? '1 field to check' : `${errorCount} fields to check` }} · {{ errorCount }} फ़ील्ड जाँचें</div>
       <form class="details-form" novalidate @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">
         <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
         <div class="form-grid">
@@ -587,7 +610,7 @@ async function submitActionDueDate() {
           <div v-else :class="['form-field', { 'wide-field': field.wide || field.type === 'textarea' || field.type === 'feeItems' }]">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="required">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
-            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? 'Type a name, SRN or mobile' : 'Select an option'" :invalid="Boolean(errors[field.name])" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
+            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? 'Type a name, SRN or mobile' : 'Select an option'" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
             <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="0" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
             <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">
               <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
@@ -611,7 +634,8 @@ async function submitActionDueDate() {
       <div v-if="detailLoading" class="loading-state">Loading records…</div>
       <div v-else-if="detailError" class="notice error-notice" role="alert">{{ detailError }}</div>
       <div v-else-if="detailRecord" class="account-history">
-        <section v-if="detailRecord.account" class="account-history-summary"><h3>Account summary</h3><dl class="access-summary"><div v-for="key in detailKeys(detailRecord.account)" :key="key"><dt>{{ humanize(key) }}</dt><dd>{{ formatDetail(key, detailRecord.account[key]) }}</dd></div></dl></section>
+        <div v-if="detailFollowUps.length" class="form-actions"><Button v-for="item in detailFollowUps" :key="item.label" :label="item.label" :icon="item.icon" :severity="item.severity || 'secondary'" size="small" type="button" @click="item.open" /></div>
+        <section v-if="detailRecord.account" class="account-history-summary"><h3>{{ detailSummaryTitle }}</h3><dl class="access-summary"><div v-for="key in detailKeys(detailRecord.account)" :key="key"><dt>{{ humanize(key) }}</dt><dd>{{ formatDetail(key, detailRecord.account[key]) }}</dd></div></dl></section>
         <section v-for="([name,rows]) in detailSections" :key="name" class="account-history-section"><h3>{{ humanize(name) }} <span>({{ rows.length }})</span></h3><DataTable v-if="rows.length" :value="rows" responsive-layout="scroll" class="erp-table"><Column v-for="column in detailKeys(rows[0])" :key="column" :field="column" :header="humanize(column)"><template #body="{ data }">{{ formatDetail(column, data[column]) }}</template></Column></DataTable><p v-else class="field-hint">No {{ humanize(name).toLocaleLowerCase() }} recorded yet.</p></section>
       </div>
     </Dialog>
