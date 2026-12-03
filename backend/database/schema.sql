@@ -588,27 +588,14 @@ CREATE TABLE students (
     father_guardian_name VARCHAR(99) NOT NULL,
     mother_name VARCHAR(99) NOT NULL,
     email VARCHAR(254) NOT NULL,
-    -- Bihar ITICAT categories add EBC and BC; OBC stays for SIDH/other-state records.
-    category ENUM('GENERAL','OBC','SC','ST','EBC','BC') NOT NULL,
+    -- The admission form holds only the 22 SIDH upload fields (DGT CTS calendar 2026, Annexure-II);
+    -- row 10 allows General, Other Backward Class, Schedule Castes and Schedule Tribes.
+    category ENUM('GENERAL','OBC','SC','ST') NOT NULL,
     highest_qualification ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
     has_disability BOOLEAN NOT NULL,
     pwd_category ENUM('BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY') NULL,
     economically_weaker_section BOOLEAN NOT NULL,
     apaar_id CHAR(12) NULL,
-    -- Address (domicile) and 10th/SSC details, matched against the certificate SIDH verifies.
-    -- Nullable for trainees recorded before these fields existed; required by the API for new admissions.
-    address_line VARCHAR(255) NULL,
-    address_district VARCHAR(100) NULL,
-    address_state VARCHAR(100) NULL,
-    address_pin_code CHAR(6) NULL,
-    tenth_board VARCHAR(150) NULL,
-    tenth_roll_number VARCHAR(50) NULL,
-    tenth_passing_year SMALLINT UNSIGNED NULL,
-    tenth_marks_percentage DECIMAL(5,2) NULL,
-    -- 10th passed with Science and Mathematics (or a vocational subject in the same sector), per trade curriculum.
-    tenth_science_mathematics BOOLEAN NULL,
-    -- How the subject requirement is met: Science and Mathematics, a same-sector vocational subject, or neither.
-    tenth_subject_basis ENUM('SCIENCE_MATHEMATICS','SAME_SECTOR_VOCATIONAL','NEITHER') NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_mobile (mobile_number),
@@ -637,10 +624,8 @@ CREATE TABLE admissions (
     batch_id BIGINT UNSIGNED NOT NULL,
     state_registration_number VARCHAR(30) NOT NULL,
     admitted_on DATE NOT NULL,
-    recorded_admission_reference VARCHAR(191) NULL,
     trainee_type ENUM('PRIVATE','TRAINEE') NOT NULL,
     is_dual_mode BOOLEAN NOT NULL,
-    active_admission_undertaking_received BOOLEAN NOT NULL DEFAULT FALSE,
     admission_status ENUM('PENDING','CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED')
         NOT NULL DEFAULT 'PENDING',
     verification_status ENUM('PENDING','VERIFIED','INELIGIBLE')

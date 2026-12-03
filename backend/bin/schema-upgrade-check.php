@@ -99,8 +99,7 @@ try {
 
     $columnQuery->execute(['admissions']);
     $admissionColumns = $columnQuery->fetchAll(PDO::FETCH_COLUMN);
-    foreach (['active_admission_undertaking_received', 'recorded_admission_reference',
-        'portal_status', 'portal_reference', 'portal_updated_at', 'portal_updated_by'] as $name) {
+    foreach (['portal_status', 'portal_reference', 'portal_updated_at', 'portal_updated_by'] as $name) {
         $good = in_array($name, $admissionColumns, true);
         echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "admissions.{$name}" . PHP_EOL;
         $allGood = $allGood && $good;
@@ -109,8 +108,6 @@ try {
 
 
     foreach ([
-        'students' => ['address_line', 'address_district', 'address_state', 'address_pin_code', 'tenth_board',
-            'tenth_roll_number', 'tenth_passing_year', 'tenth_marks_percentage', 'tenth_science_mathematics', 'tenth_subject_basis'],
         'academic_sessions' => ['session_year', 'session_code'],
         'academic_intakes' => ['academic_session_id'],
         'batch_course_years' => ['academic_intake_id'],
@@ -149,6 +146,19 @@ try {
     $textType = $db->query("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='cts_trades' AND COLUMN_NAME='entry_qualification'")->fetchColumn();
     $good = $textType === 'varchar';
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'cts_trades.entry_qualification holds syllabus text' . ($good ? '' : ' (bin/upgrade-trade-entry-text.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
+    // Admission form = the 22 SIDH upload fields: the extra trainee/admission columns are gone and category has four values.
+    $columnQuery->execute(['students']);
+    $studentColumns = $columnQuery->fetchAll(PDO::FETCH_COLUMN);
+    $columnQuery->execute(['admissions']);
+    $admissionColumns = $columnQuery->fetchAll(PDO::FETCH_COLUMN);
+    $extra = array_merge(array_intersect(['address_line', 'address_district', 'address_state', 'address_pin_code', 'tenth_board',
+        'tenth_roll_number', 'tenth_passing_year', 'tenth_marks_percentage', 'tenth_science_mathematics', 'tenth_subject_basis'], $studentColumns),
+        array_intersect(['recorded_admission_reference', 'active_admission_undertaking_received'], $admissionColumns));
+    $categoryType = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME='category'")->fetchColumn();
+    $good = $extra === [] && $categoryType === "enum('GENERAL','OBC','SC','ST')";
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission form holds only the 22 official fields' . ($good ? '' : ' (bin/upgrade-admission-official-fields.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
     $columnQuery->execute(['users']);
