@@ -919,6 +919,8 @@ CREATE TABLE student_fee_accounts (
     fee_structure_id BIGINT UNSIGNED NOT NULL,
     account_status ENUM('OPEN','CLOSED') NOT NULL DEFAULT 'OPEN',
     next_due_date DATE NULL,
+    -- Set only when the Principal opens the account after the enrollment ended (recovery); NULL otherwise.
+    opening_reason VARCHAR(255) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_fee_enrollment (institute_id, enrollment_id),

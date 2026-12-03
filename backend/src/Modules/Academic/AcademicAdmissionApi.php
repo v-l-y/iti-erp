@@ -354,8 +354,14 @@ final class AcademicAdmissionApi extends ApiModule
                     a.trainee_type, a.is_dual_mode, a.admission_status,
                     a.portal_status, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
-                    a.verification_status, a.prn, a.decision_on, a.decision_note
+                    a.verification_status, a.prn, a.decision_on, a.decision_note,
+                    i.mis_code, t.trade_name, s.shift_name, u.unit_number
              " . self::ADMISSION_FROM . "
+             JOIN institutes i ON i.id = a.institute_id
+             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+             JOIN cts_trades t ON t.id = u.cts_trade_id
+             JOIN shifts s ON s.id = g.shift_id
              WHERE a.institute_id = ? AND a.id = ?"
         );
         $stmt->execute([$instituteId, $admissionId]);
@@ -373,7 +379,8 @@ final class AcademicAdmissionApi extends ApiModule
                     ended_user.username AS ended_by,
                     a.state_registration_number, a.prn, a.portal_status,
                     b.id AS batch_id, b.batch_code, acs.session_year AS year_code, t.trade_name, t.duration_months,
-                    u.cts_trade_id, u.unit_number, s.shift_name",
+                    u.cts_trade_id, u.unit_number, s.shift_name,
+                    f.id AS fee_account_id, COALESCE(f.account_status, 'PENDING_STRUCTURE') AS fee_account_status",
             "FROM enrollments e
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
              JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
@@ -384,10 +391,11 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
-             LEFT JOIN users ended_user ON ended_user.id = e.ended_by",
+             LEFT JOIN users ended_user ON ended_user.id = e.ended_by
+             LEFT JOIN student_fee_accounts f ON f.institute_id = e.institute_id AND f.enrollment_id = e.id",
             'e.institute_id = ?', [$instituteId], 'e.enrolled_at DESC, e.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.state_registration_number', 'a.prn', 'b.batch_code', 't.trade_name', 'e.status', 'CAST(e.id AS CHAR)'],
-            ['status' => 'e.status'],
+            ['status' => 'e.status', 'fee_account' => "COALESCE(f.account_status, 'PENDING_STRUCTURE')"],
         );
     }
 
@@ -964,12 +972,13 @@ final class AcademicAdmissionApi extends ApiModule
         $noteLength = $note === null ? null : Text::length($note);
         if (!in_array($decision, ['CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED'], true)
             || ($note !== null && ($noteLength === false || $noteLength > 500))
-            || ($decision === 'CORRECTION_REQUIRED' && ($note === null || $note === ''))) {
-            ApiResponse::error('VALIDATION_FAILED', 'Admission decision details are invalid.', 422);
+            || ($decision !== 'APPROVED' && ($note === null || $note === ''))) {
+            ApiResponse::error('VALIDATION_FAILED', 'Give the reason for a correction, rejection, withdrawal or cancellation.', 422);
         }
 
         $pdo = $this->db;
         $pdo->beginTransaction();
+        $feeAccount = null;
         try {
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
@@ -1021,9 +1030,14 @@ final class AcademicAdmissionApi extends ApiModule
                 $enrollmentId = (int) $pdo->lastInsertId();
                 // Fees step: open the trainee's fee account from the trade's active fee structure.
                 // Without an active structure the account can still be opened later from Fees.
-                $structureId = FeeApi::activeStructureForEnrollment($pdo, $instituteId, $enrollmentId);
-                if ($structureId !== null) {
-                    FeeApi::postFeeAccount($pdo, $instituteId, $enrollmentId, $structureId, (int) $session['user_id']);
+                $structureId = FeeApi::structureForEnrollment($pdo, $instituteId, $enrollmentId);
+                $feeAccount = $structureId === null
+                    ? ['status' => 'PENDING_STRUCTURE', 'enrollment_id' => $enrollmentId,
+                       'message' => 'Fee account pending: no activated fee structure of this trade was in force on the admission date. Add one effective on or before that date in Fees, then open the account.']
+                    : ['status' => 'OPENED', 'enrollment_id' => $enrollmentId,
+                       'id' => FeeApi::postFeeAccount($pdo, $instituteId, $enrollmentId, $structureId, (int) $session['user_id'])];
+                if ($structureId === null) {
+                    $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_ACCOUNT_PENDING_STRUCTURE', 'SUCCESS');
                 }
             } else {
                 $verificationStatus = $decision === 'REJECTED' ? 'INELIGIBLE' : $admission['verification_status'];
@@ -1053,7 +1067,13 @@ final class AcademicAdmissionApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['ok' => true, 'admission_status' => $decision]);
+        $message = match ($feeAccount['status'] ?? null) {
+            'OPENED' => "Admission approved. Enrollment #{$feeAccount['enrollment_id']} created and fee account #{$feeAccount['id']} opened.",
+            'PENDING_STRUCTURE' => "Admission approved. Enrollment #{$feeAccount['enrollment_id']} created. Fee account pending: fee structure required for this trade.",
+            default => null,
+        };
+        ApiResponse::json(['ok' => true, 'admission_status' => $decision]
+            + ($feeAccount === null ? [] : ['fee_account' => $feeAccount, 'message' => $message]));
     }
 
     public function resubmitAdmission(array $session, int $instituteId, int $admissionId): never

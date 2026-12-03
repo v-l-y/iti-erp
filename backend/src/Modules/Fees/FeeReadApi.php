@@ -38,7 +38,7 @@ final class FeeReadApi extends ApiModule
         $this->authorizeInstitute($session,$instituteId,'fees.view');
         $pdo=$this->db;
         $account=$pdo->prepare(
-            'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,a.created_at,
+            'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,a.created_at,a.opening_reason,
                     st.full_name,st.mobile_number,ad.state_registration_number,
                     fs.structure_name,fs.version_no,t.trade_name,
                     COALESCE((SELECT SUM(l.debit_amount-l.credit_amount) FROM student_fee_ledger_entries l WHERE l.institute_id=a.institute_id AND l.student_fee_account_id=a.id),0) AS balance

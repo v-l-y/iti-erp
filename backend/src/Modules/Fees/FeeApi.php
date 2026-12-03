@@ -70,7 +70,7 @@ final class FeeApi extends ApiModule
         $from = $body['effective_from'] ?? '';
         $to = $body['effective_to'] ?? null;
         $items = $body['items'] ?? null;
-        if (!$tradeId || !$version || $code === '' || strlen($code) > 50 || $name === '' || strlen($name) > 150
+        if (!$tradeId || ($version !== null && $version !== false && $version < 1) || $code === '' || strlen($code) > 50 || $name === '' || strlen($name) > 150
             || !DateValue::isValid($from) || ($to !== null && !DateValue::isValid($to)) || ($to !== null && $to < $from)
             || !is_array($items) || count($items) < 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Fee structure details are invalid.', 422);
@@ -83,6 +83,12 @@ final class FeeApi extends ApiModule
             if (!$trade->fetchColumn()) {
                 $pdo->rollBack();
                 ApiResponse::error('CTS_TRADE_NOT_FOUND', 'Selected CTS trade is not active.', 422);
+            }
+            if (!$version) {
+                // Applicability is institute + CTS trade: the next version follows the trade's highest one.
+                $next = $pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? FOR UPDATE');
+                $next->execute([$instituteId, $tradeId]);
+                $version = (int) $next->fetchColumn();
             }
             $insert = $pdo->prepare(
                 "INSERT INTO fee_structures (institute_id, cts_trade_id, structure_code, structure_name, version_no, effective_from, effective_to, status, created_by)
@@ -113,7 +119,8 @@ final class FeeApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id' => $structureId, 'status' => 'DRAFT'], 201);
+        ApiResponse::json(['id' => $structureId, 'status' => 'DRAFT', 'version_no' => $version,
+            'message' => "Fee structure saved as draft version {$version}."], 201);
     }
 
     public function activateFeeStructure(array $session, int $instituteId, int $structureId): never
@@ -162,7 +169,7 @@ final class FeeApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'fees.view');
         $stmt = $this->db->prepare(
-            'SELECT a.id, a.enrollment_id, a.fee_structure_id, a.account_status, a.next_due_date,
+            'SELECT a.id, a.enrollment_id, a.fee_structure_id, a.account_status, a.next_due_date, a.opening_reason,
                     COALESCE(SUM(l.debit_amount - l.credit_amount),0) AS balance
              FROM student_fee_accounts a
              LEFT JOIN student_fee_ledger_entries l ON l.institute_id = a.institute_id AND l.student_fee_account_id = a.id
@@ -232,8 +239,12 @@ final class FeeApi extends ApiModule
         return $accountId;
     }
 
-    /** Active fee structure for the enrollment's trade that is effective today, or null. */
-    public static function activeStructureForEnrollment(PDO $pdo, int $instituteId, int $enrollmentId): ?int
+    /**
+     * Fee structure that applies to an enrollment: the trade's activated structure (current or superseded) in force on
+     * the admission date, so an account opened late still charges the rate that applied when the trainee joined.
+     * The latest effective_from wins, then the higher version. Null when none covers the admission date.
+     */
+    public static function structureForEnrollment(PDO $pdo, int $instituteId, int $enrollmentId): ?int
     {
         $stmt = $pdo->prepare(
             "SELECT f.id FROM enrollments e
@@ -242,12 +253,11 @@ final class FeeApi extends ApiModule
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN fee_structures f ON f.institute_id = e.institute_id AND f.cts_trade_id = u.cts_trade_id
-             WHERE e.id = ? AND e.institute_id = ? AND f.status = 'ACTIVE'
-               AND f.effective_from <= ? AND (f.effective_to IS NULL OR f.effective_to >= ?)
-             ORDER BY f.version_no DESC LIMIT 1"
+             WHERE e.id = ? AND e.institute_id = ? AND f.status IN ('ACTIVE', 'INACTIVE') AND f.activated_at IS NOT NULL
+               AND f.effective_from <= a.admitted_on AND (f.effective_to IS NULL OR f.effective_to >= a.admitted_on)
+             ORDER BY f.effective_from DESC, f.version_no DESC, f.id DESC LIMIT 1"
         );
-        $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
-        $stmt->execute([$enrollmentId, $instituteId, $today, $today]);
+        $stmt->execute([$enrollmentId, $instituteId]);
         $id = $stmt->fetchColumn();
         return $id === false ? null : (int) $id;
     }
@@ -256,30 +266,48 @@ final class FeeApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'fees.sensitive');
-        $structureId = filter_var($this->validatedBody()['fee_structure_id'] ?? null, FILTER_VALIDATE_INT);
-        if (!$structureId) ApiResponse::error('VALIDATION_FAILED', 'Fee structure is required.', 422);
+        $body = $this->validatedBody();
+        // Optional: the server applies the structure in force on the admission date; a given id must be that one.
+        $requestedStructure = $body['fee_structure_id'] ?? null;
+        $requestedStructure = $requestedStructure === null || $requestedStructure === '' ? null : filter_var($requestedStructure, FILTER_VALIDATE_INT);
+        if ($requestedStructure === false) ApiResponse::error('VALIDATION_FAILED', 'Fee structure is invalid.', 422);
+        $reasonValue = $body['recovery_reason'] ?? null;
+        $reason = is_string($reasonValue) ? trim($reasonValue) : null;
+        if ($reasonValue !== null && (!is_string($reasonValue) || Text::length($reason) === false || Text::length($reason) > 255)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Recovery reason must be text of at most 255 characters.', 422);
+        }
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
             $eligible = $pdo->prepare(
-                "SELECT f.id FROM enrollments e
+                "SELECT 1 FROM enrollments e
                  JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
-                 JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
-                 JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
-                 JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
-                 JOIN fee_structures f ON f.institute_id = e.institute_id AND f.cts_trade_id = u.cts_trade_id
-                 WHERE e.id = ? AND e.institute_id = ? AND e.status = 'ACTIVE'
-                   AND a.admission_status = 'APPROVED' AND f.id = ? AND f.status = 'ACTIVE'
-                   AND f.effective_from <= ? AND (f.effective_to IS NULL OR f.effective_to >= ?)
-                 FOR UPDATE"
+                 WHERE e.id = ? AND e.institute_id = ? AND a.admission_status = 'APPROVED' FOR UPDATE"
             );
-            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
-            $eligible->execute([$enrollmentId, $instituteId, $structureId, $today, $today]);
-            if (!$eligible->fetchColumn()) {
+            $eligible->execute([$enrollmentId, $instituteId]);
+            $structureId = $eligible->fetchColumn() ? self::structureForEnrollment($pdo, $instituteId, $enrollmentId) : null;
+            if ($structureId === null) {
                 $pdo->rollBack();
-                ApiResponse::error('FEE_ACCOUNT_NOT_ELIGIBLE', 'Approved enrollment and active matching fee structure are required.', 422);
+                ApiResponse::error('FEE_ACCOUNT_NOT_ELIGIBLE', 'Approved enrollment and an activated fee structure of its trade in force on the admission date are required.', 422);
+            }
+            if ($requestedStructure !== null && $requestedStructure !== $structureId) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_STRUCTURE_NOT_APPLICABLE', "Fee structure #{$structureId} applies: it was in force on the admission date.", 422);
+            }
+            $status = $pdo->prepare('SELECT status FROM enrollments WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $status->execute([$enrollmentId, $instituteId]);
+            $ended = $status->fetchColumn() !== 'ACTIVE';
+            // Recovery: an enrollment that ended before its account was opened (no fee structure at approval) can
+            // still get one, so its dues are recorded and settled. Principal-only (fees.sensitive), reason required.
+            if ($ended && ($reason === null || $reason === '')) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_ACCOUNT_RECOVERY_REASON_REQUIRED', 'This enrollment has ended. Give the reason for opening its fee account now.', 422);
             }
             $accountId = self::postFeeAccount($pdo, $instituteId, $enrollmentId, (int) $structureId, (int) $session['user_id']);
+            if ($ended) {
+                $pdo->prepare('UPDATE student_fee_accounts SET opening_reason = ? WHERE id = ? AND institute_id = ?')->execute([$reason, $accountId, $instituteId]);
+            }
+            $this->audit((int) $session['user_id'], null, $instituteId, $ended ? 'FEE_ACCOUNT_RECOVERY_OPENED' : 'FEE_ACCOUNT_OPENED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -289,7 +317,7 @@ final class FeeApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id' => $accountId], 201);
+        ApiResponse::json(['id' => $accountId, 'message' => "Fee account #{$accountId} opened" . ($ended ? ' (recovery for an ended enrollment).' : '.')], 201);
     }
 
     public function feePayment(array $session, int $instituteId, int $accountId): never
@@ -435,6 +463,14 @@ final class FeeApi extends ApiModule
                 $sum += $cents;
             }
             if ($sum !== $amount) throw new DomainException('Payment allocations must equal the payment amount.');
+            // Per-charge limits alone allow over-collection when another charge carries a credit: the payment may not
+            // exceed the account's total outstanding (ledger balance before this payment).
+            $owed = $pdo->prepare('SELECT COALESCE(SUM(debit_amount - credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?');
+            $owed->execute([$instituteId, $accountId]);
+            $owedCents = Money::parseSignedCents((string) $owed->fetchColumn());
+            if ($amount > $owedCents) {
+                throw new DomainException('Payment exceeds the account total outstanding of ' . Money::formatCents(max(0, $owedCents)) . '.');
+            }
 
             $insert = $pdo->prepare(
                 "INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key, request_fingerprint, amount, payment_method, reference_number, payment_date, status, collected_by, cash_drawer_session_id)
