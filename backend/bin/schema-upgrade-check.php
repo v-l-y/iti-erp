@@ -122,6 +122,10 @@ try {
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='student_certificates' AND CONSTRAINT_NAME='uq_certificate_number'")->fetchColumn();
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'Aadhaar encrypted, qualification history, eligibility verification, certificate number unique' . ($good ? '' : ' (bin/upgrade-admission-review-fixes.php)') . PHP_EOL;
     $allGood = $allGood && $good;
+    // Qualification records name the school or college (admission form review, 04.12.2026).
+    $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME='institution_name'")->fetchColumn();
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification school / college' . ($good ? '' : ' (bin/upgrade-qualification-institution.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);
     $good = !in_array('instructor_name', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);

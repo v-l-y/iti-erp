@@ -651,6 +651,7 @@ CREATE TABLE student_qualifications (
     vocational_sector VARCHAR(100) NULL,
     equivalence_basis VARCHAR(200) NULL,
     board_university VARCHAR(150) NOT NULL,
+    institution_name VARCHAR(150) NULL,
     roll_number VARCHAR(50) NOT NULL,
     passing_year SMALLINT UNSIGNED NOT NULL,
     total_marks DECIMAL(7,2) NULL,

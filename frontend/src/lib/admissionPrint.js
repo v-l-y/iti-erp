@@ -40,9 +40,9 @@ const basis = q => [BASIS[q.subject_basis] || q.subject_basis,
 export function admissionFormHtml(d) {
   const rows = pairs => pairs.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value) || '&nbsp;'}</td></tr>`).join('')
   const section = (title, pairs) => `<h2>${esc(title)}</h2><table class="kv">${rows(pairs)}</table>`
-  const qualifications = (d.qualifications || []).map(q => `<tr><td>${esc(LEVEL[q.qualification_level] || q.qualification_level)}</td><td>${esc(basis(q))}</td>
-    <td>${esc(q.board_university)}</td><td>${esc(q.roll_number)}</td><td>${esc(q.passing_year)}</td><td>${esc(q.total_marks ?? '-')}</td><td>${esc(q.obtained_marks ?? '-')}</td>
-    <td>${q.percentage === null || q.percentage === undefined ? '-' : esc(q.percentage) + '%'}</td></tr>`).join('')
+  const qualifications = (d.qualifications || []).map(q => `<tr><td>${esc(LEVEL[q.qualification_level] || q.qualification_level)}</td>
+    <td>${esc(q.board_university)}</td><td>${esc(q.institution_name || '')}</td><td>${esc(q.roll_number)}</td><td>${esc(q.passing_year)}</td><td>${esc(q.total_marks ?? '-')}</td><td>${esc(q.obtained_marks ?? '-')}</td>
+    <td>${q.percentage === null || q.percentage === undefined ? '-' : esc(q.percentage) + '%'}</td><td>${esc(basis(q))}</td></tr>`).join('')
   const docs = requiredDocuments(d).map(doc => `<tr><td class="box">&#9744;</td><td>${esc(doc.name)}</td><td>${esc(doc.rule)}</td></tr>`).join('')
   const declarant = d.declared_by === 'GUARDIAN' ? 'Guardian' : 'Applicant'
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Admission form ${esc(d.application_number || d.id)}</title><style>
@@ -59,7 +59,7 @@ export function admissionFormHtml(d) {
   ${section('4. Address', [['Permanent address', address(d, 'perm') || 'Not recorded'], ['Correspondence address', Number(d.corr_same_as_permanent) ? 'Same as permanent' : address(d, 'corr') || 'Not recorded']])}
   <h2>5. Educational qualification</h2><table class="kv">${rows([['Highest qualification', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
     ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? [['Verified by the Principal against the certificate', d.eligibility_verified_on ? `${d.eligibility_verified_by} on ${date(d.eligibility_verified_on)}` : 'Pending (at approval)']] : [])])}</table>
-  <table style="margin-top:4px"><tr><th>Level</th><th>Subjects</th><th>Board / University</th><th>Roll no.</th><th>Year</th><th>Total</th><th>Obtained</th><th>%</th></tr>${qualifications || '<tr><td colspan="8">No records</td></tr>'}</table>
+  <table style="margin-top:4px"><tr><th>Examination</th><th>Board / University</th><th>School / College</th><th>Roll no.</th><th>Year</th><th>Total</th><th>Obtained</th><th>%</th><th>Subjects</th></tr>${qualifications || '<tr><td colspan="9">No records</td></tr>'}</table>
   ${section('6. Admission details', [['Admission date', date(d.admitted_on)], ['Admission type', d.trainee_type], ['Admission undertaking', Number(d.admission_undertaking) ? 'Signed undertaking on file' : 'Not recorded'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
   ${section('7. Identity & digital verification', [['Aadhaar number', d.uid_masked || 'Not given'], ['APAAR ID', d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given'], ['SIDH status', d.portal_status]])}
   <h2>8. Documents to attach with this form</h2><table><tr><th></th><th>Document</th><th>Requirement</th></tr>${docs}</table>

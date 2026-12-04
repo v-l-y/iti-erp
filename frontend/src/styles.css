@@ -505,3 +505,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .section-menu.section-tabs .section-button { width: auto; white-space: nowrap; }
 /* Row inputs are narrow: smaller padding and text so placeholders such as "Board / University" fit. */
 .record-rows-grid input, .record-rows-grid .p-select-label { padding-left: 8px; padding-right: 6px; font-size: .85rem; }
+
+/* Records shown as cards (qualifications): every box has its own label, on desktop and phone. */
+.record-cards { display: grid; gap: 10px; }
+.record-card { position: relative; margin: 0; padding: 10px 14px 14px; border: 1px solid #d8e2ee; border-radius: 6px; background: #fbfcfe; min-width: 0; }
+.record-card legend { padding: 0 6px; font-size: .84rem; font-weight: 700; color: #1f3550; }
+.record-card-head { display: flex; justify-content: flex-end; margin: -30px -6px 2px 0; }
+.record-card-head .p-button { padding-block: 2px; background: #fbfcfe; }
+.record-card-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; }
+.record-card-field { display: grid; gap: 4px; align-content: start; min-width: 0; font-size: .78rem; font-weight: 600; color: #33475b; }
+.record-card-field > * { min-width: 0; }
+.record-card-field > .p-select, .record-card-field > .p-inputtext, .record-card-field > .p-inputnumber { width: 100%; }
+.record-card-field .p-select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.record-card-field .p-inputnumber-input { width: 100%; min-width: 0; }
+.record-card-wide { grid-column: span 2; }
+.record-card-computed { display: flex; align-items: center; min-height: 2.6rem; font-size: .95rem; font-weight: 600; color: #1f3550; }
+@media (max-width: 900px) { .record-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .record-card-grid { grid-template-columns: minmax(0, 1fr); } .record-card-wide { grid-column: auto; } }
