@@ -330,14 +330,14 @@ final class AcademicAdmissionApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
         $this->respondList(
-            "SELECT a.id, a.student_id, st.full_name, st.mobile_number,
+            "SELECT a.id, a.application_number, a.student_id, st.full_name, st.mobile_number,
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on, a.trainee_type, a.admission_status,
                     a.portal_status, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note",
             self::ADMISSION_FROM, 'a.institute_id = ?', [$instituteId], 'a.created_at DESC, a.id DESC',
-            ['st.full_name', 'st.mobile_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
+            ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
             ['admission_status' => 'a.admission_status', 'portal_status' => 'a.portal_status'],
         );
     }
@@ -355,18 +355,31 @@ final class AcademicAdmissionApi extends ApiModule
                     a.portal_status, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note,
-                    i.mis_code, t.trade_name, s.shift_name, u.unit_number
+                    a.application_number, a.admission_undertaking, a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_on,
+                    eq.qualification_level AS eligibility_qualification,
+                    st.perm_address_line, st.perm_village_city, st.perm_block_locality, st.perm_district, st.perm_state, st.perm_pin_code,
+                    st.corr_same_as_permanent, st.corr_address_line, st.corr_village_city, st.corr_block_locality, st.corr_district,
+                    st.corr_state, st.corr_pin_code, st.apaar_id, st.apaar_consent,
+                    i.mis_code, t.trade_name, t.entry_qualification, t.entry_subjects, s.shift_name, u.unit_number
              " . self::ADMISSION_FROM . "
              JOIN institutes i ON i.id = a.institute_id
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
+             LEFT JOIN student_qualifications eq ON eq.id = a.eligibility_qualification_id AND eq.institute_id = a.institute_id
              WHERE a.institute_id = ? AND a.id = ?"
         );
         $stmt->execute([$instituteId, $admissionId]);
         $row = $stmt->fetch();
         if (!$row) ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found.', 404);
+        $qualifications = $this->db->prepare(
+            'SELECT qualification_level, subject_basis, board_university, roll_number, passing_year, total_marks, obtained_marks,
+                    CASE WHEN total_marks > 0 THEN ROUND(obtained_marks * 100 / total_marks, 2) END AS percentage
+             FROM student_qualifications WHERE institute_id = ? AND student_id = ? ORDER BY passing_year, id'
+        );
+        $qualifications->execute([$instituteId, $row['student_id']]);
+        $row['qualifications'] = $qualifications->fetchAll();
         ApiResponse::json(['data' => $row]);
     }
 
@@ -503,11 +516,7 @@ final class AcademicAdmissionApi extends ApiModule
         if (!is_array($student)) {
             ApiResponse::error('VALIDATION_FAILED', 'Student details are required.', 422);
         }
-        if (array_key_exists('apaar_id', $body) || array_key_exists('apaar_id', $student)) {
-            ApiResponse::error('CONSENT_FIELD_UNAVAILABLE', 'APAAR cannot be stored until consent is represented by the approved schema.', 422);
-        }
-
-        $required = ['full_name','mobile_number','gender','date_of_birth','father_guardian_name','mother_name','email','category','highest_qualification','has_disability','economically_weaker_section'];
+        $required = ['full_name','mobile_number','gender','date_of_birth','father_guardian_name','mother_name','category','highest_qualification','has_disability','economically_weaker_section'];
         foreach ($required as $field) {
             if (!array_key_exists($field, $student)) {
                 ApiResponse::error('VALIDATION_FAILED', 'Required student details are missing.', 422);
@@ -553,13 +562,14 @@ final class AcademicAdmissionApi extends ApiModule
         }
 
         $mobile = $student['mobile_number'];
-        $emailValue = $student['email'];
+        $emailValue = $student['email'] ?? null;
         $dob = $student['date_of_birth'];
-        if (!is_string($mobile) || !is_string($emailValue) || !is_string($dob)) {
+        if (!is_string($mobile) || ($emailValue !== null && !is_string($emailValue)) || !is_string($dob)) {
             ApiResponse::error('VALIDATION_FAILED', 'Mobile, email and date of birth must be valid text values.', 422);
         }
-        $email = strtolower(trim($emailValue));
-        $emailLength = Text::length($email);
+        // Email is optional in the final admission form (owner decision 4 December 2026); unique when given.
+        $email = $emailValue === null || trim($emailValue) === '' ? null : strtolower(trim($emailValue));
+        $emailLength = $email === null ? 0 : Text::length($email);
         $gender = $student['gender'];
         $category = $student['category'];
         $qualification = $student['highest_qualification'];
@@ -567,7 +577,7 @@ final class AcademicAdmissionApi extends ApiModule
         $ews = $student['economically_weaker_section'];
         // Annexure-II row 2: 10 digits without the +91 or 0 prefix (Indian mobile numbers begin with 6-9).
         if (!preg_match('/^[6-9][0-9]{9}$/D', $mobile) || $emailLength === false || $emailLength > 254
-            || !filter_var($email, FILTER_VALIDATE_EMAIL)
+            || ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL))
             || !in_array($gender, ['MALE','FEMALE','OTHERS'], true)
             // SIDH upload checklist, DGT CTS calendar 2026 Annexure-II row 10: General, OBC, SC, ST only.
             || !in_array($category, ['GENERAL','OBC','SC','ST'], true)
@@ -591,8 +601,33 @@ final class AcademicAdmissionApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Disability category does not match the disability answer.', 422);
         }
 
+        $address = $this->validateAddress($student);
+        $apaar = $student['apaar_id'] ?? null;
+        $apaar = is_string($apaar) && trim($apaar) !== '' ? trim($apaar) : null;
+        if ($apaar !== null && (!preg_match('/^[0-9]{12}$/D', $apaar) || ($student['apaar_consent'] ?? null) !== true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'APAAR ID is 12 digits and needs the trainee\'s separate consent.', 422,
+                ['fields' => ['apaar_id' => 'Enter the 12-digit APAAR ID and record the consent.']]);
+        }
+        [$qualifications, $eligibility] = $this->validateQualifications($body, $qualification, $dob);
+        if (($body['admission_undertaking'] ?? null) !== true) {
+            ApiResponse::error('UNDERTAKING_REQUIRED', 'Record that the signed admission undertaking of the trainee is on file.', 422,
+                ['fields' => ['admission_undertaking' => 'The admission undertaking is required.']]);
+        }
+        $declaration = $body['declaration'] ?? null;
+        $declaredName = is_array($declaration) && is_string($declaration['declared_by_name'] ?? null) ? trim($declaration['declared_by_name']) : '';
+        $declaredNameLength = Text::length($declaredName);
+        if (!is_array($declaration) || ($declaration['accepted'] ?? null) !== true
+            || !in_array($declaration['declared_by'] ?? null, ['APPLICANT', 'GUARDIAN'], true)
+            || $declaredName === '' || $declaredNameLength === false || $declaredNameLength > 99) {
+            ApiResponse::error('DECLARATION_REQUIRED', 'The applicant or guardian must accept the declaration and give their name.', 422,
+                ['fields' => ['declaration_accepted' => 'Accept the declaration and give the declarant\'s name.']]);
+        }
+
         return [
             'batch_id' => (int) $batchId,
+            'qualifications' => $qualifications,
+            'eligibility_qualification' => $eligibility,
+            'declaration' => ['declared_by' => $declaration['declared_by'], 'declared_by_name' => $declaredName],
             'dgt_session_code' => $sessionCode,
             'admitted_on' => $admittedOn,
             'trainee_type' => $traineeType,
@@ -611,8 +646,93 @@ final class AcademicAdmissionApi extends ApiModule
                 'has_disability' => $hasDisability,
                 'pwd_category' => $pwdCategory,
                 'economically_weaker_section' => $ews,
+                ...$address,
+                'apaar_id' => $apaar,
+                'apaar_consent' => $apaar === null ? null : true,
             ],
         ];
+    }
+
+    private const ADDRESS_PARTS = ['address_line' => 255, 'village_city' => 150, 'block_locality' => 150, 'district' => 100, 'state' => 100, 'pin_code' => 6];
+
+    /** Permanent address, and the correspondence address unless it is the same. */
+    private function validateAddress(array $student): array
+    {
+        $read = function (string $prefix, string $label) use ($student): array {
+            $out = [];
+            foreach (self::ADDRESS_PARTS as $part => $max) {
+                $value = $student["{$prefix}_{$part}"] ?? null;
+                $value = is_string($value) ? trim($value) : null;
+                $value = $value === '' ? null : $value;
+                $length = $value === null ? 0 : Text::length($value);
+                if (($value === null && $part !== 'block_locality') || $length === false || $length > $max
+                    || ($part === 'pin_code' && $value !== null && !preg_match('/^[1-9][0-9]{5}$/D', $value))) {
+                    ApiResponse::error('VALIDATION_FAILED', "{$label} address is incomplete or invalid (PIN code is 6 digits).", 422,
+                        ['fields' => ["{$prefix}_{$part}" => $part === 'pin_code' ? 'Enter a 6-digit PIN code.' : 'This address field is required.']]);
+                }
+                $out["{$prefix}_{$part}"] = $value;
+            }
+            return $out;
+        };
+        $permanent = $read('perm', 'Permanent');
+        $same = $student['corr_same_as_permanent'] ?? null;
+        if (!is_bool($same)) ApiResponse::error('VALIDATION_FAILED', 'Say whether the correspondence address is the same as the permanent address.', 422);
+        $correspondence = $same ? array_fill_keys(array_map(static fn($p) => "corr_{$p}", array_keys(self::ADDRESS_PARTS)), null) : $read('corr', 'Correspondence');
+        return [...$permanent, 'corr_same_as_permanent' => $same, ...$correspondence];
+    }
+
+    /**
+     * Qualification records (one per level) and the level used for the trade's entry qualification. Board, roll number
+     * and passing year are recorded for each; marks are optional but come as a pair. No record may be above the
+     * declared highest qualification.
+     *
+     * @return array{0: list<array<string, mixed>>, 1: string}
+     */
+    private function validateQualifications(array $body, string $highest, string $dob): array
+    {
+        $records = $body['qualifications'] ?? null;
+        if (!is_array($records) || count($records) < 1 || count($records) > 5 || !array_is_list($records)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Add the qualification used for trade eligibility (up to five records).', 422,
+                ['fields' => ['qualifications' => 'Add at least one qualification record.']]);
+        }
+        $year = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y');
+        $levels = [];
+        $out = [];
+        foreach ($records as $record) {
+            $level = is_array($record) ? ($record['qualification_level'] ?? null) : null;
+            $basis = is_array($record) ? ($record['subject_basis'] ?? null) : null;
+            $board = is_array($record) && is_string($record['board_university'] ?? null) ? trim($record['board_university']) : '';
+            $roll = is_array($record) && is_string($record['roll_number'] ?? null) ? trim($record['roll_number']) : '';
+            $passing = is_array($record) ? filter_var($record['passing_year'] ?? null, FILTER_VALIDATE_INT) : false;
+            $total = is_array($record) ? ($record['total_marks'] ?? null) : null;
+            $obtained = is_array($record) ? ($record['obtained_marks'] ?? null) : null;
+            $marksValid = ($total === null && $obtained === null)
+                || (is_numeric($total) && is_numeric($obtained) && (float) $total > 0 && (float) $total <= 99999.99
+                    && (float) $obtained >= 0 && (float) $obtained <= (float) $total);
+            if (!isset(self::QUALIFICATION_RANK[$level]) || !in_array($basis, ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'OTHER'], true)
+                || $board === '' || Text::length($board) > 150 || $roll === '' || Text::length($roll) > 50
+                || $passing === false || $passing < (int) substr($dob, 0, 4) + 8 || $passing > $year || !$marksValid) {
+                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its level, subjects, board, roll number and passing year; marks obtained cannot exceed total marks.', 422,
+                    ['fields' => ['qualifications' => 'Complete every qualification record.']]);
+            }
+            if (isset($levels[$level])) {
+                ApiResponse::error('DUPLICATE_QUALIFICATION', 'Record each qualification level once.', 422, ['fields' => ['qualifications' => 'Each level can appear only once.']]);
+            }
+            if (self::QUALIFICATION_RANK[$level] > self::QUALIFICATION_RANK[$highest]) {
+                ApiResponse::error('QUALIFICATION_ABOVE_HIGHEST', 'A qualification record is above the declared highest qualification.', 422,
+                    ['fields' => ['highest_qualification' => 'The highest qualification must be at least every recorded qualification.']]);
+            }
+            $levels[$level] = true;
+            $out[] = ['qualification_level' => $level, 'subject_basis' => $basis, 'board_university' => $board, 'roll_number' => $roll,
+                'passing_year' => $passing, 'total_marks' => $total === null ? null : number_format((float) $total, 2, '.', ''),
+                'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', '')];
+        }
+        $eligibility = $body['eligibility_qualification'] ?? null;
+        if (!is_string($eligibility) || !isset($levels[$eligibility])) {
+            ApiResponse::error('VALIDATION_FAILED', 'Choose which recorded qualification is used for trade eligibility.', 422,
+                ['fields' => ['eligibility_qualification' => 'Choose the qualification used for trade eligibility.']]);
+        }
+        return [$out, $eligibility];
     }
 
     /** UIDAI Aadhaar numbers end in a Verhoeff check digit. */
@@ -638,19 +758,27 @@ final class AcademicAdmissionApi extends ApiModule
      * The syllabus wording is shown to users; the check uses the internal qualification-level code recorded with it.
      * An optional maximum age (NULL = no upper limit) is applied on the same date when one is recorded.
      */
-    private function requireTradeEntry(array $trade, array $student): void
+    private function requireTradeEntry(array $trade, array $student, ?array $eligibility = null): void
     {
         if ($trade['entry_qualification'] === null || $trade['entry_qualification_level'] === null
             || $trade['entry_subject_rule'] === null || $trade['minimum_age_years'] === null) {
             ApiResponse::error('TRADE_ENTRY_RULES_MISSING',
                 "Record the DGT entry qualification and minimum age for {$trade['trade_name']} (global-master.php trade entry) before admitting trainees.", 422);
         }
-        $rank = self::QUALIFICATION_RANK[$student['highest_qualification']] ?? 0;
+        // The qualification named for trade eligibility is checked against the trade master; admissions recorded
+        // before the final form (no eligibility record) are checked on the highest qualification only.
+        $rank = self::QUALIFICATION_RANK[$eligibility['qualification_level'] ?? $student['highest_qualification']] ?? 0;
         if ($rank < self::QUALIFICATION_RANK[$trade['entry_qualification_level']]) {
-            ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']}", 422);
+            ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']}", 422,
+                ['fields' => ['eligibility_qualification' => "Needs {$trade['entry_qualification']}"]]);
         }
-        // The trade's subject condition (entry_subjects) is not among the 22 official admission fields; staff verify it
-        // from the trainee's certificate (owner decision, 3 December 2026).
+        // Trade syllabus entry qualification, e.g. Electrician: "10th class examination passed with Science and
+        // Mathematics or with vocational subject in same sector or its equivalent."
+        if ($eligibility !== null && $trade['entry_subject_rule'] === 'SCIENCE_MATHEMATICS'
+            && !in_array($eligibility['subject_basis'], ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR'], true)) {
+            ApiResponse::error('TRADE_SUBJECTS_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']} {$trade['entry_subjects']}", 422,
+                ['fields' => ['eligibility_qualification' => 'This trade needs Science and Mathematics, or a vocational subject in the same sector.']]);
+        }
         $start = new DateTimeImmutable($trade['training_start_date']);
         $years = (int) $trade['minimum_age_years'];
         $latestBirth = $start->modify("-{$years} years")->format('Y-m-d');
@@ -776,7 +904,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
             }
             $this->requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date'], $batchRow['dgt_session_code']);
-            $this->requireTradeEntry($batchRow, $student);
+            $this->requireTradeEntry($batchRow, $student, $this->eligibilityRecord($admission));
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
                  AND course_year = 1'
@@ -801,7 +929,12 @@ final class AcademicAdmissionApi extends ApiModule
                     $pdo->rollBack();
                     ApiResponse::error('STUDENT_NOT_FOUND', 'Existing trainee does not belong to this institute.', 404);
                 }
-                if (!$this->traineeDetailsMatch($student, $existing)) {
+                // A trainee recorded before the final admission form gets the new details (address, APAAR) filled in;
+                // every detail already on record must match.
+                $legacy = $existing['perm_address_line'] === null;
+                $storedQualifications = $this->storedQualifications($instituteId, (int) $reuseId);
+                if (!$this->traineeDetailsMatch($legacy ? array_diff_key($student, array_flip(self::BASELINE_STUDENT_FIELDS)) : $student, $existing)
+                    || ($storedQualifications !== [] && !$this->qualificationsMatch($admission['qualifications'], $storedQualifications))) {
                     $pdo->rollBack();
                     ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
                 }
@@ -820,6 +953,7 @@ final class AcademicAdmissionApi extends ApiModule
                     ApiResponse::error('STUDENT_ADMISSION_EXISTS', 'Trainee already has an active or pending admission.', 409);
                 }
                 $studentId = (int) $reuseId;
+                if ($legacy) $this->updateStudent($instituteId, $studentId, array_intersect_key($student, array_flip(self::BASELINE_STUDENT_FIELDS)));
             } else {
                 // UID is an identity signal. An explicit reuse is required when it already exists.
                 if ($student['uid_number'] !== null) {
@@ -835,28 +969,26 @@ final class AcademicAdmissionApi extends ApiModule
                         );
                     }
                 }
+                // Column names come from validateAdmissionPayload's fixed keys, never from the request.
                 $insertStudent = $pdo->prepare(
-                    'INSERT INTO students (institute_id, full_name, mobile_number, uid_number, gender, date_of_birth,
-                     father_guardian_name, mother_name, email, category, highest_qualification, has_disability,
-                     pwd_category, economically_weaker_section)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                    'INSERT INTO students (institute_id, ' . implode(', ', array_keys($student)) . ')
+                     VALUES (?' . str_repeat(', ?', count($student)) . ')'
                 );
-                $insertStudent->execute([
-                    $instituteId, $student['full_name'], $student['mobile_number'], $student['uid_number'], $student['gender'],
-                    $student['date_of_birth'], $student['father_guardian_name'],
-                    $student['mother_name'], $student['email'], $student['category'], $student['highest_qualification'],
-                    (int) $student['has_disability'], $student['pwd_category'], (int) $student['economically_weaker_section'],
-                ]);
+                $insertStudent->execute([$instituteId, ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($student))]);
                 $studentId = (int) $pdo->lastInsertId();
             }
+            $qualificationIds = $this->saveQualifications($instituteId, $studentId, $admission['qualifications']);
             $insertAdmission = $pdo->prepare(
-                "INSERT INTO admissions (institute_id, student_id, batch_id,
-                 admitted_on, trainee_type, is_dual_mode, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)"
+                "INSERT INTO admissions (institute_id, student_id, batch_id, application_number,
+                 admitted_on, trainee_type, is_dual_mode, eligibility_qualification_id, admission_undertaking,
+                 declaration_accepted, declared_by, declared_by_name, declared_on, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, ?, ?, ?, ?)"
             );
+            $applicationNumber = $this->nextApplicationNumber($instituteId, (int) $batchRow['dgt_session']);
             $insertAdmission->execute([
-                $instituteId, $studentId, $batchId, $admittedOn,
-                $traineeType, (int) $dual, $session['user_id'],
+                $instituteId, $studentId, $batchId, $applicationNumber, $admittedOn,
+                $traineeType, (int) $dual, $qualificationIds[$admission['eligibility_qualification']],
+                $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today, $session['user_id'],
             ]);
             $admissionId = (int) $pdo->lastInsertId();
             $history = $pdo->prepare(
@@ -875,7 +1007,98 @@ final class AcademicAdmissionApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id' => $admissionId, 'student_id' => $studentId, 'admission_status' => 'PENDING'], 201);
+        ApiResponse::json(['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'admission_status' => 'PENDING'], 201);
+    }
+
+    /** Student columns added by the final admission form; a trainee recorded earlier has them empty. */
+    private const BASELINE_STUDENT_FIELDS = ['perm_address_line', 'perm_village_city', 'perm_block_locality', 'perm_district', 'perm_state', 'perm_pin_code',
+        'corr_same_as_permanent', 'corr_address_line', 'corr_village_city', 'corr_block_locality', 'corr_district', 'corr_state', 'corr_pin_code',
+        'apaar_id', 'apaar_consent'];
+
+    /** @param array<string, mixed> $fields validated student fields (fixed keys) */
+    private function updateStudent(int $instituteId, int $studentId, array $fields): void
+    {
+        $update = $this->db->prepare('UPDATE students SET ' . implode(', ', array_map(static fn($c) => "{$c} = ?", array_keys($fields)))
+            . ' WHERE id = ? AND institute_id = ?');
+        $update->execute([...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($fields)), $studentId, $instituteId]);
+    }
+
+    private function eligibilityRecord(array $admission): array
+    {
+        foreach ($admission['qualifications'] as $record) {
+            if ($record['qualification_level'] === $admission['eligibility_qualification']) return $record;
+        }
+        throw new LogicException('Eligibility qualification is validated to be one of the records.');
+    }
+
+    /** @return array<string, array<string, mixed>> keyed by level */
+    private function storedQualifications(int $instituteId, int $studentId): array
+    {
+        $rows = $this->db->prepare(
+            'SELECT id, qualification_level, subject_basis, board_university, roll_number, passing_year, total_marks, obtained_marks
+             FROM student_qualifications WHERE institute_id = ? AND student_id = ? ORDER BY passing_year, id FOR UPDATE'
+        );
+        $rows->execute([$instituteId, $studentId]);
+        $out = [];
+        foreach ($rows->fetchAll() as $row) $out[$row['qualification_level']] = $row;
+        return $out;
+    }
+
+    private function qualificationsMatch(array $submitted, array $stored): bool
+    {
+        if (count($submitted) !== count($stored)) return false;
+        foreach ($submitted as $record) {
+            $row = $stored[$record['qualification_level']] ?? null;
+            if ($row === null || !$this->traineeDetailsMatch($record, $row)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Writes the trainee's qualification records, one per level: changed levels are updated in place and levels
+     * no longer listed are removed (only reachable while the profile belongs to one unsubmitted admission).
+     *
+     * @return array<string, int> record id by level
+     */
+    private function saveQualifications(int $instituteId, int $studentId, array $records): array
+    {
+        $stored = $this->storedQualifications($instituteId, $studentId);
+        $ids = [];
+        $insert = $this->db->prepare(
+            'INSERT INTO student_qualifications (institute_id, student_id, qualification_level, subject_basis, board_university,
+             roll_number, passing_year, total_marks, obtained_marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $update = $this->db->prepare(
+            'UPDATE student_qualifications SET subject_basis = ?, board_university = ?, roll_number = ?, passing_year = ?,
+             total_marks = ?, obtained_marks = ? WHERE id = ? AND institute_id = ?'
+        );
+        foreach ($records as $record) {
+            $level = $record['qualification_level'];
+            $values = [$record['subject_basis'], $record['board_university'], $record['roll_number'], $record['passing_year'],
+                $record['total_marks'], $record['obtained_marks']];
+            if (isset($stored[$level])) {
+                $update->execute([...$values, $stored[$level]['id'], $instituteId]);
+                $ids[$level] = (int) $stored[$level]['id'];
+            } else {
+                $insert->execute([$instituteId, $studentId, $level, ...$values]);
+                $ids[$level] = (int) $this->db->lastInsertId();
+            }
+        }
+        $remove = $this->db->prepare('DELETE FROM student_qualifications WHERE id = ? AND institute_id = ?');
+        foreach (array_diff_key($stored, $ids) as $row) $remove->execute([$row['id'], $instituteId]);
+        return $ids;
+    }
+
+    /** APP/<session year>/<5-digit serial>, numbered per institute and session; the institute row serialises numbering. */
+    private function nextApplicationNumber(int $instituteId, int $sessionYear): string
+    {
+        $this->db->prepare('SELECT id FROM institutes WHERE id = ? FOR UPDATE')->execute([$instituteId]);
+        $prefix = "APP/{$sessionYear}/";
+        $last = $this->db->prepare(
+            'SELECT MAX(CAST(SUBSTRING(application_number, ?) AS UNSIGNED)) FROM admissions WHERE institute_id = ? AND application_number LIKE ?'
+        );
+        $last->execute([strlen($prefix) + 1, $instituteId, $prefix . '%']);
+        return $prefix . str_pad((string) (((int) $last->fetchColumn()) + 1), 5, '0', STR_PAD_LEFT);
     }
 
     /**
@@ -889,6 +1112,7 @@ final class AcademicAdmissionApi extends ApiModule
             'uq_student_mobile' => ['MOBILE_IN_USE', 'mobile_number', 'This mobile number is already registered for another trainee. SIDH needs a unique mobile number per trainee.'],
             'uq_student_email' => ['EMAIL_IN_USE', 'email', 'This email address is already registered for another trainee. SIDH needs a unique email per trainee.'],
             'uq_student_uid' => ['UID_IN_USE', 'uid_number', 'This Aadhaar number is already recorded for a trainee in this institute.'],
+            'uq_student_apaar' => ['APAAR_IN_USE', 'apaar_id', 'This APAAR ID is already recorded for another trainee in this institute.'],
             'uq_admission_srn' => ['SRN_IN_USE', 'state_registration_number', 'This State Registration Number is already recorded on another admission.'],
         ] as $key => [$code, $field, $text]) {
             if (str_contains($message, $key)) {
@@ -1003,8 +1227,9 @@ final class AcademicAdmissionApi extends ApiModule
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
                         a.portal_status, a.prn, s.date_of_birth,
-                        s.highest_qualification
+                        s.highest_qualification, q.qualification_level, q.subject_basis
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
+                 LEFT JOIN student_qualifications q ON q.id = a.eligibility_qualification_id AND q.institute_id = a.institute_id
                  WHERE a.id = ? AND a.institute_id = ? FOR UPDATE"
             );
             $query->execute([$admissionId, $instituteId]);
@@ -1032,7 +1257,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
                 $this->requireAdmissionDate($batch, $admission['admitted_on'], $today);
                 $this->requireSessionEligibility((int) $batch['dgt_session'], $batch['dgt_session_code'], $admission['date_of_birth'], $batch['training_start_date'], $batch['dgt_session_code']);
-                $this->requireTradeEntry($batch, $admission);
+                $this->requireTradeEntry($batch, $admission, $admission['qualification_level'] === null ? null : $admission);
                 // The batch lock ensures concurrent approvals share the same seat limit.
                 if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batch['seat_capacity']) {
                     ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
@@ -1149,7 +1374,7 @@ final class AcademicAdmissionApi extends ApiModule
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             $this->requireAdmissionDate($current, $admission['admitted_on'], $today);
             $this->requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
-            $this->requireTradeEntry($current, $admission['student']);
+            $this->requireTradeEntry($current, $admission['student'], $this->eligibilityRecord($admission));
             if ((int) $current['is_dst_affiliated'] !== (int) $admission['is_dual_mode']) {
                 $pdo->rollBack();
                 ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);
@@ -1158,7 +1383,8 @@ final class AcademicAdmissionApi extends ApiModule
             $student = $admission['student'];
             $storedStudent = $pdo->prepare('SELECT * FROM students WHERE id = ? AND institute_id = ? FOR UPDATE');
             $storedStudent->execute([$current['student_id'], $instituteId]);
-            $hasProfileChanges = !$this->traineeDetailsMatch($student, $storedStudent->fetch());
+            $hasProfileChanges = !$this->traineeDetailsMatch($student, $storedStudent->fetch())
+                || !$this->qualificationsMatch($admission['qualifications'], $this->storedQualifications($instituteId, (int) $current['student_id']));
             if ($hasProfileChanges) {
                 $otherAdmission = $pdo->prepare(
                     'SELECT 1 FROM admissions WHERE institute_id = ? AND student_id = ? AND id <> ? LIMIT 1'
@@ -1169,30 +1395,29 @@ final class AcademicAdmissionApi extends ApiModule
                     ApiResponse::error('SHARED_TRAINEE_PROFILE_LOCKED', 'This trainee profile is linked to another admission. Keep its saved details and resolve profile discrepancies through the official process.', 409);
                 }
             }
-            $updateStudent = $pdo->prepare(
-                'UPDATE students SET full_name = ?, mobile_number = ?, uid_number = ?, gender = ?, date_of_birth = ?,
-                        father_guardian_name = ?, mother_name = ?, email = ?, category = ?, highest_qualification = ?,
-                        has_disability = ?, pwd_category = ?, economically_weaker_section = ?
-                 WHERE id = ? AND institute_id = ?'
-            );
-            if ($hasProfileChanges) $updateStudent->execute([
-                $student['full_name'], $student['mobile_number'], $student['uid_number'], $student['gender'],
-                $student['date_of_birth'], $student['father_guardian_name'], $student['mother_name'], $student['email'],
-                $student['category'], $student['highest_qualification'], (int) $student['has_disability'],
-                $student['pwd_category'], (int) $student['economically_weaker_section'],
-                $current['student_id'], $instituteId,
-            ]);
+            if ($hasProfileChanges) {
+                $this->updateStudent($instituteId, (int) $current['student_id'], $student);
+                // The admission's eligibility link is released first so a level removed in the correction can go.
+                $pdo->prepare('UPDATE admissions SET eligibility_qualification_id = NULL WHERE id = ? AND institute_id = ?')
+                    ->execute([$admissionId, $instituteId]);
+            }
+            $qualificationIds = $this->saveQualifications($instituteId, (int) $current['student_id'], $admission['qualifications']);
 
             $updateAdmission = $pdo->prepare(
                 "UPDATE admissions SET admitted_on = ?,
-                        trainee_type = ?, is_dual_mode = ?,
+                        trainee_type = ?, is_dual_mode = ?, eligibility_qualification_id = ?,
+                        admission_undertaking = TRUE, declaration_accepted = TRUE, declared_by = ?, declared_by_name = ?, declared_on = ?,
+                        application_number = COALESCE(application_number, ?),
                         admission_status = 'PENDING', verification_status = 'PENDING',
                         decision_on = NULL, decision_note = NULL
                  WHERE id = ? AND institute_id = ?"
             );
             $updateAdmission->execute([
                 $admission['admitted_on'],
-                $admission['trainee_type'], (int) $admission['is_dual_mode'], $admissionId, $instituteId,
+                $admission['trainee_type'], (int) $admission['is_dual_mode'], $qualificationIds[$admission['eligibility_qualification']],
+                $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today,
+                $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),
+                $admissionId, $instituteId,
             ]);
             $history = $pdo->prepare(
                 "INSERT INTO admission_review_history (admission_id, from_status, to_status, decision_note, actor_user_id)

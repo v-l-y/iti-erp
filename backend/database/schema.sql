@@ -587,8 +587,22 @@ CREATE TABLE students (
     date_of_birth DATE NOT NULL,
     father_guardian_name VARCHAR(99) NOT NULL,
     mother_name VARCHAR(99) NOT NULL,
-    email VARCHAR(254) NOT NULL,
-    -- The admission form holds only the 22 SIDH upload fields (DGT CTS calendar 2026, Annexure-II);
+    email VARCHAR(254) NULL,
+    -- Final admission form baseline (owner decision 4 December 2026): permanent and correspondence address.
+    perm_address_line VARCHAR(255) NULL,
+    perm_village_city VARCHAR(150) NULL,
+    perm_block_locality VARCHAR(150) NULL,
+    perm_district VARCHAR(100) NULL,
+    perm_state VARCHAR(100) NULL,
+    perm_pin_code CHAR(6) NULL,
+    corr_same_as_permanent BOOLEAN NULL,
+    corr_address_line VARCHAR(255) NULL,
+    corr_village_city VARCHAR(150) NULL,
+    corr_block_locality VARCHAR(150) NULL,
+    corr_district VARCHAR(100) NULL,
+    corr_state VARCHAR(100) NULL,
+    corr_pin_code CHAR(6) NULL,
+    -- SIDH upload fields (DGT CTS calendar 2026, Annexure-II);
     -- row 10 allows General, Other Backward Class, Schedule Castes and Schedule Tribes.
     category ENUM('GENERAL','OBC','SC','ST') NOT NULL,
     highest_qualification ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
@@ -596,6 +610,7 @@ CREATE TABLE students (
     pwd_category ENUM('BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY') NULL,
     economically_weaker_section BOOLEAN NOT NULL,
     apaar_id CHAR(12) NULL,
+    apaar_consent BOOLEAN NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_mobile (mobile_number),
@@ -611,10 +626,35 @@ CREATE TABLE students (
         (uid_number IS NULL OR (CHAR_LENGTH(uid_number) = 12 AND LEFT(uid_number, 1) <> '0'
          AND uid_number NOT REGEXP '[^0-9]')),
     CONSTRAINT chk_student_apaar CHECK
-        (apaar_id IS NULL OR (CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]')),
+        (apaar_id IS NULL OR (CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]' AND apaar_consent = TRUE)),
+    CONSTRAINT chk_student_pin CHECK
+        ((perm_pin_code IS NULL OR perm_pin_code REGEXP '^[1-9][0-9]{5}$') AND (corr_pin_code IS NULL OR corr_pin_code REGEXP '^[1-9][0-9]{5}$')),
     CONSTRAINT chk_student_pwd_category CHECK
         ((has_disability = FALSE AND pwd_category IS NULL)
          OR (has_disability = TRUE AND pwd_category IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- A trainee's qualification records, one per level (no duplicate qualification data). The percentage is derived
+-- from the marks; the admission names the record used for the trade's entry qualification.
+CREATE TABLE student_qualifications (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    student_id BIGINT UNSIGNED NOT NULL,
+    qualification_level ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
+    subject_basis ENUM('SCIENCE_MATHEMATICS','VOCATIONAL_SAME_SECTOR','OTHER') NOT NULL,
+    board_university VARCHAR(150) NOT NULL,
+    roll_number VARCHAR(50) NOT NULL,
+    passing_year SMALLINT UNSIGNED NOT NULL,
+    total_marks DECIMAL(7,2) NULL,
+    obtained_marks DECIMAL(7,2) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_student_qualification_level (institute_id, student_id, qualification_level),
+    UNIQUE KEY uq_student_qualification_tenant (institute_id, id, student_id),
+    CONSTRAINT fk_student_qualification_student FOREIGN KEY (institute_id, student_id)
+        REFERENCES students(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT chk_student_qualification_marks CHECK
+        ((total_marks IS NULL AND obtained_marks IS NULL)
+         OR (total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE admissions (
@@ -622,6 +662,7 @@ CREATE TABLE admissions (
     institute_id BIGINT UNSIGNED NOT NULL,
     student_id BIGINT UNSIGNED NOT NULL,
     batch_id BIGINT UNSIGNED NOT NULL,
+    application_number VARCHAR(30) NULL,
     state_registration_number VARCHAR(30) NULL,
     admitted_on DATE NOT NULL,
     trainee_type ENUM('PRIVATE','TRAINEE') NOT NULL,
@@ -635,12 +676,19 @@ CREATE TABLE admissions (
     portal_updated_at DATETIME NULL,
     portal_updated_by BIGINT UNSIGNED NULL,
     prn VARCHAR(30) NULL,
+    eligibility_qualification_id BIGINT UNSIGNED NULL,
+    admission_undertaking BOOLEAN NOT NULL DEFAULT FALSE,
+    declaration_accepted BOOLEAN NOT NULL DEFAULT FALSE,
+    declared_by ENUM('APPLICANT','GUARDIAN') NULL,
+    declared_by_name VARCHAR(99) NULL,
+    declared_on DATE NULL,
     decision_on DATE NULL,
     decision_note VARCHAR(500) NULL,
     created_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_admission_srn (state_registration_number),
+    UNIQUE KEY uq_admission_application_number (institute_id, application_number),
     UNIQUE KEY uq_admission_prn (prn),
     UNIQUE KEY uq_admission_student (institute_id, id, student_id),
     KEY idx_admission_batch (institute_id, batch_id),
@@ -652,6 +700,10 @@ CREATE TABLE admissions (
     CONSTRAINT chk_admission_srn CHECK
         (CHAR_LENGTH(state_registration_number) > 0
          AND state_registration_number NOT REGEXP '[^A-Za-z0-9]'),
+    CONSTRAINT fk_admission_eligibility_qualification FOREIGN KEY (institute_id, eligibility_qualification_id, student_id)
+        REFERENCES student_qualifications(institute_id, id, student_id) ON DELETE RESTRICT,
+    CONSTRAINT chk_admission_declaration CHECK
+        (declaration_accepted = FALSE OR (declared_by IS NOT NULL AND declared_by_name IS NOT NULL AND declared_on IS NOT NULL)),
     CONSTRAINT chk_admission_portal_srn CHECK
         (portal_status NOT IN ('MIGRATED','SIDH_VERIFIED') OR state_registration_number IS NOT NULL),
     CONSTRAINT chk_admission_verified_prn CHECK

@@ -69,6 +69,8 @@ const previewFields = computed(() => section.value.fields.filter(f => {
   const value = form.value[f.name]
   return Array.isArray(value) ? value.length > 0 : String(value ?? '').trim() !== ''
 }).map(f => ({ label: f.label, value: Array.isArray(form.value[f.name]) ? JSON.stringify(form.value[f.name]) : String(form.value[f.name]) })))
+// A 'rows' field holds several records of the same shape (for example a trainee's qualifications); its section validates them.
+const rowsGrid = field => ({ gridTemplateColumns: `${field.columns.map(column => `minmax(0, ${column.width || 1}fr)`).join(' ')} 2.5rem` })
 const endpoint = computed(() => {
   const configured = section.value.endpoint
   return typeof configured === 'function' ? configured(session.activeInstitute?.id) : configured
@@ -172,7 +174,7 @@ function initForm() {
   for (const f of section.value.fields) {
     defaults[f.name] = f.type === 'feeItems'
       ? [{ fee_head_id: '', amount: null }]
-      : f.defaultValue ?? ''
+      : f.type === 'rows' ? [f.newRow()] : f.defaultValue ?? ''
   }
   invalidDates.value = {}
   form.value = defaults
@@ -649,7 +651,7 @@ async function submitActionDueDate() {
           <template v-for="field in visibleFields" :key="section.id + field.name">
           <h3 v-if="field.group" class="form-group-heading wide-field">{{ field.group }}</h3>
           <div v-if="field.type === 'info'" class="form-checklist wide-field" role="note"><strong>{{ field.label }}</strong><ul><li v-for="line in field.lines" :key="line">{{ line }}</li></ul></div>
-          <div v-else :class="['form-field', { 'wide-field': field.wide || field.type === 'textarea' || field.type === 'feeItems' }]">
+          <div v-else :class="['form-field', { 'wide-field': field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' }]">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="required">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
             <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? 'Type a name, SRN or mobile' : 'Select an option'" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
@@ -661,6 +663,19 @@ async function submitActionDueDate() {
                 <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
               </div>
               <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
+            </div>
+            <div v-else-if="field.type==='rows'" :id="section.id+'-'+field.name" class="record-rows">
+              <div class="record-rows-grid record-rows-head" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name">{{ column.label }}</span><span></span></div>
+              <div v-for="(item,index) in form[field.name]" :key="index" class="record-rows-grid" :style="rowsGrid(field)" role="group" :aria-label="`${field.rowLabel || 'Row'} ${index+1}`">
+                <template v-for="column in field.columns" :key="column.name">
+                  <Select v-if="column.type==='select'" v-model="item[column.name]" :options="column.options" option-label="label" option-value="value" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                  <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="0" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                  <output v-else-if="column.type==='computed'" class="record-rows-computed" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
+                  <InputText v-else v-model="item[column.name]" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                </template>
+                <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" />
+              </div>
+              <Button :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" />
             <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :invalid="Boolean(errors[field.name])" />

@@ -42,27 +42,89 @@ function validateApplication(values, references) {
       ? 'EWS applies only to the General (unreserved) category.' : '',
     uid_number: values.uid_number && (!/^[2-9][0-9]{11}$/.test(String(values.uid_number)) || !verhoeffValid(String(values.uid_number)))
       ? 'Enter a valid 12-digit Aadhaar number (first digit 2-9, valid check digit), or leave it blank.' : '',
+    apaar_id: values.apaar_id && !/^[0-9]{12}$/.test(String(values.apaar_id).trim()) ? 'APAAR ID is 12 digits.' : '',
+    apaar_consent: values.apaar_id && values.apaar_consent !== 'Yes' ? 'APAAR ID is saved only with the trainee’s separate consent.' : '',
+    perm_pin_code: values.perm_pin_code && !/^[1-9][0-9]{5}$/.test(String(values.perm_pin_code)) ? 'Enter a 6-digit PIN code.' : '',
+    corr_pin_code: values.corr_same_as_permanent === 'No' && values.corr_pin_code && !/^[1-9][0-9]{5}$/.test(String(values.corr_pin_code)) ? 'Enter a 6-digit PIN code.' : '',
+    qualifications: qualificationError(values, birthDate),
+    eligibility_qualification: eligibilityError(values, batch),
+    admission_undertaking: values.admission_undertaking && values.admission_undertaking !== 'Yes' ? 'The signed admission undertaking is required.' : '',
+    declaration_accepted: values.declaration_accepted && values.declaration_accepted !== 'Yes' ? 'The applicant or guardian must accept the declaration.' : '',
   }
+}
+const levelOptions = [{label:'8th',value:'8TH'},{label:'10th',value:'10TH'},{label:'12th',value:'12TH'},{label:'Diploma',value:'DIPLOMA'},{label:'Graduate and Above',value:'GRADUATE_AND_ABOVE'}]
+const levelRank = { '8TH': 1, '10TH': 2, '12TH': 3, DIPLOMA: 3, GRADUATE_AND_ABOVE: 4 }
+const levelLabel = value => levelOptions.find(item => item.value === value)?.label || value
+const basisOptions = [{label:'Science & Maths',value:'SCIENCE_MATHEMATICS'},{label:'Vocational (same sector)',value:'VOCATIONAL_SAME_SECTOR'},{label:'Other subjects',value:'OTHER'}]
+const emptyQualification = () => ({ qualification_level: '', subject_basis: '', board_university: '', roll_number: '', passing_year: null, total_marks: null, obtained_marks: null })
+const percentText = row => Number(row.total_marks) > 0 && row.obtained_marks !== null && row.obtained_marks !== ''
+  ? `${(Number(row.obtained_marks) * 100 / Number(row.total_marks)).toFixed(2)}%` : '—'
+function qualificationError(values, birthDate) {
+  const rows = values.qualifications || []
+  const year = Number(indiaDate.format(new Date()).slice(0, 4))
+  const birthYear = Number(String(birthDate).slice(0, 4)) || 1900
+  if (!rows.length) return 'Add the qualification used for trade eligibility.'
+  for (const row of rows) {
+    const marksGiven = [row.total_marks, row.obtained_marks].filter(value => value !== null && value !== '').length
+    if (!row.qualification_level || !row.subject_basis || !String(row.board_university || '').trim() || !String(row.roll_number || '').trim() || !row.passing_year)
+      return 'Each qualification needs its level, subjects, board / university, roll number and passing year.'
+    if (row.passing_year < birthYear + 8 || row.passing_year > year) return `Passing year must be between ${birthYear + 8} and ${year}.`
+    if (marksGiven === 1) return 'Enter both total and obtained marks, or neither.'
+    if (marksGiven === 2 && (Number(row.total_marks) <= 0 || Number(row.obtained_marks) > Number(row.total_marks))) return 'Obtained marks cannot exceed total marks.'
+    if (values.highest_qualification && levelRank[row.qualification_level] > levelRank[values.highest_qualification])
+      return `${levelLabel(row.qualification_level)} is above the highest qualification; correct either.`
+  }
+  if (new Set(rows.map(row => row.qualification_level)).size !== rows.length) return 'Record each qualification level once.'
+  return ''
+}
+// The trade's entry qualification comes from the CTS trade master; the same check runs on the server.
+function eligibilityError(values, batch) {
+  const row = (values.qualifications || []).find(item => item.qualification_level && item.qualification_level === values.eligibility_qualification)
+  if (!row || !batch?.entry_qualification_level) return ''
+  if (levelRank[row.qualification_level] < levelRank[batch.entry_qualification_level]) return `${batch.trade_name} needs ${batch.entry_qualification}.`
+  if (batch.entry_subject_rule === 'SCIENCE_MATHEMATICS' && row.subject_basis === 'OTHER')
+    return `${batch.trade_name} needs Science and Mathematics, or a vocational subject in the same sector.`
+  return ''
 }
 const yesNoOptions = [{ label: 'No', value: 'No' }, { label: 'Yes', value: 'Yes' }]
 const yesNoText = value => value === null || value === undefined ? '' : (Number(value) ? 'Yes' : 'No')
 const dateText = value => value ? String(value).slice(0, 10).split('-').reverse().join('/') : ''
 // Admission review: the submitted application as the 22 official fields (SIDH Annexure-II order).
+const addressText = (d, prefix) => [d[`${prefix}_address_line`], d[`${prefix}_village_city`], d[`${prefix}_block_locality`], d[`${prefix}_district`], d[`${prefix}_state`], d[`${prefix}_pin_code`]].filter(Boolean).join(', ')
 const applicationView = d => ({ account: {
   '1. SRN': d.state_registration_number || 'Not issued yet (recorded at the DET portal upload)', '2. Mobile Number': d.mobile_number, '3. UID / Aadhaar Number': d.uid_number || 'Not given',
   '4. Trainee Name': d.full_name, '5. Gender': d.gender, '6. Date of Birth': dateText(d.date_of_birth),
-  '7. Father / Guardian Name': d.father_guardian_name, '8. Mother Name': d.mother_name, '9. Email ID': d.email,
+  '7. Father / Guardian Name': d.father_guardian_name, '8. Mother Name': d.mother_name, '9. Email ID': d.email || 'Not given',
   '10. Category': d.category, '11. Highest Qualification': d.highest_qualification, '12. ITI MIS Code': d.mis_code,
   '13. Trade': d.trade_name, '14. Shift': d.shift_name, '15. Unit': d.unit_number, '16. Session': d.dgt_session_code,
   '17. Admission Date': dateText(d.admitted_on), '18. Trainee Type': d.trainee_type, '19. Person With Disability': yesNoText(d.has_disability),
   '20. PwD Category': d.pwd_category || '-', '21. Is Trainee Dual Mode': yesNoText(d.is_dual_mode), '22. Economic Weaker Section': yesNoText(d.economically_weaker_section),
-  'Batch': d.batch_code, 'Application status': d.admission_status,
-} })
+  'Application number': d.application_number || 'Not numbered (recorded before the final form)', 'Batch': d.batch_code, 'Application status': d.admission_status,
+  'PRN': d.prn || 'After SIDH verification', 'Permanent address': addressText(d, 'perm') || 'Not recorded',
+  'Correspondence address': d.corr_same_as_permanent === null || d.corr_same_as_permanent === undefined ? 'Not recorded' : Number(d.corr_same_as_permanent) ? 'Same as permanent' : addressText(d, 'corr'),
+  'Qualification used for trade eligibility': d.eligibility_qualification ? levelLabel(d.eligibility_qualification) : 'Not recorded',
+  'Trade entry qualification': [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' '),
+  'APAAR ID': d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given', 'Admission undertaking': Number(d.admission_undertaking) ? 'On file' : 'Not recorded',
+  'Declaration': Number(d.declaration_accepted) ? `Accepted by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}` : 'Not recorded',
+}, qualifications: (d.qualifications || []).map(row => ({ level: levelLabel(row.qualification_level),
+  subjects: basisOptions.find(item => item.value === row.subject_basis)?.label || row.subject_basis, board_university: row.board_university,
+  roll_number: row.roll_number, passing_year: row.passing_year, total_marks: row.total_marks ?? '-', obtained_marks: row.obtained_marks ?? '-',
+  percentage: row.percentage === null || row.percentage === undefined ? '-' : `${row.percentage}%` })) })
 const info = (name, label, hint = '') => ({ ...field(name, label, 'text', false, [], hint, true), batchInfo: true })
-// The admission form holds the 22 fields of the SIDH upload checklist (DGT CTS calendar 2026, Annexure-II): 16 entered,
-// 6 filled from the chosen batch (owner decision, 3 December 2026). The form groups them in data-entry order (batch,
-// trainee, contact, qualification, category, admission details); the Principal's View application keeps the 1-22 order.
-const reusedFields = ['full_name','mobile_number','uid_number','gender','father_guardian_name','mother_name','email','category','highest_qualification','pwd_category']
+// The final admission form (owner's approved baseline, 4 December 2026) in nine numbered sections. It includes the 22 fields
+// of the SIDH upload checklist (DGT CTS calendar 2026, Annexure-II); the Principal's View application keeps their 1-22 order.
+// Document upload (section 8) follows in the next phase: staff check the originals.
+const addressFields = ['address_line','village_city','block_locality','district','state','pin_code']
+const reusedFields = ['full_name','mobile_number','uid_number','gender','father_guardian_name','mother_name','email','category','highest_qualification','pwd_category',
+  ...addressFields.flatMap(part => [`perm_${part}`, `corr_${part}`]), 'apaar_id']
+// Saved trainee details as form values: yes/no answers, and qualification records (numbers as numbers).
+const savedTraineeValues = row => ({
+  ...Object.fromEntries(reusedFields.map(name => [name, row[name] ?? ''])),
+  has_disability: yesNoText(row.has_disability), economically_weaker_section: yesNoText(row.economically_weaker_section),
+  corr_same_as_permanent: yesNoText(row.corr_same_as_permanent), apaar_consent: row.apaar_id ? 'Yes' : '',
+  qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, passing_year: Number(item.passing_year),
+    total_marks: item.total_marks === null ? null : Number(item.total_marks), obtained_marks: item.obtained_marks === null ? null : Number(item.obtained_marks) })) : [emptyQualification()],
+})
 // Re-admission: choosing an existing trainee loads their saved details so they match the stored record. Clearing the
 // choice clears what it filled (the batch stays), so the next applicant never starts from the earlier trainee's data.
 function applicationValues(values, references) {
@@ -71,7 +133,8 @@ function applicationValues(values, references) {
   if (!studentId) {
     return values.prefilled_student_id
       ? { ...fromBatch, ...Object.fromEntries(reusedFields.map(name => [name, ''])), date_of_birth: null,
-        has_disability: 'No', economically_weaker_section: 'No', prefilled_student_id: null }
+        has_disability: 'No', economically_weaker_section: 'No', corr_same_as_permanent: 'Yes', apaar_consent: '',
+        qualifications: [emptyQualification()], eligibility_qualification: '', prefilled_student_id: null }
       : fromBatch
   }
   if (values.prefilled_student_id === studentId) return fromBatch
@@ -80,77 +143,133 @@ function applicationValues(values, references) {
   return apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${admissionId}`).then(({ data: row }) => {
     if (Number(values.reuse_student_id) !== studentId) return null
     const [y, m, d] = String(row.date_of_birth).slice(0, 10).split('-').map(Number)
-    return { ...fromBatch, ...Object.fromEntries(reusedFields.map(name => [name, row[name] ?? ''])), date_of_birth: new Date(y, m - 1, d),
-      has_disability: yesNoText(row.has_disability), economically_weaker_section: yesNoText(row.economically_weaker_section), prefilled_student_id: studentId }
+    return { ...fromBatch, ...savedTraineeValues(row), date_of_birth: new Date(y, m - 1, d),
+      corr_same_as_permanent: yesNoText(row.corr_same_as_permanent) || 'Yes', prefilled_student_id: studentId }
   })
 }
 function batchValues(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
   const institute = session.activeInstitute
   const base = { info_mis_code: [institute?.name, institute?.mis_code].filter(Boolean).join(' · ') }
-  if (!batch) return { ...base, info_trade: '', info_shift: '', info_unit: '', dgt_session_code: '', is_dual_mode: '', info_window: '', info_entry: '' }
+  if (!batch) return { ...base, info_trade: '', info_shift: '', info_unit: '', info_intake: '', info_duration: '', dgt_session_code: '', is_dual_mode: '', info_window: '', info_entry: '' }
   const vacant = Math.max(0, Number(batch.seat_capacity) - Number(batch.approved_admissions))
   return {
     ...base,
     info_trade: batch.trade_name, info_shift: batch.shift_name, info_unit: String(batch.unit_number),
+    info_intake: `CTS ${batch.dgt_session} · ${batch.training_pattern_label} · training from ${dateText(batch.training_start_date)}`,
+    info_duration: batch.duration_months ? `${batch.duration_months} months` : '',
     dgt_session_code: batch.dgt_session_code, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
     info_window: `${batch.admission_start_date ? `Admission dates ${dateText(batch.admission_start_date)} to` : 'Admissions up to'} ${dateText(batch.admission_end_date)} · ${vacant} of ${batch.seat_capacity} seats vacant`,
     info_entry: [batch.entry_qualification, batch.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
   }
 }
+const notes = (name, label, lines) => ({ name, label, type: 'info', lines })
+const addressGroup = (prefix, hidden) => addressFields.map(part => ({
+  ...field(`${prefix}_${part}`, { address_line: 'Address line (house, street)', village_city: 'Village / City', block_locality: 'Block / Locality',
+    district: 'District', state: 'State', pin_code: 'PIN Code' }[part], 'text', part !== 'block_locality', [], part === 'block_locality' ? 'Optional' : ''),
+  ...(hidden ? { hidden } : {}), ...(part === 'address_line' ? { wide: true } : {}),
+}))
+const correspondenceHidden = values => values.corr_same_as_permanent !== 'No'
 const officialFields = [
-  { ...info('info_mis_code','ITI name · MIS Code'), group: 'Institute & batch' },
+  { ...info('info_mis_code','ITI name · MIS Code'), group: '1. Institute & batch' },
   info('info_trade','Trade'),
   info('info_unit','Unit'),
   info('info_shift','Shift'),
+  { ...info('info_intake','Academic intake'), wide: true },
+  info('info_duration','Course duration'),
   info('dgt_session_code','Session code'),
   info('is_dual_mode','Dual mode'),
   { ...info('info_window','Admission window and seats'), wide: true },
-  { ...field('full_name','Trainee Name','text',true,[],'Letters A–Z and – - \' . only, as on the certificate'), group: 'Trainee details' },
-  field('date_of_birth','Date of Birth','date',true),
-  select('gender','Gender',[{label:'Male',value:'MALE'},{label:'Female',value:'FEMALE'},{label:'Others',value:'OTHERS'}]),
+  { ...field('full_name','Trainee Name','text',true,[],'Letters A–Z and – - \' . only, as on the certificate'), group: '2. Personal details' },
   field('father_guardian_name','Father / Guardian Name','text',true),
   field('mother_name','Mother Name','text',true),
-  { ...field('mobile_number','Mobile Number','tel',true,[],'10 digits without +91 or 0; one number per trainee'), group: 'Contact & Aadhaar' },
-  field('email','Email ID','email',true,[],'Valid and unique'),
-  field('uid_number','UID / Aadhaar Number','text',false,[],'Optional; 12 digits, first digit 2–9, as printed on the Aadhaar card'),
-  { ...select('highest_qualification','Highest Qualification',[{label:'8th',value:'8TH'},{label:'10th',value:'10TH'},{label:'12th',value:'12TH'},{label:'Diploma',value:'DIPLOMA'},{label:'Graduate and Above',value:'GRADUATE_AND_ABOVE'}]), group: 'Qualification' },
-  { ...info('info_entry','Entry qualification of the trade','Check the subject condition against the original certificate.'), wide: true },
-  { ...select('category','Category',[{label:'General',value:'GENERAL'},{label:'OBC',value:'OBC'},{label:'SC',value:'SC'},{label:'ST',value:'ST'}]), group: 'Category & disability' },
+  field('date_of_birth','Date of Birth','date',true),
+  select('gender','Gender',[{label:'Male',value:'MALE'},{label:'Female',value:'FEMALE'},{label:'Others',value:'OTHERS'}]),
+  field('mobile_number','Mobile Number','tel',true,[],'10 digits without +91 or 0; one number per trainee'),
+  field('email','Email ID','email',false,[],'Optional; unique when given'),
+  { ...select('category','Category',[{label:'General',value:'GENERAL'},{label:'OBC',value:'OBC'},{label:'SC',value:'SC'},{label:'ST',value:'ST'}]), group: '3. Category & disability' },
   { ...select('economically_weaker_section','Economic Weaker Section',yesNoOptions), defaultValue: 'No', hint: 'Yes only with the General category',
     dependentOptions: values => values.category && values.category !== 'GENERAL' ? [yesNoOptions[0]] : yesNoOptions },
   { ...select('has_disability','Person With Disability',yesNoOptions), defaultValue: 'No' },
   { ...select('pwd_category','PwD Category',[{label:'Blind',value:'BLIND'},{label:'Deaf',value:'DEAF'},{label:'Motor Disability',value:'MOTOR_DISABILITY'},{label:'Mental Disability',value:'MENTAL_DISABILITY'}]),
     hidden: v => v.has_disability !== 'Yes' },
-  { ...field('admitted_on','Admission Date','date',true,[],'Within the admission dates shown above, not later than today'), group: 'Admission details' },
-  { ...select('trainee_type','Trainee Type',[{label:'Trainee',value:'TRAINEE'},{label:'Private',value:'PRIVATE'}]), hint: 'As in the trainee’s record (SIDH values: Trainee / Private)' },
+  ...addressGroup('perm').map((item, index) => index ? item : { ...item, group: '4. Address · Permanent' }),
+  { ...select('corr_same_as_permanent','Correspondence address same as permanent?',yesNoOptions), defaultValue: 'Yes' },
+  ...addressGroup('corr', correspondenceHidden).map(item => ({ ...item, label: `Correspondence: ${item.label}` })),
+  { ...select('highest_qualification','Highest Qualification',levelOptions), group: '5. Educational qualification' },
+  { name: 'qualifications', label: 'Qualification records', type: 'rows', required: true, rowLabel: 'qualification', addLabel: 'Add qualification', maxRows: 5, newRow: emptyQualification,
+    hint: 'One row per qualification (marks optional, both or neither). Percentage is calculated.', columns: [
+      { name: 'qualification_level', label: 'Level', type: 'select', options: levelOptions, width: 1.1 },
+      { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.2 },
+      { name: 'board_university', label: 'Board / University', width: 1.4 },
+      { name: 'roll_number', label: 'Roll number', width: 1 },
+      { name: 'passing_year', label: 'Passing year', type: 'number', width: 0.9 },
+      { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 2, width: 0.9 },
+      { name: 'obtained_marks', label: 'Obtained', type: 'number', decimals: 2, width: 0.9 },
+      { name: 'percentage', label: '%', type: 'computed', value: percentText, width: 0.7 },
+    ] },
+  { ...select('eligibility_qualification','Qualification used for trade eligibility',[]), hint: 'Checked against the trade’s CTS entry qualification below',
+    dependentOptions: values => (values.qualifications || []).filter(row => row.qualification_level)
+      .map(row => ({ label: `${levelLabel(row.qualification_level)} · ${basisOptions.find(item => item.value === row.subject_basis)?.label || 'subjects not chosen'}`, value: row.qualification_level })) },
+  { ...info('info_entry','Entry qualification of the trade (CTS trade master)'), wide: true },
+  { ...field('admitted_on','Admission Date','date',true,[],'Within the admission dates shown above, not later than today'), group: '6. Admission details' },
+  { ...select('trainee_type','Admission type',[{label:'Trainee',value:'TRAINEE'},{label:'Private',value:'PRIVATE'}]), hint: 'SIDH trainee type: Trainee / Private' },
+  { ...select('admission_undertaking','Signed admission undertaking on file',yesNoOptions), hint: 'Required' },
+  notes('admission_numbers','Numbers and status', ['Application number: generated when the application is saved.', 'Status: Pending Principal review when saved.',
+    'SRN: issued when the admission is uploaded to the DET portal (recorded in DET / SIDH status).', 'PRN: recorded after SIDH verification; never on approval.']),
+  { ...field('uid_number','UID / Aadhaar Number','text',false,[],'Optional; 12 digits, first digit 2–9, as printed on the Aadhaar card. Without Aadhaar, SIDH verifies through its non-Aadhaar process.'), group: '7. Identity & digital verification' },
+  field('apaar_id','APAAR ID','text',false,[],'Optional; 12 digits'),
+  { ...select('apaar_consent','Trainee’s consent to record the APAAR ID',yesNoOptions,false), hint: 'Separate consent; required when an APAAR ID is entered' },
+  { ...notes('documents','Check the originals before saving', ['Photograph and signature: required.', 'Qualification certificate: as applicable.',
+    'Date of birth proof: as applicable.', 'Category and PwD certificates: if applicable.', 'Aadhaar: optional.',
+    'Uploading these in the ERP is the next phase.']), group: '8. Supporting documents' },
+  { ...notes('declaration_points','The applicant confirms', ['All information provided is correct.', 'Educational documents are genuine.',
+    'Trade eligibility requirements are fulfilled.', 'Institute rules and applicable DGT regulations are accepted.']), group: '9. Declaration' },
+  select('declaration_accepted','Declaration accepted',yesNoOptions),
+  select('declared_by','Declared by',[{label:'Applicant',value:'APPLICANT'},{label:'Guardian',value:'GUARDIAN'}]),
+  field('declared_by_name','Applicant / guardian name','text',true,[],'Submission date is recorded on save'),
 ]
-const application = { id: 'application', serverPaging: true, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: applicationValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'Choose the batch, then fill the 22 official SIDH admission fields from the original documents.', endpoint: admissionEndpoint,
-  savedMessage: result => `Application #${result.id} recorded · Principal review pending. आवेदन दर्ज हुआ · Principal review बाकी है।`,
-  columns: ['id', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
+const application = { id: 'application', serverPaging: true, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: applicationValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'Choose the batch, then fill the nine sections from the original documents. Fields marked * are required.', endpoint: admissionEndpoint,
+  savedMessage: result => `Application ${result.application_number || '#' + result.id} recorded · Principal review pending. आवेदन दर्ज हुआ · Principal review बाकी है।`,
+  columns: ['id', 'application_number', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
   initialValues: (query, references) => {
     const id = Number(query.batch_id)
     return id > 0 && references.batch_id?.some(item => Number(item.value) === id) ? { batch_id: id } : null
   },
-  validate: validateApplication, toPayload: ({ has_disability, economically_weaker_section, pwd_category, uid_number, reuse_student_id, ...data }) => ({
+  validate: validateApplication, toPayload: ({ has_disability, economically_weaker_section, pwd_category, uid_number, reuse_student_id, ...data }) => {
+    const same = data.corr_same_as_permanent === 'Yes'
+    const apaar = String(data.apaar_id || '').trim()
+    return {
       ...(reuse_student_id ? { reuse_student_id: Number(reuse_student_id) } : {}),
       batch_id: data.batch_id, dgt_session_code: data.dgt_session_code,
       admitted_on: data.admitted_on, trainee_type: data.trainee_type, is_dual_mode: data.is_dual_mode === 'Yes',
       student: { full_name: data.full_name, mobile_number: data.mobile_number, uid_number: uid_number || null, gender: data.gender,
         date_of_birth: data.date_of_birth, father_guardian_name: data.father_guardian_name, mother_name: data.mother_name,
-        email: data.email, category: data.category, highest_qualification: data.highest_qualification,
+        email: String(data.email || '').trim() || null, category: data.category, highest_qualification: data.highest_qualification,
         has_disability: has_disability === 'Yes', pwd_category: has_disability === 'Yes' ? (pwd_category || null) : null,
-        economically_weaker_section: economically_weaker_section === 'Yes' },
-    }), fields: [
-      { ...field('batch_id','Batch','select',true,[],'Choose an active affiliated batch with vacant seats; the batch details below fill from it.',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: admissionBatchAvailable, label: row => `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${Math.max(0, Number(row.seat_capacity) - Number(row.approved_admissions))} vacant${row.admission_status === 'Closed' ? ` - Admissions closed ${dateText(row.admission_end_date)}: record past admission only` : ''}` }), group: 'Institute & batch' },
-      ...officialFields.slice(0, 7).map(item => item.group ? { ...item, group: undefined } : item),
+        economically_weaker_section: economically_weaker_section === 'Yes',
+        ...Object.fromEntries(addressFields.map(part => [`perm_${part}`, String(data[`perm_${part}`] || '').trim() || null])),
+        corr_same_as_permanent: same,
+        ...Object.fromEntries(addressFields.map(part => [`corr_${part}`, same ? null : String(data[`corr_${part}`] || '').trim() || null])),
+        apaar_id: apaar || null, ...(apaar ? { apaar_consent: data.apaar_consent === 'Yes' } : {}) },
+      qualifications: (data.qualifications || []).map(row => ({ qualification_level: row.qualification_level, subject_basis: row.subject_basis,
+        board_university: String(row.board_university || '').trim(), roll_number: String(row.roll_number || '').trim(), passing_year: Number(row.passing_year),
+        total_marks: row.total_marks === null || row.total_marks === '' ? null : Number(row.total_marks),
+        obtained_marks: row.obtained_marks === null || row.obtained_marks === '' ? null : Number(row.obtained_marks) })),
+      eligibility_qualification: data.eligibility_qualification,
+      admission_undertaking: data.admission_undertaking === 'Yes',
+      declaration: { accepted: data.declaration_accepted === 'Yes', declared_by: data.declared_by, declared_by_name: String(data.declared_by_name || '').trim() },
+    }
+  }, fields: [
+      { ...field('batch_id','Batch','select',true,[],'Choose an active affiliated batch with vacant seats; the batch details below fill from it.',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: admissionBatchAvailable, label: row => `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${Math.max(0, Number(row.seat_capacity) - Number(row.approved_admissions))} vacant` }), group: '1. Institute & batch' },
+      ...officialFields.slice(0, 9).map(item => item.group ? { ...item, group: undefined } : item),
       { ...field('reuse_student_id','Re-admission of an earlier trainee (optional)','select',false,[],
         'Only when an earlier trainee of this institute is admitted again: their saved details fill in. Clear it to start a new applicant.',false,{
           serverSearch: true, endpoint: id => id ? `/api/institutes/${id}/admissions` : null,
           label: row => `#${row.student_id} · ${row.full_name} · ${row.mobile_number}`,
           value: 'student_id',
-        }), group: 'Trainee details', showClear: true },
-      ...officialFields.slice(7).map(item => item.name === 'full_name' ? { ...item, group: undefined } : item),
+        }), group: '2. Personal details', showClear: true },
+      ...officialFields.slice(9).map(item => item.name === 'full_name' ? { ...item, group: undefined } : item),
     ]}
 // Edit admission: once an application is chosen, load its full record (personal details are not in the list).
 async function prefillResubmission(values) {
@@ -160,12 +279,11 @@ async function prefillResubmission(values) {
   if (Number(values.admission_id) !== id) return null
   const yesNo = value => value === null || value === undefined ? '' : (Number(value) ? 'Yes' : 'No')
   const asDate = value => { if (!value) return ''; const [y, m, d] = String(value).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d) }
-  const keep = ['full_name','mobile_number','uid_number','gender','father_guardian_name','mother_name','email','category','highest_qualification',
-    'pwd_category','dgt_session_code','trainee_type']
   return {
-    ...Object.fromEntries(keep.map(name => [name, row[name] ?? ''])),
+    ...savedTraineeValues(row), dgt_session_code: row.dgt_session_code ?? '', trainee_type: row.trainee_type ?? '',
+    corr_same_as_permanent: yesNo(row.corr_same_as_permanent) || 'Yes', eligibility_qualification: row.eligibility_qualification || '',
+    admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : '', declaration_accepted: '', declared_by: row.declared_by || '', declared_by_name: row.declared_by_name || '',
     date_of_birth: asDate(row.date_of_birth), admitted_on: asDate(row.admitted_on),
-    has_disability: yesNo(row.has_disability), economically_weaker_section: yesNo(row.economically_weaker_section),
     is_dual_mode: yesNo(row.is_dual_mode), prefilled_admission_id: row.id,
     principal_note: row.admission_status === 'CORRECTION_REQUIRED' ? (row.decision_note || '') : '',
   }
@@ -173,7 +291,7 @@ async function prefillResubmission(values) {
 // One admission register: each step opens its form for the chosen row (the forms' own tabs are hidden).
 const registerActions = [{
   label: 'View application', icon: 'pi pi-eye', detailsEndpoint: (row,id) => `/api/institutes/${id}/admissions/${row.id}`,
-  detailSummaryTitle: 'Submitted application (22 official fields)', detailsTransform: applicationView,
+  detailSummaryTitle: 'Submitted application (22 official SIDH fields, then the admission form details)', detailsTransform: applicationView,
   // Decide from the application being read: the review form opens with this application and decision chosen.
   detailActions: [['Approve','APPROVED','pi pi-check','success'],['Return for correction','CORRECTION_REQUIRED','pi pi-undo','warn'],['Reject','REJECTED','pi pi-times','danger']]
     .map(([label, decision, icon, severity]) => ({ label, icon, severity, permission: 'admission.review', section: 'verification',
@@ -204,7 +322,7 @@ const definition = {
         // Session code and Dual Mode come from the original batch and stay read-only, as in New admission.
         ...application.fields.filter(item => !['batch_id','reuse_student_id'].includes(item.name) && !(item.batchInfo && !['dgt_session_code','is_dual_mode'].includes(item.name)))
           .map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? { ...item, group: undefined, hint: 'From the original admission batch' }
-            : item.name === 'full_name' ? { ...item, group: 'Trainee details' } : item),
+            : item.name === 'full_name' ? { ...item, group: '2. Personal details' } : item),
         field('resubmission_note','Resubmission note','textarea'),
       ],
       submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${values.admission_id}/resubmit`,
