@@ -109,6 +109,7 @@ try {
     $good = $srnQuery->fetchColumn() === 'YES'
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND CONSTRAINT_NAME='chk_admission_portal_srn'")->fetchColumn();
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admissions.state_registration_number optional until portal upload' . ($good ? '' : ' (bin/upgrade-admission-srn-optional.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
     $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications'")->fetchColumn()
         && (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='students' AND COLUMN_NAME IN ('perm_pin_code','corr_same_as_permanent','apaar_consent')) OR (TABLE_NAME='admissions' AND COLUMN_NAME IN ('application_number','eligibility_qualification_id','declared_on')))")->fetchColumn() === 6
         && $db->query("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME='email'")->fetchColumn() === 'YES'
@@ -121,6 +122,14 @@ try {
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualification_history'")->fetchColumn()
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='student_certificates' AND CONSTRAINT_NAME='uq_certificate_number'")->fetchColumn();
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'Aadhaar encrypted, qualification history, eligibility verification, certificate number unique' . ($good ? '' : ' (bin/upgrade-admission-review-fixes.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+    // Qualification records name the school or college (admission form review, 04.12.2026).
+    $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME='institution_name'")->fetchColumn();
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification school / college' . ($good ? '' : ' (bin/upgrade-qualification-institution.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+    // Optional subject-wise marks on qualification records (admission form review, 04.12.2026).
+    $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME='subject_marks'")->fetchColumn();
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification subject-wise marks' . ($good ? '' : ' (bin/upgrade-qualification-subject-marks.php)') . PHP_EOL;
     $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);
