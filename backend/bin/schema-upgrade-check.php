@@ -41,7 +41,7 @@ try {
     $indexChecks = [
         'uq_student_mobile' => [0, ['mobile_number']],
         'uq_student_email' => [0, ['email']],
-        'uq_student_uid' => [0, ['institute_id', 'uid_number']],
+        'uq_student_uid' => [0, ['institute_id', 'uid_hash']],
         'uq_student_apaar' => [0, ['institute_id', 'apaar_id']],
     ];
     foreach ($indexChecks as $name => [$nonUnique, $columns]) {
@@ -114,6 +114,12 @@ try {
         && $db->query("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME='email'")->fetchColumn() === 'YES'
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND CONSTRAINT_NAME='fk_admission_eligibility_qualification'")->fetchColumn();
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'final admission form fields (address, qualifications, declaration)' . ($good ? '' : ' (bin/upgrade-admission-form-baseline.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+    // Aadhaar encrypted, qualification history and eligibility verification (admission review, 04.12.2026).
+    $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='students' AND COLUMN_NAME IN ('uid_cipher','uid_hash','uid_last4')) OR (TABLE_NAME='student_qualifications' AND COLUMN_NAME IN ('vocational_subject','equivalence_basis','removed_at')) OR (TABLE_NAME='admissions' AND COLUMN_NAME IN ('eligibility_verified_by','eligibility_verified_on')))")->fetchColumn() === 8
+        && !(bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME='uid_number'")->fetchColumn()
+        && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualification_history'")->fetchColumn();
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'Aadhaar encrypted, qualification history, eligibility verification' . ($good ? '' : ' (bin/upgrade-admission-review-fixes.php)') . PHP_EOL;
     $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);

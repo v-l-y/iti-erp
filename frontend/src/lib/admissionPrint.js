@@ -4,8 +4,8 @@ const LEVEL = { '8TH': '8th', '10TH': '10th', '12TH': '12th', DIPLOMA: 'Diploma'
 const yes = value => value === true || value === 'Yes' || Number(value) === 1
 
 /**
- * @param {{ category?: string, economically_weaker_section?: unknown, has_disability?: unknown, uid_number?: string,
- *   qualifications?: Array<{ qualification_level?: string }> }} a
+ * @param {{ category?: string, economically_weaker_section?: unknown, has_disability?: unknown, uid_number?: string, uid_masked?: string,
+ *   uid_on_record?: string, qualifications?: Array<{ qualification_level?: string, subject_basis?: string }> }} a
  * @returns {Array<{ name: string, rule: string }>}
  */
 export function requiredDocuments(a) {
@@ -16,10 +16,13 @@ export function requiredDocuments(a) {
     { name: `Qualification certificate / marksheet${levels.length ? ` (${levels.map(level => LEVEL[level] || level).join(', ')})` : ''}`, rule: 'Required for each qualification recorded' },
     { name: 'Date of birth proof', rule: 'As applicable (if the qualification certificate does not show it)' },
   ]
+  if ((a.qualifications || []).some(row => row.subject_basis === 'EQUIVALENT')) {
+    docs.push({ name: 'Proof of equivalence (the order or notification relied on)', rule: 'Required: equivalent qualification recorded' })
+  }
   if (a.category && a.category !== 'GENERAL') docs.push({ name: `Category certificate (${a.category})`, rule: 'Required: category is not General' })
   if (yes(a.economically_weaker_section)) docs.push({ name: 'EWS certificate', rule: 'Required: EWS is Yes' })
   if (yes(a.has_disability)) docs.push({ name: 'PwD certificate', rule: 'Required: Person With Disability is Yes' })
-  docs.push({ name: 'Aadhaar copy', rule: a.uid_number ? 'Optional (Aadhaar number given)' : 'Optional' })
+  docs.push({ name: 'Aadhaar copy', rule: a.uid_number || a.uid_masked || a.uid_on_record ? 'Optional (Aadhaar number given)' : 'Optional' })
   docs.push({ name: 'Signed admission undertaking', rule: 'Required' })
   docs.push({ name: 'Any other document asked for by the institute', rule: 'If required' })
   return docs
@@ -28,13 +31,16 @@ export function requiredDocuments(a) {
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch])
 const date = value => value ? String(value).slice(0, 10).split('-').reverse().join('/') : ''
 const address = (d, p) => [d[`${p}_address_line`], d[`${p}_village_city`], d[`${p}_block_locality`], d[`${p}_district`], d[`${p}_state`], d[`${p}_pin_code`]].filter(Boolean).join(', ')
-const BASIS = { SCIENCE_MATHEMATICS: 'Science & Maths', VOCATIONAL_SAME_SECTOR: 'Vocational (same sector)', OTHER: 'Other subjects' }
+const BASIS = { SCIENCE_MATHEMATICS: 'Science & Maths', VOCATIONAL_SAME_SECTOR: 'Vocational (same sector)', EQUIVALENT: 'Equivalent qualification', OTHER: 'Other subjects' }
+const basis = q => [BASIS[q.subject_basis] || q.subject_basis,
+  q.subject_basis === 'VOCATIONAL_SAME_SECTOR' && q.vocational_subject ? `${q.vocational_subject} (${q.vocational_sector})` : '',
+  q.subject_basis === 'EQUIVALENT' ? q.equivalence_basis : ''].filter(Boolean).join(': ')
 
 /** The submitted application as a printable admission form, with the documents to attach. */
 export function admissionFormHtml(d) {
   const rows = pairs => pairs.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value) || '&nbsp;'}</td></tr>`).join('')
   const section = (title, pairs) => `<h2>${esc(title)}</h2><table class="kv">${rows(pairs)}</table>`
-  const qualifications = (d.qualifications || []).map(q => `<tr><td>${esc(LEVEL[q.qualification_level] || q.qualification_level)}</td><td>${esc(BASIS[q.subject_basis] || q.subject_basis)}</td>
+  const qualifications = (d.qualifications || []).map(q => `<tr><td>${esc(LEVEL[q.qualification_level] || q.qualification_level)}</td><td>${esc(basis(q))}</td>
     <td>${esc(q.board_university)}</td><td>${esc(q.roll_number)}</td><td>${esc(q.passing_year)}</td><td>${esc(q.total_marks ?? '-')}</td><td>${esc(q.obtained_marks ?? '-')}</td>
     <td>${q.percentage === null || q.percentage === undefined ? '-' : esc(q.percentage) + '%'}</td></tr>`).join('')
   const docs = requiredDocuments(d).map(doc => `<tr><td class="box">&#9744;</td><td>${esc(doc.name)}</td><td>${esc(doc.rule)}</td></tr>`).join('')
@@ -51,10 +57,11 @@ export function admissionFormHtml(d) {
   ${section('2. Personal details', [['Trainee name', d.full_name], ['Father / Guardian name', d.father_guardian_name], ['Mother name', d.mother_name], ['Date of birth', date(d.date_of_birth)], ['Gender', d.gender], ['Mobile number', d.mobile_number], ['Email ID', d.email || 'Not given']])}
   ${section('3. Category & disability', [['Category', d.category], ['Economic Weaker Section', Number(d.economically_weaker_section) ? 'Yes' : 'No'], ['Person With Disability', Number(d.has_disability) ? `Yes (${d.pwd_category})` : 'No']])}
   ${section('4. Address', [['Permanent address', address(d, 'perm') || 'Not recorded'], ['Correspondence address', Number(d.corr_same_as_permanent) ? 'Same as permanent' : address(d, 'corr') || 'Not recorded']])}
-  <h2>5. Educational qualification</h2><table class="kv">${rows([['Highest qualification', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')]])}</table>
+  <h2>5. Educational qualification</h2><table class="kv">${rows([['Highest qualification', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
+    ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? [['Verified by the Principal against the certificate', d.eligibility_verified_on ? `${d.eligibility_verified_by} on ${date(d.eligibility_verified_on)}` : 'Pending (at approval)']] : [])])}</table>
   <table style="margin-top:4px"><tr><th>Level</th><th>Subjects</th><th>Board / University</th><th>Roll no.</th><th>Year</th><th>Total</th><th>Obtained</th><th>%</th></tr>${qualifications || '<tr><td colspan="8">No records</td></tr>'}</table>
   ${section('6. Admission details', [['Admission date', date(d.admitted_on)], ['Admission type', d.trainee_type], ['Admission undertaking', Number(d.admission_undertaking) ? 'Signed undertaking on file' : 'Not recorded'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
-  ${section('7. Identity & digital verification', [['Aadhaar number', d.uid_number || 'Not given'], ['APAAR ID', d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given'], ['SIDH status', d.portal_status]])}
+  ${section('7. Identity & digital verification', [['Aadhaar number', d.uid_masked || 'Not given'], ['APAAR ID', d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given'], ['SIDH status', d.portal_status]])}
   <h2>8. Documents to attach with this form</h2><table><tr><th></th><th>Document</th><th>Requirement</th></tr>${docs}</table>
   <h2>9. Declaration</h2><p>I confirm that:</p><ol><li>All information provided is correct.</li><li>Educational documents are genuine.</li><li>Trade eligibility requirements are fulfilled.</li><li>Institute rules and applicable DGT regulations are accepted.</li></ol>
   <p>${Number(d.declaration_accepted) ? `Accepted by ${esc(declarant.toLowerCase())} ${esc(d.declared_by_name)} on ${esc(date(d.declared_on))}.` : 'Declaration not recorded.'}</p>

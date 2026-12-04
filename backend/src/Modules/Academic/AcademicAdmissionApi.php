@@ -309,6 +309,8 @@ final class AcademicAdmissionApi extends ApiModule
     private function traineeDetailsMatch(array $submitted, array $stored): bool
     {
         foreach ($submitted as $field => $value) {
+            // The Aadhaar ciphertext differs on every encryption; its keyed hash is compared instead.
+            if ($field === 'uid_cipher') continue;
             if (is_bool($value) ? (int) $value !== (int) $stored[$field]
                 : (string) ($value ?? '') !== (string) ($stored[$field] ?? '')) {
                 return false;
@@ -335,7 +337,13 @@ final class AcademicAdmissionApi extends ApiModule
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on, a.trainee_type, a.admission_status,
                     a.portal_status, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
-                    a.verification_status, a.prn, a.decision_on, a.decision_note",
+                    a.verification_status, a.prn, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
+                    EXISTS (SELECT 1 FROM student_qualifications q
+                            JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+                            JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+                            JOIN cts_trades t ON t.id = u.cts_trade_id
+                            WHERE q.id = a.eligibility_qualification_id AND t.entry_subject_rule = 'SCIENCE_MATHEMATICS'
+                              AND q.subject_basis IN ('VOCATIONAL_SAME_SECTOR', 'EQUIVALENT')) AS eligibility_needs_verification",
             self::ADMISSION_FROM, 'a.institute_id = ?', [$instituteId], 'a.created_at DESC, a.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
             ['admission_status' => 'a.admission_status', 'portal_status' => 'a.portal_status'],
@@ -347,7 +355,7 @@ final class AcademicAdmissionApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
         $stmt = $this->db->prepare(
             "SELECT a.id, a.student_id, st.full_name, st.mobile_number, st.email,
-                    st.uid_number, st.gender, st.date_of_birth, st.father_guardian_name, st.mother_name, st.category,
+                    st.uid_last4, st.gender, st.date_of_birth, st.father_guardian_name, st.mother_name, st.category,
                     st.highest_qualification, st.has_disability, st.pwd_category, st.economically_weaker_section,
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on,
@@ -356,7 +364,8 @@ final class AcademicAdmissionApi extends ApiModule
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note,
                     a.application_number, a.admission_undertaking, a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_on,
-                    eq.qualification_level AS eligibility_qualification,
+                    eq.qualification_level AS eligibility_qualification, eq.subject_basis AS eligibility_subject_basis,
+                    a.eligibility_verified_on, verifier.username AS eligibility_verified_by,
                     st.perm_address_line, st.perm_village_city, st.perm_block_locality, st.perm_district, st.perm_state, st.perm_pin_code,
                     st.corr_same_as_permanent, st.corr_address_line, st.corr_village_city, st.corr_block_locality, st.corr_district,
                     st.corr_state, st.corr_pin_code, st.apaar_id, st.apaar_consent,
@@ -368,18 +377,29 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
              LEFT JOIN student_qualifications eq ON eq.id = a.eligibility_qualification_id AND eq.institute_id = a.institute_id
+             LEFT JOIN users verifier ON verifier.id = a.eligibility_verified_by
              WHERE a.institute_id = ? AND a.id = ?"
         );
         $stmt->execute([$instituteId, $admissionId]);
         $row = $stmt->fetch();
         if (!$row) ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found.', 404);
+        // Aadhaar is shown masked; the full number needs the Principal's review permission (aadhaar endpoint, audited).
+        $row['uid_masked'] = AadhaarVault::mask($row['uid_last4']);
         $qualifications = $this->db->prepare(
-            'SELECT qualification_level, subject_basis, board_university, roll_number, passing_year, total_marks, obtained_marks,
+            'SELECT qualification_level, subject_basis, vocational_subject, vocational_sector, equivalence_basis,
+                    board_university, roll_number, passing_year, total_marks, obtained_marks,
                     CASE WHEN total_marks > 0 THEN ROUND(obtained_marks * 100 / total_marks, 2) END AS percentage
-             FROM student_qualifications WHERE institute_id = ? AND student_id = ? ORDER BY passing_year, id'
+             FROM student_qualifications WHERE institute_id = ? AND student_id = ? AND removed_at IS NULL ORDER BY passing_year, id'
         );
         $qualifications->execute([$instituteId, $row['student_id']]);
         $row['qualifications'] = $qualifications->fetchAll();
+        $changes = $this->db->prepare(
+            'SELECT h.created_at, h.action, h.qualification_level, h.before_values, h.after_values, u.username AS changed_by
+             FROM student_qualification_history h LEFT JOIN users u ON u.id = h.actor_user_id
+             WHERE h.institute_id = ? AND h.student_id = ? ORDER BY h.id'
+        );
+        $changes->execute([$instituteId, $row['student_id']]);
+        $row['qualification_changes'] = $changes->fetchAll();
         ApiResponse::json(['data' => $row]);
     }
 
@@ -591,6 +611,8 @@ final class AcademicAdmissionApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'EWS applies only to the General (unreserved) category.', 422);
         }
         // Aadhaar is optional: SIDH has a non-Aadhaar trainee flow. When given it must be a valid UIDAI number.
+        // Leaving uid_number out keeps the Aadhaar already on record (edit or re-admission: the form only sees it masked).
+        $uidGiven = array_key_exists('uid_number', $student);
         $uid = $student['uid_number'] ?? null;
         if ($uid !== null && (!is_string($uid) || !preg_match('/^[2-9][0-9]{11}$/D', $uid) || !self::validAadhaar($uid))) {
             ApiResponse::error('VALIDATION_FAILED', 'Aadhaar must be a valid 12-digit UIDAI number (first digit 2-9, Verhoeff check digit).', 422);
@@ -635,7 +657,7 @@ final class AcademicAdmissionApi extends ApiModule
             'student' => [
                 'full_name' => $names['full_name'],
                 'mobile_number' => $mobile,
-                'uid_number' => $uid,
+                ...(!$uidGiven ? [] : ($uid === null ? ['uid_cipher' => null, 'uid_hash' => null, 'uid_last4' => null] : AadhaarVault::protect($uid))),
                 'gender' => $gender,
                 'date_of_birth' => $dob,
                 'father_guardian_name' => $names['father_guardian_name'],
@@ -709,7 +731,21 @@ final class AcademicAdmissionApi extends ApiModule
             $marksValid = ($total === null && $obtained === null)
                 || (is_numeric($total) && is_numeric($obtained) && (float) $total > 0 && (float) $total <= 99999.99
                     && (float) $obtained >= 0 && (float) $obtained <= (float) $total);
-            if (!isset(self::QUALIFICATION_RANK[$level]) || !in_array($basis, ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'OTHER'], true)
+            $text = static function (string $name, int $max) use ($record): ?string {
+                $value = is_array($record) && is_string($record[$name] ?? null) ? trim($record[$name]) : '';
+                return $value === '' || Text::length($value) > $max ? null : $value;
+            };
+            // A same-sector vocational subject is recorded with its name and sector, and an equivalent qualification
+            // with the basis of its equivalence, so the Principal can check them against the certificate on approval.
+            $vocationalSubject = $basis === 'VOCATIONAL_SAME_SECTOR' ? $text('vocational_subject', 150) : null;
+            $vocationalSector = $basis === 'VOCATIONAL_SAME_SECTOR' ? $text('vocational_sector', 100) : null;
+            $equivalence = $basis === 'EQUIVALENT' ? $text('equivalence_basis', 200) : null;
+            if (($basis === 'VOCATIONAL_SAME_SECTOR' && ($vocationalSubject === null || $vocationalSector === null))
+                || ($basis === 'EQUIVALENT' && $equivalence === null)) {
+                ApiResponse::error('VALIDATION_FAILED', 'Give the vocational subject and its sector, or the basis of the equivalent qualification.', 422,
+                    ['fields' => ['qualifications' => 'Vocational subject and sector, or the equivalence basis, are required.']]);
+            }
+            if (!isset(self::QUALIFICATION_RANK[$level]) || !in_array($basis, ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'], true)
                 || $board === '' || Text::length($board) > 150 || $roll === '' || Text::length($roll) > 50
                 || $passing === false || $passing < (int) substr($dob, 0, 4) + 8 || $passing > $year || !$marksValid) {
                 ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its level, subjects, board, roll number and passing year; marks obtained cannot exceed total marks.', 422,
@@ -723,7 +759,8 @@ final class AcademicAdmissionApi extends ApiModule
                     ['fields' => ['highest_qualification' => 'The highest qualification must be at least every recorded qualification.']]);
             }
             $levels[$level] = true;
-            $out[] = ['qualification_level' => $level, 'subject_basis' => $basis, 'board_university' => $board, 'roll_number' => $roll,
+            $out[] = ['qualification_level' => $level, 'subject_basis' => $basis, 'vocational_subject' => $vocationalSubject,
+                'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'roll_number' => $roll,
                 'passing_year' => $passing, 'total_marks' => $total === null ? null : number_format((float) $total, 2, '.', ''),
                 'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', '')];
         }
@@ -775,9 +812,9 @@ final class AcademicAdmissionApi extends ApiModule
         // Trade syllabus entry qualification, e.g. Electrician: "10th class examination passed with Science and
         // Mathematics or with vocational subject in same sector or its equivalent."
         if ($eligibility !== null && $trade['entry_subject_rule'] === 'SCIENCE_MATHEMATICS'
-            && !in_array($eligibility['subject_basis'], ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR'], true)) {
+            && !in_array($eligibility['subject_basis'], ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'], true)) {
             ApiResponse::error('TRADE_SUBJECTS_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']} {$trade['entry_subjects']}", 422,
-                ['fields' => ['eligibility_qualification' => 'This trade needs Science and Mathematics, or a vocational subject in the same sector.']]);
+                ['fields' => ['eligibility_qualification' => 'This trade needs Science and Mathematics, a vocational subject in the same sector, or an equivalent qualification.']]);
         }
         $start = new DateTimeImmutable($trade['training_start_date']);
         $years = (int) $trade['minimum_age_years'];
@@ -956,11 +993,11 @@ final class AcademicAdmissionApi extends ApiModule
                 if ($legacy) $this->updateStudent($instituteId, $studentId, array_intersect_key($student, array_flip(self::BASELINE_STUDENT_FIELDS)));
             } else {
                 // UID is an identity signal. An explicit reuse is required when it already exists.
-                if ($student['uid_number'] !== null) {
+                if (($student['uid_hash'] ?? null) !== null) {
                     $duplicate = $pdo->prepare(
-                        'SELECT id FROM students WHERE institute_id = ? AND uid_number = ? LIMIT 1'
+                        'SELECT id FROM students WHERE institute_id = ? AND uid_hash = ? LIMIT 1'
                     );
-                    $duplicate->execute([$instituteId, $student['uid_number']]);
+                    $duplicate->execute([$instituteId, $student['uid_hash']]);
                     if ($duplicate->fetchColumn()) {
                         $pdo->rollBack();
                         ApiResponse::error(
@@ -977,7 +1014,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $insertStudent->execute([$instituteId, ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($student))]);
                 $studentId = (int) $pdo->lastInsertId();
             }
-            $qualificationIds = $this->saveQualifications($instituteId, $studentId, $admission['qualifications']);
+            $qualificationIds = $this->saveQualifications($instituteId, $studentId, $admission['qualifications'], (int) $session['user_id'], null);
             $insertAdmission = $pdo->prepare(
                 "INSERT INTO admissions (institute_id, student_id, batch_id, application_number,
                  admitted_on, trainee_type, is_dual_mode, eligibility_qualification_id, admission_undertaking,
@@ -1031,12 +1068,16 @@ final class AcademicAdmissionApi extends ApiModule
         throw new LogicException('Eligibility qualification is validated to be one of the records.');
     }
 
-    /** @return array<string, array<string, mixed>> keyed by level */
-    private function storedQualifications(int $instituteId, int $studentId): array
+    private const QUALIFICATION_FIELDS = ['subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
+        'board_university', 'roll_number', 'passing_year', 'total_marks', 'obtained_marks'];
+
+    /** @return array<string, array<string, mixed>> keyed by level; removed records only when asked for */
+    private function storedQualifications(int $instituteId, int $studentId, bool $withRemoved = false): array
     {
         $rows = $this->db->prepare(
-            'SELECT id, qualification_level, subject_basis, board_university, roll_number, passing_year, total_marks, obtained_marks
-             FROM student_qualifications WHERE institute_id = ? AND student_id = ? ORDER BY passing_year, id FOR UPDATE'
+            'SELECT id, qualification_level, ' . implode(', ', self::QUALIFICATION_FIELDS) . ', removed_at
+             FROM student_qualifications WHERE institute_id = ? AND student_id = ?' . ($withRemoved ? '' : ' AND removed_at IS NULL') . '
+             ORDER BY passing_year, id FOR UPDATE'
         );
         $rows->execute([$instituteId, $studentId]);
         $out = [];
@@ -1055,37 +1096,57 @@ final class AcademicAdmissionApi extends ApiModule
     }
 
     /**
-     * Writes the trainee's qualification records, one per level: changed levels are updated in place and levels
-     * no longer listed are removed (only reachable while the profile belongs to one unsubmitted admission).
+     * Writes the trainee's qualification records, one per level. Nothing is deleted: a changed record keeps its row,
+     * a level no longer listed is marked removed (and restored if listed again), and every change is written to
+     * student_qualification_history with its before and after values.
      *
      * @return array<string, int> record id by level
      */
-    private function saveQualifications(int $instituteId, int $studentId, array $records): array
+    private function saveQualifications(int $instituteId, int $studentId, array $records, int $actorId, ?int $admissionId): array
     {
-        $stored = $this->storedQualifications($instituteId, $studentId);
-        $ids = [];
+        $stored = $this->storedQualifications($instituteId, $studentId, true);
+        $snapshot = static fn(array $row): array => array_intersect_key($row, array_flip(self::QUALIFICATION_FIELDS));
+        $history = $this->db->prepare(
+            'INSERT INTO student_qualification_history (institute_id, student_id, qualification_id, admission_id, qualification_level,
+             action, before_values, after_values, actor_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $log = function (int $id, string $level, string $action, ?array $before, ?array $after) use ($history, $instituteId, $studentId, $admissionId, $actorId): void {
+            $history->execute([$instituteId, $studentId, $id, $admissionId, $level, $action,
+                $before === null ? null : json_encode($before), $after === null ? null : json_encode($after), $actorId]);
+        };
+        $columns = self::QUALIFICATION_FIELDS;
         $insert = $this->db->prepare(
-            'INSERT INTO student_qualifications (institute_id, student_id, qualification_level, subject_basis, board_university,
-             roll_number, passing_year, total_marks, obtained_marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO student_qualifications (institute_id, student_id, qualification_level, ' . implode(', ', $columns) . ')
+             VALUES (?, ?, ?' . str_repeat(', ?', count($columns)) . ')'
         );
         $update = $this->db->prepare(
-            'UPDATE student_qualifications SET subject_basis = ?, board_university = ?, roll_number = ?, passing_year = ?,
-             total_marks = ?, obtained_marks = ? WHERE id = ? AND institute_id = ?'
+            'UPDATE student_qualifications SET ' . implode(', ', array_map(static fn($c) => "{$c} = ?", $columns)) . ',
+             removed_at = NULL, removed_by = NULL WHERE id = ? AND institute_id = ?'
         );
+        $ids = [];
         foreach ($records as $record) {
             $level = $record['qualification_level'];
-            $values = [$record['subject_basis'], $record['board_university'], $record['roll_number'], $record['passing_year'],
-                $record['total_marks'], $record['obtained_marks']];
-            if (isset($stored[$level])) {
-                $update->execute([...$values, $stored[$level]['id'], $instituteId]);
-                $ids[$level] = (int) $stored[$level]['id'];
-            } else {
-                $insert->execute([$instituteId, $studentId, $level, ...$values]);
+            $after = $snapshot($record);
+            $row = $stored[$level] ?? null;
+            if ($row === null) {
+                $insert->execute([$instituteId, $studentId, $level, ...array_values($after)]);
                 $ids[$level] = (int) $this->db->lastInsertId();
+                $log($ids[$level], $level, 'ADDED', null, $after);
+                continue;
+            }
+            $ids[$level] = (int) $row['id'];
+            $removed = $row['removed_at'] !== null;
+            if ($removed || !$this->traineeDetailsMatch($after, $row)) {
+                $update->execute([...array_values($after), $row['id'], $instituteId]);
+                $log((int) $row['id'], $level, $removed ? 'RESTORED' : 'CHANGED', $snapshot($row), $after);
             }
         }
-        $remove = $this->db->prepare('DELETE FROM student_qualifications WHERE id = ? AND institute_id = ?');
-        foreach (array_diff_key($stored, $ids) as $row) $remove->execute([$row['id'], $instituteId]);
+        $remove = $this->db->prepare('UPDATE student_qualifications SET removed_at = UTC_TIMESTAMP(), removed_by = ? WHERE id = ? AND institute_id = ?');
+        foreach (array_diff_key($stored, $ids) as $level => $row) {
+            if ($row['removed_at'] !== null) continue;
+            $remove->execute([$actorId, $row['id'], $instituteId]);
+            $log((int) $row['id'], (string) $level, 'REMOVED', $snapshot($row), null);
+        }
         return $ids;
     }
 
@@ -1146,7 +1207,8 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $lock = $pdo->prepare('SELECT admission_status, portal_status, verification_status, prn, state_registration_number FROM admissions WHERE institute_id = ? AND id = ? FOR UPDATE');
+            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, st.email
+                FROM admissions a JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
             $lock->execute([$instituteId, $admissionId]);
             $admission = $lock->fetch();
             if (!$admission) {
@@ -1164,6 +1226,13 @@ final class AcademicAdmissionApi extends ApiModule
             if ($srn !== null && $admission['state_registration_number'] !== null && $admission['state_registration_number'] !== $srn) {
                 $pdo->rollBack();
                 ApiResponse::error('OFFICIAL_SRN_LOCKED', 'The recorded State Registration Number is retained. Resolve discrepancies through the state portal.', 409);
+            }
+            // DGT CTS calendar 2026 paras 6.1(b)/6.2(b): the trainee's SIDH account needs a unique mobile number and email,
+            // so the email (optional on the application) must be recorded before the DET upload.
+            if ($admission['email'] === null && in_array($status, ['MIGRATED', 'SIDH_VERIFIED'], true)) {
+                $pdo->rollBack();
+                ApiResponse::error('EMAIL_REQUIRED_FOR_PORTAL', 'Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account.', 422,
+                    ['fields' => ['portal_status' => 'Add the trainee email first.']]);
             }
             $srn ??= $admission['state_registration_number'];
             if ($srn === null && in_array($status, ['MIGRATED', 'SIDH_VERIFIED'], true)) {
@@ -1262,11 +1331,20 @@ final class AcademicAdmissionApi extends ApiModule
                 if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batch['seat_capacity']) {
                     ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
                 }
+                // A same-sector vocational subject or an equivalent qualification is accepted only after the Principal
+                // has checked it against the original certificate (and, for equivalence, the official order).
+                $verifyEligibility = $batch['entry_subject_rule'] === 'SCIENCE_MATHEMATICS'
+                    && in_array($admission['subject_basis'], ['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'], true);
+                if ($verifyEligibility && ($body['eligibility_verified'] ?? null) !== true) {
+                    $pdo->rollBack();
+                    ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED', 'Confirm that the vocational subject or equivalent qualification was checked against the original certificate.', 422,
+                        ['fields' => ['eligibility_verified' => 'Confirm the certificate check before approving.']]);
+                }
                 $update = $pdo->prepare(
-                    "UPDATE admissions SET admission_status = 'APPROVED',
-                        decision_on = UTC_DATE(), decision_note = ? WHERE id = ? AND institute_id = ?"
+                    "UPDATE admissions SET admission_status = 'APPROVED', decision_on = UTC_DATE(), decision_note = ?,
+                        eligibility_verified_by = ?, eligibility_verified_on = ? WHERE id = ? AND institute_id = ?"
                 );
-                $update->execute([$note, $admissionId, $instituteId]);
+                $update->execute([$note, $verifyEligibility ? $session['user_id'] : null, $verifyEligibility ? $today : null, $admissionId, $instituteId]);
                 $enrollment = $pdo->prepare(
                     "INSERT INTO enrollments (institute_id, admission_id, student_id, status, enrolled_at, created_by)
                      VALUES (?, ?, ?, 'ACTIVE', UTC_TIMESTAMP(), ?)"
@@ -1401,7 +1479,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->prepare('UPDATE admissions SET eligibility_qualification_id = NULL WHERE id = ? AND institute_id = ?')
                     ->execute([$admissionId, $instituteId]);
             }
-            $qualificationIds = $this->saveQualifications($instituteId, (int) $current['student_id'], $admission['qualifications']);
+            $qualificationIds = $this->saveQualifications($instituteId, (int) $current['student_id'], $admission['qualifications'], (int) $session['user_id'], $admissionId);
 
             $updateAdmission = $pdo->prepare(
                 "UPDATE admissions SET admitted_on = ?,
@@ -1614,8 +1692,65 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
+    /** Adds the trainee's email when the application was saved without it (needed before the DET / SIDH upload). */
+    public function recordAdmissionEmail(array $session, int $instituteId, int $admissionId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'admission.manage');
+        $value = $this->validatedBody()['email'] ?? null;
+        $email = is_string($value) ? strtolower(trim($value)) : '';
+        $length = Text::length($email);
+        if ($email === '' || $length === false || $length > 254 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter a valid email address.', 422, ['fields' => ['email' => 'Enter a valid email address.']]);
+        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $row = $pdo->prepare('SELECT a.student_id, a.admission_status, st.email FROM admissions a
+                JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
+            $row->execute([$instituteId, $admissionId]);
+            $admission = $row->fetch();
+            if (!$admission) {
+                $pdo->rollBack();
+                ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
+            }
+            if ($admission['email'] !== null || !in_array($admission['admission_status'], ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)) {
+                $pdo->rollBack();
+                ApiResponse::error('EMAIL_ALREADY_RECORDED', 'An email is already recorded, or this admission has ended. Change a recorded email through Edit application.', 409);
+            }
+            $pdo->prepare('UPDATE students SET email = ? WHERE id = ? AND institute_id = ?')->execute([$email, $admission['student_id'], $instituteId]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_EMAIL_RECORDED', 'SUCCESS');
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000') $this->duplicateError($error);
+            throw $error;
+        }
+        ApiResponse::json(['ok' => true]);
+    }
+
+    /** The full Aadhaar number: Principal only (admission review permission), and every view is audited. */
+    public function admissionAadhaar(array $session, int $instituteId, int $admissionId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'admission.review');
+        $row = $this->db->prepare('SELECT st.uid_cipher FROM admissions a
+            JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ?');
+        $row->execute([$instituteId, $admissionId]);
+        $stored = $row->fetchColumn();
+        if ($stored === false) ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
+        if ($stored === null) ApiResponse::error('AADHAAR_NOT_RECORDED', 'No Aadhaar number is recorded for this trainee.', 404);
+        $this->audit((int) $session['user_id'], null, $instituteId, 'AADHAAR_VIEWED', 'SUCCESS');
+        ApiResponse::json(['data' => ['uid_number' => AadhaarVault::reveal($stored)]]);
+    }
+
     public function academicAdmissionRoutes(string $method, string $path, ?array $session): bool
     {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/([1-9][0-9]*)/(email|aadhaar)$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($m[3] === 'email' && $method === 'POST') $this->recordAdmissionEmail($session, (int) $m[1], (int) $m[2]);
+            if ($m[3] === 'aadhaar' && $method === 'GET') $this->admissionAadhaar($session, (int) $m[1], (int) $m[2]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
+        }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/academic-sessions$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method === 'GET') $this->academicSessions($session, (int) $m[1]);

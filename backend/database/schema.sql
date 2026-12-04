@@ -582,7 +582,11 @@ CREATE TABLE students (
     institute_id BIGINT UNSIGNED NOT NULL,
     full_name VARCHAR(99) NOT NULL,
     mobile_number CHAR(10) NOT NULL,
-    uid_number CHAR(12) NULL,
+    -- Aadhaar is never stored in clear (AadhaarVault): AES-256-GCM ciphertext, a keyed hash for duplicate checks,
+    -- and the last four digits for masked display.
+    uid_cipher VARCHAR(120) NULL,
+    uid_hash CHAR(64) NULL,
+    uid_last4 CHAR(4) NULL,
     gender ENUM('MALE','FEMALE','OTHERS') NOT NULL,
     date_of_birth DATE NOT NULL,
     father_guardian_name VARCHAR(99) NOT NULL,
@@ -614,7 +618,7 @@ CREATE TABLE students (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_mobile (mobile_number),
-    UNIQUE KEY uq_student_uid (institute_id, uid_number),
+    UNIQUE KEY uq_student_uid (institute_id, uid_hash),
     UNIQUE KEY uq_student_email (email),
     UNIQUE KEY uq_student_apaar (institute_id, apaar_id),
     UNIQUE KEY uq_student_tenant (institute_id, id),
@@ -623,8 +627,8 @@ CREATE TABLE students (
     CONSTRAINT chk_student_mobile CHECK
         (CHAR_LENGTH(mobile_number) = 10 AND mobile_number NOT REGEXP '[^0-9]'),
     CONSTRAINT chk_student_uid CHECK
-        (uid_number IS NULL OR (CHAR_LENGTH(uid_number) = 12 AND LEFT(uid_number, 1) <> '0'
-         AND uid_number NOT REGEXP '[^0-9]')),
+        ((uid_cipher IS NULL AND uid_hash IS NULL AND uid_last4 IS NULL)
+         OR (uid_cipher IS NOT NULL AND CHAR_LENGTH(uid_hash) = 64 AND uid_last4 REGEXP '^[0-9]{4}$')),
     CONSTRAINT chk_student_apaar CHECK
         (apaar_id IS NULL OR (CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]' AND apaar_consent = TRUE)),
     CONSTRAINT chk_student_pin CHECK
@@ -635,18 +639,24 @@ CREATE TABLE students (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- A trainee's qualification records, one per level (no duplicate qualification data). The percentage is derived
--- from the marks; the admission names the record used for the trade's entry qualification.
+-- from the marks; the admission names the record used for the trade's entry qualification. Records are never
+-- deleted: a record dropped in a correction is marked removed, and every change is kept in the history below.
 CREATE TABLE student_qualifications (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     student_id BIGINT UNSIGNED NOT NULL,
     qualification_level ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
-    subject_basis ENUM('SCIENCE_MATHEMATICS','VOCATIONAL_SAME_SECTOR','OTHER') NOT NULL,
+    subject_basis ENUM('SCIENCE_MATHEMATICS','VOCATIONAL_SAME_SECTOR','EQUIVALENT','OTHER') NOT NULL,
+    vocational_subject VARCHAR(150) NULL,
+    vocational_sector VARCHAR(100) NULL,
+    equivalence_basis VARCHAR(200) NULL,
     board_university VARCHAR(150) NOT NULL,
     roll_number VARCHAR(50) NOT NULL,
     passing_year SMALLINT UNSIGNED NOT NULL,
     total_marks DECIMAL(7,2) NULL,
     obtained_marks DECIMAL(7,2) NULL,
+    removed_at DATETIME NULL,
+    removed_by BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_qualification_level (institute_id, student_id, qualification_level),
     UNIQUE KEY uq_student_qualification_tenant (institute_id, id, student_id),
@@ -654,7 +664,28 @@ CREATE TABLE student_qualifications (
         REFERENCES students(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_student_qualification_marks CHECK
         ((total_marks IS NULL AND obtained_marks IS NULL)
-         OR (total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks))
+         OR (total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks)),
+    CONSTRAINT chk_student_qualification_basis CHECK
+        ((subject_basis = 'VOCATIONAL_SAME_SECTOR') = (vocational_subject IS NOT NULL AND vocational_sector IS NOT NULL)
+         AND (subject_basis = 'EQUIVALENT') = (equivalence_basis IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE student_qualification_history (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    student_id BIGINT UNSIGNED NOT NULL,
+    qualification_id BIGINT UNSIGNED NOT NULL,
+    admission_id BIGINT UNSIGNED NULL,
+    qualification_level ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
+    action ENUM('ADDED','CHANGED','REMOVED','RESTORED') NOT NULL,
+    before_values JSON NULL,
+    after_values JSON NULL,
+    actor_user_id BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_qualification_history_student (institute_id, student_id),
+    CONSTRAINT fk_qualification_history_record FOREIGN KEY (institute_id, qualification_id, student_id)
+        REFERENCES student_qualifications(institute_id, id, student_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_qualification_history_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE admissions (
@@ -677,6 +708,9 @@ CREATE TABLE admissions (
     portal_updated_by BIGINT UNSIGNED NULL,
     prn VARCHAR(30) NULL,
     eligibility_qualification_id BIGINT UNSIGNED NULL,
+    -- The Principal's check of a same-sector vocational or equivalent qualification at approval.
+    eligibility_verified_by BIGINT UNSIGNED NULL,
+    eligibility_verified_on DATE NULL,
     admission_undertaking BOOLEAN NOT NULL DEFAULT FALSE,
     declaration_accepted BOOLEAN NOT NULL DEFAULT FALSE,
     declared_by ENUM('APPLICANT','GUARDIAN') NULL,
@@ -711,6 +745,9 @@ CREATE TABLE admissions (
     CONSTRAINT chk_admission_decision_date CHECK
         ((admission_status = 'PENDING' AND decision_on IS NULL)
          OR (admission_status <> 'PENDING' AND decision_on IS NOT NULL)),
+    CONSTRAINT chk_admission_eligibility_verified CHECK
+        ((eligibility_verified_by IS NULL) = (eligibility_verified_on IS NULL)),
+    CONSTRAINT fk_admission_eligibility_verified_by FOREIGN KEY (eligibility_verified_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_admission_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

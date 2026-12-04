@@ -676,6 +676,11 @@ async function submitActionDueDate() {
                   <InputText v-else v-model="item[column.name]" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                 </template>
                 <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" />
+                <!-- Extra details a row needs only for some answers (for example the sector of a vocational subject), on a line of their own. -->
+                <div v-if="(field.rowDetails || []).some(detail => detail.when(item))" class="record-rows-details">
+                  <label v-for="detail in field.rowDetails.filter(item2 => item2.when(item))" :key="detail.name" class="record-rows-detail"><span>{{ detail.label }}</span>
+                    <InputText v-model="item[detail.name]" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
+                </div>
               </div>
               <Button :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>

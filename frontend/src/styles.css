@@ -490,6 +490,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .record-rows-grid > * { min-width: 0; }
 .record-rows-head { font-size: .78rem; font-weight: 600; color: #33475b; }
 .record-rows-computed { font-size: .85rem; color: #33475b; }
+.record-rows-details { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; padding: 2px 0 6px; }
+.record-rows-detail { display: grid; gap: 2px; font-size: .78rem; font-weight: 600; color: #33475b; }
 @media (max-width: 760px) {
   .record-rows-grid { grid-template-columns: 1fr 1fr !important; padding-bottom: 8px; border-bottom: 1px solid #e3e9f1; }
   .record-rows-head { display: none; }
