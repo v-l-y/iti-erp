@@ -30,7 +30,7 @@ function validateApplication(values, references) {
   const ageCutoff = Number(batch?.dgt_session) === 2025 ? '2011-09-01'
     : Number(batch?.dgt_session) === 2026 ? '2012-08-17' : null
   return {
-    dgt_session_code: sessionCode.length > 20 ? 'Use 20 characters or fewer.'
+    info_academic_year: sessionCode.length > 20 ? 'Use 20 characters or fewer.'
       : batch && sessionCode !== batch.dgt_session_code ? `CTS Session ${batch.dgt_session} uses session code ${batch.dgt_session_code}.` : '',
     date_of_birth: ageCutoff && birthDate && birthDate >= ageCutoff
       ? Number(batch?.dgt_session) === 2025
@@ -228,15 +228,12 @@ function batchValues(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
   const institute = session.activeInstitute
   const base = { info_mis_code: [institute?.name, institute?.mis_code].filter(Boolean).join(' · ') }
-  if (!batch) return { ...base, info_trade: '', info_shift: '', info_unit: '', info_intake: '', info_duration: '', dgt_session_code: '', is_dual_mode: '', info_window: '', ...entryValues(null) }
-  const vacant = Math.max(0, Number(batch.seat_capacity) - Number(batch.approved_admissions))
+  if (!batch) return { ...base, info_trade: '', info_shift: '', info_unit: '', info_duration: '', info_academic_year: '', dgt_session_code: '', is_dual_mode: '', ...entryValues(null) }
   return {
     ...base,
     info_trade: batch.trade_name, info_shift: batch.shift_name, info_unit: String(batch.unit_number),
-    info_intake: `CTS ${batch.dgt_session} · ${batch.training_pattern_label} · training from ${dateText(batch.training_start_date)}`,
     info_duration: batch.duration_months ? `${batch.duration_months} months` : '',
-    dgt_session_code: batch.dgt_session_code, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
-    info_window: `${batch.admission_start_date ? `Admission dates ${dateText(batch.admission_start_date)} to` : 'Admissions up to'} ${dateText(batch.admission_end_date)} · ${vacant} of ${batch.seat_capacity} seats vacant`,
+    info_academic_year: String(batch.dgt_session || ''), dgt_session_code: batch.dgt_session_code, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
     ...entryValues(batch),
   }
 }
@@ -252,11 +249,11 @@ const officialFields = [
   info('info_trade','Trade'),
   info('info_unit','Unit'),
   info('info_shift','Shift'),
-  { ...info('info_intake','Academic intake'), wide: true },
   info('info_duration','Course duration'),
-  info('dgt_session_code','Session code'),
+  // The academic (session) year is shown; its SIDH session code is sent with the application (SIDH field 16).
+  info('info_academic_year','Academic year'),
+  { ...hiddenValue('dgt_session_code'), batchInfo: true },
   info('is_dual_mode','Dual mode'),
-  { ...info('info_window','Admission window and seats'), wide: true },
   { ...field('full_name','Trainee Name','text',true,[],'Letters A–Z and – - \' . only, as on the certificate'), group: '2. Personal details' },
   field('father_guardian_name','Father / Guardian Name','text',true),
   field('mother_name','Mother Name','text',true),
@@ -290,7 +287,7 @@ const officialFields = [
     ], rowDetails: qualificationDetails },
   notes('qualification_summary', 'Worked out from the examinations', qualificationSummary),
   hiddenValue('recorded_highest'), hiddenValue('entry_level'), hiddenValue('entry_rule'), hiddenValue('entry_trade'), hiddenValue('entry_text'),
-  { ...field('admitted_on','Admission Date','date',true,[],'Within the admission dates shown above, not later than today'), group: '6. Admission details' },
+  { ...field('admitted_on','Admission Date','date',true,[],'Within the batch’s admission dates, not later than today'), group: '6. Admission details' },
   { ...select('trainee_type','Admission type',[{label:'Trainee',value:'TRAINEE'},{label:'Private',value:'PRIVATE'}]), hint: 'SIDH trainee type: Trainee / Private' },
   { ...select('admission_undertaking','Signed admission undertaking on file',yesNoOptions), hint: 'Required' },
   notes('admission_numbers','Numbers and status', ['Application number: generated when the application is saved.', 'Status: Pending Principal review when saved.',
@@ -309,7 +306,8 @@ const officialFields = [
   select('declared_by','Declared by',[{label:'Applicant',value:'APPLICANT'},{label:'Guardian',value:'GUARDIAN'}]),
   field('declared_by_name','Applicant / guardian name','text',true,[],'Submission date is recorded on save'),
 ]
-const application = { id: 'application', serverPaging: true, errorAliases: { eligibility_qualification: 'qualifications', highest_qualification: 'qualifications' }, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: applicationValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'Choose the batch, then fill the nine sections from the original documents. Fields marked * are required.', endpoint: admissionEndpoint,
+const personalStart = officialFields.findIndex(item => item.name === 'full_name')
+const application = { id: 'application', serverPaging: true, errorAliases: { eligibility_qualification: 'qualifications', highest_qualification: 'qualifications', dgt_session_code: 'info_academic_year' }, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: applicationValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'Choose the batch, then fill the nine sections from the original documents. Fields marked * are required.', endpoint: admissionEndpoint,
   savedMessage: result => `Application ${result.application_number || '#' + result.id} recorded · Principal review pending. आवेदन दर्ज हुआ · Principal review बाकी है।`,
   columns: ['application_number', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
   initialValues: (query, references) => {
@@ -344,14 +342,14 @@ const application = { id: 'application', serverPaging: true, errorAliases: { eli
     }
   }, fields: [
       { ...field('batch_id','Batch','select',true,[],'Choose an active affiliated batch with vacant seats; the batch details below fill from it.',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: admissionBatchAvailable, label: row => `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${Math.max(0, Number(row.seat_capacity) - Number(row.approved_admissions))} vacant` }), group: '1. Institute & batch' },
-      ...officialFields.slice(0, 9).map(item => item.group ? { ...item, group: undefined } : item),
+      ...officialFields.slice(0, personalStart).map(item => item.group ? { ...item, group: undefined } : item),
       { ...field('reuse_student_id','Re-admission of an earlier trainee (optional)','select',false,[],
         'Only when an earlier trainee of this institute is admitted again: their saved details fill in. Clear it to start a new applicant.',false,{
           serverSearch: true, endpoint: id => id ? `/api/institutes/${id}/admissions` : null,
           label: row => `#${row.student_id} · ${row.full_name} · ${row.mobile_number}`,
           value: 'student_id',
         }), group: '2. Personal details', showClear: true },
-      ...officialFields.slice(9).map(item => item.name === 'full_name' ? { ...item, group: undefined } : item),
+      ...officialFields.slice(personalStart).map(item => item.name === 'full_name' ? { ...item, group: undefined } : item),
     ]}
 // Edit admission: once an application is chosen, load its full record (personal details are not in the list).
 async function prefillResubmission(values) {
@@ -362,7 +360,7 @@ async function prefillResubmission(values) {
   const yesNo = value => value === null || value === undefined ? '' : (Number(value) ? 'Yes' : 'No')
   const asDate = value => { if (!value) return ''; const [y, m, d] = String(value).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d) }
   return {
-    ...savedTraineeValues(row), dgt_session_code: row.dgt_session_code ?? '', trainee_type: row.trainee_type ?? '',
+    ...savedTraineeValues(row), dgt_session_code: row.dgt_session_code ?? '', info_academic_year: String(row.academic_year ?? ''), trainee_type: row.trainee_type ?? '',
     corr_same_as_permanent: yesNo(row.corr_same_as_permanent) || 'Yes', recorded_highest: '', ...entryValues(row),
     admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : '', declaration_accepted: '', declared_by: row.declared_by || '', declared_by_name: row.declared_by_name || '',
     date_of_birth: asDate(row.date_of_birth), admitted_on: asDate(row.admitted_on),
@@ -409,8 +407,8 @@ const definition = {
         }),
         { ...field('principal_note','Principal’s correction reason','text',false,[],'Correct what the Principal asked for, then save.',true), wide: true, hidden: values => !values.principal_note },
         // Session code and Dual Mode come from the original batch and stay read-only, as in New admission.
-        ...application.fields.filter(item => !['batch_id','reuse_student_id'].includes(item.name) && !(item.batchInfo && !['dgt_session_code','is_dual_mode'].includes(item.name)))
-          .map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? { ...item, group: undefined, hint: 'From the original admission batch' }
+        ...application.fields.filter(item => !['batch_id','reuse_student_id'].includes(item.name) && !(item.batchInfo && !['dgt_session_code','info_academic_year','is_dual_mode'].includes(item.name)))
+          .map(item => ['info_academic_year','is_dual_mode'].includes(item.name) ? { ...item, group: undefined, hint: 'From the original admission batch' }
             : item.name === 'full_name' ? { ...item, group: '2. Personal details' } : item),
         field('resubmission_note','Resubmission note','textarea'),
       ],

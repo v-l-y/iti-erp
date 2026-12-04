@@ -53,7 +53,7 @@ export function admissionFormHtml(d) {
   @media print{body{margin:10mm}h2{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}}</style></head><body>
   <div class="head"><div><h1>Admission Form</h1><div>${esc(d.institute_name)} · ITI MIS Code ${esc(d.mis_code)}</div>
   <div>Application number: <strong>${esc(d.application_number || 'Not numbered')}</strong> · Status: ${esc(d.admission_status)}</div></div><div class="photo">Paste passport-size photograph</div></div>
-  ${section('1. Institute & batch', [['Trade', d.trade_name], ['Unit / Shift', `Unit ${d.unit_number} · ${d.shift_name}`], ['Batch', d.batch_code], ['Session code', d.dgt_session_code], ['Dual mode', Number(d.is_dual_mode) ? 'Yes' : 'No']])}
+  ${section('1. Institute & batch', [['Trade', d.trade_name], ['Unit / Shift', `Unit ${d.unit_number} · ${d.shift_name}`], ['Batch', d.batch_code], ['Academic year', d.academic_year], ['Dual mode', Number(d.is_dual_mode) ? 'Yes' : 'No']])}
   ${section('2. Personal details', [['Trainee name', d.full_name], ['Father / Guardian name', d.father_guardian_name], ['Mother name', d.mother_name], ['Date of birth', date(d.date_of_birth)], ['Gender', d.gender], ['Mobile number', d.mobile_number], ['Email ID', d.email || 'Not given']])}
   ${section('3. Category & disability', [['Category', d.category], ['Economic Weaker Section', Number(d.economically_weaker_section) ? 'Yes' : 'No'], ['Person With Disability', Number(d.has_disability) ? `Yes (${d.pwd_category})` : 'No']])}
   ${section('4. Address', [['Permanent address', address(d, 'perm') || 'Not recorded'], ['Correspondence address', Number(d.corr_same_as_permanent) ? 'Same as permanent' : address(d, 'corr') || 'Not recorded']])}
