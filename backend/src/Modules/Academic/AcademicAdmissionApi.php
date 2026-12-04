@@ -360,7 +360,7 @@ final class AcademicAdmissionApi extends ApiModule
                     st.perm_address_line, st.perm_village_city, st.perm_block_locality, st.perm_district, st.perm_state, st.perm_pin_code,
                     st.corr_same_as_permanent, st.corr_address_line, st.corr_village_city, st.corr_block_locality, st.corr_district,
                     st.corr_state, st.corr_pin_code, st.apaar_id, st.apaar_consent,
-                    i.mis_code, t.trade_name, t.entry_qualification, t.entry_subjects, s.shift_name, u.unit_number
+                    i.official_name AS institute_name, i.mis_code, t.trade_name, t.entry_qualification, t.entry_subjects, s.shift_name, u.unit_number
              " . self::ADMISSION_FROM . "
              JOIN institutes i ON i.id = a.institute_id
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id

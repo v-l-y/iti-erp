@@ -505,7 +505,9 @@ async function runAction(row, action) {
       const shaped = action.detailsTransform ? action.detailsTransform(data) : data
       detailSummaryTitle.value = action.detailSummaryTitle || 'Account summary'
       detailFollowUps.value = (action.detailActions || []).filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(row)))
-        .map(item => ({ label: item.label, icon: item.icon, severity: item.severity, open: () => { detailVisible.value = false; openSectionForm(item.section, item.openForm(row)) } }))
+        // A follow-up either opens a form for the row or works on the loaded record itself (for example printing it).
+        .map(item => ({ label: item.label, icon: item.icon, severity: item.severity, open: item.run ? () => item.run(data, row)
+          : () => { detailVisible.value = false; openSectionForm(item.section, item.openForm(row)) } }))
       detailRecord.value = Array.isArray(shaped) ? { [action.label]: shaped } : shaped
     } catch (error) {
       detailRecord.value = null
@@ -650,7 +652,7 @@ async function submitActionDueDate() {
         <div class="form-grid">
           <template v-for="field in visibleFields" :key="section.id + field.name">
           <h3 v-if="field.group" class="form-group-heading wide-field">{{ field.group }}</h3>
-          <div v-if="field.type === 'info'" class="form-checklist wide-field" role="note"><strong>{{ field.label }}</strong><ul><li v-for="line in field.lines" :key="line">{{ line }}</li></ul></div>
+          <div v-if="field.type === 'info'" class="form-checklist wide-field" role="note"><strong>{{ field.label }}</strong><ul><li v-for="line in (typeof field.lines === 'function' ? field.lines(form) : field.lines)" :key="line">{{ line }}</li></ul></div>
           <div v-else :class="['form-field', { 'wide-field': field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' }]">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="required">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />

@@ -4,6 +4,7 @@ import { apiGet } from '../lib/api'
 import RecordDraft from '../components/RecordDraft.vue'
 import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select } from '../lib/fields'
+import { requiredDocuments, printAdmissionForm } from '../lib/admissionPrint'
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
 const admissionEndpoint = id => id ? `/api/institutes/${id}/admissions` : null
 const editableAdmission = row => ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status)
@@ -113,7 +114,7 @@ const applicationView = d => ({ account: {
 const info = (name, label, hint = '') => ({ ...field(name, label, 'text', false, [], hint, true), batchInfo: true })
 // The final admission form (owner's approved baseline, 4 December 2026) in nine numbered sections. It includes the 22 fields
 // of the SIDH upload checklist (DGT CTS calendar 2026, Annexure-II); the Principal's View application keeps their 1-22 order.
-// Document upload (section 8) follows in the next phase: staff check the originals.
+// Section 8 lists the documents to attach to the printed form; the ERP does not store documents (owner decision 4 December 2026).
 const addressFields = ['address_line','village_city','block_locality','district','state','pin_code']
 const reusedFields = ['full_name','mobile_number','uid_number','gender','father_guardian_name','mother_name','email','category','highest_qualification','pwd_category',
   ...addressFields.flatMap(part => [`perm_${part}`, `corr_${part}`]), 'apaar_id']
@@ -220,9 +221,10 @@ const officialFields = [
   { ...field('uid_number','UID / Aadhaar Number','text',false,[],'Optional; 12 digits, first digit 2–9, as printed on the Aadhaar card. Without Aadhaar, SIDH verifies through its non-Aadhaar process.'), group: '7. Identity & digital verification' },
   field('apaar_id','APAAR ID','text',false,[],'Optional; 12 digits'),
   { ...select('apaar_consent','Trainee’s consent to record the APAAR ID',yesNoOptions,false), hint: 'Separate consent; required when an APAAR ID is entered' },
-  { ...notes('documents','Check the originals before saving', ['Photograph and signature: required.', 'Qualification certificate: as applicable.',
-    'Date of birth proof: as applicable.', 'Category and PwD certificates: if applicable.', 'Aadhaar: optional.',
-    'Uploading these in the ERP is the next phase.']), group: '8. Supporting documents' },
+  // Documents are not stored in the ERP: the list follows the answers above, and they are attached to the printed form.
+  { ...notes('documents','Documents to attach to the printed admission form (not uploaded or stored in the ERP)',
+    values => [...requiredDocuments(values).map(doc => `${doc.name}: ${doc.rule}.`),
+      'After saving, print the form from View application → Print admission form and attach these documents to it.']), group: '8. Supporting documents' },
   { ...notes('declaration_points','The applicant confirms', ['All information provided is correct.', 'Educational documents are genuine.',
     'Trade eligibility requirements are fulfilled.', 'Institute rules and applicable DGT regulations are accepted.']), group: '9. Declaration' },
   select('declaration_accepted','Declaration accepted',yesNoOptions),
@@ -293,10 +295,12 @@ const registerActions = [{
   label: 'View application', icon: 'pi pi-eye', detailsEndpoint: (row,id) => `/api/institutes/${id}/admissions/${row.id}`,
   detailSummaryTitle: 'Submitted application (22 official SIDH fields, then the admission form details)', detailsTransform: applicationView,
   // Decide from the application being read: the review form opens with this application and decision chosen.
-  detailActions: [['Approve','APPROVED','pi pi-check','success'],['Return for correction','CORRECTION_REQUIRED','pi pi-undo','warn'],['Reject','REJECTED','pi pi-times','danger']]
+  detailActions: [{ label: 'Print admission form', icon: 'pi pi-print', run: data => printAdmissionForm(data)
+      || window.alert('Allow pop-ups for this site to print the admission form.') },
+    ...[['Approve','APPROVED','pi pi-check','success'],['Return for correction','CORRECTION_REQUIRED','pi pi-undo','warn'],['Reject','REJECTED','pi pi-times','danger']]
     .map(([label, decision, icon, severity]) => ({ label, icon, severity, permission: 'admission.review', section: 'verification',
       when: row => row.admission_status === 'PENDING',
-      openForm: row => ({ admission_id: row.id, admission_status: decision }) })),
+      openForm: row => ({ admission_id: row.id, admission_status: decision }) }))],
 }, { label: 'Review', icon: 'pi pi-check-square', permission: 'admission.review', section: 'verification', when: editableAdmission, openForm: row => ({ admission_id: row.id }) },
 { label: 'Edit application', icon: 'pi pi-pencil', permission: 'admission.manage', section: 'resubmit', when: row => editableAdmission(row) && ['NOT_TRACKED','SENT_BACK'].includes(row.portal_status), openForm: row => ({ admission_id: row.id }) },
 { label: 'DET / SIDH status', icon: 'pi pi-send', permission: 'admission.portal', section: 'portal', when: row => ['PENDING','CORRECTION_REQUIRED','APPROVED'].includes(row.admission_status), openForm: row => ({ admission_id: row.id }) },
