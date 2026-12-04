@@ -1297,7 +1297,7 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
-                        a.portal_status, a.prn, s.date_of_birth,
+                        a.portal_status, a.prn, a.admission_undertaking, a.declaration_accepted, s.date_of_birth,
                         s.highest_qualification, q.qualification_level, q.subject_basis
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
                  LEFT JOIN student_qualifications q ON q.id = a.eligibility_qualification_id AND q.institute_id = a.institute_id
@@ -1323,6 +1323,12 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'Resolve corrections in Bihar DET or SIDH before editing the local admission.', 409);
             }
             if ($decision === 'APPROVED') {
+                // An application recorded without the signed undertaking and declaration (for example one loaded from a
+                // paper list with placeholder details) has to be completed through Edit before it can be approved.
+                if (!(int) $admission['admission_undertaking'] || !(int) $admission['declaration_accepted']) {
+                    $pdo->rollBack();
+                    ApiResponse::error('APPLICATION_INCOMPLETE', 'Complete the application (edit it, check every detail and record the signed undertaking and declaration) before approving it.', 422);
+                }
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->lockAdmissionBatch($instituteId, $batchId);
                 $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
