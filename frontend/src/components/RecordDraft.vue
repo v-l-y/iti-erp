@@ -676,7 +676,8 @@ async function submitActionDueDate() {
               </div>
               <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
             </div>
-            <!-- layout 'cards': each record is a card of labelled boxes (for example one per examination passed), so nothing is cut short. -->
+            <!-- layout 'cards': each record is a card of labelled boxes (for example one per examination passed), so nothing is cut short.
+                 fixedRows: no Add button; the records given (one new card, or those loaded) are all there is. -->
             <div v-else-if="field.type==='rows' && field.layout==='cards'" :id="section.id+'-'+field.name" class="record-cards" tabindex="-1">
               <fieldset v-for="(item,index) in form[field.name]" :key="index" class="record-card">
                 <legend>{{ field.cardTitle ? field.cardTitle(item, index) : `${field.rowLabel || 'Row'} ${index+1}` }}</legend>
@@ -694,7 +695,7 @@ async function submitActionDueDate() {
                     <InputText v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
                 </div>
               </fieldset>
-              <Button :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
+              <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>
             <div v-else-if="field.type==='rows'" :id="section.id+'-'+field.name" class="record-rows">
               <div class="record-rows-grid record-rows-head" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name">{{ column.label }}</span><span></span></div>
@@ -712,7 +713,7 @@ async function submitActionDueDate() {
                     <InputText v-model="item[detail.name]" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
                 </div>
               </div>
-              <Button :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
+              <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" />
             <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :invalid="Boolean(errors[field.name])" />
