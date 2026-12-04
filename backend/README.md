@@ -219,6 +219,41 @@ $A create 2025 REGULAR - 2025-10-17 2025-09-01 2026-06-16 "$R25" "July 2026"
 $A status 4 ACTIVE "Session 2025 trainees are in training and the AITT 2026 cycle"
 ```
 
+### More trades for the institutes (read 04.12.2026)
+
+Read on 04.12.2026 from the syllabus that the DGT CTS listing ([dgt.gov.in/en/cts-details](https://dgt.gov.in/en/cts-details)) links for each trade. Every value below is from the "General Information" table of that syllabus. The trade master is shared by all institutes, so each rule is entered once and applies to every ITI that runs the trade. All nine syllabi give the minimum age as "14 years as on first day of academic session" and set no maximum age.
+
+| Trade (as on the DGT listing) | DGT code | Duration, unit | Entry qualification (verbatim) | Syllabus (PDF page of the table) |
+| --- | --- | --- | --- | --- |
+| Welder | DGT/1004 | One Year, 20 | Passed 8th class examination | [Welder CTS 3.0 NSQF-2.5](https://dgt.gov.in/sites/default/files/2026-09/Welder_CTS3.0_NSQF-2.5.pdf), revised August 2025, p. 13 |
+| Computer Operator and Programming Assistant | DGT/1003 | One Year, 24 | Passed 10th class examination | [COPA CTS 3.0 NSQF-3.5](https://dgt.gov.in/sites/default/files/2026-08/COPA_CTS3.0_NSQF-3.5.pdf), revised August 2025, p. 11 |
+| Electronics Mechanic | DGT/1005 | Two Years, 24 | Passed 10th class examination with Science and Mathematics or with vocational subject in same sector or its equivalent. | [Electronics Mechanic CTS 3.0 NSQF-4](https://dgt.gov.in/sites/default/files/2026-08/Electronics_Mechanic_CTS3.0_NSQF-4.pdf), revised August 2025, p. 12 |
+| Mechanic Motor Vehicle | DGT/1008 | Two Years, 24 | Passed 10th class examination with Science and Mathematics or with vocational subject in same sector or its equivalent. | [Mechanic Motor Vehicle CTS 3.0 NSQF-4](https://dgt.gov.in/sites/default/files/2026-09/Mechanic_Motor_Vehicle_CTS3.0_NSQF-4.pdf), revised August 2025, p. 12 |
+| Plumber | DGT/1014 | One Year, 24 | Passed 8th class Examination | [Plumber CTS 3.0 NSQF-2.5](https://dgt.gov.in/sites/default/files/2026-09/Plumber_CTS3.0_NSQF-2.5.pdf), revised August 2025, p. 12 |
+| Draughtsman (Civil) | DGT/1007 | Two Years, 24 | Passed 10th Class examination | [Draughtsman Civil CTS 3.0 NSQF-4](https://dgt.gov.in/sites/default/files/2026-08/Draughtsman_Civil_CTS3.0_NSQF-4.pdf), revised August 2025, p. 11 |
+| Wireman | DGT/1009 | Two Years, 20 | Passed 8th class examination | [Wireman CTS 3.0 NSQF-3](https://dgt.gov.in/sites/default/files/2026-09/Wireman_CTS3.0_NSQF-3.pdf), revised August 2025, p. 12. This version gives no trade code; DGT/1009 is from [Wireman CTS 2.0 NSQF-4](https://dgt.gov.in/sites/default/files/2024-01/Wireman_CTS2.0_NSQF-4.pdf) (July 2022). |
+| Sewing Technology | DGT/1011 | One Year, 20 | Passed 8th class examination | [Sewing Technology CTS 2.0 NSQF-2.5](https://dgt.gov.in/sites/default/files/2025-01/Sewing%20Technology_CTS2.0_NSQF-2.5.pdf), revised March 2023, p. 10 |
+| Refrigeration and Air Conditioning Technician | DGT/1010 | Two Years, 24 | Passed 10th class examination with Science and Mathematics or with vocational subject in same sector or its equivalent. | [Ref. & Air Conditioning Tech. CTS 3.0 NSQF-4](https://dgt.gov.in/sites/default/files/2026-09/Ref-Air-Conditioning-Tech._CTS3.0_NSQF-4.pdf), revised August 2025, p. 11 |
+
+Three of these rows have conflicting sources. Wireman's previous syllabus (CTS 2.0, July 2022) also says 8th class but runs at NSQF 4; the August 2025 version is NSQF 3. The listing's COPA row adds "(Candidate should be Visually impaired)" next to a syllabus that has no such condition; this ERP follows the syllabus. Draughtsman Civil is spelled "Draughtsman (Civil)" on the listing and "DRAUGHTSMAN CIVIL" in the syllabus. Enter the trade name exactly as the SIDH trade master shows it, because SIDH matches on the name.
+
+`add` creates a trade and records its entry rules in one step:
+
+```sh
+P=${PHP:-php}; G="$P backend/bin/global-master.php"
+add() { id=$($G trade create "$1" "$2" "$3" "$4" "$5" | sed -n 's/^Created trade ID //p'); [ -n "$id" ] || { echo "Not created: $1" >&2; return 1; }; shift 5; $G trade entry "$id" "$@"; }
+SM="with Science and Mathematics or with vocational subject in same sector or its equivalent."
+add "Welder" "DGT/1004" 12 20 1004 8TH ANY 14 - "Passed 8th class examination"
+add "Computer Operator and Programming Assistant" "DGT/1003" 12 24 1003 10TH ANY 14 - "Passed 10th class examination"
+add "Electronics Mechanic" "DGT/1005" 24 24 1005 10TH SCIENCE_MATHEMATICS 14 - "Passed 10th class examination" "$SM"
+add "Mechanic Motor Vehicle" "DGT/1008" 24 24 1008 10TH SCIENCE_MATHEMATICS 14 - "Passed 10th class examination" "$SM"
+add "Plumber" "DGT/1014" 12 24 1014 8TH ANY 14 - "Passed 8th class Examination"
+add "Draughtsman (Civil)" "DGT/1007" 24 24 1007 10TH ANY 14 - "Passed 10th Class examination"
+add "Wireman" "DGT/1009" 24 20 1009 8TH ANY 14 - "Passed 8th class examination"
+add "Sewing Technology" "DGT/1011" 12 20 1011 8TH ANY 14 - "Passed 8th class examination"
+add "Refrigeration and Air Conditioning Technician" "DGT/1010" 24 24 1010 10TH SCIENCE_MATHEMATICS 14 - "Passed 10th class examination" "$SM"
+```
+
 Test scripts are not kept in the repository (see the blueprint's testing rule). Recreate them temporarily from Git history, for example `git show 44527f8:frontend/tests/e2e-api.mjs > frontend/tests/e2e-api.mjs` (the folder is git-ignored), run them with the API on port 8080 (Vite proxies `/api` there) and `npm run dev`: `node frontend/tests/e2e-api.mjs` (set `API_BASE=http://127.0.0.1:8080`) and `node frontend/tests/e2e-ui.mjs`, then delete the folder. The browser test uses Playwright's own Chromium when installed and otherwise the machine's installed Chrome or Edge; no browser download is needed.
 
 ## Remaining contract gaps
