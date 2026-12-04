@@ -320,7 +320,9 @@ const officialFields = [
   { name: 'qualifications', label: 'Qualifying examination', type: 'rows', layout: 'cards', fixedRows: true, required: true, rowLabel: 'examination', maxRows: 5, newRow: emptyQualification,
     group: '5. Educational qualification', cardTitle: row => row.qualification_level ? `${levelLabel(row.qualification_level)} examination` : 'Qualifying examination',
     hint: 'The examination required for the trade (8th or 10th class as in the trade’s entry qualification below), as on the marksheet. Marks are optional when the board gives grades only.', columns: [
-      { name: 'qualification_level', label: 'Examination passed', type: 'select', options: examOptions, required: true },
+      // A record saved earlier at another level (e.g. Diploma) keeps showing its level.
+      { name: 'qualification_level', label: 'Examination passed', type: 'select', required: true,
+        options: row => !row.qualification_level || examOptions.some(item => item.value === row.qualification_level) ? examOptions : levelOptions },
       { name: 'board_university', label: 'Board / University', required: true, placeholder: 'e.g. BSEB Patna' },
       { name: 'institution_name', label: 'School / College', required: true, wide: true },
       { name: 'roll_number', label: 'Roll number', required: true },

@@ -5,7 +5,7 @@ const yes = value => value === true || value === 'Yes' || Number(value) === 1
 
 /**
  * @param {{ category?: string, economically_weaker_section?: unknown, has_disability?: unknown, uid_number?: string, uid_masked?: string,
- *   uid_on_record?: string, qualifications?: Array<{ qualification_level?: string, subject_basis?: string }> }} a
+ *   uid_on_record?: string, highest_qualification?: string, qualifications?: Array<{ qualification_level?: string, subject_basis?: string }> }} a
  * @returns {Array<{ name: string, rule: string }>}
  */
 export function requiredDocuments(a) {
@@ -16,6 +16,11 @@ export function requiredDocuments(a) {
     { name: `Qualification certificate / marksheet${levels.length ? ` (${levels.map(level => LEVEL[level] || level).join(', ')})` : ''}`, rule: 'Required for each qualification recorded' },
     { name: 'Date of birth proof', rule: 'As applicable (if the qualification certificate does not show it)' },
   ]
+  // Highest Qualification (SIDH field 11) can be above the qualifying examination: its marksheet proves it.
+  const RANK = { '8TH': 1, '10TH': 2, '12TH': 3, DIPLOMA: 3, GRADUATE_AND_ABOVE: 4 }
+  if (RANK[a.highest_qualification] && !levels.some(level => RANK[level] >= RANK[a.highest_qualification])) {
+    docs.push({ name: `Marksheet / certificate of the Highest Qualification (${LEVEL[a.highest_qualification]})`, rule: 'Required: it is above the qualifying examination' })
+  }
   if ((a.qualifications || []).some(row => row.subject_basis === 'EQUIVALENT')) {
     docs.push({ name: 'Proof of equivalence (the order or notification relied on)', rule: 'Required: equivalent qualification recorded' })
   }
