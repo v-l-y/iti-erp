@@ -55,7 +55,17 @@ final class FeeApi extends ApiModule
              WHERE i.institute_id = ? ORDER BY h.head_name'
         );
         $items->execute([$instituteId]);
-        ApiResponse::json(['data' => $structures, 'items' => $items->fetchAll()]);
+        $items = $items->fetchAll();
+        // Each structure carries its own fee-head lines and total, so the list and its detail view show them.
+        $byStructure = [];
+        foreach ($items as $item) $byStructure[$item['fee_structure_id']][] = $item;
+        foreach ($structures as &$structure) {
+            $lines = $byStructure[$structure['id']] ?? [];
+            $structure['total_amount'] = Money::formatCents(array_sum(array_map(fn ($line) => Money::parseCents($line['amount']), $lines)));
+            $structure['fee_items'] = array_map(fn ($line) => ['head_code' => $line['head_code'], 'head_name' => $line['head_name'], 'amount' => $line['amount']], $lines);
+        }
+        unset($structure);
+        ApiResponse::json(['data' => $structures, 'items' => $items]);
     }
 
     public function createFeeStructure(array $session, int $instituteId): never

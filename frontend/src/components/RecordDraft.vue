@@ -506,7 +506,7 @@ async function runAction(row, action) {
       const result = await apiGet(path)
       const data = result.data ?? result
       // A row action may reshape a single record into a labelled summary (for example a full application).
-      const shaped = action.detailsTransform ? action.detailsTransform(data) : data
+      const shaped = action.detailsTransform ? action.detailsTransform(data, row) : data
       detailSummaryTitle.value = action.detailSummaryTitle || 'Account summary'
       detailFollowUps.value = (action.detailActions || []).filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(row)))
         // A follow-up either opens a form for the row or works on the loaded record itself (for example printing it).
