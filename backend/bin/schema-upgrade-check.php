@@ -122,6 +122,12 @@ try {
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='student_certificates' AND CONSTRAINT_NAME='uq_certificate_number'")->fetchColumn();
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'Aadhaar encrypted, qualification history, eligibility verification, certificate number unique' . ($good ? '' : ' (bin/upgrade-admission-review-fixes.php)') . PHP_EOL;
     $allGood = $allGood && $good;
+    // Mathematics/Science result and roll-number exception on qualification records (admission Phase 2, 04.12.2026).
+    $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME IN ('mathematics_passed','science_passed','roll_number_absent_reason')")->fetchColumn() === 3
+        && $db->query("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME='roll_number'")->fetchColumn() === 'YES'
+        && (int) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND CONSTRAINT_NAME IN ('chk_student_qualification_roll','chk_student_qualification_subjects')")->fetchColumn() === 2;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification Mathematics/Science result and roll-number exception' . ($good ? '' : ' (bin/upgrade-admission-qualification-evidence.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);
     $good = !in_array('instructor_name', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);

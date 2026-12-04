@@ -123,6 +123,7 @@ Also take a backup immediately before every upgrade.
    18. `upgrade-admission-srn-optional.php`
    19. `upgrade-admission-form-baseline.php`
    20. `upgrade-admission-review-fixes.php` (encrypts stored Aadhaar numbers and drops the clear column: back up first)
+   21. `upgrade-admission-qualification-evidence.php` (lists pending applications that need the Mathematics/Science result)
 
 4. Run `schema-upgrade-check.php` again; it must report all definitions present.
 

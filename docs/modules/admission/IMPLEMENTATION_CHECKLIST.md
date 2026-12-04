@@ -1,105 +1,70 @@
-# Admission Form - Phase 2 Implementation Readiness Checklist
+# Admission Form - Phase 2 Implementation Checklist
 
-Status: **planning only (4 December 2026)**. No code, schema or data change is made by this document.
+Status: **implemented (4 December 2026)**, except ADM-11 and ADM-13 (left for a later phase).
 Scope: Section 5 (Educational Qualification), Section 6 undertaking, Section 8 document checklist, and the
 backend eligibility checks they feed. The nine-section form structure is kept.
 
-Each item below was checked against the code on branch `main` at commit `494a23a`.
+## 1. Decisions taken (owner instruction "fix as per the implementation sequence", 4 December 2026)
 
-## 1. Owner decisions required before implementation
+| # | Decision |
+|---|----------|
+| D1 | A Science-and-Mathematics qualification record carries Mathematics and Science as Passed / Not passed, from the marksheet. The form asks for them only when the batch's CTS trade has `entry_subject_rule = SCIENCE_MATHEMATICS`. Supersedes the 3 December rule (certificate check only). |
+| D2 | The printed checklist asks for the signed APAAR consent form whenever an APAAR ID is given. |
+| D3 | A roll number may be left blank only with the reason the certificate has none (`roll_number_absent_reason`, up to 200 characters). |
+| D4 | The highest qualification must be one of the records. 12th and Diploma keep one rank for ordering only; a Diploma counts for a 12th-entry trade only when recorded as an equivalent qualification. Trade entry levels stay 8th / 10th / 12th. |
+| D5 | Undertaking points: no active admission in another CTS course or ITI (none hidden); documents genuine; details correct; institute and CTS/DGT rules accepted. One stored flag (signed undertaking on file), as before. |
 
-These items reverse or extend a decision already recorded in `docs/MASTER_BLUEPRINT.md` /
-`docs/modules/admission/BLUEPRINT.md`. They must be approved (and the blueprint updated) first.
+## 2. Checklist
 
-| # | Decision | Conflicting record | Needed for |
-|---|----------|--------------------|------------|
-| D1 | Capture Mathematics and Science pass status per qualification record | Admission BLUEPRINT, 3 Dec 2026: "The subject condition (for example Science and Mathematics) is verified by staff from the certificate, because the admission form holds only the 22 SIDH fields." (The form already stores `subject_basis`, so this rule is partly superseded.) | ADM-02, ADM-03 |
-| D2 | Require a signed APAAR consent form in the printed checklist when an APAAR ID is given | MASTER_BLUEPRINT second review, 4 Dec 2026: signed APAAR consent form "not changed without an official source or an owner decision". Official DGT source must be cited. | ADM-10 |
-| D3 | Allowed roll-number exception (which boards/cases, what is stored instead) | None; new rule. No fabricated value may be stored. | ADM-06 |
-| D4 | Highest-qualification ordering between 12th and Diploma (and whether a trade's entry level can be Diploma) | `QUALIFICATION_RANK` gives both rank 3; `cts_trades.entry_qualification_level` allows only 8TH/10TH/12TH. | ADM-01, ADM-05 |
-| D5 | Exact undertaking wording | Wording must come from the DGT calendar text (no active CTS admission elsewhere). | ADM-09 |
+| ID | Change | Priority | Status | Where |
+|----|--------|----------|--------|-------|
+| ADM-01 | Highest qualification equals the highest recorded qualification | P1 | Done: `HIGHEST_QUALIFICATION_NOT_RECORDED` (with the existing `QUALIFICATION_ABOVE_HIGHEST`) | API `validateQualifications()`; form `qualificationError()` |
+| ADM-02 | Mathematics result per qualification record | P1 | Done: `student_qualifications.mathematics_passed` | schema, API, form, view, print |
+| ADM-03 | Science result per qualification record | P1 | Done: `student_qualifications.science_passed` | as ADM-02 |
+| ADM-04 | Subject requirement from the CTS Trade Master | P1 | Done: fields shown and enforced only for `SCIENCE_MATHEMATICS` trades; `SUBJECT_RESULT_REQUIRED` / `TRADE_SUBJECTS_NOT_MET` on capture, correction and approval | API `requireTradeEntry()` |
+| ADM-05 | 12th and Diploma not interchangeable | P2 | Done: Diploma for a 12th-entry trade only as an equivalent qualification | API `requireTradeEntry()`; form `eligibilityError()` |
+| ADM-06 | Roll-number exception | P2 | Done: `roll_number` nullable with `roll_number_absent_reason`; DB check keeps exactly one of them | schema, API, form |
+| ADM-07 | Qualification change history | P1 | Already in place; the new fields are included in the before/after values | `saveQualifications()` |
+| ADM-08 | Clear error when the eligibility record is removed or changed | P1 | Already in place (server and form) | - |
+| ADM-09 | Undertaking states its points | P1 | Done: points listed on the form and printed under Section 6 | `UNDERTAKING_POINTS` in `admissionPrint.js` |
+| ADM-10 | Signed APAAR consent form in the print checklist | P2 | Done | `requiredDocuments()` |
+| ADM-11 | Original-certificate verification for every applicant | P1 | **Not done.** The Principal check is recorded for equivalent qualifications (any trade) and same-sector vocational subjects (Science-and-Mathematics trades) | later phase |
+| ADM-12 | Qualification table on mobile | P2 | Done: each cell shows its column name on narrow screens | `RecordDraft.vue`, `styles.css` |
+| ADM-13 | Future-session age cut-off from calendar configuration | P3 | **Not done** | later phase |
 
-## 2. Checklist with current state
-
-### 2.1 Educational qualification
-
-| ID | Change | Priority | Current state (verified) | Blocked by |
-|----|--------|----------|--------------------------|------------|
-| ADM-01 | Highest qualification must equal the highest recorded qualification | P1 | Gap. `validateQualifications()` only refuses a record *above* the declared highest (`QUALIFICATION_ABOVE_HIGHEST`). Highest = 10th with only an 8th record is accepted. | D4 |
-| ADM-02 | Mathematics status per qualification record | P1 | Gap. Only `subject_basis` (SCIENCE_MATHEMATICS / VOCATIONAL_SAME_SECTOR / EQUIVALENT / OTHER) is stored. | D1 |
-| ADM-03 | Science status per qualification record | P1 | Gap. Same as ADM-02. | D1 |
-| ADM-04 | Subject requirement driven by CTS Trade Master | P1 | Present. `cts_trades.entry_subject_rule` (ANY / SCIENCE_MATHEMATICS) drives `TRADE_SUBJECTS_NOT_MET`. Subject fields must show only when the trade's rule needs them. | - |
-| ADM-05 | Separate 12th and Diploma classification | P2 | Gap. `QUALIFICATION_RANK['12TH'] = QUALIFICATION_RANK['DIPLOMA'] = 3`. | D4 |
-| ADM-06 | Roll-number exception handling | P2 | Gap. Board, roll number and passing year are mandatory for every record. | D3 |
-| ADM-07 | Qualification removal/change history | P1 | **Done.** Records are never deleted; additions, corrections, removals and restorations are kept in `student_qualification_history` and shown under View application. Only regression tests are needed. | - |
-| ADM-08 | Clear UI error when the eligibility record is removed or changed | P1 | Backend done (`eligibility_qualification` must be one of the saved levels). UI message to be checked in the browser test. | - |
-
-### 2.2 Trade eligibility (backend decides; frontend only mirrors)
+## 3. Trade eligibility (backend decides; the form mirrors it)
 
 Electrician (syllabus: 10th passed with Science and Mathematics, or with a vocational subject in the same sector, or its equivalent):
 
-| Rule | Source | Current state |
-|------|--------|---------------|
-| Entry level 10th | `entry_qualification_level` | Enforced (`TRADE_QUALIFICATION_NOT_MET`) |
-| Mathematics and Science passed | `entry_subject_rule = SCIENCE_MATHEMATICS` | Enforced only through `subject_basis`; per-subject evidence pending D1 |
-| Same-sector vocational | `subject_basis` | Accepted; Principal certificate check at approval (`ELIGIBILITY_VERIFICATION_REQUIRED`) |
-| Equivalent | `subject_basis` + `equivalence_basis` | Accepted; Principal certificate check at approval |
-| Minimum age | `minimum_age_years` | Enforced (`TRADE_MINIMUM_AGE_NOT_MET`) |
-| Maximum age | `maximum_age_years` (NULL = none) | Enforced only when set (`TRADE_MAXIMUM_AGE_EXCEEDED`) |
+| Case | Result |
+|------|--------|
+| 10th, Science & Maths basis, both passed | Accepted |
+| Mathematics or Science not passed | `TRADE_SUBJECTS_NOT_MET` |
+| Results not recorded (for example an older pending application) | `SUBJECT_RESULT_REQUIRED` (complete it through Edit admission) |
+| Other subjects | `TRADE_SUBJECTS_NOT_MET` |
+| 8th only | `TRADE_QUALIFICATION_NOT_MET` |
+| Same-sector vocational | Accepted; approval needs the Principal's certificate check |
+| Equivalent qualification | Accepted; approval needs the Principal's certificate check |
+| Minimum / maximum age | Trade master (`TRADE_MINIMUM_AGE_NOT_MET`, `TRADE_MAXIMUM_AGE_EXCEEDED`) |
 
-### 2.3 Undertaking and documents
+## 4. Database
 
-| ID | Change | Priority | Current state |
-|----|--------|----------|---------------|
-| ADM-09 | Undertaking text names: no undisclosed active CTS admission elsewhere; documents genuine; details correct; institute and CTS rules accepted | P1 | Partial. One Yes/No field "Signed admission undertaking on file"; approval refuses without it (`APPLICATION_INCOMPLETE`). The four points are not stated on the form or print. Blocked by D5. |
-| ADM-10 | Signed APAAR consent form in print checklist when APAAR ID given | P2 | Gap in print (`admissionPrint.js` has no APAAR item); consent flag is stored. Blocked by D2. |
-| ADM-11 | Original certificate verification by authorized staff | P1 | Partial. Recorded (who/when) only for vocational/equivalent bases. |
-| ADM-12 | Mobile layout of the qualification table | P2 | To be checked in the browser test. |
-| ADM-13 | Future-session age cut-off from calendar configuration | P3 | 2025/2026 cut-offs are hard-coded calendar dates; other sessions use session start date. |
+- `student_qualifications`: `roll_number` nullable; new `roll_number_absent_reason`, `mathematics_passed`, `science_passed`;
+  checks `chk_student_qualification_roll` and `chk_student_qualification_subjects`. No new table.
+- Existing databases: `php backend/bin/upgrade-admission-qualification-evidence.php --database=<name>` (preview), then `--apply`
+  after a backup. It lists pending applications that need the Mathematics/Science result. `schema-upgrade-check.php` reports it.
+- Existing rows keep their values; their Mathematics/Science result stays NULL (not recorded). Approved admissions are not affected.
 
-## 3. Backend and database constraints
+## 5. Verification (4 December 2026, local MariaDB 10.11 test database)
 
-- Keep the existing API contract; new fields are optional on read and validated on write.
-- Qualification records stay in `student_qualifications`; no new table for subjects unless D1 requires more than two columns.
-- `admissions.eligibility_qualification_id` foreign key stays valid; corrections keep releasing and re-linking it as now.
-- Any new column ships with an upgrade script under `backend/bin/` (preview, then `--apply` after backup), as earlier changes did. Existing admissions must remain readable without the new values.
-- Institute scoping (`institute_id` on every query) and no permanent deletion are kept.
-- Principal approval re-runs every eligibility check under the batch lock.
-
-## 4. Mandatory tests
-
-The blueprint cites API and browser test runs, but no test files are present in this repository; their location must be confirmed before Phase E.
-
-| Test | Expected |
-|------|----------|
-| Electrician, 10th with Science + Maths | Accepted |
-| Electrician, Maths not passed | `TRADE_SUBJECTS_NOT_MET` |
-| Electrician, Science not passed | `TRADE_SUBJECTS_NOT_MET` |
-| Electrician, 8th only | `TRADE_QUALIFICATION_NOT_MET` |
-| Same-sector vocational | Accepted; approval needs `eligibility_verified` |
-| Equivalent qualification | Accepted; approval needs `eligibility_verified` |
-| Highest = 10th, records 8th only | Rejected (new code, ADM-01) |
-| Record above declared highest | `QUALIFICATION_ABOVE_HIGHEST` |
-| Duplicate level | `DUPLICATE_QUALIFICATION` |
-| No marks | Accepted |
-| Obtained > total | `VALIDATION_FAILED` |
-| Age below trade minimum | `TRADE_MINIMUM_AGE_NOT_MET` |
-| Undertaking not recorded | `UNDERTAKING_REQUIRED` on save; `APPLICATION_INCOMPLETE` on approval |
-| Trade with `entry_subject_rule = ANY` | Subject fields hidden and not required |
-| Existing admission without new fields | Opens, prints and approves as before |
-| Non-Principal role approving | Refused (permission) |
-
-## 5. Sequence
-
-1. **A - Decisions:** settle D1-D5; update the blueprints.
-2. **B - Trade Master:** confirm `entry_qualification_level` / `entry_subject_rule` for each active trade against its DGT syllabus.
-3. **C - Backend:** ADM-01, 02, 03, 05, 06, 09 validation; approval rechecks.
-4. **D - Database:** only the columns D1/D3/D4 require, with an upgrade script.
-5. **E - UI and print:** Section 5 fields conditional on the trade; undertaking text; APAAR checklist item.
-6. **F - Tests:** section 4 table, permissions, mobile view.
-7. **G - Final review:** admission to enrollment to fee account flow.
-
-## 6. Acceptance criteria (0 blockers)
-
-No duplicate data storage; no unnecessary new tables; no breaking change to existing admission records;
-no bypass of CTS eligibility or Principal approval; no unrelated ERP changes.
+- API, 34/34: every case in section 3; highest-qualification mismatch, record above highest, duplicate level; Diploma rejected
+  and accepted as equivalent; marks omitted; obtained above total; roll number with and without reason; under-age; missing
+  undertaking; stored values and detail; Principal check for vocational, equivalent and Diploma-as-equivalent; a correction
+  to Mathematics not passed refused; history keeps Mathematics/Science before and after; an older pending application without
+  results cannot be approved.
+- Browser, 13/13: Mathematics/Science asked for Electrician and not for a trade without a subject rule; roll-number reason
+  shown only when the roll number is blank; undertaking points shown; APAAR consent form listed; Mathematics-not-passed and
+  highest-qualification errors shown; mobile column names; printed undertaking, APAAR item and results; no console errors.
+- Upgrade script on the previous schema produces the same `student_qualifications` definition as `schema.sql`.
+- Not run: the full earlier API/browser suites (not kept in the repository) and the permission-policy suite; permission
+  rules were not changed.
