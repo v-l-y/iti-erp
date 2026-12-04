@@ -499,3 +499,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .form-checklist { margin-top: 4px; padding: 12px 16px; border: 1px solid #d8e2ee; border-radius: 6px; background: #f7f9fc; color: #33475b; font-size: .82rem; }
 .form-checklist strong { display: block; margin-bottom: 6px; font-size: .84rem; }
 .form-checklist ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+/* Exam / Certificate switch: a compact row of tabs (the sidebar also links both pages). */
+.section-menu.section-tabs { display: flex; gap: 6px; padding: 6px; margin-bottom: 14px; }
+.section-menu.section-tabs .section-button { width: auto; white-space: nowrap; }
+/* Row inputs are narrow: smaller padding and text so placeholders such as "Board / University" fit. */
+.record-rows-grid input, .record-rows-grid .p-select-label { padding-left: 8px; padding-right: 6px; font-size: .85rem; }

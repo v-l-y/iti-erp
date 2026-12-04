@@ -237,9 +237,9 @@ const officialFields = [
   { name: 'qualifications', label: 'Qualification records', type: 'rows', required: true, rowLabel: 'qualification', addLabel: 'Add qualification', maxRows: 5, newRow: emptyQualification,
     hint: 'One row per qualification (marks optional, both or neither). Percentage is calculated.', columns: [
       { name: 'qualification_level', label: 'Level', type: 'select', options: levelOptions, width: 1.4 },
-      { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.6 },
-      { name: 'board_university', label: 'Board / University', width: 1.3 },
-      { name: 'roll_number', label: 'Roll number', width: 1 },
+      { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.1 },
+      { name: 'board_university', label: 'Board / University', width: 1.6 },
+      { name: 'roll_number', label: 'Roll number', width: 1.2 },
       { name: 'passing_year', label: 'Passing year', type: 'number', width: 0.9 },
       { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 2, width: 0.8 },
       { name: 'obtained_marks', label: 'Obtained', type: 'number', decimals: 2, width: 0.8 },

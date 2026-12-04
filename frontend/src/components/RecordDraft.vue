@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { formatIst } from '../lib/datetime'
+import { codeLabel } from '../lib/labels'
 import Menu from 'primevue/menu'
 
 const props = defineProps({ definition: { type: Object, required: true } })
@@ -152,8 +153,11 @@ function escapeDialog(close) { if (!document.querySelector('.p-select-overlay, .
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_no$)/.test(key))
 function formatDetail(key, value) {
-  if (value !== null && value !== '' && /(amount|balance)$/.test(key) && Number.isFinite(Number(value))) return rupees.format(Number(value))
-  return formatIst(value) ?? '-'
+  if (value !== null && value !== '' && /(amount|balance)$/.test(key) && Number.isFinite(Number(value))) {
+    // A negative balance is money paid beyond the charges: shown as the trainee's credit.
+    return /balance$/.test(key) && Number(value) < 0 ? `Credit ${rupees.format(-Number(value))}` : rupees.format(Number(value))
+  }
+  return codeLabel(formatIst(value), key) ?? '-'
 }
 function createDisabledReason() {
   if (canCreate.value || previewMode.value) return undefined
@@ -635,7 +639,7 @@ async function submitActionDueDate() {
         <div v-if="listError" class="notice error-notice" role="alert">{{ listError }}</div>
         <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :open-form="openForm" />
         <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :lazy="serverPaged" :total-records="serverPaged ? totalRecords : undefined" :paginator="(serverPaged ? totalRecords : filteredRecords.length) > PAGE_SIZE" :rows="PAGE_SIZE" @page="onPage" class="erp-table" :row-hover="true" scrollable responsive-layout="scroll" :loading="loading">
-          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :body-class="nowrapColumn(column)"><template #body="{ data }">{{ section.cellValue ? formatIst(section.cellValue(data, column)) : formatDetail(column, data[column]) }}</template></Column>
+          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :body-class="nowrapColumn(column)"><template #body="{ data }">{{ section.cellValue ? codeLabel(formatIst(section.cellValue(data, column)), column) : formatDetail(column, data[column]) }}</template></Column>
           <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right" body-class="cell-actions"><template #body="{ data }"><template v-for="(action, index) in visibleActions(data)" :key="action.label"><template v-if="index === 0 || visibleActions(data).length <= 2"><RouterLink v-if="action.to" :to="action.to(data)" class="p-button p-button-sm p-button-secondary">{{ action.label }}</RouterLink><Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="doAction(data, action)" /></template></template><Button v-if="visibleActions(data).length > 2" label="More" icon="pi pi-angle-down" icon-pos="right" size="small" severity="secondary" text aria-haspopup="true" :aria-label="`More actions`" @click="openActionMenu($event, data)" /></template></Column>
           <template #empty><div class="erp-empty-state"><i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'"></i><strong>{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong><span>{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (canCreate && !section.noCreate ? (section.emptyHint || 'Create a record to start using this register.') : 'Saved records will appear here when available.') : 'This workflow needs a backend connection before it can save records.')) }}</span><Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" /></div></template>
         </DataTable>
