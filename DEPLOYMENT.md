@@ -6,7 +6,8 @@ repository root on the server unless noted.
 
 ## 1. Server
 
-- PHP 8.3 with `pdo_mysql`, `mbstring` and `openssl`; MySQL 8 or MariaDB 10.6+; a web server (Apache shown).
+- PHP 8.3 with `pdo_mysql`, `mbstring` and `openssl`; MariaDB 10.4 or later (tested on MariaDB 10.4.32 locally and on
+  Hostinger's MariaDB; MySQL 8.0.19+ supports the same syntax but has not been tested); a web server (Apache shown).
 - One HTTPS site, for example `https://erp.your-iti.example`. The frontend and the API share this origin.
 - Build the frontend once per release (on the server or a build machine): `cd frontend && npm ci && npm run build`.
   This writes `frontend/dist/`. Leave `VITE_API_BASE_URL` empty so the browser calls `/api` on the same site.
@@ -98,18 +99,30 @@ Also take a backup immediately before every upgrade.
 
 1. Back up (section 5) and deploy the new code.
 2. Run `php backend/bin/schema-upgrade-check.php`. It lists what is missing and which script adds it.
-3. Run only the scripts it names, in this order. Each previews first and changes nothing without `--apply`
-   (some also ask you to type a confirmation):
+3. Run only the scripts it names, in this order (the order they were introduced). Each previews first and changes
+   nothing without `--apply`; most also need `--database=<name>` matching the configured database, and some ask
+   for a backup directory or a typed confirmation. The first lines of each script show its exact arguments.
 
    1. `upgrade-auth-schema.php`
    2. `upgrade-admission-schema.php`
-   3. `upgrade-affiliation-history-schema.php`
-   4. `upgrade-itsu-schema.php`
-   5. `upgrade-batch-schema.php`
-   6. `upgrade-fee-schema.php`
-   7. `upgrade-regulatory-schema.php`
+   3. `upgrade-batch-schema.php`
+   4. `upgrade-fee-schema.php`
+   5. `upgrade-itsu-schema.php`
+   6. `upgrade-regulatory-schema.php`
+   7. `upgrade-affiliation-history-schema.php`
    8. `upgrade-remove-admission-import.php --apply <backup-dir>` (drops the retired import table after a JSON backup)
    9. `upgrade-remove-role-permissions.php --apply <backup-dir>` (drops the legacy permissions table after a JSON backup)
+   10. `upgrade-administrator-policy.php`
+   11. `upgrade-certificate-drafts.php`
+   12. `upgrade-academic-sessions.php` (needs a verified `--session=<year>:<code>` for every existing year)
+   13. `upgrade-course-year-intakes.php`
+   14. `upgrade-trade-entry-text.php`
+   15. `upgrade-admission-official-fields.php --backup-dir=<dir>`
+   16. `upgrade-fee-account-recovery.php`
+   17. `upgrade-remove-itsu-instructor.php`
+   18. `upgrade-admission-srn-optional.php`
+   19. `upgrade-admission-form-baseline.php`
+   20. `upgrade-admission-review-fixes.php` (encrypts stored Aadhaar numbers and drops the clear column: back up first)
 
 4. Run `schema-upgrade-check.php` again; it must report all definitions present.
 
@@ -132,8 +145,10 @@ across these two hosts with credentials. The API answers only `APP_ORIGIN`, and 
 (`__Host-iti_session`, Secure, HttpOnly, SameSite=Lax) is sent because both hosts are the same site.
 
 Status: the package and the `.htaccess` files were tested under Apache 2.4 + PHP 8.3 with the same two-host
-layout, production cookie settings and the full API (168 checks) and browser (23 checks) suites. They have not
-yet been run on the Hostinger server itself; do the checks in step 6 after uploading.
+layout and production cookie settings. The ERP runs on Hostinger at `iti-erp.in` (deployed 4 December 2026; health,
+page, unauthenticated-API and `.env` protection checks passed). The regression suites (API 271 checks, permission
+policy 115, browser 27, on 4 December 2026) run only against a local test database; their scripts are kept outside
+this repository and are never run against the live site.
 
 **1. Build the package (on your computer, from the repository root):**
 

@@ -146,6 +146,16 @@ try {
         $steps[] = 'ALTER TABLE admissions ADD CONSTRAINT fk_admission_eligibility_verified_by FOREIGN KEY (eligibility_verified_by) REFERENCES users(id) ON DELETE RESTRICT';
     }
 
+    // 4. Trade entry qualification 12th, and certificate numbers unique across institutes (review of 4 December 2026)
+    if (!str_contains($column('cts_trades', 'entry_qualification_level')['COLUMN_TYPE'] ?? '', '12TH')) {
+        $steps[] = "ALTER TABLE cts_trades MODIFY entry_qualification_level ENUM('8TH','10TH','12TH') NULL";
+    }
+    if (!$constraint('student_certificates', 'uq_certificate_number')) {
+        $repeated = (int) $db->query('SELECT COUNT(*) FROM (SELECT certificate_number FROM student_certificates WHERE certificate_number IS NOT NULL GROUP BY certificate_number HAVING COUNT(*) > 1) d')->fetchColumn();
+        if ($repeated > 0) throw new RuntimeException("{$repeated} certificate number(s) are recorded more than once; correct them before this upgrade.");
+        $steps[] = 'ALTER TABLE student_certificates ADD UNIQUE KEY uq_certificate_number (certificate_number)';
+    }
+
     foreach ($steps as $step) {
         if (is_array($step)) {
             echo $step[0], PHP_EOL;

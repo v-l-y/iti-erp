@@ -73,7 +73,8 @@ const definition = {
           }),
           dependentOptions: eligibleIntakes,
         },
-        { ...select('status', 'Batch status', ['PLANNED', 'ACTIVE']), defaultValue: 'PLANNED' },
+        // Only the Principal (batch.status) may create a batch already active; others create it planned.
+        { ...select('status', 'Batch status', ['PLANNED', 'ACTIVE']), defaultValue: 'PLANNED', hidden: () => !can('batch.status') },
       ],
       toPayload: values => ({
         itsu_register_id: Number(values.itsu_register_id),

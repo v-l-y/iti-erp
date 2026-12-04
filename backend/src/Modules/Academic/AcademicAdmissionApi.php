@@ -115,6 +115,8 @@ final class AcademicAdmissionApi extends ApiModule
         if (!$itsuId || !$intakeId || !in_array($status, ['PLANNED','ACTIVE'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Batch details are invalid.', 422);
         }
+        // Activating a batch is the Principal's lifecycle action (batch.status), also when it is created active.
+        if ($status === 'ACTIVE') $this->authorizeInstitute($session, $instituteId, 'batch.status');
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {

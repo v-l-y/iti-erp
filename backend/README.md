@@ -1,6 +1,6 @@
 # Backend API
 
-PHP 8.2+ API using PDO and the consolidated fresh-install MySQL DDL in `database/schema.sql`. No package dependency or automatic schema modification at request time.
+PHP 8.2+ API using PDO and the consolidated fresh-install MySQL/MariaDB DDL in `database/schema.sql` (tested on MariaDB 10.4+; see DEPLOYMENT.md). No package dependency or automatic schema modification at request time.
 
 ## Request flow
 

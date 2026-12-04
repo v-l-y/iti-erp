@@ -521,8 +521,9 @@ final class ExaminationApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('CERTIFICATE_DATE_INVALID', 'Certificate issue date cannot precede the recorded exam results.', 422);
             }
-            $duplicateNumber = $pdo->prepare("SELECT 1 FROM student_certificates WHERE institute_id=? AND certificate_number=? AND enrollment_id<>?");
-            $duplicateNumber->execute([$instituteId, $number, $enrollmentId]);
+            // The certificate number is unique across every institute (one NTC number, one certificate).
+            $duplicateNumber = $pdo->prepare("SELECT 1 FROM student_certificates WHERE certificate_number=? AND NOT (institute_id=? AND enrollment_id=?)");
+            $duplicateNumber->execute([$number, $instituteId, $enrollmentId]);
             if ($duplicateNumber->fetchColumn()) {
                 $pdo->rollBack();
                 ApiResponse::error('CERTIFICATE_NUMBER_IN_USE', 'This certificate number is already recorded for another trainee.', 409);
@@ -543,6 +544,9 @@ final class ExaminationApi extends ApiModule
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
+                if (str_contains($error->getMessage(), 'uq_certificate_number')) {
+                    ApiResponse::error('CERTIFICATE_NUMBER_IN_USE', 'This certificate number is already recorded for another trainee.', 409);
+                }
                 ApiResponse::error('CERTIFICATE_EXISTS', 'A final CTS certificate record already exists for this enrollment.', 409);
             }
             throw $error;

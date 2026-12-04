@@ -28,7 +28,7 @@ CREATE TABLE cts_trades (
     minimum_age_years TINYINT UNSIGNED NULL,
     maximum_age_years TINYINT UNSIGNED NULL,
     -- Internal codes for the automatic eligibility check (not shown on screen).
-    entry_qualification_level ENUM('8TH','10TH') NULL,
+    entry_qualification_level ENUM('8TH','10TH','12TH') NULL,
     entry_subject_rule ENUM('ANY','SCIENCE_MATHEMATICS') NULL,
 
     status ENUM('ACTIVE', 'INACTIVE')
@@ -903,6 +903,8 @@ CREATE TABLE student_certificates (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_certificate (institute_id, enrollment_id, certificate_type),
+    -- An issued certificate number (NTC) identifies one certificate across every institute.
+    UNIQUE KEY uq_certificate_number (certificate_number),
     CONSTRAINT fk_certificate_enrollment FOREIGN KEY (institute_id, enrollment_id)
         REFERENCES enrollments(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_certificate_recorder FOREIGN KEY (recorded_by)

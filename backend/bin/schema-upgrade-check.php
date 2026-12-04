@@ -118,8 +118,9 @@ try {
     // Aadhaar encrypted, qualification history and eligibility verification (admission review, 04.12.2026).
     $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='students' AND COLUMN_NAME IN ('uid_cipher','uid_hash','uid_last4')) OR (TABLE_NAME='student_qualifications' AND COLUMN_NAME IN ('vocational_subject','equivalence_basis','removed_at')) OR (TABLE_NAME='admissions' AND COLUMN_NAME IN ('eligibility_verified_by','eligibility_verified_on')))")->fetchColumn() === 8
         && !(bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME='uid_number'")->fetchColumn()
-        && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualification_history'")->fetchColumn();
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'Aadhaar encrypted, qualification history, eligibility verification' . ($good ? '' : ' (bin/upgrade-admission-review-fixes.php)') . PHP_EOL;
+        && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualification_history'")->fetchColumn()
+        && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='student_certificates' AND CONSTRAINT_NAME='uq_certificate_number'")->fetchColumn();
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'Aadhaar encrypted, qualification history, eligibility verification, certificate number unique' . ($good ? '' : ' (bin/upgrade-admission-review-fixes.php)') . PHP_EOL;
     $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);

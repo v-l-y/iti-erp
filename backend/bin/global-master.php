@@ -11,19 +11,19 @@ final class GlobalMasterCommand
     php backend/bin/global-master.php <kind> create <fields>
     php backend/bin/global-master.php <kind> update <id> <fields>
     php backend/bin/global-master.php <kind> status <id> <status>
-    php backend/bin/global-master.php <kind> delete <id>
-    php backend/bin/global-master.php trade entry <id> <8TH|10TH> <ANY|SCIENCE_MATHEMATICS> <minimum-age> <maximum-age|-> "<entry qualification text>" ["<subject condition text>"]
+    php backend/bin/global-master.php trade entry <id> <8TH|10TH|12TH> <ANY|SCIENCE_MATHEMATICS> <minimum-age> <maximum-age|-> "<entry qualification text>" ["<subject condition text>"]
 
     trade fields: "Trade name" DGT-code duration-months unit-strength [trade-code]
     Entry rules come from the trade's DGT curriculum ("Entry Qualification", "Minimum Age"):
       the qualification text (required) and subject condition text (required for SCIENCE_MATHEMATICS, otherwise
-      optional) are the syllabus wording; 8TH|10TH and ANY|SCIENCE_MATHEMATICS are the codes the admission check
+      optional) are the syllabus wording; 8TH|10TH|12TH and ANY|SCIENCE_MATHEMATICS are the codes the admission check
       uses; maximum-age "-" means no upper age limit.
     Admissions to a trade are refused until its entry rules are recorded; "entry" works on linked trades too.
     shift fields: shift-number "Shift name"
     Academic Intakes: use php backend/bin/academic-intake.php instead.
     Trade and shift default to ACTIVE. Status values: ACTIVE, INACTIVE.
     Update replaces the fields of an unused record. Use status for linked records.
+    Masters are never deleted: set INACTIVE instead (no new use; history and links stay).
     HELP;
 
     public function run(array $args): void
@@ -38,7 +38,7 @@ final class GlobalMasterCommand
         if ($kind === 'year') {
             throw new InvalidArgumentException('Academic Year Master is retired. Use php backend/bin/academic-intake.php.');
         }
-        if (!$table || !in_array($action, ['list', 'create', 'update', 'status', 'delete', 'entry'], true)
+        if (!$table || !in_array($action, ['list', 'create', 'update', 'status', 'entry'], true)
             || ($action === 'entry' && $kind !== 'trade')) {
             throw new InvalidArgumentException(self::USAGE);
         }
@@ -67,9 +67,7 @@ final class GlobalMasterCommand
             if (!$find->fetchColumn()) {
                 throw new RuntimeException("Unknown $kind ID $id.");
             }
-            if ($action === 'delete' && !$args) {
-                $db->prepare("DELETE FROM $table WHERE id = ?")->execute([$id]);
-            } elseif ($action === 'entry') {
+            if ($action === 'entry') {
                 if (!in_array(count($args), [5, 6], true)) throw new InvalidArgumentException(self::USAGE);
                 $rules = $this->entryRules($args);
                 $set = implode(' = ?, ', array_keys($rules)) . ' = ?';
@@ -129,10 +127,10 @@ final class GlobalMasterCommand
     {
         [$level, $rule, $minimum, $maximum, $qualificationText] = array_map('trim', array_slice($args, 0, 5));
         $subjectText = trim($args[5] ?? '');
-        if (!in_array($level, ['8TH', '10TH'], true) || !in_array($rule, ['ANY', 'SCIENCE_MATHEMATICS'], true)
+        if (!in_array($level, ['8TH', '10TH', '12TH'], true) || !in_array($rule, ['ANY', 'SCIENCE_MATHEMATICS'], true)
             || !ctype_digit($minimum) || (int) $minimum < 14 || (int) $minimum > 25
             || ($maximum !== '-' && (!ctype_digit($maximum) || (int) $maximum < (int) $minimum || (int) $maximum > 99))) {
-            throw new InvalidArgumentException('Entry rules: qualification 8TH or 10TH, subjects ANY or SCIENCE_MATHEMATICS, minimum age 14 to 25, maximum age "-" or from the minimum to 99.');
+            throw new InvalidArgumentException('Entry rules: qualification 8TH, 10TH or 12TH, subjects ANY or SCIENCE_MATHEMATICS, minimum age 14 to 25, maximum age "-" or from the minimum to 99.');
         }
         if ($rule === 'SCIENCE_MATHEMATICS' && $subjectText === '') {
             throw new InvalidArgumentException('Record the syllabus subject condition text for a SCIENCE_MATHEMATICS trade.');
