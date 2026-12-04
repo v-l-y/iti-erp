@@ -5,7 +5,7 @@ const yes = value => value === true || value === 'Yes' || Number(value) === 1
 
 /**
  * @param {{ category?: string, economically_weaker_section?: unknown, has_disability?: unknown, uid_number?: string, uid_masked?: string,
- *   uid_on_record?: string, qualifications?: Array<{ qualification_level?: string, subject_basis?: string }> }} a
+ *   uid_on_record?: string, apaar_id?: string, qualifications?: Array<{ qualification_level?: string, subject_basis?: string }> }} a
  * @returns {Array<{ name: string, rule: string }>}
  */
 export function requiredDocuments(a) {
@@ -23,7 +23,8 @@ export function requiredDocuments(a) {
   if (yes(a.economically_weaker_section)) docs.push({ name: 'EWS certificate', rule: 'Required: EWS is Yes' })
   if (yes(a.has_disability)) docs.push({ name: 'PwD certificate', rule: 'Required: Person With Disability is Yes' })
   docs.push({ name: 'Aadhaar copy', rule: a.uid_number || a.uid_masked || a.uid_on_record ? 'Optional (Aadhaar number given)' : 'Optional' })
-  docs.push({ name: 'Signed admission undertaking', rule: 'Required' })
+  if (String(a.apaar_id || '').trim()) docs.push({ name: 'APAAR ID consent form signed by the trainee / parent', rule: 'Required: APAAR ID recorded (DGT CTS calendar 2026, para 6.2(f))' })
+  docs.push({ name: 'Signed undertaking: no active admission in another CTS course (printed on this form)', rule: 'Required (DGT CTS calendar 2026, para 6.2(b))' })
   docs.push({ name: 'Any other document asked for by the institute', rule: 'If required' })
   return docs
 }
@@ -65,6 +66,7 @@ export function admissionFormHtml(d) {
   <h2>8. Documents to attach with this form</h2><table><tr><th></th><th>Document</th><th>Requirement</th></tr>${docs}</table>
   <h2>9. Declaration</h2><p>I confirm that:</p><ol><li>All information provided is correct.</li><li>Educational documents are genuine.</li><li>Trade eligibility requirements are fulfilled.</li><li>Institute rules and applicable DGT regulations are accepted.</li></ol>
   <p>${Number(d.declaration_accepted) ? `Accepted by ${esc(declarant.toLowerCase())} ${esc(d.declared_by_name)} on ${esc(date(d.declared_on))}.` : 'Declaration not recorded.'}</p>
+  <h2>Undertaking (DGT CTS calendar 2026, para 6.2(b))</h2><p>I, ${esc(d.full_name) || '____________________'}, undertake that I do not hold an active admission in any other Craftsmen Training Scheme (CTS) course for session ${esc(d.dgt_session_code)}. I understand that if I take admission in another CTS course without disclosing it, my admission is liable to be cancelled. I understand that my mobile number and email ID cannot be changed until the National Trade Certificate is issued, and that my name, father’s / guardian’s name, mother’s name and date of birth cannot be changed once uploaded except through the SIDH grievance process.</p>
   <div class="sign"><div>Signature of the applicant</div><div>Signature of the parent / guardian</div><div>Signature of the Principal with seal</div></div>
   </body></html>`
 }
