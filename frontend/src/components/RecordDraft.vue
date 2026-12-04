@@ -242,7 +242,7 @@ async function loadRecords() {
 function optionsFor(field) {
   if (field.loadOptionsFrom) return referenceOptions.value[field.name] || []
   if (field.dependentOptions) return field.dependentOptions(form.value, referenceOptions.value)
-  return referenceOptions.value[field.name] || (typeof field.options === 'function' ? field.options() : field.options || []).map(value => typeof value === 'object' ? value : ({ label: value, value }))
+  return referenceOptions.value[field.name] || (typeof field.options === 'function' ? field.options() : field.options || []).map(value => typeof value === 'object' ? value : ({ label: codeLabel(value), value }))
 }
 async function loadDependentOptions(field) {
   const source = field.loadOptionsFrom
