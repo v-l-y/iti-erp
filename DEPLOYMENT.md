@@ -124,6 +124,7 @@ Also take a backup immediately before every upgrade.
    19. `upgrade-admission-form-baseline.php`
    20. `upgrade-admission-review-fixes.php` (encrypts stored Aadhaar numbers and drops the clear column: back up first)
    21. `upgrade-qualification-institution.php` (adds the school / college to qualification records)
+   22. `upgrade-qualification-subject-marks.php` (adds optional subject-wise marks to qualification records)
 
 4. Run `schema-upgrade-check.php` again; it must report all definitions present.
 

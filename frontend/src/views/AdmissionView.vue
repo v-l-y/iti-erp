@@ -61,7 +61,39 @@ const basisOptions = [{label:'Science & Maths',value:'SCIENCE_MATHEMATICS'},{lab
 // The form asks one plain question per examination; the stored values are the same four subject bases.
 const scienceOptions = [{label:'Yes',value:'SCIENCE_MATHEMATICS'},{label:'No',value:'OTHER'},{label:'Vocational subject (same sector)',value:'VOCATIONAL_SAME_SECTOR'},{label:'Equivalent qualification',value:'EQUIVALENT'}]
 const emptyQualification = () => ({ qualification_level: '', subject_basis: '', vocational_subject: '', vocational_sector: '', equivalence_basis: '',
-  board_university: '', institution_name: '', roll_number: '', passing_year: null, total_marks: null, obtained_marks: null })
+  board_university: '', institution_name: '', roll_number: '', passing_year: null, total_marks: null, obtained_marks: null, subject_marks: [] })
+// Subject-wise marks are optional (some boards give grades only); each subject has its maximum and obtained marks.
+const emptySubject = () => ({ subject: '', max_marks: null, obtained_marks: null })
+const SUBJECT_LIMIT = 12
+const blank = value => value === null || value === undefined || value === ''
+const subjectPercent = row => Number(row.max_marks) > 0 && !blank(row.obtained_marks) ? `${(Number(row.obtained_marks) * 100 / Number(row.max_marks)).toFixed(2)}%` : '—'
+const marksText = value => String(Number(value))
+const subjectsText = rows => (rows || []).map(row => `${row.subject} ${marksText(row.obtained_marks)}/${marksText(row.max_marks)}`).join('; ')
+// The sum of the subjects, shown under the list so it can be compared with the marksheet's total (which may count fewer
+// subjects, e.g. the best five).
+function subjectSummary(row) {
+  const subjects = (row.subject_marks || []).filter(item => Number(item.max_marks) > 0 && !blank(item.obtained_marks))
+  if (!subjects.length) return ''
+  const max = subjects.reduce((sum, item) => sum + Number(item.max_marks), 0)
+  const got = subjects.reduce((sum, item) => sum + Number(item.obtained_marks), 0)
+  return `Subjects total: ${Number(got.toFixed(2))} / ${Number(max.toFixed(2))} (${(got * 100 / max).toFixed(2)}%)`
+}
+function subjectError(row) {
+  const subjects = row.subject_marks || []
+  const where = levelLabel(row.qualification_level) || 'Examination'
+  if (subjects.length > SUBJECT_LIMIT) return `${where}: record up to ${SUBJECT_LIMIT} subjects.`
+  const names = new Set()
+  for (const item of subjects) {
+    const name = String(item.subject || '').trim()
+    if (!name || blank(item.max_marks) || blank(item.obtained_marks)) return `${where}: each subject needs its name, maximum marks and marks obtained (or remove the empty subject).`
+    if (name.length > 60) return `${where}: subject names use 60 characters or fewer.`
+    if (names.has(name.toLowerCase())) return `${where}: ${name} is listed twice.`
+    names.add(name.toLowerCase())
+    if (Number(item.max_marks) <= 0 || Number(item.max_marks) > 999.99) return `${where}: maximum marks of ${name} must be more than 0 and at most 999.99.`
+    if (Number(item.obtained_marks) > Number(item.max_marks)) return `${where}: marks obtained in ${name} cannot exceed its maximum marks.`
+  }
+  return ''
+}
 // A same-sector vocational subject is recorded with its sector, and an equivalent qualification with the basis of its
 // equivalence (trade syllabus: "... or with vocational subject in same sector or its equivalent"); the Principal checks them.
 const qualificationDetails = [
@@ -95,6 +127,8 @@ function qualificationError(values, birthDate) {
     }
     if (marksGiven === 1) return 'Enter both total and obtained marks, or neither.'
     if (marksGiven === 2 && (Number(row.total_marks) <= 0 || Number(row.obtained_marks) > Number(row.total_marks))) return 'Obtained marks cannot exceed total marks.'
+    const subjectProblem = subjectError(row)
+    if (subjectProblem) return subjectProblem
   }
   if (new Set(rows.map(row => row.qualification_level)).size !== rows.length) return 'Record each examination once.'
   return ''
@@ -176,17 +210,20 @@ const applicationView = d => ({ account: {
 }, qualifications: (d.qualifications || []).map(row => ({ level: levelLabel(row.qualification_level),
   subjects: basisText(row), board_university: row.board_university, school_college: row.institution_name || 'Not recorded',
   roll_number: row.roll_number, passing_year: row.passing_year, total_marks: row.total_marks ?? '-', obtained_marks: row.obtained_marks ?? '-',
-  percentage: row.percentage === null || row.percentage === undefined ? '-' : `${row.percentage}%` })),
+  percentage: row.percentage === null || row.percentage === undefined ? '-' : `${row.percentage}%`,
+  subject_marks: subjectsText(row.subject_marks) || '-' })),
   // Qualification records are never deleted: every addition, correction and removal is listed with who made it.
   qualification_changes: (d.qualification_changes || []).map(change => ({ on: change.created_at, level: levelLabel(change.qualification_level),
     change: { ADDED: 'Added', CHANGED: 'Corrected', REMOVED: 'Removed', RESTORED: 'Restored' }[change.action] || change.action,
     details: changeText(change), by: change.changed_by })) })
 const QUALIFICATION_LABELS = { subject_basis: 'Subjects', vocational_subject: 'Vocational subject', vocational_sector: 'Sector', equivalence_basis: 'Equivalence basis',
-  board_university: 'Board / University', institution_name: 'School / College', roll_number: 'Roll number', passing_year: 'Passing year', total_marks: 'Total marks', obtained_marks: 'Obtained marks' }
+  board_university: 'Board / University', institution_name: 'School / College', subject_marks: 'Subject-wise marks', roll_number: 'Roll number', passing_year: 'Passing year', total_marks: 'Total marks', obtained_marks: 'Obtained marks' }
+// History keeps subject-wise marks as the stored JSON text.
+const subjectList = value => { if (Array.isArray(value)) return value; if (typeof value !== 'string' || !value.startsWith('[')) return null; try { return JSON.parse(value) } catch { return null } }
 function changeText(change) {
   const parse = value => { try { return value ? (typeof value === 'string' ? JSON.parse(value) : value) : {} } catch { return {} } }
   const before = parse(change.before_values), after = parse(change.after_values)
-  const shown = value => value === null || value === undefined || value === '' ? '—' : String(value)
+  const shown = value => value === null || value === undefined || value === '' ? '—' : Array.isArray(subjectList(value)) ? subjectsText(subjectList(value)) || '—' : String(value)
   if (change.action === 'CHANGED') return Object.keys(QUALIFICATION_LABELS).filter(key => shown(before[key]) !== shown(after[key]))
     .map(key => `${QUALIFICATION_LABELS[key]}: ${shown(before[key])} → ${shown(after[key])}`).join('; ')
   const values = change.action === 'REMOVED' ? before : after
@@ -206,6 +243,7 @@ const savedTraineeValues = row => ({
   has_disability: yesNoText(row.has_disability), economically_weaker_section: yesNoText(row.economically_weaker_section),
   corr_same_as_permanent: yesNoText(row.corr_same_as_permanent), apaar_consent: row.apaar_id ? 'Yes' : '', uid_number: '', uid_on_record: row.uid_masked || '',
   qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, institution_name: item.institution_name || '', passing_year: Number(item.passing_year),
+    subject_marks: (item.subject_marks || []).map(subject => ({ subject: subject.subject, max_marks: Number(subject.max_marks), obtained_marks: Number(subject.obtained_marks) })),
     total_marks: item.total_marks === null ? null : Number(item.total_marks), obtained_marks: item.obtained_marks === null ? null : Number(item.obtained_marks) })) : [emptyQualification()],
 })
 // Re-admission: choosing an existing trainee loads their saved details so they match the stored record. Clearing the
@@ -291,7 +329,14 @@ const officialFields = [
       { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 2 },
       { name: 'obtained_marks', label: 'Marks obtained', type: 'number', decimals: 2 },
       { name: 'percentage', label: 'Percentage', type: 'computed', value: percentText },
-    ], rowDetails: qualificationDetails },
+    ], rowDetails: qualificationDetails,
+    subRows: { name: 'subject_marks', label: 'Subject-wise marks (optional)', hint: 'as on the marksheet', rowLabel: 'subject', addLabel: 'Add subject',
+      maxRows: SUBJECT_LIMIT, newRow: emptySubject, summary: subjectSummary, columns: [
+        { name: 'subject', label: 'Subject', placeholder: 'e.g. Mathematics' },
+        { name: 'max_marks', label: 'Maximum marks', type: 'number', decimals: 2 },
+        { name: 'obtained_marks', label: 'Marks obtained', type: 'number', decimals: 2 },
+        { name: 'percent', label: '%', type: 'computed', value: subjectPercent },
+      ] } },
   { ...select('highest_qualification','Highest Qualification',levelOptions), hint: 'SIDH field 11: the highest examination passed, which may be above the one entered above (e.g. 12th)' },
   notes('qualification_summary', 'Trade eligibility', qualificationSummary),
   hiddenValue('entry_level'), hiddenValue('entry_rule'), hiddenValue('entry_trade'), hiddenValue('entry_text'),
@@ -343,7 +388,8 @@ const application = { id: 'application', serverPaging: true, errorAliases: { eli
         ...Object.fromEntries(qualificationDetails.filter(detail => detail.when(row)).map(detail => [detail.name, String(row[detail.name] || '').trim()])),
         board_university: String(row.board_university || '').trim(), institution_name: String(row.institution_name || '').trim(), roll_number: String(row.roll_number || '').trim(), passing_year: Number(row.passing_year),
         total_marks: row.total_marks === null || row.total_marks === '' ? null : Number(row.total_marks),
-        obtained_marks: row.obtained_marks === null || row.obtained_marks === '' ? null : Number(row.obtained_marks) })),
+        obtained_marks: row.obtained_marks === null || row.obtained_marks === '' ? null : Number(row.obtained_marks),
+        subject_marks: (row.subject_marks || []).map(item => ({ subject: String(item.subject || '').trim(), max_marks: Number(item.max_marks), obtained_marks: Number(item.obtained_marks) })) })),
       eligibility_qualification: eligibilityRecord(data, entryOf(data))?.qualification_level || null,
       admission_undertaking: data.admission_undertaking === 'Yes',
       declaration: { accepted: data.declaration_accepted === 'Yes', declared_by: data.declared_by, declared_by_name: String(data.declared_by_name || '').trim() },

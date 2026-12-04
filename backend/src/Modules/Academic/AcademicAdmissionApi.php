@@ -390,12 +390,15 @@ final class AcademicAdmissionApi extends ApiModule
         $row['uid_masked'] = AadhaarVault::mask($row['uid_last4']);
         $qualifications = $this->db->prepare(
             'SELECT qualification_level, subject_basis, vocational_subject, vocational_sector, equivalence_basis,
-                    board_university, institution_name, roll_number, passing_year, total_marks, obtained_marks,
+                    board_university, institution_name, roll_number, passing_year, total_marks, obtained_marks, subject_marks,
                     CASE WHEN total_marks > 0 THEN ROUND(obtained_marks * 100 / total_marks, 2) END AS percentage
              FROM student_qualifications WHERE institute_id = ? AND student_id = ? AND removed_at IS NULL ORDER BY passing_year, id'
         );
         $qualifications->execute([$instituteId, $row['student_id']]);
-        $row['qualifications'] = $qualifications->fetchAll();
+        $row['qualifications'] = array_map(static function (array $record): array {
+            $record['subject_marks'] = $record['subject_marks'] === null ? [] : json_decode($record['subject_marks'], true, 4, JSON_THROW_ON_ERROR);
+            return $record;
+        }, $qualifications->fetchAll());
         $changes = $this->db->prepare(
             'SELECT h.created_at, h.action, h.qualification_level, h.before_values, h.after_values, u.username AS changed_by
              FROM student_qualification_history h LEFT JOIN users u ON u.id = h.actor_user_id
@@ -745,6 +748,7 @@ final class AcademicAdmissionApi extends ApiModule
             $vocationalSubject = $basis === 'VOCATIONAL_SAME_SECTOR' ? $text('vocational_subject', 150) : null;
             $vocationalSector = $basis === 'VOCATIONAL_SAME_SECTOR' ? $text('vocational_sector', 100) : null;
             $equivalence = $basis === 'EQUIVALENT' ? $text('equivalence_basis', 200) : null;
+            $subjects = $this->subjectMarks(is_array($record) ? ($record['subject_marks'] ?? null) : null);
             if (($basis === 'VOCATIONAL_SAME_SECTOR' && ($vocationalSubject === null || $vocationalSector === null))
                 || ($basis === 'EQUIVALENT' && $equivalence === null)) {
                 ApiResponse::error('VALIDATION_FAILED', 'Give the vocational subject and its sector, or the basis of the equivalent qualification.', 422,
@@ -767,7 +771,7 @@ final class AcademicAdmissionApi extends ApiModule
             $out[] = ['qualification_level' => $level, 'subject_basis' => $basis, 'vocational_subject' => $vocationalSubject,
                 'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'institution_name' => $institution, 'roll_number' => $roll,
                 'passing_year' => $passing, 'total_marks' => $total === null ? null : number_format((float) $total, 2, '.', ''),
-                'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', '')];
+                'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', ''), 'subject_marks' => $subjects];
         }
         $eligibility = $body['eligibility_qualification'] ?? null;
         if (!is_string($eligibility) || !isset($levels[$eligibility])) {
@@ -775,6 +779,40 @@ final class AcademicAdmissionApi extends ApiModule
                 ['fields' => ['eligibility_qualification' => 'Choose the qualification used for trade eligibility.']]);
         }
         return [$out, $eligibility];
+    }
+
+    private const SUBJECT_LIMIT = 12;
+
+    /**
+     * Optional subject-wise marks of one examination, as on the marksheet: up to 12 subjects, each with its name
+     * (unique within the examination), maximum marks and marks obtained. Stored as canonical JSON text, so the stored
+     * and submitted records compare as strings (re-admission match, correction history). None given: null.
+     */
+    private function subjectMarks(mixed $subjects): ?string
+    {
+        if ($subjects === null || $subjects === []) return null;
+        $fail = static fn(string $text): never => ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['qualifications' => $text]]);
+        if (!is_array($subjects) || !array_is_list($subjects) || count($subjects) > self::SUBJECT_LIMIT) {
+            $fail('Record up to ' . self::SUBJECT_LIMIT . ' subjects for an examination.');
+        }
+        $out = [];
+        $names = [];
+        foreach ($subjects as $subject) {
+            $name = is_array($subject) && is_string($subject['subject'] ?? null) ? trim($subject['subject']) : '';
+            $max = is_array($subject) ? ($subject['max_marks'] ?? null) : null;
+            $got = is_array($subject) ? ($subject['obtained_marks'] ?? null) : null;
+            if ($name === '' || Text::length($name) > 60 || !is_numeric($max) || !is_numeric($got)) {
+                $fail('Each subject needs its name (up to 60 characters), maximum marks and marks obtained.');
+            }
+            if ((float) $max <= 0 || (float) $max > 999.99 || (float) $got < 0 || (float) $got > (float) $max) {
+                $fail("Marks of {$name}: maximum marks more than 0 and at most 999.99, marks obtained not above them.");
+            }
+            $key = mb_strtolower($name);
+            if (isset($names[$key])) $fail("{$name} is listed twice.");
+            $names[$key] = true;
+            $out[] = ['subject' => $name, 'max_marks' => number_format((float) $max, 2, '.', ''), 'obtained_marks' => number_format((float) $got, 2, '.', '')];
+        }
+        return json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     }
 
     /** UIDAI Aadhaar numbers end in a Verhoeff check digit. */
@@ -1074,7 +1112,7 @@ final class AcademicAdmissionApi extends ApiModule
     }
 
     private const QUALIFICATION_FIELDS = ['subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
-        'board_university', 'institution_name', 'roll_number', 'passing_year', 'total_marks', 'obtained_marks'];
+        'board_university', 'institution_name', 'roll_number', 'passing_year', 'total_marks', 'obtained_marks', 'subject_marks'];
 
     /** @return array<string, array<string, mixed>> keyed by level; removed records only when asked for */
     private function storedQualifications(int $instituteId, int $studentId, bool $withRemoved = false): array

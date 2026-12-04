@@ -42,7 +42,8 @@ export function admissionFormHtml(d) {
   const section = (title, pairs) => `<h2>${esc(title)}</h2><table class="kv">${rows(pairs)}</table>`
   const qualifications = (d.qualifications || []).map(q => `<tr><td>${esc(LEVEL[q.qualification_level] || q.qualification_level)}</td>
     <td>${esc(q.board_university)}</td><td>${esc(q.institution_name || '')}</td><td>${esc(q.roll_number)}</td><td>${esc(q.passing_year)}</td><td>${esc(q.total_marks ?? '-')}</td><td>${esc(q.obtained_marks ?? '-')}</td>
-    <td>${q.percentage === null || q.percentage === undefined ? '-' : esc(q.percentage) + '%'}</td><td>${esc(basis(q))}</td></tr>`).join('')
+    <td>${q.percentage === null || q.percentage === undefined ? '-' : esc(q.percentage) + '%'}</td><td>${esc(basis(q))}</td></tr>${(q.subject_marks || []).length
+      ? `<tr><td></td><td colspan="8">Subject-wise marks: ${esc(q.subject_marks.map(s => `${s.subject} ${Number(s.obtained_marks)}/${Number(s.max_marks)}`).join('; '))}</td></tr>` : ''}`).join('')
   const docs = requiredDocuments(d).map(doc => `<tr><td class="box">&#9744;</td><td>${esc(doc.name)}</td><td>${esc(doc.rule)}</td></tr>`).join('')
   const declarant = d.declared_by === 'GUARDIAN' ? 'Guardian' : 'Applicant'
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Admission form ${esc(d.application_number || d.id)}</title><style>

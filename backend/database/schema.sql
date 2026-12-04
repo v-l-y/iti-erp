@@ -656,6 +656,8 @@ CREATE TABLE student_qualifications (
     passing_year SMALLINT UNSIGNED NOT NULL,
     total_marks DECIMAL(7,2) NULL,
     obtained_marks DECIMAL(7,2) NULL,
+    -- Optional subject-wise marks as on the marksheet: canonical JSON list of {subject, max_marks, obtained_marks}.
+    subject_marks TEXT NULL,
     removed_at DATETIME NULL,
     removed_by BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -666,6 +668,7 @@ CREATE TABLE student_qualifications (
     CONSTRAINT chk_student_qualification_marks CHECK
         ((total_marks IS NULL AND obtained_marks IS NULL)
          OR (total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks)),
+    CONSTRAINT chk_student_qualification_subjects CHECK (subject_marks IS NULL OR JSON_VALID(subject_marks)),
     CONSTRAINT chk_student_qualification_basis CHECK
         ((subject_basis = 'VOCATIONAL_SAME_SECTOR') = (vocational_subject IS NOT NULL AND vocational_sector IS NOT NULL)
          AND (subject_basis = 'EQUIVALENT') = (equivalence_basis IS NOT NULL))

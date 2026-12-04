@@ -694,6 +694,23 @@ async function submitActionDueDate() {
                   <label v-for="detail in (field.rowDetails || []).filter(item2 => item2.when(item))" :key="detail.name" class="record-card-field record-card-wide"><span>{{ detail.label }} <span class="required">*</span></span>
                     <InputText v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
                 </div>
+                <!-- subRows: an optional list inside each card (for example subject-wise marks of an examination). -->
+                <div v-if="field.subRows" class="record-subrows" role="group" :aria-label="`${field.subRows.label} (${field.rowLabel || 'row'} ${index+1})`">
+                  <div class="record-subrows-title">{{ field.subRows.label }}<small v-if="field.subRows.hint"> · {{ field.subRows.hint }}</small></div>
+                  <div v-if="(item[field.subRows.name] || []).length" class="record-subrows-grid record-subrows-head" aria-hidden="true"><span v-for="column in field.subRows.columns" :key="column.name">{{ column.label }}</span><span></span></div>
+                  <div v-for="(sub,subIndex) in (item[field.subRows.name] || [])" :key="subIndex" class="record-subrows-grid">
+                    <template v-for="column in field.subRows.columns" :key="column.name">
+                      <InputNumber v-if="column.type==='number'" v-model="sub[column.name]" :min="0" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="Boolean(errors[field.name])" />
+                      <output v-else-if="column.type==='computed'" class="record-card-computed">{{ column.value(sub) }}</output>
+                      <InputText v-else v-model="sub[column.name]" :placeholder="column.placeholder || column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="Boolean(errors[field.name])" />
+                    </template>
+                    <Button icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove ${field.subRows.rowLabel} ${subIndex+1}`" @click="item[field.subRows.name].splice(subIndex,1)" />
+                  </div>
+                  <div class="record-subrows-foot">
+                    <Button :label="field.subRows.addLabel" icon="pi pi-plus" severity="secondary" text size="small" type="button" :disabled="(item[field.subRows.name] || []).length >= field.subRows.maxRows" @click="(item[field.subRows.name] ||= []).push(field.subRows.newRow())" />
+                    <span v-if="field.subRows.summary && field.subRows.summary(item)" class="record-subrows-summary">{{ field.subRows.summary(item) }}</span>
+                  </div>
+                </div>
               </fieldset>
               <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>

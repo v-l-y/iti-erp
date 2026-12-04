@@ -127,6 +127,10 @@ try {
     $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME='institution_name'")->fetchColumn();
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification school / college' . ($good ? '' : ' (bin/upgrade-qualification-institution.php)') . PHP_EOL;
     $allGood = $allGood && $good;
+    // Optional subject-wise marks on qualification records (admission form review, 04.12.2026).
+    $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME='subject_marks'")->fetchColumn();
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification subject-wise marks' . ($good ? '' : ' (bin/upgrade-qualification-subject-marks.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);
     $good = !in_array('instructor_name', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);
