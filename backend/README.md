@@ -224,7 +224,7 @@ Test scripts are not kept in the repository (see the blueprint's testing rule). 
 The PHP API suite (roles and permissions, admission -> exam -> NTC, fee numbering and approvals, simultaneous payments) needs only PHP and a MySQL/MariaDB account that may create databases; it makes and drops its own `iti_erp_test_<random>` database and never reads `.env`:
 
 ```bash
-git archive 6583960 backend/tests | tar -x
+git archive c10e443 backend/tests | tar -x
 TEST_DB_USER=root TEST_DB_PASSWORD=... php backend/tests/run.php   # or: php backend/tests/run.php Fee
 rm -rf backend/tests
 ```
