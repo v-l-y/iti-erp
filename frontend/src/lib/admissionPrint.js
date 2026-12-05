@@ -4,7 +4,7 @@ const LEVEL = { '8TH': '8th', '10TH': '10th', '12TH': '12th', DIPLOMA: 'Diploma'
 const yes = value => value === true || value === 'Yes' || Number(value) === 1
 
 /**
- * @param {{ category?: string, economically_weaker_section?: unknown, has_disability?: unknown, uid_number?: string, uid_masked?: string,
+ * @param {{ category?: string, state_reservation_category?: string, bihar_domicile?: unknown, economically_weaker_section?: unknown, has_disability?: unknown, uid_number?: string, uid_masked?: string,
  *   uid_on_record?: string, qualifications?: Array<{ qualification_level?: string, subject_basis?: string }> }} a
  * @returns {Array<{ name: string, rule: string }>}
  */
@@ -20,6 +20,9 @@ export function requiredDocuments(a) {
     docs.push({ name: 'Proof of equivalence (the order or notification relied on)', rule: 'Required: equivalent qualification recorded' })
   }
   if (a.category && a.category !== 'GENERAL') docs.push({ name: `Category certificate (${a.category})`, rule: 'Required: category is not General' })
+  // Bihar reservation category (5 December 2026): the State caste certificate backs BC, EBC, RCG, SC and ST.
+  if (['BC', 'EBC', 'RCG'].includes(a.state_reservation_category)) docs.push({ name: `Bihar caste certificate (${a.state_reservation_category})`, rule: 'Required: Bihar reservation category claimed' })
+  if (yes(a.bihar_domicile)) docs.push({ name: 'Bihar permanent-resident (domicile) certificate', rule: 'Required: Bihar permanent resident is Yes' })
   if (yes(a.economically_weaker_section)) docs.push({ name: 'EWS certificate', rule: 'Required: EWS is Yes' })
   if (yes(a.has_disability)) docs.push({ name: 'PwD certificate', rule: 'Required: Person With Disability is Yes' })
   docs.push({ name: 'Aadhaar copy', rule: a.uid_number || a.uid_masked || a.uid_on_record ? 'Optional (Aadhaar number given)' : 'Optional' })
@@ -55,7 +58,8 @@ export function admissionFormHtml(d) {
   <div>Application number: <strong>${esc(d.application_number || 'Not numbered')}</strong> · Status: ${esc(d.admission_status)}</div></div><div class="photo">Paste passport-size photograph</div></div>
   ${section('1. Institute & batch', [['Trade', d.trade_name], ['Unit / Shift', `Unit ${d.unit_number} · ${d.shift_name}`], ['Batch', d.batch_code], ['Session code', d.dgt_session_code], ['Dual mode', Number(d.is_dual_mode) ? 'Yes' : 'No']])}
   ${section('2. Personal details', [['Trainee name', d.full_name], ['Father / Guardian name', d.father_guardian_name], ['Mother name', d.mother_name], ['Date of birth', date(d.date_of_birth)], ['Gender', d.gender], ['Mobile number', d.mobile_number], ['Email ID', d.email || 'Not given']])}
-  ${section('3. Category & disability', [['Category', d.category], ['Economic Weaker Section', Number(d.economically_weaker_section) ? 'Yes' : 'No'], ['Person With Disability', Number(d.has_disability) ? `Yes (${d.pwd_category})` : 'No']])}
+  ${section('3. Category & disability', [['Category', d.category], ['Economic Weaker Section', Number(d.economically_weaker_section) ? 'Yes' : 'No'],
+    ['Bihar reservation category', d.state_reservation_category || 'Not recorded'], ['Bihar permanent resident', d.bihar_domicile === null || d.bihar_domicile === undefined ? 'Not recorded' : Number(d.bihar_domicile) ? 'Yes' : 'No'], ['Person With Disability', Number(d.has_disability) ? `Yes (${d.pwd_category})` : 'No']])}
   ${section('4. Address', [['Permanent address', address(d, 'perm') || 'Not recorded'], ['Correspondence address', Number(d.corr_same_as_permanent) ? 'Same as permanent' : address(d, 'corr') || 'Not recorded']])}
   <h2>5. Educational qualification</h2><table class="kv">${rows([['Highest qualification', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
     ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? [['Verified by the Principal against the certificate', d.eligibility_verified_on ? `${d.eligibility_verified_by} on ${date(d.eligibility_verified_on)}` : 'Pending (at approval)']] : [])])}</table>

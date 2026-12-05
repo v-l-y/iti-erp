@@ -160,6 +160,12 @@ HELP;
         if (($start !== null && !DateValue::isValid($start)) || ($start !== null && $start > $adEnd) || $trainStart > $trainEnd) {
             throw new InvalidArgumentException('Admission or training date range is invalid.');
         }
+        // A DGT closing date (even an extended one) falls inside the training period; a closing date after
+        // training ends is a data-entry error (for example 2027-10-15 typed for 2026-10-15) and would keep
+        // admissions open for the wrong session.
+        if ($adEnd > $trainEnd) {
+            throw new InvalidArgumentException('Admission closing date cannot be after the training period end date. Check the year against the DGT order.');
+        }
         return [$start, $adEnd, $trainStart, $trainEnd];
     }
 }

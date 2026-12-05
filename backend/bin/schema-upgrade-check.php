@@ -196,6 +196,21 @@ try {
         $allGood = $allGood && $good;
     }
 
+    // Bihar reservation category and domicile beside the SIDH category (5 December 2026).
+    $stateCols = $db->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME IN ('state_reservation_category','bihar_domicile')")->fetchAll(PDO::FETCH_COLUMN);
+    $good = count($stateCols) === 2;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'students Bihar reservation category and domicile' . ($good ? '' : ' (bin/upgrade-bihar-reservation.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
+    // Read-only data check: an intake whose admission closing date is after its training period end
+    // is a calendar entry error (for example 2027-10-15 for 2026-10-15) and keeps admissions open.
+    $badIntakes = $db->query('SELECT id, admission_end_date, training_period_end_date FROM academic_intakes WHERE admission_end_date > training_period_end_date ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    $good = $badIntakes === [];
+    echo ($good ? '[OK] ' : '[DATA CHECK] ') . 'academic intake closing dates within training period'
+        . ($good ? '' : ': ' . implode('; ', array_map(static fn(array $r): string => "intake {$r['id']} closes {$r['admission_end_date']} after training end {$r['training_period_end_date']}", $badIntakes))
+            . ' (correct with academic-intake.php update and the DGT order reference)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     if (!$allGood) {
         fwrite(STDERR, "Back up first. Inspect SHOW INDEX/SHOW COLUMNS and apply only missing upgrades; do not reset the database.\n");
         exit(2);
