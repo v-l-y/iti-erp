@@ -5,6 +5,14 @@ final class Database
 {
     private static ?PDO $connection = null;
 
+    /** Rolls back an open transaction on the request's connection, if one was opened and not committed. */
+    public static function rollBackOpenTransaction(): void
+    {
+        if (self::$connection instanceof PDO && self::$connection->inTransaction()) {
+            self::$connection->rollBack();
+        }
+    }
+
     public static function connection(): PDO
     {
         if (self::$connection instanceof PDO) {

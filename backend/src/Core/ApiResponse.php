@@ -5,6 +5,9 @@ final class ApiResponse
 {
     public static function json(array $data, int $status = 200): never
     {
+        // Every response ends the request. A transaction still open here was not committed (an error path returned
+        // early), so roll it back explicitly instead of relying on MySQL to do it when the connection closes.
+        Database::rollBackOpenTransaction();
         http_response_code($status);
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
