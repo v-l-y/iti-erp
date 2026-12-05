@@ -71,7 +71,7 @@ async function loadAll() {
   error.value = ''
   try {
     const [enrollmentData, attemptData, certificateData] = await Promise.all([
-      session.permissions.includes('institute.view') ? apiGet(`${base.value}/enrollments`) : { data: [] },
+      session.permissions.includes('examination.view') ? apiGet(`${base.value}/enrollments`) : { data: [] },
       apiGet(`${base.value}/exam-records`),
       apiGet(`${base.value}/certificate-records`),
     ])
