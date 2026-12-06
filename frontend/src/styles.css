@@ -492,9 +492,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .record-rows-computed { font-size: .85rem; color: #33475b; }
 .record-rows-details { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px; padding: 2px 0 6px; }
 .record-rows-detail { display: grid; gap: 2px; font-size: .78rem; font-weight: 600; color: #33475b; }
+.record-rows-cell { display: grid; gap: 2px; min-width: 0; }
+.record-rows-cell-label { display: none; font-size: .72rem; font-weight: 600; color: #5a6b7d; }
 @media (max-width: 760px) {
   .record-rows-grid { grid-template-columns: 1fr 1fr !important; padding-bottom: 8px; border-bottom: 1px solid #e3e9f1; }
   .record-rows-head { display: none; }
+  .record-rows-cell-label { display: block; }
 }
 .form-checklist { margin-top: 4px; padding: 12px 16px; border: 1px solid #d8e2ee; border-radius: 6px; background: #f7f9fc; color: #33475b; font-size: .82rem; }
 .form-checklist strong { display: block; margin-bottom: 6px; font-size: .84rem; }

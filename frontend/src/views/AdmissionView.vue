@@ -5,7 +5,7 @@ import RecordDraft from '../components/RecordDraft.vue'
 import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select } from '../lib/fields'
 import { codeLabel } from '../lib/labels'
-import { requiredDocuments, printAdmissionForm } from '../lib/admissionPrint'
+import { requiredDocuments, printAdmissionForm, UNDERTAKING_POINTS } from '../lib/admissionPrint'
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
 const admissionEndpoint = id => id ? `/api/institutes/${id}/admissions` : null
 const editableAdmission = row => ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status)
@@ -68,22 +68,37 @@ function stateCategoryError(values) {
   return ''
 }
 const levelOptions = [{label:'8th',value:'8TH'},{label:'10th',value:'10TH'},{label:'12th',value:'12TH'},{label:'Diploma',value:'DIPLOMA'},{label:'Graduate and Above',value:'GRADUATE_AND_ABOVE'}]
+// 12th and Diploma share a rank for ordering only; they are different credentials (see eligibilityError).
 const levelRank = { '8TH': 1, '10TH': 2, '12TH': 3, DIPLOMA: 3, GRADUATE_AND_ABOVE: 4 }
 const levelLabel = value => levelOptions.find(item => item.value === value)?.label || value
 const basisOptions = [{label:'Science & Maths',value:'SCIENCE_MATHEMATICS'},{label:'Vocational (same sector)',value:'VOCATIONAL_SAME_SECTOR'},{label:'Equivalent qualification',value:'EQUIVALENT'},{label:'Other subjects',value:'OTHER'}]
 const emptyQualification = () => ({ qualification_level: '', subject_basis: '', vocational_subject: '', vocational_sector: '', equivalence_basis: '',
-  board_university: '', roll_number: '', passing_year: null, total_marks: null, obtained_marks: null })
+  board_university: '', roll_number: '', roll_number_absent_reason: '', passing_year: null, total_marks: null, obtained_marks: null,
+  mathematics_passed: '', science_passed: '' })
+const passedOptions = [{ label: 'Passed', value: 'Yes' }, { label: 'Not passed', value: 'No' }]
+// Mathematics and Science results are asked only where the batch's CTS trade needs them (trade master subject rule)
+// and the record is on the Science-and-Mathematics basis.
+const subjectResultsNeeded = (row, values) => values?.entry_subject_rule === 'SCIENCE_MATHEMATICS' && row.subject_basis === 'SCIENCE_MATHEMATICS'
 // A same-sector vocational subject is recorded with its sector, and an equivalent qualification with the basis of its
 // equivalence (trade syllabus: "... or with vocational subject in same sector or its equivalent"); the Principal checks them.
 const qualificationDetails = [
   { name: 'vocational_subject', label: 'Vocational subject', placeholder: 'As on the marksheet', when: row => row.subject_basis === 'VOCATIONAL_SAME_SECTOR', max: 150 },
   { name: 'vocational_sector', label: 'Sector of the vocational subject', placeholder: 'e.g. Electronics, Automotive', when: row => row.subject_basis === 'VOCATIONAL_SAME_SECTOR', max: 100 },
   { name: 'equivalence_basis', label: 'Basis of equivalence', placeholder: 'Board / certificate and the order or notification that makes it equivalent', when: row => row.subject_basis === 'EQUIVALENT', max: 200 },
+  { name: 'mathematics_passed', label: 'Mathematics (as on the marksheet)', type: 'select', options: passedOptions, when: subjectResultsNeeded },
+  { name: 'science_passed', label: 'Science (as on the marksheet)', type: 'select', options: passedOptions, when: subjectResultsNeeded },
+  // Only when the board issued no roll number: the reason is recorded instead of an invented number.
+  { name: 'roll_number_absent_reason', label: 'No roll number on the certificate? Reason', placeholder: 'Only if the board issued no roll number',
+    when: row => !String(row.roll_number || '').trim(), max: 200 },
 ]
+const textDetails = qualificationDetails.filter(detail => detail.type !== 'select')
+const passedText = value => value === null || value === undefined || value === '' ? '' : Number(value) ? 'passed' : 'not passed'
 const basisText = row => {
   const label = basisOptions.find(item => item.value === row.subject_basis)?.label || row.subject_basis
+  const results = [['Maths', row.mathematics_passed], ['Science', row.science_passed]].filter(([, value]) => passedText(value)).map(([name, value]) => `${name} ${passedText(value)}`)
   return row.subject_basis === 'VOCATIONAL_SAME_SECTOR' && row.vocational_subject ? `${label}: ${row.vocational_subject} (${row.vocational_sector})`
-    : row.subject_basis === 'EQUIVALENT' && row.equivalence_basis ? `${label}: ${row.equivalence_basis}` : label
+    : row.subject_basis === 'EQUIVALENT' && row.equivalence_basis ? `${label}: ${row.equivalence_basis}`
+    : results.length ? `${label} (${results.join(', ')})` : label
 }
 const percentText = row => Number(row.total_marks) > 0 && row.obtained_marks !== null && row.obtained_marks !== ''
   ? `${(Number(row.obtained_marks) * 100 / Number(row.total_marks)).toFixed(2)}%` : '—'
@@ -94,11 +109,19 @@ function qualificationError(values, birthDate) {
   if (!rows.length) return 'Add the qualification used for trade eligibility.'
   for (const row of rows) {
     const marksGiven = [row.total_marks, row.obtained_marks].filter(value => value !== null && value !== '').length
-    if (!row.qualification_level || !row.subject_basis || !String(row.board_university || '').trim() || !String(row.roll_number || '').trim() || !row.passing_year)
-      return 'Each qualification needs its level, subjects, board / university, roll number and passing year.'
+    if (!row.qualification_level || !row.subject_basis || !String(row.board_university || '').trim() || !row.passing_year)
+      return 'Each qualification needs its level, subjects, board / university and passing year.'
+    if (String(row.roll_number || '').trim().length > 50) return 'Roll number: use 50 characters or fewer.'
     if (row.passing_year < birthYear + 8 || row.passing_year > year) return `Passing year must be between ${birthYear + 8} and ${year}.`
-    for (const detail of qualificationDetails.filter(item => item.when(row))) {
+    if (!String(row.roll_number || '').trim() && !String(row.roll_number_absent_reason || '').trim())
+      return `${levelLabel(row.qualification_level)}: enter the roll number, or the reason the certificate has none.`
+    for (const detail of qualificationDetails.filter(item => item.when(row, values))) {
+      if (detail.type === 'select') {
+        if (!row[detail.name]) return `${levelLabel(row.qualification_level)}: choose whether ${detail.label.split(' (')[0]} was passed.`
+        continue
+      }
       const given = String(row[detail.name] || '').trim()
+      if (detail.name === 'roll_number_absent_reason') { if (given.length > detail.max) return `Roll number reason: use ${detail.max} characters or fewer.`; continue }
       if (!given) return `${levelLabel(row.qualification_level)}: enter the ${detail.label.toLowerCase()}.`
       if (given.length > detail.max) return `${detail.label}: use ${detail.max} characters or fewer.`
     }
@@ -108,6 +131,8 @@ function qualificationError(values, birthDate) {
       return `${levelLabel(row.qualification_level)} is above the highest qualification; correct either.`
   }
   if (new Set(rows.map(row => row.qualification_level)).size !== rows.length) return 'Record each qualification level once.'
+  if (values.highest_qualification && !rows.some(row => row.qualification_level === values.highest_qualification))
+    return `Add the ${levelLabel(values.highest_qualification)} record (the highest qualification), or correct the highest qualification.`
   return ''
 }
 // The trade's entry qualification comes from the CTS trade master; the same check runs on the server.
@@ -115,8 +140,13 @@ function eligibilityError(values, batch) {
   const row = (values.qualifications || []).find(item => item.qualification_level && item.qualification_level === values.eligibility_qualification)
   if (!row || !batch?.entry_qualification_level) return ''
   if (levelRank[row.qualification_level] < levelRank[batch.entry_qualification_level]) return `${batch.trade_name} needs ${batch.entry_qualification}.`
+  if (row.qualification_level === 'DIPLOMA' && batch.entry_qualification_level === '12TH' && row.subject_basis !== 'EQUIVALENT')
+    return 'A Diploma is accepted for a 12th-entry trade only as an equivalent qualification, with the basis of its equivalence.'
   if (batch.entry_subject_rule === 'SCIENCE_MATHEMATICS' && row.subject_basis === 'OTHER')
     return `${batch.trade_name} needs Science and Mathematics, a vocational subject in the same sector, or an equivalent qualification.`
+  const failed = [['Mathematics', row.mathematics_passed], ['Science', row.science_passed]].filter(([, value]) => value === 'No').map(([name]) => name)
+  if (batch.entry_subject_rule === 'SCIENCE_MATHEMATICS' && row.subject_basis === 'SCIENCE_MATHEMATICS' && failed.length)
+    return `${batch.trade_name} needs Science and Mathematics passed; ${failed.join(' and ')} not passed in this qualification.`
   return ''
 }
 const yesNoOptions = [{ label: 'No', value: 'No' }, { label: 'Yes', value: 'Yes' }]
@@ -141,24 +171,28 @@ const applicationView = d => ({ account: {
   ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? { 'Eligibility verified by Principal': d.eligibility_verified_on
     ? `${d.eligibility_verified_by} on ${dateText(d.eligibility_verified_on)} (checked against the certificate)` : 'Not yet: checked on approval' } : {}),
   'Trade entry qualification': [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' '),
-  'APAAR ID': d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given', 'Admission undertaking': Number(d.admission_undertaking) ? 'On file' : 'Not recorded',
+  'APAAR ID': d.apaar_id ? `${d.apaar_id} (consent recorded; signed consent form attached to the printed form)` : 'Not given',
+  'Admission undertaking': Number(d.admission_undertaking) ? `Signed undertaking on file: ${UNDERTAKING_POINTS.join(' ')}` : 'Not recorded',
   'Declaration': Number(d.declaration_accepted) ? `Accepted by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}` : 'Not recorded',
 }, qualifications: (d.qualifications || []).map(row => ({ level: levelLabel(row.qualification_level),
   subjects: basisText(row), board_university: row.board_university,
-  roll_number: row.roll_number, passing_year: row.passing_year, total_marks: row.total_marks ?? '-', obtained_marks: row.obtained_marks ?? '-',
+  roll_number: row.roll_number || `Not issued (${row.roll_number_absent_reason || 'no reason recorded'})`, passing_year: row.passing_year, total_marks: row.total_marks ?? '-', obtained_marks: row.obtained_marks ?? '-',
   percentage: row.percentage === null || row.percentage === undefined ? '-' : `${row.percentage}%` })),
   // Qualification records are never deleted: every addition, correction and removal is listed with who made it.
   qualification_changes: (d.qualification_changes || []).map(change => ({ on: change.created_at, level: levelLabel(change.qualification_level),
     change: { ADDED: 'Added', CHANGED: 'Corrected', REMOVED: 'Removed', RESTORED: 'Restored' }[change.action] || change.action,
     details: changeText(change), by: change.changed_by })) })
 const QUALIFICATION_LABELS = { subject_basis: 'Subjects', vocational_subject: 'Vocational subject', vocational_sector: 'Sector', equivalence_basis: 'Equivalence basis',
-  board_university: 'Board / University', roll_number: 'Roll number', passing_year: 'Passing year', total_marks: 'Total marks', obtained_marks: 'Obtained marks' }
+  board_university: 'Board / University', roll_number: 'Roll number', roll_number_absent_reason: 'No roll number (reason)', passing_year: 'Passing year',
+  total_marks: 'Total marks', obtained_marks: 'Obtained marks', mathematics_passed: 'Mathematics', science_passed: 'Science' }
+const PASSED_FIELDS = ['mathematics_passed', 'science_passed']
 function changeText(change) {
   const parse = value => { try { return value ? (typeof value === 'string' ? JSON.parse(value) : value) : {} } catch { return {} } }
   const before = parse(change.before_values), after = parse(change.after_values)
-  const shown = value => value === null || value === undefined || value === '' ? '—' : String(value)
-  if (change.action === 'CHANGED') return Object.keys(QUALIFICATION_LABELS).filter(key => shown(before[key]) !== shown(after[key]))
-    .map(key => `${QUALIFICATION_LABELS[key]}: ${shown(before[key])} → ${shown(after[key])}`).join('; ')
+  const shown = (value, key) => value === null || value === undefined || value === '' ? '—'
+    : PASSED_FIELDS.includes(key) ? (Number(value) ? 'Passed' : 'Not passed') : String(value)
+  if (change.action === 'CHANGED') return Object.keys(QUALIFICATION_LABELS).filter(key => shown(before[key], key) !== shown(after[key], key))
+    .map(key => `${QUALIFICATION_LABELS[key]}: ${shown(before[key], key)} → ${shown(after[key], key)}`).join('; ')
   const values = change.action === 'REMOVED' ? before : after
   return [values.board_university, values.roll_number, values.passing_year].filter(Boolean).join(' · ')
 }
@@ -177,6 +211,8 @@ const savedTraineeValues = row => ({
   bihar_domicile: yesNoText(row.bihar_domicile),
   corr_same_as_permanent: yesNoText(row.corr_same_as_permanent), apaar_consent: row.apaar_id ? 'Yes' : '', uid_number: '', uid_on_record: row.uid_masked || '',
   qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, passing_year: Number(item.passing_year),
+    roll_number: item.roll_number ?? '', roll_number_absent_reason: item.roll_number_absent_reason ?? '',
+    mathematics_passed: yesNoText(item.mathematics_passed), science_passed: yesNoText(item.science_passed),
     total_marks: item.total_marks === null ? null : Number(item.total_marks), obtained_marks: item.obtained_marks === null ? null : Number(item.obtained_marks) })) : [emptyQualification()],
 })
 // Re-admission: choosing an existing trainee loads their saved details so they match the stored record. Clearing the
@@ -205,7 +241,7 @@ function batchValues(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
   const institute = session.activeInstitute
   const base = { info_mis_code: [institute?.name, institute?.mis_code].filter(Boolean).join(' · ') }
-  if (!batch) return { ...base, info_trade: '', info_shift: '', info_unit: '', info_intake: '', info_duration: '', dgt_session_code: '', is_dual_mode: '', info_window: '', info_entry: '' }
+  if (!batch) return { ...base, info_trade: '', info_shift: '', info_unit: '', info_intake: '', info_duration: '', dgt_session_code: '', is_dual_mode: '', info_window: '', info_entry: '', entry_subject_rule: '' }
   const vacant = Math.max(0, Number(batch.seat_capacity) - Number(batch.approved_admissions))
   return {
     ...base,
@@ -215,6 +251,8 @@ function batchValues(values, references) {
     dgt_session_code: batch.dgt_session_code, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
     info_window: `${batch.admission_start_date ? `Admission dates ${dateText(batch.admission_start_date)} to` : 'Admissions up to'} ${dateText(batch.admission_end_date)} · ${vacant} of ${batch.seat_capacity} seats vacant`,
     info_entry: [batch.entry_qualification, batch.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
+    // Not a field: tells Section 5 whether to ask for the Mathematics and Science results.
+    entry_subject_rule: batch.entry_subject_rule || '',
   }
 }
 const notes = (name, label, lines) => ({ name, label, type: 'info', lines })
@@ -254,7 +292,7 @@ const officialFields = [
   ...addressGroup('corr', correspondenceHidden).map(item => ({ ...item, label: `Correspondence: ${item.label}` })),
   { ...select('highest_qualification','Highest Qualification',levelOptions), group: '5. Educational qualification' },
   { name: 'qualifications', label: 'Qualification records', type: 'rows', required: true, rowLabel: 'qualification', addLabel: 'Add qualification', maxRows: 5, newRow: emptyQualification,
-    hint: 'One row per qualification (marks optional, both or neither). Percentage is calculated.', columns: [
+    hint: 'One row per qualification, including the highest (marks optional, both or neither). Percentage is calculated. A trade that needs Science and Mathematics asks for both results.', columns: [
       { name: 'qualification_level', label: 'Level', type: 'select', options: levelOptions, width: 1.4 },
       { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.1 },
       { name: 'board_university', label: 'Board / University', width: 1.6 },
@@ -267,12 +305,13 @@ const officialFields = [
   { ...select('eligibility_qualification','Qualification used for trade eligibility',[]), hint: 'Checked against the trade’s CTS entry qualification below',
     dependentOptions: values => (values.qualifications || []).filter(row => row.qualification_level)
       .map(row => ({ label: `${levelLabel(row.qualification_level)} · ${basisOptions.find(item => item.value === row.subject_basis)?.label || 'subjects not chosen'}`, value: row.qualification_level })) },
-  { ...notes('eligibility_check', 'Principal’s check', ['A same-sector vocational subject or an equivalent qualification is verified by the Principal against the certificate before approval.']),
+  { ...notes('eligibility_check', 'Principal’s check', ['An equivalent qualification, or a same-sector vocational subject for a trade that needs Science and Mathematics, is verified by the Principal against the certificate before approval.']),
     hidden: values => !(values.qualifications || []).some(row => ['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(row.subject_basis)) },
   { ...info('info_entry','Entry qualification of the trade (CTS trade master)'), wide: true },
   { ...field('admitted_on','Admission Date','date',true,[],'Within the admission dates shown above, not later than today'), group: '6. Admission details' },
   { ...select('trainee_type','Admission type',[{label:'Trainee',value:'TRAINEE'},{label:'Private',value:'PRIVATE'}]), hint: 'SIDH trainee type: Trainee / Private' },
-  { ...select('admission_undertaking','Signed admission undertaking on file',yesNoOptions), hint: 'Required' },
+  notes('undertaking_points', 'Admission undertaking: the trainee (or guardian) signs that', UNDERTAKING_POINTS),
+  { ...select('admission_undertaking','Signed admission undertaking (all points above) on file',yesNoOptions), hint: 'Required; the undertaking is printed with the admission form' },
   notes('admission_numbers','Numbers and status', ['Application number: generated when the application is saved.', 'Status: Pending Principal review when saved.',
     'SRN: issued when the admission is uploaded to the DET portal (recorded in DET / SIDH status).', 'PRN: recorded after SIDH verification; never on approval.']),
   { ...field('uid_number','UID / Aadhaar Number','text',false,[],'Optional; 12 digits, first digit 2–9, as printed on the Aadhaar card. Without Aadhaar, SIDH verifies through its non-Aadhaar process. Stored encrypted and shown masked.'), group: '7. Identity & digital verification' },
@@ -315,7 +354,10 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
         ...Object.fromEntries(addressFields.map(part => [`corr_${part}`, same ? null : String(data[`corr_${part}`] || '').trim() || null])),
         apaar_id: apaar || null, ...(apaar ? { apaar_consent: data.apaar_consent === 'Yes' } : {}) },
       qualifications: (data.qualifications || []).map(row => ({ qualification_level: row.qualification_level, subject_basis: row.subject_basis,
-        ...Object.fromEntries(qualificationDetails.filter(detail => detail.when(row)).map(detail => [detail.name, String(row[detail.name] || '').trim()])),
+        ...Object.fromEntries(textDetails.filter(detail => detail.when(row, data)).map(detail => [detail.name, String(row[detail.name] || '').trim()])),
+        // Mathematics / Science results go with a Science-and-Mathematics record when recorded.
+        ...(row.subject_basis === 'SCIENCE_MATHEMATICS' ? Object.fromEntries(['mathematics_passed', 'science_passed']
+          .filter(name => ['Yes', 'No'].includes(row[name])).map(name => [name, row[name] === 'Yes'])) : {}),
         board_university: String(row.board_university || '').trim(), roll_number: String(row.roll_number || '').trim(), passing_year: Number(row.passing_year),
         total_marks: row.total_marks === null || row.total_marks === '' ? null : Number(row.total_marks),
         obtained_marks: row.obtained_marks === null || row.obtained_marks === '' ? null : Number(row.obtained_marks) })),
@@ -345,6 +387,7 @@ async function prefillResubmission(values) {
   return {
     ...savedTraineeValues(row), dgt_session_code: row.dgt_session_code ?? '', trainee_type: row.trainee_type ?? '',
     corr_same_as_permanent: yesNo(row.corr_same_as_permanent) || 'Yes', eligibility_qualification: row.eligibility_qualification || '',
+    entry_subject_rule: row.entry_subject_rule || '',
     admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : '', declaration_accepted: '', declared_by: row.declared_by || '', declared_by_name: row.declared_by_name || '',
     date_of_birth: asDate(row.date_of_birth), admitted_on: asDate(row.admitted_on),
     is_dual_mode: yesNo(row.is_dual_mode), prefilled_admission_id: row.id,
@@ -462,8 +505,8 @@ const definition = {
           ? (values.admission_status === 'CORRECTION_REQUIRED' ? 'Describe the correction required.' : 'Give the reason for this decision.') : '',
       }
     },
-      // A same-sector vocational or equivalent qualification used for a Science-and-Mathematics trade is approved only
-      // after the Principal confirms it against the certificate.
+      // An equivalent qualification, or a same-sector vocational subject used for a Science-and-Mathematics trade, is
+      // approved only after the Principal confirms it against the certificate.
       deriveValues: (values, references) => ({ eligibility_check_needed: Number(references.admission_id?.find(item => item.value === values.admission_id)?.source?.eligibility_needs_verification) ? 'Yes' : '' }),
       submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${Number(values.admission_id)}/decision`,
       toPayload: ({ admission_status, decision_note, eligibility_verified }) => ({ decision: admission_status, ...(decision_note ? { decision_note } : {}),
@@ -471,7 +514,7 @@ const definition = {
       field('admission_id','Admission to review','select',true,[],'Choose the application to review',false,{ serverSearch: true, serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED', endpoint: id => id ? `/api/institutes/${id}/admissions` : null, filter: row => ['PENDING','CORRECTION_REQUIRED'].includes(row.admission_status), label: row => `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code} · ${codeLabel(row.admission_status)}` }),
       select('admission_status','Decision',['CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED']),
       { ...select('eligibility_verified','Vocational / equivalent qualification checked against the certificate',yesNoOptions,false),
-        hint: 'The trade needs Science and Mathematics; this applicant uses a same-sector vocational subject or an equivalent qualification. See View application.',
+        hint: 'This applicant uses an equivalent qualification, or a same-sector vocational subject for a trade that needs Science and Mathematics. See View application.',
         hidden: values => !(values.admission_status === 'APPROVED' && values.eligibility_check_needed === 'Yes') },
       field('decision_note','Decision note','textarea'),
     ]},

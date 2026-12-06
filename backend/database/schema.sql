@@ -663,10 +663,16 @@ CREATE TABLE student_qualifications (
     vocational_sector VARCHAR(100) NULL,
     equivalence_basis VARCHAR(200) NULL,
     board_university VARCHAR(150) NOT NULL,
-    roll_number VARCHAR(50) NOT NULL,
+    -- NULL only when the board issued no roll number; the reason is recorded instead (never an invented number).
+    roll_number VARCHAR(50) NULL,
+    roll_number_absent_reason VARCHAR(200) NULL,
     passing_year SMALLINT UNSIGNED NOT NULL,
     total_marks DECIMAL(7,2) NULL,
     obtained_marks DECIMAL(7,2) NULL,
+    -- Mathematics / Science passed, from the marksheet, for a Science-and-Mathematics record (NULL = not recorded;
+    -- always NULL for other subject bases). A Science-and-Mathematics trade needs both TRUE on the eligibility record.
+    mathematics_passed BOOLEAN NULL,
+    science_passed BOOLEAN NULL,
     removed_at DATETIME NULL,
     removed_by BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -679,7 +685,10 @@ CREATE TABLE student_qualifications (
          OR (total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks)),
     CONSTRAINT chk_student_qualification_basis CHECK
         ((subject_basis = 'VOCATIONAL_SAME_SECTOR') = (vocational_subject IS NOT NULL AND vocational_sector IS NOT NULL)
-         AND (subject_basis = 'EQUIVALENT') = (equivalence_basis IS NOT NULL))
+         AND (subject_basis = 'EQUIVALENT') = (equivalence_basis IS NOT NULL)),
+    CONSTRAINT chk_student_qualification_roll CHECK ((roll_number IS NULL) = (roll_number_absent_reason IS NOT NULL)),
+    CONSTRAINT chk_student_qualification_subjects CHECK
+        (subject_basis = 'SCIENCE_MATHEMATICS' OR (mathematics_passed IS NULL AND science_passed IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE student_qualification_history (
