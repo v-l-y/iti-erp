@@ -29,7 +29,7 @@ try {
         exit(0);
     }
     $steps = ['ALTER TABLE student_qualifications ADD COLUMN subject_marks TEXT NULL AFTER obtained_marks',
-        'ALTER TABLE student_qualifications ADD CONSTRAINT chk_student_qualification_subjects CHECK (subject_marks IS NULL OR JSON_VALID(subject_marks))'];
+        'ALTER TABLE student_qualifications ADD CONSTRAINT chk_student_qualification_subject_marks CHECK (subject_marks IS NULL OR JSON_VALID(subject_marks))'];
     foreach ($steps as $step) {
         echo $step, ";\n";
         if ($apply) $db->exec($step);

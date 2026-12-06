@@ -641,7 +641,7 @@ async function submitActionDueDate() {
         </button>
       </aside>
       <section class="erp-list-panel">
-        <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><div class="list-tools"><InputText v-if="(recordCount || searchText) && (!$slots[section.id] || section.searchableSlot)" v-model="searchText" class="erp-search" type="search" :aria-label="`Search ${section.title}`" :placeholder="`Search ${section.title.toLocaleLowerCase()}…`" /><span v-if="previewMode || !endpoint" class="table-filter-hint"><i class="pi pi-database"></i> Local preview</span></div></div>
+        <div class="erp-list-toolbar"><div><h2>{{ section.title }}</h2><p>{{ section.description }}</p></div><div class="list-tools"><InputText v-if="(recordCount || searchText) && (!$slots[section.id] || section.searchableSlot)" v-model="searchText" name="search" class="erp-search" type="search" :aria-label="`Search ${section.title}`" :placeholder="`Search ${section.title.toLocaleLowerCase()}…`" /><span v-if="previewMode || !endpoint" class="table-filter-hint"><i class="pi pi-database"></i> Local preview</span></div></div>
         <div v-if="listError" class="notice error-notice" role="alert">{{ listError }}</div>
         <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :open-form="openForm" />
         <DataTable v-else :value="filteredRecords" v-model:first="firstRow" :lazy="serverPaged" :total-records="serverPaged ? totalRecords : undefined" :paginator="(serverPaged ? totalRecords : filteredRecords.length) > PAGE_SIZE" :rows="PAGE_SIZE" @page="onPage" class="erp-table" :row-hover="true" scrollable responsive-layout="scroll" :loading="loading">
@@ -691,8 +691,9 @@ async function submitActionDueDate() {
                       <InputText v-else v-model="item[column.name]" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                     </label>
                   </template>
-                  <label v-for="detail in (field.rowDetails || []).filter(item2 => item2.when(item))" :key="detail.name" class="record-card-field record-card-wide"><span>{{ detail.label }} <span class="required">*</span></span>
-                    <InputText v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
+                  <label v-for="detail in (field.rowDetails || []).filter(item2 => item2.when(item, form))" :key="detail.name" class="record-card-field record-card-wide"><span>{{ detail.label }}<span v-if="detail.required" class="required"> *</span></span>
+                    <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                    <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
                 </div>
                 <!-- subRows: an optional list inside each card (for example subject-wise marks of an examination). -->
                 <div v-if="field.subRows" class="record-subrows" role="group" :aria-label="`${field.subRows.label} (${field.rowLabel || 'row'} ${index+1})`">

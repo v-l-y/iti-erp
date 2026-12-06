@@ -73,7 +73,7 @@ const levelRank = { '8TH': 1, '10TH': 2, '12TH': 3, DIPLOMA: 3, GRADUATE_AND_ABO
 const levelLabel = value => levelOptions.find(item => item.value === value)?.label || value
 const basisOptions = [{label:'Science & Maths',value:'SCIENCE_MATHEMATICS'},{label:'Vocational (same sector)',value:'VOCATIONAL_SAME_SECTOR'},{label:'Equivalent qualification',value:'EQUIVALENT'},{label:'Other subjects',value:'OTHER'}]
 const emptyQualification = () => ({ qualification_level: '', subject_basis: '', vocational_subject: '', vocational_sector: '', equivalence_basis: '',
-  board_university: '', roll_number: '', roll_number_absent_reason: '', passing_year: null, total_marks: null, obtained_marks: null,
+  board_university: '', institution_name: '', roll_number: '', roll_number_absent_reason: '', passing_year: null, total_marks: null, obtained_marks: null,
   mathematics_passed: '', science_passed: '' })
 const passedOptions = [{ label: 'Passed', value: 'Yes' }, { label: 'Not passed', value: 'No' }]
 // Mathematics and Science results are asked only where the batch's CTS trade needs them (trade master subject rule)
@@ -109,8 +109,10 @@ function qualificationError(values, birthDate) {
   if (!rows.length) return 'Add the qualification used for trade eligibility.'
   for (const row of rows) {
     const marksGiven = [row.total_marks, row.obtained_marks].filter(value => value !== null && value !== '').length
-    if (!row.qualification_level || !row.subject_basis || !String(row.board_university || '').trim() || !row.passing_year)
-      return 'Each qualification needs its level, subjects, board / university and passing year.'
+    if (!row.qualification_level || !row.subject_basis || !String(row.board_university || '').trim()
+      || !String(row.institution_name || '').trim() || !row.passing_year)
+      return 'Each qualification needs its level, subjects, board / university, school / college and passing year.'
+    if (String(row.institution_name).trim().length > 150) return 'School / college: use 150 characters or fewer.'
     if (String(row.roll_number || '').trim().length > 50) return 'Roll number: use 50 characters or fewer.'
     if (row.passing_year < birthYear + 8 || row.passing_year > year) return `Passing year must be between ${birthYear + 8} and ${year}.`
     if (!String(row.roll_number || '').trim() && !String(row.roll_number_absent_reason || '').trim())
@@ -175,7 +177,7 @@ const applicationView = d => ({ account: {
   'Admission undertaking': Number(d.admission_undertaking) ? `Signed undertaking on file: ${UNDERTAKING_POINTS.join(' ')}` : 'Not recorded',
   'Declaration': Number(d.declaration_accepted) ? `Accepted by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}` : 'Not recorded',
 }, qualifications: (d.qualifications || []).map(row => ({ level: levelLabel(row.qualification_level),
-  subjects: basisText(row), board_university: row.board_university,
+  subjects: basisText(row), board_university: row.board_university, school_college: row.institution_name || 'Not recorded',
   roll_number: row.roll_number || `Not issued (${row.roll_number_absent_reason || 'no reason recorded'})`, passing_year: row.passing_year, total_marks: row.total_marks ?? '-', obtained_marks: row.obtained_marks ?? '-',
   percentage: row.percentage === null || row.percentage === undefined ? '-' : `${row.percentage}%` })),
   // Qualification records are never deleted: every addition, correction and removal is listed with who made it.
@@ -183,7 +185,7 @@ const applicationView = d => ({ account: {
     change: { ADDED: 'Added', CHANGED: 'Corrected', REMOVED: 'Removed', RESTORED: 'Restored' }[change.action] || change.action,
     details: changeText(change), by: change.changed_by })) })
 const QUALIFICATION_LABELS = { subject_basis: 'Subjects', vocational_subject: 'Vocational subject', vocational_sector: 'Sector', equivalence_basis: 'Equivalence basis',
-  board_university: 'Board / University', roll_number: 'Roll number', roll_number_absent_reason: 'No roll number (reason)', passing_year: 'Passing year',
+  board_university: 'Board / University', institution_name: 'School / College', roll_number: 'Roll number', roll_number_absent_reason: 'No roll number (reason)', passing_year: 'Passing year',
   total_marks: 'Total marks', obtained_marks: 'Obtained marks', mathematics_passed: 'Mathematics', science_passed: 'Science' }
 const PASSED_FIELDS = ['mathematics_passed', 'science_passed']
 function changeText(change) {
@@ -210,7 +212,7 @@ const savedTraineeValues = row => ({
   has_disability: yesNoText(row.has_disability), economically_weaker_section: yesNoText(row.economically_weaker_section),
   bihar_domicile: yesNoText(row.bihar_domicile),
   corr_same_as_permanent: yesNoText(row.corr_same_as_permanent), apaar_consent: row.apaar_id ? 'Yes' : '', uid_number: '', uid_on_record: row.uid_masked || '',
-  qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, passing_year: Number(item.passing_year),
+  qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, institution_name: item.institution_name || '', passing_year: Number(item.passing_year),
     roll_number: item.roll_number ?? '', roll_number_absent_reason: item.roll_number_absent_reason ?? '',
     mathematics_passed: yesNoText(item.mathematics_passed), science_passed: yesNoText(item.science_passed),
     total_marks: item.total_marks === null ? null : Number(item.total_marks), obtained_marks: item.obtained_marks === null ? null : Number(item.obtained_marks) })) : [emptyQualification()],
@@ -296,6 +298,7 @@ const officialFields = [
       { name: 'qualification_level', label: 'Level', type: 'select', options: levelOptions, width: 1.4 },
       { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.1 },
       { name: 'board_university', label: 'Board / University', width: 1.6 },
+      { name: 'institution_name', label: 'School / College', width: 1.8 },
       { name: 'roll_number', label: 'Roll number', width: 1.2 },
       { name: 'passing_year', label: 'Passing year', type: 'number', width: 0.9 },
       { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 2, width: 0.8 },
@@ -358,7 +361,8 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
         // Mathematics / Science results go with a Science-and-Mathematics record when recorded.
         ...(row.subject_basis === 'SCIENCE_MATHEMATICS' ? Object.fromEntries(['mathematics_passed', 'science_passed']
           .filter(name => ['Yes', 'No'].includes(row[name])).map(name => [name, row[name] === 'Yes'])) : {}),
-        board_university: String(row.board_university || '').trim(), roll_number: String(row.roll_number || '').trim(), passing_year: Number(row.passing_year),
+        board_university: String(row.board_university || '').trim(), institution_name: String(row.institution_name || '').trim(),
+        roll_number: String(row.roll_number || '').trim(), passing_year: Number(row.passing_year),
         total_marks: row.total_marks === null || row.total_marks === '' ? null : Number(row.total_marks),
         obtained_marks: row.obtained_marks === null || row.obtained_marks === '' ? null : Number(row.obtained_marks) })),
       eligibility_qualification: data.eligibility_qualification,

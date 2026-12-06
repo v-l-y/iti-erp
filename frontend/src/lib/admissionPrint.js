@@ -3,6 +3,15 @@
 const LEVEL = { '8TH': '8th', '10TH': '10th', '12TH': '12th', DIPLOMA: 'Diploma', GRADUATE_AND_ABOVE: 'Graduate and above' }
 const yes = value => value === true || value === 'Yes' || Number(value) === 1
 
+// The admission undertaking the trainee (or guardian) signs. DGT CTS calendar: the ITI checks that the trainee holds no
+// active admission in another CTS course and keeps an undertaking to that effect.
+export const UNDERTAKING_POINTS = [
+  'I do not hold an active admission in any other CTS course or ITI, and I have not hidden any such admission.',
+  'The educational and other documents I have submitted are genuine.',
+  'The details given in this admission form are correct.',
+  'I accept the rules of the institute and the applicable CTS / DGT rules.',
+]
+
 /**
  * @param {{ category?: string, state_reservation_category?: string, bihar_domicile?: unknown, economically_weaker_section?: unknown, has_disability?: unknown, uid_number?: string, uid_masked?: string,
  *   uid_on_record?: string, qualifications?: Array<{ qualification_level?: string, subject_basis?: string }> }} a
@@ -64,7 +73,8 @@ export function admissionFormHtml(d) {
   <h2>5. Educational qualification</h2><table class="kv">${rows([['Highest qualification', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
     ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? [['Verified by the Principal against the certificate', d.eligibility_verified_on ? `${d.eligibility_verified_by} on ${date(d.eligibility_verified_on)}` : 'Pending (at approval)']] : [])])}</table>
   <table style="margin-top:4px"><tr><th>Examination</th><th>Board / University</th><th>School / College</th><th>Roll no.</th><th>Year</th><th>Total</th><th>Obtained</th><th>%</th><th>Subjects</th></tr>${qualifications || '<tr><td colspan="9">No records</td></tr>'}</table>
-  ${section('6. Admission details', [['Admission date', date(d.admitted_on)], ['Admission type', d.trainee_type], ['Admission undertaking', Number(d.admission_undertaking) ? 'Signed undertaking on file' : 'Not recorded'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
+  ${section('6. Admission details', [['Admission date', date(d.admitted_on)], ['Admission type', d.trainee_type], ['Admission undertaking', Number(d.admission_undertaking) ? 'Signed undertaking on file (text below)' : 'Not recorded'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
+  <p><strong>Undertaking.</strong> I undertake that:</p><ol>${UNDERTAKING_POINTS.map(point => `<li>${esc(point)}</li>`).join('')}</ol>
   ${section('7. Identity & digital verification', [['Aadhaar number', d.uid_masked || 'Not given'], ['APAAR ID', d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given'], ['SIDH status', d.portal_status]])}
   <h2>8. Documents to attach with this form</h2><table><tr><th></th><th>Document</th><th>Requirement</th></tr>${docs}</table>
   <h2>9. Declaration</h2><p>I confirm that:</p><ol><li>All information provided is correct.</li><li>Educational documents are genuine.</li><li>Trade eligibility requirements are fulfilled.</li><li>Institute rules and applicable DGT regulations are accepted.</li></ol>

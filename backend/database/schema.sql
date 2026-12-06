@@ -663,12 +663,16 @@ CREATE TABLE student_qualifications (
     vocational_sector VARCHAR(100) NULL,
     equivalence_basis VARCHAR(200) NULL,
     board_university VARCHAR(150) NOT NULL,
+    -- School / college as on the marksheet; NULL only for records saved before the field was asked for.
+    institution_name VARCHAR(150) NULL,
     -- NULL only when the board issued no roll number; the reason is recorded instead (never an invented number).
     roll_number VARCHAR(50) NULL,
     roll_number_absent_reason VARCHAR(200) NULL,
     passing_year SMALLINT UNSIGNED NOT NULL,
     total_marks DECIMAL(7,2) NULL,
     obtained_marks DECIMAL(7,2) NULL,
+    -- Optional subject-wise marks as on the marksheet, canonical JSON text (subject, max_marks, obtained_marks).
+    subject_marks TEXT NULL,
     -- Mathematics / Science passed, from the marksheet, for a Science-and-Mathematics record (NULL = not recorded;
     -- always NULL for other subject bases). A Science-and-Mathematics trade needs both TRUE on the eligibility record.
     mathematics_passed BOOLEAN NULL,
@@ -688,7 +692,9 @@ CREATE TABLE student_qualifications (
          AND (subject_basis = 'EQUIVALENT') = (equivalence_basis IS NOT NULL)),
     CONSTRAINT chk_student_qualification_roll CHECK ((roll_number IS NULL) = (roll_number_absent_reason IS NOT NULL)),
     CONSTRAINT chk_student_qualification_subjects CHECK
-        (subject_basis = 'SCIENCE_MATHEMATICS' OR (mathematics_passed IS NULL AND science_passed IS NULL))
+        (subject_basis = 'SCIENCE_MATHEMATICS' OR (mathematics_passed IS NULL AND science_passed IS NULL)),
+    CONSTRAINT chk_student_qualification_subject_marks CHECK
+        (subject_marks IS NULL OR JSON_VALID(subject_marks))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE student_qualification_history (
