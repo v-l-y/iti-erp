@@ -486,7 +486,13 @@ async function submitForm() {
     await loadRecords()
   } catch (error) {
     preview.value = false
-    errors.value = error.validationErrors || {}
+    // A server error may name a value the form works out itself (for example the qualification used for trade
+    // eligibility); errorAliases shows it on the field the user fills in.
+    errors.value = Object.entries(error.validationErrors || {}).reduce((found, [name, message]) => {
+      const target = section.value.errorAliases?.[name] || name
+      found[target] = found[target] ? `${found[target]} ${message}` : message
+      return found
+    }, {})
     apiError.value = error.message
     if (errorCount.value) await focusFirstError()
   } finally {
@@ -669,6 +675,26 @@ async function submitActionDueDate() {
                 <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
               </div>
               <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
+            </div>
+            <!-- layout 'cards': each record is a card of labelled boxes (for example one per examination passed), so nothing is cut short. -->
+            <div v-else-if="field.type==='rows' && field.layout==='cards'" :id="section.id+'-'+field.name" class="record-cards" tabindex="-1">
+              <fieldset v-for="(item,index) in form[field.name]" :key="index" class="record-card">
+                <legend>{{ field.cardTitle ? field.cardTitle(item, index) : `${field.rowLabel || 'Row'} ${index+1}` }}</legend>
+                <div v-if="form[field.name].length > 1" class="record-card-head"><Button icon="pi pi-trash" label="Remove" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" /></div>
+                <div class="record-card-grid">
+                  <template v-for="column in field.columns.filter(column => !column.when || column.when(item))" :key="column.name">
+                    <label :class="['record-card-field', { 'record-card-wide': column.wide }]"><span>{{ column.label }}<span v-if="column.required" class="required"> *</span></span>
+                      <Select v-if="column.type==='select'" v-model="item[column.name]" :options="column.options" option-label="label" option-value="value" placeholder="Select" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                      <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="0" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                      <output v-else-if="column.type==='computed'" class="record-card-computed" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
+                      <InputText v-else v-model="item[column.name]" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                    </label>
+                  </template>
+                  <label v-for="detail in (field.rowDetails || []).filter(item2 => item2.when(item))" :key="detail.name" class="record-card-field record-card-wide"><span>{{ detail.label }} <span class="required">*</span></span>
+                    <InputText v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
+                </div>
+              </fieldset>
+              <Button :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>
             <div v-else-if="field.type==='rows'" :id="section.id+'-'+field.name" class="record-rows">
               <div class="record-rows-grid record-rows-head" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name">{{ column.label }}</span><span></span></div>

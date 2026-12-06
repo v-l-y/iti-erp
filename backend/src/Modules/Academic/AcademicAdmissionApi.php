@@ -372,7 +372,8 @@ final class AcademicAdmissionApi extends ApiModule
                     st.perm_address_line, st.perm_village_city, st.perm_block_locality, st.perm_district, st.perm_state, st.perm_pin_code,
                     st.corr_same_as_permanent, st.corr_address_line, st.corr_village_city, st.corr_block_locality, st.corr_district,
                     st.corr_state, st.corr_pin_code, st.apaar_id, st.apaar_consent,
-                    i.official_name AS institute_name, i.mis_code, t.trade_name, t.entry_qualification, t.entry_subjects, s.shift_name, u.unit_number
+                    i.official_name AS institute_name, i.mis_code, t.trade_name, t.entry_qualification, t.entry_subjects,
+                    t.entry_qualification_level, t.entry_subject_rule, s.shift_name, u.unit_number
              " . self::ADMISSION_FROM . "
              JOIN institutes i ON i.id = a.institute_id
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
@@ -390,7 +391,7 @@ final class AcademicAdmissionApi extends ApiModule
         $row['uid_masked'] = AadhaarVault::mask($row['uid_last4']);
         $qualifications = $this->db->prepare(
             'SELECT qualification_level, subject_basis, vocational_subject, vocational_sector, equivalence_basis,
-                    board_university, roll_number, passing_year, total_marks, obtained_marks,
+                    board_university, institution_name, roll_number, passing_year, total_marks, obtained_marks,
                     CASE WHEN total_marks > 0 THEN ROUND(obtained_marks * 100 / total_marks, 2) END AS percentage
              FROM student_qualifications WHERE institute_id = ? AND student_id = ? AND removed_at IS NULL ORDER BY passing_year, id'
         );
@@ -731,8 +732,9 @@ final class AcademicAdmissionApi extends ApiModule
     }
 
     /**
-     * Qualification records (one per level) and the level used for the trade's entry qualification. Board, roll number
-     * and passing year are recorded for each; marks are optional but come as a pair. No record may be above the
+     * Qualification records (one per level) and the level used for the trade's entry qualification. Board, school or
+     * college, roll number and passing year are recorded for each; marks are optional (some boards give grades only)
+     * but come as a pair. No record may be above the
      * declared highest qualification.
      *
      * @return array{0: list<array<string, mixed>>, 1: string}
@@ -751,6 +753,7 @@ final class AcademicAdmissionApi extends ApiModule
             $level = is_array($record) ? ($record['qualification_level'] ?? null) : null;
             $basis = is_array($record) ? ($record['subject_basis'] ?? null) : null;
             $board = is_array($record) && is_string($record['board_university'] ?? null) ? trim($record['board_university']) : '';
+            $institution = is_array($record) && is_string($record['institution_name'] ?? null) ? trim($record['institution_name']) : '';
             $roll = is_array($record) && is_string($record['roll_number'] ?? null) ? trim($record['roll_number']) : '';
             $passing = is_array($record) ? filter_var($record['passing_year'] ?? null, FILTER_VALIDATE_INT) : false;
             $total = is_array($record) ? ($record['total_marks'] ?? null) : null;
@@ -773,9 +776,9 @@ final class AcademicAdmissionApi extends ApiModule
                     ['fields' => ['qualifications' => 'Vocational subject and sector, or the equivalence basis, are required.']]);
             }
             if (!isset(self::QUALIFICATION_RANK[$level]) || !in_array($basis, ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'], true)
-                || $board === '' || Text::length($board) > 150 || $roll === '' || Text::length($roll) > 50
+                || $board === '' || Text::length($board) > 150 || $institution === '' || Text::length($institution) > 150 || $roll === '' || Text::length($roll) > 50
                 || $passing === false || $passing < (int) substr($dob, 0, 4) + 8 || $passing > $year || !$marksValid) {
-                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its level, subjects, board, roll number and passing year; marks obtained cannot exceed total marks.', 422,
+                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its examination, Science & Maths answer, board, school or college, roll number and passing year; marks obtained cannot exceed total marks.', 422,
                     ['fields' => ['qualifications' => 'Complete every qualification record.']]);
             }
             if (isset($levels[$level])) {
@@ -787,7 +790,7 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $levels[$level] = true;
             $out[] = ['qualification_level' => $level, 'subject_basis' => $basis, 'vocational_subject' => $vocationalSubject,
-                'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'roll_number' => $roll,
+                'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'institution_name' => $institution, 'roll_number' => $roll,
                 'passing_year' => $passing, 'total_marks' => $total === null ? null : number_format((float) $total, 2, '.', ''),
                 'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', '')];
         }
@@ -1103,7 +1106,7 @@ final class AcademicAdmissionApi extends ApiModule
     }
 
     private const QUALIFICATION_FIELDS = ['subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
-        'board_university', 'roll_number', 'passing_year', 'total_marks', 'obtained_marks'];
+        'board_university', 'institution_name', 'roll_number', 'passing_year', 'total_marks', 'obtained_marks'];
 
     /** @return array<string, array<string, mixed>> keyed by level; removed records only when asked for */
     private function storedQualifications(int $instituteId, int $studentId, bool $withRemoved = false): array
@@ -1124,6 +1127,8 @@ final class AcademicAdmissionApi extends ApiModule
         if (count($submitted) !== count($stored)) return false;
         foreach ($submitted as $record) {
             $row = $stored[$record['qualification_level']] ?? null;
+            // Records saved before the school / college was asked for get it filled in on re-admission.
+            if ($row !== null && $row['institution_name'] === null) unset($record['institution_name']);
             if ($row === null || !$this->traineeDetailsMatch($record, $row)) return false;
         }
         return true;
