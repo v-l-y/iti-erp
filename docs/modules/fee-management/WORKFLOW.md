@@ -78,8 +78,9 @@ The cashier screen creates one request key for each payment payload. A retry wit
 1. Authorized collector opens one active drawer per institute/collector with a recorded opening amount. Store opening cash only on the session, not a duplicate OPENING movement.
 2. Cash payment and cash refund/reversal create source-linked movements; noncash payment does not affect the drawer.
 3. At closure, calculate expected cash = opening + cash inflows - cash outflows +/- adjustments.
-4. Require a reason for each manual cash adjustment and retain it in the movement history.
-5. Record actual count, difference, closing actor/time and investigate discrepancy. A CLOSED drawer cannot receive new movements.
+4. Require a reason for each manual cash adjustment and retain it in the movement history. The Principal may post it on any open drawer of the institute (for example after counting a cashier's drawer), and the movement records who posted it.
+5. Cash paid back for a reversed payment or a refund leaves the open drawer of the person who pays it out; the movement register shows the drawer that took the original payment (`original_drawer_id`).
+6. Record actual count, difference, closing actor/time and investigate discrepancy. A CLOSED drawer cannot receive new movements.
 
 ## Integrity rules for future implementation
 - Use DECIMAL for money; no floating-point arithmetic. Reject zero/negative financial amounts unless schema explicitly defines a zero-allowed field.

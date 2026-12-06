@@ -281,6 +281,7 @@ final class ExaminationApi extends ApiModule
                     $subject['result_status'],
                 ]);
             }
+            $this->audit((int) $session['user_id'], null, $instituteId, 'EXAM_ATTEMPT_RECORDED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -418,6 +419,7 @@ final class ExaminationApi extends ApiModule
                 json_encode($after, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 $reason, $session['user_id'],
             ]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'EXAM_RESULT_CORRECTED', 'SUCCESS');
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -540,6 +542,8 @@ final class ExaminationApi extends ApiModule
             }
             $save = $pdo->prepare("UPDATE student_certificates SET issue_status='ISSUED',certificate_number=?,issued_on=?,remarks=?,issued_by=? WHERE id=? AND institute_id=? AND issue_status='NOT_ISSUED'");
             $save->execute([$number,$date,$remarks,$session['user_id'],$certificateId,$instituteId]);
+            // The NTC is the most consequential Principal action: log it like other sensitive actions.
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_ISSUED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();

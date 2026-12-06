@@ -138,11 +138,13 @@ final class FeeReadApi extends ApiModule
         $pdo=$this->db;
         $pdo->beginTransaction();
         try {
-            $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE id=? AND institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");
-            $drawer->execute([$drawerId,$instituteId,$session['user_id']]);
+            // The Principal (fees.sensitive) may adjust any open drawer of the institute, so a shortage or excess found
+            // when counting a cashier's drawer is corrected before it is closed. The movement records who posted it.
+            $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE id=? AND institute_id=? AND status='OPEN' FOR UPDATE");
+            $drawer->execute([$drawerId,$instituteId]);
             if(!$drawer->fetchColumn()) {
                 $pdo->rollBack();
-                ApiResponse::error('DRAWER_NOT_OPEN','Open drawer was not found for this collector.',404);
+                ApiResponse::error('DRAWER_NOT_OPEN','Open drawer was not found in this institute.',404);
             }
             $stmt=$pdo->prepare('INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,reason,created_by) VALUES (?,?,?,?,NULL,?,?,?)');
             $stmt->execute([$instituteId,$drawerId,$type,'MANUAL_ADJUSTMENT',Money::formatCents($amount),$reason,$session['user_id']]);
@@ -157,22 +159,34 @@ final class FeeReadApi extends ApiModule
     public function cashDrawers(array $session,int $instituteId):never
     {
         $this->authorizeInstitute($session,$instituteId,'fees.view');
-        $stmt=$this->db->prepare('SELECT id,opened_by,opened_at,opening_balance,closed_by,closed_at,expected_closing_balance,actual_closing_balance,difference_amount,closing_note,status FROM cash_drawer_sessions WHERE institute_id=? ORDER BY opened_at DESC');
-        $stmt->execute([$instituteId]);ApiResponse::json(['data'=>$stmt->fetchAll()]);
+        $this->respondList(
+            'SELECT d.id,d.opened_by,opener.username AS opened_by_name,d.opened_at,d.opening_balance,d.closed_by,closer.username AS closed_by_name,d.closed_at,
+                    d.expected_closing_balance,d.actual_closing_balance,d.difference_amount,d.closing_note,d.status',
+            'FROM cash_drawer_sessions d JOIN users opener ON opener.id=d.opened_by LEFT JOIN users closer ON closer.id=d.closed_by',
+            'd.institute_id=?', [$instituteId], 'd.opened_at DESC, d.id DESC',
+            ['opener.username', 'd.status', 'd.closing_note', 'CAST(d.id AS CHAR)'],
+            ['status' => 'd.status'],
+        );
     }
 
     public function cashMovementRegistry(array $session,int $instituteId):never
     {
         $this->authorizeInstitute($session,$instituteId,'fees.view');
-        $stmt=$this->db->prepare(
+        // Cash taken back for a reversed payment or a refund leaves the drawer of the person who pays it out, which is
+        // usually not the drawer that took the original payment (that one is often closed by then). original_drawer_id
+        // names the drawer that received the reversed payment, so both sides can be traced.
+        $this->respondList(
             'SELECT m.id,m.cash_drawer_session_id,m.movement_type,m.source_type,m.source_id,
-                    m.amount,m.reason,m.created_by,u.username AS created_by_name,m.created_at
-             FROM cash_drawer_movements m
+                    m.amount,m.reason,m.created_by,u.username AS created_by_name,m.created_at,
+                    original.cash_drawer_session_id AS original_drawer_id',
+            "FROM cash_drawer_movements m
              JOIN users u ON u.id=m.created_by
-             WHERE m.institute_id=?
-             ORDER BY m.created_at DESC,m.id DESC'
+             LEFT JOIN fee_payment_reversals r ON m.source_type='REVERSAL' AND r.id=m.source_id AND r.institute_id=m.institute_id
+             LEFT JOIN fee_payments original ON original.id=r.original_payment_id AND original.institute_id=r.institute_id",
+            'm.institute_id=?', [$instituteId], 'm.created_at DESC, m.id DESC',
+            ['u.username', 'm.movement_type', 'm.source_type', 'm.reason', 'CAST(m.cash_drawer_session_id AS CHAR)'],
+            ['movement_type' => 'm.movement_type'],
         );
-        $stmt->execute([$instituteId]);ApiResponse::json(['data'=>$stmt->fetchAll()]);
     }
 
     public function feePaymentRegistry(array $session,int $instituteId):never
