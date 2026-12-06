@@ -523,5 +523,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .record-card-field .p-inputnumber-input { width: 100%; min-width: 0; }
 .record-card-wide { grid-column: span 2; }
 .record-card-computed { display: flex; align-items: center; min-height: 2.6rem; font-size: .95rem; font-weight: 600; color: #1f3550; }
+.record-subrows { display: grid; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #d8e2ee; }
+.record-subrows-title { font-size: .8rem; font-weight: 700; color: #1f3550; }
+.record-subrows-title small { font-weight: 500; color: #5b6b7d; }
+.record-subrows-grid { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr) 2.4rem; gap: 6px 10px; align-items: center; }
+.record-subrows-grid .p-inputtext, .record-subrows-grid .p-inputnumber, .record-subrows-grid .p-inputnumber-input { width: 100%; min-width: 0; }
+.record-subrows-head { font-size: .74rem; font-weight: 600; color: #5b6b7d; }
+.record-subrows-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.record-subrows-summary { font-size: .8rem; font-weight: 600; color: #1f3550; }
+@media (max-width: 600px) { .record-subrows-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr) 2.4rem; } .record-subrows-grid > :first-child { grid-column: 1 / -1; } .record-subrows-head { display: none; } }
 @media (max-width: 900px) { .record-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .record-card-grid { grid-template-columns: minmax(0, 1fr); } .record-card-wide { grid-column: auto; } }
