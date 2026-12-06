@@ -9,7 +9,7 @@ This is the governing design workflow. Initial exam-attempt, subject-result and 
 5. Repeat supplementary attempts as needed without changing previous attempts. Determine course completion from the required course-year outcomes.
 6. Record the CTS final certificate as NOT_ISSUED until authorized issuance is confirmed. The issue date cannot precede the latest result declaration or be in the future (`CERTIFICATE_DATE_INVALID`). On issue, record a non-blank certificate number, issue date and issuing user (`issued_by`); `recorded_by` remains the user who created the certificate record.
 
-The local action is labelled **Record official NTC**. It creates the local certificate record; actual official issuance details remain separately recorded with the official number, issue date, and recording/issuing actors. The ERP does not track AITT readiness evidence for attendance, formative assessment, or CBT/practical fee status. Add a cycle-specific checklist only after the applicable DGT circular and approved local workflow are confirmed.
+The local action is labelled **Record official NTC**. It creates the local certificate record; actual official issuance details remain separately recorded with the official number, issue date, and recording/issuing actors. The ERP records one attendance percentage per attempt (80% required for a regular trainee, with the Principal's relaxation below it), but it does not maintain a separate AITT readiness submission, formative-assessment evidence file or CBT/practical fee status. Add a cycle-specific checklist only after the applicable DGT circular and approved local workflow are confirmed.
 
 ## Failure and control paths
 - Reject an attempt for an enrollment from another institute or one without an approved admission.
@@ -20,5 +20,5 @@ The local action is labelled **Record official NTC**. It creates the local certi
 - Restrict entry and correction of results and certificate status to explicitly authorized institute roles.
 
 ## Open design inputs
-Approved passing thresholds, official exam identifiers/terminology, and authority-required certificate fields remain unspecified; do not infer them.
+The passing thresholds are approved and enforced: **60% for Trade Practical and Formative Assessment, 33% for other applicable subjects** (`SUBJECT_PASS_MARK_MISMATCH`; DGT trade curriculum "pass regulation"; see `docs/MASTER_BLUEPRINT.md` Regulatory rules). Official exam identifiers/terminology and authority-required certificate fields remain **OPEN** until an official source is approved; do not infer them. Track them in `docs/OPEN_DECISIONS.md`.
 

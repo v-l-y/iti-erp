@@ -1,0 +1,78 @@
+# Changelog
+
+Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
+
+## 6 December 2026 — Open-decision status review
+
+- Recorded the December 2026 DET/BCECEB/ITICAT review of the still-open regulatory items.
+- **SIDH fields:** DGT CTS-2026 Annexure-II and the Annexure-I API sample both enumerate 22 fields; no DGT-notified 23rd field was found (a 23-field checklist circulates from a State portal). The export mapping and the accepted `TraineeType` value remain open.
+- **Admission type vs State quota:** no official mapping from `PRIVATE`/`TRAINEE` to a quota, district or open seat was found. Trainee type and reservation category stay independent; quota logic applies only to a government institute with an ITICAT-sourced admission (project decision).
+- **Cross-institute identity:** de-duplication is central (NCVT/SIDH/PRN and DET). A future check is a logged soft check at the multi-institute/DET level, never a hard block at one ITI (project decision).
+- **Bihar BC/EBC vs central OBC:** confirmed as distinct lists with no auto-conversion; a reservation is valid only under the Bihar rules for a Bihar-domicile candidate. Item 8 is closed and moved to `docs/OPEN_DECISIONS.md` Confirmed decisions.
+- **Non-domicile:** for ITICAT/government seats, reserved categories require Bihar domicile and a non-domicile candidate is considered only in the open/UR pool; private direct admission is configurable, defaulting to UR/Management with an explicit flag (project decision; a DET rule is still open).
+- **Session cut-offs:** 2026-27 is notified and closed (15.10.2026); no CTS-2027/2028 calendar was found. Cut-off and seat-matrix data stay year-driven and empty until the official calendar is released; previous-year numbers are never carried forward (project decision).
+- Updated `docs/OPEN_DECISIONS.md`, `docs/SIDH_INTEGRATION.md`, `docs/MASTER_BLUEPRINT.md`, `docs/API_CONTRACT.md`, `docs/modules/admission/BLUEPRINT.md`, `docs/modules/admission/WORKFLOW.md`, `docs/modules/institute/BLUEPRINT.md` and `docs/modules/academic/BLUEPRINT.md`. Documentation-only; no application code, schema or migration was modified.
+
+## 6 December 2026 — Documentation alignment
+
+- Completed a read-only audit of all project Markdown files and aligned the documents with the approved decisions and the implemented code/schema.
+- Fixed the Principal/Administrator authority contradiction: only the **Principal** (`users.manage`, Principal-only) invites or replaces a Principal. Updated `backend/README.md`, the authentication blueprint/workflow, `README.md` and `DEPLOYMENT.md`.
+- Rewrote the admission API section for the **4 December 2026 nine-section form** and removed the stale "22 fields only" and "email mandatory" claims.
+- Removed obsolete seat-matrix/instructor-IPRN and post-cutoff late-entry claims; corrected the ITSU upgrade description (it removes five columns, not adds them).
+- Corrected exam pass marks (60% practical/formative, 33% other) and the fee-structure rule (structure in force on the admission date).
+- Reconciled Bihar reservation categories with the schema: `UR`, `EWS`, `BC`, `EBC`, `RCG`, `SC`, `ST` plus domicile; documented RCG female-only, SC/ST agreement and EWS restrictions.
+- Separated the **module sequence** from the **operational workflow**.
+- Added `docs/README.md`, `docs/DATABASE.md`, `docs/PERMISSIONS.md`, `docs/ERROR_CODES.md`, `docs/SIDH_INTEGRATION.md`, `docs/CERTIFICATE_WORKFLOW.md`, `docs/OPEN_DECISIONS.md`, `docs/CHANGELOG.md`, `docs/modules/institute/BLUEPRINT.md` and `docs/modules/academic/BLUEPRINT.md`.
+- Corrected deployment requirements: `openssl` is required; `mbstring` is not used.
+- This change is documentation-only; no application code, schema or migration was modified.
+
+## 5 December 2026 — Bihar reservation category
+
+- Added the Bihar reservation category `UR`, `EWS`, `BC`, `EBC`, `RCG`, `SC`, `ST` and the Bihar permanent-resident (`bihar_domicile`) answer beside the SIDH category.
+- Schema rules: domicile required with the category; `RCG` female-only; `SC`/`ST` must agree with the SIDH category; `EWS` requires SIDH `GENERAL` with EWS Yes.
+- Migration: `upgrade-bihar-reservation.php` (additive).
+
+## 4 December 2026 — Admission baseline and scope decisions
+
+- Approved the **nine-section final admission form**: institute/batch, personal details, category/disability, address, educational qualifications, admission details/undertaking, identity/APAAR, supporting-document checklist, declaration.
+- Admission review fixes: qualification subject basis, Principal certificate/equivalence verification, append-only qualification history, encrypted Aadhaar, optional email with portal-stage requirement (`EMAIL_REQUIRED_FOR_PORTAL`).
+- Removed the NCVT MIS **seat matrix** screen and **instructor IPRN** from the current Private ITI ERP scope; batch capacity comes solely from CTS unit strength.
+- Added certificate draft columns (`draft_certificate_number`, `draft_issued_on`) with Principal-only final issue.
+- Second review: only the Principal activates an already-active batch; global masters are deactivated, never deleted; NTC number unique across every institute; approved seat-matrix evidence and instructor IPRN are not in scope.
+- Loaded the institute's existing paper admission list once as pending applications (loader outside the ERP); approval now requires the undertaking and declaration (`APPLICATION_INCOMPLETE`).
+- SIDH verification and PRN are recorded after local approval; they are not approval prerequisites.
+
+## 3 December 2026 — Fee account opening and SRN timing
+
+- Fee rate rule: an account always charges the trade's activated structure **in force on the trainee's admission date** (latest `effective_from` on or before that date, then the higher version), including a late recovery opening.
+- Approval opens the fee account when such a structure exists; otherwise the enrollment shows "Fee account pending: fee structure required" and the Principal opens it later with a reason.
+- SRN is not known at admission; the State portal issues it at the DET upload (`MIGRATED`), after which it is required and locked. SIDH verification later gives the PRN.
+
+## 2 December 2026 — Academic session normalization and trade entry
+
+- `academic_sessions` stores one official `session_year` and `session_code`; `academic_intakes` references it and is unique on `(academic_session_id, training_pattern)`.
+- Admission session codes are resolved through the session master; `dgt_session`/`dgt_session_code` remain derived API aliases.
+- CTS trade entry fields: syllabus qualification text, subject condition, minimum age, optional maximum age and internal entry codes.
+- Migration: `upgrade-academic-sessions.php`, `upgrade-trade-entry-text.php`, `upgrade-course-year-intakes.php`.
+
+## 1 December 2026 — Core setup, permissions and removals
+
+- Administrator permission policy: operational grants only; Principal-only actions cannot be granted to an Administrator.
+- Imported admission list (`admission_import_rows`, `/admissions/imports`) removed; migration backs up rows to JSON before dropping the table.
+- Legacy `role_permissions` table removed from upgraded databases after grants are held per membership.
+- Verified DGT master data entered for the development database (Electrician, Fitter, Mechanic Diesel, Data Entry Operator; 2025/2026 intakes).
+
+## 30 November 2026 — Derived batch capacity
+
+- Batch capacity is derived from the linked CTS trade unit strength; no batch-specific seat limit or seat-matrix evidence is used.
+- Seat Availability filters by intake/trade and shows capacity, approved admissions, vacancies and pending applications.
+
+## 21 November 2026 — Academic Intake and batch implementation
+
+- Academic Intake master and history, batch/course-year creation, institute UI/API changes and admission calendar checks added.
+- Trade units start `PENDING`; ITSU creation, batch creation/activation and admission require `AFFILIATED` status and an order number.
+
+## Historical verification records
+
+- `docs/ACADEMIC_SESSION_REVIEW.md` — 2 December 2026 session review (point-in-time).
+- `docs/MASTER_BLUEPRINT.md` — dated verification notes (1 and 4 December 2026). These counts are historical; test scripts are recreated temporarily and are not kept in the repository.

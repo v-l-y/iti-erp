@@ -13,7 +13,8 @@ Institute-scoped recording of student CTS exam outcomes, supplementary attempts,
 - A certificate marked `ISSUED` must have a non-blank certificate number, issue date and issuing user. `NOT_ISSUED` must not carry those issue details.
 - Keep all records institute-scoped. `recorded_by` identifies who created the certificate record; `issued_by` identifies who confirmed issuance.
 
-## Proposed tables
+## Examination tables
+These tables are present in the consolidated `schema.sql` (the schema section still carries the historical "proposed design" label; the definitions are implemented). Their presence does not prove every existing database has been upgraded.
 - `student_exam_attempts`: one row per enrollment, course year and attempt number; records main/supplementary type and the published overall status.
 - `student_exam_subject_results`: paper/subject result details for an attempt; supports identification of failed papers and supplementary follow-up.
 - `student_certificates`: one CTS final certificate status per enrollment, including issue details when issued.
@@ -29,5 +30,5 @@ Institute-scoped recording of student CTS exam outcomes, supplementary attempts,
 Correct only the latest attempt for an active enrollment and only before a CTS certificate is issued. A correction requires a reason, recalculates the overall outcome from all subject results, and stores before/after snapshots with the actor. Earlier attempts and subject names remain unchanged.
 
 ## Dependencies and status
-Depends on admissions/enrollments, the batch Course Year plan (with training dates), and CTS trade duration. Pass marks (60% Trade Practical and Formative Assessment, 33% others), the 80% attendance rule and the AITT timing are enforced from the sources listed in the master blueprint. Official exam identifiers and certificate authority-specific fields are not specified and need an approved source before adding them.
+Depends on admissions/enrollments, the batch Course Year plan (with training dates), and CTS trade duration. Pass marks (60% Trade Practical and Formative Assessment, 33% others), the 80% attendance rule and the AITT timing are enforced from the sources listed in the master blueprint. Official exam identifiers and certificate authority-specific fields are **OPEN** and need an approved source before adding them (`docs/OPEN_DECISIONS.md`).
 

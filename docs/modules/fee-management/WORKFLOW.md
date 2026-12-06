@@ -1,6 +1,6 @@
 # Fee Management V1 — Workflow Blueprint
 
-Status: Current institute fee workflows are implemented against the proposed schema. This is not a production-readiness claim.
+Status: Current institute fee workflows are implemented against the consolidated schema. This is not a production-readiness claim.
 Schema source: `backend/database/schema.sql`, Fee Management section (17 tables).
 
 ## Scope and boundaries
@@ -33,15 +33,15 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 ## Business workflows
 
 ### A. Fee configuration and activation
-1. Authorized institute principal/administrator defines institute fee heads.
+1. The Principal (`fees.sensitive`, Principal-only) defines institute fee heads. An Administrator cannot create fee heads.
 2. Draft one fee structure for a selected CTS trade and enter fee-head amounts.
 3. Validate heads belong to the same institute, nonnegative amounts, correct version, and effective dates.
 4. Activate structure after approval; there must be at most one ACTIVE structure per institute+trade.
 5. On a revision, retain historical version and existing student-account bindings; activate a successor version only after retiring the old ACTIVE version. Do not rewrite posted historical charges.
 
 ### B. Student fee account and charges
-1. On eligible enrollment, validate that its institute and CTS trade match the active structure; create exactly one fee account per institute+enrollment.
-2. Pin the fee structure version, create itemized charges and the initial CHARGE ledger entries atomically. The active structure is the charge snapshot: every non-zero item is posted, even if its fee head was deactivated after activation (an inactive head only cannot be used in new structures). Effective dates are checked against the India (Asia/Kolkata) date.
+1. On eligible enrollment, validate that its institute and CTS trade match a structure **in force on the trainee's admission date** (current or since superseded: the latest `effective_from` on or before that date, then the higher version); create exactly one fee account per institute+enrollment.
+2. Pin that fee structure version, create itemized charges and the initial CHARGE ledger entries atomically. The pinned structure is the charge snapshot: every non-zero item is posted, even if its fee head was deactivated after activation (an inactive head only cannot be used in new structures). Effective dates are checked against the India (Asia/Kolkata) date. A late account opening never applies a newer rate.
 3. Never silently reprice existing accounts when a fee structure is revised. Any authorized charge correction uses approved adjustment records and balancing ledger entries.
 4. When an enrollment is WITHDRAWN or CANCELLED its fee account stays OPEN. The enrollment-status response returns the account id and balance, and staff settle outstanding dues or request a refund of any credit through workflows C-F here. Nothing is refunded or written off automatically. Fee dues never block exams or the NTC.
 
