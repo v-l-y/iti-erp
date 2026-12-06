@@ -613,6 +613,11 @@ CREATE TABLE students (
     has_disability BOOLEAN NOT NULL,
     pwd_category ENUM('BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY') NULL,
     economically_weaker_section BOOLEAN NOT NULL,
+    -- Bihar reservation category and domicile (owner decision 5 December 2026), kept beside the SIDH category:
+    -- BCECEB ITICAT prospectus section 5 (UR, SC, ST, EBC, BC, RCG, EWS) and the Bihar permanent-resident certificate.
+    -- NULL only for trainees recorded before this field; required on every new or edited application.
+    state_reservation_category ENUM('UR','EWS','BC','EBC','RCG','SC','ST') NULL,
+    bihar_domicile BOOLEAN NULL,
     apaar_id CHAR(12) NULL,
     apaar_consent BOOLEAN NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -635,7 +640,14 @@ CREATE TABLE students (
         ((perm_pin_code IS NULL OR perm_pin_code REGEXP '^[1-9][0-9]{5}$') AND (corr_pin_code IS NULL OR corr_pin_code REGEXP '^[1-9][0-9]{5}$')),
     CONSTRAINT chk_student_pwd_category CHECK
         ((has_disability = FALSE AND pwd_category IS NULL)
-         OR (has_disability = TRUE AND pwd_category IS NOT NULL))
+         OR (has_disability = TRUE AND pwd_category IS NOT NULL)),
+    CONSTRAINT chk_student_state_category CHECK
+        ((state_reservation_category IS NULL AND bihar_domicile IS NULL)
+         OR (state_reservation_category IS NOT NULL AND bihar_domicile IS NOT NULL
+             AND (state_reservation_category <> 'RCG' OR gender = 'FEMALE')
+             AND ((state_reservation_category = 'SC') = (category = 'SC'))
+             AND ((state_reservation_category = 'ST') = (category = 'ST'))
+             AND (state_reservation_category <> 'EWS' OR (category = 'GENERAL' AND economically_weaker_section = TRUE))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- A trainee's qualification records, one per level (no duplicate qualification data). The percentage is derived

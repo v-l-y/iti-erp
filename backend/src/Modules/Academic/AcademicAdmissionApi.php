@@ -359,6 +359,7 @@ final class AcademicAdmissionApi extends ApiModule
             "SELECT a.id, a.student_id, st.full_name, st.mobile_number, st.email,
                     st.uid_last4, st.gender, st.date_of_birth, st.father_guardian_name, st.mother_name, st.category,
                     st.highest_qualification, st.has_disability, st.pwd_category, st.economically_weaker_section,
+                    st.state_reservation_category, st.bihar_domicile,
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,
@@ -614,6 +615,26 @@ final class AcademicAdmissionApi extends ApiModule
         if ($ews && $category !== 'GENERAL') {
             ApiResponse::error('VALIDATION_FAILED', 'EWS applies only to the General (unreserved) category.', 422);
         }
+        // Bihar reservation category and domicile (owner decision 5 December 2026), beside the SIDH category:
+        // BCECEB ITICAT prospectus section 5 lists UR, SC, ST, EBC, BC, RCG (reserved category girls) and EWS.
+        // Only the unambiguous links to the SIDH answers are enforced; BC/EBC against OBC follows the trainee's
+        // certificates (the State and central backward-class lists differ), so it is not checked here.
+        $stateCategory = $student['state_reservation_category'] ?? null;
+        $domicile = $student['bihar_domicile'] ?? null;
+        if (!in_array($stateCategory, self::STATE_CATEGORIES, true) || !is_bool($domicile)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Choose the Bihar reservation category and say whether the trainee is a Bihar permanent resident.', 422,
+                ['fields' => ['state_reservation_category' => 'Choose the Bihar reservation category.', 'bihar_domicile' => 'Answer Yes or No.']]);
+        }
+        $stateError = match (true) {
+            $stateCategory === 'RCG' && $gender !== 'FEMALE' => 'RCG (reserved category girls) applies only to female trainees.',
+            ($stateCategory === 'SC') !== ($category === 'SC') => 'SC must be chosen in both the SIDH category and the Bihar category.',
+            ($stateCategory === 'ST') !== ($category === 'ST') => 'ST must be chosen in both the SIDH category and the Bihar category.',
+            $stateCategory === 'EWS' && !($category === 'GENERAL' && $ews) => 'Bihar EWS needs SIDH category General with EWS Yes.',
+            default => null,
+        };
+        if ($stateError !== null) {
+            ApiResponse::error('STATE_CATEGORY_MISMATCH', $stateError, 422, ['fields' => ['state_reservation_category' => $stateError]]);
+        }
         // Aadhaar is optional: SIDH has a non-Aadhaar trainee flow. When given it must be a valid UIDAI number.
         // Leaving uid_number out keeps the Aadhaar already on record (edit or re-admission: the form only sees it masked).
         $uidGiven = array_key_exists('uid_number', $student);
@@ -672,6 +693,8 @@ final class AcademicAdmissionApi extends ApiModule
                 'has_disability' => $hasDisability,
                 'pwd_category' => $pwdCategory,
                 'economically_weaker_section' => $ews,
+                'state_reservation_category' => $stateCategory,
+                'bihar_domicile' => $domicile,
                 ...$address,
                 'apaar_id' => $apaar,
                 'apaar_consent' => $apaar === null ? null : true,
@@ -973,8 +996,10 @@ final class AcademicAdmissionApi extends ApiModule
                 // A trainee recorded before the final admission form gets the new details (address, APAAR) filled in;
                 // every detail already on record must match.
                 $legacy = $existing['perm_address_line'] === null;
+                $stateMissing = $existing['state_reservation_category'] === null;
+                $fillIn = [...($legacy ? self::BASELINE_STUDENT_FIELDS : []), ...($stateMissing ? self::STATE_STUDENT_FIELDS : [])];
                 $storedQualifications = $this->storedQualifications($instituteId, (int) $reuseId);
-                if (!$this->traineeDetailsMatch($legacy ? array_diff_key($student, array_flip(self::BASELINE_STUDENT_FIELDS)) : $student, $existing)
+                if (!$this->traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
                     || ($storedQualifications !== [] && !$this->qualificationsMatch($admission['qualifications'], $storedQualifications))) {
                     $pdo->rollBack();
                     ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
@@ -994,7 +1019,7 @@ final class AcademicAdmissionApi extends ApiModule
                     ApiResponse::error('STUDENT_ADMISSION_EXISTS', 'Trainee already has an active or pending admission.', 409);
                 }
                 $studentId = (int) $reuseId;
-                if ($legacy) $this->updateStudent($instituteId, $studentId, array_intersect_key($student, array_flip(self::BASELINE_STUDENT_FIELDS)));
+                if ($fillIn !== []) $this->updateStudent($instituteId, $studentId, array_intersect_key($student, array_flip($fillIn)));
             } else {
                 // UID is an identity signal. An explicit reuse is required when it already exists.
                 if (($student['uid_hash'] ?? null) !== null) {
@@ -1050,6 +1075,11 @@ final class AcademicAdmissionApi extends ApiModule
         }
         ApiResponse::json(['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'admission_status' => 'PENDING'], 201);
     }
+
+    private const STATE_CATEGORIES = ['UR', 'EWS', 'BC', 'EBC', 'RCG', 'SC', 'ST'];
+
+    /** Bihar reservation fields (5 December 2026); a trainee recorded earlier has them empty and gets them filled in. */
+    private const STATE_STUDENT_FIELDS = ['state_reservation_category', 'bihar_domicile'];
 
     /** Student columns added by the final admission form; a trainee recorded earlier has them empty. */
     private const BASELINE_STUDENT_FIELDS = ['perm_address_line', 'perm_village_city', 'perm_block_locality', 'perm_district', 'perm_state', 'perm_pin_code',
@@ -1301,7 +1331,7 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
-                        a.portal_status, a.prn, a.admission_undertaking, a.declaration_accepted, s.date_of_birth,
+                        a.portal_status, a.prn, a.admission_undertaking, a.declaration_accepted, s.date_of_birth, s.state_reservation_category,
                         s.highest_qualification, q.qualification_level, q.subject_basis
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
                  LEFT JOIN student_qualifications q ON q.id = a.eligibility_qualification_id AND q.institute_id = a.institute_id
@@ -1329,9 +1359,11 @@ final class AcademicAdmissionApi extends ApiModule
             if ($decision === 'APPROVED') {
                 // An application recorded without the signed undertaking and declaration (for example one loaded from a
                 // paper list with placeholder details) has to be completed through Edit before it can be approved.
-                if (!(int) $admission['admission_undertaking'] || !(int) $admission['declaration_accepted']) {
+                // A locally editable application also needs the Bihar reservation category (added 5 December 2026).
+                if (!(int) $admission['admission_undertaking'] || !(int) $admission['declaration_accepted']
+                    || ($admission['state_reservation_category'] === null && in_array($admission['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true))) {
                     $pdo->rollBack();
-                    ApiResponse::error('APPLICATION_INCOMPLETE', 'Complete the application (edit it, check every detail and record the signed undertaking and declaration) before approving it.', 422);
+                    ApiResponse::error('APPLICATION_INCOMPLETE', 'Complete the application (edit it, check every detail, choose the Bihar reservation category and record the signed undertaking and declaration) before approving it.', 422);
                 }
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->lockAdmissionBatch($instituteId, $batchId);
@@ -1473,7 +1505,11 @@ final class AcademicAdmissionApi extends ApiModule
             $student = $admission['student'];
             $storedStudent = $pdo->prepare('SELECT * FROM students WHERE id = ? AND institute_id = ? FOR UPDATE');
             $storedStudent->execute([$current['student_id'], $instituteId]);
-            $hasProfileChanges = !$this->traineeDetailsMatch($student, $storedStudent->fetch())
+            $storedRow = $storedStudent->fetch();
+            // A trainee recorded before the Bihar reservation fields gets them filled in; that is not a profile change.
+            $stateFill = $storedRow['state_reservation_category'] === null
+                ? array_intersect_key($student, array_flip(self::STATE_STUDENT_FIELDS)) : [];
+            $hasProfileChanges = !$this->traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow)
                 || !$this->qualificationsMatch($admission['qualifications'], $this->storedQualifications($instituteId, (int) $current['student_id']));
             if ($hasProfileChanges) {
                 $otherAdmission = $pdo->prepare(
@@ -1485,6 +1521,8 @@ final class AcademicAdmissionApi extends ApiModule
                     ApiResponse::error('SHARED_TRAINEE_PROFILE_LOCKED', 'This trainee profile is linked to another admission. Keep its saved details and resolve profile discrepancies through the official process.', 409);
                 }
             }
+            // With other profile changes the full update below writes them together (the database check compares them).
+            if ($stateFill !== [] && !$hasProfileChanges) $this->updateStudent($instituteId, (int) $current['student_id'], $stateFill);
             if ($hasProfileChanges) {
                 $this->updateStudent($instituteId, (int) $current['student_id'], $student);
                 // The admission's eligibility link is released first so a level removed in the correction can go.

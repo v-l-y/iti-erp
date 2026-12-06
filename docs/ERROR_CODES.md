@@ -1,0 +1,232 @@
+# API Error Codes
+
+## Response shape
+
+```json
+{
+  "error": {
+    "code": "INVALID_JSON",
+    "message": "Request body must be a JSON object.",
+    "details": {}
+  },
+  "request_id": "request-correlation-id"
+}
+```
+
+`error.code` is stable and suitable for client decisions. `error.message` is for display and must not expose SQL, secrets, tokens or stack traces. `error.details.fields` is used for field-level validation; `error.requestId` is exposed to the frontend as `requestId`.
+
+Use a stable code in the client, not the message text. Messages may change.
+
+## Shared kernel and HTTP codes
+
+| Code | Typical status | Meaning |
+|---|---|---|
+| `INVALID_JSON` | 400 | Body is malformed JSON or not a JSON object |
+| `UNAUTHENTICATED` | 401 | Protected request has no valid session |
+| `FORBIDDEN` | 403 | Authenticated but lacks the required membership or grant |
+| `ORIGIN_DENIED` | 403 | Origin is not configured/allowed |
+| `CSRF_FAILED` | 403 | CSRF token is missing or invalid |
+| `PASSWORD_CHANGE_REQUIRED` | 403 | Administrator must replace the temporary password first |
+| `NOT_FOUND` | 404 | No route or handler matched |
+| `METHOD_NOT_ALLOWED` | 405 | Method not accepted; `Allow` header lists allowed methods |
+| `DATA_CONFLICT` | 409 | Database constraint conflicts with existing data |
+| `PAYLOAD_TOO_LARGE` | 413 | Body exceeds 1 MB |
+| `VALIDATION_FAILED` | 422 | Request shape or route-specific field rules failed |
+| `LOGIN_RATE_LIMITED` | 429 | Login attempt limit reached |
+| `INTERNAL_ERROR` | 500 | Unexpected failure |
+| `SERVICE_UNAVAILABLE` | 503 | Database temporarily unavailable |
+| `INSTITUTE_REQUIRED` | 400 | Request is missing a valid institute context |
+| `INSTITUTE_NOT_FOUND` | 404 | Institute does not exist or is outside the membership |
+| `INSTITUTE_ACCESS_DENIED` | 403 | Membership does not grant access to the institute |
+| `CORE_RECORD_NOT_FOUND` | 404 | Generic core master record not found |
+| `CTS_TRADE_NOT_FOUND` | 404 | CTS trade not found |
+| `SHIFT_NOT_FOUND` | 404 | Shift not found |
+
+## Authentication and membership
+
+| Code | Meaning |
+|---|---|
+| `INVALID_CREDENTIALS` | Username/email or password is wrong |
+| `INVALID_INVITATION` | Invitation or activation token is invalid, used or expired |
+| `INVALID_RESET_TOKEN` | Password-reset token is invalid, used or expired |
+| `PASSWORD_POLICY_FAILED` | Password does not meet the 12-character minimum |
+| `PASSWORD_REUSE` | New password matches the current password |
+| `PASSWORD_CHANGE_NOT_REQUIRED` | Password change attempted without a temporary-password requirement |
+| `BOOTSTRAP_NOT_AUTHORIZED` | First-institute setup authorization is absent or expired |
+| `BOOTSTRAP_ALREADY_USED` | First-institute setup authorization was already consumed |
+| `PRINCIPAL_REQUIRED` | Action requires a Principal membership |
+| `ADMINISTRATOR_REQUIRED` | Action requires an Administrator membership |
+| `ADMINISTRATOR_ALREADY_ACTIVE` | Institute already has an active Administrator |
+| `ADMINISTRATOR_NOT_FOUND` | Administrator membership not found |
+| `MEMBERSHIP_NOT_FOUND` | Institute membership not found |
+| `PRINCIPAL_CONFLICT` | Principal invitation/handover conflicts with the current membership |
+| `PRINCIPAL_REVOCATION_DENIED` | Operation would remove the last Principal |
+| `SELF_REVOCATION_DENIED` | User cannot revoke their own access in this way |
+| `MIS_CODE_EXISTS` | ITI MIS code is already used |
+| `MIS_CODE_READ_ONLY` | ITI MIS code cannot be changed after setup |
+
+## Core masters
+
+| Code | Meaning |
+|---|---|
+| `TRADE_UNIT_EXISTS` | Unit number already exists in the institute |
+| `TRADE_UNIT_NOT_ELIGIBLE` | Unit is inactive, unaffiliated or otherwise not eligible |
+| `AFFILIATION_REQUIRED` | Trade unit must be `AFFILIATED` with an order number |
+| `AFFILIATION_UNCHANGED` | Affiliation change has the same status and order number |
+| `ITSU_EXISTS` | Active ITSU mapping already exists |
+| `ITSU_NOT_ELIGIBLE` | Trade unit, shift or status is not eligible for ITSU creation |
+
+## Academic structure
+
+| Code | Meaning |
+|---|---|
+| `INTAKE_NOT_ACTIVE` | Selected Academic Intake is not `ACTIVE` |
+| `INVALID_TRAINING_PATTERN` | Intake pattern does not match the trade duration |
+| `INVALID_INTAKE_SHIFT` | Shift is not valid for the intake pattern |
+| `ITSU_OCCUPIED` | Overlapping batch/course-year dates on the same ITSU |
+| `BATCH_EXISTS` | Generated or supplied batch code already exists |
+| `BATCH_NOT_FOUND` | Batch not found in the institute |
+| `BATCH_NOT_READY` | Batch is not in a state that allows the action |
+| `INVALID_BATCH_TRANSITION` | Batch lifecycle transition is not allowed |
+| `BATCH_HAS_OPEN_TRAINEES` | Batch has pending admissions or active enrollments |
+| `COURSE_YEAR_NOT_FOUND` | Course Year not found |
+| `COURSE_YEAR_NOT_ALLOWED` | Course Year is not allowed for the trade duration or pattern |
+| `COURSE_YEAR_SEQUENCE_INVALID` | Course Year numbers or chronology are invalid |
+| `COURSE_YEAR_INTAKE_MISMATCH` | Course Year intake does not match the batch's original admission intake or session pattern |
+| `COURSE_YEAR_PLAN_REQUIRED` | Course-year plan is missing |
+| `COURSE_YEAR_DATES_REQUIRED` | Training dates are required for the action |
+| `COURSE_YEAR_FINALIZED` | Course Year is finalized and cannot be changed |
+| `COURSE_YEAR_EXAM_CONFLICT` | Date change conflicts with an existing exam record |
+| `ENROLLMENT_OR_YEAR_INVALID` | Enrollment/course-year combination is invalid |
+
+## Admission and enrollment
+
+| Code | Meaning |
+|---|---|
+| `ADMISSION_NOT_FOUND` | Admission not found in the institute |
+| `ADMISSION_CONFLICT` | Admission review conflicts with current data |
+| `ADMISSION_DUPLICATE` | Duplicate admission detected |
+| `ADMISSION_CLOSED` | Intake's admission window has closed |
+| `ADMISSION_BATCH_IMMUTABLE` | Original batch/intake cannot be changed |
+| `INVALID_ADMISSION_DATE` | Date is future, before a known opening, or after the closing date |
+| `INVALID_ADMISSION_TRANSITION` | Admission status transition is not allowed |
+| `APPLICATION_INCOMPLETE` | Undertaking, declaration, Bihar category or another required item is missing |
+| `SEAT_CAPACITY_REACHED` | All seats for the batch are filled |
+| `TRADE_ENTRY_RULES_MISSING` | Trade entry rules are not recorded |
+| `TRADE_QUALIFICATION_NOT_MET` | Qualification level is below the trade requirement |
+| `TRADE_SUBJECTS_NOT_MET` | Required subject condition is not met |
+| `TRADE_MINIMUM_AGE_NOT_MET` | Trainee is below the minimum age |
+| `TRADE_MAXIMUM_AGE_EXCEEDED` | Trainee is above the recorded maximum age |
+| `DGT_SESSION_ELIGIBILITY_FAILED` | Session code or age cut-off check failed |
+| `DUAL_MODE_MISMATCH` | Admission dual-mode answer disagrees with the ITSU |
+| `MOBILE_IN_USE` | Mobile already used by another trainee |
+| `EMAIL_IN_USE` | Email already used by another trainee |
+| `UID_IN_USE` | Aadhaar already used by another trainee |
+| `SRN_IN_USE` | SRN already used by another trainee |
+| `STUDENT_NOT_FOUND` | Trainee record not found |
+| `STUDENT_ADMISSION_EXISTS` | Trainee already has an active/pending admission |
+| `STUDENT_REUSE_REQUIRED` | Existing trainee must be selected explicitly |
+| `STUDENT_DETAILS_MISMATCH` | Submitted identity/profile does not match the stored trainee |
+| `SHARED_TRAINEE_PROFILE_LOCKED` | Trainee profile is linked to another institute/admission and locked |
+| `DUPLICATE_QUALIFICATION` | Same qualification level recorded twice |
+| `QUALIFICATION_ABOVE_HIGHEST` | Qualification record is above the declared highest level |
+| `APAAR_IN_USE` | APAAR ID already recorded |
+| `UNDERTAKING_REQUIRED` | Signed admission undertaking is missing |
+| `DECLARATION_REQUIRED` | Applicant/guardian declaration is missing |
+| `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |
+| `STATE_CATEGORY_MISMATCH` | Bihar category conflicts with SIDH category, gender or EWS rules |
+| `AADHAAR_NOT_RECORDED` | Full Aadhaar requested but none is on record |
+| `INVALID_PORTAL_TRANSITION` | Portal status transition is not allowed |
+| `SRN_REQUIRED` | SRN is required from `MIGRATED` onward |
+| `PRN_REQUIRED` | PRN is required for `SIDH_VERIFIED` or exam entry |
+| `PRN_CONFLICT` | PRN conflicts with an existing value |
+| `EMAIL_REQUIRED_FOR_PORTAL` | Email is required for `MIGRATED`/`SIDH_VERIFIED` |
+| `EMAIL_ALREADY_RECORDED` | Add-email action found an email already on record |
+| `OFFICIAL_SRN_LOCKED` | Recorded SRN cannot be changed locally |
+| `OFFICIAL_PRN_LOCKED` | Recorded PRN cannot be changed locally |
+| `OFFICIAL_ADMISSION_LOCKED` | Migrated/verified admission is protected from local edits |
+| `ENROLLMENT_EXISTS` | Enrollment already exists for the admission/student |
+| `ENROLLMENT_NOT_FOUND` | Enrollment not found |
+| `ENROLLMENT_ALREADY_ENDED` | Only an active enrollment can be ended |
+| `ENROLLMENT_TRANSITION_CONFLICT` | Enrollment changed before the status save |
+
+## Examination and certificate
+
+| Code | Meaning |
+|---|---|
+| `EXAM_ATTEMPT_EXISTS` | Attempt number already exists for the enrollment/course year |
+| `EXAM_ATTEMPT_NOT_FOUND` | Exam attempt not found |
+| `EXAM_SUBJECT_NOT_FOUND` | Subject result not found |
+| `COURSE_RESULTS_INCOMPLETE` | Required course-year results are incomplete |
+| `RESULT_NOT_DECLARED` | Result is not a declared `PASS`/`FAIL`/`ABSENT` with a valid date |
+| `RESULT_MISMATCH` | Overall status disagrees with subject outcomes |
+| `RESULT_DATE_MISMATCH` | Declaration date is before the exam or in the future |
+| `SUBJECT_NOT_IN_CTS_SCHEME` | Subject is not part of the CTS scheme |
+| `SUBJECT_PASS_MARK_MISMATCH` | Marks disagree with 60% practical/formative or 33% other |
+| `CTS_SUBJECTS_REQUIRED` | A main attempt is missing required CTS subjects |
+| `DUPLICATE_SUBJECT_RESULT` | Subject recorded twice in one attempt |
+| `ATTENDANCE_REQUIRED` | Attendance percentage is required for a main attempt |
+| `ATTENDANCE_BELOW_80` | Attendance is below 80% without Principal relaxation |
+| `EXAM_BEFORE_TRAINING_END` | Exam date is before the course year's training end |
+| `SUPPLEMENTARY_BEFORE_RESULT` | Supplementary exam precedes the previous result declaration |
+| `SUPPLEMENTARY_LIMIT_REACHED` | More than three supplementary attempts |
+| `SUPPLEMENTARY_NOT_ALLOWED` | Supplementary attempt not allowed for the state |
+| `SUPPLEMENTARY_SUBJECT_INVALID` | Supplementary subject was not failed/absent earlier |
+| `EXAM_CORRECTION_NOT_LATEST` | Only the latest attempt can be corrected |
+| `EXAM_CORRECTION_UNAVAILABLE` | Correction is not available for this enrollment state |
+| `EXAM_CORRECTION_CERTIFICATE_ISSUED` | Results cannot change after certificate issue |
+| `CERTIFICATE_EXISTS` | Issued certificate cannot be edited as a draft |
+| `CERTIFICATE_NOT_ELIGIBLE` | A required course year has not passed |
+| `CERTIFICATE_DATE_INVALID` | Issue date precedes results or is in the future |
+| `CERTIFICATE_NUMBER_IN_USE` | NTC number already recorded for another trainee |
+| `ENROLLMENT_NOT_COMPLETED` | Enrollment must be completed before certificate issue |
+
+## Fee management
+
+| Code | Meaning |
+|---|---|
+| `FEE_HEAD_EXISTS` | Fee head already exists |
+| `FEE_STRUCTURE_EXISTS` | Fee structure version already exists |
+| `FEE_STRUCTURE_EMPTY` | Fee structure has no items |
+| `FEE_STRUCTURE_NOT_APPLICABLE` | Structure is not for this institute/trade or not in force on the admission date |
+| `FEE_STRUCTURE_NOT_EFFECTIVE` | Structure effective date does not allow the action |
+| `INVALID_FEE_STRUCTURE_STATE` | Structure state is not valid for the action |
+| `FEE_ACCOUNT_EXISTS` | Fee account already exists for the enrollment |
+| `FEE_ACCOUNT_NOT_FOUND` | Fee account not found |
+| `FEE_ACCOUNT_NOT_ELIGIBLE` | Enrollment or in-force structure is missing |
+| `FEE_ACCOUNT_UNAVAILABLE` | Account is not available for the action |
+| `FEE_ACCOUNT_CLOSED` | Account is closed |
+| `FEE_ACCOUNT_STATE_INVALID` | Account state is not valid for the action |
+| `FEE_ACCOUNT_BALANCE_INVALID` | Balance/ledger state is inconsistent |
+| `FEE_ACCOUNT_RECOVERY_REASON_REQUIRED` | Recovery opening of an ended enrollment needs a reason |
+| `ACCOUNT_CONFLICT` | Account changed before the operation |
+| `PAYMENT_VALIDATION_FAILED` | Payment allocation/amount is invalid or exceeds outstanding |
+| `PAYMENT_CONFLICT` | Payment changed before the operation |
+| `PAYMENT_NOT_REVERSIBLE` | Payment cannot be reversed |
+| `IDEMPOTENCY_CONFLICT` | Same idempotency key with a different payload |
+| `IDEMPOTENCY_LEGACY_CONFLICT` | Legacy payment key cannot be replayed |
+| `DUE_DATE_CHANGE_FORBIDDEN` | Administrator cannot move an existing due date |
+| `DUE_DATE_BALANCE_MISMATCH` | Due date conflicts with the outstanding balance |
+| `NEXT_DUE_DATE_REQUIRED` | Remaining balance needs a next due date |
+| `ADJUSTMENT_CONFLICT` | Adjustment changed before the operation |
+| `ADJUSTMENT_EXCEEDS_BALANCE` | Adjustment exceeds the eligible charge balance |
+| `ADJUSTMENT_NOT_PENDING` | Adjustment is not pending |
+| `WAIVER_CONFLICT` | Waiver changed before the operation |
+| `WAIVER_NOT_PENDING` | Waiver is not pending |
+| `WAIVER_VALIDATION_FAILED` | Waiver amount/allocation is invalid |
+| `REFUND_CONFLICT` | Refund changed before the operation |
+| `REFUND_CREDIT_EXCEEDED` | Refund exceeds verified refundable credit |
+| `REFUND_CREDIT_CHANGED` | Refundable credit changed before payout |
+| `REFUND_STATE_INVALID` | Refund state is not valid for the action |
+| `REVERSAL_CONFLICT` | Reversal changed before the operation |
+| `REVERSAL_STATE_INVALID` | Reversal state is not valid for the action |
+| `REVERSAL_BLOCKED_BY_REFUND` | Reversal would invalidate a downstream refund |
+| `CASH_DRAWER_REQUIRED` | Cash operation needs an open collector drawer |
+| `DRAWER_ALREADY_OPEN` | Collector already has an open drawer |
+| `DRAWER_NOT_OPEN` | Collector has no open drawer |
+
+## Notes
+
+- Module handlers may return additional domain codes over time. The code, not the message, is the contract.
+- HTTP status is a guide; always read `error.code` and, for validation, `error.details.fields`.
+- Do not surface raw SQL, secrets, tokens or stack traces to clients.

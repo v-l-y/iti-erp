@@ -6,9 +6,13 @@ repository root on the server unless noted.
 
 ## 1. Server
 
-- PHP 8.3 with `pdo_mysql`, `mbstring` and `openssl`; MariaDB 10.4 or later (tested on MariaDB 10.4.32 locally and on
+- PHP 8.3 with `pdo_mysql`, `ctype`, `json` and `openssl`; MariaDB 10.4 or later (tested on MariaDB 10.4.32 locally and on
   Hostinger's MariaDB; MySQL 8.0.19+ supports the same syntax but has not been tested); a web server (Apache shown).
-- One HTTPS site, for example `https://erp.your-iti.example`. The frontend and the API share this origin.
+  `openssl` is required for Aadhaar encryption (`AadhaarVault`). The code does not use `mbstring`; if a host enables it,
+  that is harmless but not a requirement.
+- This section shows a **single-origin** HTTPS layout, for example `https://erp.your-iti.example`, where the frontend and
+  the API share one host. Section 8 documents the **two-host** production layout used on Hostinger (`https://<domain>` and
+  `https://api.<domain>`); use one layout, not both.
 - Build the frontend once per release (on the server or a build machine): `cd frontend && npm ci && npm run build`.
   This writes `frontend/dist/`. Leave `VITE_API_BASE_URL` empty so the browser calls `/api` on the same site.
 
@@ -67,7 +71,9 @@ Only `frontend/dist` and `backend/public` may be reachable from the web. `backen
    `backend/README.md` shows the exact commands used for the verified 2025 and 2026 sessions.
 2. First Principal: `php backend/bin/invite-principal.php <email> <username>` prints a one-time invitation code.
    Give it to the Principal through a trusted channel; they activate the account on the login screen and set up
-   the institute. A Principal is replaced later with `php backend/bin/change-principal.php`.
+   the institute. A Principal is replaced later by the **current Principal** from **Users & permissions** in the ERP:
+   only the Principal holds `users.manage`, a Principal-only permission, so an Administrator cannot invite or replace a
+   Principal. `php backend/bin/change-principal.php` remains a trusted-maintenance fallback.
 3. In the ERP, the Principal adds trade units, ITSU, batches, fee heads and fee structures, and creates the
    Administrator account with the permissions it needs.
 
@@ -123,6 +129,7 @@ Also take a backup immediately before every upgrade.
    18. `upgrade-admission-srn-optional.php`
    19. `upgrade-admission-form-baseline.php`
    20. `upgrade-admission-review-fixes.php` (encrypts stored Aadhaar numbers and drops the clear column: back up first)
+   21. `upgrade-bihar-reservation.php` (adds the Bihar reservation category and domicile; additive)
 
 4. Run `schema-upgrade-check.php` again; it must report all definitions present.
 
@@ -163,9 +170,9 @@ Its `README.txt` repeats where each folder goes.
 
 **2. hPanel steps you do yourself:**
 
-- Websites → `<domain>` → Advanced → PHP Configuration: PHP 8.3. The app needs only `pdo_mysql`
-  (`nd_pdo_mysql` in hPanel), `ctype` and `json`, which are on by default. It uses none of the functions shared
-  hosting disables (`exec`, `proc_open` and so on).
+- Websites → `<domain>` → Advanced → PHP Configuration: PHP 8.3. The app needs `pdo_mysql` (`nd_pdo_mysql` in hPanel),
+  `ctype`, `json` and `openssl`, which are on by default. `openssl` is required for Aadhaar encryption. It uses none of
+  the functions shared hosting disables (`exec`, `proc_open` and so on). `mbstring` is not required.
 - Domains → Subdomains: `api.<domain>` with document root `public_html/api/public`.
 - Security → SSL: install the free certificate for `<domain>` and `api.<domain>` and switch on Force HTTPS.
   The `.htaccess` files also redirect HTTP to HTTPS. Login cannot work over plain HTTP, because the cookie is

@@ -1,0 +1,88 @@
+# Permissions
+
+## Model
+
+Every permission is stored per institute membership in `user_institute_permissions`. Role names identify authority but do not grant access by themselves. A grant in one institute never applies in another.
+
+`backend/src/Core/PermissionPolicy.php` defines two role catalogues:
+
+- `ADMINISTRATOR` — the operational permissions an Administrator may hold.
+- `PRINCIPAL_ONLY` — actions that only a Principal membership may hold.
+
+`PermissionPolicy::effective()` intersects a membership's grants with the catalogue for its role. An Administrator can never obtain a Principal-only action, even if a row is inserted directly. Existing Principal grants are mapped through the compatibility table below, so older memberships do not need a mandatory migration.
+
+## Administrator permissions
+
+| Permission | Allows |
+|---|---|
+| `institute.view` | Read the institute profile, core masters, units, ITSU, academic records, admissions, exams and fee registers |
+| `institute.manage` | Edit the ordinary institute profile (MIS code stays immutable) |
+| `admission.view` | Read admissions and the full admission detail |
+| `admission.manage` | Create/edit admissions, request correction, resubmit, record a missing email |
+| `admission.portal` | Record the observed DET/SIDH status, reference and PRN |
+| `batch.manage` | Create batches and course-year plans, change training dates |
+| `examination.view` | Read exam records and certificate records |
+| `examination.manage` | Record attempts, subject results and draft certificate details |
+| `fees.view` | Read fee structures, accounts, ledger and registers |
+| `fees.manage` | Draft fee structures, collect payments, open/close drawers, request waivers/refunds/reversals, execute an approved refund/reversal |
+
+## Principal-only permissions
+
+| Permission | Allows |
+|---|---|
+| `masters.manage` | Maintain shared masters (normally through the trusted CLI) |
+| `users.manage` | Create/edit/revoke Administrator memberships, manage grants, invite or replace the Principal |
+| `units.manage` | Create/activate/deactivate trade units and ITSU, record affiliation changes |
+| `batch.status` | Move a batch through its lifecycle |
+| `admission.review` | Approve/reject/withdraw/cancel admissions, end enrollments, read full Aadhaar |
+| `examination.correct` | Correct the latest exam result with history |
+| `certificate.issue` | Issue the official NTC record |
+| `fees.approve` | Approve fee-structure activation, waivers, adjustments, refunds and reversals |
+| `fees.sensitive` | Fee heads, manual charge/cash adjustments, account lifecycle, due-date changes and recovery openings |
+
+## Compatibility mapping for existing Principal grants
+
+`PermissionPolicy::LEGACY` keeps older Principal memberships working without a mandatory migration. When a Principal membership already holds the broader legacy grant, it also receives the newer, more specific action:
+
+| Existing Principal grant | Also grants |
+|---|---|
+| `institute.manage` | `units.manage`, `batch.manage`, `batch.status` |
+| `admission.review` | `admission.portal` |
+| `examination.manage` | `examination.correct` |
+| `fees.manage` | `fees.sensitive` |
+
+This expansion applies only to `PRINCIPAL` memberships. An Administrator's grants are intersected with the operational list and never expand into a Principal-only action.
+
+## Key boundaries
+
+- **Principal invitation and replacement:** only a Principal membership with `users.manage` can invite or replace the Principal. `users.manage` is Principal-only, so an Administrator cannot perform this action. The initial bootstrap invitation is a trusted CLI operation (`invite-principal.php`).
+- **One Administrator per institute:** the Principal must revoke the active Administrator before creating a replacement (`ADMINISTRATOR_ALREADY_ACTIVE`).
+- **No permanent delete:** no role has a delete permission. Deactivate or end records instead.
+- **No role bypass:** an operation grant does not imply its view grant. An Administrator needs both (for example `fees.view` and `fees.manage`); the backend checks each endpoint independently.
+- **Sensitive fee actions:** an Administrator may collect a payment and set the account's first due date; once a due date exists, an Administrator cannot move it (`DUE_DATE_CHANGE_FORBIDDEN`). Only `fees.sensitive` (Principal) moves an existing due date or opens a recovery account.
+- **Aadhaar:** full-number read requires `admission.review` (Principal). Lists never include Aadhaar.
+
+## Route-to-permission map
+
+| Area | Read | Write / action |
+|---|---|---|
+| Institute profile | `institute.view` | `institute.manage` |
+| Memberships and grants | `users.manage` | `users.manage` (Principal-only) |
+| Trade units and ITSU | `institute.view` | `units.manage` (Principal-only) |
+| Batches | `institute.view` | `batch.manage`; lifecycle `batch.status` (Principal-only) |
+| Course years and dates | `institute.view` | `batch.manage` |
+| Academic sessions / intakes / history | `institute.view` | CLI only; no HTTP write |
+| Admission lists and detail | `admission.view` | `admission.manage` (create/edit/resubmit/email) |
+| Admission decision and enrollment status | `admission.review` | `admission.review` (Principal-only) |
+| Admission portal status / PRN | `admission.view` | `admission.portal` |
+| Full Aadhaar | `admission.review` | — |
+| Exam records | `examination.view` | `examination.manage`; corrections `examination.correct` (Principal-only) |
+| Certificate | `examination.view` | Draft `examination.manage`; issue `certificate.issue` (Principal-only) |
+| Fee reads | `fees.view` | — |
+| Fee collection and requests | `fees.view` | `fees.manage` |
+| Fee approvals | `fees.approve` | `fees.approve` (Principal-only) |
+| Fee heads, account lifecycle, due dates | `fees.view` | `fees.sensitive` (Principal-only) |
+
+## Verification note
+
+The permission policy is enforced in the backend (`InstituteAuthorizer`, module handlers) and reflected in `/api/me`. The frontend only uses `/api/me` for display; it is never the authorization boundary. Historical permission test counts are recorded in `docs/MASTER_BLUEPRINT.md` and are point-in-time results, not a guarantee about the current build.

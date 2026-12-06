@@ -5,11 +5,12 @@ This page describes the source layout. Generated assets, local environment files
 ```text
 iti-erp/
 |-- README.md
+|-- DEPLOYMENT.md                    # Server, backup, upgrade and Hostinger runbook
 |-- backend/
 |   |-- .env.example
 |   |-- README.md
-|   |-- bin/                         # Trusted CLI commands
-|   |-- database/schema.sql          # Consolidated MySQL DDL
+|   |-- bin/                         # Trusted CLI commands and upgrade scripts
+|   |-- database/schema.sql          # Consolidated MySQL DDL (50 tables)
 |   |-- public/                      # HTTP entry point and PHP dev router
 |   |-- routes/api.php               # API route definitions
 |   `-- src/
@@ -22,11 +23,22 @@ iti-erp/
 |           |-- Institute/           # Setup, core records and membership
 |           |-- Academic/            # Batch, admission and examination workflows
 |           `-- Fees/                # Fee setup, posting and read workflows
+|-- deploy/
+|   `-- hostinger/                   # Package builder, deploy sync and .htaccess files
 |-- docs/
+|   |-- README.md                    # Documentation index
 |   |-- MASTER_BLUEPRINT.md          # ERP scope and cross-module policies
-|   |-- MASTER_WORKFLOW.md           # End-to-end institute workflows
+|   |-- MASTER_WORKFLOW.md           # Operational end-to-end workflow
 |   |-- PROJECT_STRUCTURE.md         # This source-layout guide
 |   |-- API_CONTRACT.md              # HTTP, validation and error conventions
+|   |-- DATABASE.md                  # Table groups, keys and relationship map
+|   |-- PERMISSIONS.md               # Role/permission catalogue and boundaries
+|   |-- ERROR_CODES.md               # API error catalogue
+|   |-- SIDH_INTEGRATION.md          # SIDH/DET status, PRN/SRN and export notes
+|   |-- CERTIFICATE_WORKFLOW.md      # NTC record and issue workflow
+|   |-- OPEN_DECISIONS.md            # Unresolved regulatory/business decisions
+|   |-- CHANGELOG.md                 # Consolidated documentation/decision history
+|   |-- ACADEMIC_SESSION_REVIEW.md   # Point-in-time session implementation review
 |   `-- modules/                     # Module blueprints and workflows
 `-- frontend/
     |-- .env.example
@@ -52,6 +64,26 @@ iti-erp/
 - `MASTER_BLUEPRINT.md` owns system scope and cross-module rules.
 - A module's `BLUEPRINT.md` owns its approved module data and business rules; `WORKFLOW.md` describes its transitions and failure paths.
 - `API_CONTRACT.md` documents implementation-wide HTTP conventions. It does not approve new business rules.
+- `DATABASE.md`, `PERMISSIONS.md` and `ERROR_CODES.md` are reference catalogues derived from `schema.sql`, `PermissionPolicy.php` and the module handlers.
+- `OPEN_DECISIONS.md` is the single place for unresolved regulatory or business questions; do not silently resolve them in a module document.
+- `CHANGELOG.md` records dated owner decisions and documentation changes.
 - `backend/database/schema.sql` is the consolidated DDL for a fresh database. It does not prove that an existing database has been updated.
 - Keep docs aligned with the current code and label proposed, implemented, and pending behavior separately.
 - Keep this structure guide concise; do not list generated bundles or `node_modules` as source code.
+
+## Documentation map
+
+| Document | Audience | Purpose |
+|---|---|---|
+| `README.md` | everyone | Quick start and source-of-truth links |
+| `DEPLOYMENT.md` | operator | Server setup, backups, upgrades, Hostinger |
+| `docs/MASTER_BLUEPRINT.md` | owner/architect | Scope, policy, regulatory rules |
+| `docs/MASTER_WORKFLOW.md` | institute staff | Operational step order |
+| `docs/API_CONTRACT.md` | backend/frontend developer | HTTP behaviour and shared errors |
+| `docs/DATABASE.md` | developer/DBA | Table groups and relationships |
+| `docs/PERMISSIONS.md` | owner/developer | Role/permission boundaries |
+| `docs/ERROR_CODES.md` | developer/support | Stable error codes |
+| `docs/SIDH_INTEGRATION.md` | operator/developer | SIDH/DET tracking and open mapping |
+| `docs/CERTIFICATE_WORKFLOW.md` | staff/developer | NTC record and issue |
+| `docs/OPEN_DECISIONS.md` | owner | Unresolved questions |
+| `docs/CHANGELOG.md` | everyone | Dated decisions and doc changes |

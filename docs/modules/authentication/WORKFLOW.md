@@ -4,9 +4,9 @@
 
 A trusted operator issues the first Principal invitation. The invitee sets a password, activates the account, signs in and creates the first institute under the one-time setup authorization. In the same institute-creation transaction, the system creates the Principal membership and grants the full permission catalog to that membership.
 
-## 2. Administrator invites or replaces an institute Principal
+## 2. Principal invites or replaces an institute Principal
 
-An Administrator with `users.manage` signs in and opens **Users & permissions** for their active institute. They enter the new Principal's email and username and select institute-scoped permissions, including required `institute.view` and `users.manage`. The backend validates the Administrator's active membership, creates the invited account and one-time token, and stores the pending handover and permission selection. The token is displayed once for secure delivery. The current Principal remains active while the invitation is pending or expired.
+The **Principal** signs in and opens **Users & permissions** for their active institute. They enter the new Principal's email and username and select institute-scoped permissions, including required `institute.view` and `users.manage`. The backend requires the Principal's active membership and the Principal-only `users.manage` grant, creates the invited account and one-time token, and stores the pending handover and permission selection. The token is displayed once for secure delivery. The current Principal remains active while the invitation is pending or expired. An Administrator cannot perform this step because `PermissionPolicy` restricts `users.manage` to `PRINCIPAL_ONLY`.
 
 When the invitee accepts the token and sets a password, one transaction activates the account, revokes the old Principal membership (if present), creates the new Principal membership, applies the selected permissions, consumes the token, and records audit events. If any step fails, the transaction rolls back and the old Principal remains active.
 
@@ -20,7 +20,7 @@ The `/api/me` response returns effective permissions for the selected institute.
 
 A Principal opens **Users & permissions**, enters the Administrator's username, email and temporary password, and selects permissions for that institute. Only one Administrator can be active in an institute: if any are active, creation returns an error listing them and asks the Principal to deactivate all of them first. After revocation, the replacement account and active membership are created together. The Principal can edit permissions; removed grants are recorded as revoked. On first login, the Administrator must choose a permanent password; all other authenticated ERP routes remain blocked until the password changes. The password change increments `auth_version`, revokes the temporary session, and requires a normal sign-in.
 
-An Administrator can invite or replace the Principal of their own institute. The new Principal's selected permissions are applied when the invitation is accepted. The current Principal remains active until that handover succeeds.
+Only the Principal can invite or replace the Principal of their own institute. The new Principal's selected permissions are applied when the invitation is accepted. The current Principal remains active until that handover succeeds. An Administrator cannot invite or replace a Principal.
 
 ## 5. Login, password recovery and audit
 

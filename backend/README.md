@@ -1,6 +1,6 @@
 # Backend API
 
-PHP 8.2+ API using PDO and the consolidated fresh-install MySQL/MariaDB DDL in `database/schema.sql` (tested on MariaDB 10.4+; see DEPLOYMENT.md). No package dependency or automatic schema modification at request time.
+PHP 8.2+ API (deployment baseline PHP 8.3) using PDO and the consolidated fresh-install MySQL/MariaDB DDL in `database/schema.sql` (tested on MariaDB 10.4+; see DEPLOYMENT.md). No package dependency or automatic schema modification at request time.
 
 ## Request flow
 
@@ -10,7 +10,7 @@ PHP 8.2+ API using PDO and the consolidated fresh-install MySQL/MariaDB DDL in `
 Request -> Router -> Middleware -> Controller -> PDO database -> JSON response
 ```
 
-The structure stays framework-like without adding a framework or ORM. API/domain code is grouped under class-based modules in `src/Modules/Auth`, `src/Modules/Institute`, `src/Modules/Academic`, and `src/Modules/Fees`. `bootstrap.php` only loads shared classes; it defines no global API helper functions.
+The structure stays framework-like without adding a framework or ORM. API/domain code is grouped under class-based modules in `src/Modules/Auth`, `src/Modules/Institute`, `src/Modules/Academic`, and `src/Modules/Fees`. Examination and certificate handlers live under `src/Modules/Academic` (for example `ExaminationApi.php`); there is no separate `Examination` directory. `bootstrap.php` only loads shared classes; it defines no global API helper functions.
 
 ```text
 backend/
@@ -44,7 +44,7 @@ backend/
    ```
 
 4. Open `http://127.0.0.1:8080/api/health` to check that the API responds.
-5. Set frontend `VITE_API_BASE_URL=http://127.0.0.1:8080`.
+5. Leave `VITE_API_BASE_URL` unset; Vite proxies `/api` to `http://127.0.0.1:8080`. Set it only when the API is on a different origin, and then `APP_ORIGIN` must match the frontend origin.
 
 Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `__Host-iti_session` cookie and HTTPS. `APP_ORIGIN` must exactly match the frontend origin.
 
@@ -56,7 +56,7 @@ Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `
 
 For authentication changes only, `php backend/bin/upgrade-auth-schema.php` is a confirmation-gated additive upgrade. It preserves existing users and memberships, adds required authentication columns/tables, and copies legacy role grants into active institute memberships. It does not upgrade academic or fee schema. After that, `php backend/bin/upgrade-remove-role-permissions.php` (preview) and `--apply <backup-dir>` drop the legacy `role_permissions` table: the rows are backed up to JSON outside the repository and the table is dropped only when every active membership's legacy grant already exists in `user_institute_permissions`. Fresh installs never have the table. Set `DB_NAME` to the intended database, take and verify a backup, then type the exact confirmation shown by the command.
 
-For admission compliance changes, run `php backend/bin/upgrade-admission-schema.php` on the intended existing database after backup, then rerun the schema preflight. The confirmation-gated upgrade adds late-entry evidence, DET/SIDH tracking and batch seat-matrix fields, and checks existing trainee contact uniqueness. Before new approvals, verify affiliation and intake dates and record the official allocation in **Batches → Official Seat Matrix**. Existing enrollments, PRNs and portal history are retained.
+For admission compliance changes, run `php backend/bin/upgrade-admission-schema.php` on the intended existing database after backup, then rerun the schema preflight. The confirmation-gated upgrade adds admission-reference evidence, DET/SIDH portal tracking and the portal-history table, and checks existing trainee contact uniqueness. It does **not** add seat-matrix fields; the seat-matrix screen and instructor IPRN were removed from the Private ITI ERP scope. Before new approvals, verify affiliation and intake dates; capacity comes solely from the linked CTS trade unit strength. Existing enrollments, PRNs and portal history are retained.
 
 For trade-unit affiliation history, run `php backend/bin/upgrade-affiliation-history-schema.php` (preview), then `--apply` after a verified backup. It adds only `trade_unit_affiliation_history`; earlier affiliation changes have no history rows.
 
@@ -66,7 +66,7 @@ For the focused payment-retry and due-history additions, run `php backend/bin/up
 
 **Financial consistency rules:** Approved waivers/adjustments reconcile the fee account's next due date after posting. Reversal execution accepts an optional `next_due_date` and requires it when a newly outstanding debit has no existing due date. Executing a reversal can reopen a previously closed account and writes a REVERSAL due-update record. All three workflows serialize on the fee account row. Do not execute these updated financial routes against a database that lacks the new history enum values.
 
-**Existing trainee reuse:** New admissions may supply `reuse_student_id` for a previously recorded trainee in the same institute. The submitted identity/profile details must match the stored record; an active enrollment or pending admission blocks re-admission. Mobile number and email are unique across this ERP database, but matching contact details alone do not establish identity. For an existing non-null UID, explicit trainee selection is required. The existing student record and its historical admissions are preserved.
+**Existing trainee reuse:** New admissions may supply `reuse_student_id` for a previously recorded trainee in the same institute. The submitted identity/profile details must match the stored record; an active enrollment or pending admission blocks re-admission. Mobile number and email are unique across this ERP database when recorded, but matching contact details alone do not establish identity. For an existing non-null UID, explicit trainee selection is required. The existing student record and its historical admissions are preserved.
 
 **Verification status:** The preflight checks the required table inventory and selected critical definitions; it does not prove a full column-by-column match. Verify upgrades, local API behavior, parallel payment requests, and browser journeys against the locally configured database before release.
 
@@ -85,7 +85,7 @@ For the focused payment-retry and due-history additions, run `php backend/bin/up
 | GET/POST | `/api/institutes/<id>/memberships` | List active members or create an Administrator account with a temporary password and institute-scoped permissions (`users.manage`; Principal authority) |
 | GET/POST | `/api/institutes/<id>/memberships/<membership-id>/permissions` | Read or replace an Administrator's institute-scoped permission grants; Principal only |
 | POST | `/api/institutes/<id>/memberships/<membership-id>/revoke` | Revoke another Administrator membership with an audited reason |
-| POST | `/api/institutes/<id>/principal-invitations` | Administrator creates a Principal invitation and chooses institute-scoped permissions; handover occurs when the token is accepted |
+| POST | `/api/institutes/<id>/principal-invitations` | Principal creates a Principal invitation and chooses institute-scoped permissions (`users.manage`, Principal-only); handover occurs when the token is accepted |
 | GET/POST | `/api/institutes/<id>` | Read (`institute.view`) or update (`institute.manage`) the institute profile; MIS code is read-only |
 | GET | `/api/master/cts-trades?institute_id=<id>` | List global CTS trades |
 | GET | `/api/master/shifts?institute_id=<id>` | List global shifts |
@@ -94,16 +94,17 @@ For the focused payment-retry and due-history additions, run `php backend/bin/up
 | POST | `/api/institutes/<id>/{trade-units|itsu}/<record-id>/status` | Activate/deactivate an institute unit or ITSU while retaining history |
 | POST | `/api/institutes/<id>/trade-units/<unit-id>/affiliation` | Change affiliation status/order number with a required `reason`; history and audit are written |
 | GET | `/api/institutes/<id>/trade-units/<unit-id>/affiliation-history` | Read the unit's affiliation history |
+| GET | `/api/institutes/<id>/academic-sessions` | Read the shared Academic Session master (read-only; maintained by CLI) |
 | GET | `/api/institutes/<id>/academic-intakes` | Read shared Academic Intake records |
+| GET | `/api/institutes/<id>/academic-intake-date-history` | Read Academic Intake calendar amendments and reasons |
 | GET/POST | `/api/institutes/<id>/batches` | Read/create batches linked to ITSU and Academic Intake |
 | POST | `/api/institutes/<id>/batches/<batch-id>/status` | Transition a planned batch to active/cancelled, or an active batch to completed/cancelled |
-| GET/POST | `/api/institutes/<id>/course-years` | Read/create institute batch Course Year plans and training dates |
+| GET | `/api/institutes/<id>/course-years` | Read institute batch Course Year plans and training dates (rows are created with the batch) |
 | POST | `/api/institutes/<id>/course-years/<course-year-id>/dates` | Change training dates with a required reason and retained history |
 | GET | `/api/institutes/<id>/course-year-date-history` | Read institute Course Year date changes |
-| GET/POST | `/api/institutes/<id>/admissions` | Read/create admission records. Entry after cutoff requires the original in-window date and official admission reference |
-| POST | `/api/institutes/<id>/admissions/<admission-id>/portal-status` | Record the observed Bihar DET/SIDH status, reference and official PRN when verified (`admission.review`) |
-| POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Request correction or approve/reject/withdraw/cancel a pending admission. Approval checks recorded SIDH verification and available seats before creating enrollment |
-| POST | `/api/institutes/<id>/batches/<batch-id>/seat-matrix` | Record the official ITSU/intake matrix reference, seat count and applicable instructor IPRN before admission |
+| GET/POST | `/api/institutes/<id>/admissions` | Read/create admission records. The actual admission date must be nonfuture and within the intake's opening and effective closing dates; post-cutoff dates are refused (`INVALID_ADMISSION_DATE`). `recorded_admission_reference` is optional |
+| POST | `/api/institutes/<id>/admissions/<admission-id>/portal-status` | Record the observed Bihar DET/SIDH status, reference and official PRN when verified (`admission.portal`) |
+| POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Request correction or approve/reject/withdraw/cancel a pending admission. Approval checks local eligibility and available capacity under the batch lock, then creates enrollment. SIDH verification and PRN are **not** prerequisites for approval |
 | POST | `/api/institutes/<id>/admissions/<admission-id>/resubmit` | Edit an eligible pending or returned application while retaining its original batch, intake and observed portal state |
 | GET | `/api/institutes/<id>/admissions/<admission-id>/history` | Read admission submission, correction and decision history |
 | GET | `/api/institutes/<id>/enrollments` | Read institute-scoped enrollments created when an admission is approved |
@@ -145,11 +146,11 @@ For the focused payment-retry and due-history additions, run `php backend/bin/up
 | POST | `/api/institutes/<id>/payment-reversals/<id>/execute` | Reverse payment, void receipt, post ledger/cash movement |
 | GET | `/api/institutes/<id>/{fee-adjustments\|fee-waivers\|fee-refunds\|payment-reversals}` | Read institute-scoped review queues for those fee workflows |
 
-Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit permission grant. Principal and Administrator permissions are stored against the institute membership and do not affect the same account in other institutes. The bootstrap Principal receives the full permission set when creating the first institute. A Principal can create one active Administrator per institute, set its temporary password, select and later update its institute-scoped permissions; all active Administrator accounts must be revoked before a replacement can be created, and the new Administrator must change that password at first sign-in. An Administrator with `users.manage` can invite/replace the Principal for their own institute. A replacement Principal must receive `institute.view` and `users.manage`.
+Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit permission grant. Principal and Administrator permissions are stored against the institute membership and do not affect the same account in other institutes. The bootstrap Principal receives the full permission set when creating the first institute. A Principal can create one active Administrator per institute, set its temporary password, select and later update its institute-scoped permissions; all active Administrator accounts must be revoked before a replacement can be created, and the new Administrator must change that password at first sign-in. Only the Principal (`users.manage`, Principal-only) can invite or replace the Principal for their own institute; an Administrator cannot obtain that authority through a grant. A replacement Principal must receive `institute.view` and `users.manage`.
 
 ## Trusted Principal invitation
 
-The first Principal is provisioned with `php backend/bin/invite-principal.php <email> <username>` from a trusted server shell. It creates an invitation, one-time setup authorization and fixed Principal/Administrator role records. When that Principal creates the first institute, the full Principal permission set is assigned to that institute membership. After setup, the Principal creates Administrator accounts from **Users & permissions → Create Administrator**, enters username/email/temporary password, and selects institute-scoped permissions. The Administrator must change the temporary password before using other ERP features. An existing institute Administrator can invite/replace the Principal from the same screen; the old Principal remains active until the new invitation is accepted and the handover commits.
+The first Principal is provisioned with `php backend/bin/invite-principal.php <email> <username>` from a trusted server shell. It creates an invitation, one-time setup authorization and fixed Principal/Administrator role records. When that Principal creates the first institute, the full Principal permission set is assigned to that institute membership. After setup, the Principal creates Administrator accounts from **Users & permissions → Create Administrator**, enters username/email/temporary password, and selects institute-scoped permissions. The Administrator must change the temporary password before using other ERP features. An existing institute's **Principal** can invite/replace the Principal from the same screen; the old Principal remains active until the new invitation is accepted and the handover commits. An Administrator cannot perform this handover because `users.manage` is Principal-only.
 
 ## Global Academic Intake master
 
@@ -219,21 +220,11 @@ $A create 2025 REGULAR - 2025-10-17 2025-09-01 2026-06-16 "$R25" "July 2026"
 $A status 4 ACTIVE "Session 2025 trainees are in training and the AITT 2026 cycle"
 ```
 
-Test scripts are not kept in the repository (see the blueprint's testing rule). Recreate them temporarily from Git history, for example `git show 44527f8:frontend/tests/e2e-api.mjs > frontend/tests/e2e-api.mjs` (the folder is git-ignored), run them with the API on port 8080 (Vite proxies `/api` there) and `npm run dev`: `node frontend/tests/e2e-api.mjs` (set `API_BASE=http://127.0.0.1:8080`) and `node frontend/tests/e2e-ui.mjs`, then delete the folder.
-
-The PHP API suite (roles and permissions, admission -> exam -> NTC, fee numbering and approvals, simultaneous payments) needs only PHP and a MySQL/MariaDB account that may create databases; it makes and drops its own `iti_erp_test_<random>` database and never reads `.env`:
-
-```bash
-git archive c10e443 backend/tests | tar -x
-TEST_DB_USER=root TEST_DB_PASSWORD=... php backend/tests/run.php   # or: php backend/tests/run.php Fee
-rm -rf backend/tests
-```
-
-The browser test uses Playwright's own Chromium when installed and otherwise the machine's installed Chrome or Edge; no browser download is needed.
+Test scripts are not kept in the repository (see the blueprint's testing rule). Recreate them temporarily from Git history, for example `git show 44527f8:frontend/tests/e2e-api.mjs > frontend/tests/e2e-api.mjs` (the folder is git-ignored), run them with the API on port 8080 (Vite proxies `/api` there) and `npm run dev`: `node frontend/tests/e2e-api.mjs` (set `API_BASE=http://127.0.0.1:8080`) and `node frontend/tests/e2e-ui.mjs`, then delete the folder. The browser test uses Playwright's own Chromium when installed and otherwise the machine's installed Chrome or Edge; no browser download is needed.
 
 ## Remaining contract gaps
 
-Course-year plans, institute-managed training dates and date-change history are stored against institute batches; the ERP does not administer DGT calendar publications. APAAR consent remains outside the current DDL. Manual cash drawer adjustments require and retain a reason. Fee-account close/reopen and pending financial status reads are implemented. Apply the consolidated `database/schema.sql` before using the new course-year routes.
+Course-year plans, institute-managed training dates and date-change history are stored against institute batches; the ERP does not administer DGT calendar publications. APAAR ID and its separate consent are stored (`students.apaar_id`, `students.apaar_consent`), and the DDL rejects an APAAR ID without consent. Manual cash drawer adjustments require and retain a reason. Fee-account close/reopen and pending financial status reads are implemented. Apply the consolidated `database/schema.sql` before using the new course-year routes.
 
 ## Errors and request validation
 
@@ -253,7 +244,7 @@ The script asks for the ITI MIS Code, then the current Principal's email or user
 
 The old Principal stays active while the invitation is pending or expires. When the new Principal successfully accepts the invitation, the account activation and Principal handover happen in one database transaction: the old institute membership is revoked and the new Principal membership is granted. Existing ERP records and audit history remain attached to their original users.
 
-The CLI change script is retained for trusted maintenance, but the normal Principal replacement flow is through the institute Administrator dashboard. The current schema includes `pending_principal_changes`, `pending_principal_permissions`, and `user_institute_permissions`; fresh databases receive them from `database/schema.sql`.
+The CLI change script is retained for trusted maintenance, but the normal Principal replacement flow is through the current Principal's **Users & permissions** screen. An Administrator cannot replace the Principal because `users.manage` is Principal-only. The current schema includes `pending_principal_changes`, `pending_principal_permissions`, and `user_institute_permissions`; fresh databases receive them from `database/schema.sql`.
 
 ## Academic Session master (local implementation, 2 December 2026)
 

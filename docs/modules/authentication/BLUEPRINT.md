@@ -4,7 +4,7 @@
 
 Each account has one global login identity and may have independent memberships in multiple institutes. A membership has one active role: `PRINCIPAL` or `ADMINISTRATOR`. Every permission, including `institute.view` and `institute.manage`, is stored per institute membership in `user_institute_permissions`; role names do not grant access. A grant in one institute never gives access in another. A newly created Administrator has `must_change_password=TRUE`; authenticated requests are limited to password change and logout until the temporary password is replaced.
 
-The initial trusted Principal invitation remains the bootstrap path because a new institute has no Administrator yet. On first institute setup, the Principal receives the complete permission catalog for that institute. For an existing institute, its Administrator invites/replaces the Principal from the ERP and selects that membership's permissions. The old Principal stays active until the invitation is accepted and the handover commits.
+The initial trusted Principal invitation remains the bootstrap path because a new institute has no Administrator yet. On first institute setup, the Principal receives the complete permission catalog for that institute. For an existing institute, its **Principal** invites/replaces the Principal from the ERP and selects that membership's permissions. Only the Principal holds `users.manage`, which is a Principal-only permission; an Administrator cannot invite or replace a Principal, and no grant can give an Administrator that authority. The old Principal stays active until the invitation is accepted and the handover commits.
 
 ## Authentication tables
 

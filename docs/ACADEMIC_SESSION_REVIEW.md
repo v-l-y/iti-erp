@@ -1,5 +1,7 @@
 # Academic Session implementation and local review
 
+**Point-in-time record:** this review describes the 2 December 2026 verification run. Counts and test paths below are historical; the test scripts are not kept in the repository (recreate them temporarily from Git history as described in `backend/README.md`). For current policy, see `docs/MASTER_BLUEPRINT.md`.
+
 Date: 2 December 2026
 
 ## Plan and resulting behavior
@@ -27,7 +29,7 @@ Dates, effective calendar amendments, intake history, course-year history, batch
 | Populated legacy-schema migration; missing/conflicting mapping refusal, preview, preserved data, constraints and rerun | 20/20 PASS |
 | Display labels: one year, two years, both six-month patterns and missing values | 6/6 PASS |
 | Targeted Chrome checks: derived batch-range search and read-only correction code | 2/2 PASS |
-| PHP lint | All 60 files PASS |
+| PHP lint | All 60 files present at that date PASS (the repository now contains 70 PHP files under `backend/`) |
 | Frontend production build | PASS |
 | Diff whitespace (respecting the existing README CRLF format) | PASS |
 

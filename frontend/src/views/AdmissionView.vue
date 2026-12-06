@@ -42,6 +42,7 @@ function validateApplication(values, references) {
       ? 'Enter a date within the intake admission window and no later than today.' : '',
     economically_weaker_section: values.economically_weaker_section === 'Yes' && values.category && values.category !== 'GENERAL'
       ? 'EWS applies only to the General (unreserved) category.' : '',
+    state_reservation_category: stateCategoryError(values),
     uid_number: values.uid_number && (!/^[2-9][0-9]{11}$/.test(String(values.uid_number)) || !verhoeffValid(String(values.uid_number)))
       ? 'Enter a valid 12-digit Aadhaar number (first digit 2-9, valid check digit), or leave it blank.' : '',
     apaar_id: values.apaar_id && !/^[0-9]{12}$/.test(String(values.apaar_id).trim()) ? 'APAAR ID is 12 digits.' : '',
@@ -53,6 +54,18 @@ function validateApplication(values, references) {
     admission_undertaking: values.admission_undertaking && values.admission_undertaking !== 'Yes' ? 'The signed admission undertaking is required.' : '',
     declaration_accepted: values.declaration_accepted && values.declaration_accepted !== 'Yes' ? 'The applicant or guardian must accept the declaration.' : '',
   }
+}
+// Bihar reservation category beside the SIDH category (owner decision 5 December 2026); the server runs the same checks.
+const stateCategoryOptions = [{label:'UR (Unreserved)',value:'UR'},{label:'EWS',value:'EWS'},{label:'BC',value:'BC'},{label:'EBC',value:'EBC'},
+  {label:'RCG (reserved category girls)',value:'RCG'},{label:'SC',value:'SC'},{label:'ST',value:'ST'}]
+function stateCategoryError(values) {
+  const state = values.state_reservation_category
+  if (!state || !values.category) return ''
+  if (state === 'RCG' && values.gender && values.gender !== 'FEMALE') return 'RCG (reserved category girls) applies only to female trainees.'
+  if ((state === 'SC') !== (values.category === 'SC')) return 'SC must be chosen in both the SIDH category and the Bihar category.'
+  if ((state === 'ST') !== (values.category === 'ST')) return 'ST must be chosen in both the SIDH category and the Bihar category.'
+  if (state === 'EWS' && !(values.category === 'GENERAL' && values.economically_weaker_section === 'Yes')) return 'Bihar EWS needs SIDH category General with EWS Yes.'
+  return ''
 }
 const levelOptions = [{label:'8th',value:'8TH'},{label:'10th',value:'10TH'},{label:'12th',value:'12TH'},{label:'Diploma',value:'DIPLOMA'},{label:'Graduate and Above',value:'GRADUATE_AND_ABOVE'}]
 const levelRank = { '8TH': 1, '10TH': 2, '12TH': 3, DIPLOMA: 3, GRADUATE_AND_ABOVE: 4 }
@@ -119,6 +132,8 @@ const applicationView = d => ({ account: {
   '13. Trade': d.trade_name, '14. Shift': d.shift_name, '15. Unit': d.unit_number, '16. Session': d.dgt_session_code,
   '17. Admission Date': dateText(d.admitted_on), '18. Trainee Type': d.trainee_type, '19. Person With Disability': yesNoText(d.has_disability),
   '20. PwD Category': d.pwd_category || '-', '21. Is Trainee Dual Mode': yesNoText(d.is_dual_mode), '22. Economic Weaker Section': yesNoText(d.economically_weaker_section),
+  'Bihar reservation category': stateCategoryOptions.find(item => item.value === d.state_reservation_category)?.label || 'Not recorded (edit the application)',
+  'Bihar permanent resident': yesNoText(d.bihar_domicile) || 'Not recorded',
   'Application number': d.application_number || 'Not numbered (recorded before the final form)', 'Batch': d.batch_code, 'Application status': d.admission_status,
   'PRN': d.prn || 'After SIDH verification', 'Permanent address': addressText(d, 'perm') || 'Not recorded',
   'Correspondence address': d.corr_same_as_permanent === null || d.corr_same_as_permanent === undefined ? 'Not recorded' : Number(d.corr_same_as_permanent) ? 'Same as permanent' : addressText(d, 'corr'),
@@ -153,12 +168,13 @@ const info = (name, label, hint = '') => ({ ...field(name, label, 'text', false,
 // Section 8 lists the documents to attach to the printed form; the ERP does not store documents (owner decision 4 December 2026).
 const addressFields = ['address_line','village_city','block_locality','district','state','pin_code']
 // The saved Aadhaar is never sent back to the form: it shows masked, and a blank Aadhaar field keeps it.
-const reusedFields = ['full_name','mobile_number','gender','father_guardian_name','mother_name','email','category','highest_qualification','pwd_category',
+const reusedFields = ['full_name','mobile_number','gender','father_guardian_name','mother_name','email','category','state_reservation_category','highest_qualification','pwd_category',
   ...addressFields.flatMap(part => [`perm_${part}`, `corr_${part}`]), 'apaar_id']
 // Saved trainee details as form values: yes/no answers, and qualification records (numbers as numbers).
 const savedTraineeValues = row => ({
   ...Object.fromEntries(reusedFields.map(name => [name, row[name] ?? ''])),
   has_disability: yesNoText(row.has_disability), economically_weaker_section: yesNoText(row.economically_weaker_section),
+  bihar_domicile: yesNoText(row.bihar_domicile),
   corr_same_as_permanent: yesNoText(row.corr_same_as_permanent), apaar_consent: row.apaar_id ? 'Yes' : '', uid_number: '', uid_on_record: row.uid_masked || '',
   qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, passing_year: Number(item.passing_year),
     total_marks: item.total_marks === null ? null : Number(item.total_marks), obtained_marks: item.obtained_marks === null ? null : Number(item.obtained_marks) })) : [emptyQualification()],
@@ -171,7 +187,7 @@ function applicationValues(values, references) {
   if (!studentId) {
     return values.prefilled_student_id
       ? { ...fromBatch, ...Object.fromEntries(reusedFields.map(name => [name, ''])), uid_number: '', uid_on_record: '', date_of_birth: null,
-        has_disability: 'No', economically_weaker_section: 'No', corr_same_as_permanent: 'Yes', apaar_consent: '',
+        has_disability: 'No', economically_weaker_section: 'No', bihar_domicile: '', corr_same_as_permanent: 'Yes', apaar_consent: '',
         qualifications: [emptyQualification()], eligibility_qualification: '', prefilled_student_id: null }
       : fromBatch
   }
@@ -228,6 +244,8 @@ const officialFields = [
   { ...select('category','Category',[{label:'General',value:'GENERAL'},{label:'OBC',value:'OBC'},{label:'SC',value:'SC'},{label:'ST',value:'ST'}]), group: '3. Category & disability' },
   { ...select('economically_weaker_section','Economic Weaker Section',yesNoOptions), defaultValue: 'No', hint: 'Yes only with the General category',
     dependentOptions: values => values.category && values.category !== 'GENERAL' ? [yesNoOptions[0]] : yesNoOptions },
+  { ...select('state_reservation_category','Bihar reservation category',stateCategoryOptions), hint: 'From the Bihar caste / EWS certificate; UR when none applies. Kept beside the SIDH category above.' },
+  { ...select('bihar_domicile','Bihar permanent resident',yesNoOptions), hint: 'Yes only with a Bihar permanent-resident (domicile) certificate' },
   { ...select('has_disability','Person With Disability',yesNoOptions), defaultValue: 'No' },
   { ...select('pwd_category','PwD Category',[{label:'Blind',value:'BLIND'},{label:'Deaf',value:'DEAF'},{label:'Motor Disability',value:'MOTOR_DISABILITY'},{label:'Mental Disability',value:'MENTAL_DISABILITY'}]),
     hidden: v => v.has_disability !== 'Yes' },
@@ -278,7 +296,7 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
     const id = Number(query.batch_id)
     return id > 0 && references.batch_id?.some(item => Number(item.value) === id) ? { batch_id: id } : null
   },
-  validate: validateApplication, toPayload: ({ has_disability, economically_weaker_section, pwd_category, uid_number, reuse_student_id, ...data }) => {
+  validate: validateApplication, toPayload: ({ has_disability, economically_weaker_section, bihar_domicile, pwd_category, uid_number, reuse_student_id, ...data }) => {
     const same = data.corr_same_as_permanent === 'Yes'
     const apaar = String(data.apaar_id || '').trim()
     return {
@@ -291,6 +309,7 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
         email: String(data.email || '').trim() || null, category: data.category, highest_qualification: data.highest_qualification,
         has_disability: has_disability === 'Yes', pwd_category: has_disability === 'Yes' ? (pwd_category || null) : null,
         economically_weaker_section: economically_weaker_section === 'Yes',
+        state_reservation_category: data.state_reservation_category || null, bihar_domicile: bihar_domicile === 'Yes',
         ...Object.fromEntries(addressFields.map(part => [`perm_${part}`, String(data[`perm_${part}`] || '').trim() || null])),
         corr_same_as_permanent: same,
         ...Object.fromEntries(addressFields.map(part => [`corr_${part}`, same ? null : String(data[`corr_${part}`] || '').trim() || null])),

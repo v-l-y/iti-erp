@@ -26,4 +26,4 @@ Fee Management V1 is **17 tables**. The earlier 18-table draft is superseded by 
 - DDL alone does not enforce every cross-row total or permission. The protected API enforces the current workflow checks; direct database edits can bypass them.
 
 ## External dependencies
-Admission defines an enrollment row linked to its admission, and `student_fee_accounts` has a tenant-scoped enrollment FK. The API requires an approved enrollment and a matching active fee structure before account creation.
+Admission defines an enrollment row linked to its admission, and `student_fee_accounts` has a tenant-scoped enrollment FK. The API requires an approved enrollment and a fee structure of the same institute and CTS trade that was **in force on the trainee's admission date** (current or since superseded) before account creation. It does not require the structure to still be the currently active version.

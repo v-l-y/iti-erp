@@ -1,6 +1,8 @@
 # ITI ERP
 
-Multi-institute ERP for Bihar private ITIs. It uses a PHP/PDO API, MySQL/MariaDB, and a Vue 3/Vite frontend. The institute workflow is **Institute -> Trade Unit -> ITSU -> Academic Intake Batch -> Admission -> Enrollment -> Exams/Certificate and Fees**.
+Multi-institute ERP for Bihar private ITIs. It uses a PHP/PDO API, MySQL/MariaDB, and a Vue 3/Vite frontend.
+
+The **module sequence** is **Institute -> Trade Unit -> ITSU -> Academic Intake -> Batch -> Admission -> Enrollment -> Fees -> Exam -> Certificate**. The **operational workflow** (which action happens when, including payments after the certificate record) is described separately in [Master Workflow](docs/MASTER_WORKFLOW.md). Both views are intentional: the module sequence shows dependency order, while the operational workflow shows the day-to-day order of institute work.
 
 ## Run locally
 
@@ -42,13 +44,15 @@ php backend/bin/academic-intake.php --help
 
 Use verified DGT calendar dates and official order references for Academic Intakes. Institute admission and training records remain institute-scoped.
 
-The first Principal is invited from a trusted server shell. For an existing institute, Principal replacement is normally managed from the ERP's **Users & permissions** screen; a CLI handover utility is available for trusted maintenance. Forgot-password tokens are issued by the developer through the trusted CLI; the project does not send reset emails.
+The first Principal is invited from a trusted server shell. For an existing institute, the **Principal** invites or replaces the Principal from the ERP's **Users & permissions** screen; only the Principal holds the Principal-only `users.manage` permission, so an Administrator cannot perform this handover. A CLI handover utility (`change-principal.php`) remains available for trusted maintenance. Forgot-password tokens are issued by the developer through the trusted CLI; the project does not send reset emails.
 
 ## Source of truth and current limits
 
+- [Documentation index](docs/README.md) lists every project document and its purpose.
 - [Master Blueprint](docs/MASTER_BLUEPRINT.md) defines scope and cross-module rules.
 - [Master Workflow](docs/MASTER_WORKFLOW.md) describes the institute workflow.
 - [API Contract](docs/API_CONTRACT.md) and module blueprints/workflows document the implementation.
+- [Database structure](docs/DATABASE.md), [permissions](docs/PERMISSIONS.md), [error codes](docs/ERROR_CODES.md) and [open regulatory decisions](docs/OPEN_DECISIONS.md) are reference documents.
 - [Database schema](backend/database/schema.sql) is for fresh databases. Existing databases require a read-only preflight and a suitable, confirmation-gated upgrade; do not reset or overwrite populated data.
 
 The protected `/app` workspace uses backend sessions, CSRF checks, explicit institute membership permissions, and server-side validation. `/ui` is a non-authenticated local preview and does not save data. Browser/API end-to-end verification is not guaranteed by source code or schema checks; verify the current local changes before release.
