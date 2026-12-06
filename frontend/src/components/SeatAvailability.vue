@@ -39,8 +39,8 @@ function newAdmission(row) {
 <template>
   <div class="p-3 flex flex-column gap-3">
     <div class="flex flex-wrap gap-3">
-      <div class="flex flex-column gap-2"><label>Academic Intake<Select input-id="seat-intake" v-model="intake" :options="intakes" option-label="label" option-value="value" placeholder="Choose intake" /></label></div>
-      <div class="flex flex-column gap-2"><label>Trade<Select input-id="seat-trade" v-model="trade" :options="trades" option-label="label" option-value="value" placeholder="All trades" show-clear /></label></div>
+      <div class="flex flex-column gap-2"><span class="field-label">Academic Intake</span><Select aria-label="Academic Intake" input-id="seat-intake" v-model="intake" :options="intakes" option-label="label" option-value="value" placeholder="Choose intake" /></div>
+      <div class="flex flex-column gap-2"><span class="field-label">Trade</span><Select aria-label="Trade" input-id="seat-trade" v-model="trade" :options="trades" option-label="label" option-value="value" placeholder="All trades" show-clear /></div>
       <div class="flex flex-column gap-2"><label for="seat-search">Search seat availability</label><InputText id="seat-search" v-model="search" type="search" placeholder="Search batch, trade, unit or shift" /></div>
     </div>
     <div class="grid" aria-label="Seat totals" aria-live="polite">
