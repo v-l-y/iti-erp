@@ -27,6 +27,17 @@ final class FeeWorkflowApi extends ApiModule
         return $account;
     }
 
+    /** Locks an OPEN account row for a new request (adjustment, waiver) before its number is issued. */
+    private function lockOpenAccountForRequest(int $instituteId, int $accountId, string $message): void
+    {
+        $query = $this->db->prepare("SELECT id FROM student_fee_accounts WHERE id = ? AND institute_id = ? AND account_status = 'OPEN' FOR UPDATE");
+        $query->execute([$accountId, $instituteId]);
+        if (!$query->fetchColumn()) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            ApiResponse::error('FEE_ACCOUNT_UNAVAILABLE', $message, 409);
+        }
+    }
+
     /**
      * Call inside the posting transaction, after locking the fee-account row.
      * A new due date is required only when the resulting debit has no existing date.
@@ -97,33 +108,35 @@ final class FeeWorkflowApi extends ApiModule
     public function feeAdjustment(array $session, int $instituteId, string $action, ?int $adjustmentId = null): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, $action === 'approve' ? 'fees.approve' : 'fees.sensitive');
+        // Staff with daily fee duties request; the Principal (fees.approve) decides, as for waivers and refunds.
+        $this->authorizeInstitute($session, $instituteId, $action === 'approve' ? 'fees.approve' : 'fees.manage');
         $pdo = $this->db;
 
         if ($action === 'request') {
             $body = $this->validatedBody();
             $accountId = filter_var($body['fee_account_id'] ?? null, FILTER_VALIDATE_INT);
             $chargeId = filter_var($body['charge_id'] ?? null, FILTER_VALIDATE_INT);
-            $number = trim((string) ($body['adjustment_number'] ?? ''));
             $kind = $body['adjustment_type'] ?? '';
             $amount = Money::parseCents($body['amount'] ?? null);
             $reason = trim((string) ($body['reason'] ?? ''));
-            if (!$accountId || !$chargeId || $number === '' || strlen($number) > 60
+            if (!$accountId || !$chargeId
                 || !in_array($kind, ['DEBIT','CREDIT'], true) || $amount === false || $amount < 1 || $reason === '') {
                 ApiResponse::error('VALIDATION_FAILED', 'Adjustment request is invalid.', 422);
             }
-            $accountCheck = $pdo->prepare(
-                "SELECT 1 FROM student_fee_accounts
-                 WHERE id = ? AND institute_id = ? AND account_status = 'OPEN'"
-            );
-            $accountCheck->execute([$accountId, $instituteId]);
-            if (!$accountCheck->fetchColumn()) {
-                ApiResponse::error('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request an adjustment.', 409);
-            }
-            $stmt=$pdo->prepare('INSERT INTO student_fee_charge_adjustments (institute_id, student_fee_account_id, student_fee_charge_id, adjustment_number, adjustment_type, amount, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-            try {$stmt->execute([$instituteId,$accountId,$chargeId,$number,$kind,Money::formatCents($amount),$reason,$session['user_id']]);}
-            catch(PDOException $e){if((string)$e->getCode()==='23000')ApiResponse::error('ADJUSTMENT_CONFLICT','Adjustment number or account/charge is invalid.',409);throw $e;}
-            ApiResponse::json(['id'=>(int)$pdo->lastInsertId(),'status'=>'PENDING'],201);
+            $pdo->beginTransaction();
+            try {
+                $this->lockOpenAccountForRequest($instituteId, (int) $accountId, 'Only an open fee account can request an adjustment.');
+                $number = DocumentNumber::next($pdo, $instituteId, 'ADJ');
+                $stmt=$pdo->prepare('INSERT INTO student_fee_charge_adjustments (institute_id, student_fee_account_id, student_fee_charge_id, adjustment_number, adjustment_type, amount, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+                $stmt->execute([$instituteId,$accountId,$chargeId,$number,$kind,Money::formatCents($amount),$reason,$session['user_id']]);
+                $id = (int) $pdo->lastInsertId();
+                $pdo->commit();
+            } catch (PDOException $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                if ((string)$e->getCode()==='23000') ApiResponse::error('ADJUSTMENT_CONFLICT','The charge does not belong to this fee account.',409);
+                throw $e;
+            } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+            ApiResponse::json(['id'=>$id,'adjustment_number'=>$number,'status'=>'PENDING'],201);
         }
 
         $body=$this->validatedBody(); $decision=$body['decision']??'';
@@ -202,19 +215,18 @@ final class FeeWorkflowApi extends ApiModule
         $pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$accountId=filter_var($body['fee_account_id']??null,FILTER_VALIDATE_INT);
-            $number=trim((string)($body['waiver_number']??''));$amount=Money::parseCents($body['amount']??null);$reason=trim((string)($body['reason']??''));
-            if(!$accountId||$number===''||strlen($number)>60||$amount===false||$amount<1||$reason==='')ApiResponse::error('VALIDATION_FAILED','Waiver request is invalid.',422);
-            $accountCheck = $pdo->prepare(
-                "SELECT 1 FROM student_fee_accounts
-                 WHERE id = ? AND institute_id = ? AND account_status = 'OPEN'"
-            );
-            $accountCheck->execute([$accountId, $instituteId]);
-            if (!$accountCheck->fetchColumn()) {
-                ApiResponse::error('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request a waiver.', 409);
-            }
-            try{$stmt=$pdo->prepare('INSERT INTO fee_waivers (institute_id,student_fee_account_id,waiver_number,amount,reason,requested_by) VALUES (?,?,?,?,?,?)');$stmt->execute([$instituteId,$accountId,$number,Money::formatCents($amount),$reason,$session['user_id']]);}
-            catch(PDOException $e){if((string)$e->getCode()==='23000')ApiResponse::error('WAIVER_CONFLICT','Waiver number or fee account is invalid.',409);throw $e;}
-            ApiResponse::json(['id'=>(int)$pdo->lastInsertId(),'status'=>'PENDING'],201);
+            $amount=Money::parseCents($body['amount']??null);$reason=trim((string)($body['reason']??''));
+            if(!$accountId||$amount===false||$amount<1||$reason==='')ApiResponse::error('VALIDATION_FAILED','Waiver request is invalid.',422);
+            $pdo->beginTransaction();
+            try {
+                $this->lockOpenAccountForRequest($instituteId, (int) $accountId, 'Only an open fee account can request a waiver.');
+                $number = DocumentNumber::next($pdo, $instituteId, 'WVR');
+                $stmt=$pdo->prepare('INSERT INTO fee_waivers (institute_id,student_fee_account_id,waiver_number,amount,reason,requested_by) VALUES (?,?,?,?,?,?)');
+                $stmt->execute([$instituteId,$accountId,$number,Money::formatCents($amount),$reason,$session['user_id']]);
+                $id = (int) $pdo->lastInsertId();
+                $pdo->commit();
+            } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+            ApiResponse::json(['id'=>$id,'waiver_number'=>$number,'status'=>'PENDING'],201);
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if(!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
@@ -271,9 +283,9 @@ final class FeeWorkflowApi extends ApiModule
         $pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$accountId=filter_var($body['fee_account_id']??null,FILTER_VALIDATE_INT);
-            $number=trim((string)($body['refund_number']??''));$amount=Money::parseCents($body['amount']??null);
+            $amount=Money::parseCents($body['amount']??null);
             $method=$body['refund_method']??'';$reason=trim((string)($body['reason']??''));$ref=$body['reference_number']??null;
-            if(!$accountId||$number===''||strlen($number)>60||$amount===false||$amount<1
+            if(!$accountId||$amount===false||$amount<1
                ||!in_array($method,['CASH','UPI','BANK_TRANSFER','OTHER'],true)||$reason===''||($ref!==null&&strlen((string)$ref)>100))ApiResponse::error('VALIDATION_FAILED','Refund request is invalid.',422);
             $pdo->beginTransaction();
             try{
@@ -284,10 +296,11 @@ final class FeeWorkflowApi extends ApiModule
                 $pending=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? AND status IN ('PENDING','APPROVED')");$pending->execute([$instituteId,$accountId]);
                 $credit=max(0,-$net-Money::parseCents((string)$pending->fetchColumn()));
                 if($amount>$credit){$pdo->rollBack();ApiResponse::error('REFUND_CREDIT_EXCEEDED','Refund exceeds verified available account credit.',409);}
+                $number = DocumentNumber::next($pdo, $instituteId, 'RFD');
                 $stmt=$pdo->prepare("INSERT INTO fee_refunds (institute_id,student_fee_account_id,refund_number,amount,refund_method,reference_number,reason,requested_by) VALUES (?,?,?,?,?,?,?,?)");
                 $stmt->execute([$instituteId,$accountId,$number,Money::formatCents($amount),$method,$ref,$reason,$session['user_id']]);$id=(int)$pdo->lastInsertId();$pdo->commit();
-            }catch(PDOException $e){if($pdo->inTransaction())$pdo->rollBack();if((string)$e->getCode()==='23000')ApiResponse::error('REFUND_CONFLICT','Refund number or account is invalid.',409);throw $e;}
-            ApiResponse::json(['id'=>$id,'status'=>'PENDING'],201);
+            }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+            ApiResponse::json(['id'=>$id,'refund_number'=>$number,'status'=>'PENDING'],201);
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if($action==='approve'&&!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
@@ -322,13 +335,23 @@ final class FeeWorkflowApi extends ApiModule
     {
         $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,$action==='approve'?'fees.approve':'fees.manage');$pdo=$this->db;
         if($action==='request'){
-            $body=$this->validatedBody();$paymentId=filter_var($body['payment_id']??null,FILTER_VALIDATE_INT);$number=trim((string)($body['reversal_number']??''));$reason=trim((string)($body['reason']??''));
-            if(!$paymentId||$number===''||strlen($number)>60||$reason==='')ApiResponse::error('VALIDATION_FAILED','Reversal request is invalid.',422);
-            $stmt=$pdo->prepare("INSERT INTO fee_payment_reversals (institute_id,original_payment_id,reversal_number,reason,requested_by) SELECT ?,id,?,?,? FROM fee_payments WHERE id=? AND institute_id=? AND status='POSTED'");
-            try{$stmt->execute([$instituteId,$number,$reason,$session['user_id'],$paymentId,$instituteId]);}
-            catch(PDOException $e){if((string)$e->getCode()==='23000')ApiResponse::error('REVERSAL_CONFLICT','Payment or reversal number is invalid.',409);throw $e;}
-            if($stmt->rowCount()!==1)ApiResponse::error('PAYMENT_NOT_REVERSIBLE','Posted payment was not found.',404);
-            ApiResponse::json(['id'=>(int)$pdo->lastInsertId(),'status'=>'PENDING'],201);
+            $body=$this->validatedBody();$paymentId=filter_var($body['payment_id']??null,FILTER_VALIDATE_INT);$reason=trim((string)($body['reason']??''));
+            if(!$paymentId||$reason==='')ApiResponse::error('VALIDATION_FAILED','Reversal request is invalid.',422);
+            $pdo->beginTransaction();
+            try {
+                $payment=$pdo->prepare("SELECT student_fee_account_id FROM fee_payments WHERE id=? AND institute_id=? AND status='POSTED'");
+                $payment->execute([$paymentId,$instituteId]);$accountId=$payment->fetchColumn();
+                if(!$accountId){$pdo->rollBack();ApiResponse::error('PAYMENT_NOT_REVERSIBLE','Posted payment was not found.',404);}
+                // Same lock order as payment posting: the account row, then the number series.
+                $this->lockPostingAccount($instituteId,(int)$accountId,true);
+                $number = DocumentNumber::next($pdo, $instituteId, 'REV');
+                $stmt=$pdo->prepare("INSERT INTO fee_payment_reversals (institute_id,original_payment_id,reversal_number,reason,requested_by) SELECT ?,id,?,?,? FROM fee_payments WHERE id=? AND institute_id=? AND status='POSTED'");
+                $stmt->execute([$instituteId,$number,$reason,$session['user_id'],$paymentId,$instituteId]);
+                if($stmt->rowCount()!==1){$pdo->rollBack();ApiResponse::error('PAYMENT_NOT_REVERSIBLE','Posted payment was not found.',404);}
+                $id=(int)$pdo->lastInsertId();
+                $pdo->commit();
+            } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+            ApiResponse::json(['id'=>$id,'reversal_number'=>$number,'status'=>'PENDING'],201);
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         $requestedDueDate = $body['next_due_date'] ?? null;

@@ -407,7 +407,9 @@ final class AcademicAdmissionApi extends ApiModule
 
     public function enrollments(array $session, int $instituteId): never
     {
-        $this->authorizeInstitute($session, $instituteId, 'institute.view');
+        // Trainee names, mobiles, PRN/SRN and fee status: only for staff of a screen that works with trainees,
+        // not for every user who can view the institute profile.
+        $this->authorizeInstituteAny($session, $instituteId, ['admission.view', 'examination.view', 'fees.view']);
         $this->respondList(
             "SELECT e.id, e.admission_id, e.student_id, st.full_name, st.mobile_number,
                     e.status, e.enrolled_at, e.ended_at, e.ended_reason,
@@ -1158,7 +1160,9 @@ final class AcademicAdmissionApi extends ApiModule
         $this->db->prepare('SELECT id FROM institutes WHERE id = ? FOR UPDATE')->execute([$instituteId]);
         $prefix = "APP/{$sessionYear}/";
         $last = $this->db->prepare(
-            'SELECT MAX(CAST(SUBSTRING(application_number, ?) AS UNSIGNED)) FROM admissions WHERE institute_id = ? AND application_number LIKE ?'
+            // Locking read, so the number never depends on the transaction's snapshot. (Today the batch lock already
+            // serialises admissions of one session, the numbering series, by locking the session row; this keeps it safe if that changes.)
+            'SELECT MAX(CAST(SUBSTRING(application_number, ?) AS UNSIGNED)) FROM admissions WHERE institute_id = ? AND application_number LIKE ? FOR UPDATE'
         );
         $last->execute([strlen($prefix) + 1, $instituteId, $prefix . '%']);
         return $prefix . str_pad((string) (((int) $last->fetchColumn()) + 1), 5, '0', STR_PAD_LEFT);
@@ -1427,7 +1431,7 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $query = $pdo->prepare(
-                'SELECT a.admission_status, a.student_id, a.batch_id, a.admitted_on, a.portal_status, a.prn, g.is_dst_affiliated,
+                'SELECT a.admission_status, a.application_number, a.student_id, a.batch_id, a.admitted_on, a.portal_status, a.prn, g.is_dst_affiliated,
                         acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
                         t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
                  FROM admissions a
@@ -1502,7 +1506,8 @@ final class AcademicAdmissionApi extends ApiModule
                 $admission['admitted_on'],
                 $admission['trainee_type'], (int) $admission['is_dual_mode'], $qualificationIds[$admission['eligibility_qualification']],
                 $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today,
-                $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),
+                // Only an older application without a number gets one; the institute lock is not needed otherwise.
+                $current['application_number'] ?? $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),
                 $admissionId, $instituteId,
             ]);
             $history = $pdo->prepare(

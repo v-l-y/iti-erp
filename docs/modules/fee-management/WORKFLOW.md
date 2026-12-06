@@ -49,7 +49,7 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 1. Check institute access and outstanding/eligible charge amounts; lock the affected fee account and charge allocation state.
 2. For CASH, require the authorized collector's OPEN drawer; for noncash, do not attach a cash drawer.
 3. Record the payment with a unique institute-level idempotency key, allocate it across charges without over-allocation, and post matching ledger entries within one transaction.
-4. Issue one receipt for the payment; snapshot payment amount, method, reference and student fee account at issuance. Enforce unique receipt numbers. Validate snapshot data against the POSTED payment in the same transaction and preserve it after reversal.
+4. Issue one receipt for the payment; snapshot payment amount, method, reference and student fee account at issuance. The receipt number is copied from the institute's printed receipt book and must be unique in the institute. The payment number is issued by the server (`PAY-000001`, per institute, in order and without gaps). Validate snapshot data against the POSTED payment in the same transaction and preserve it after reversal.
 5. Recalculate due from the ledger and allocations; if outstanding > 0, set `next_due_date` manually or by policy and insert `fee_due_updates` history with reason/source. Repeat on each future partial payment.
 6. If the ledger shows no outstanding balance, derive the account as settled, clear the next due date with a SETTLEMENT due-update history record, and do not create an installment schedule. Persist only the account lifecycle (`OPEN` or `CLOSED`); do not store `SETTLED` as a second balance state.
 7. Prevent duplicate posting when clients retry or multiple collectors act concurrently.
@@ -57,8 +57,8 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 The cashier screen creates one request key for each payment payload. A retry with the same values reuses that key; changing the payload starts a new attempt and receives a new key. The selected account's charge list shows only charges with a positive remaining amount after posted payments, approved waivers, and approved adjustments. The API still performs the authoritative locked allocation check.
 
 ### D. Waiver and adjustment
-1. Request a waiver or charge adjustment with a reason and supporting amount.
-2. An authorized approver accepts or rejects. Enforce separation of duties where required by institute policy.
+1. Staff with `fees.manage` request a waiver or charge adjustment with a reason and supporting amount. The server issues its number (`WVR-000001`, `ADJ-000001`).
+2. The Principal (`fees.approve`) accepts or rejects. Enforce separation of duties where required by institute policy.
 3. Allocate the approved waiver to eligible charges, prevent cumulative over-credit, and post the corresponding credit to the ledger atomically.
 4. Record charge adjustments with appropriate debit/credit orientation and immutable history; never delete posted financial evidence. A credit adjustment corrects the assessed charge and is capped at the remaining charge liability before payments; any prior payment above the corrected liability becomes refundable account credit. Approved adjustments and waivers lock the OPEN fee account and reconcile its next due date in the same transaction; a new debit with no existing due date requires a supplied date.
 

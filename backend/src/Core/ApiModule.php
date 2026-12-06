@@ -23,6 +23,12 @@ abstract class ApiModule
         return $this->instituteAuthorizer->authorize($session, $instituteId, $permission);
     }
 
+    /** @param non-empty-list<string> $permissions */
+    protected function authorizeInstituteAny(array $session, int $instituteId, array $permissions): array
+    {
+        return $this->instituteAuthorizer->authorizeAny($session, $instituteId, $permissions);
+    }
+
     protected function audit(?int $actorId, ?int $targetId, ?int $instituteId, string $event, string $outcome): void
     {
         $this->auditLogger->record($actorId, $targetId, $instituteId, $event, $outcome);

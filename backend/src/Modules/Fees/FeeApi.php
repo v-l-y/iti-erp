@@ -335,7 +335,7 @@ final class FeeApi extends ApiModule
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'fees.manage');
         $body = $this->validatedBody();
-        $number = trim((string) ($body['payment_number'] ?? ''));
+        // The payment number is issued by the server (PAY-000001); a value sent by an older screen is ignored.
         $idempotency = trim((string) ($body['idempotency_key'] ?? ''));
         $amount = Money::parseCents($body['amount'] ?? null);
         $method = $body['payment_method'] ?? '';
@@ -343,7 +343,7 @@ final class FeeApi extends ApiModule
         $dueDate = $body['next_due_date'] ?? null;
         $reason = isset($body['due_reason']) ? trim((string) $body['due_reason']) : null;
         $allocations = $body['allocations'] ?? null;
-        if ($number === '' || strlen($number) > 60 || $idempotency === '' || strlen($idempotency) > 100
+        if ($idempotency === '' || strlen($idempotency) > 100
             || $amount === false || $amount < 1 || !in_array($method, ['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER'], true)
             || ($reference !== null && strlen($reference) > 100) || ($dueDate !== null && !DateValue::isValid($dueDate))
             || ($reason !== null && Text::length($reason) > 500)
@@ -375,7 +375,6 @@ final class FeeApi extends ApiModule
         }
         $fingerprint = hash('sha256', json_encode([
             'account_id' => $accountId,
-            'payment_number' => $number,
             'amount_cents' => $amount,
             'payment_method' => $method,
             'reference_number' => $reference,
@@ -388,7 +387,7 @@ final class FeeApi extends ApiModule
         $pdo = $this->db;
         $resolveRetry = static function () use ($pdo, $instituteId, $idempotency, $fingerprint, $accountId): ?array {
             $stmt = $pdo->prepare(
-                'SELECT p.id, p.student_fee_account_id, p.request_fingerprint, p.posting_balance,
+                'SELECT p.id, p.payment_number, p.student_fee_account_id, p.request_fingerprint, p.posting_balance,
                         r.receipt_number
                  FROM fee_payments p
                  LEFT JOIN fee_receipts r ON r.payment_id = p.id AND r.institute_id = p.institute_id
@@ -407,6 +406,7 @@ final class FeeApi extends ApiModule
             }
             return [
                 'id' => (int) $existing['id'],
+                'payment_number' => $existing['payment_number'],
                 'receipt_number' => $existing['receipt_number'],
                 'balance' => Money::formatCents(max(0, Money::parseSignedCents((string) $existing['posting_balance']))),
                 'replayed' => true,
@@ -482,6 +482,7 @@ final class FeeApi extends ApiModule
                 throw new DomainException('Payment exceeds the account total outstanding of ' . Money::formatCents(max(0, $owedCents)) . '.');
             }
 
+            $number = DocumentNumber::next($pdo, $instituteId, 'PAY');
             $insert = $pdo->prepare(
                 "INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key, request_fingerprint, amount, payment_method, reference_number, payment_date, status, collected_by, cash_drawer_session_id)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), 'POSTED', ?, ?)"
@@ -554,7 +555,7 @@ final class FeeApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id' => $paymentId, 'receipt_number' => $receiptNumber, 'balance' => Money::formatCents(max(0, $balance))], 201);
+        ApiResponse::json(['id' => $paymentId, 'payment_number' => $number, 'receipt_number' => $receiptNumber, 'balance' => Money::formatCents(max(0, $balance))], 201);
     }
 
     public function drawer(array $session, int $instituteId, string $action): never

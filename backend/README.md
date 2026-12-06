@@ -219,7 +219,17 @@ $A create 2025 REGULAR - 2025-10-17 2025-09-01 2026-06-16 "$R25" "July 2026"
 $A status 4 ACTIVE "Session 2025 trainees are in training and the AITT 2026 cycle"
 ```
 
-Test scripts are not kept in the repository (see the blueprint's testing rule). Recreate them temporarily from Git history, for example `git show 44527f8:frontend/tests/e2e-api.mjs > frontend/tests/e2e-api.mjs` (the folder is git-ignored), run them with the API on port 8080 (Vite proxies `/api` there) and `npm run dev`: `node frontend/tests/e2e-api.mjs` (set `API_BASE=http://127.0.0.1:8080`) and `node frontend/tests/e2e-ui.mjs`, then delete the folder. The browser test uses Playwright's own Chromium when installed and otherwise the machine's installed Chrome or Edge; no browser download is needed.
+Test scripts are not kept in the repository (see the blueprint's testing rule). Recreate them temporarily from Git history, for example `git show 44527f8:frontend/tests/e2e-api.mjs > frontend/tests/e2e-api.mjs` (the folder is git-ignored), run them with the API on port 8080 (Vite proxies `/api` there) and `npm run dev`: `node frontend/tests/e2e-api.mjs` (set `API_BASE=http://127.0.0.1:8080`) and `node frontend/tests/e2e-ui.mjs`, then delete the folder.
+
+The PHP API suite (roles and permissions, admission -> exam -> NTC, fee numbering and approvals, simultaneous payments) needs only PHP and a MySQL/MariaDB account that may create databases; it makes and drops its own `iti_erp_test_<random>` database and never reads `.env`:
+
+```bash
+git archive 6583960 backend/tests | tar -x
+TEST_DB_USER=root TEST_DB_PASSWORD=... php backend/tests/run.php   # or: php backend/tests/run.php Fee
+rm -rf backend/tests
+```
+
+The browser test uses Playwright's own Chromium when installed and otherwise the machine's installed Chrome or Edge; no browser download is needed.
 
 ## Remaining contract gaps
 
