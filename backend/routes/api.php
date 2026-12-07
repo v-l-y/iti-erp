@@ -8,19 +8,33 @@ final class ApiRoutes
         $router = new ApiRouter();
         $auth = new AuthController();
         $health = new HealthController();
+        $studentAuth = new StudentAuthController();
 
         $router->add('#^/api/health$#', [$health, 'handle'], false, ['GET']);
         $router->add('#^/api/auth/login$#', [$auth, 'handle'], false, ['POST']);
         $router->add('#^/api/auth/activate$#', [$auth, 'handle'], false, ['POST']);
+        $router->add('#^/api/auth/forgot-password$#', [$auth, 'handle'], false, ['POST']);
         $router->add('#^/api/auth/password-reset$#', [$auth, 'handle'], false, ['POST']);
         $router->add('#^/api/auth/change-temporary-password$#', [$auth, 'handle'], true, ['POST']);
         $router->add('#^/api/auth/csrf$#', [$auth, 'handle'], true, ['GET']);
         $router->add('#^/api/auth/logout$#', [$auth, 'handle'], true, ['POST']);
         $router->add('#^/api/me$#', [$auth, 'handle'], true, ['GET']);
+        $router->add('#^/api/student/login$#', [$studentAuth, 'handle'], false, ['POST']);
+        $router->add('#^/api/student/profile$#', [$studentAuth, 'handle'], true, ['GET']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/dashboard$#', [new ModuleController('dashboard'), 'handle'], true, ['GET']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/academic-report$#', [new ModuleController('academic-report'), 'handle'], true, ['GET']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/admission-report$#', [new ModuleController('admission-report'), 'handle'], true, ['GET']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/audit-report$#', [new ModuleController('audit-report'), 'handle'], true, ['GET']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/certificate-authorities(?:/.*)?$#', [new ModuleController('certificate-authority'), 'handle']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/quota-config(?:/.*)?$#', [new ModuleController('quota-config'), 'handle']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/apaar-consent-forms(?:/.*)?$#', [new ModuleController('apaar-consent'), 'handle']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/bulk(?:/.*)?$#', [new ModuleController('bulk-operations'), 'handle']);
+        $router->add('#^/api/student(?:/.*)?$#', [new ModuleController('student'), 'handle']);
 
         $router->add('#^/api/institutes/initial$#', [new ModuleController('setup'), 'handle'], true, ['POST']);
         $router->add('#^/api/institutes/[1-9][0-9]*$#', [new ModuleController('setup'), 'handle'], true, ['GET', 'POST']);
         $router->add('#^/api/institutes/[1-9][0-9]*/memberships(?:/.*)?$#', [new ModuleController('access'), 'handle']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/student-users$#', [new ModuleController('access'), 'handle'], true, ['POST']);
         $router->add('#^/api/institutes/[1-9][0-9]*/principal-invitations$#', [new ModuleController('access'), 'handle'], true, ['POST']);
         $router->add('#^/api/master/(?:cts-trades|shifts)$#', [new ModuleController('core'), 'handle'], true, ['GET']);
         $router->add('#^/api/institutes/[1-9][0-9]*/(?:trade-units|itsu)(?:/.*)?$#', [new ModuleController('core'), 'handle']);

@@ -14,8 +14,17 @@ $database = ApiConfig::get('DB_NAME', 'iti_erp');
 $user = ApiConfig::get('DB_USER', 'root');
 $password = ApiConfig::get('DB_PASSWORD', '');
 
+// Parse CLI arguments
+$args = $argv;
+array_shift($args);
+foreach ($args as $arg) {
+    if (str_starts_with($arg, '--database=')) {
+        $database = substr($arg, 11);
+    }
+}
+
 if (preg_match('/\A[A-Za-z0-9_]+\z/', $database) !== 1) {
-    fwrite(STDERR, "Set a valid DB_NAME in backend/.env (letters, numbers, and underscores only).\n");
+    fwrite(STDERR, "Set a valid DB_NAME in backend/.env or use --database=<name> (letters, numbers, and underscores only).\n");
     exit(2);
 }
 

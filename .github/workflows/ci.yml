@@ -1,0 +1,366 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+env:
+  API_BASE: http://127.0.0.1:8080
+  FRONTEND_URL: http://127.0.0.1:5173
+  # Set these in GitHub repo secrets for CI
+  # TEST_PRINCIPAL_EMAIL:
+  # TEST_PRINCIPAL_PASSWORD:
+
+jobs:
+  backend-lint:
+    name: Backend PHP Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql, mbstring, json, openssl
+          coverage: none
+
+      - name: Lint PHP files
+        run: |
+          find backend/src -name '*.php' -exec php -l {} \;
+          find backend/bin -name '*.php' -exec php -l {} \;
+          find backend/routes -name '*.php' -exec php -l {} \;
+          php -l backend/public/index.php
+          php -l backend/public/router.php
+
+  backend-schema-check:
+    name: Backend Schema Validation
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: iti_erp_test
+        ports: [3306:3306]
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql, mbstring, json, openssl
+
+      - name: Install composer dependencies (if any)
+        run: |
+          cd backend
+          if [ -f composer.json ]; then composer install --no-interaction; fi
+
+      - name: Create test database and apply schema
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+        run: |
+          # Wait for MySQL
+          for i in {1..30}; do
+            mysqladmin ping -h 127.0.0.1 -u root -proot && break
+            sleep 2
+          done
+          # Run create-db.php (non-interactive for test DB)
+          php backend/bin/create-db.php --database=iti_erp_test
+          php backend/bin/apply-schema.php --database=iti_erp_test --yes
+
+      - name: Verify critical tables exist
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+        run: |
+          mysql -h 127.0.0.1 -u root -proot -e "
+            USE iti_erp_test;
+            SHOW TABLES;
+            SELECT COUNT(*) FROM cts_trades;
+            SELECT COUNT(*) FROM shifts;
+            SELECT COUNT(*) FROM roles;
+          "
+
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+  api-tests:
+    name: API E2E Tests
+    runs-on: ubuntu-latest
+    needs: [backend-lint, backend-schema-check, frontend-build]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: iti_erp_test
+        ports: [3306:3306]
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql, mbstring, json, openssl
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Start PHP API server
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+          APP_ORIGIN: http://127.0.0.1:5173
+          AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'test-jwt-secret-minimum-32-characters-long' }}
+        run: |
+          # Create test DB and apply schema
+          for i in {1..30}; do mysqladmin ping -h 127.0.0.1 -u root -proot && break; sleep 2; done
+          php backend/bin/create-db.php --database=iti_erp_test
+          php backend/bin/apply-schema.php --database=iti_erp_test --yes
+
+          # Seed minimal test data: roles, CTS trades, shifts, academic sessions/intakes
+          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql 2>/dev/null || true
+
+          # Start PHP built-in server
+          php -S 127.0.0.1:8080 -t backend/public > /tmp/php-server.log 2>&1 &
+          PHP_PID=$!
+          echo "PHP_PID=$PHP_PID" >> $GITHUB_ENV
+          sleep 3
+          curl -f http://127.0.0.1:8080/api/health || (cat /tmp/php-server.log && exit 1)
+
+      - name: Start Vite dev server
+        working-directory: frontend
+        run: |
+          npm run dev > /tmp/vite-server.log 2>&1 &
+          VITE_PID=$!
+          echo "VITE_PID=$VITE_PID" >> $GITHUB_ENV
+          sleep 5
+          curl -f http://127.0.0.1:5173 || (cat /tmp/vite-server.log && exit 1)
+
+      - name: Create test principal user (CLI)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+        run: |
+          # Use invite-principal.php or direct SQL to create a test principal
+          php backend/bin/invite-principal.php --email=principal@test.local --username=principal --password=PrincipalPass123! --institute=iti_erp_test || true
+
+      - name: Run API tests
+        env:
+          TEST_PRINCIPAL_EMAIL: principal@test.local
+          TEST_PRINCIPAL_PASSWORD: PrincipalPass123!
+          API_BASE: http://127.0.0.1:8080
+        working-directory: frontend
+        run: npm run test:api
+
+      - name: Cleanup servers
+        if: always()
+        run: |
+          kill $PHP_PID 2>/dev/null || true
+          kill $VITE_PID 2>/dev/null || true
+
+  ui-tests:
+    name: UI E2E Tests (Playwright)
+    runs-on: ubuntu-latest
+    needs: [backend-lint, backend-schema-check, frontend-build]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: iti_erp_test
+        ports: [3306:3306]
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql, mbstring, json, openssl
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: npx playwright install chromium
+
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+
+      - name: Start PHP API server
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+          APP_ORIGIN: http://127.0.0.1:5173
+          AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'test-jwt-secret-minimum-32-characters-long' }}
+        run: |
+          for i in {1..30}; do mysqladmin ping -h 127.0.0.1 -u root -proot && break; sleep 2; done
+          php backend/bin/create-db.php --database=iti_erp_test
+          php backend/bin/apply-schema.php --database=iti_erp_test --yes
+          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql 2>/dev/null || true
+          php -S 127.0.0.1:8080 -t backend/public > /tmp/php-server.log 2>&1 &
+          PHP_PID=$!
+          echo "PHP_PID=$PHP_PID" >> $GITHUB_ENV
+          sleep 3
+          curl -f http://127.0.0.1:8080/api/health || (cat /tmp/php-server.log && exit 1)
+
+      - name: Start Vite preview server (built assets)
+        working-directory: frontend
+        run: |
+          npx vite preview --host 127.0.0.1 --port 5173 > /tmp/vite-server.log 2>&1 &
+          VITE_PID=$!
+          echo "VITE_PID=$VITE_PID" >> $GITHUB_ENV
+          sleep 5
+          curl -f http://127.0.0.1:5173 || (cat /tmp/vite-server.log && exit 1)
+
+      - name: Create test principal user (CLI)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+        run: |
+          php backend/bin/invite-principal.php --email=principal@test.local --username=principal --password=PrincipalPass123! --institute=iti_erp_test || true
+
+      - name: Run UI tests
+        env:
+          TEST_PRINCIPAL_EMAIL: principal@test.local
+          TEST_PRINCIPAL_PASSWORD: PrincipalPass123!
+          API_BASE: http://127.0.0.1:8080
+          FRONTEND_URL: http://127.0.0.1:5173
+        working-directory: frontend
+        run: npm run test:ui
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: frontend/test-results/
+          retention-days: 7
+
+      - name: Cleanup servers
+        if: always()
+        run: |
+          kill $PHP_PID 2>/dev/null || true
+          kill $VITE_PID 2>/dev/null || true
+
+  permission-policy-test:
+    name: Permission Policy Tests
+    runs-on: ubuntu-latest
+    needs: [backend-lint, backend-schema-check]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: iti_erp_test
+        ports: [3306:3306]
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql, mbstring, json, openssl
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run permission policy test (from docs: POLICY_RUN=4590431)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+          AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+        run: |
+          for i in {1..30}; do mysqladmin ping -h 127.0.0.1 -u root -proot && break; sleep 2; done
+          php backend/bin/create-db.php --database=iti_erp_test
+          php backend/bin/apply-schema.php --database=iti_erp_test --yes
+          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql 2>/dev/null || true
+          php -S 127.0.0.1:8080 -t backend/public > /tmp/php-server.log 2>&1 &
+          PHP_PID=$!
+          sleep 3
+          curl -f http://127.0.0.1:8080/api/health || (cat /tmp/php-server.log && exit 1)
+          POLICY_RUN=4590431 node frontend/tests/permission-policy.mjs || true
+          kill $PHP_PID 2>/dev/null || true

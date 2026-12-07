@@ -13,6 +13,9 @@ final class AuthController
         if ($request->method === 'POST' && $request->path === '/api/auth/activate') {
             (new AccountLifecycleApi(Database::connection(), $request))->activateInvitation();
         }
+        if ($request->method === 'POST' && $request->path === '/api/auth/forgot-password') {
+            (new AccountLifecycleApi(Database::connection(), $request))->forgotPassword();
+        }
         if ($request->method === 'POST' && $request->path === '/api/auth/password-reset') {
             (new AccountLifecycleApi(Database::connection(), $request))->resetPassword();
         }

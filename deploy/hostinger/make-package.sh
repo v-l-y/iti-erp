@@ -20,10 +20,14 @@ mkdir -p "$INTERNAL/public" "$INTERNAL/database"
 
 (cd "$ROOT/frontend" && VITE_API_BASE_URL="$API_ORIGIN" npx vite build --outDir "$WEB" --emptyOutDir false --logLevel warn)
 
-cp -r "$ROOT/backend/src" "$ROOT/backend/routes" "$ROOT/backend/bin" "$INTERNAL/"
+cp -r "$ROOT/backend/src" "$ROOT/backend/routes" "$ROOT/backend/bin" "$ROOT/backend/templates" "$INTERNAL/"
 cp "$ROOT/backend/public/index.php" "$INTERNAL/public/index.php"
 cp "$ROOT/backend/database/schema.sql" "$INTERNAL/database/schema.sql"
 cp "$ROOT/backend/.env.example" "$INTERNAL/.env.example"
+# Composer dependencies (PHPMailer) are needed for SMTP; shared hosting has no build step.
+cp "$ROOT/backend/composer.json" "$ROOT/backend/composer.lock" "$INTERNAL/"
+if [ -d "$ROOT/backend/vendor" ]; then cp -r "$ROOT/backend/vendor" "$INTERNAL/vendor"; fi
+[[ -d "$INTERNAL/templates/emails" ]] || { echo "Email templates missing from package." >&2; exit 1; }
 
 cp "$HERE/main.htaccess" "$WEB/.htaccess"
 cp "$HERE/api.htaccess" "$API/.htaccess"

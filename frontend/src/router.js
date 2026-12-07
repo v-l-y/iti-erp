@@ -10,8 +10,14 @@ const TradeUnitsView = () => import('./views/TradeUnitsView.vue')
 const ITSUView = () => import('./views/ITSUView.vue')
 const BatchView = () => import('./views/BatchView.vue')
 const FeeManagementView = () => import('./views/FeeManagementView.vue')
+const FeeReportView = () => import('./views/FeeReportView.vue')
+const AcademicReportView = () => import('./views/AcademicReportView.vue')
+const AdmissionReportView = () => import('./views/AdmissionReportView.vue')
+const AuditReportView = () => import('./views/AuditReportView.vue')
 const AdmissionView = () => import('./views/AdmissionView.vue')
 const ExaminationView = () => import('./views/ExaminationView.vue')
+const BulkOperationsView = () => import('./views/BulkOperationsView.vue')
+const StudentPortalView = () => import('./views/StudentPortalView.vue')
 
 const workspaceChildren = () => [
   { path: '', component: HomeView },
@@ -23,6 +29,12 @@ const workspaceChildren = () => [
   { path: 'admissions', component: AdmissionView },
   { path: 'examinations', component: ExaminationView },
   { path: 'fees', component: FeeManagementView },
+  { path: 'fee-report', component: FeeReportView },
+  { path: 'academic-report', component: AcademicReportView },
+  { path: 'admission-report', component: AdmissionReportView },
+  { path: 'audit-report', component: AuditReportView },
+  { path: 'bulk-operations', component: BulkOperationsView },
+  { path: 'student-portal', component: StudentPortalView, meta: { studentOnly: true } },
 ]
 
 const router = createRouter({
@@ -42,6 +54,10 @@ router.beforeEach(async (to) => {
   if (!authenticated) {
     if (session.status === 'password_change') return { path: '/login', query: { password: 'change' } }
     return { path: '/login', query: session.status === 'unavailable' ? { backend: 'unavailable' } : {} }
+  }
+  if (to.meta.studentOnly && session.role !== 'STUDENT') {
+    // Non-student tried to access student portal
+    return { path: '/login', query: { error: 'student_only' } }
   }
   return true
 })

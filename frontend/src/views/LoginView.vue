@@ -7,7 +7,8 @@ import { refreshSession } from '../lib/session'
 const route = useRoute()
 const router = useRouter()
 // A signed-in Administrator who still has the temporary password is sent here to replace it first.
-const mode = ref(route.query.password === 'change' ? 'temporary' : 'login')
+// Student login mode is triggered by ?mode=student query param.
+const mode = ref(route.query.password === 'change' ? 'temporary' : (route.query.mode === 'student' ? 'student' : 'login'))
 const identifier = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -16,13 +17,15 @@ const visible = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
-const hasError = computed(() => route.query.backend === 'unavailable')
-const title = computed(() => ({ login: 'Welcome back', reset: 'Reset your password', invite: 'Activate your account', temporary: 'Change temporary password' }[mode.value]))
+const hasError = computed(() => route.query.backend === 'unavailable' || route.query.error === 'student_only')
+const title = computed(() => ({ login: 'Welcome back', reset: 'Reset your password', forgot: 'Reset your password', invite: 'Activate your account', temporary: 'Change temporary password', student: 'Student Portal' }[mode.value]))
 const description = computed(() => ({
   login: 'Sign in to manage your institute workspace.',
-  reset: 'Contact the ERP developer and provide your account email or username. Enter the one-time reset token they issue, then choose a new password.',
+  reset: 'Enter the one-time reset token you received by email, then choose a new password.',
+  forgot: 'Enter your email or username to receive a password reset link.',
   invite: 'Use the invitation sent by your institute to activate your account.',
   temporary: 'Set a personal password to finish activating your Administrator access.',
+  student: 'Sign in to view your admission, fees, exam results and certificates.',
 }[mode.value]))
 
 const resetLink = new URLSearchParams(window.location.hash.slice(1)).get('reset_token')
@@ -46,6 +49,16 @@ async function submit() {
       }
       if (!await refreshSession()) throw new Error('Signed in, but the session could not be loaded. Check institute access and try again.')
       await router.replace('/app')
+    } else if (mode.value === 'student') {
+      if (!identifier.value.trim() || !password.value.trim()) throw new Error('Email/mobile and password are required.')
+      const login = await apiPost('/api/student/login', { identifier: identifier.value.trim(), password: password.value })
+      if (login.user?.must_change_password) {
+        password.value = ''
+        mode.value = 'temporary'
+        return
+      }
+      if (!await refreshSession()) throw new Error('Signed in, but the session could not be loaded. Check institute access and try again.')
+      await router.replace('/app')
     } else if (mode.value === 'temporary') {
       if (password.value !== confirmation.value) throw new Error('The new passwords do not match.')
       await apiMutate('/api/auth/change-temporary-password', { new_password: password.value })
@@ -62,6 +75,12 @@ async function submit() {
       password.value = ''
       token.value = ''
       successMessage.value = 'Account activated. Sign in with your new password.'
+    } else if (mode.value === 'forgot') {
+      if (!identifier.value.trim()) throw new Error('Enter your email or username.')
+      await apiPost('/api/auth/forgot-password', { identifier: identifier.value.trim() })
+      mode.value = 'login'
+      identifier.value = ''
+      successMessage.value = 'If an account exists, a reset link has been sent.'
     } else {
       if (password.value !== confirmation.value) throw new Error('The passwords do not match.')
       await apiPost('/api/auth/password-reset', { token: token.value.trim(), password: password.value })
@@ -95,7 +114,12 @@ async function submit() {
         <span class="auth-badge">Secure access</span>
         <h2 id="auth-title">{{ title }}</h2>
         <p class="page-subtitle">{{ description }}</p>
-        <div v-if="hasError" class="notice" role="status">Authentication service is unavailable or returned an unexpected response.</div>
+        <div v-if="route.query.error === 'student_only'" class="notice error-notice" role="alert">
+          <i class="pi pi-exclamation-triangle"></i>
+          This area is for students only. Please sign in with your student credentials.
+          <button class="p-button p-button-sm p-button-text ml-2" @click="mode = 'student'">Switch to Student Login</button>
+        </div>
+        <div v-else-if="hasError" class="notice" role="status">Authentication service is unavailable or returned an unexpected response.</div>
         <div v-if="successMessage" class="notice success-notice" role="status">{{ successMessage }}</div>
         <div v-if="errorMessage" class="notice error-notice" role="alert">{{ errorMessage }}</div>
         <form @submit.prevent="submit">
@@ -107,7 +131,7 @@ async function submit() {
             <label for="invite-token">{{ mode === 'invite' ? 'Invitation code' : 'Password reset code' }}</label>
             <input id="invite-token" v-model="token" type="text" autocomplete="one-time-code" placeholder="Enter one-time code" required />
           </div>
-          <div v-if="mode !== 'temporary'" class="form-field">
+          <div v-if="mode !== 'temporary' && mode !== 'forgot' && mode !== 'student'" class="form-field">
             <div class="label-row">
               <label for="auth-password">{{ mode === 'invite' ? 'Create password' : 'Password' }}</label>
             </div>
@@ -116,7 +140,21 @@ async function submit() {
               <button class="password-toggle" type="button" :aria-label="visible ? 'Hide password' : 'Show password'" @click="visible = !visible">{{ visible ? 'Hide' : 'Show' }}</button>
             </div>
             <small v-if="mode !== 'login'" class="field-hint">Use at least 12 characters.</small>
-            <button v-if="mode === 'login'" class="text-action forgot-link" type="button" @click="mode = 'reset'">Forgot password?</button>
+            <button v-if="mode === 'login'" class="text-action forgot-link" type="button" @click="mode = 'forgot'">Forgot password?</button>
+          </div>
+          <div v-if="mode === 'student'" class="form-field">
+            <div class="label-row">
+              <label for="student-password">Password</label>
+            </div>
+            <div class="password-wrap">
+              <input id="student-password" v-model="password" :type="visible ? 'text' : 'password'" autocomplete="current-password" placeholder="Enter your password" required />
+              <button class="password-toggle" type="button" :aria-label="visible ? 'Hide password' : 'Show password'" @click="visible = !visible">{{ visible ? 'Hide' : 'Show' }}</button>
+            </div>
+          </div>
+          <div v-if="mode === 'forgot'" class="form-field">
+            <label for="forgot-identifier">Email or username</label>
+            <input id="forgot-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter your email or username" required />
+            <small class="field-hint">We'll send a reset link if an account exists.</small>
           </div>
           <div v-else-if="mode === 'temporary'" class="form-field">
             <label for="temporary-new-password">New password</label>
@@ -134,9 +172,12 @@ async function submit() {
           </button>
         </form>
         <div class="auth-switch">
-          <button v-if="mode === 'reset'" type="button" class="text-action" @click="mode = 'login'">Back to sign in</button>
-          <button v-if="mode !== 'reset' && mode !== 'temporary'" type="button" class="text-action" @click="mode = mode === 'login' ? 'invite' : 'login'">
+          <button v-if="mode === 'reset' || mode === 'forgot' || mode === 'student'" type="button" class="text-action" @click="mode = 'login'">Back to sign in</button>
+          <button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'student' && mode !== 'temporary'" type="button" class="text-action" @click="mode = mode === 'login' ? 'invite' : 'login'">
             {{ mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in' }}
+          </button>
+          <button v-if="mode === 'login'" type="button" class="text-action" @click="mode = 'student'">
+            Student? Sign in to portal
           </button>
         </div>
       </section>

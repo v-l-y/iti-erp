@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/InstituteOperationsApi.php';
+require_once __DIR__ . '/../../Core/EmailService.php';
 
 final class MembershipApi extends ApiModule
 {
@@ -100,6 +101,13 @@ final class MembershipApi extends ApiModule
             }
             $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'ADMINISTRATOR_CREATED','SUCCESS');
             $pdo->commit();
+
+            // Send invitation email (fire-and-forget)
+            $emailService = EmailService::getInstance();
+            if ($emailService->isConfigured()) {
+                $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login';
+                $emailService->sendAdministratorInvitation($email, $username, $temporaryPassword, $loginUrl);
+            }
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string)$error->getCode() === '23000') ApiResponse::error('ACCOUNT_CONFLICT','Email or username is already registered.',409);
@@ -118,6 +126,134 @@ final class MembershipApi extends ApiModule
             'id' => $membershipId,
             'user_id' => $userId,
             'role' => 'ADMINISTRATOR',
+            'status' => 'ACTIVE',
+            'must_change_password' => true,
+        ], 201);
+    }
+
+    public function createStudentUser(array $session, int $instituteId): never
+    {
+        $this->security->csrfGuard($session);
+        $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
+        if ($access['role'] !== 'PRINCIPAL') {
+            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can create a Student account.', 403);
+        }
+        $body = $this->validatedBody();
+        $email = strtolower(trim((string) ($body['email'] ?? '')));
+        $username = strtolower(trim((string) ($body['username'] ?? '')));
+        $applicationNumber = strtoupper(trim((string) ($body['application_number'] ?? '')));
+        $temporaryPassword = $body['temporary_password'] ?? null;
+        $permissions = $body['permissions'] ?? null;
+        $validPermissionList = is_array($permissions) && $permissions !== []
+            && count(array_filter($permissions, static fn(mixed $permission): bool =>
+                is_string($permission) && in_array($permission, PermissionPolicy::STUDENT, true)
+            )) === count($permissions);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191
+            || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $username) !== 1
+            || !PasswordPolicy::isValid($temporaryPassword)
+            || !$validPermissionList
+            || count($permissions) !== count(array_unique($permissions))
+            || !in_array('student.profile.view', $permissions, true)
+            || ($applicationNumber !== '' && (strlen($applicationNumber) > 30 || preg_match('/\A[A-Z0-9\/_-]+\z/', $applicationNumber) !== 1))) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter a valid email, username, temporary password (at least 12 characters), and student permission list including student.profile.view.', 422);
+        }
+
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $instituteLock = $pdo->prepare("SELECT id FROM institutes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE");
+            $instituteLock->execute([$instituteId]);
+            if (!$instituteLock->fetchColumn()) {
+                ApiResponse::error('INSTITUTE_NOT_FOUND', 'Active institute was not found.', 404);
+            }
+
+            $role = $pdo->query("SELECT id FROM roles WHERE code = 'STUDENT' AND status = 'ACTIVE' LIMIT 1")->fetchColumn();
+            if (!$role) throw new RuntimeException('The STUDENT role is not provisioned.');
+
+            $existing = $pdo->prepare('SELECT id FROM users WHERE email = ? OR username = ? FOR UPDATE');
+            $existing->execute([$email, $username]);
+            if ($existing->fetch()) {
+                throw new RuntimeException('Email or username is already registered.');
+            }
+            $insertUser = $pdo->prepare(
+                "INSERT INTO users (username, email, password_hash, status, must_change_password, email_verified_at, password_changed_at)
+                 VALUES (?, ?, ?, 'ACTIVE', 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))"
+            );
+            $insertUser->execute([$username, $email, password_hash($temporaryPassword, PASSWORD_ARGON2ID)]);
+            $userId = (int) $pdo->lastInsertId();
+            $insert = $pdo->prepare("INSERT INTO user_institute_roles (user_id,institute_id,role_id,status,granted_by,granted_at) VALUES (?,?,?,'ACTIVE',?,UTC_TIMESTAMP(6))");
+            $insert->execute([$userId,$instituteId,$role,$session['user_id']]);
+            $membershipId = (int)$pdo->lastInsertId();
+            $grantPermission = $pdo->prepare(
+                'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
+                 VALUES (?, ?, ?, UTC_TIMESTAMP(6))'
+            );
+            foreach ($permissions as $permission) {
+                $grantPermission->execute([$membershipId, $permission, $session['user_id']]);
+            }
+
+            // A student login is usable only when it is linked to the trainee record the portal reads.
+            if ($applicationNumber !== '') {
+                $findStudent = $pdo->prepare(
+                    'SELECT s.id FROM admissions a
+                     JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
+                     WHERE a.institute_id = ? AND a.application_number = ? FOR UPDATE'
+                );
+                $findStudent->execute([$instituteId, $applicationNumber]);
+            } else {
+                $findStudent = $pdo->prepare(
+                    'SELECT id FROM students
+                     WHERE institute_id = ? AND user_id IS NULL AND email IS NOT NULL AND email = ? FOR UPDATE'
+                );
+                $findStudent->execute([$instituteId, $email]);
+            }
+            $studentId = $findStudent->fetchColumn();
+            if (!$studentId) {
+                $pdo->rollBack();
+                ApiResponse::error(
+                    'STUDENT_NOT_FOUND',
+                    $applicationNumber !== ''
+                        ? 'No admission in this institute matches that application number.'
+                        : 'No unlinked trainee record matches this email. Enter the admission application number.',
+                    404
+                );
+            }
+            $linkStudent = $pdo->prepare(
+                'UPDATE students SET user_id = ? WHERE id = ? AND institute_id = ? AND user_id IS NULL'
+            );
+            $linkStudent->execute([$userId, $studentId, $instituteId]);
+            if ($linkStudent->rowCount() !== 1) {
+                $pdo->rollBack();
+                ApiResponse::error('ACCOUNT_CONFLICT', 'That trainee is already linked to another login.', 409);
+            }
+            $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'STUDENT_CREATED','SUCCESS');
+            $pdo->commit();
+
+            // Send invitation email (fire-and-forget)
+            $emailService = EmailService::getInstance();
+            if ($emailService->isConfigured()) {
+                $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login?mode=student';
+                $emailService->sendAdministratorInvitation($email, $username, $temporaryPassword, $loginUrl);
+            }
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string)$error->getCode() === '23000') ApiResponse::error('ACCOUNT_CONFLICT','Email or username is already registered.',409);
+            throw $error;
+        } catch (RuntimeException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($error->getMessage() === 'Email or username is already registered.') {
+                ApiResponse::error('ACCOUNT_CONFLICT', $error->getMessage(), 409);
+            }
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        ApiResponse::json([
+            'id' => $membershipId,
+            'user_id' => $userId,
+            'student_id' => (int) $studentId,
+            'role' => 'STUDENT',
             'status' => 'ACTIVE',
             'must_change_password' => true,
         ], 201);
@@ -402,6 +538,18 @@ final class MembershipApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/principal-invitations$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $this->principalInvitation($session, (int) $m[1]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/memberships$#',$path,$m)===1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
+            $instituteId=(int)$m[1];
+            if ($method==='GET') $this->membershipList($session,$instituteId);
+            if ($method==='POST') $this->membershipGrant($session,$instituteId);
+            ApiResponse::error('METHOD_NOT_ALLOWED','Method is not allowed for this endpoint.',405);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/student-users$#', $path, $m) === 1 && $method === 'POST') {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            $this->createStudentUser($session, (int) $m[1]);
+            return true;
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/memberships$#',$path,$m)===1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);

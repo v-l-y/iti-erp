@@ -12,6 +12,10 @@ final class PermissionPolicy
         'masters.manage', 'users.manage', 'units.manage', 'batch.status',
         'admission.review', 'examination.correct', 'certificate.issue', 'fees.approve', 'fees.sensitive',
     ];
+    public const STUDENT = [
+        'student.profile.view', 'student.admission.view', 'student.fee_account.view',
+        'student.exam_results.view', 'student.certificate.view', 'student.payment_history.view',
+    ];
     // Existing Principal memberships keep their authority without a mandatory migration.
     public const LEGACY = [
         'units.manage' => 'institute.manage', 'batch.manage' => 'institute.manage',
@@ -25,6 +29,9 @@ final class PermissionPolicy
                 if (in_array($legacy, $permissions, true)) $permissions[] = $action;
             }
             return array_values(array_unique(array_intersect($permissions, [...self::ADMINISTRATOR, ...self::PRINCIPAL_ONLY])));
+        }
+        if ($role === 'STUDENT') {
+            return array_values(array_intersect($permissions, self::STUDENT));
         }
         return $role === 'ADMINISTRATOR' ? array_values(array_intersect($permissions, self::ADMINISTRATOR)) : [];
     }

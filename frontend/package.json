@@ -6,7 +6,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:api": "node tests/e2e-api.mjs",
+    "test:ui": "playwright test tests/e2e-ui.spec.mjs",
+    "test:ui:install": "playwright install chromium",
+    "test": "npm run test:api && npm run test:ui"
   },
   "dependencies": {
     "@primeuix/themes": "1.2.5",
@@ -17,6 +21,7 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@vitejs/plugin-vue": "^5.2.0",
     "playwright": "1.65.1",
     "vite": "^6.3.0"

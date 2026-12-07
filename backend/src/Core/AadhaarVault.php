@@ -46,8 +46,8 @@ final class AadhaarVault
         return $plain;
     }
 
-    public static function mask(?string $last4): ?string
+    public static function mask(?string $last4): string
     {
-        return $last4 === null ? null : 'XXXX XXXX ' . $last4;
+        return $last4 === null ? 'Not given' : 'XXXX XXXX ' . $last4;
     }
 }

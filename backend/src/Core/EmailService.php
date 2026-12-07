@@ -1,0 +1,261 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/ApiConfig.php';
+
+/**
+ * Email service using PHPMailer (if available) or native mail().
+ * Configure SMTP via backend/.env:
+ *   SMTP_HOST=smtp.example.com
+ *   SMTP_PORT=587
+ *   SMTP_USERNAME=user
+ *   SMTP_PASSWORD=pass
+ *   SMTP_ENCRYPTION=tls  (tls, ssl, or empty)
+ *   MAIL_FROM_ADDRESS=noreply@iti-erp.local
+ *   MAIL_FROM_NAME=ITI ERP
+ *   APP_URL=http://127.0.0.1:5173  (frontend URL for links)
+ *   EMAIL_PRINCIPAL=principal@iti-erp.in     (Reply-To for principal emails)
+ *   EMAIL_ADMINISTRATOR=administrator@iti-erp.in  (Reply-To for admin emails)
+ *
+ * For Hostinger (iti-erp.in):
+ *   SMTP_HOST=smtp.hostinger.com
+ *   SMTP_PORT=465
+ *   SMTP_ENCRYPTION=ssl
+ *   MAIL_FROM_ADDRESS=noreply@iti-erp.in
+ */
+final class EmailService
+{
+    private static ?self $instance = null;
+    private bool $usePhpMailer = false;
+    private array $config = [];
+
+    private function __construct()
+    {
+        $this->config = [
+            'host' => ApiConfig::get('SMTP_HOST'),
+            'port' => (int) (ApiConfig::get('SMTP_PORT') ?? '587'),
+            'username' => ApiConfig::get('SMTP_USERNAME'),
+            'password' => ApiConfig::get('SMTP_PASSWORD'),
+            'encryption' => ApiConfig::get('SMTP_ENCRYPTION'), // tls, ssl, or null
+            'from_address' => ApiConfig::get('MAIL_FROM_ADDRESS', 'noreply@iti-erp.local'),
+            'from_name' => ApiConfig::get('MAIL_FROM_NAME', 'ITI ERP'),
+            'app_url' => rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/'),
+            'principal_email' => ApiConfig::get('EMAIL_PRINCIPAL'),
+            'administrator_email' => ApiConfig::get('EMAIL_ADMINISTRATOR'),
+        ];
+
+        // Try to load PHPMailer if available
+        $autoload = dirname(__DIR__, 2) . '/vendor/autoload.php';
+        if (is_file($autoload)) {
+            require_once $autoload;
+            if (class_exists('PHPMailer\PHPMailer\PHPMailer')) {
+                $this->usePhpMailer = true;
+            }
+        }
+    }
+
+    public static function getInstance(): self
+    {
+        if (self::$instance === null) {
+            self::$instance = new self();
+        }
+        return self::$instance;
+    }
+
+    public function isConfigured(): bool
+    {
+        return $this->config['host'] !== null && $this->config['username'] !== null;
+    }
+
+    /**
+     * Send an email using PHPMailer or native mail().
+     * @param array $to [{'email' => '', 'name' => ''}]
+     * @param string $subject
+     * @param string $htmlBody
+     * @param string $textBody
+     * @param string|null $replyToEmail Optional Reply-To email address
+     * @param string|null $replyToName Optional Reply-To name
+     * @return bool
+     */
+    public function send(array $to, string $subject, string $htmlBody, string $textBody, ?string $replyToEmail = null, ?string $replyToName = null): bool
+    {
+        if (!$this->isConfigured()) {
+            error_log('EmailService: SMTP not configured; email not sent');
+            return false;
+        }
+
+        if ($this->usePhpMailer) {
+            return $this->sendWithPhpMailer($to, $subject, $htmlBody, $textBody, $replyToEmail, $replyToName);
+        }
+        return $this->sendWithNativeMail($to, $subject, $htmlBody, $textBody, $replyToEmail, $replyToName);
+    }
+
+    private function sendWithPhpMailer(array $to, string $subject, string $htmlBody, string $textBody, ?string $replyToEmail = null, ?string $replyToName = null): bool
+    {
+        try {
+            $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+            $mail->isSMTP();
+            $mail->Host = $this->config['host'];
+            $mail->Port = $this->config['port'];
+            $mail->SMTPAuth = true;
+            $mail->Username = $this->config['username'];
+            $mail->Password = $this->config['password'];
+            if ($this->config['encryption'] === 'ssl') {
+                $mail->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS;
+            } elseif ($this->config['encryption'] === 'tls') {
+                $mail->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+            }
+            $mail->CharSet = 'UTF-8';
+            $mail->setFrom($this->config['from_address'], $this->config['from_name']);
+            
+            // Add Reply-To if provided
+            if ($replyToEmail !== null) {
+                $mail->addReplyTo($replyToEmail, $replyToName ?? '');
+            }
+            
+            foreach ($to as $recipient) {
+                $mail->addAddress($recipient['email'], $recipient['name'] ?? '');
+            }
+            $mail->Subject = $subject;
+            $mail->Body = $htmlBody;
+            $mail->AltBody = $textBody;
+            $mail->isHTML(true);
+            return $mail->send();
+        } catch (\Throwable $e) {
+            error_log('EmailService PHPMailer error: ' . $e->getMessage());
+            return false;
+        }
+    }
+
+    private function sendWithNativeMail(array $to, string $subject, string $htmlBody, string $textBody, ?string $replyToEmail = null, ?string $replyToName = null): bool
+    {
+        $headers = [
+            'From: ' . $this->config['from_name'] . ' <' . $this->config['from_address'] . '>',
+            'MIME-Version: 1.0',
+            'Content-Type: multipart/alternative; boundary="EMAIL_BOUNDARY"',
+        ];
+
+        if ($replyToEmail !== null) {
+            $replyToHeader = $replyToName ? $replyToName . ' <' . $replyToEmail . '>' : $replyToEmail;
+            $headers[] = 'Reply-To: ' . $replyToHeader;
+        }
+
+        $message = '';
+        $message .= '--EMAIL_BOUNDARY' . "\r\n";
+        $message .= 'Content-Type: text/plain; charset=UTF-8' . "\r\n";
+        $message .= 'Content-Transfer-Encoding: 8bit' . "\r\n\r\n";
+        $message .= $textBody . "\r\n\r\n";
+        $message .= '--EMAIL_BOUNDARY' . "\r\n";
+        $message .= 'Content-Type: text/html; charset=UTF-8' . "\r\n";
+        $message .= 'Content-Transfer-Encoding: 8bit' . "\r\n\r\n";
+        $message .= $htmlBody . "\r\n\r\n";
+        $message .= '--EMAIL_BOUNDARY--';
+
+        foreach ($to as $recipient) {
+            $toHeader = $recipient['name'] ? $recipient['name'] . ' <' . $recipient['email'] . '>' : $recipient['email'];
+            if (!mail($toHeader, $subject, $message, implode("\r\n", $headers))) {
+                error_log('EmailService native mail() failed for ' . $recipient['email']);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Render a template with variables.
+     */
+    public function renderTemplate(string $templateName, array $vars): array
+    {
+        $templateDir = dirname(__DIR__, 2) . '/templates/emails/';
+        $htmlPath = $templateDir . $templateName . '.html.php';
+        $textPath = $templateDir . $templateName . '.text.php';
+
+        if (!is_file($htmlPath) || !is_file($textPath)) {
+            throw new RuntimeException("Email template not found: $templateName");
+        }
+
+        extract($vars);
+        ob_start();
+        include $htmlPath;
+        $html = ob_get_clean();
+
+        ob_start();
+        include $textPath;
+        $text = ob_get_clean();
+
+        return ['html' => $html, 'text' => $text];
+    }
+
+    /**
+     * Send password reset email.
+     */
+    public function sendPasswordReset(string $toEmail, string $toName, string $resetToken, int $expiryMinutes = 30): bool
+    {
+        $resetUrl = $this->config['app_url'] . '/reset-password?token=' . rawurlencode($resetToken);
+        $template = $this->renderTemplate('password-reset', [
+            'toName' => $toName,
+            'resetUrl' => $resetUrl,
+            'resetToken' => $resetToken,
+            'expiryMinutes' => $expiryMinutes,
+            'appName' => $this->config['from_name'],
+            'appUrl' => $this->config['app_url'],
+        ]);
+        // Use administrator email as Reply-To for password resets
+        return $this->send(
+            [['email' => $toEmail, 'name' => $toName]],
+            'Reset your ' . $this->config['from_name'] . ' password',
+            $template['html'],
+            $template['text'],
+            $this->config['administrator_email'],
+            $this->config['from_name'] . ' Administrator'
+        );
+    }
+
+    /**
+     * Send Principal invitation email.
+     */
+    public function sendPrincipalInvitation(string $toEmail, string $toName, string $invitationToken, int $expiryHours = 24): bool
+    {
+        $acceptUrl = $this->config['app_url'] . '/activate?token=' . rawurlencode($invitationToken);
+        $template = $this->renderTemplate('principal-invitation', [
+            'toName' => $toName,
+            'acceptUrl' => $acceptUrl,
+            'invitationToken' => $invitationToken,
+            'expiryHours' => $expiryHours,
+            'appName' => $this->config['from_name'],
+            'appUrl' => $this->config['app_url'],
+        ]);
+        // Use principal email as Reply-To for principal invitations
+        return $this->send(
+            [['email' => $toEmail, 'name' => $toName]],
+            'Invitation to join ' . $this->config['from_name'] . ' as Principal',
+            $template['html'],
+            $template['text'],
+            $this->config['principal_email'],
+            $this->config['from_name'] . ' Principal'
+        );
+    }
+
+    /**
+     * Send Administrator invitation email (created by Principal).
+     */
+    public function sendAdministratorInvitation(string $toEmail, string $toName, string $temporaryPassword, string $loginUrl): bool
+    {
+        $template = $this->renderTemplate('administrator-invitation', [
+            'toName' => $toName,
+            'temporaryPassword' => $temporaryPassword,
+            'loginUrl' => $loginUrl,
+            'appName' => $this->config['from_name'],
+            'appUrl' => $this->config['app_url'],
+        ]);
+        // Use administrator email as Reply-To for administrator invitations
+        return $this->send(
+            [['email' => $toEmail, 'name' => $toName]],
+            'Your ' . $this->config['from_name'] . ' Administrator account',
+            $template['html'],
+            $template['text'],
+            $this->config['administrator_email'],
+            $this->config['from_name'] . ' Administrator'
+        );
+    }
+}

@@ -7,7 +7,15 @@ export const permissionChoices = [
   ['examination.manage', 'Manage exams'],
   ['fees.view', 'View fees'], ['fees.manage', 'Daily fee operations'],
 ]
-export const permissionLabel = code => permissionChoices.find(([value]) => value === code)?.[1] || code
+export const studentPermissionChoices = [
+  ['student.profile.view', 'View own dashboard and profile'],
+  ['student.admission.view', 'View own admission'],
+  ['student.fee_account.view', 'View own fee account'],
+  ['student.exam_results.view', 'View own exam results'],
+  ['student.certificate.view', 'View own certificates'],
+  ['student.payment_history.view', 'View own payment history'],
+]
+export const permissionLabel = code => [...permissionChoices, ...studentPermissionChoices].find(([value]) => value === code)?.[1] || code
 
 export const principalPermissionChoices = [...permissionChoices,
   ['masters.manage','Manage shared masters'], ['users.manage','Manage users'],

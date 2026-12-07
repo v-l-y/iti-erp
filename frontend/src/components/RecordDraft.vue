@@ -448,6 +448,17 @@ function apiValue(value) {
 }
 // After a failed save, move to the first field to fix (in form order) so it is not lost below the fold.
 const errorCount = computed(() => Object.values(errors.value).filter(Boolean).length)
+function getFieldLabel(name) {
+  const field = section.value.fields.find(f => f.name === name)
+  return field?.label || name
+}
+function scrollToField(name) {
+  const element = document.getElementById(`${section.value.id}-${name}`)
+  if (element) {
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    element.focus({ preventScroll: true })
+  }
+}
 async function focusFirstError() {
   await nextTick()
   const first = visibleFields.value.find(item => errors.value[item.name])
@@ -656,13 +667,105 @@ async function submitActionDueDate() {
     <Dialog v-model:visible="dialogVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <div class="dialog-context"><i class="pi pi-file-edit"></i><span>{{ section.formDescription || section.description }}</span></div>
       <div v-if="apiError" class="notice error-notice" role="alert">{{ apiError }}</div>
-      <div v-if="errorCount" class="notice error-notice" role="alert">{{ errorCount === 1 ? '1 field to check' : `${errorCount} fields to check` }} · {{ errorCount }} फ़ील्ड जाँचें</div>
+      <div v-if="errorCount" class="notice error-notice error-summary" role="alert">
+        <div class="error-summary-header"><i class="pi pi-exclamation-triangle"></i><strong>{{ errorCount === 1 ? '1 field to fix' : `${errorCount} fields to fix` }}</strong></div>
+        <ul class="error-summary-list">
+          <li v-for="(message, name) in errors" :key="name" v-if="message">
+            <a :href="'#' + section.id + '-' + name" @click.prevent="scrollToField(name)">{{ getFieldLabel(name) }}: {{ message }}</a>
+          </li>
+        </ul>
+      </div>
       <form class="details-form" novalidate @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">
         <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
         <div class="form-grid">
           <template v-for="field in visibleFields" :key="section.id + field.name">
-          <h3 v-if="field.group" class="form-group-heading wide-field">{{ field.group }}</h3>
-          <div v-if="field.type === 'info'" class="form-checklist wide-field" role="note"><strong>{{ field.label }}</strong><ul><li v-for="line in (typeof field.lines === 'function' ? field.lines(form) : field.lines)" :key="line">{{ line }}</li></ul></div>
+          <div v-if="field.group" class="form-group wide-field">
+            <legend>{{ field.group }}</legend>
+            <div v-if="field.type === 'info'" class="form-checklist wide-field" role="note" :class="{ 'info-with-action': field.action }">
+              <div class="info-content"><strong>{{ field.label }}</strong>
+                <span v-if="field.value !== undefined && field.value !== null" class="info-value">{{ field.value }}</span>
+                <ul v-else><li v-for="line in (typeof field.lines === 'function' ? field.lines(form) : field.lines)" :key="line">{{ line }}</li></ul>
+              </div>
+              <div v-if="field.action" class="info-action"><Button :label="field.action.label" :icon="field.action.icon" severity="secondary" text size="small" @click="field.action.handler(form, field)" /></div>
+            </div>
+            <div v-else :class="['form-field', { 'wide-field': field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' }]">
+              <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="required">*</span></label>
+              <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
+              <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? 'Type a name, SRN or mobile' : 'Select an option'" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
+              <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
+              <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">
+                <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
+                  <Select v-model="item.fee_head_id" class="flex-1" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
+                  <InputNumber v-model="item.amount" class="flex-1" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :use-grouping="true" mode="currency" currency="INR" locale="en-IN" :aria-label="`Amount for fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
+                  <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
+                </div>
+                <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
+              </div>
+              <!-- layout 'cards': each record is a card of labelled boxes (for example one per examination passed), so nothing is cut short.
+                   fixedRows: no Add button; the records given (one new card, or those loaded) are all there is. -->
+              <div v-else-if="field.type==='rows' && field.layout==='cards'" :id="section.id+'-'+field.name" class="record-cards" tabindex="-1">
+                <fieldset v-for="(item,index) in form[field.name]" :key="index" class="record-card">
+                  <legend>{{ field.cardTitle ? field.cardTitle(item, index) : `${field.rowLabel || 'Row'} ${index+1}` }}</legend>
+                  <div v-if="form[field.name].length > 1" class="record-card-head"><Button icon="pi pi-trash" label="Remove" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" /></div>
+                  <div class="record-card-grid">
+                    <template v-for="column in field.columns.filter(column => !column.when || column.when(item))" :key="column.name">
+                      <label :class="['record-card-field', { 'record-card-wide': column.wide }]"><span>{{ column.label }}<span v-if="column.required" class="required"> *</span></span>
+                        <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" placeholder="Select" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                        <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                        <output v-else-if="column.type==='computed'" class="record-card-computed" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
+                        <InputText v-else v-model="item[column.name]" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                      </label>
+                    </template>
+                    <label v-for="detail in (field.rowDetails || []).filter(item2 => item2.when(item, form))" :key="detail.name" class="record-card-field record-card-wide"><span>{{ detail.label }}<span v-if="detail.required" class="required"> *</span></span>
+                      <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                      <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
+                  </div>
+                  <!-- subRows: an optional list inside each card (for example subject-wise marks of an examination). -->
+                  <div v-if="field.subRows" class="record-subrows" role="group" :aria-label="`${field.subRows.label} (${field.rowLabel || 'row'} ${index+1})`">
+                    <div class="record-subrows-title">{{ field.subRows.label }}<small v-if="field.subRows.hint"> · {{ field.subRows.hint }}</small></div>
+                    <div v-if="(item[field.subRows.name] || []).length" class="record-subrows-grid record-subrows-head" aria-hidden="true"><span v-for="column in field.subRows.columns" :key="column.name">{{ column.label }}</span><span></span></div>
+                    <div v-for="(sub,subIndex) in (item[field.subRows.name] || [])" :key="subIndex" class="record-subrows-grid">
+                      <template v-for="column in field.subRows.columns" :key="column.name">
+                        <InputNumber v-if="column.type==='number'" v-model="sub[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="Boolean(errors[field.name])" />
+                        <output v-else-if="column.type==='computed'" class="record-card-computed">{{ column.value(sub) }}</output>
+                        <InputText v-else v-model="sub[column.name]" :placeholder="column.placeholder || column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="Boolean(errors[field.name])" />
+                      </template>
+                      <Button icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove ${field.subRows.rowLabel} ${subIndex+1}`" @click="item[field.subRows.name].splice(subIndex,1)" />
+                    </div>
+                    <div class="record-subrows-foot">
+                      <Button :label="field.subRows.addLabel" icon="pi pi-plus" severity="secondary" text size="small" type="button" :disabled="(item[field.subRows.name] || []).length >= field.subRows.maxRows" @click="(item[field.subRows.name] ||= []).push(field.subRows.newRow())" />
+                      <span v-if="field.subRows.summary && field.subRows.summary(item)" class="record-subrows-summary">{{ field.subRows.summary(item) }}</span>
+                    </div>
+                  </div>
+                </fieldset>
+                <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
+              </div>
+              <div v-else-if="field.type==='rows'" :id="section.id+'-'+field.name" class="record-rows">
+                <div class="record-rows-grid record-rows-head" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name">{{ column.label }}</span><span></span></div>
+                <div v-for="(item,index) in form[field.name]" :key="index" class="record-rows-grid" :style="rowsGrid(field)" role="group" :aria-label="`${field.rowLabel || 'Row'} ${index+1}`">
+                  <!-- Each cell carries its column name, shown on narrow screens where the header row is hidden. -->
+                  <div v-for="column in field.columns" :key="column.name" class="record-rows-cell">
+                    <span class="record-rows-cell-label" aria-hidden="true">{{ column.label }}</span>
+                    <Select v-if="column.type==='select'" v-model="item[column.name]" :options="column.options" option-label="label" option-value="value" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                    <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                    <output v-else-if="column.type==='computed'" class="record-rows-computed" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
+                    <InputText v-else v-model="item[column.name]" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                  </div>
+                  <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" />
+                  <!-- Extra details a row needs only for some answers (for example the sector of a vocational subject), on a line of their own. -->
+                  <div v-if="(field.rowDetails || []).some(detail => detail.when(item, form))" class="record-rows-details">
+                    <div v-for="detail in field.rowDetails.filter(item2 => item2.when(item, form))" :key="detail.name" class="record-rows-detail"><span>{{ detail.label }}</span>
+                      <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                      <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></div>
+                  </div>
+                </div>
+                <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
+              </div>
+              <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" />
+              <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :invalid="Boolean(errors[field.name])" />
+              <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small><small v-else-if="field.hint" class="field-hint">{{ field.hint }}</small>
+            </div>
+          </div>
           <div v-else :class="['form-field', { 'wide-field': field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' }]">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="required">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
@@ -738,7 +841,9 @@ async function submitActionDueDate() {
             </div>
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" />
             <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :invalid="Boolean(errors[field.name])" />
-            <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small><small v-else-if="field.hint" class="field-hint">{{ field.hint }}</small>
+            <small v-if="errors[field.name]" class="field-error">{{ errors[field.name] }}</small>
+            <small v-else-if="field.warnIfEmpty && !String(form[field.name] || '').trim()" class="field-warning"><i class="pi pi-exclamation-triangle"></i>{{ field.warnIfEmpty }}</small>
+            <small v-else-if="field.hint" class="field-hint">{{ field.hint }}</small>
           </div>
           </template>
         </div>

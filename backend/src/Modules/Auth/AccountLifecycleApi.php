@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/../../Core/EmailService.php';
 
 final class AccountLifecycleApi extends ApiModule
 {
@@ -180,6 +181,53 @@ final class AccountLifecycleApi extends ApiModule
         }
 
         ApiResponse::json(['ok' => true]);
+    }
+
+    public function forgotPassword(): never
+    {
+        $this->security->requireOrigin();
+        $body = $this->validatedBody();
+        $identifier = strtolower(trim((string) ($body['identifier'] ?? '')));
+        if ($identifier === '' || strlen($identifier) > 191) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter your email or username.', 422);
+        }
+
+        $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
+        $column = $isEmail ? 'email' : 'username';
+        $lookup = $isEmail ? $identifier : $identifier;
+
+        $pdo = $this->db;
+        $userQuery = $pdo->prepare("SELECT id, username, email, status FROM users WHERE {$column} = ? LIMIT 1");
+        $userQuery->execute([$lookup]);
+        $user = $userQuery->fetch();
+
+        // Always return success to prevent account enumeration
+        // But only actually send email if user exists and is ACTIVE
+        if ($user && $user['status'] === 'ACTIVE') {
+            $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+            $pdo->beginTransaction();
+            try {
+                $pdo->prepare("UPDATE password_reset_tokens SET invalidated_at = UTC_TIMESTAMP(6) WHERE user_id = ? AND token_purpose = 'PASSWORD_RESET' AND consumed_at IS NULL AND invalidated_at IS NULL")->execute([$user['id']]);
+                $insert = $pdo->prepare("INSERT INTO password_reset_tokens (user_id, token_purpose, token_hash, created_at, expires_at) VALUES (?, 'PASSWORD_RESET', UNHEX(?), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) + INTERVAL 30 MINUTE)");
+                $insert->execute([$user['id'], hash('sha256', $token)]);
+                $this->audit(null, (int) $user['id'], null, 'PASSWORD_RESET_ISSUED', 'SUCCESS');
+                $pdo->commit();
+
+                // Send email asynchronously (fire-and-forget)
+                $emailService = EmailService::getInstance();
+                if ($emailService->isConfigured()) {
+                    $emailService->sendPasswordReset($user['email'], $user['username'], $token, 30);
+                }
+            } catch (Throwable $error) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                // Log but don't expose to user
+                error_log('Password reset token creation failed: ' . $error->getMessage());
+            }
+        }
+
+        ApiResponse::json(['ok' => true, 'message' => 'If an account exists, a reset link has been sent.']);
     }
 
     public function resetPassword(): never

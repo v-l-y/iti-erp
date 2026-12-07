@@ -20,3 +20,4 @@ require_once __DIR__ . '/InstituteAuthorizer.php';
 require_once __DIR__ . '/FeeLedgerWriter.php';
 require_once __DIR__ . '/DocumentNumber.php';
 require_once __DIR__ . '/ApiModule.php';
+require_once __DIR__ . '/EmailService.php';

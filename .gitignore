@@ -1,18 +1,94 @@
+# Environment & secrets
 .env
 .env.*
 !.env.example
 **/.env
 **/.env.*
 !**/.env.example
+
+# Dependencies
 **/vendor/
 **/node_modules/
 **/dist/
-**/coverage/
-*.log
+**/build/
+
+# IDE & Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*.swn
+*.suo
+*.user
+.project
+.classpath
+.settings/
+
+# OS & Filesystem
 Thumbs.db
 .DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Desktop.ini
 
-.deployment/
+# PHP & Composer
+composer.phar
+composer.lock
+.phpunit.result.cache
+.php-cs-fixer.cache
+.phpstan/
+.psalm/
+.phpmd/
 
+# Test & Coverage
+**/coverage/
+**/test-results/
+**/phpunit.xml
+**/phpunit.xml.dist
+**/tests/_output/
 /backend/tests/
 /frontend/tests/
+
+# Logs
+*.log
+**/logs/
+**/storage/logs/
+**/var/log/
+
+# Cache
+**/cache/
+**/.cache/
+**/var/cache/
+**/bootstrap/cache/
+**/runtime/
+
+# Database
+*.sqlite
+*.sqlite3
+*.db
+
+# Build artifacts
+*.phar
+*.box
+*.phar.php
+
+# Package managers
+composer.phar
+yarn.lock
+pnpm-lock.yaml
+
+# Deployment
+.deployment/
+.deploy/
+
+# Misc
+*.pid
+*.seed
+*.lock
+*.tmp
+*.temp
+.htaccess.local

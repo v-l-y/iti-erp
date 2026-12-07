@@ -281,6 +281,193 @@ final class FeeReadApi extends ApiModule
             if(!$session)ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
             $this->feeDueDate($session,(int)$m[1],(int)$m[2]);
         }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/fee-report$#', $path, $m) === 1 && $method === 'GET') {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            $this->feeCollectionReport($session, (int) $m[1]);
+            return true;
+        }
         return false;
+    }
+
+    /**
+     * Institute-wide fee collection report.
+     * Aggregates: outstanding by batch/trade, aging, collections by period, payment methods, waivers/refunds/reversals.
+     */
+    public function feeCollectionReport(array $session, int $instituteId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'fees.view');
+        $pdo = $this->db;
+
+        // --- Overall Summary ---
+        $summary = $pdo->prepare(
+            "SELECT
+                COUNT(DISTINCT a.id) AS total_accounts,
+                SUM(CASE WHEN a.account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
+                SUM(CASE WHEN a.account_status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_accounts,
+                SUM(CASE WHEN a.account_status = 'PENDING_STRUCTURE' THEN 1 ELSE 0 END) AS pending_structure,
+                COALESCE(SUM(l.debit_amount - l.credit_amount), 0) AS total_outstanding,
+                COALESCE(SUM(CASE WHEN l.debit_amount > l.credit_amount THEN l.debit_amount - l.credit_amount ELSE 0 END), 0) AS total_debit,
+                COALESCE(SUM(CASE WHEN l.credit_amount > l.debit_amount THEN l.credit_amount - l.debit_amount ELSE 0 END), 0) AS total_credit
+             FROM student_fee_accounts a
+             LEFT JOIN student_fee_ledger_entries l ON l.institute_id = a.institute_id AND l.student_fee_account_id = a.id
+             WHERE a.institute_id = ?"
+        );
+        $summary->execute([$instituteId]);
+        $overall = $summary->fetch(PDO::FETCH_ASSOC);
+
+        // --- Collections by Month (last 12 months) ---
+        $monthly = $pdo->prepare(
+            "SELECT DATE_FORMAT(p.payment_date, '%Y-%m') AS month,
+                    COUNT(*) AS payment_count,
+                    COALESCE(SUM(p.amount), 0) AS collected_amount,
+                    SUM(CASE WHEN p.payment_method = 'CASH' THEN p.amount ELSE 0 END) AS cash_amount,
+                    SUM(CASE WHEN p.payment_method = 'UPI' THEN p.amount ELSE 0 END) AS upi_amount,
+                    SUM(CASE WHEN p.payment_method = 'BANK_TRANSFER' THEN p.amount ELSE 0 END) AS bank_amount,
+                    SUM(CASE WHEN p.payment_method = 'CARD' THEN p.amount ELSE 0 END) AS card_amount,
+                    SUM(CASE WHEN p.payment_method = 'CHEQUE' THEN p.amount ELSE 0 END) AS cheque_amount,
+                    SUM(CASE WHEN p.payment_method = 'OTHER' THEN p.amount ELSE 0 END) AS other_amount
+             FROM fee_payments p
+             WHERE p.institute_id = ? AND p.status = 'POSTED' AND p.payment_date >= UTC_TIMESTAMP() - INTERVAL 12 MONTH
+             GROUP BY month ORDER BY month"
+        );
+        $monthly->execute([$instituteId]);
+        $monthlyData = $monthly->fetchAll();
+
+        // --- Collections by Batch/Trade ---
+        $byBatch = $pdo->prepare(
+            "SELECT b.id AS batch_id, b.batch_code, t.trade_name, t.dgt_trade_code, s.shift_name, u.unit_number,
+                    COUNT(DISTINCT a.id) AS accounts,
+                    SUM(CASE WHEN a.account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
+                    COALESCE(SUM(l.debit_amount - l.credit_amount), 0) AS outstanding,
+                    COALESCE(SUM(CASE WHEN l.debit_amount > l.credit_amount THEN l.debit_amount - l.credit_amount ELSE 0 END), 0) AS debit_balance,
+                    COALESCE(SUM(CASE WHEN l.credit_amount > l.debit_amount THEN l.credit_amount - l.debit_amount ELSE 0 END), 0) AS credit_balance
+             FROM student_fee_accounts a
+             JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
+             JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
+             JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
+             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+             JOIN cts_trades t ON t.id = u.cts_trade_id
+             JOIN shifts s ON s.id = g.shift_id
+             LEFT JOIN student_fee_ledger_entries l ON l.institute_id = a.institute_id AND l.student_fee_account_id = a.id
+             WHERE a.institute_id = ?
+             GROUP BY b.id ORDER BY t.trade_name, u.unit_number, s.shift_number"
+        );
+        $byBatch->execute([$instituteId]);
+        $batchData = $byBatch->fetchAll();
+
+        // --- Aging Analysis (buckets by next_due_date) ---
+        $today = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d');
+        $aging = $pdo->prepare(
+            "SELECT
+                SUM(CASE WHEN a.next_due_date IS NULL AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS no_due_date,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date < ? AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS overdue,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date = ? AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS due_today,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > ? AND a.next_due_date <= DATE_ADD(?, INTERVAL 7 DAY) AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS due_this_week,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > DATE_ADD(?, INTERVAL 7 DAY) AND a.next_due_date <= DATE_ADD(?, INTERVAL 30 DAY) AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS due_this_month,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > DATE_ADD(?, INTERVAL 30 DAY) AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS due_later
+             FROM student_fee_accounts a
+             LEFT JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance FROM student_fee_ledger_entries WHERE institute_id = ? GROUP BY student_fee_account_id) l ON l.student_fee_account_id = a.id
+             WHERE a.institute_id = ? AND a.account_status = 'OPEN'"
+        );
+        $aging->execute([$today, $today, $today, $today, $today, $today, $today, $instituteId, $instituteId]);
+        $agingData = $aging->fetch(PDO::FETCH_ASSOC);
+
+        // --- Waivers Summary ---
+        $waivers = $pdo->prepare(
+            "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
+                    SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
+                    SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
+                    COALESCE(SUM(CASE WHEN status = 'APPROVED' THEN amount ELSE 0 END), 0) AS approved_amount
+             FROM fee_waivers WHERE institute_id = ?"
+        );
+        $waivers->execute([$instituteId]);
+        $waiversData = $waivers->fetch(PDO::FETCH_ASSOC);
+
+        // --- Refunds Summary ---
+        $refunds = $pdo->prepare(
+            "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
+                    SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
+                    SUM(CASE WHEN status = 'PAID' THEN 1 ELSE 0 END) AS paid,
+                    SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
+                    COALESCE(SUM(CASE WHEN status IN ('APPROVED','PAID') THEN amount ELSE 0 END), 0) AS approved_amount,
+                    COALESCE(SUM(CASE WHEN status = 'PAID' THEN amount ELSE 0 END), 0) AS paid_amount
+             FROM fee_refunds WHERE institute_id = ?"
+        );
+        $refunds->execute([$instituteId]);
+        $refundsData = $refunds->fetch(PDO::FETCH_ASSOC);
+
+        // --- Reversals Summary ---
+        $reversals = $pdo->prepare(
+            "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
+                    SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
+                    SUM(CASE WHEN status = 'EXECUTED' THEN 1 ELSE 0 END) AS executed,
+                    SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
+                    COALESCE(SUM(CASE WHEN status = 'EXECUTED' THEN r.amount ELSE 0 END), 0) AS reversed_amount
+             FROM fee_payment_reversals r
+             JOIN fee_payments p ON p.id = r.original_payment_id AND p.institute_id = r.institute_id
+             WHERE r.institute_id = ?"
+        );
+        $reversals->execute([$instituteId]);
+        $reversalsData = $reversals->fetch(PDO::FETCH_ASSOC);
+
+        // --- Cash Drawer Summary ---
+        $drawers = $pdo->prepare(
+            "SELECT
+                SUM(CASE WHEN status = 'OPEN' THEN 1 ELSE 0 END) AS open_drawers,
+                SUM(CASE WHEN status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_drawers,
+                COALESCE(SUM(CASE WHEN status = 'OPEN' THEN opening_balance ELSE 0 END), 0) AS total_opening,
+                COALESCE(SUM(CASE WHEN status = 'CLOSED' THEN expected_closing_balance ELSE 0 END), 0) AS total_expected_closing,
+                COALESCE(SUM(CASE WHEN status = 'CLOSED' THEN actual_closing_balance ELSE 0 END), 0) AS total_actual_closing,
+                COALESCE(SUM(CASE WHEN status = 'CLOSED' THEN difference_amount ELSE 0 END), 0) AS total_difference
+             FROM cash_drawer_sessions WHERE institute_id = ?"
+        );
+        $drawers->execute([$instituteId]);
+        $drawersData = $drawers->fetch(PDO::FETCH_ASSOC);
+
+        // --- Fee Head Breakdown (charges by head) ---
+        $headBreakdown = $pdo->prepare(
+            "SELECT h.head_code, h.head_name,
+                    COUNT(DISTINCT c.id) AS charge_count,
+                    COALESCE(SUM(c.amount), 0) AS charged_total,
+                    COALESCE(SUM(paid.paid), 0) AS paid_total,
+                    COALESCE(SUM(waived.waived), 0) AS waived_total,
+                    COALESCE(SUM(adj.adjusted), 0) AS adjusted_total
+             FROM student_fee_charges c
+             JOIN fee_heads h ON h.id = c.fee_head_id AND h.institute_id = c.institute_id
+             LEFT JOIN (
+                 SELECT pa.student_fee_charge_id, SUM(pa.allocated_amount) AS paid
+                 FROM fee_payment_allocations pa
+                 JOIN fee_payments p ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
+                 WHERE pa.institute_id = ? GROUP BY pa.student_fee_charge_id
+             ) paid ON paid.student_fee_charge_id = c.id
+             LEFT JOIN (
+                 SELECT wa.student_fee_charge_id, SUM(wa.allocated_amount) AS waived
+                 FROM fee_waiver_allocations wa
+                 JOIN fee_waivers w ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
+                 WHERE wa.institute_id = ? GROUP BY wa.student_fee_charge_id
+             ) waived ON waived.student_fee_charge_id = c.id
+             LEFT JOIN (
+                 SELECT ad.student_fee_charge_id, SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END) AS adjusted
+                 FROM student_fee_charge_adjustments ad
+                 WHERE ad.institute_id = ? AND ad.status = 'APPROVED' GROUP BY ad.student_fee_charge_id
+             ) adj ON adj.student_fee_charge_id = c.id
+             WHERE c.institute_id = ?
+             GROUP BY h.id ORDER BY h.head_name"
+        );
+        $headBreakdown->execute([$instituteId, $instituteId, $instituteId, $instituteId]);
+        $headData = $headBreakdown->fetchAll();
+
+        ApiResponse::json([
+            'overall' => $overall,
+            'monthly_collections' => $monthlyData,
+            'by_batch' => $batchData,
+            'aging' => $agingData,
+            'waivers' => $waiversData,
+            'refunds' => $refundsData,
+            'reversals' => $reversalsData,
+            'cash_drawers' => $drawersData,
+            'fee_heads' => $headData,
+        ]);
     }
 }

@@ -14,9 +14,21 @@ $database = ApiConfig::get('DB_NAME', '');
 $user = ApiConfig::get('DB_USER', 'root');
 $password = ApiConfig::get('DB_PASSWORD', '');
 $schemaStarted = false;
+$nonInteractive = false;
+
+// Parse CLI arguments
+$args = $argv;
+array_shift($args); // remove script name
+foreach ($args as $arg) {
+    if (str_starts_with($arg, '--database=')) {
+        $database = substr($arg, 11);
+    } elseif ($arg === '--yes' || $arg === '-y') {
+        $nonInteractive = true;
+    }
+}
 
 if ($database === '' || preg_match('/\A[A-Za-z0-9_]+\z/', $database) !== 1) {
-    fwrite(STDERR, "Set a valid DB_NAME in backend/.env (letters, numbers, and underscores only).\n");
+    fwrite(STDERR, "Set a valid DB_NAME in backend/.env or use --database=<name> (letters, numbers, and underscores only).\n");
     exit(2);
 }
 
@@ -58,12 +70,16 @@ try {
         exit(2);
     }
 
-    echo "This will create all tables in {$database} from backend/database/schema.sql.\n";
-    echo "Type APPLY {$database} to continue: ";
-    $confirmation = trim(fgets(STDIN) ?: '');
-    if ($confirmation !== "APPLY {$database}") {
-        echo "Cancelled; no schema changes made.\n";
-        exit(0);
+    if (!$nonInteractive) {
+        echo "This will create all tables in {$database} from backend/database/schema.sql.\n";
+        echo "Type APPLY {$database} to continue: ";
+        $confirmation = trim(fgets(STDIN) ?: '');
+        if ($confirmation !== "APPLY {$database}") {
+            echo "Cancelled; no schema changes made.\n";
+            exit(0);
+        }
+    } else {
+        echo "Non-interactive mode: applying schema to {$database}...\n";
     }
 
     $schemaStarted = true;

@@ -1,8 +1,22 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+const apiProxy = {
+  target: 'http://127.0.0.1:8080',
+  changeOrigin: true,
+  cookieDomainRewrite: { '127.0.0.1': '127.0.0.1' },
+  configure: (proxy, _options) => {
+    proxy.on('proxyReq', (proxyReq, req, _res) => {
+      // Forward cookies from the client request to the backend
+      if (req.headers.cookie) {
+        proxyReq.setHeader('Cookie', req.headers.cookie);
+      }
+    });
+  }
+};
+
 export default defineConfig({
-  server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
+  server: { proxy: { '/api': apiProxy } },
   plugins: [vue()],
   build: {
     rollupOptions: {

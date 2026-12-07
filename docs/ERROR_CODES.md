@@ -74,6 +74,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `AFFILIATION_REQUIRED` | Trade unit must be `AFFILIATED` with an order number |
 | `AFFILIATION_UNCHANGED` | Affiliation change has the same status and order number |
 | `ITSU_EXISTS` | Active ITSU mapping already exists |
+| `ITSU_NOT_FOUND` | ITSU mapping not found |
 | `ITSU_NOT_ELIGIBLE` | Trade unit, shift or status is not eligible for ITSU creation |
 
 ## Academic structure
@@ -130,6 +131,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SHARED_TRAINEE_PROFILE_LOCKED` | Trainee profile is linked to another institute/admission and locked |
 | `DUPLICATE_QUALIFICATION` | Same qualification level recorded twice |
 | `QUALIFICATION_ABOVE_HIGHEST` | Qualification record is above the declared highest level |
+| `HIGHEST_QUALIFICATION_NOT_RECORDED` | Trainee must declare a highest qualification before adding qualifications |
 | `APAAR_IN_USE` | APAAR ID already recorded |
 | `UNDERTAKING_REQUIRED` | Signed admission undertaking is missing |
 | `DECLARATION_REQUIRED` | Applicant/guardian declaration is missing |
@@ -165,6 +167,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SUBJECT_PASS_MARK_MISMATCH` | Marks disagree with 60% practical/formative or 33% other |
 | `CTS_SUBJECTS_REQUIRED` | A main attempt is missing required CTS subjects |
 | `DUPLICATE_SUBJECT_RESULT` | Subject recorded twice in one attempt |
+| `SUBJECT_RESULT_REQUIRED` | At least one subject result is required |
 | `ATTENDANCE_REQUIRED` | Attendance percentage is required for a main attempt |
 | `ATTENDANCE_BELOW_80` | Attendance is below 80% without Principal relaxation |
 | `EXAM_BEFORE_TRAINING_END` | Exam date is before the course year's training end |

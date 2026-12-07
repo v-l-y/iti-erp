@@ -65,6 +65,8 @@ h2 { font-size: 1.22rem; letter-spacing: -.025em; }
 .form-field [aria-invalid="true"] { border-color: #c84545; }
 .wide-field { grid-column: 1 / -1; }
 .field-error { color: #ba3636; }
+.field-warning { display: flex; align-items: center; gap: 4px; color: #d1a354; font-size: .75rem; }
+.field-warning .pi { font-size: .7rem; }
 .field-hint { color: #8390a2; }
 .form-actions { padding-top: 20px; border-top: 1px solid #edf0f6; display: flex; justify-content: flex-end; gap: 10px; }
 .button { border: 1px solid transparent; border-radius: 9px; padding: 11px 18px; font-weight: 700; text-decoration: none; display: inline-flex; gap: 10px; align-items: center; justify-content: center; font-size: .84rem; }
@@ -503,6 +505,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .form-checklist { margin-top: 4px; padding: 12px 16px; border: 1px solid #d8e2ee; border-radius: 6px; background: #f7f9fc; color: #33475b; font-size: .82rem; }
 .form-checklist strong { display: block; margin-bottom: 6px; font-size: .84rem; }
 .form-checklist ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.form-checklist.info-with-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.form-checklist .info-content { flex: 1; }
+.form-checklist .info-value { font-weight: 500; color: #1f3550; }
+.form-checklist .info-action { flex-shrink: 0; }
 /* Exam / Certificate switch: a compact row of tabs (the sidebar also links both pages). */
 .section-menu.section-tabs { display: flex; gap: 6px; padding: 6px; margin-bottom: 14px; }
 .section-menu.section-tabs .section-button { width: auto; white-space: nowrap; }
@@ -534,3 +540,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (max-width: 600px) { .record-subrows-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, .8fr) 2.4rem; } .record-subrows-grid > :first-child { grid-column: 1 / -1; } .record-subrows-head { display: none; } }
 @media (max-width: 900px) { .record-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .record-card-grid { grid-template-columns: minmax(0, 1fr); } .record-card-wide { grid-column: auto; } }
+
+/* Error summary at top of dialog */
+.error-summary { position: sticky; top: 0; z-index: 10; margin-bottom: 12px; padding: 12px 14px; background: #fff1f0; border: 1px solid #c84545; border-radius: 6px; color: #8a2f2f; }
+.error-summary-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 700; font-size: .85rem; }
+.error-summary-header .pi { color: #c84545; }
+.error-summary-list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.error-summary-list a { color: #8a2f2f; text-decoration: underline; font-size: .78rem; }
+.error-summary-list a:hover { color: #c84545; }
+
+/* Form group styling (replaces .form-group-heading) */
+.form-group { margin-top: 16px; padding-top: 12px; border-top: 1px solid #e3e8ee; }
+.form-group:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.form-group > legend { font-size: .82rem; font-weight: 700; color: #263a52; letter-spacing: .02em; padding-bottom: 6px; }
+.form-group.wide-field { grid-column: 1 / -1; }
+
+/* Form context actions (e.g., print preview button) */
+.form-context-actions { display: flex; gap: 8px; padding: 8px 0; margin-bottom: 4px; border-bottom: 1px solid #e8edf2; }

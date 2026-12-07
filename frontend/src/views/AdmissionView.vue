@@ -53,6 +53,21 @@ function validateApplication(values, references) {
     eligibility_qualification: eligibilityError(values, batch),
     admission_undertaking: values.admission_undertaking && values.admission_undertaking !== 'Yes' ? 'The signed admission undertaking is required.' : '',
     declaration_accepted: values.declaration_accepted && values.declaration_accepted !== 'Yes' ? 'The applicant or guardian must accept the declaration.' : '',
+    bc_ebc_certificate_authority_id: ['BC','EBC'].includes(values.state_reservation_category) && !values.bc_ebc_certificate_authority_id
+      ? 'Certificate issuing authority is required for BC/EBC category.' : '',
+    bc_ebc_certificate_number: ['BC','EBC'].includes(values.state_reservation_category) && !values.bc_ebc_certificate_number
+      ? 'Certificate number is required for BC/EBC category.' : '',
+    bc_ebc_certificate_issue_date: ['BC','EBC'].includes(values.state_reservation_category) && !values.bc_ebc_certificate_issue_date
+      ? 'Certificate issue date is required for BC/EBC category.' : '',
+    // APAAR Consent Form for Minors
+    apaar_consent_form_attached: values.apaar_id && values.apaar_consent === 'Yes' && values.apaar_consent_form_attached !== 'Yes'
+      ? 'Consent form is required for trainees under 18 with APAAR ID.' : '',
+    apaar_consent_form_reference: values.apaar_consent_form_attached === 'Yes' && !values.apaar_consent_form_reference
+      ? 'Consent form reference number is required.' : '',
+    apaar_consent_signed_at: values.apaar_consent_form_attached === 'Yes' && !values.apaar_consent_signed_at
+      ? 'Consent form signed date is required.' : '',
+    apaar_consent_signed_by: values.apaar_consent_form_attached === 'Yes' && !values.apaar_consent_signed_by
+      ? 'Consent form signed by (parent/guardian/self) is required.' : '',
   }
 }
 // Bihar reservation category beside the SIDH category (owner decision 5 December 2026); the server runs the same checks.
@@ -184,6 +199,38 @@ const applicationView = d => ({ account: {
   qualification_changes: (d.qualification_changes || []).map(change => ({ on: change.created_at, level: levelLabel(change.qualification_level),
     change: { ADDED: 'Added', CHANGED: 'Corrected', REMOVED: 'Removed', RESTORED: 'Restored' }[change.action] || change.action,
     details: changeText(change), by: change.changed_by })) })
+
+// Print preview: build a minimal admission record from form + batch reference and open printAdmissionForm
+function printPreview(form, references) {
+  const batch = references.batch_id?.find(item => Number(item.value) === Number(form.batch_id))?.source
+  if (!batch) return window.alert('Choose a batch first to preview the admission form.')
+  const institute = session.activeInstitute
+  const d = {
+    ...form,
+    institute_name: institute?.name || '',
+    mis_code: institute?.mis_code || '',
+    trade_name: batch.trade_name,
+    shift_name: batch.shift_name,
+    unit_number: batch.unit_number,
+    batch_code: batch.batch_code,
+    academic_year: batch.dgt_session,
+    is_dual_mode: Number(batch.is_dst_affiliated) === 1,
+    entry_qualification: batch.entry_qualification,
+    entry_subjects: batch.entry_subjects,
+    eligibility_subject_basis: form.qualifications?.find(q => q.qualification_level === form.eligibility_qualification)?.subject_basis || '',
+    eligibility_verified_on: null,
+    eligibility_verified_by: '',
+    state_registration_number: '',
+    prn: '',
+    portal_status: 'NOT_TRACKED',
+    application_number: '',
+    admission_status: 'PENDING',
+    admission_undertaking: form.admission_undertaking === 'Yes',
+    declared_on: new Date().toISOString().slice(0, 10),
+    uid_masked: form.uid_on_record || 'Not given',
+  }
+  printAdmissionForm(d) || window.alert('Allow pop-ups for this site to print the admission form.')
+}
 const QUALIFICATION_LABELS = { subject_basis: 'Subjects', vocational_subject: 'Vocational subject', vocational_sector: 'Sector', equivalence_basis: 'Equivalence basis',
   board_university: 'Board / University', institution_name: 'School / College', roll_number: 'Roll number', roll_number_absent_reason: 'No roll number (reason)', passing_year: 'Passing year',
   total_marks: 'Total marks', obtained_marks: 'Obtained marks', mathematics_passed: 'Mathematics', science_passed: 'Science' }
@@ -280,12 +327,24 @@ const officialFields = [
   field('date_of_birth','Date of Birth','date',true),
   select('gender','Gender',[{label:'Male',value:'MALE'},{label:'Female',value:'FEMALE'},{label:'Others',value:'OTHERS'}]),
   field('mobile_number','Mobile Number','tel',true,[],'10 digits without +91 or 0; one number per trainee'),
-  field('email','Email ID','email',false,[],'Optional; unique when given'),
+  field('email','Email ID','email',false,[],'Required for DET/SIDH portal migration; unique when given', false, null, { warnIfEmpty: 'Needed for DET/SIDH portal migration and SIDH registration' }),
   { ...select('category','Category',[{label:'General',value:'GENERAL'},{label:'OBC',value:'OBC'},{label:'SC',value:'SC'},{label:'ST',value:'ST'}]), group: '3. Category & disability' },
   { ...select('economically_weaker_section','Economic Weaker Section',yesNoOptions), defaultValue: 'No', hint: 'Yes only with the General category',
     dependentOptions: values => values.category && values.category !== 'GENERAL' ? [yesNoOptions[0]] : yesNoOptions },
   { ...select('state_reservation_category','Bihar reservation category',stateCategoryOptions), hint: 'From the Bihar caste / EWS certificate; UR when none applies. Kept beside the SIDH category above.' },
   { ...select('bihar_domicile','Bihar permanent resident',yesNoOptions), hint: 'Yes only with a Bihar permanent-resident (domicile) certificate' },
+  
+  // Certificate Authority fields for BC/EBC (confirmed 6 Dec 2026)
+  { ...field('bc_ebc_certificate_authority_id','Certificate Issuing Authority','select',false,[],'Required for BC/EBC category',false,{
+    endpoint: id => id ? `/api/institutes/${id}/certificate-authorities?category=BC,EBC` : null,
+    serverSearch: true, label: r => `${r.authority_name} (${r.category}) - ${r.district || ''}`, value: 'id',
+    filter: r => r.is_active && (r.valid_to === null || r.valid_to >= new Date().toISOString().slice(0, 10))
+  }), hidden: values => !['BC','EBC'].includes(values.state_reservation_category) },
+  { ...field('bc_ebc_certificate_number','Certificate Number','text',false,[],'As printed on the caste certificate'),
+    hidden: values => !['BC','EBC'].includes(values.state_reservation_category) },
+  { ...field('bc_ebc_certificate_issue_date','Certificate Issue Date','date',false,[],'Date the certificate was issued'),
+    hidden: values => !['BC','EBC'].includes(values.state_reservation_category) },
+  
   { ...select('has_disability','Person With Disability',yesNoOptions), defaultValue: 'No' },
   { ...select('pwd_category','PwD Category',[{label:'Blind',value:'BLIND'},{label:'Deaf',value:'DEAF'},{label:'Motor Disability',value:'MOTOR_DISABILITY'},{label:'Mental Disability',value:'MENTAL_DISABILITY'}]),
     hidden: v => v.has_disability !== 'Yes' },
@@ -293,16 +352,16 @@ const officialFields = [
   { ...select('corr_same_as_permanent','Correspondence address same as permanent?',yesNoOptions), defaultValue: 'Yes' },
   ...addressGroup('corr', correspondenceHidden).map(item => ({ ...item, label: `Correspondence: ${item.label}` })),
   { ...select('highest_qualification','Highest Qualification',levelOptions), group: '5. Educational qualification' },
-  { name: 'qualifications', label: 'Qualification records', type: 'rows', required: true, rowLabel: 'qualification', addLabel: 'Add qualification', maxRows: 5, newRow: emptyQualification,
+  { name: 'qualifications', label: 'Qualification records', type: 'rows', required: true, rowLabel: 'qualification', addLabel: 'Add qualification', maxRows: 5, newRow: emptyQualification, layout: 'cards',
     hint: 'One row per qualification, including the highest (marks optional, both or neither). Percentage is calculated. A trade that needs Science and Mathematics asks for both results.', columns: [
       { name: 'qualification_level', label: 'Level', type: 'select', options: levelOptions, width: 1.4 },
       { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.1 },
-      { name: 'board_university', label: 'Board / University', width: 1.6 },
-      { name: 'institution_name', label: 'School / College', width: 1.8 },
+      { name: 'board_university', label: 'Board / University', width: 1.6, optionsFrom: { endpoint: id => `/api/institutes/${id}/boards`, serverSearch: true, label: r => r.name, value: 'name', filter: r => r.active !== false } },
+      { name: 'institution_name', label: 'School / College', width: 1.8, optionsFrom: { endpoint: id => `/api/institutes/${id}/institutions`, serverSearch: true, label: r => r.name, value: 'name', filter: r => r.active !== false } },
       { name: 'roll_number', label: 'Roll number', width: 1.2 },
-      { name: 'passing_year', label: 'Passing year', type: 'number', width: 0.9 },
-      { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 2, width: 0.8 },
-      { name: 'obtained_marks', label: 'Obtained', type: 'number', decimals: 2, width: 0.8 },
+      { name: 'passing_year', label: 'Passing year', type: 'number', width: 0.9, min: 1950, max: new Date().getFullYear() },
+      { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 0, width: 0.8 },
+      { name: 'obtained_marks', label: 'Obtained', type: 'number', decimals: 0, width: 0.8 },
       { name: 'percentage', label: '%', type: 'computed', value: percentText, width: 0.7 },
     ], rowDetails: qualificationDetails },
   { ...select('eligibility_qualification','Qualification used for trade eligibility',[]), hint: 'Checked against the trade’s CTS entry qualification below',
@@ -318,9 +377,16 @@ const officialFields = [
   notes('admission_numbers','Numbers and status', ['Application number: generated when the application is saved.', 'Status: Pending Principal review when saved.',
     'SRN: issued when the admission is uploaded to the DET portal (recorded in DET / SIDH status).', 'PRN: recorded after SIDH verification; never on approval.']),
   { ...field('uid_number','UID / Aadhaar Number','text',false,[],'Optional; 12 digits, first digit 2–9, as printed on the Aadhaar card. Without Aadhaar, SIDH verifies through its non-Aadhaar process. Stored encrypted and shown masked.'), group: '7. Identity & digital verification' },
-  { ...info('uid_on_record','Aadhaar on record'), batchInfo: false, hint: 'Leave the Aadhaar field blank to keep it; enter the number again only to correct it.', hidden: values => !values.uid_on_record },
+  { ...info('uid_on_record','Aadhaar on record'), batchInfo: false, hint: 'Leave the Aadhaar field blank to keep it; enter the number again only to correct it.', hidden: values => !values.uid_on_record, value: values => values.uid_on_record, action: { label: 'Edit', icon: 'pi pi-pencil', handler: (form) => { form.uid_number = ''; form.uid_on_record = ''; } } },
   field('apaar_id','APAAR ID','text',false,[],'Optional; 12 digits'),
-  { ...select('apaar_consent','Trainee’s consent to record the APAAR ID',yesNoOptions,false), hint: 'Separate consent; required when an APAAR ID is entered' },
+  { ...select('apaar_consent','Trainee’s consent to record the APAAR ID',yesNoOptions,false), hint: 'Separate consent; required when an APAAR ID is entered', required: values => String(values.apaar_id || '').trim().length === 12 },
+  
+  // APAAR Consent Form for Minors (Open Decision #7)
+  { ...field('apaar_consent_form_attached','Consent Form Attached','select',false,[],'Required for trainees under 18 with APAAR ID',false,{ options: [{label:'Yes',value:'Yes'},{label:'No',value:'No'}] }), hidden: values => !values.apaar_id || values.apaar_consent !== 'Yes' },
+  { ...field('apaar_consent_form_reference','Consent Form Reference','text',false,[],'Document reference number from signed consent form'), hidden: values => !values.apaar_consent_form_attached || values.apaar_consent_form_attached !== 'Yes' },
+  { ...field('apaar_consent_signed_at','Consent Form Signed Date','date',false,[],'Date the consent form was signed'), hidden: values => !values.apaar_consent_form_attached || values.apaar_consent_form_attached !== 'Yes' },
+  { ...field('apaar_consent_signed_by','Consent Form Signed By','select',false,[],'Who signed the consent form',false,{ options: [{label:'Father',value:'PARENT'},{label:'Mother',value:'PARENT'},{label:'Guardian',value:'GUARDIAN'},{label:'Self (18+)',value:'SELF'}] }), hidden: values => !values.apaar_consent_form_attached || values.apaar_consent_form_attached !== 'Yes' },
+  
   // Documents are not stored in the ERP: the list follows the answers above, and they are attached to the printed form.
   { ...notes('documents','Documents to attach to the printed admission form (not uploaded or stored in the ERP)',
     values => [...requiredDocuments(values).map(doc => `${doc.name}: ${doc.rule}.`),
@@ -341,6 +407,23 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
   validate: validateApplication, toPayload: ({ has_disability, economically_weaker_section, bihar_domicile, pwd_category, uid_number, reuse_student_id, ...data }) => {
     const same = data.corr_same_as_permanent === 'Yes'
     const apaar = String(data.apaar_id || '').trim()
+    // Certificate authority fields for BC/EBC
+    const certAuthorityFields = ['BC','EBC'].includes(data.state_reservation_category)
+      ? {
+          bc_ebc_certificate_authority_id: data.bc_ebc_certificate_authority_id || null,
+          bc_ebc_certificate_number: data.bc_ebc_certificate_number || null,
+          bc_ebc_certificate_issue_date: data.bc_ebc_certificate_issue_date || null,
+        }
+      : {}
+    // APAAR Consent Form fields for minors
+    const apaarConsentFields = data.apaar_consent === 'Yes' && data.apaar_consent_form_attached === 'Yes'
+      ? {
+          apaar_consent_form_attached: true,
+          apaar_consent_form_reference: data.apaar_consent_form_reference || null,
+          apaar_consent_signed_at: data.apaar_consent_signed_at || null,
+          apaar_consent_signed_by: data.apaar_consent_signed_by || null,
+        }
+      : { apaar_consent_form_attached: false }
     return {
       ...(reuse_student_id ? { reuse_student_id: Number(reuse_student_id) } : {}),
       batch_id: data.batch_id, dgt_session_code: data.dgt_session_code,
@@ -355,7 +438,9 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
         ...Object.fromEntries(addressFields.map(part => [`perm_${part}`, String(data[`perm_${part}`] || '').trim() || null])),
         corr_same_as_permanent: same,
         ...Object.fromEntries(addressFields.map(part => [`corr_${part}`, same ? null : String(data[`corr_${part}`] || '').trim() || null])),
-        apaar_id: apaar || null, ...(apaar ? { apaar_consent: data.apaar_consent === 'Yes' } : {}) },
+        apaar_id: apaar || null, ...(apaar ? { apaar_consent: data.apaar_consent === 'Yes' } : {}),
+        ...certAuthorityFields,
+        ...apaarConsentFields },
       qualifications: (data.qualifications || []).map(row => ({ qualification_level: row.qualification_level, subject_basis: row.subject_basis,
         ...Object.fromEntries(textDetails.filter(detail => detail.when(row, data)).map(detail => [detail.name, String(row[detail.name] || '').trim()])),
         // Mathematics / Science results go with a Science-and-Mathematics record when recorded.
@@ -396,6 +481,15 @@ async function prefillResubmission(values) {
     date_of_birth: asDate(row.date_of_birth), admitted_on: asDate(row.admitted_on),
     is_dual_mode: yesNo(row.is_dual_mode), prefilled_admission_id: row.id,
     principal_note: row.admission_status === 'CORRECTION_REQUIRED' ? (row.decision_note || '') : '',
+    // Certificate authority fields for BC/EBC
+    bc_ebc_certificate_authority_id: row.bc_ebc_certificate_authority_id || null,
+    bc_ebc_certificate_number: row.bc_ebc_certificate_number || null,
+    bc_ebc_certificate_issue_date: row.bc_ebc_certificate_issue_date || null,
+    // APAAR Consent Form fields
+    apaar_consent_form_attached: row.apaar_consent_form_attached ? 'Yes' : 'No',
+    apaar_consent_form_reference: row.apaar_consent_form_reference || null,
+    apaar_consent_signed_at: row.apaar_consent_signed_at || null,
+    apaar_consent_signed_by: row.apaar_consent_signed_by || null,
   }
 }
 // One admission register: each step opens its form for the chosen row (the forms' own tabs are hidden).
@@ -538,6 +632,11 @@ const definition = {
 </script>
 <template>
   <RecordDraft :definition="definition">
+    <template #form-context="{ section, form, references }">
+      <div v-if="['application', 'resubmit'].includes(section.id)" class="form-context-actions">
+        <Button label="Print preview" icon="pi pi-print" severity="secondary" outlined @click="printPreview(form, references)" />
+      </div>
+    </template>
   </RecordDraft>
 </template>
 

@@ -639,6 +639,153 @@ final class AcademicAdmissionApi extends ApiModule
         if ($stateError !== null) {
             ApiResponse::error('STATE_CATEGORY_MISMATCH', $stateError, 422, ['fields' => ['state_reservation_category' => $stateError]]);
         }
+        // BC/EBC Certificate Authority Validation (confirmed 6 Dec 2026)
+        // For BC/EBC categories, verify the certificate issuing authority is authorized.
+        if (in_array($stateCategory, ['BC', 'EBC'], true)) {
+            $authorityId = $body['bc_ebc_certificate_authority_id'] ?? null;
+            $certificateNumber = $body['bc_ebc_certificate_number'] ?? null;
+            $certificateIssueDate = $body['bc_ebc_certificate_issue_date'] ?? null;
+            
+            $authorityId = $authorityId !== '' && $authorityId !== null ? filter_var($authorityId, FILTER_VALIDATE_INT) : null;
+            $certificateNumber = is_string($certificateNumber) && trim($certificateNumber) !== '' ? trim($certificateNumber) : null;
+            $certificateIssueDate = is_string($certificateIssueDate) && trim($certificateIssueDate) !== '' ? trim($certificateIssueDate) : null;
+            
+            if ($authorityId === null || $authorityId === false) {
+                ApiResponse::error('CERTIFICATE_AUTHORITY_REQUIRED', 'For BC/EBC category, select a valid certificate issuing authority.', 422,
+                    ['fields' => ['bc_ebc_certificate_authority_id' => 'Certificate issuing authority is required for BC/EBC.']]);
+            }
+            if ($certificateNumber === null) {
+                ApiResponse::error('CERTIFICATE_NUMBER_REQUIRED', 'For BC/EBC category, enter the certificate number.', 422,
+                    ['fields' => ['bc_ebc_certificate_number' => 'Certificate number is required for BC/EBC.']]);
+            }
+            if ($certificateIssueDate === null || !DateValue::isValid($certificateIssueDate)) {
+                ApiResponse::error('CERTIFICATE_ISSUE_DATE_REQUIRED', 'For BC/EBC category, enter a valid certificate issue date.', 422,
+                    ['fields' => ['bc_ebc_certificate_issue_date' => 'Certificate issue date is required for BC/EBC.']]);
+            }
+            
+            // Verify authority exists and is active/valid
+            $authorityCheck = $this->db->prepare(
+                "SELECT id FROM certificate_issuing_authorities 
+                 WHERE id = ? AND institute_id = ? AND category IN ('BC','EBC') AND is_active = TRUE
+                 AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)"
+            );
+            $authorityCheck->execute([$authorityId, $instituteId, $admittedOn, $admittedOn]);
+            if (!$authorityCheck->fetchColumn()) {
+                ApiResponse::error('INVALID_CERTIFICATE_AUTHORITY', 'Selected certificate authority is not valid for this category/date.', 422,
+                    ['fields' => ['bc_ebc_certificate_authority_id' => 'Authority not found, inactive, or not valid for the admission date.']]);
+            }
+        }
+        // Private Admission Quota Logic (project decision 6 Dec 2026)
+        // For non-domicile trainees in private ITIs, apply configurable quota rules.
+        // Default: non-domicile trainees allowed under UR/Management quota with explicit flag.
+        $nonDomicileFlag = false;
+        $quotaTypeApplied = null;
+        if ($domicile === false) {
+            // Non-domicile trainee - check quota configuration
+            $quotaConfigs = $this->db->prepare(
+                "SELECT quota_type, percentage FROM admission_quota_config 
+                 WHERE institute_id = ? AND is_active = TRUE 
+                 ORDER BY FIELD(quota_type, 'UR','MANAGEMENT','DISTRICT','STATE')"
+            );
+            $quotaConfigs->execute([$instituteId]);
+            $quotas = $quotaConfigs->fetchAll(PDO::FETCH_ASSOC);
+            
+            if (empty($quotas)) {
+                // No quota config - default to UR 100%
+                $quotaTypeApplied = 'UR';
+                $nonDomicileFlag = true;
+            } else {
+                // Check which quota types are available and have capacity
+                // For private ITIs, non-domicile trainees default to UR/Management
+                // The quota percentages represent the maximum allocation per type
+                $availableQuotas = [];
+                foreach ($quotas as $quota) {
+                    // Count current admissions for this quota type
+                    $count = $this->db->prepare(
+                        "SELECT COUNT(*) FROM admissions 
+                         WHERE institute_id = ? AND quota_type_applied = ? AND non_domicile_quota_flag = TRUE"
+                    );
+                    $count->execute([$instituteId, $quota['quota_type']]);
+                    $used = (int) $count->fetchColumn();
+                    
+                    // Calculate max allowed based on percentage of total approved admissions
+                    $totalApproved = $this->db->prepare(
+                        "SELECT COUNT(*) FROM admissions WHERE institute_id = ? AND admission_status = 'APPROVED'"
+                    );
+                    $totalApproved->execute([$instituteId]);
+                    $total = (int) $totalApproved->fetchColumn();
+                    $maxAllowed = (int) ceil($total * $quota['percentage'] / 100);
+                    
+                    if ($used < $maxAllowed) {
+                        $availableQuotas[] = $quota['quota_type'];
+                    }
+                }
+                
+                if (!empty($availableQuotas)) {
+                    // Prefer UR then MANAGEMENT for non-domicile (project decision)
+                    $priorityOrder = ['UR', 'MANAGEMENT', 'DISTRICT', 'STATE'];
+                    foreach ($priorityOrder as $type) {
+                        if (in_array($type, $availableQuotas, true)) {
+                            $quotaTypeApplied = $type;
+                            $nonDomicileFlag = true;
+                            break;
+                        }
+                    }
+                }
+                
+                if ($quotaTypeApplied === null) {
+                    // No quota capacity available
+                    ApiResponse::error('QUOTA_EXHAUSTED', 'No quota capacity available for non-domicile trainee in any category.', 422);
+                }
+            }
+        }
+        
+        // APAAR Consent Form Validation for Minors (Open Decision #7)
+        // If student has APAAR ID and is under 18, consent form must be attached and verified.
+        $apaarId = $student['apaar_id'] ?? null;
+        $apaarConsent = $student['apaar_consent'] ?? null;
+        if ($apaarId !== null && $apaarId !== '') {
+            // Calculate age from date of birth
+            $birthDate = new DateTime($dob);
+            $today = new DateTime();
+            $age = $today->diff($birthDate)->y;
+            
+            if ($age < 18) {
+                // Minor with APAAR ID - consent form required
+                $consentFormAttached = $student['apaar_consent_form_attached'] ?? false;
+                $consentFormVerified = false;
+                
+                // Check if consent form exists and is verified for this student
+                $consentCheck = $this->db->prepare(
+                    "SELECT verified FROM apaar_consent_forms 
+                     WHERE student_id = (SELECT id FROM students WHERE apaar_id = ? AND institute_id = ? LIMIT 1)
+                     AND institute_id = ? AND form_type IN ('PARENT_CONSENT','GUARDIAN_CONSENT') 
+                     ORDER BY created_at DESC LIMIT 1"
+                );
+                // We need to find the student by APAAR ID first
+                $studentIdStmt = $this->db->prepare("SELECT id FROM students WHERE apaar_id = ? AND institute_id = ? LIMIT 1");
+                $studentIdStmt->execute([$apaarId, $instituteId]);
+                $studentId = $studentIdStmt->fetchColumn();
+                
+                if ($studentId) {
+                    $consentCheck = $this->db->prepare(
+                        "SELECT verified FROM apaar_consent_forms 
+                         WHERE student_id = ? AND institute_id = ? AND form_type IN ('PARENT_CONSENT','GUARDIAN_CONSENT') 
+                         ORDER BY created_at DESC LIMIT 1"
+                    );
+                    $consentCheck->execute([$studentId, $instituteId]);
+                    $consentRow = $consentCheck->fetch();
+                    if ($consentRow && $consentRow['verified']) {
+                        $consentFormVerified = true;
+                    }
+                }
+                
+                if (!$consentFormVerified) {
+                    ApiResponse::error('APAAR_CONSENT_REQUIRED', 'For trainees under 18 with APAAR ID, a verified parent/guardian consent form is required before admission.', 422,
+                        ['fields' => ['apaar_consent_form' => 'Verified consent form required for minor with APAAR ID.']]);
+                }
+            }
+        }
         // Aadhaar is optional: SIDH has a non-Aadhaar trainee flow. When given it must be a valid UIDAI number.
         // Leaving uid_number out keeps the Aadhaar already on record (edit or re-admission: the form only sees it masked).
         $uidGiven = array_key_exists('uid_number', $student);
@@ -674,6 +821,22 @@ final class AcademicAdmissionApi extends ApiModule
                 ['fields' => ['declaration_accepted' => 'Accept the declaration and give the declarant\'s name.']]);
         }
 
+        // Certificate authority fields for BC/EBC
+        $certAuthorityFields = [];
+        if (in_array($stateCategory, ['BC', 'EBC'], true)) {
+            $certAuthorityFields = [
+                'bc_ebc_certificate_authority_id' => $body['bc_ebc_certificate_authority_id'] ?? null,
+                'bc_ebc_certificate_number' => $body['bc_ebc_certificate_number'] ?? null,
+                'bc_ebc_certificate_issue_date' => $body['bc_ebc_certificate_issue_date'] ?? null,
+            ];
+        }
+        
+        // Quota fields for non-domicile trainees
+        $quotaFields = [
+            'non_domicile_quota_flag' => $nonDomicileFlag,
+            'quota_type_applied' => $quotaTypeApplied,
+        ];
+        
         return [
             'batch_id' => (int) $batchId,
             'qualifications' => $qualifications,
@@ -702,6 +865,8 @@ final class AcademicAdmissionApi extends ApiModule
                 ...$address,
                 'apaar_id' => $apaar,
                 'apaar_consent' => $apaar === null ? null : true,
+                ...$certAuthorityFields,
+                ...$quotaFields,
             ],
         ];
     }
@@ -1060,7 +1225,12 @@ final class AcademicAdmissionApi extends ApiModule
                     ApiResponse::error('STUDENT_ADMISSION_EXISTS', 'Trainee already has an active or pending admission.', 409);
                 }
                 $studentId = (int) $reuseId;
-                if ($fillIn !== []) $this->updateStudent($instituteId, $studentId, array_intersect_key($student, array_flip($fillIn)));
+                if ($fillIn !== []) {
+                    // Quota fields belong in admissions table, not students table.
+                    $studentForUpdate = array_intersect_key($student, array_flip($fillIn));
+                    unset($studentForUpdate['non_domicile_quota_flag'], $studentForUpdate['quota_type_applied']);
+                    $this->updateStudent($instituteId, $studentId, $studentForUpdate);
+                }
             } else {
                 // UID is an identity signal. An explicit reuse is required when it already exists.
                 if (($student['uid_hash'] ?? null) !== null) {
@@ -1077,25 +1247,30 @@ final class AcademicAdmissionApi extends ApiModule
                     }
                 }
                 // Column names come from validateAdmissionPayload's fixed keys, never from the request.
+                // Quota fields belong in admissions table, not students table.
+                $studentForInsert = $student;
+                unset($studentForInsert['non_domicile_quota_flag'], $studentForInsert['quota_type_applied']);
                 $insertStudent = $pdo->prepare(
-                    'INSERT INTO students (institute_id, ' . implode(', ', array_keys($student)) . ')
-                     VALUES (?' . str_repeat(', ?', count($student)) . ')'
+                    'INSERT INTO students (institute_id, ' . implode(', ', array_keys($studentForInsert)) . ')
+                     VALUES (?' . str_repeat(', ?', count($studentForInsert)) . ')'
                 );
-                $insertStudent->execute([$instituteId, ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($student))]);
+                $insertStudent->execute([$instituteId, ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($studentForInsert))]);
                 $studentId = (int) $pdo->lastInsertId();
             }
             $qualificationIds = $this->saveQualifications($instituteId, $studentId, $admission['qualifications'], (int) $session['user_id'], null);
             $insertAdmission = $pdo->prepare(
                 "INSERT INTO admissions (institute_id, student_id, batch_id, application_number,
                  admitted_on, trainee_type, is_dual_mode, eligibility_qualification_id, admission_undertaking,
-                 declaration_accepted, declared_by, declared_by_name, declared_on, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, ?, ?, ?, ?)"
+                 declaration_accepted, declared_by, declared_by_name, declared_on,
+                 quota_type_applied, non_domicile_quota_flag, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, ?, ?, ?, ?, ?, ?)"
             );
             $applicationNumber = $this->nextApplicationNumber($instituteId, (int) $batchRow['dgt_session']);
             $insertAdmission->execute([
                 $instituteId, $studentId, $batchId, $applicationNumber, $admittedOn,
                 $traineeType, (int) $dual, $qualificationIds[$admission['eligibility_qualification']],
-                $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today, $session['user_id'],
+                $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today,
+                $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false), $session['user_id'],
             ]);
             $admissionId = (int) $pdo->lastInsertId();
             $history = $pdo->prepare(
@@ -1567,7 +1742,10 @@ final class AcademicAdmissionApi extends ApiModule
             // With other profile changes the full update below writes them together (the database check compares them).
             if ($stateFill !== [] && !$hasProfileChanges) $this->updateStudent($instituteId, (int) $current['student_id'], $stateFill);
             if ($hasProfileChanges) {
-                $this->updateStudent($instituteId, (int) $current['student_id'], $student);
+                // Quota fields belong in admissions table, not students table.
+                $studentForUpdate = $student;
+                unset($studentForUpdate['non_domicile_quota_flag'], $studentForUpdate['quota_type_applied']);
+                $this->updateStudent($instituteId, (int) $current['student_id'], $studentForUpdate);
                 // The admission's eligibility link is released first so a level removed in the correction can go.
                 $pdo->prepare('UPDATE admissions SET eligibility_qualification_id = NULL WHERE id = ? AND institute_id = ?')
                     ->execute([$admissionId, $instituteId]);
@@ -1579,6 +1757,7 @@ final class AcademicAdmissionApi extends ApiModule
                         trainee_type = ?, is_dual_mode = ?, eligibility_qualification_id = ?,
                         admission_undertaking = TRUE, declaration_accepted = TRUE, declared_by = ?, declared_by_name = ?, declared_on = ?,
                         application_number = COALESCE(application_number, ?),
+                        quota_type_applied = ?, non_domicile_quota_flag = ?,
                         admission_status = 'PENDING', verification_status = 'PENDING',
                         decision_on = NULL, decision_note = NULL
                  WHERE id = ? AND institute_id = ?"
@@ -1589,6 +1768,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today,
                 // Only an older application without a number gets one; the institute lock is not needed otherwise.
                 $current['application_number'] ?? $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),
+                $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false),
                 $admissionId, $instituteId,
             ]);
             $history = $pdo->prepare(

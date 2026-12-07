@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../src/Core/bootstrap.php';
+require_once __DIR__ . '/../src/Core/EmailService.php';
 
 final class IssuePasswordResetCommand
 {
@@ -13,8 +14,9 @@ final class IssuePasswordResetCommand
         }
 
         $identifier = trim($arguments[1] ?? '');
+        $sendEmail = in_array('--send-email', $arguments, true);
         if ($identifier === '' || strlen($identifier) > 191) {
-            fwrite(STDERR, "Usage: php backend/bin/issue-password-reset.php <email-or-username>\n");
+            fwrite(STDERR, "Usage: php backend/bin/issue-password-reset.php <email-or-username> [--send-email]\n");
             exit(2);
         }
         $pdo = Database::connection();
@@ -43,6 +45,16 @@ final class IssuePasswordResetCommand
             fwrite(STDERR,$error->getMessage()."\n");exit(1);
         }
         fwrite(STDOUT, "One-time password reset token (expires in 30 minutes; share through a trusted channel only):\n{$token}\n");
+
+        if ($sendEmail) {
+            $emailService = EmailService::getInstance();
+            if ($emailService->isConfigured()) {
+                $sent = $emailService->sendPasswordReset($user['email'], $user['username'], $token, 30);
+                fwrite(STDOUT, $sent ? "Reset email sent to {$user['email']}\n" : "Email service configured but sending failed\n");
+            } else {
+                fwrite(STDERR, "Email service not configured (SMTP_HOST/SMTP_USERNAME not set); token printed above\n");
+            }
+        }
     }
 }
 
