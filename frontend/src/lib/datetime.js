@@ -5,7 +5,7 @@ const formatter = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hour12: false,
 })
-const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 })
+const currencyFormatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0, maximumFractionDigits: 2 })
 
 export function formatIst(value) {
   const match = typeof value === 'string' ? TIMESTAMP.exec(value.trim()) : null
@@ -15,7 +15,8 @@ export function formatIst(value) {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour === '24' ? '00' : parts.hour}:${parts.minute} IST`
 }
 
-export function rupee(cents) {
-  const rupees = (Number(cents ?? 0) / 100).toFixed(2)
-  return currencyFormatter.format(rupees)
+// The API returns money in rupees as DECIMAL strings ("27500.00"), not in paise.
+export function rupee(amount) {
+  const value = Number(amount ?? 0)
+  return currencyFormatter.format(Number.isFinite(value) ? value : 0)
 }

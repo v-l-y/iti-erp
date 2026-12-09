@@ -152,6 +152,10 @@ function escapeDialog(close) { if (!document.querySelector('.p-select-overlay, .
 // Detail dialogs: hide internal record numbers and show money in rupees.
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_no$)/.test(key))
+// Codes, registration numbers and dates read wrongly when broken across lines (PrimeFlex utility, no custom CSS).
+function nowrapColumn(name) {
+  return /(^|_)code$|(^|_)number$|(^|_)date$|_on$|_at$|^shift_name$|^prn$/.test(name) ? 'white-space-nowrap' : undefined
+}
 function formatDetail(key, value) {
   if (value !== null && value !== '' && /(amount|balance)$/.test(key) && Number.isFinite(Number(value))) {
     // A negative balance is money paid beyond the charges: shown as the trainee's credit.
@@ -719,7 +723,7 @@ async function submitActionDueDate() {
           responsive-layout="scroll"
           :loading="loading"
         >
-          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)">
+          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :body-class="nowrapColumn(column)">
             <template #body="{ data }">
               <Tag v-if="isStatusColumn(column) && cellRaw(data, column) !== null && cellRaw(data, column) !== undefined && cellRaw(data, column) !== ''" :value="cellText(data, column)" :severity="statusSeverity(cellRaw(data, column))" />
               <template v-else>{{ section.cellValue ? codeLabel(formatIst(section.cellValue(data, column)), column) : formatDetail(column, data[column]) }}</template>

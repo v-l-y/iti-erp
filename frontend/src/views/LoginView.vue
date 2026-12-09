@@ -26,7 +26,7 @@ const description = computed(() => ({
   temporary: 'Set a personal password to finish activating your Administrator access.',
   student: 'Sign in to view your admission, fees, exam results and certificates.',
 }[mode.value]))
-const submitLabel = computed(() => mode.value === 'login' ? 'Sign in'
+const submitLabel = computed(() => mode.value === 'login' || mode.value === 'student' ? 'Sign in'
   : mode.value === 'forgot' ? 'Send reset link'
   : mode.value === 'reset' || mode.value === 'temporary' ? 'Update password'
   : 'Activate account')
@@ -164,6 +164,8 @@ async function submit() {
                 <Button v-if="mode === 'login'" label="Forgot password?" variant="link" class="align-self-start p-0" @click="mode = 'forgot'" />
               </div>
               <div v-if="mode === 'student'" class="flex flex-column gap-2">
+                <label for="student-identifier">Email or mobile number</label>
+                <InputText id="student-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Email or mobile number given at admission" required />
                 <label for="student-password">Password</label>
                 <Password input-id="student-password" v-model="password" toggle-mask :feedback="false" placeholder="Enter your password" :input-props="{ autocomplete: 'current-password' }" required fluid />
               </div>

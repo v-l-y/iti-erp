@@ -12,7 +12,7 @@ const previewMode = computed(() => route.path.startsWith('/ui'))
 const studentNavigationVisible = computed(() => previewMode.value || session.role === 'STUDENT')
 const visibleNavigationGroups = computed(() => navigationGroups
   .filter(group => group.label !== 'Student Portal' || studentNavigationVisible.value)
-  .map(group => ({ ...group, items: group.items.filter(item => previewMode.value || canSee(item)) }))
+  .map(group => ({ ...group, items: group.items.filter(item => previewMode.value || (canSee(item) && !(item.staffOnly && session.role === 'STUDENT'))) }))
   .filter(group => group.items.length))
 const mobileOpen = ref(false)
 const signingOut = ref(false)

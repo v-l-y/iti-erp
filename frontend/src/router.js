@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { refreshSession, session } from './lib/session'
+import { canSee, refreshSession, session } from './lib/session'
+import { navigationFor } from './navigation'
 const AppShell = () => import('./components/AppShell.vue')
 const HomeView = () => import('./views/HomeView.vue')
 const LoginView = () => import('./views/LoginView.vue')
@@ -55,10 +56,13 @@ router.beforeEach(async (to) => {
     if (session.status === 'password_change') return { path: '/login', query: { password: 'change' } }
     return { path: '/login', query: session.status === 'unavailable' ? { backend: 'unavailable' } : {} }
   }
-  if (to.meta.studentOnly && session.role !== 'STUDENT') {
-    // Non-student tried to access student portal
-    return { path: '/login', query: { error: 'student_only' } }
-  }
+  // A trainee account works only in the student portal; staff screens would only answer "no permission".
+  if (session.role === 'STUDENT') return to.meta.studentOnly ? true : { path: '/app/student-portal' }
+  // Staff are already signed in: the student portal is not theirs, so return them to their overview.
+  if (to.meta.studentOnly) return { path: '/app' }
+  // A screen whose menu entry this account cannot see (missing permission) goes back to the overview.
+  const items = navigationFor(to.path)
+  if (items.length && !items.some(canSee)) return { path: '/app' }
   return true
 })
 

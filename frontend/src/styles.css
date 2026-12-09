@@ -21,7 +21,8 @@ body,
 
 body {
   margin: 0;
-  font-family: var(--p-font-family);
+  /* Aura defines no font token, so without a fallback the browser's serif default shows. */
+  font-family: var(--p-font-family, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', Arial, sans-serif);
   background: var(--p-surface-50);
   color: var(--p-text-color);
   line-height: 1.5;

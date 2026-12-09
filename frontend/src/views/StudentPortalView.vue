@@ -1,16 +1,20 @@
 <script setup>
-import { onMounted, ref, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { onMounted, ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { formatIst, rupee } from '../lib/datetime'
+import { codeLabel } from '../lib/labels'
 
 const route = useRoute()
+const router = useRouter()
 const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
 
 const loading = ref(true)
 const error = ref('')
 const profile = ref(null)
-const activeTab = ref('dashboard')
+const tabIds = ['dashboard', 'admission', 'fees', 'exams', 'certificates', 'payments']
+const tabFromRoute = () => tabIds.includes(String(route.query.tab)) ? String(route.query.tab) : 'dashboard'
+const activeTab = ref(tabFromRoute())
 const admission = ref(null)
 const feeAccounts = ref([])
 const examResults = ref([])
@@ -30,27 +34,23 @@ async function loadProfile() {
   }
 }
 
+// Each portal tab reads one of the trainee's own records; the server resolves the trainee from the session.
+const readers = {
+  admission: async () => { admission.value = (await apiGet('/api/student/admission')).data },
+  fees: async () => { feeAccounts.value = (await apiGet('/api/student/fee-account')).data || [] },
+  exams: async () => { examResults.value = (await apiGet('/api/student/exam-results')).data || [] },
+  certificates: async () => { certificates.value = (await apiGet('/api/student/certificates')).data || [] },
+  payments: async () => { paymentHistory.value = (await apiGet('/api/student/payment-history')).data || [] },
+}
+
 async function loadTabData(tab) {
-  if (!profile.value?.student_id) return
+  if (!profile.value?.id) return
+  // The dashboard summarises every tab, so it reads them all.
+  const wanted = tab === 'dashboard' ? Object.keys(readers) : [tab].filter(name => readers[name])
   try {
     loading.value = true
     error.value = ''
-    if (tab === 'admission') {
-      const res = await apiGet('/api/student/admission')
-      admission.value = res.data
-    } else if (tab === 'fees') {
-      const res = await apiGet('/api/student/fee-account')
-      feeAccounts.value = res.data
-    } else if (tab === 'exams') {
-      const res = await apiGet('/api/student/exam-results')
-      examResults.value = res.data
-    } else if (tab === 'certificates') {
-      const res = await apiGet('/api/student/certificates')
-      certificates.value = res.data
-    } else if (tab === 'payments') {
-      const res = await apiGet('/api/student/payment-history')
-      paymentHistory.value = res.data
-    }
+    await Promise.all(wanted.map(name => readers[name]()))
   } catch (e) {
     error.value = e.message || `Failed to load ${tab} data`
   } finally {
@@ -60,7 +60,7 @@ async function loadTabData(tab) {
 
 async function loadDashboard() {
   await loadProfile()
-  if (profile.value) await loadTabData('admission')
+  if (profile.value) await loadTabData(activeTab.value)
 }
 
 onMounted(() => loadDashboard())
@@ -75,9 +75,15 @@ const tabs = [
 ]
 
 function pickTab(tab) {
+  if (tab !== activeTab.value) router.replace({ query: { ...route.query, tab: tab === 'dashboard' ? undefined : tab } })
+}
+// The side menu and the in-page tabs both change the URL; the page follows it.
+watch(() => route.query.tab, () => {
+  const tab = tabFromRoute()
+  if (tab === activeTab.value) return
   activeTab.value = tab
   loadTabData(tab)
-}
+})
 
 const formatDate = (date) => date ? formatIst(date).split(' ')[0] : '—'
 
@@ -119,7 +125,7 @@ const getStatusColor = (status) => {
               </div>
             </div>
             <div class="flex align-items-center flex-wrap gap-2">
-              <Tag :value="profile.enrollment_status || 'No active enrollment'" :severity="getStatusColor(profile.enrollment_status)" />
+              <Tag :value="codeLabel(profile.enrollment_status || 'No active enrollment')" :severity="getStatusColor(profile.enrollment_status)" />
               <span v-if="profile.batch_code" class="text-color-secondary text-sm">Batch: {{ profile.batch_code }}</span>
               <span v-if="profile.trade_name" class="text-color-secondary text-sm">{{ profile.trade_name }}</span>
             </div>
@@ -127,7 +133,7 @@ const getStatusColor = (status) => {
         </template>
       </Card>
 
-      <Tabs v-model:value="activeTab" scrollable>
+      <Tabs :value="activeTab" scrollable>
         <TabList>
           <Tab v-for="tab in tabs" :key="tab.id" :value="tab.id" @click="pickTab(tab.id)">
             <i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}
@@ -145,7 +151,7 @@ const getStatusColor = (status) => {
                   <i class="pi pi-id-card text-3xl text-primary" aria-hidden="true"></i>
                   <div class="flex flex-column min-w-0 flex-1">
                     <span class="text-color-secondary text-sm">Admission Status</span>
-                    <Tag :value="admission?.admission_status || 'Not found'" :severity="getStatusColor(admission?.admission_status)" />
+                    <Tag :value="codeLabel(admission?.admission_status || 'Not found')" :severity="getStatusColor(admission?.admission_status)" />
                   </div>
                 </div>
               </template>
@@ -251,7 +257,7 @@ const getStatusColor = (status) => {
               <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
                 <div class="flex align-items-center gap-2">
                   <span>Fee Account #{{ account.fee_account_id }}</span>
-                  <Tag :value="account.account_status" :severity="getStatusColor(account.account_status)" />
+                  <Tag :value="codeLabel(account.account_status)" :severity="getStatusColor(account.account_status)" />
                 </div>
                 <span :class="Number(account.balance) > 0 ? 'text-red-500' : 'text-green-500'">
                   {{ Number(account.balance) > 0 ? 'Outstanding' : 'Credit' }}: {{ rupee(account.balance) }}
@@ -292,7 +298,7 @@ const getStatusColor = (status) => {
                   <div>{{ attempt.batch_code }} - {{ attempt.trade_name }}</div>
                   <div class="text-color-secondary text-sm font-normal">Year {{ attempt.course_year }} · Attempt {{ attempt.attempt_number }} ({{ attempt.attempt_type }})</div>
                 </div>
-                <Tag :value="attempt.result_status" :severity="getStatusColor(attempt.result_status)" />
+                <Tag :value="codeLabel(attempt.result_status)" :severity="getStatusColor(attempt.result_status)" />
               </div>
             </template>
             <template #content>
@@ -316,7 +322,7 @@ const getStatusColor = (status) => {
                   <Column field="subject_name" header="Subject" />
                   <Column field="maximum_marks" header="Max Marks" />
                   <Column field="marks_obtained" header="Obtained" />
-                  <Column header="Status"><template #body="{ data }"><Tag :value="data.result_status" :severity="getStatusColor(data.result_status)" /></template></Column>
+                  <Column header="Status"><template #body="{ data }"><Tag :value="codeLabel(data.result_status)" :severity="getStatusColor(data.result_status)" /></template></Column>
                 </DataTable>
               </div>
             </template>
@@ -332,7 +338,7 @@ const getStatusColor = (status) => {
             <template #title>
               <div class="flex align-items-center justify-content-between gap-2">
                 <span>{{ cert.trade_name }} - {{ cert.batch_code }}</span>
-                <Tag :value="cert.issue_status" :severity="getStatusColor(cert.issue_status)" />
+                <Tag :value="codeLabel(cert.issue_status)" :severity="getStatusColor(cert.issue_status)" />
               </div>
             </template>
             <template #content>
@@ -363,7 +369,7 @@ const getStatusColor = (status) => {
             <Column header="Amount"><template #body="{ data }">{{ rupee(data.amount) }}</template></Column>
             <Column field="payment_method" header="Method" />
             <Column header="Date"><template #body="{ data }">{{ formatDate(data.payment_date) }}</template></Column>
-            <Column header="Status"><template #body="{ data }"><Tag :value="data.status" :severity="getStatusColor(data.status)" /></template></Column>
+            <Column header="Status"><template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="getStatusColor(data.status)" /></template></Column>
           </DataTable>
           <div v-else class="text-center text-color-secondary py-4">No payment history found</div>
         </template>

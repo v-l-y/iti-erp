@@ -136,6 +136,8 @@ async function createStudent() {
       email: studentEmail.value.trim(),
       username: studentUsername.value.trim(),
       temporary_password: studentTemporaryPassword.value,
+      // Links the login to the trainee record; without it the server matches the trainee by email.
+      application_number: studentAdmissionNumber.value.trim(),
       permissions: studentPermissions.value,
     })
     studentDialog.value = false
