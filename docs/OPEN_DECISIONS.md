@@ -17,6 +17,8 @@ These are settled and recorded here only so they are not reopened by mistake:
 - Seat matrix and instructor IPRN are removed from the current Private ITI ERP scope.
 - Late admission dates beyond the permitted cutoff are rejected.
 - There is no permanent delete functionality.
+- Admission document upload and mobile OTP verification are **future features** (owner decision 9 December 2026); until then the ERP keeps the document checklist and printed form only, and email stays optional at admission.
+- "Backward-class woman" is recorded as the Bihar category RCG, not a separate question (project decision 9 December 2026).
 
 ## Open items
 
