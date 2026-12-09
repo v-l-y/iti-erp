@@ -121,8 +121,8 @@ function seedEdgeCaseStudent(
             $portalRef ? $principalUserId : null,
             $prn, $eligQualId, $eligVerifiedBy, $eligVerifiedOn,
             $fullName, $admDate,
-            ($admStatus === 'APPROVED') ? $admDate : null,
-            "Edge case admission ({$admStatus})",
+            ($admStatus === 'PENDING') ? null : $admDate,
+            ($admStatus === 'PENDING') ? null : "Edge case admission ({$admStatus})",
         ]
     );
 
@@ -716,7 +716,9 @@ try {
                 $portalRef ? $principalUserId : null,
                 $prn, $eligQualId,
                 $eligVerifiedBy, $eligVerifiedOn,
-                $student['full_name'], $admDate, $admDate, 'Test admission decision',
+                $student['full_name'], $admDate,
+                ($admStatus === 'PENDING') ? null : $admDate,
+                ($admStatus === 'PENDING') ? null : 'Test admission decision',
                 $student['state_reservation_category'] ?? 'UR', 0,
             ]
         );
@@ -1097,12 +1099,7 @@ try {
                     ");
                     $stmt->execute([$instituteId]);
                     $drawerId = (int)$db->lastInsertId();
-
-                    $stmt = $db->prepare("
-                        INSERT INTO cash_drawer_movements (institute_id, cash_drawer_session_id, movement_type, source_type, source_id, amount, created_by)
-                        VALUES (?, ?, 'ADJUSTMENT_IN', 'OPENING', 0, 0, 1)
-                    ");
-                    $stmt->execute([$instituteId, $drawerId]);
+                    // Opening balance lives on the drawer session only (chk_cash_movement_amount requires amount > 0).
                 } else {
                     $drawerId = (int)$drawerId;
                 }
@@ -1642,8 +1639,8 @@ try {
                 "SELECT id FROM fee_payment_reversals WHERE institute_id = ? AND reversal_number = ?",
                 [$instituteId, $revNum],
                 "INSERT IGNORE INTO fee_payment_reversals
-                 (institute_id, original_payment_id, reversal_number, reason, status, requested_by, approved_by)
-                 VALUES (?, ?, ?, 'Payment reversed and receipt voided for test case', 'EXECUTED', 1, 1)",
+                 (institute_id, original_payment_id, reversal_number, reason, status, requested_by, approved_by, reversed_at)
+                 VALUES (?, ?, ?, 'Payment reversed and receipt voided for test case', 'EXECUTED', 1, 1, NOW())",
                 [$instituteId, $paymentId, $revNum]
             );
 

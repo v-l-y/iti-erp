@@ -43,7 +43,7 @@ final class AuditReportApi extends ApiModule
         $offset = (int) ($this->request->query('offset') ?? '0');
 
         // --- Audit Log Entries ---
-        $listSql = "SELECT a.id, a.event_code, a.outcome, a.occurred_at, a.ip_address,
+        $listSql = "SELECT a.id, a.event_code, a.outcome, a.occurred_at, INET6_NTOA(a.ip_address) AS ip_address,
                            actor.username AS actor_username, actor.email AS actor_email,
                            target.username AS target_username, target.email AS target_email
                     FROM auth_audit_logs a
@@ -83,14 +83,14 @@ final class AuditReportApi extends ApiModule
             "SELECT a.id, a.event_code, a.outcome, a.occurred_at,
                            actor.username AS actor_username,
                            target.username AS target_username
-             FROM auth_audit_logs a
-             LEFT JOIN users actor ON actor.id = a.actor_user_id
-             LEFT JOIN users target ON target.id = a.target_user_id
-             WHERE a.institute_id = ? AND a.event_code IN (
-                 'MEMBERSHIP_PERMISSIONS_UPDATED', 'ADMINISTRATOR_CREATED', 'MEMBERSHIP_REVOKED',
-                 'PRINCIPAL_INVITATION_CREATED', 'PRINCIPAL_ASSIGNED', 'PRINCIPAL_REPLACED'
-             )
-             ORDER BY a.occurred_at DESC LIMIT 100"
+                    FROM auth_audit_logs a
+                    LEFT JOIN users actor ON actor.id = a.actor_user_id
+                    LEFT JOIN users target ON target.id = a.target_user_id
+                    WHERE a.institute_id = ? AND a.event_code IN (
+                        'MEMBERSHIP_PERMISSIONS_UPDATED', 'ADMINISTRATOR_CREATED', 'MEMBERSHIP_REVOKED',
+                        'PRINCIPAL_INVITATION_CREATED', 'PRINCIPAL_ASSIGNED', 'PRINCIPAL_REPLACED'
+                    )
+                    ORDER BY a.occurred_at DESC LIMIT 100"
         );
         $permChanges->execute([$instituteId]);
         $permData = $permChanges->fetchAll();
@@ -101,15 +101,15 @@ final class AuditReportApi extends ApiModule
                            corrector.username AS corrected_by,
                            ea.course_year, ea.attempt_number, ea.attempt_type,
                            st.full_name AS trainee_name, b.batch_code
-             FROM student_exam_result_corrections c
-             JOIN users corrector ON corrector.id = c.corrected_by
-             JOIN student_exam_attempts ea ON ea.id = c.exam_attempt_id AND ea.institute_id = c.institute_id
-             JOIN enrollments e ON e.id = ea.enrollment_id AND e.institute_id = ea.institute_id
-             JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
-             JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
-             JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
-             WHERE c.institute_id = ?
-             ORDER BY c.corrected_at DESC LIMIT 100"
+                    FROM student_exam_result_corrections c
+                    JOIN users corrector ON corrector.id = c.corrected_by
+                    JOIN student_exam_attempts ea ON ea.id = c.exam_attempt_id AND ea.institute_id = c.institute_id
+                    JOIN enrollments e ON e.id = ea.enrollment_id AND e.institute_id = ea.institute_id
+                    JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+                    JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+                    JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+                    WHERE c.institute_id = ?
+                    ORDER BY c.corrected_at DESC LIMIT 100"
         );
         $examCorrections->execute([$instituteId]);
         $examCorrData = $examCorrections->fetchAll();
@@ -119,14 +119,14 @@ final class AuditReportApi extends ApiModule
             "SELECT c.id, c.certificate_number, c.issued_on, c.issue_status,
                            issuer.username AS issued_by,
                            st.full_name AS trainee_name, b.batch_code
-             FROM student_certificates c
-             LEFT JOIN users issuer ON issuer.id = c.issued_by
-             JOIN enrollments e ON e.id = c.enrollment_id AND e.institute_id = c.institute_id
-             JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
-             JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
-             JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
-             WHERE c.institute_id = ? AND c.issue_status = 'ISSUED'
-             ORDER BY c.issued_on DESC LIMIT 100"
+                    FROM student_certificates c
+                    LEFT JOIN users issuer ON issuer.id = c.issued_by
+                    JOIN enrollments e ON e.id = c.enrollment_id AND e.institute_id = c.institute_id
+                    JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+                    JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+                    JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+                    WHERE c.institute_id = ? AND c.issue_status = 'ISSUED'
+                    ORDER BY c.issued_on DESC LIMIT 100"
         );
         $certIssues->execute([$instituteId]);
         $certData = $certIssues->fetchAll();
@@ -135,30 +135,22 @@ final class AuditReportApi extends ApiModule
         $feeSensitive = $pdo->prepare(
             "SELECT a.id, a.event_code, a.outcome, a.occurred_at,
                            actor.username AS actor_username
-             FROM auth_audit_logs a
-             LEFT JOIN users actor ON actor.id = a.actor_user_id
-             WHERE a.institute_id = ? AND a.event_code IN (
-                 'FEE_ACCOUNT_OPENED', 'FEE_ACCOUNT_RECOVERY_OPENED', 'FEE_ACCOUNT_CLOSED', 'FEE_ACCOUNT_REOPENED',
-                 'FEE_STRUCTURE_ACTIVATED', 'FEE_HEAD_CREATED',
-                 'FEE_PAYMENT_POSTED', 'FEE_WAIVER_APPROVED', 'FEE_REFUND_APPROVED', 'FEE_REFUND_PAID',
-                 'FEE_REVERSAL_APPROVED', 'FEE_REVERSAL_EXECUTED', 'FEE_ADJUSTMENT_APPROVED',
-                 'DUE_DATE_CHANGED', 'CASH_DRAWER_OPENED', 'CASH_DRAWER_CLOSED', 'CASH_DRAWER_ADJUSTED'
-             )
-             ORDER BY a.occurred_at DESC LIMIT 100"
+                    FROM auth_audit_logs a
+                    LEFT JOIN users actor ON actor.id = a.actor_user_id
+                    WHERE a.institute_id = ? AND a.event_code IN (
+                        'FEE_ACCOUNT_OPENED', 'FEE_ACCOUNT_RECOVERY_OPENED', 'FEE_ACCOUNT_CLOSED', 'FEE_ACCOUNT_REOPENED',
+                        'FEE_STRUCTURE_ACTIVATED', 'FEE_HEAD_CREATED',
+                        'FEE_PAYMENT_POSTED', 'FEE_WAIVER_APPROVED', 'FEE_REFUND_APPROVED', 'FEE_REFUND_PAID',
+                        'FEE_REVERSAL_APPROVED', 'FEE_REVERSAL_EXECUTED', 'FEE_ADJUSTMENT_APPROVED',
+                        'DUE_DATE_CHANGED', 'CASH_DRAWER_OPENED', 'CASH_DRAWER_CLOSED', 'CASH_DRAWER_ADJUSTED'
+                    )
+                    ORDER BY a.occurred_at DESC LIMIT 100"
         );
         $feeSensitive->execute([$instituteId]);
         $feeData = $feeSensitive->fetchAll();
 
         // --- Login History ---
-        $loginHistory = $pdo->prepare(
-            "SELECT la.id, la.normalized_identifier_hash, la.outcome, la.attempted_at, la.ip_address, la.user_agent_summary,
-                           u.username, u.email
-             FROM auth_login_attempts la
-             LEFT JOIN users u ON u.id = la.user_id
-             WHERE la.institute_id IS NULL OR la.institute_id = ?
-             ORDER BY la.attempted_at DESC LIMIT 100"
-        );
-        // Note: auth_login_attempts doesn't have institute_id, so we'll get all for this institute's users
+        // auth_login_attempts doesn't have institute_id; filter by this institute's active users
         $userIds = $pdo->prepare(
             "SELECT u.id FROM users u
              JOIN user_institute_roles m ON m.user_id = u.id
@@ -170,12 +162,12 @@ final class AuditReportApi extends ApiModule
         if ($ids) {
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
             $loginStmt = $pdo->prepare(
-                "SELECT la.id, la.normalized_identifier_hash, la.outcome, la.attempted_at, la.ip_address, la.user_agent_summary,
+                "SELECT la.id, la.normalized_identifier_hash, la.outcome, la.attempted_at, INET6_NTOA(la.ip_address) AS ip_address, la.user_agent_summary,
                         u.username, u.email
-                 FROM auth_login_attempts la
-                 LEFT JOIN users u ON u.id = la.user_id
-                 WHERE la.user_id IN ({$placeholders})
-                 ORDER BY la.attempted_at DESC LIMIT 100"
+                     FROM auth_login_attempts la
+                     LEFT JOIN users u ON u.id = la.user_id
+                     WHERE la.user_id IN ({$placeholders})
+                     ORDER BY la.attempted_at DESC LIMIT 100"
             );
             $loginStmt->execute($ids);
             $loginData = $loginStmt->fetchAll();

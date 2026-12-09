@@ -92,3 +92,17 @@ pnpm-lock.yaml
 *.tmp
 *.temp
 .htaccess.local
+
+# Local debug artifacts (ad-hoc scripts run from the webroot)
+cookies*.txt
+test_cookies*.txt
+backend/test_*.php
+backend/fix_password.php
+backend/query_user_details.php
+backend/verify_password_direct.php
+.playwright-mcp/
+**/audit-screenshots/
+
+# The repo root has no npm package; only frontend/ does
+/package.json
+/package-lock.json

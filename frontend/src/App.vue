@@ -8,6 +8,9 @@ useRouter().isReady().finally(() => { ready.value = true })
 </script>
 
 <template>
-  <div v-if="!ready" class="app-loading" role="status" aria-live="polite"><ProgressSpinner style="width: 42px; height: 42px" stroke-width="4" /><span>Loading workspace…</span></div>
+  <div v-if="!ready" class="flex flex-column align-items-center justify-content-center gap-3 min-h-screen" role="status" aria-live="polite">
+    <ProgressSpinner style="width: 42px; height: 42px" stroke-width="4" />
+    <span class="text-color-secondary">Loading workspace…</span>
+  </div>
   <RouterView />
 </template>

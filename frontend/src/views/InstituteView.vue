@@ -58,32 +58,44 @@ async function save() {
 }
 </script>
 <template>
-  <section v-if="instituteId" class="module-page">
-    <div class="page-heading"><h1>Institute profile</h1></div>
-    <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div>
-    <div v-if="loadError" class="notice error-notice" role="alert">{{ loadError }}</div>
-    <div class="erp-list-panel">
-      <div class="erp-list-toolbar">
-        <h2>{{ profile?.official_name || session.activeInstitute.official_name }}</h2>
-        <Button v-if="profile && can('institute.manage')" label="Edit profile" icon="pi pi-pencil" severity="secondary" @click="openEdit" />
-      </div>
-      <dl class="access-summary">
-        <template v-for="item in fields" :key="item.name">
-          <div><dt>{{ item.label }}</dt><dd>{{ (profile || session.activeInstitute)[item.name] || '—' }}</dd></div>
-        </template>
-      </dl>
-    </div>
-    <Dialog v-model:visible="editing" modal header="Edit institute profile" :style="{ width: 'min(720px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
-      <form class="details-form" novalidate @submit.prevent="save">
-        <div class="form-grid">
-          <div class="form-field wide-field"><label for="institute-mis-code">ITI MIS code</label><InputText id="institute-mis-code" :model-value="profile?.mis_code" readonly /><small class="field-hint">The official MIS code cannot be changed.</small></div>
-          <div v-for="item in editable" :key="item.name" class="form-field">
-            <label :for="`institute-${item.name}`">{{ item.label }} <span v-if="item.required" class="required">*</span></label>
-            <InputText :id="`institute-${item.name}`" v-model="form[item.name]" :type="item.type === 'email' ? 'email' : 'text'" :required="item.required" />
+  <section v-if="instituteId" class="flex flex-column gap-3">
+    <h1 class="m-0 text-3xl font-bold">Institute profile</h1>
+    <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
+    <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
+    <Card>
+      <template #title>
+        <div class="flex align-items-center justify-content-between gap-2 flex-wrap">
+          <span>{{ profile?.official_name || session.activeInstitute.official_name }}</span>
+          <Button v-if="profile && can('institute.manage')" label="Edit profile" icon="pi pi-pencil" severity="secondary" @click="openEdit" />
+        </div>
+      </template>
+      <template #content>
+        <div class="grid">
+          <div v-for="item in fields" :key="item.name" class="col-12 md:col-6 flex flex-column gap-1 py-1">
+            <span class="text-color-secondary text-sm">{{ item.label }}</span>
+            <span class="font-medium">{{ (profile || session.activeInstitute)[item.name] || '—' }}</span>
           </div>
         </div>
-        <div v-if="error" class="notice error-notice" role="alert">{{ error }}</div>
-        <div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="editing = false" /><Button label="Save profile" icon="pi pi-save" type="submit" :loading="saving" /></div>
+      </template>
+    </Card>
+    <Dialog v-model:visible="editing" modal header="Edit institute profile" :style="{ width: 'min(720px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+      <form class="flex flex-column gap-3" novalidate @submit.prevent="save">
+        <div class="grid">
+          <div class="col-12 flex flex-column gap-2">
+            <label for="institute-mis-code">ITI MIS code</label>
+            <InputText id="institute-mis-code" :model-value="profile?.mis_code" readonly fluid />
+            <small class="text-color-secondary">The official MIS code cannot be changed.</small>
+          </div>
+          <div v-for="item in editable" :key="item.name" class="col-12 md:col-6 flex flex-column gap-2">
+            <label :for="`institute-${item.name}`">{{ item.label }} <span v-if="item.required" class="text-red-500">*</span></label>
+            <InputText :id="`institute-${item.name}`" v-model="form[item.name]" :type="item.type === 'email' ? 'email' : 'text'" :required="item.required" fluid />
+          </div>
+        </div>
+        <Message v-if="error" severity="error" class="error-notice" :closable="false">{{ error }}</Message>
+        <div class="flex justify-content-end gap-2">
+          <Button label="Cancel" severity="secondary" type="button" @click="editing = false" />
+          <Button label="Save profile" icon="pi pi-save" type="submit" :loading="saving" />
+        </div>
       </form>
     </Dialog>
   </section>

@@ -1,11 +1,12 @@
 <script setup>
 import { onMounted, ref, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
-import { formatIst, rupee } from '../lib/datetime'
+import { rupee } from '../lib/datetime'
 
 const route = useRoute()
+const router = useRouter()
 const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
 const previewMode = computed(() => prefix.value === '/ui')
 
@@ -32,6 +33,7 @@ onMounted(() => loadReport())
 
 const formatNumber = (n) => Number(n ?? 0).toLocaleString()
 const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
+const go = path => router.push(prefix.value + path)
 
 // Tab configs
 const tabs = [
@@ -43,155 +45,139 @@ const tabs = [
   { id: 'workflows', label: 'Workflows', icon: 'pi pi-file-edit' },
   { id: 'drawers', label: 'Cash Drawers', icon: 'pi pi-box' },
 ]
+
+const metrics = computed(() => data.value ? [
+  { label: 'Total Fee Accounts', value: formatNumber(data.value.overall?.total_accounts), icon: 'pi pi-wallet', color: 'var(--p-primary-color)' },
+  { label: 'Open Accounts', value: formatNumber(data.value.overall?.open_accounts), icon: 'pi pi-lock-open', color: 'var(--p-green-500)' },
+  { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-400)' },
+  { label: 'Pending Structure', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
+  { label: 'Total Outstanding', value: rupee(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-500)' },
+  { label: 'Total Debit Balance', value: rupee(data.value.overall?.total_debit), icon: 'pi pi-arrow-up', color: 'var(--p-cyan-500)' },
+  { label: 'Total Credit Balance', value: rupee(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-500)' },
+] : [])
 </script>
 
 <template>
-  <div class="module-page fee-report-page">
-    <div class="page-heading">
+  <div class="flex flex-column gap-3">
+    <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
       <div>
-        <h1>Fee Collection Report</h1>
-        <p class="page-subtitle">Institute-wide fee summary, trends and aging analysis</p>
+        <h1 class="m-0 text-3xl font-bold">Fee Collection Report</h1>
+        <p class="mt-1 mb-0 text-color-secondary">Institute-wide fee summary, trends and aging analysis</p>
       </div>
       <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
     </div>
 
-    <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height:200px;">
-      <i class="pi pi-spin pi-spinner" style="font-size:2rem;"></i>
+    <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
+      <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading report"></i>
     </div>
 
-    <div v-else-if="error" class="notice error-notice" role="alert">
-      <i class="pi pi-exclamation-triangle"></i> {{ error }}
-      <button class="p-button p-button-sm p-button-outlined ml-2" @click="loadReport">Retry</button>
-    </div>
+    <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">
+      <span class="flex align-items-center gap-2">
+        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+        <span class="flex-1">{{ error }}</span>
+        <Button label="Retry" size="small" variant="outlined" @click="loadReport" />
+      </span>
+    </Message>
 
-    <div v-else-if="data" class="fee-report">
-      <!-- Tab Navigation -->
-      <div class="report-tabs">
-        <button v-for="tab in tabs" :key="tab.id"
-          :class="['tab-btn', { active: activeTab === tab.id }]"
-          @click="activeTab = tab.id">
-          <i :class="tab.icon"></i> {{ tab.label }}
-        </button>
-      </div>
+    <div v-else-if="data" class="flex flex-column gap-4">
+      <Tabs v-model:value="activeTab">
+        <TabList>
+          <Tab v-for="tab in tabs" :key="tab.id" :value="tab.id">
+            <i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}
+          </Tab>
+        </TabList>
+      </Tabs>
 
       <!-- Overview Tab -->
-      <div v-if="activeTab === 'overview'" class="tab-content">
-        <section class="report-section">
-          <h2>Overall Summary</h2>
-          <div class="metrics-grid">
-            <article class="metric-card metric-primary">
-              <div class="metric-icon"><i class="pi pi-wallet"></i></div>
-              <div class="metric-content">
-                <div class="metric-value">{{ formatNumber(data.overall?.total_accounts) }}</div>
-                <div class="metric-label">Total Fee Accounts</div>
-              </div>
-            </article>
-            <article class="metric-card metric-success">
-              <div class="metric-icon"><i class="pi pi-lock-open"></i></div>
-              <div class="metric-content">
-                <div class="metric-value">{{ formatNumber(data.overall?.open_accounts) }}</div>
-                <div class="metric-label">Open Accounts</div>
-              </div>
-            </article>
-            <article class="metric-card metric-secondary">
-              <div class="metric-icon"><i class="pi pi-lock"></i></div>
-              <div class="metric-content">
-                <div class="metric-value">{{ formatNumber(data.overall?.closed_accounts) }}</div>
-                <div class="metric-label">Closed Accounts</div>
-              </div>
-            </article>
-            <article class="metric-card metric-warn">
-              <div class="metric-icon"><i class="pi pi-clock"></i></div>
-              <div class="metric-content">
-                <div class="metric-value">{{ formatNumber(data.overall?.pending_structure) }}</div>
-                <div class="metric-label">Pending Structure</div>
-              </div>
-            </article>
-            <article class="metric-card metric-danger">
-              <div class="metric-icon"><i class="pi pi-money-bill"></i></div>
-              <div class="metric-content">
-                <div class="metric-value">{{ rupee(data.overall?.total_outstanding) }}</div>
-                <div class="metric-label">Total Outstanding</div>
-              </div>
-            </article>
-            <article class="metric-card metric-info">
-              <div class="metric-icon"><i class="pi pi-arrow-up"></i></div>
-              <div class="metric-content">
-                <div class="metric-value">{{ rupee(data.overall?.total_debit) }}</div>
-                <div class="metric-label">Total Debit Balance</div>
-              </div>
-            </article>
-            <article class="metric-card metric-success">
-              <div class="metric-icon"><i class="pi pi-arrow-down"></i></div>
-              <div class="metric-content">
-                <div class="metric-value">{{ rupee(data.overall?.total_credit) }}</div>
-                <div class="metric-label">Total Credit Balance</div>
-              </div>
-            </article>
-          </div>
-        </section>
-
-        <section class="report-section two-col">
-          <div class="chart-card">
-            <h3>Waivers</h3>
-            <div class="workflow-stats">
-              <div class="stat"><span class="stat-label">Total</span><span class="stat-value">{{ formatNumber(data.waivers?.total) }}</span></div>
-              <div class="stat warn"><span class="stat-label">Pending</span><span class="stat-value">{{ formatNumber(data.waivers?.pending) }}</span></div>
-              <div class="stat success"><span class="stat-label">Approved</span><span class="stat-value">{{ formatNumber(data.waivers?.approved) }}</span></div>
-              <div class="stat danger"><span class="stat-label">Rejected</span><span class="stat-value">{{ formatNumber(data.waivers?.rejected) }}</span></div>
-              <div class="stat"><span class="stat-label">Approved Amount</span><span class="stat-value">{{ rupee(data.waivers?.approved_amount) }}</span></div>
-            </div>
-          </div>
-
-          <div class="chart-card">
-            <h3>Refunds</h3>
-            <div class="workflow-stats">
-              <div class="stat"><span class="stat-label">Total</span><span class="stat-value">{{ formatNumber(data.refunds?.total) }}</span></div>
-              <div class="stat warn"><span class="stat-label">Pending</span><span class="stat-value">{{ formatNumber(data.refunds?.pending) }}</span></div>
-              <div class="stat info"><span class="stat-label">Approved</span><span class="stat-value">{{ formatNumber(data.refunds?.approved) }}</span></div>
-              <div class="stat success"><span class="stat-label">Paid</span><span class="stat-value">{{ formatNumber(data.refunds?.paid) }}</span></div>
-              <div class="stat danger"><span class="stat-label">Rejected</span><span class="stat-value">{{ formatNumber(data.refunds?.rejected) }}</span></div>
-              <div class="stat"><span class="stat-label">Paid Amount</span><span class="stat-value">{{ rupee(data.refunds?.paid_amount) }}</span></div>
-            </div>
-          </div>
-
-          <div class="chart-card">
-            <h3>Reversals</h3>
-            <div class="workflow-stats">
-              <div class="stat"><span class="stat-label">Total</span><span class="stat-value">{{ formatNumber(data.reversals?.total) }}</span></div>
-              <div class="stat warn"><span class="stat-label">Pending</span><span class="stat-value">{{ formatNumber(data.reversals?.pending) }}</span></div>
-              <div class="stat info"><span class="stat-label">Approved</span><span class="stat-value">{{ formatNumber(data.reversals?.approved) }}</span></div>
-              <div class="stat success"><span class="stat-label">Executed</span><span class="stat-value">{{ formatNumber(data.reversals?.executed) }}</span></div>
-              <div class="stat danger"><span class="stat-label">Rejected</span><span class="stat-value">{{ formatNumber(data.reversals?.rejected) }}</span></div>
-              <div class="stat"><span class="stat-label">Reversed Amount</span><span class="stat-value">{{ rupee(data.reversals?.reversed_amount) }}</span></div>
-            </div>
-          </div>
-
-          <div class="chart-card">
-            <h3>Cash Drawers</h3>
-            <div class="workflow-stats">
-              <div class="stat warn"><span class="stat-label">Open</span><span class="stat-value">{{ formatNumber(data.cash_drawers?.open_drawers) }}</span></div>
-              <div class="stat"><span class="stat-label">Closed</span><span class="stat-value">{{ formatNumber(data.cash_drawers?.closed_drawers) }}</span></div>
-              <div class="stat"><span class="stat-label">Opening Total</span><span class="stat-value">{{ rupee(data.cash_drawers?.total_opening) }}</span></div>
-              <div class="stat"><span class="stat-label">Expected Closing</span><span class="stat-value">{{ rupee(data.cash_drawers?.total_expected_closing) }}</span></div>
-              <div class="stat"><span class="stat-label">Actual Closing</span><span class="stat-value">{{ rupee(data.cash_drawers?.total_actual_closing) }}</span></div>
-              <div class="stat" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'success' : 'danger'">
-                <span class="stat-label">Difference</span>
-                <span class="stat-value">{{ rupee(data.cash_drawers?.total_difference) }}</span>
+      <div v-if="activeTab === 'overview'" class="flex flex-column gap-4">
+        <Card>
+          <template #title>Overall Summary</template>
+          <template #content>
+            <div class="grid">
+              <div v-for="metric in metrics" :key="metric.label" class="col-12 lg:col-6 xl:col-3">
+                <div class="flex align-items-center gap-3 h-full p-3 surface-50 border-round">
+                  <span class="flex align-items-center justify-content-center border-circle text-white flex-shrink-0" :style="{ width: '3rem', height: '3rem', background: metric.color }">
+                    <i :class="metric.icon" class="text-xl" aria-hidden="true"></i>
+                  </span>
+                  <div class="flex flex-column min-w-0 flex-1">
+                    <span class="text-2xl font-bold">{{ metric.value }}</span>
+                    <span class="text-color-secondary text-sm">{{ metric.label }}</span>
+                  </div>
+                </div>
               </div>
             </div>
+          </template>
+        </Card>
+
+        <div class="grid">
+          <div class="col-12 lg:col-6">
+            <Card class="h-full">
+              <template #title>Waivers</template>
+              <template #content>
+                <div class="grid">
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Total</span><span class="text-xl font-bold">{{ formatNumber(data.waivers?.total) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Pending</span><span class="text-xl font-bold">{{ formatNumber(data.waivers?.pending) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Approved</span><span class="text-xl font-bold">{{ formatNumber(data.waivers?.approved) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Rejected</span><span class="text-xl font-bold">{{ formatNumber(data.waivers?.rejected) }}</span></div>
+                  <div class="col-12 flex flex-column"><span class="text-color-secondary text-sm">Approved Amount</span><span class="text-xl font-bold">{{ rupee(data.waivers?.approved_amount) }}</span></div>
+                </div>
+              </template>
+            </Card>
           </div>
-        </section>
+          <div class="col-12 lg:col-6">
+            <Card class="h-full">
+              <template #title>Refunds</template>
+              <template #content>
+                <div class="grid">
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Total</span><span class="text-xl font-bold">{{ formatNumber(data.refunds?.total) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Pending</span><span class="text-xl font-bold">{{ formatNumber(data.refunds?.pending) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Approved</span><span class="text-xl font-bold">{{ formatNumber(data.refunds?.approved) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Paid</span><span class="text-xl font-bold">{{ formatNumber(data.refunds?.paid) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Rejected</span><span class="text-xl font-bold">{{ formatNumber(data.refunds?.rejected) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Paid Amount</span><span class="text-xl font-bold">{{ rupee(data.refunds?.paid_amount) }}</span></div>
+                </div>
+              </template>
+            </Card>
+          </div>
+          <div class="col-12 lg:col-6">
+            <Card class="h-full">
+              <template #title>Reversals</template>
+              <template #content>
+                <div class="grid">
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Total</span><span class="text-xl font-bold">{{ formatNumber(data.reversals?.total) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Pending</span><span class="text-xl font-bold">{{ formatNumber(data.reversals?.pending) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Approved</span><span class="text-xl font-bold">{{ formatNumber(data.reversals?.approved) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Executed</span><span class="text-xl font-bold">{{ formatNumber(data.reversals?.executed) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Rejected</span><span class="text-xl font-bold">{{ formatNumber(data.reversals?.rejected) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Reversed Amount</span><span class="text-xl font-bold">{{ rupee(data.reversals?.reversed_amount) }}</span></div>
+                </div>
+              </template>
+            </Card>
+          </div>
+          <div class="col-12 lg:col-6">
+            <Card class="h-full">
+              <template #title>Cash Drawers</template>
+              <template #content>
+                <div class="grid">
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Open</span><span class="text-xl font-bold">{{ formatNumber(data.cash_drawers?.open_drawers) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Closed</span><span class="text-xl font-bold">{{ formatNumber(data.cash_drawers?.closed_drawers) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Opening Total</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_opening) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Expected Closing</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_expected_closing) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Actual Closing</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Difference</span><span class="text-xl font-bold" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'text-green-500' : 'text-red-500'">{{ rupee(data.cash_drawers?.total_difference) }}</span></div>
+                </div>
+              </template>
+            </Card>
+          </div>
+        </div>
       </div>
 
       <!-- Monthly Trends Tab -->
-      <div v-if="activeTab === 'monthly'" class="tab-content">
-        <section class="report-section">
-          <h2>Monthly Collections (Last 12 Months)</h2>
-          <DataTable :value="data.monthly_collections" responsive-layout="scroll" class="erp-table">
-            <Column field="month" header="Month" :sortable="true">
-              <template #body="{ data }">{{ data.month }}</template>
-            </Column>
+      <Card v-if="activeTab === 'monthly'">
+        <template #title>Monthly Collections (Last 12 Months)</template>
+        <template #content>
+          <DataTable :value="data.monthly_collections" responsive-layout="scroll" sort-mode="single">
+            <Column field="month" header="Month" :sortable="true" />
             <Column field="payment_count" header="Payments" :sortable="true">
               <template #body="{ data }">{{ formatNumber(data.payment_count) }}</template>
             </Column>
@@ -217,14 +203,14 @@ const tabs = [
               <template #body="{ data }">{{ rupee(data.other_amount) }}</template>
             </Column>
           </DataTable>
-        </section>
-      </div>
+        </template>
+      </Card>
 
       <!-- By Batch/Trade Tab -->
-      <div v-if="activeTab === 'batch'" class="tab-content">
-        <section class="report-section">
-          <h2>Outstanding by Batch / Trade</h2>
-          <DataTable :value="data.by_batch" responsive-layout="scroll" class="erp-table" sort-field="outstanding" :sort-order="-1">
+      <Card v-if="activeTab === 'batch'">
+        <template #title>Outstanding by Batch / Trade</template>
+        <template #content>
+          <DataTable :value="data.by_batch" responsive-layout="scroll" sort-field="outstanding" :sort-order="-1">
             <Column field="trade_name" header="Trade" :sortable="true">
               <template #body="{ data }">{{ data.trade_name }} ({{ data.dgt_trade_code }})</template>
             </Column>
@@ -249,66 +235,62 @@ const tabs = [
               <template #body="{ data }">{{ rupee(data.credit_balance) }}</template>
             </Column>
           </DataTable>
-        </section>
-      </div>
+        </template>
+      </Card>
 
       <!-- Aging Analysis Tab -->
-      <div v-if="activeTab === 'aging'" class="tab-content">
-        <section class="report-section">
-          <h2>Aging Analysis (Open Accounts)</h2>
-          <div class="aging-cards">
-            <article class="aging-card danger" v-if="Number(data.aging?.no_due_date) > 0">
-              <div class="aging-icon"><i class="pi pi-exclamation-triangle"></i></div>
-              <div class="aging-content">
-                <div class="aging-value">{{ formatNumber(data.aging.no_due_date) }}</div>
-                <div class="aging-label">No Due Date Set</div>
+      <Card v-if="activeTab === 'aging'">
+        <template #title>Aging Analysis (Open Accounts)</template>
+        <template #content>
+          <div class="grid">
+            <div v-if="Number(data.aging?.no_due_date) > 0" class="col-12 sm:col-6 xl:col-4">
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-red-500">
+                <i class="pi pi-exclamation-triangle text-3xl text-red-500" aria-hidden="true"></i>
+                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.no_due_date) }}</span><span class="text-color-secondary text-sm">No Due Date Set</span></div>
               </div>
-            </article>
-            <article class="aging-card danger" v-if="Number(data.aging?.overdue) > 0">
-              <div class="aging-icon"><i class="pi pi-calendar-times"></i></div>
-              <div class="aging-content">
-                <div class="aging-value">{{ formatNumber(data.aging.overdue) }}</div>
-                <div class="aging-label">Overdue</div>
+            </div>
+            <div v-if="Number(data.aging?.overdue) > 0" class="col-12 sm:col-6 xl:col-4">
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-red-500">
+                <i class="pi pi-calendar-times text-3xl text-red-500" aria-hidden="true"></i>
+                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.overdue) }}</span><span class="text-color-secondary text-sm">Overdue</span></div>
               </div>
-            </article>
-            <article class="aging-card warn" v-if="Number(data.aging?.due_today) > 0">
-              <div class="aging-icon"><i class="pi pi-calendar-day"></i></div>
-              <div class="aging-content">
-                <div class="aging-value">{{ formatNumber(data.aging.due_today) }}</div>
-                <div class="aging-label">Due Today</div>
+            </div>
+            <div v-if="Number(data.aging?.due_today) > 0" class="col-12 sm:col-6 xl:col-4">
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-orange-500">
+                <i class="pi pi-calendar-day text-3xl text-orange-500" aria-hidden="true"></i>
+                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_today) }}</span><span class="text-color-secondary text-sm">Due Today</span></div>
               </div>
-            </article>
-            <article class="aging-card warn" v-if="Number(data.aging?.due_this_week) > 0">
-              <div class="aging-icon"><i class="pi pi-calendar"></i></div>
-              <div class="aging-content">
-                <div class="aging-value">{{ formatNumber(data.aging.due_this_week) }}</div>
-                <div class="aging-label">Due This Week</div>
+            </div>
+            <div v-if="Number(data.aging?.due_this_week) > 0" class="col-12 sm:col-6 xl:col-4">
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-orange-500">
+                <i class="pi pi-calendar text-3xl text-orange-500" aria-hidden="true"></i>
+                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_this_week) }}</span><span class="text-color-secondary text-sm">Due This Week</span></div>
               </div>
-            </article>
-            <article class="aging-card info" v-if="Number(data.aging?.due_this_month) > 0">
-              <div class="aging-icon"><i class="pi pi-calendar-plus"></i></div>
-              <div class="aging-content">
-                <div class="aging-value">{{ formatNumber(data.aging.due_this_month) }}</div>
-                <div class="aging-label">Due This Month</div>
+            </div>
+            <div v-if="Number(data.aging?.due_this_month) > 0" class="col-12 sm:col-6 xl:col-4">
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-cyan-500">
+                <i class="pi pi-calendar-plus text-3xl text-cyan-500" aria-hidden="true"></i>
+                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_this_month) }}</span><span class="text-color-secondary text-sm">Due This Month</span></div>
               </div>
-            </article>
-            <article class="aging-card success" v-if="Number(data.aging?.due_later) > 0">
-              <div class="aging-icon"><i class="pi pi-calendar-check"></i></div>
-              <div class="aging-content">
-                <div class="aging-value">{{ formatNumber(data.aging.due_later) }}</div>
-                <div class="aging-label">Due Later</div>
+            </div>
+            <div v-if="Number(data.aging?.due_later) > 0" class="col-12 sm:col-6 xl:col-4">
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-green-500">
+                <i class="pi pi-calendar-check text-3xl text-green-500" aria-hidden="true"></i>
+                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_later) }}</span><span class="text-color-secondary text-sm">Due Later</span></div>
               </div>
-            </article>
+            </div>
           </div>
-          <p class="aging-note"><i class="pi pi-info-circle"></i> Based on <code>next_due_date</code> of open fee accounts with outstanding debit balance.</p>
-        </section>
-      </div>
+          <p class="mt-3 mb-0 p-3 surface-100 border-round text-color-secondary text-sm">
+            <i class="pi pi-info-circle mr-2" aria-hidden="true"></i> Based on <code>next_due_date</code> of open fee accounts with outstanding debit balance.
+          </p>
+        </template>
+      </Card>
 
       <!-- Fee Heads Tab -->
-      <div v-if="activeTab === 'heads'" class="tab-content">
-        <section class="report-section">
-          <h2>Fee Head Breakdown</h2>
-          <DataTable :value="data.fee_heads" responsive-layout="scroll" class="erp-table" sort-field="charged_total" :sort-order="-1">
+      <Card v-if="activeTab === 'heads'">
+        <template #title>Fee Head Breakdown</template>
+        <template #content>
+          <DataTable :value="data.fee_heads" responsive-layout="scroll" sort-field="charged_total" :sort-order="-1">
             <Column field="head_code" header="Code" :sortable="true" />
             <Column field="head_name" header="Fee Head" :sortable="true" />
             <Column field="charge_count" header="Charges" :sortable="true">
@@ -326,172 +308,120 @@ const tabs = [
             <Column field="adjusted_total" header="Adjusted" :sortable="true">
               <template #body="{ data }">{{ rupee(data.adjusted_total) }}</template>
             </Column>
-            <Column field="charged_total" header="Outstanding" :sortable="true">
+            <Column header="Outstanding">
               <template #body="{ data }">
-                const outstanding = Number(data.charged_total) - Number(data.paid_total) - Number(data.waived_total) + Number(data.adjusted_total)
-                <span :class="outstanding > 0 ? 'text-red-500 font-semibold' : ''">{{ rupee(outstanding) }}</span>
+                <span :class="Number(data.charged_total) - Number(data.paid_total) - Number(data.waived_total) + Number(data.adjusted_total) > 0 ? 'text-red-500 font-semibold' : ''">{{ rupee(Number(data.charged_total) - Number(data.paid_total) - Number(data.waived_total) + Number(data.adjusted_total)) }}</span>
               </template>
             </Column>
           </DataTable>
-        </section>
-      </div>
+        </template>
+      </Card>
 
       <!-- Workflows Tab -->
-      <div v-if="activeTab === 'workflows'" class="tab-content">
-        <section class="report-section two-col">
-          <div class="chart-card">
-            <h3>Waivers</h3>
-            <div class="workflow-detail">
-              <div class="detail-row"><span>Total Requests</span><strong>{{ formatNumber(data.waivers?.total) }}</strong></div>
-              <div class="detail-row warn"><span>Pending Review</span><strong>{{ formatNumber(data.waivers?.pending) }}</strong></div>
-              <div class="detail-row success"><span>Approved</span><strong>{{ formatNumber(data.waivers?.approved) }}</strong></div>
-              <div class="detail-row danger"><span>Rejected</span><strong>{{ formatNumber(data.waivers?.rejected) }}</strong></div>
-              <div class="detail-row"><span>Approved Amount</span><strong>{{ rupee(data.waivers?.approved_amount) }}</strong></div>
-            </div>
-            <RouterLink :to="prefix + '/fees?tab=waivers'" class="card-footer">Manage waivers →</RouterLink>
-          </div>
-
-          <div class="chart-card">
-            <h3>Refunds</h3>
-            <div class="workflow-detail">
-              <div class="detail-row"><span>Total Requests</span><strong>{{ formatNumber(data.refunds?.total) }}</strong></div>
-              <div class="detail-row warn"><span>Pending Review</span><strong>{{ formatNumber(data.refunds?.pending) }}</strong></div>
-              <div class="detail-row info"><span>Approved</span><strong>{{ formatNumber(data.refunds?.approved) }}</strong></div>
-              <div class="detail-row success"><span>Paid</span><strong>{{ formatNumber(data.refunds?.paid) }}</strong></div>
-              <div class="detail-row danger"><span>Rejected</span><strong>{{ formatNumber(data.refunds?.rejected) }}</strong></div>
-              <div class="detail-row"><span>Paid Amount</span><strong>{{ rupee(data.refunds?.paid_amount) }}</strong></div>
-            </div>
-            <RouterLink :to="prefix + '/fees?tab=refunds'" class="card-footer">Manage refunds →</RouterLink>
-          </div>
-
-          <div class="chart-card">
-            <h3>Reversals</h3>
-            <div class="workflow-detail">
-              <div class="detail-row"><span>Total Requests</span><strong>{{ formatNumber(data.reversals?.total) }}</strong></div>
-              <div class="detail-row warn"><span>Pending Review</span><strong>{{ formatNumber(data.reversals?.pending) }}</strong></div>
-              <div class="detail-row info"><span>Approved</span><strong>{{ formatNumber(data.reversals?.approved) }}</strong></div>
-              <div class="detail-row success"><span>Executed</span><strong>{{ formatNumber(data.reversals?.executed) }}</strong></div>
-              <div class="detail-row danger"><span>Rejected</span><strong>{{ formatNumber(data.reversals?.rejected) }}</strong></div>
-              <div class="detail-row"><span>Reversed Amount</span><strong>{{ rupee(data.reversals?.reversed_amount) }}</strong></div>
-            </div>
-            <RouterLink :to="prefix + '/fees?tab=reversals'" class="card-footer">Manage reversals →</RouterLink>
-          </div>
-
-          <div class="chart-card">
-            <h3>Adjustments</h3>
-            <div class="workflow-detail">
-              <div class="detail-row"><span>View adjustment requests in Fee Management</span></div>
-            </div>
-            <RouterLink :to="prefix + '/fees?tab=adjustments'" class="card-footer">Manage adjustments →</RouterLink>
-          </div>
-        </section>
+      <div v-if="activeTab === 'workflows'" class="grid">
+        <div class="col-12 lg:col-6">
+          <Card class="h-full">
+            <template #title>Waivers</template>
+            <template #content>
+              <div class="flex flex-column gap-2">
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.waivers?.total) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-500"><span>Pending Review</span><strong>{{ formatNumber(data.waivers?.pending) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-500"><span>Approved</span><strong>{{ formatNumber(data.waivers?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.waivers?.rejected) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Approved Amount</span><strong>{{ rupee(data.waivers?.approved_amount) }}</strong></div>
+              </div>
+              <Button label="Manage waivers" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=waivers')" />
+            </template>
+          </Card>
+        </div>
+        <div class="col-12 lg:col-6">
+          <Card class="h-full">
+            <template #title>Refunds</template>
+            <template #content>
+              <div class="flex flex-column gap-2">
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.refunds?.total) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-500"><span>Pending Review</span><strong>{{ formatNumber(data.refunds?.pending) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-500"><span>Approved</span><strong>{{ formatNumber(data.refunds?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-500"><span>Paid</span><strong>{{ formatNumber(data.refunds?.paid) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.refunds?.rejected) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Paid Amount</span><strong>{{ rupee(data.refunds?.paid_amount) }}</strong></div>
+              </div>
+              <Button label="Manage refunds" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=refunds')" />
+            </template>
+          </Card>
+        </div>
+        <div class="col-12 lg:col-6">
+          <Card class="h-full">
+            <template #title>Reversals</template>
+            <template #content>
+              <div class="flex flex-column gap-2">
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.reversals?.total) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-500"><span>Pending Review</span><strong>{{ formatNumber(data.reversals?.pending) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-500"><span>Approved</span><strong>{{ formatNumber(data.reversals?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-500"><span>Executed</span><strong>{{ formatNumber(data.reversals?.executed) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.reversals?.rejected) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Reversed Amount</span><strong>{{ rupee(data.reversals?.reversed_amount) }}</strong></div>
+              </div>
+              <Button label="Manage reversals" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=reversals')" />
+            </template>
+          </Card>
+        </div>
+        <div class="col-12 lg:col-6">
+          <Card class="h-full">
+            <template #title>Adjustments</template>
+            <template #content>
+              <p class="mt-0 text-color-secondary">View adjustment requests in Fee Management.</p>
+              <Button label="Manage adjustments" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/fees?tab=adjustments')" />
+            </template>
+          </Card>
+        </div>
       </div>
 
       <!-- Cash Drawers Tab -->
-      <div v-if="activeTab === 'drawers'" class="tab-content">
-        <section class="report-section">
-          <h2>Cash Drawer Summary</h2>
-          <div class="drawer-summary-grid">
-            <article class="summary-card warn"><div class="summary-value">{{ formatNumber(data.cash_drawers?.open_drawers) }}</div><div class="summary-label">Open Drawers</div></article>
-            <article class="summary-card"><div class="summary-value">{{ formatNumber(data.cash_drawers?.closed_drawers) }}</div><div class="summary-label">Closed Drawers</div></article>
-            <article class="summary-card"><div class="summary-value">{{ rupee(data.cash_drawers?.total_opening) }}</div><div class="summary-label">Total Opening</div></article>
-            <article class="summary-card"><div class="summary-value">{{ rupee(data.cash_drawers?.total_expected_closing) }}</div><div class="summary-label">Expected Closing</div></article>
-            <article class="summary-card"><div class="summary-value">{{ rupee(data.cash_drawers?.total_actual_closing) }}</div><div class="summary-label">Actual Closing</div></article>
-            <article class="summary-card" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'success' : 'danger'"><div class="summary-value">{{ rupee(data.cash_drawers?.total_difference) }}</div><div class="summary-label">Total Difference</div></article>
+      <Card v-if="activeTab === 'drawers'">
+        <template #title>Cash Drawer Summary</template>
+        <template #content>
+          <div class="grid">
+            <div class="col-12 sm:col-6 xl:col-4">
+              <div class="p-3 surface-50 border-round border-top-3 border-orange-500 text-center">
+                <div class="text-2xl font-bold">{{ formatNumber(data.cash_drawers?.open_drawers) }}</div>
+                <div class="text-color-secondary text-sm">Open Drawers</div>
+              </div>
+            </div>
+            <div class="col-12 sm:col-6 xl:col-4">
+              <div class="p-3 surface-50 border-round border-top-3 border-primary text-center">
+                <div class="text-2xl font-bold">{{ formatNumber(data.cash_drawers?.closed_drawers) }}</div>
+                <div class="text-color-secondary text-sm">Closed Drawers</div>
+              </div>
+            </div>
+            <div class="col-12 sm:col-6 xl:col-4">
+              <div class="p-3 surface-50 border-round border-top-3 border-primary text-center">
+                <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_opening) }}</div>
+                <div class="text-color-secondary text-sm">Total Opening</div>
+              </div>
+            </div>
+            <div class="col-12 sm:col-6 xl:col-4">
+              <div class="p-3 surface-50 border-round border-top-3 border-primary text-center">
+                <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_expected_closing) }}</div>
+                <div class="text-color-secondary text-sm">Expected Closing</div>
+              </div>
+            </div>
+            <div class="col-12 sm:col-6 xl:col-4">
+              <div class="p-3 surface-50 border-round border-top-3 border-primary text-center">
+                <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</div>
+                <div class="text-color-secondary text-sm">Actual Closing</div>
+              </div>
+            </div>
+            <div class="col-12 sm:col-6 xl:col-4">
+              <div class="p-3 surface-50 border-round border-top-3 text-center" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'border-green-500' : 'border-red-500'">
+                <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_difference) }}</div>
+                <div class="text-color-secondary text-sm">Total Difference</div>
+              </div>
+            </div>
           </div>
-          <RouterLink :to="prefix + '/fees?tab=cash'" class="card-footer" style="margin-top:1rem;display:inline-block;">View drawer sessions →</RouterLink>
-        </section>
-      </div>
+          <Button label="View drawer sessions" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=cash')" />
+        </template>
+      </Card>
     </div>
   </div>
 </template>
-
-<style scoped>
-.fee-report-page .report-tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--surface-200); }
-.fee-report-page .tab-btn { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem; border: none; background: var(--surface-ground); border-radius: var(--border-radius); font-size: 0.875rem; font-weight: 500; color: var(--text-color-secondary); cursor: pointer; transition: all 0.2s; border-bottom: 3px solid transparent; }
-.fee-report-page .tab-btn:hover { color: var(--text-color); background: var(--surface-100); }
-.fee-report-page .tab-btn.active { color: var(--primary-color); border-bottom-color: var(--primary-color); background: var(--surface-0); }
-.fee-report-page .tab-content { animation: fadeIn 0.2s ease; }
-@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-
-.fee-report-page .report-section { background: var(--surface-ground); border-radius: var(--border-radius); padding: 1.5rem; margin-bottom: 1.5rem; box-shadow: var(--shadow-1); }
-.fee-report-page .report-section h2 { margin: 0 0 1rem; font-size: 1.25rem; color: var(--text-color); }
-.fee-report-page .report-section.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(350px, 1fr)); gap: 1.5rem; }
-
-/* Metrics Grid */
-.fee-report-page .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
-.fee-report-page .metric-card { display: flex; align-items: center; gap: 1rem; padding: 1.25rem; background: var(--surface-card); border-radius: var(--border-radius); border-left: 4px solid; transition: transform 0.2s, box-shadow 0.2s; }
-.fee-report-page .metric-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-2); }
-.fee-report-page .metric-primary { border-color: var(--primary-color); }
-.fee-report-page .metric-success { border-color: var(--green-500); }
-.fee-report-page .metric-info { border-color: var(--cyan-500); }
-.fee-report-page .metric-warn { border-color: var(--orange-500); }
-.fee-report-page .metric-danger { border-color: var(--red-500); }
-.fee-report-page .metric-secondary { border-color: var(--surface-400); }
-.fee-report-page .metric-icon { width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: #fff; background: var(--primary-color); }
-.fee-report-page .metric-success .metric-icon { background: var(--green-500); }
-.fee-report-page .metric-info .metric-icon { background: var(--cyan-500); }
-.fee-report-page .metric-warn .metric-icon { background: var(--orange-500); }
-.fee-report-page .metric-danger .metric-icon { background: var(--red-500); }
-.fee-report-page .metric-secondary .metric-icon { background: var(--surface-400); }
-.fee-report-page .metric-value { font-size: 1.75rem; font-weight: 700; line-height: 1.2; color: var(--text-color); }
-.fee-report-page .metric-label { font-size: 0.875rem; color: var(--text-color-secondary); margin-top: 0.25rem; }
-
-/* Workflow Stats */
-.fee-report-page .workflow-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
-.fee-report-page .stat { background: var(--surface-card); border-radius: var(--border-radius); padding: 1rem; text-align: center; }
-.fee-report-page .stat.warn { border-top: 3px solid var(--orange-500); }
-.fee-report-page .stat.success { border-top: 3px solid var(--green-500); }
-.fee-report-page .stat.danger { border-top: 3px solid var(--red-500); }
-.fee-report-page .stat.info { border-top: 3px solid var(--cyan-500); }
-.fee-report-page .stat-label { display: block; font-size: 0.8125rem; color: var(--text-color-secondary); margin-bottom: 0.25rem; }
-.fee-report-page .stat-value { font-size: 1.5rem; font-weight: 700; color: var(--text-color); }
-
-/* Chart Card */
-.fee-report-page .chart-card { background: var(--surface-card); border-radius: var(--border-radius); padding: 1.5rem; }
-.fee-report-page .chart-card h3 { margin: 0 0 1rem; font-size: 1rem; color: var(--text-color); }
-.fee-report-page .card-footer { display: inline-block; margin-top: 1rem; font-size: 0.875rem; color: var(--primary-color); }
-
-/* Workflow Detail */
-.fee-report-page .workflow-detail { display: flex; flex-direction: column; gap: 0.75rem; }
-.fee-report-page .detail-row { display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--surface-200); }
-.fee-report-page .detail-row.warn { color: var(--orange-500); }
-.fee-report-page .detail-row.success { color: var(--green-500); }
-.fee-report-page .detail-row.danger { color: var(--red-500); }
-.fee-report-page .detail-row.info { color: var(--cyan-500); }
-
-/* Aging Cards */
-.fee-report-page .aging-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
-.fee-report-page .aging-card { display: flex; flex-direction: column; align-items: center; padding: 1.5rem; background: var(--surface-card); border-radius: var(--border-radius); border-top: 4px solid; text-align: center; }
-.fee-report-page .aging-card.danger { border-color: var(--red-500); }
-.fee-report-page .aging-card.warn { border-color: var(--orange-500); }
-.fee-report-page .aging-card.info { border-color: var(--cyan-500); }
-.fee-report-page .aging-card.success { border-color: var(--green-500); }
-.fee-report-page .aging-icon { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.75rem; color: #fff; margin-bottom: 0.75rem; background: var(--primary-color); }
-.fee-report-page .aging-card.danger .aging-icon { background: var(--red-500); }
-.fee-report-page .aging-card.warn .aging-icon { background: var(--orange-500); }
-.fee-report-page .aging-card.info .aging-icon { background: var(--cyan-500); }
-.fee-report-page .aging-card.success .aging-icon { background: var(--green-500); }
-.fee-report-page .aging-value { font-size: 2rem; font-weight: 700; color: var(--text-color); line-height: 1; }
-.fee-report-page .aging-label { font-size: 0.875rem; color: var(--text-color-secondary); }
-.fee-report-page .aging-note { font-size: 0.8125rem; color: var(--text-color-secondary); background: var(--surface-100); border-radius: var(--border-radius); padding: 0.75rem; }
-.fee-report-page .aging-note code { background: var(--surface-200); padding: 0.125rem 0.375rem; border-radius: 4px; font-size: 0.75rem; }
-
-/* Drawer Summary */
-.fee-report-page .drawer-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; }
-.fee-report-page .summary-card { background: var(--surface-card); border-radius: var(--border-radius); padding: 1.5rem; text-align: center; border-top: 4px solid var(--primary-color); }
-.fee-report-page .summary-card.warn { border-color: var(--orange-500); }
-.fee-report-page .summary-card.success { border-color: var(--green-500); }
-.fee-report-page .summary-card.danger { border-color: var(--red-500); }
-.fee-report-page .summary-value { font-size: 1.75rem; font-weight: 700; color: var(--text-color); margin-bottom: 0.5rem; }
-.fee-report-page .summary-label { font-size: 0.875rem; color: var(--text-color-secondary); }
-
-/* Responsive */
-@media (max-width: 768px) {
-  .fee-report-page .report-section.two-col { grid-template-columns: 1fr; }
-  .fee-report-page .metrics-grid { grid-template-columns: repeat(2, 1fr); }
-  .fee-report-page .workflow-stats { grid-template-columns: repeat(2, 1fr); }
-  .fee-report-page .aging-cards { grid-template-columns: repeat(2, 1fr); }
-  .fee-report-page .drawer-summary-grid { grid-template-columns: repeat(2, 1fr); }
-}
-</style>

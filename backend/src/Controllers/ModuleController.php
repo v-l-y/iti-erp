@@ -23,8 +23,6 @@ final class ModuleController
             'admission-report' => (new AdmissionReportApi($db, $request))->admissionReportRoutes($request->method, $request->path, $session),
             'audit-report' => (new AuditReportApi($db, $request))->auditReportRoutes($request->method, $request->path, $session),
             'certificate-authority' => (new CertificateAuthorityApi($db, $request))->certificateAuthorityRoutes($request->method, $request->path, $session),
-            'quota-config' => (new QuotaConfigApi($db, $request))->quotaConfigRoutes($request->method, $request->path, $session),
-            'apaar-consent' => (new ApaarConsentApi($db, $request))->apaarConsentRoutes($request->method, $request->path, $session),
             'bulk-operations' => (new BulkOperationsApi($db, $request))->bulkRoutes($request->method, $request->path, $session),
             'student' => (new StudentApi($db, $request))->studentRoutes($request->method, $request->path, $session),
             default => false,

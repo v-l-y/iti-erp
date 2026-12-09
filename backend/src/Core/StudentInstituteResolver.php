@@ -25,29 +25,12 @@ trait StudentInstituteResolver
     }
 
     /**
-     * Get the student ID for the current session.
-     * Optionally accepts a student_id query parameter for admins viewing other students.
+     * Get the student ID for the currently signed-in student session.
+     * The student is always resolved from the session user, never from a request parameter,
+     * so a trainee can only ever read their own record.
      */
-    protected function getStudentId(PDO $db, int $userId, ?int $requestedStudentId = null): int
+    protected function getStudentId(PDO $db, int $userId): int
     {
-        if ($requestedStudentId !== null) {
-            // Verify student belongs to user's institute
-            $stmt = $this->db->prepare("
-                SELECT s.id FROM students s
-                WHERE s.id = ? AND s.institute_id IN (
-                    SELECT m.institute_id FROM user_institute_roles m
-                    JOIN roles r ON r.id = m.role_id
-                    WHERE m.user_id = ? AND m.status = 'ACTIVE' AND r.code = 'STUDENT'
-                )
-            ");
-            $stmt->execute([$requestedStudentId, $userId]);
-            $studentId = $stmt->fetchColumn();
-            if (!$studentId) {
-                ApiResponse::error('STUDENT_NOT_FOUND', 'Student not found in your institute.', 404);
-            }
-            return $studentId;
-        }
-
         // Auto-detect from session user
         $stmt = $db->prepare("
             SELECT s.id FROM students s

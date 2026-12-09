@@ -9,6 +9,7 @@ final class AcademicReportApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $pdo = $this->db;
+        
 
         // --- Batch Summary with Progress ---
         $batchSummary = $pdo->prepare(
@@ -74,7 +75,7 @@ final class AcademicReportApi extends ApiModule
              GROUP BY b.id"
         );
         $enrollmentProgress->execute([$instituteId]);
-        $enrollmentData = $enrollmentProgress->fetchAll(PDO::FETCH_KEY_PAIR);
+        $enrollmentData = $enrollmentProgress->fetchAll(PDO::FETCH_ASSOC);
 
         // --- Exam Results per Batch ---
         $examResults = $pdo->prepare(
@@ -113,7 +114,7 @@ final class AcademicReportApi extends ApiModule
              GROUP BY b.id"
         );
         $certEligibility->execute([$instituteId]);
-        $certData = $certEligibility->fetchAll(PDO::FETCH_KEY_PAIR);
+        $certData = $certEligibility->fetchAll(PDO::FETCH_ASSOC);
 
         // --- ITSU Utilization ---
         $itsuUtilization = $pdo->prepare(
@@ -125,20 +126,23 @@ final class AcademicReportApi extends ApiModule
                 COUNT(b.id) AS batch_count,
                 SUM(CASE WHEN b.status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_batches,
                 SUM(CASE WHEN b.status = 'PLANNED' THEN 1 ELSE 0 END) AS planned_batches,
-                COALESCE(SUM(
-                    SELECT COUNT(*) FROM admissions a
-                    WHERE a.institute_id = b.institute_id AND a.batch_id = b.id AND a.admission_status = 'APPROVED'
-                ), 0) AS total_admissions
+                COALESCE(SUM(adm.cnt), 0) AS total_admissions
              FROM itsu_register g
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
              LEFT JOIN batches b ON b.itsu_register_id = g.id AND b.institute_id = g.institute_id
+             LEFT JOIN (
+                 SELECT batch_id, COUNT(*) AS cnt
+                 FROM admissions
+                 WHERE institute_id = ? AND admission_status = 'APPROVED'
+                 GROUP BY batch_id
+             ) adm ON adm.batch_id = b.id
              WHERE g.institute_id = ?
              GROUP BY g.id
              ORDER BY t.trade_name, u.unit_number, s.shift_number"
         );
-        $itsuUtilization->execute([$instituteId]);
+        $itsuUtilization->execute([$instituteId, $instituteId]);
         $itsuData = $itsuUtilization->fetchAll(PDO::FETCH_ASSOC);
 
         // --- SIDH Portal Status Summary ---

@@ -281,57 +281,267 @@ async function submit() {
 </script>
 
 <template>
-  <section class="module-page">
-    <div class="page-heading"><div><h1>{{ activeTab === 'attempts' ? 'Exam' : 'Certificate' }}</h1><p class="page-subtitle">{{ activeTab === 'attempts' ? 'Record AITT subject outcomes and keep every supplementary attempt.' : 'Keep the CTS certificate register: draft details, then the official NTC number and issue date.' }}</p></div><div v-if="base" class="command-actions"><Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" /><Button v-if="activeTab === 'attempts'" :disabled="!session.permissions.includes('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" /><Button v-else :disabled="!session.permissions.includes('examination.manage')" label="Add certificate record" icon="pi pi-plus" @click="openCertificate" /></div></div>
-    <div v-if="base && !loading && !registerError && !enrollments.some(row => ['ACTIVE','COMPLETED'].includes(row.status))" class="surface-100 border-round p-3 mb-3" role="status">No enrolled trainees yet. Approve an admission to create an enrollment before recording exam results or certificates. <RouterLink v-if="session.permissions.includes('admission.review')" to="/app/admissions?tab=verification">Open admission review</RouterLink></div>
-    <div v-if="notice" class="notice success-notice" role="status">{{ notice }}</div><div v-if="error && !dialogVisible" class="notice error-notice" role="alert">{{ error }}</div>
-    <div class="section-menu section-tabs" role="tablist" aria-label="Exams and certificates"><button type="button" role="tab" :aria-selected="activeTab==='attempts'" :class="['section-button',{selected:activeTab==='attempts'}]" @click="router.replace({query:{...route.query,tab:'attempts'}})">Exam attempts</button><button type="button" role="tab" :aria-selected="activeTab==='certificates'" :class="['section-button',{selected:activeTab==='certificates'}]" @click="router.replace({query:{...route.query,tab:'certificates'}})">CTS certificates</button></div>
-    <div v-if="registerError" class="notice error-notice" role="alert">{{ registerError }}</div>
-    <section v-else-if="activeTab==='attempts'" class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Attempt and paper results</h2><p>Overall results are derived from the subject outcomes and checked by the backend.</p></div><div class="list-tools"><InputText v-model="search" name="search" class="erp-search" type="search" aria-label="Search exam attempts" placeholder="Search trainee, subject or result" /></div></div><DataTable :value="filteredAttempts" :loading="loading" paginator :rows="25" scrollable class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="course_year" header="Course year" body-class="cell-nowrap"/><Column field="attempt_number" header="Attempt"/><Column field="attempt_type" header="Type"><template #body="{data}">{{ codeLabel(data.attempt_type) }}</template></Column><Column field="subject_name" header="Subject"/><Column field="subject_result" header="Subject result"><template #body="{data}">{{ codeLabel(data.subject_result) }}</template></Column><Column field="result_status" header="Overall result"><template #body="{data}">{{ codeLabel(data.result_status) }}</template></Column><Column field="result_declared_on" header="Declared on" body-class="cell-nowrap" style="min-width:7.5rem"/><Column header="Actions" frozen align-frozen="right" body-class="cell-actions cell-nowrap"><template #body="{data}"><Button v-if="session.permissions.includes('examination.manage') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" @click="openCorrection(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No exam attempts yet</strong><span>Choose an active enrollment to record its main or supplementary attempt.</span></div></template></DataTable></section>
-    <section v-else class="erp-list-panel"><div class="erp-list-toolbar"><div><h2>Certificate register</h2><p>Completing an enrollment adds its certificate record here. Record the NTC number and date once every course year is passed and the enrollment is completed.</p></div><div class="list-tools"><InputText v-model="search" name="search" class="erp-search" type="search" aria-label="Search certificates" placeholder="Search trainee or NTC number" /></div></div><DataTable :value="filteredCertificates" :loading="loading" paginator :rows="25" scrollable class="erp-table"><Column field="enrollment_id" header="Enrollment"/><Column field="full_name" header="Trainee"/><Column field="certificate_type" header="Type"><template #body="{data}">{{ codeLabel(data.certificate_type) }}</template></Column><Column field="issue_status" header="Status"><template #body="{data}">{{ codeLabel(data.issue_status) }}</template></Column><Column header="Eligibility"><template #body="{data}">{{ eligibility(data) }}</template></Column><Column field="certificate_number" header="Certificate number" body-class="cell-nowrap"/><Column field="issued_on" header="Issued on" body-class="cell-nowrap"/><Column field="draft_certificate_number" header="Draft number"/><Column field="draft_issued_on" header="Draft issue date"/><Column header="Actions" frozen align-frozen="right" body-class="cell-actions cell-nowrap"><template #body="{data}"><Button v-if="session.permissions.includes('examination.manage') && data.issue_status==='NOT_ISSUED'" label="Edit draft details" size="small" @click="openDraft(data)"/><Button v-if="session.permissions.includes('certificate.issue') && data.issue_status==='NOT_ISSUED'" :disabled="!['Eligible', 'Checked on issue'].includes(eligibility(data))" label="Record issue details" icon="pi pi-check" size="small" @click="openIssue(data)"/></template></Column><template #empty><div class="erp-empty-state"><i class="pi pi-inbox"></i><strong>No certificate records yet</strong><span>Add a certificate record, then record official issue details when available.</span></div></template></DataTable></section>
-    <div v-if="!registerError" class="erp-list-footer"><span>{{ activeTab==='attempts' ? attempts.length : certificates.length }} saved records</span></div>
+  <div class="flex flex-column gap-3">
+    <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
+      <div>
+        <h1 class="m-0 text-3xl font-bold">{{ activeTab === 'attempts' ? 'Exam' : 'Certificate' }}</h1>
+        <p class="mt-1 mb-0 text-color-secondary">{{ activeTab === 'attempts' ? 'Record AITT subject outcomes and keep every supplementary attempt.' : 'Keep the CTS certificate register: draft details, then the official NTC number and issue date.' }}</p>
+      </div>
+      <div v-if="base" class="flex flex-wrap gap-2">
+        <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" />
+        <Button v-if="activeTab === 'attempts'" :disabled="!session.permissions.includes('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" />
+        <Button v-else :disabled="!session.permissions.includes('examination.manage')" label="Add certificate record" icon="pi pi-plus" @click="openCertificate" />
+      </div>
+    </div>
 
-    <Dialog v-model:visible="dialogVisible" modal :header="dialogMode==='attempt'?'Record exam attempt':dialogMode==='certificate'?(draftEditing?'Edit draft details':'Add certificate record'):'Record official issue details'" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
-      <form class="details-form" novalidate @submit.prevent="submit" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">
-        <div v-if="dialogMode==='attempt'" class="form-grid">
-          <div class="form-field wide-field"><label for="exam-enrollment">Active enrollment <span class="required">*</span></label><Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/><small class="field-hint">{{ supplementaryPapers.length ? `Supplementary attempt: only the papers still failed or absent are listed (${supplementaryPapers.join(', ')}).` : 'Supplementary attempts are accepted only for previously failed or absent papers.' }}</small></div>
-          <div class="form-field"><label for="course-year">Course year</label><Select input-id="course-year" aria-label="Course year" v-model="form.course_year" :options="courseYearOptions.map(year=>({label:`Year ${year}`,value:year}))" option-label="label" option-value="value"/></div>
-          <div class="form-field"><label for="exam-date">AITT exam date <span class="required">*</span></label><input id="exam-date" v-model="form.exam_date" type="date" required/><small class="field-hint">After the Course Year training end date; a supplementary exam after the previous result.</small></div>
-          <div class="form-field"><label for="exam-attendance">Attendance (%)</label><InputNumber input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2"/><small class="field-hint">Required for regular trainees' main attempt; AITT needs at least 80%.</small></div>
-          <div v-if="form.attendance_percentage != null && form.attendance_percentage < 80" class="form-field wide-field"><label for="exam-relaxation">Principal's attendance relaxation</label><InputText id="exam-relaxation" v-model="form.attendance_relaxation_reason"/><small class="field-hint">Only the Principal can record this (MSDE order dated 05.07.2017).</small></div>
-          <div class="form-field"><label for="exam-overall">Overall result</label><InputText id="exam-overall" :model-value="aggregateResult" readonly/></div>
-          <div class="form-field"><label for="result-date">Result declaration date</label><input id="result-date" v-model="form.result_declared_on" type="date" required/><small class="field-hint">Record only declared AITT results.</small></div>
-          <div class="form-field wide-field"><label for="exam-remarks">Remarks</label><Textarea id="exam-remarks" v-model="form.remarks" rows="2" auto-resize/></div>
+    <Message v-if="base && !loading && !registerError && !enrollments.some(row => ['ACTIVE','COMPLETED'].includes(row.status))" severity="info" :closable="false" role="status">
+      No enrolled trainees yet. Approve an admission to create an enrollment before recording exam results or certificates.
+      <RouterLink v-if="session.permissions.includes('admission.review')" to="/app/admissions?tab=verification">Open admission review</RouterLink>
+    </Message>
+    <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
+    <Message v-if="error && !dialogVisible" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
+
+    <div class="flex gap-2" role="tablist" aria-label="Exams and certificates">
+      <Button type="button" role="tab" :aria-selected="activeTab === 'attempts'" class="section-button" :class="{ selected: activeTab === 'attempts' }" :severity="activeTab === 'attempts' ? 'primary' : 'secondary'" :variant="activeTab === 'attempts' ? 'filled' : 'text'" label="Exam attempts" @click="router.replace({ query: { ...route.query, tab: 'attempts' } })" />
+      <Button type="button" role="tab" :aria-selected="activeTab === 'certificates'" class="section-button" :class="{ selected: activeTab === 'certificates' }" :severity="activeTab === 'certificates' ? 'primary' : 'secondary'" :variant="activeTab === 'certificates' ? 'filled' : 'text'" label="CTS certificates" @click="router.replace({ query: { ...route.query, tab: 'certificates' } })" />
+    </div>
+
+    <Message v-if="registerError" severity="error" class="error-notice" :closable="false" role="alert">{{ registerError }}</Message>
+
+    <Card v-else-if="activeTab === 'attempts'">
+      <template #title>
+        <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
+          <span>Attempt and paper results</span>
+          <InputText v-model="search" name="search" type="search" class="w-full md:w-20rem" aria-label="Search exam attempts" placeholder="Search trainee, subject or result" />
         </div>
-        <div v-if="dialogMode==='attempt'" class="subject-editor"><div class="workspace-section-heading"><h3>Subject outcomes</h3><Button label="Add subject" icon="pi pi-plus" severity="secondary" type="button" @click="addSubject()"/></div><div v-for="(subject,index) in form.subjects" :key="index" class="subject-row"><div class="form-field"><label :for="`subject-${index}`">Subject / paper</label><Select :input-id="`subject-${index}`" aria-label="Subject / paper" v-model="subject.subject_name" :options="ctsSubjects" placeholder="Choose subject"/></div><div class="form-field"><label :for="`max-${index}`">Maximum marks</label><InputNumber :input-id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2"/></div><div class="form-field"><label :for="`marks-${index}`">Marks obtained</label><InputNumber :input-id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status==='ABSENT'"/></div><div class="form-field"><label :for="`result-${index}`">Result</label><Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="['PASS','FAIL','ABSENT']" placeholder="Declared result"/></div><Button v-if="form.subjects.length>1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index+1}`" @click="form.subjects.splice(index,1)"/></div></div>
-        <div v-else class="form-grid"><div class="form-field wide-field"><label for="certificate-enrollment">Enrollment <span class="required">*</span></label><Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="dialogMode==='issue'" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee"/></div><div class="form-field"><label for="certificate-number">Certificate number <span v-if="dialogMode==='issue'" class="required">*</span></label><InputText id="certificate-number" v-model="form.certificate_number" :required="dialogMode==='issue'"/></div><div class="form-field"><label for="issued-on">Issue date <span v-if="dialogMode==='issue'" class="required">*</span></label><input id="issued-on" v-model="form.issued_on" type="date" :required="dialogMode==='issue'"/></div><div class="form-field wide-field"><label for="certificate-remarks">Remarks</label><Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize/></div></div>
-        <div v-if="error && dialogVisible" class="notice error-notice" role="alert">{{ error }}</div><div class="form-actions"><Button label="Cancel" severity="secondary" type="button" @click="dialogVisible=false"/><Button :label="dialogMode==='attempt'?'Save attempt':dialogMode==='certificate'?'Save draft':'Record issue details'" icon="pi pi-save" type="submit" :loading="saving"/></div>
-      </form>
-    </Dialog>
-    <Dialog v-model:visible="correctionDialogVisible" modal :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" :style="{width:'min(900px,95vw)'}" :breakpoints="{'640px':'96vw'}">
-      <form class="details-form" @submit.prevent="submitCorrection" @keydown.esc.capture="escapeDialog(() => correctionDialogVisible = false)">
-        <div class="notice" role="note">Correct only the latest attempt for an active enrollment. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</div>
-        <fieldset class="form-grid correction-fields" :disabled="resultReadOnly">
-          <div class="form-field wide-field"><label for="correction-subject">Subject / paper</label><InputText id="correction-subject" :model-value="correctionForm.subject_name" readonly/></div>
-          <div class="form-field"><label for="correction-status">Subject result</label><Select :disabled="resultReadOnly" input-id="correction-status" aria-label="Subject result" v-model="correctionForm.result_status" :options="['PASS','FAIL','ABSENT']"/></div>
-          <div class="form-field"><label for="correction-maximum">Maximum marks</label><InputNumber input-id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2"/></div>
-          <div class="form-field"><label for="correction-marks">Marks obtained</label><InputNumber input-id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status==='ABSENT'"/></div>
-          <div class="form-field"><label for="correction-overall">Overall result</label><InputText id="correction-overall" :model-value="correctionOverall" readonly/></div>
-          <div class="form-field"><label for="correction-date">Result declaration date</label><input id="correction-date" v-model="correctionForm.result_declared_on" type="date"/></div>
-          <div v-if="!resultReadOnly" class="form-field wide-field"><label for="correction-reason">Correction reason <span class="required">*</span></label><Textarea id="correction-reason" v-model="correctionForm.reason" rows="3" auto-resize maxlength="500" required/></div>
-        </fieldset>
-        <section class="account-history-section">
-          <h3>Correction history <span>({{ correctionHistory.length }})</span></h3>
-          <div v-for="item in correctionHistory" :key="item.id" class="correction-history-item">
-            <strong>{{ formatIst(item.corrected_at) }} · {{ item.reason }}</strong>
-            <details><summary>Before</summary><pre>{{ snapshotText(item.before_snapshot) }}</pre></details>
-            <details><summary>After</summary><pre>{{ snapshotText(item.after_snapshot) }}</pre></details>
+      </template>
+      <template #content>
+        <p class="mt-0 text-color-secondary text-sm">Overall results are derived from the subject outcomes and checked by the backend.</p>
+        <DataTable :value="filteredAttempts" :loading="loading" paginator :rows="25" scrollable responsive-layout="scroll">
+          <Column field="enrollment_id" header="Enrollment" />
+          <Column field="full_name" header="Trainee" />
+          <Column field="course_year" header="Course year" />
+          <Column field="attempt_number" header="Attempt" />
+          <Column field="attempt_type" header="Type">
+            <template #body="{ data }">{{ codeLabel(data.attempt_type) }}</template>
+          </Column>
+          <Column field="subject_name" header="Subject" />
+          <Column field="subject_result" header="Subject result">
+            <template #body="{ data }">{{ codeLabel(data.subject_result) }}</template>
+          </Column>
+          <Column field="result_status" header="Overall result">
+            <template #body="{ data }">{{ codeLabel(data.result_status) }}</template>
+          </Column>
+          <Column field="result_declared_on" header="Declared on" />
+          <Column header="Actions" frozen align-frozen="right">
+            <template #body="{ data }">
+              <Button v-if="session.permissions.includes('examination.manage') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" @click="openCorrection(data)" />
+            </template>
+          </Column>
+          <template #empty>
+            <div class="flex flex-column align-items-center gap-1 py-6 text-center">
+              <i class="pi pi-inbox text-3xl text-color-secondary" aria-hidden="true"></i>
+              <strong>No exam attempts yet</strong>
+              <span class="text-color-secondary text-sm">Choose an active enrollment to record its main or supplementary attempt.</span>
+            </div>
+          </template>
+        </DataTable>
+      </template>
+    </Card>
+
+    <Card v-else>
+      <template #title>
+        <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
+          <span>Certificate register</span>
+          <InputText v-model="search" name="search" type="search" class="w-full md:w-20rem" aria-label="Search certificates" placeholder="Search trainee or NTC number" />
+        </div>
+      </template>
+      <template #content>
+        <p class="mt-0 text-color-secondary text-sm">Completing an enrollment adds its certificate record here. Record the NTC number and date once every course year is passed and the enrollment is completed.</p>
+        <DataTable :value="filteredCertificates" :loading="loading" paginator :rows="25" scrollable responsive-layout="scroll">
+          <Column field="enrollment_id" header="Enrollment" />
+          <Column field="full_name" header="Trainee" />
+          <Column field="certificate_type" header="Type">
+            <template #body="{ data }">{{ codeLabel(data.certificate_type) }}</template>
+          </Column>
+          <Column field="issue_status" header="Status">
+            <template #body="{ data }">{{ codeLabel(data.issue_status) }}</template>
+          </Column>
+          <Column header="Eligibility">
+            <template #body="{ data }">{{ eligibility(data) }}</template>
+          </Column>
+          <Column field="certificate_number" header="Certificate number" />
+          <Column field="issued_on" header="Issued on" />
+          <Column field="draft_certificate_number" header="Draft number" />
+          <Column field="draft_issued_on" header="Draft issue date" />
+          <Column header="Actions" frozen align-frozen="right">
+            <template #body="{ data }">
+              <div class="flex flex-wrap gap-2">
+                <Button v-if="session.permissions.includes('examination.manage') && data.issue_status === 'NOT_ISSUED'" label="Edit draft details" size="small" severity="secondary" @click="openDraft(data)" />
+                <Button v-if="session.permissions.includes('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="!['Eligible', 'Checked on issue'].includes(eligibility(data))" label="Record issue details" icon="pi pi-check" size="small" @click="openIssue(data)" />
+              </div>
+            </template>
+          </Column>
+          <template #empty>
+            <div class="flex flex-column align-items-center gap-1 py-6 text-center">
+              <i class="pi pi-inbox text-3xl text-color-secondary" aria-hidden="true"></i>
+              <strong>No certificate records yet</strong>
+              <span class="text-color-secondary text-sm">Add a certificate record, then record official issue details when available.</span>
+            </div>
+          </template>
+        </DataTable>
+      </template>
+    </Card>
+
+    <div v-if="!registerError" class="text-color-secondary text-sm">{{ activeTab === 'attempts' ? attempts.length : certificates.length }} saved records</div>
+
+    <Dialog v-model:visible="dialogVisible" modal :header="dialogMode === 'attempt' ? 'Record exam attempt' : dialogMode === 'certificate' ? (draftEditing ? 'Edit draft details' : 'Add certificate record') : 'Record official issue details'" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+      <form class="flex flex-column gap-3" novalidate @submit.prevent="submit" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">
+        <div v-if="dialogMode === 'attempt'" class="grid">
+          <div class="col-12 flex flex-column gap-2">
+            <label for="exam-enrollment">Active enrollment <span class="text-red-500">*</span></label>
+            <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee" />
+            <small class="text-color-secondary">{{ supplementaryPapers.length ? `Supplementary attempt: only the papers still failed or absent are listed (${supplementaryPapers.join(', ')}).` : 'Supplementary attempts are accepted only for previously failed or absent papers.' }}</small>
           </div>
-          <p v-if="!correctionHistory.length" class="field-hint">No corrections recorded for this attempt.</p>
-        </section>
-        <div v-if="error" class="notice error-notice" role="alert">{{ error }}</div>
-        <div class="form-actions"><Button :label="resultReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="correctionDialogVisible=false"/><Button v-if="!resultReadOnly" label="Save correction" icon="pi pi-save" type="submit" :loading="correctionSaving"/></div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="course-year">Course year</label>
+            <Select input-id="course-year" aria-label="Course year" v-model="form.course_year" :options="courseYearOptions.map(year => ({ label: `Year ${year}`, value: year }))" option-label="label" option-value="value" />
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="exam-date">AITT exam date <span class="text-red-500">*</span></label>
+            <InputText id="exam-date" v-model="form.exam_date" type="date" required />
+            <small class="text-color-secondary">After the Course Year training end date; a supplementary exam after the previous result.</small>
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="exam-attendance">Attendance (%)</label>
+            <InputNumber input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2" />
+            <small class="text-color-secondary">Required for regular trainees' main attempt; AITT needs at least 80%.</small>
+          </div>
+          <div v-if="form.attendance_percentage != null && form.attendance_percentage < 80" class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="exam-relaxation">Principal's attendance relaxation</label>
+            <InputText id="exam-relaxation" v-model="form.attendance_relaxation_reason" />
+            <small class="text-color-secondary">Only the Principal can record this (MSDE order dated 05.07.2017).</small>
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="exam-overall">Overall result</label>
+            <InputText id="exam-overall" :model-value="aggregateResult" readonly />
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="result-date">Result declaration date</label>
+            <InputText id="result-date" v-model="form.result_declared_on" type="date" required />
+            <small class="text-color-secondary">Record only declared AITT results.</small>
+          </div>
+          <div class="col-12 flex flex-column gap-2">
+            <label for="exam-remarks">Remarks</label>
+            <Textarea id="exam-remarks" v-model="form.remarks" rows="2" auto-resize />
+          </div>
+        </div>
+
+        <div v-if="dialogMode === 'attempt'" class="flex flex-column gap-3">
+          <div class="flex align-items-center justify-content-between gap-2">
+            <h3 class="m-0 text-lg font-bold">Subject outcomes</h3>
+            <Button label="Add subject" icon="pi pi-plus" severity="secondary" type="button" @click="addSubject()" />
+          </div>
+          <div v-for="(subject, index) in form.subjects" :key="index" class="grid align-items-end surface-50 border-round p-3">
+            <div class="col-12 md:col-3 flex flex-column gap-2">
+              <label :for="`subject-${index}`">Subject / paper</label>
+              <Select :input-id="`subject-${index}`" aria-label="Subject / paper" v-model="subject.subject_name" :options="ctsSubjects" placeholder="Choose subject" />
+            </div>
+            <div class="col-12 md:col-2 flex flex-column gap-2">
+              <label :for="`max-${index}`">Maximum marks</label>
+              <InputNumber :input-id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2" />
+            </div>
+            <div class="col-12 md:col-2 flex flex-column gap-2">
+              <label :for="`marks-${index}`">Marks obtained</label>
+              <InputNumber :input-id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status === 'ABSENT'" />
+            </div>
+            <div class="col-12 md:col-3 flex flex-column gap-2">
+              <label :for="`result-${index}`">Result</label>
+              <Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="['PASS','FAIL','ABSENT']" placeholder="Declared result" />
+            </div>
+            <div class="col-12 md:col-2 flex">
+              <Button v-if="form.subjects.length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index + 1}`" @click="form.subjects.splice(index, 1)" />
+            </div>
+          </div>
+        </div>
+
+        <div v-else class="grid">
+          <div class="col-12 flex flex-column gap-2">
+            <label for="certificate-enrollment">Enrollment <span class="text-red-500">*</span></label>
+            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="dialogMode === 'issue'" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee" />
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="certificate-number">Certificate number <span v-if="dialogMode === 'issue'" class="text-red-500">*</span></label>
+            <InputText id="certificate-number" v-model="form.certificate_number" :required="dialogMode === 'issue'" />
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="issued-on">Issue date <span v-if="dialogMode === 'issue'" class="text-red-500">*</span></label>
+            <InputText id="issued-on" v-model="form.issued_on" type="date" :required="dialogMode === 'issue'" />
+          </div>
+          <div class="col-12 flex flex-column gap-2">
+            <label for="certificate-remarks">Remarks</label>
+            <Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize />
+          </div>
+        </div>
+
+        <Message v-if="error && dialogVisible" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
+        <div class="flex justify-content-end gap-2">
+          <Button label="Cancel" severity="secondary" type="button" @click="dialogVisible = false" />
+          <Button :label="dialogMode === 'attempt' ? 'Save attempt' : dialogMode === 'certificate' ? 'Save draft' : 'Record issue details'" icon="pi pi-save" type="submit" :loading="saving" />
+        </div>
       </form>
     </Dialog>
-  </section>
+
+    <Dialog v-model:visible="correctionDialogVisible" modal :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+      <form class="flex flex-column gap-3" @submit.prevent="submitCorrection" @keydown.esc.capture="escapeDialog(() => correctionDialogVisible = false)">
+        <Message severity="info" :closable="false" role="note">Correct only the latest attempt for an active enrollment. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</Message>
+        <fieldset class="grid border-1 surface-border border-round p-3 m-0" :disabled="resultReadOnly">
+          <div class="col-12 flex flex-column gap-2">
+            <label for="correction-subject">Subject / paper</label>
+            <InputText id="correction-subject" :model-value="correctionForm.subject_name" readonly />
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="correction-status">Subject result</label>
+            <Select :disabled="resultReadOnly" input-id="correction-status" aria-label="Subject result" v-model="correctionForm.result_status" :options="['PASS','FAIL','ABSENT']" />
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="correction-maximum">Maximum marks</label>
+            <InputNumber input-id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2" />
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="correction-marks">Marks obtained</label>
+            <InputNumber input-id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status === 'ABSENT'" />
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="correction-overall">Overall result</label>
+            <InputText id="correction-overall" :model-value="correctionOverall" readonly />
+          </div>
+          <div class="col-12 md:col-6 flex flex-column gap-2">
+            <label for="correction-date">Result declaration date</label>
+            <InputText id="correction-date" v-model="correctionForm.result_declared_on" type="date" />
+          </div>
+          <div v-if="!resultReadOnly" class="col-12 flex flex-column gap-2">
+            <label for="correction-reason">Correction reason <span class="text-red-500">*</span></label>
+            <Textarea id="correction-reason" v-model="correctionForm.reason" rows="3" auto-resize maxlength="500" required />
+          </div>
+        </fieldset>
+
+        <div class="flex flex-column gap-2">
+          <h3 class="m-0 text-lg font-bold">Correction history <span class="text-color-secondary">({{ correctionHistory.length }})</span></h3>
+          <div v-for="item in correctionHistory" :key="item.id" class="flex flex-column gap-2 p-3 surface-50 border-round">
+            <strong>{{ formatIst(item.corrected_at) }} · {{ item.reason }}</strong>
+            <details><summary>Before</summary><pre class="mt-2 mb-0 surface-100 border-round p-2 overflow-auto text-xs">{{ snapshotText(item.before_snapshot) }}</pre></details>
+            <details><summary>After</summary><pre class="mt-2 mb-0 surface-100 border-round p-2 overflow-auto text-xs">{{ snapshotText(item.after_snapshot) }}</pre></details>
+          </div>
+          <p v-if="!correctionHistory.length" class="m-0 text-color-secondary text-sm">No corrections recorded for this attempt.</p>
+        </div>
+
+        <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
+        <div class="flex justify-content-end gap-2">
+          <Button :label="resultReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="correctionDialogVisible = false" />
+          <Button v-if="!resultReadOnly" label="Save correction" icon="pi pi-save" type="submit" :loading="correctionSaving" />
+        </div>
+      </form>
+    </Dialog>
+  </div>
 </template>

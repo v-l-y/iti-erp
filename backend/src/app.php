@@ -9,8 +9,6 @@ require_once __DIR__ . '/Modules/Institute/InstituteSetupApi.php';
 require_once __DIR__ . '/Modules/Institute/InstituteOperationsApi.php';
 require_once __DIR__ . '/Modules/Institute/MembershipApi.php';
 require_once __DIR__ . '/Modules/Institute/CertificateAuthorityApi.php';
-require_once __DIR__ . '/Modules/Institute/QuotaConfigApi.php';
-require_once __DIR__ . '/Modules/Institute/ApaarConsentApi.php';
 require_once __DIR__ . '/Modules/Academic/AcademicAdmissionApi.php';
 require_once __DIR__ . '/Modules/Academic/ExaminationApi.php';
 require_once __DIR__ . '/Modules/Fees/FeeApi.php';

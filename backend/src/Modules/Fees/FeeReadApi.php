@@ -299,20 +299,30 @@ final class FeeReadApi extends ApiModule
         $pdo = $this->db;
 
         // --- Overall Summary ---
+        // The ledger is totalled once per account before the join: joining the raw ledger rows would
+        // repeat each account once per entry and inflate the account counts.
         $summary = $pdo->prepare(
             "SELECT
                 COUNT(DISTINCT a.id) AS total_accounts,
                 SUM(CASE WHEN a.account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
                 SUM(CASE WHEN a.account_status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_accounts,
                 SUM(CASE WHEN a.account_status = 'PENDING_STRUCTURE' THEN 1 ELSE 0 END) AS pending_structure,
-                COALESCE(SUM(l.debit_amount - l.credit_amount), 0) AS total_outstanding,
-                COALESCE(SUM(CASE WHEN l.debit_amount > l.credit_amount THEN l.debit_amount - l.credit_amount ELSE 0 END), 0) AS total_debit,
-                COALESCE(SUM(CASE WHEN l.credit_amount > l.debit_amount THEN l.credit_amount - l.debit_amount ELSE 0 END), 0) AS total_credit
+                COALESCE(SUM(l.balance), 0) AS total_outstanding,
+                COALESCE(SUM(l.debit_balance), 0) AS total_debit,
+                COALESCE(SUM(l.credit_balance), 0) AS total_credit
              FROM student_fee_accounts a
-             LEFT JOIN student_fee_ledger_entries l ON l.institute_id = a.institute_id AND l.student_fee_account_id = a.id
+             LEFT JOIN (
+                SELECT student_fee_account_id,
+                       SUM(debit_amount - credit_amount) AS balance,
+                       SUM(CASE WHEN debit_amount > credit_amount THEN debit_amount - credit_amount ELSE 0 END) AS debit_balance,
+                       SUM(CASE WHEN credit_amount > debit_amount THEN credit_amount - debit_amount ELSE 0 END) AS credit_balance
+                FROM student_fee_ledger_entries
+                WHERE institute_id = ?
+                GROUP BY student_fee_account_id
+             ) l ON l.student_fee_account_id = a.id
              WHERE a.institute_id = ?"
         );
-        $summary->execute([$instituteId]);
+        $summary->execute([$instituteId, $instituteId]);
         $overall = $summary->fetch(PDO::FETCH_ASSOC);
 
         // --- Collections by Month (last 12 months) ---
@@ -338,9 +348,9 @@ final class FeeReadApi extends ApiModule
             "SELECT b.id AS batch_id, b.batch_code, t.trade_name, t.dgt_trade_code, s.shift_name, u.unit_number,
                     COUNT(DISTINCT a.id) AS accounts,
                     SUM(CASE WHEN a.account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
-                    COALESCE(SUM(l.debit_amount - l.credit_amount), 0) AS outstanding,
-                    COALESCE(SUM(CASE WHEN l.debit_amount > l.credit_amount THEN l.debit_amount - l.credit_amount ELSE 0 END), 0) AS debit_balance,
-                    COALESCE(SUM(CASE WHEN l.credit_amount > l.debit_amount THEN l.credit_amount - l.debit_amount ELSE 0 END), 0) AS credit_balance
+                    COALESCE(SUM(l.balance), 0) AS outstanding,
+                    COALESCE(SUM(l.debit_balance), 0) AS debit_balance,
+                    COALESCE(SUM(l.credit_balance), 0) AS credit_balance
              FROM student_fee_accounts a
              JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
              JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
@@ -349,23 +359,32 @@ final class FeeReadApi extends ApiModule
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
-             LEFT JOIN student_fee_ledger_entries l ON l.institute_id = a.institute_id AND l.student_fee_account_id = a.id
+             LEFT JOIN (
+                SELECT student_fee_account_id,
+                       SUM(debit_amount - credit_amount) AS balance,
+                       SUM(CASE WHEN debit_amount > credit_amount THEN debit_amount - credit_amount ELSE 0 END) AS debit_balance,
+                       SUM(CASE WHEN credit_amount > debit_amount THEN credit_amount - debit_amount ELSE 0 END) AS credit_balance
+                FROM student_fee_ledger_entries
+                WHERE institute_id = ?
+                GROUP BY student_fee_account_id
+             ) l ON l.student_fee_account_id = a.id
              WHERE a.institute_id = ?
-             GROUP BY b.id ORDER BY t.trade_name, u.unit_number, s.shift_number"
+             GROUP BY b.id, b.batch_code, t.trade_name, t.dgt_trade_code, s.shift_name, u.unit_number, s.shift_number
+             ORDER BY t.trade_name, u.unit_number, s.shift_number"
         );
-        $byBatch->execute([$instituteId]);
+        $byBatch->execute([$instituteId, $instituteId]);
         $batchData = $byBatch->fetchAll();
 
         // --- Aging Analysis (buckets by next_due_date) ---
         $today = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d');
         $aging = $pdo->prepare(
             "SELECT
-                SUM(CASE WHEN a.next_due_date IS NULL AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS no_due_date,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date < ? AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS overdue,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date = ? AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS due_today,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > ? AND a.next_due_date <= DATE_ADD(?, INTERVAL 7 DAY) AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS due_this_week,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > DATE_ADD(?, INTERVAL 7 DAY) AND a.next_due_date <= DATE_ADD(?, INTERVAL 30 DAY) AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS due_this_month,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > DATE_ADD(?, INTERVAL 30 DAY) AND COALESCE(l.debit_amount - l.credit_amount, 0) > 0 THEN 1 ELSE 0 END) AS due_later
+                SUM(CASE WHEN a.next_due_date IS NULL AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS no_due_date,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date < ? AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS overdue,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date = ? AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS due_today,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > ? AND a.next_due_date <= DATE_ADD(?, INTERVAL 7 DAY) AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS due_this_week,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > DATE_ADD(?, INTERVAL 7 DAY) AND a.next_due_date <= DATE_ADD(?, INTERVAL 30 DAY) AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS due_this_month,
+                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > DATE_ADD(?, INTERVAL 30 DAY) AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS due_later
              FROM student_fee_accounts a
              LEFT JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance FROM student_fee_ledger_entries WHERE institute_id = ? GROUP BY student_fee_account_id) l ON l.student_fee_account_id = a.id
              WHERE a.institute_id = ? AND a.account_status = 'OPEN'"
@@ -399,11 +418,11 @@ final class FeeReadApi extends ApiModule
 
         // --- Reversals Summary ---
         $reversals = $pdo->prepare(
-            "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
-                    SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
-                    SUM(CASE WHEN status = 'EXECUTED' THEN 1 ELSE 0 END) AS executed,
-                    SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
-                    COALESCE(SUM(CASE WHEN status = 'EXECUTED' THEN r.amount ELSE 0 END), 0) AS reversed_amount
+            "SELECT COUNT(*) AS total, SUM(CASE WHEN r.status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
+                    SUM(CASE WHEN r.status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
+                    SUM(CASE WHEN r.status = 'EXECUTED' THEN 1 ELSE 0 END) AS executed,
+                    SUM(CASE WHEN r.status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
+                    COALESCE(SUM(CASE WHEN r.status = 'EXECUTED' THEN p.amount ELSE 0 END), 0) AS reversed_amount
              FROM fee_payment_reversals r
              JOIN fee_payments p ON p.id = r.original_payment_id AND p.institute_id = r.institute_id
              WHERE r.institute_id = ?"

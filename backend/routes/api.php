@@ -26,8 +26,6 @@ final class ApiRoutes
         $router->add('#^/api/institutes/[1-9][0-9]*/admission-report$#', [new ModuleController('admission-report'), 'handle'], true, ['GET']);
         $router->add('#^/api/institutes/[1-9][0-9]*/audit-report$#', [new ModuleController('audit-report'), 'handle'], true, ['GET']);
         $router->add('#^/api/institutes/[1-9][0-9]*/certificate-authorities(?:/.*)?$#', [new ModuleController('certificate-authority'), 'handle']);
-        $router->add('#^/api/institutes/[1-9][0-9]*/quota-config(?:/.*)?$#', [new ModuleController('quota-config'), 'handle']);
-        $router->add('#^/api/institutes/[1-9][0-9]*/apaar-consent-forms(?:/.*)?$#', [new ModuleController('apaar-consent'), 'handle']);
         $router->add('#^/api/institutes/[1-9][0-9]*/bulk(?:/.*)?$#', [new ModuleController('bulk-operations'), 'handle']);
         $router->add('#^/api/student(?:/.*)?$#', [new ModuleController('student'), 'handle']);
 

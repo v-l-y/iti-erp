@@ -1,44 +1,65 @@
 import { createApp } from 'vue'
 import PrimeVue from 'primevue/config'
 import Aura from '@primeuix/themes/aura'
-import { definePreset } from '@primeuix/themes'
+import Avatar from 'primevue/avatar'
+import Breadcrumb from 'primevue/breadcrumb'
 import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
-import InputNumber from 'primevue/inputnumber'
-import Select from 'primevue/select'
-import DatePicker from 'primevue/datepicker'
-import Textarea from 'primevue/textarea'
-import Dialog from 'primevue/dialog'
-import Tag from 'primevue/tag'
-import DataTable from 'primevue/datatable'
+import Card from 'primevue/card'
+import Checkbox from 'primevue/checkbox'
 import Column from 'primevue/column'
+import DataTable from 'primevue/datatable'
+import DatePicker from 'primevue/datepicker'
+import Dialog from 'primevue/dialog'
+import Divider from 'primevue/divider'
+import Drawer from 'primevue/drawer'
+import Fieldset from 'primevue/fieldset'
+import InputNumber from 'primevue/inputnumber'
+import InputText from 'primevue/inputtext'
+import Menu from 'primevue/menu'
+import Message from 'primevue/message'
+import Password from 'primevue/password'
+import ProgressBar from 'primevue/progressbar'
+import Select from 'primevue/select'
+import Tab from 'primevue/tab'
+import TabList from 'primevue/tablist'
+import TabPanel from 'primevue/tabpanel'
+import TabPanels from 'primevue/tabpanels'
+import Tabs from 'primevue/tabs'
+import Tag from 'primevue/tag'
+import Textarea from 'primevue/textarea'
 import App from './App.vue'
 import router from './router'
 import 'primeicons/primeicons.css'
 import 'primeflex/primeflex.css'
 import './styles.css'
 
-const Windows11Preset = definePreset(Aura, {
-  semantic: {
-    primary: {
-      50: '#eff6fc', 100: '#deecf9', 200: '#c7e0f4', 300: '#83b9e8',
-      400: '#4f9de0', 500: '#0078d4', 600: '#106ebe', 700: '#005a9e',
-      800: '#004578', 900: '#003258', 950: '#001e36',
-    },
-  },
-})
-
 const app = createApp(App)
 app.use(router)
-app.use(PrimeVue, { theme: { preset: Windows11Preset, options: { darkModeSelector: '.app-dark' } } })
+app.use(PrimeVue, { theme: { preset: Aura, options: { darkModeSelector: '.app-dark' } } })
+app.component('Avatar', Avatar)
+app.component('Breadcrumb', Breadcrumb)
 app.component('Button', Button)
-app.component('InputText', InputText)
-app.component('InputNumber', InputNumber)
-app.component('Select', Select)
-app.component('DatePicker', DatePicker)
-app.component('Textarea', Textarea)
-app.component('Dialog', Dialog)
-app.component('Tag', Tag)
-app.component('DataTable', DataTable)
+app.component('Card', Card)
+app.component('Checkbox', Checkbox)
 app.component('Column', Column)
+app.component('DataTable', DataTable)
+app.component('DatePicker', DatePicker)
+app.component('Dialog', Dialog)
+app.component('Divider', Divider)
+app.component('Drawer', Drawer)
+app.component('Fieldset', Fieldset)
+app.component('InputNumber', InputNumber)
+app.component('InputText', InputText)
+app.component('Menu', Menu)
+app.component('Message', Message)
+app.component('Password', Password)
+app.component('ProgressBar', ProgressBar)
+app.component('Select', Select)
+app.component('Tab', Tab)
+app.component('TabList', TabList)
+app.component('TabPanel', TabPanel)
+app.component('TabPanels', TabPanels)
+app.component('Tabs', Tabs)
+app.component('Tag', Tag)
+app.component('Textarea', Textarea)
 app.mount('#app')

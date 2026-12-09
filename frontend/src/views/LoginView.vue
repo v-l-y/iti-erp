@@ -13,7 +13,6 @@ const identifier = ref('')
 const password = ref('')
 const confirmation = ref('')
 const token = ref('')
-const visible = ref(false)
 const busy = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
@@ -27,6 +26,10 @@ const description = computed(() => ({
   temporary: 'Set a personal password to finish activating your Administrator access.',
   student: 'Sign in to view your admission, fees, exam results and certificates.',
 }[mode.value]))
+const submitLabel = computed(() => mode.value === 'login' ? 'Sign in'
+  : mode.value === 'forgot' ? 'Send reset link'
+  : mode.value === 'reset' || mode.value === 'temporary' ? 'Update password'
+  : 'Activate account')
 
 const resetLink = new URLSearchParams(window.location.hash.slice(1)).get('reset_token')
 if (resetLink) {
@@ -98,89 +101,100 @@ async function submit() {
 </script>
 
 <template>
-  <main class="auth-page">
-    <div class="auth-aside">
-      <div class="auth-mark"><span class="brand-icon" aria-hidden="true">I</span><strong>ITI ERP</strong></div>
-      <div class="auth-message">
-        <p class="eyebrow">Multi-Institute ERP</p>
-        <h1>One workspace.<br />Every institute operation.</h1>
-        <p>Secure institute management, academic planning and fee operations, organized by role.</p>
+  <main class="grid min-h-screen m-0">
+    <section class="hidden lg:flex lg:col-6 flex-column justify-content-between p-8 bg-primary text-primary-contrast">
+      <div class="flex align-items-center gap-2">
+        <i class="pi pi-building text-3xl" aria-hidden="true"></i>
+        <strong class="text-2xl">ITI ERP</strong>
+      </div>
+      <div class="flex flex-column gap-3" style="max-width: 34rem;">
+        <Tag value="Multi-Institute ERP" severity="contrast" class="align-self-start" />
+        <h1 class="m-0 text-5xl font-bold line-height-2">One workspace.<br />Every institute operation.</h1>
+        <p class="m-0 text-lg line-height-3">Secure institute management, academic planning and fee operations, organized by role.</p>
       </div>
       <small>Bihar private ITI institutes</small>
-    </div>
-    <div class="auth-main">
-      <section class="auth-form-panel" aria-labelledby="auth-title">
-        <div class="mobile-auth-logo">ITI ERP</div>
-        <span class="auth-badge">Secure access</span>
-        <h2 id="auth-title">{{ title }}</h2>
-        <p class="page-subtitle">{{ description }}</p>
-        <div v-if="route.query.error === 'student_only'" class="notice error-notice" role="alert">
-          <i class="pi pi-exclamation-triangle"></i>
-          This area is for students only. Please sign in with your student credentials.
-          <button class="p-button p-button-sm p-button-text ml-2" @click="mode = 'student'">Switch to Student Login</button>
-        </div>
-        <div v-else-if="hasError" class="notice" role="status">Authentication service is unavailable or returned an unexpected response.</div>
-        <div v-if="successMessage" class="notice success-notice" role="status">{{ successMessage }}</div>
-        <div v-if="errorMessage" class="notice error-notice" role="alert">{{ errorMessage }}</div>
-        <form @submit.prevent="submit">
-          <div v-if="mode === 'login'" class="form-field">
-            <label for="auth-identifier">Username or email</label>
-            <input id="auth-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter username or email" required />
-          </div>
-          <div v-if="mode === 'invite' || mode === 'reset'" class="form-field">
-            <label for="invite-token">{{ mode === 'invite' ? 'Invitation code' : 'Password reset code' }}</label>
-            <input id="invite-token" v-model="token" type="text" autocomplete="one-time-code" placeholder="Enter one-time code" required />
-          </div>
-          <div v-if="mode !== 'temporary' && mode !== 'forgot' && mode !== 'student'" class="form-field">
-            <div class="label-row">
-              <label for="auth-password">{{ mode === 'invite' ? 'Create password' : 'Password' }}</label>
+    </section>
+
+    <section class="col-12 lg:col-6 flex align-items-center justify-content-center p-3 md:p-6">
+      <Card class="w-full" style="max-width: 30rem;">
+        <template #content>
+          <div class="flex flex-column gap-3">
+            <div class="flex align-items-center gap-2 lg:hidden">
+              <i class="pi pi-building text-2xl text-primary" aria-hidden="true"></i>
+              <strong class="text-xl">ITI ERP</strong>
             </div>
-            <div class="password-wrap">
-              <input id="auth-password" v-model="password" :type="visible ? 'text' : 'password'" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" :placeholder="mode === 'login' ? 'Enter your password' : 'Create a password'" required :minlength="mode === 'login' ? undefined : 12" />
-              <button class="password-toggle" type="button" :aria-label="visible ? 'Hide password' : 'Show password'" @click="visible = !visible">{{ visible ? 'Hide' : 'Show' }}</button>
+            <Tag value="Secure access" severity="info" class="align-self-start" />
+            <div>
+              <h2 id="auth-title" class="m-0 text-3xl font-bold">{{ title }}</h2>
+              <p class="mt-2 mb-0 text-color-secondary">{{ description }}</p>
             </div>
-            <small v-if="mode !== 'login'" class="field-hint">Use at least 12 characters.</small>
-            <button v-if="mode === 'login'" class="text-action forgot-link" type="button" @click="mode = 'forgot'">Forgot password?</button>
-          </div>
-          <div v-if="mode === 'student'" class="form-field">
-            <div class="label-row">
-              <label for="student-password">Password</label>
+
+            <Message v-if="route.query.error === 'student_only'" severity="error" class="error-notice" :closable="false">
+              <span class="flex flex-column gap-2">
+                <span><i class="pi pi-exclamation-triangle mr-2" aria-hidden="true"></i>This area is for students only. Please sign in with your student credentials.</span>
+                <Button label="Switch to Student Login" variant="text" size="small" class="align-self-start p-0" @click="mode = 'student'" />
+              </span>
+            </Message>
+            <Message v-else-if="hasError" severity="warn" :closable="false">Authentication service is unavailable or returned an unexpected response.</Message>
+            <Message v-if="successMessage" severity="success" :closable="false">{{ successMessage }}</Message>
+            <Message v-if="errorMessage" severity="error" class="error-notice" :closable="false">{{ errorMessage }}</Message>
+
+            <form class="flex flex-column gap-3" @submit.prevent="submit">
+              <div v-if="mode === 'login'" class="flex flex-column gap-2">
+                <label for="auth-identifier">Username or email</label>
+                <InputText id="auth-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter username or email" required />
+              </div>
+              <div v-if="mode === 'invite' || mode === 'reset'" class="flex flex-column gap-2">
+                <label for="invite-token">{{ mode === 'invite' ? 'Invitation code' : 'Password reset code' }}</label>
+                <InputText id="invite-token" v-model="token" type="text" autocomplete="one-time-code" placeholder="Enter one-time code" required />
+              </div>
+              <div v-if="mode !== 'temporary' && mode !== 'forgot' && mode !== 'student'" class="flex flex-column gap-2">
+                <label for="auth-password">{{ mode === 'invite' ? 'Create password' : 'Password' }}</label>
+                <Password
+                  input-id="auth-password"
+                  v-model="password"
+                  :feedback="mode === 'login' ? false : undefined"
+                  toggle-mask
+                  :placeholder="mode === 'login' ? 'Enter your password' : 'Create a password'"
+                  :input-props="{ autocomplete: mode === 'login' ? 'current-password' : 'new-password', minlength: mode === 'login' ? undefined : 12 }"
+                  required
+                  fluid
+                />
+                <small v-if="mode !== 'login'" class="text-color-secondary">Use at least 12 characters.</small>
+                <Button v-if="mode === 'login'" label="Forgot password?" variant="link" class="align-self-start p-0" @click="mode = 'forgot'" />
+              </div>
+              <div v-if="mode === 'student'" class="flex flex-column gap-2">
+                <label for="student-password">Password</label>
+                <Password input-id="student-password" v-model="password" toggle-mask :feedback="false" placeholder="Enter your password" :input-props="{ autocomplete: 'current-password' }" required fluid />
+              </div>
+              <div v-if="mode === 'forgot'" class="flex flex-column gap-2">
+                <label for="forgot-identifier">Email or username</label>
+                <InputText id="forgot-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter your email or username" required />
+                <small class="text-color-secondary">We'll send a reset link if an account exists.</small>
+              </div>
+              <div v-else-if="mode === 'temporary'" class="flex flex-column gap-2">
+                <label for="temporary-new-password">New password</label>
+                <Password input-id="temporary-new-password" v-model="password" toggle-mask placeholder="Create your personal password" :input-props="{ autocomplete: 'new-password', minlength: 12 }" required fluid />
+                <small class="text-color-secondary">Use at least 12 characters.</small>
+                <label for="temporary-confirm-password">Confirm new password</label>
+                <Password input-id="temporary-confirm-password" v-model="confirmation" toggle-mask :feedback="false" placeholder="Enter it again" :input-props="{ autocomplete: 'new-password', minlength: 12 }" required fluid />
+              </div>
+              <div v-if="mode === 'reset' || mode === 'invite'" class="flex flex-column gap-2">
+                <label for="auth-confirm-password">Confirm password</label>
+                <Password input-id="auth-confirm-password" v-model="confirmation" toggle-mask :feedback="false" placeholder="Enter your password again" :input-props="{ autocomplete: 'new-password', minlength: 12 }" required fluid />
+              </div>
+              <Button type="submit" :label="submitLabel" :loading="busy" class="w-full" />
+            </form>
+
+            <Divider class="my-1" />
+            <div class="flex flex-column gap-1">
+              <Button v-if="mode === 'reset' || mode === 'forgot' || mode === 'student'" label="Back to sign in" variant="link" class="align-self-start p-0" @click="mode = 'login'" />
+              <Button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'student' && mode !== 'temporary'" :label="mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in'" variant="link" class="align-self-start p-0" @click="mode = mode === 'login' ? 'invite' : 'login'" />
+              <Button v-if="mode === 'login'" label="Student? Sign in to portal" variant="link" class="align-self-start p-0" @click="mode = 'student'" />
             </div>
-            <div class="password-wrap">
-              <input id="student-password" v-model="password" :type="visible ? 'text' : 'password'" autocomplete="current-password" placeholder="Enter your password" required />
-              <button class="password-toggle" type="button" :aria-label="visible ? 'Hide password' : 'Show password'" @click="visible = !visible">{{ visible ? 'Hide' : 'Show' }}</button>
-            </div>
           </div>
-          <div v-if="mode === 'forgot'" class="form-field">
-            <label for="forgot-identifier">Email or username</label>
-            <input id="forgot-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter your email or username" required />
-            <small class="field-hint">We'll send a reset link if an account exists.</small>
-          </div>
-          <div v-else-if="mode === 'temporary'" class="form-field">
-            <label for="temporary-new-password">New password</label>
-            <input id="temporary-new-password" v-model="password" type="password" autocomplete="new-password" placeholder="Create your personal password" minlength="12" required />
-            <small class="field-hint">Use at least 12 characters.</small>
-            <label for="temporary-confirm-password">Confirm new password</label>
-            <input id="temporary-confirm-password" v-model="confirmation" type="password" autocomplete="new-password" placeholder="Enter it again" minlength="12" required />
-          </div>
-          <div v-if="mode === 'reset' || mode === 'invite'" class="form-field">
-            <label for="auth-confirm-password">Confirm password</label>
-            <input id="auth-confirm-password" v-model="confirmation" type="password" autocomplete="new-password" placeholder="Enter your password again" minlength="12" required />
-          </div>
-          <button type="submit" class="button button-primary auth-submit" :disabled="busy">
-            {{ mode === 'login' ? 'Sign in' : mode === 'reset' || mode === 'temporary' ? 'Update password' : 'Activate account' }}
-          </button>
-        </form>
-        <div class="auth-switch">
-          <button v-if="mode === 'reset' || mode === 'forgot' || mode === 'student'" type="button" class="text-action" @click="mode = 'login'">Back to sign in</button>
-          <button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'student' && mode !== 'temporary'" type="button" class="text-action" @click="mode = mode === 'login' ? 'invite' : 'login'">
-            {{ mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in' }}
-          </button>
-          <button v-if="mode === 'login'" type="button" class="text-action" @click="mode = 'student'">
-            Student? Sign in to portal
-          </button>
-        </div>
-      </section>
-    </div>
+        </template>
+      </Card>
+    </section>
   </main>
 </template>

@@ -633,7 +633,7 @@ const definition = {
 <template>
   <RecordDraft :definition="definition">
     <template #form-context="{ section, form, references }">
-      <div v-if="['application', 'resubmit'].includes(section.id)" class="form-context-actions">
+      <div v-if="['application', 'resubmit'].includes(section.id)">
         <Button label="Print preview" icon="pi pi-print" severity="secondary" outlined @click="printPreview(form, references)" />
       </div>
     </template>

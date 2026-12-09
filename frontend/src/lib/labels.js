@@ -10,3 +10,24 @@ export function codeLabel(value, key = '') {
   if (ACRONYMS.has(value)) return value
   return value.split('_').map((word, i) => ACRONYMS.has(word) ? word : i === 0 ? word[0] + word.slice(1).toLowerCase() : word.toLowerCase()).join(' ')
 }
+
+// Tag severity for a stored status code, so status is never shown by color alone (the label text stays).
+const STATUS_SEVERITY = {
+  ACTIVE: 'success', APPROVED: 'success', PASS: 'success', VERIFIED: 'success', SIDH_VERIFIED: 'success',
+  ISSUED: 'success', COMPLETED: 'success', AFFILIATED: 'success', POSTED: 'success', CONFIRMED: 'success',
+  EXECUTED: 'success', PAID: 'success',
+  PENDING: 'warn', CORRECTION_REQUIRED: 'warn', SENT_BACK: 'warn', SUSPENDED: 'warn', ABSENT: 'warn',
+  NOT_ISSUED: 'warn', PENDING_STRUCTURE: 'warn',
+  REJECTED: 'danger', FAIL: 'danger', CANCELLED: 'danger', DEAFFILIATED: 'danger', REVERSED: 'danger',
+  VOID: 'danger', INELIGIBLE: 'danger',
+  OPEN: 'info', MIGRATED: 'info', PLANNED: 'info',
+  NOT_TRACKED: 'secondary', WITHDRAWN: 'secondary', CLOSED: 'secondary',
+}
+export function statusSeverity(value) {
+  return STATUS_SEVERITY[String(value ?? '').toUpperCase()] || 'secondary'
+}
+
+// Table columns that carry a status code and should render as a Tag.
+export function isStatusColumn(column) {
+  return column === 'status' || column === 'outcome' || String(column).endsWith('_status')
+}

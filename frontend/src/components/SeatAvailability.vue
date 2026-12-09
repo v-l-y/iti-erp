@@ -37,29 +37,55 @@ function newAdmission(row) {
 </script>
 
 <template>
-  <div class="p-3 flex flex-column gap-3">
-    <div class="flex flex-wrap gap-3">
-      <div class="flex flex-column gap-2"><span class="field-label">Academic Intake</span><Select aria-label="Academic Intake" input-id="seat-intake" v-model="intake" :options="intakes" option-label="label" option-value="value" placeholder="Choose intake" /></div>
-      <div class="flex flex-column gap-2"><span class="field-label">Trade</span><Select aria-label="Trade" input-id="seat-trade" v-model="trade" :options="trades" option-label="label" option-value="value" placeholder="All trades" show-clear /></div>
-      <div class="flex flex-column gap-2"><label for="seat-search">Search seat availability</label><InputText id="seat-search" v-model="search" type="search" placeholder="Search batch, trade, unit or shift" /></div>
+  <div class="flex flex-column gap-3">
+    <div class="grid">
+      <div class="col-12 md:col-4 flex flex-column gap-2">
+        <span class="text-sm font-medium">Academic Intake</span>
+        <Select aria-label="Academic Intake" input-id="seat-intake" v-model="intake" :options="intakes" option-label="label" option-value="value" placeholder="Choose intake" fluid />
+      </div>
+      <div class="col-12 md:col-4 flex flex-column gap-2">
+        <span class="text-sm font-medium">Trade</span>
+        <Select aria-label="Trade" input-id="seat-trade" v-model="trade" :options="trades" option-label="label" option-value="value" placeholder="All trades" show-clear fluid />
+      </div>
+      <div class="col-12 md:col-4 flex flex-column gap-2">
+        <label for="seat-search">Search seat availability</label>
+        <InputText id="seat-search" v-model="search" type="search" placeholder="Search batch, trade, unit or shift" fluid />
+      </div>
     </div>
     <div class="grid" aria-label="Seat totals" aria-live="polite">
-      <div v-for="(value, key) in totals" :key="key" class="col-6 md:col-3"><div class="surface-100 border-round p-3"><div>{{ { capacity: 'Batch capacity', filled: 'Approved admissions (seats used)', vacant: 'Vacant seats', pending: 'Pending applications' }[key] }}</div><strong class="text-2xl">{{ value }}</strong></div></div>
+      <div v-for="(value, key) in totals" :key="key" class="col-6 lg:col-3">
+        <Card class="h-full">
+          <template #content>
+            <div class="flex flex-column min-w-0">
+              <span class="text-color-secondary text-sm">{{ { capacity: 'Batch capacity', filled: 'Approved admissions (seats used)', vacant: 'Vacant seats', pending: 'Pending applications' }[key] }}</span>
+              <strong class="text-2xl">{{ value }}</strong>
+            </div>
+          </template>
+        </Card>
+      </div>
     </div>
-    <p class="m-0">Capacity comes from CTS unit strength for the affiliated Trade Unit and active ITSU. Vacancies in closed or inactive batches are shown for reference; pending applications do not reserve seats. A seat stays used by its approved admission even after the trainee withdraws, so seats used can be more than the current trainees. Totals reflect the selected filters and search.</p>
-    <DataTable :value="rows" :loading="loading" v-model:first="first" :paginator="rows.length > 25" :rows="25" responsive-layout="scroll" class="erp-table">
-      <Column field="trade_name" header="Trade" /><Column field="unit_number" header="Unit" /><Column field="shift_name" header="Shift" />
-      <Column field="batch_code" header="Batch" /><Column field="seat_capacity" header="Capacity" /><Column field="approved_admissions" header="Approved admissions" />
+    <Message severity="info" :closable="false">
+      Capacity comes from CTS unit strength for the affiliated Trade Unit and active ITSU. Vacancies in closed or inactive batches are shown for reference; pending applications do not reserve seats. A seat stays used by its approved admission even after the trainee withdraws, so seats used can be more than the current trainees. Totals reflect the selected filters and search.
+    </Message>
+    <DataTable :value="rows" :loading="loading" v-model:first="first" :paginator="rows.length > 25" :rows="25" responsive-layout="scroll">
+      <Column field="trade_name" header="Trade" />
+      <Column field="unit_number" header="Unit" />
+      <Column field="shift_name" header="Shift" />
+      <Column field="batch_code" header="Batch" />
+      <Column field="seat_capacity" header="Capacity" />
+      <Column field="approved_admissions" header="Approved admissions" />
       <Column header="Vacant"><template #body="{ data }">{{ vacantSeats(data) }}</template></Column>
       <Column field="pending_applications" header="Pending" />
-      <Column header="Admission"><template #body="{ data }">
-        <Button v-if="admissionBlockReason(data) === 'Admission closed' && can('admission.manage')" label="Admission closed" icon="pi pi-lock" size="small" severity="secondary" disabled :title="`Admissions closed on ${data.admission_end_date}`" />
-        <Tag v-else-if="admissionBlockReason(data)" :value="admissionBlockReason(data)" severity="secondary" />
-        <Button v-else-if="can('admission.manage')" label="New Admission" icon="pi pi-plus" size="small" @click="newAdmission(data)" />
-        <Tag v-else value="Available" severity="success" />
-      </template></Column>
+      <Column header="Admission">
+        <template #body="{ data }">
+          <Button v-if="admissionBlockReason(data) === 'Admission closed' && can('admission.manage')" label="Admission closed" icon="pi pi-lock" size="small" severity="secondary" disabled :title="`Admissions closed on ${data.admission_end_date}`" />
+          <Tag v-else-if="admissionBlockReason(data)" :value="admissionBlockReason(data)" severity="secondary" />
+          <Button v-else-if="can('admission.manage')" label="New Admission" icon="pi pi-plus" size="small" @click="newAdmission(data)" />
+          <Tag v-else value="Available" severity="success" />
+        </template>
+      </Column>
       <template #empty>{{ search.trim() ? 'No matching batches. Clear or change your search.' : 'No batches for this intake and trade. Create a batch from an approved ITSU first.' }}</template>
     </DataTable>
-    <span aria-live="polite">{{ rows.length }} matching batches</span>
+    <span class="text-color-secondary text-sm" aria-live="polite">{{ rows.length }} matching batches</span>
   </div>
 </template>

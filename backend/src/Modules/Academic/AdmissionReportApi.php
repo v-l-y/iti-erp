@@ -162,13 +162,14 @@ final class AdmissionReportApi extends ApiModule
         // --- Category/Disability Breakdown ---
         $categoryBreakdown = $pdo->prepare(
             "SELECT
-                a.category,
-                a.state_reservation_category,
-                a.has_disability,
+                st.category,
+                st.state_reservation_category,
+                st.has_disability,
                 COUNT(*) AS count
              FROM admissions a
+             JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
              WHERE a.institute_id = ?
-             GROUP BY a.category, a.state_reservation_category, a.has_disability"
+             GROUP BY st.category, st.state_reservation_category, st.has_disability"
         );
         $categoryBreakdown->execute([$instituteId]);
         $categoryData = $categoryBreakdown->fetchAll();

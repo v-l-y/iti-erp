@@ -10,7 +10,7 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: ['**/*.spec.mjs', '**/*.test.mjs'],
+  testMatch: ['**/*.spec.mjs', '**/*.test.mjs', '**/*.test.js'],
   timeout: 60000,
   expect: { timeout: 10000 },
   fullyParallel: true,

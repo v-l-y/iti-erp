@@ -147,7 +147,7 @@ const definition = {
 <template>
   <RecordDraft :definition="definition">
     <template #courseYears="{ records, loading, openForm }">
-      <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code" sort-field="batch_code" :sort-order="1" responsive-layout="scroll" class="erp-table">
+      <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code" sort-field="batch_code" :sort-order="1" responsive-layout="scroll">
         <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · {{ data.shift_name }} · Unit {{ data.unit_number }}</strong><span>{{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
         <Column header="Course Year"><template #body="{ data }">{{ data.course_year === 1 || Number(data.course_year) === 1 ? 'First Year' : 'Second Year' }}</template></Column>
         <Column field="training_session_year" header="Session Year"><template #body="{ data }">{{ data.training_session_year ?? 'Calendar pending' }}</template></Column>

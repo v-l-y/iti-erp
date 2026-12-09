@@ -152,9 +152,8 @@ final class StudentAuthApi extends ApiModule
 
     public function getStudentProfile(array $session): never
     {
-        $studentId = $this->request->integerQuery('student_id');
         $instituteId = $this->getStudentInstituteId($this->db, $session['user_id']);
-        $studentId = $this->getStudentId($this->db, $session['user_id'], $studentId);
+        $studentId = $this->getStudentId($this->db, $session['user_id']);
         $this->verifyStudentInInstitute($this->db, $studentId, $instituteId);
 
         $this->audit($session['user_id'], null, $instituteId, 'STUDENT_PROFILE_VIEW', 'SUCCESS');

@@ -765,6 +765,51 @@ CREATE TABLE certificate_issuing_authorities (
     INDEX idx_cert_auth_validity (valid_from, valid_to)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ========================================
+-- BULK OPERATIONS (INSTITUTE)
+-- Queued batch work (admission CSV import, batch payment posting, waiver/refund requests) and its per-row results.
+-- ========================================
+
+CREATE TABLE bulk_operations (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    operation_type ENUM('ADMISSION_IMPORT','PAYMENT_POSTING','WAIVER_REQUEST','REFUND_REQUEST') NOT NULL,
+    status ENUM('PENDING','PROCESSING','COMPLETED','FAILED','PARTIAL') NOT NULL DEFAULT 'PENDING',
+    source_filename VARCHAR(255) NULL,
+    total_records INT UNSIGNED NOT NULL DEFAULT 0,
+    processed_records INT UNSIGNED NOT NULL DEFAULT 0,
+    successful_records INT UNSIGNED NOT NULL DEFAULT 0,
+    failed_records INT UNSIGNED NOT NULL DEFAULT 0,
+    error_summary TEXT NULL,
+    created_by BIGINT UNSIGNED NOT NULL,
+    started_at DATETIME NULL,
+    completed_at DATETIME NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_bulk_op_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_bulk_op_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
+    INDEX idx_bulk_op_institute_status (institute_id, status),
+    INDEX idx_bulk_op_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE bulk_operation_items (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    bulk_operation_id BIGINT UNSIGNED NOT NULL,
+    row_number INT UNSIGNED NOT NULL,
+    input_data JSON NOT NULL,
+    status ENUM('PENDING','PROCESSING','SUCCESS','FAILED','SKIPPED') NOT NULL DEFAULT 'PENDING',
+    result_data JSON NULL,
+    error_message TEXT NULL,
+    created_record_id BIGINT UNSIGNED NULL,
+    created_record_type VARCHAR(50) NULL,
+    processed_at DATETIME NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_bulk_item_operation FOREIGN KEY (bulk_operation_id) REFERENCES bulk_operations(id) ON DELETE CASCADE,
+    INDEX idx_bulk_item_operation (bulk_operation_id),
+    INDEX idx_bulk_item_status (bulk_operation_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE admissions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,

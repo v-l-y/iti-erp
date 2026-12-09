@@ -23,6 +23,8 @@ This index lists the project documentation. All links are relative to this folde
 | [Open Decisions](OPEN_DECISIONS.md) | Unresolved regulatory and business questions |
 | [Changelog](CHANGELOG.md) | Dated owner decisions and documentation changes |
 | [Academic Session Review](ACADEMIC_SESSION_REVIEW.md) | Point-in-time 2 December 2026 verification record |
+| [End-to-end audit report](AUDIT_REPORT.md) | Point-in-time 9 December 2026 functional audit record |
+| [UI/UX audit](UI_UX_AUDIT.md) and [final report](UI_UX_AUDIT_FINAL.md) | Point-in-time 9 December 2026 UI/UX audit records |
 
 ## Module documents
 

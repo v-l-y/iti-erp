@@ -8,7 +8,10 @@ import { navigationGroups, currentNavigation } from '../navigation'
 const route = useRoute()
 const router = useRouter()
 const previewMode = computed(() => route.path.startsWith('/ui'))
+// The student portal is a student-only workspace; do not offer it to staff roles.
+const studentNavigationVisible = computed(() => previewMode.value || session.role === 'STUDENT')
 const visibleNavigationGroups = computed(() => navigationGroups
+  .filter(group => group.label !== 'Student Portal' || studentNavigationVisible.value)
   .map(group => ({ ...group, items: group.items.filter(item => previewMode.value || canSee(item)) }))
   .filter(group => group.items.length))
 const mobileOpen = ref(false)
@@ -17,9 +20,27 @@ const signOutError = ref('')
 const instituteName = computed(() => session.activeInstitute?.official_name || session.activeInstitute?.name || 'Institute workspace')
 const currentItem = computed(() => currentNavigation(route))
 const pageTitle = computed(() => currentItem.value?.label || 'ITI ERP')
-function navigate(event, follow) { mobileOpen.value = false; follow(event) }
-async function switchInstitute(event) {
-  const ok = await refreshSession(Number(event.target.value))
+const breadcrumbHome = computed(() => ({ icon: 'pi pi-home', route: previewMode.value ? '/ui' : '/app' }))
+const breadcrumbItems = computed(() => [{ label: pageTitle.value }])
+const roleLabel = computed(() => session.role || (session.firstSetupAvailable ? 'Institute setup pending' : 'No role loaded'))
+const userInitial = computed(() => (session.user?.username || session.user?.email || 'U').charAt(0).toUpperCase())
+const statusValue = computed(() => previewMode.value ? 'LOCAL PREVIEW' : (session.status === 'authenticated' ? 'CONNECTED' : 'SESSION REQUIRED'))
+const statusSeverity = computed(() => previewMode.value ? 'warn' : (session.status === 'authenticated' ? 'success' : 'secondary'))
+const navGroups = computed(() => visibleNavigationGroups.value.map(group => ({
+  label: group.label,
+  items: group.items.map(item => ({
+    label: item.label,
+    icon: item.icon,
+    route: previewMode.value ? item.path.replace('/app', '/ui') : item.path,
+    current: currentItem.value === item,
+  })),
+})))
+function follow(navigate, event) {
+  mobileOpen.value = false
+  navigate(event)
+}
+async function switchInstitute(id) {
+  const ok = await refreshSession(Number(id))
   if (!ok) await router.replace('/login?backend=unavailable')
 }
 async function signOut() {
@@ -42,42 +63,116 @@ async function signOut() {
 </script>
 
 <template>
-  <div class="desktop-shell">
-    <div class="app-shell">
-      <div v-if="mobileOpen" class="mobile-overlay" @click="mobileOpen = false"></div>
-      <aside :class="['sidebar pt-2', { 'sidebar-open': mobileOpen }]" aria-label="Main navigation">
-        <div class="brand-lockup pb-2"><span class="brand-icon pi pi-building" aria-hidden="true"></span><div><div class="brand-name">ITI ERP</div><span class="brand-small">INSTITUTE MANAGEMENT</span></div></div>
-        <nav class="sidebar-nav">
-          <section v-for="group in visibleNavigationGroups" :key="group.label" class="nav-group mb-1">
-            <p class="sidebar-section">{{ group.label }}</p>
-            <RouterLink v-for="item in group.items" :key="item.path" :to="previewMode ? item.path.replace('/app', '/ui') : item.path" custom v-slot="{ href, navigate: follow }">
-              <a :href="href" class="nav-link py-1 min-h-0" :class="{ 'nav-link-active': currentItem === item }" :aria-current="currentItem === item ? 'page' : undefined" @click="event => navigate(event, follow)">
-                <i :class="item.icon" aria-hidden="true"></i><span>{{ item.label }}</span>
-              </a>
-            </RouterLink>
-          </section>
-        </nav>
-        <div v-if="previewMode" class="sidebar-bottom"><span class="sidebar-status-dot"></span><span>Blueprint preview</span></div>
-      </aside>
-      <div class="workspace">
-        <header class="topbar">
-          <div class="topbar-start">
-            <button class="mobile-menu-button" aria-label="Toggle menu" type="button" @click="mobileOpen = !mobileOpen"><i class="pi pi-bars"></i></button>
-            <div class="crumbs"><span>ITI ERP</span><i class="pi pi-angle-right"></i><strong>{{ pageTitle }}</strong></div>
-            <select v-if="!previewMode && session.institutes.length > 1" class="institute-picker" aria-label="Active institute" :value="session.activeInstitute?.id || ''" @change="switchInstitute">
-              <option v-if="!session.activeInstitute" value="" disabled>Select institute</option>
-              <option v-for="institute in session.institutes" :key="institute.id" :value="institute.id">{{ institute.official_name }}</option>
-            </select>
-            <span v-else class="institute-name">{{ instituteName }}</span>
-          </div>
-          <div class="topbar-actions"><Tag :value="previewMode ? 'LOCAL PREVIEW' : (session.status === 'authenticated' ? 'CONNECTED' : 'SESSION REQUIRED')" :severity="previewMode ? 'warn' : (session.status === 'authenticated' ? 'success' : 'secondary')" /><span class="role-chip">{{ session.role || (session.firstSetupAvailable ? 'Institute setup pending' : 'No role loaded') }}</span><div class="user-avatar" :title="session.user?.email || 'Signed-in user'">{{ (session.user?.username || session.user?.email || 'U').charAt(0).toUpperCase() }}</div><button v-if="!previewMode" class="logout-button" type="button" :disabled="signingOut" @click="signOut">Sign out</button></div>
-        </header>
-        <main id="main-content" class="content">
-          <div v-if="signOutError" class="notice error-notice" role="alert">{{ signOutError }}</div><div v-if="previewMode" class="preview-mode-banner" role="status"><i class="pi pi-info-circle"></i><span>Blueprint UI preview. Forms can be reviewed locally; no records are submitted or persisted.</span></div>
-          <RouterView :key="(previewMode ? 'preview' : 'live') + (session.activeInstitute?.id || '')" />
-        </main>
-        <footer class="app-statusbar"><span><i class="pi pi-circle-fill" aria-hidden="true"></i> {{ previewMode ? 'Preview environment' : 'Institute workspace' }}</span><span>{{ previewMode ? 'Preview only · changes are not saved' : 'Server permissions active' }}</span></footer>
+  <div class="flex min-h-screen">
+    <aside class="hidden md:flex flex-column surface-card border-right-1 surface-border" style="width: 18rem; position: sticky; top: 0; max-height: 100vh; overflow-y: auto;" aria-label="Main navigation">
+      <div class="flex align-items-center gap-2 px-3 py-3 border-bottom-1 surface-border">
+        <i class="pi pi-building text-2xl text-primary" aria-hidden="true"></i>
+        <div class="flex flex-column">
+          <span class="brand-name font-bold text-xl">ITI ERP</span>
+          <span class="text-xs text-color-secondary">INSTITUTE MANAGEMENT</span>
+        </div>
       </div>
+      <nav class="flex flex-column gap-2 p-2">
+        <div v-for="group in navGroups" :key="group.label">
+          <div class="px-2 py-1 text-xs font-semibold text-color-secondary uppercase">{{ group.label }}</div>
+          <Menu :model="group.items" class="w-full">
+            <template #item="{ item, props }">
+              <RouterLink v-if="item.route" v-slot="{ href, navigate }" :to="item.route" custom>
+                <a
+                  v-bind="props.action"
+                  :href="href"
+                  class="flex align-items-center gap-2 px-3 py-2 border-round"
+                  :class="item.current ? 'bg-primary text-primary-contrast' : 'text-color'"
+                  :aria-current="item.current ? 'page' : undefined"
+                  @click="follow(navigate, $event)"
+                >
+                  <i :class="item.icon" aria-hidden="true"></i>
+                  <span>{{ item.label }}</span>
+                </a>
+              </RouterLink>
+            </template>
+          </Menu>
+        </div>
+      </nav>
+      <div v-if="previewMode" class="mt-auto px-3 py-2 border-top-1 surface-border flex align-items-center gap-2 text-sm text-color-secondary">
+        <i class="pi pi-eye" aria-hidden="true"></i>
+        <span>Blueprint preview</span>
+      </div>
+    </aside>
+
+    <Drawer v-model:visible="mobileOpen" header="ITI ERP" position="left" class="md:hidden">
+      <nav class="flex flex-column gap-2">
+        <div v-for="group in navGroups" :key="group.label">
+          <div class="px-2 py-1 text-xs font-semibold text-color-secondary uppercase">{{ group.label }}</div>
+          <Menu :model="group.items" class="w-full">
+            <template #item="{ item, props }">
+              <RouterLink v-if="item.route" v-slot="{ href, navigate }" :to="item.route" custom>
+                <a
+                  v-bind="props.action"
+                  :href="href"
+                  class="flex align-items-center gap-2 px-3 py-2 border-round"
+                  :class="item.current ? 'bg-primary text-primary-contrast' : 'text-color'"
+                  :aria-current="item.current ? 'page' : undefined"
+                  @click="follow(navigate, $event)"
+                >
+                  <i :class="item.icon" aria-hidden="true"></i>
+                  <span>{{ item.label }}</span>
+                </a>
+              </RouterLink>
+            </template>
+          </Menu>
+        </div>
+      </nav>
+    </Drawer>
+
+    <div class="flex-1 flex flex-column min-w-0">
+      <header class="flex align-items-center justify-content-between gap-2 px-3 py-2 surface-card border-bottom-1 surface-border" style="position: sticky; top: 0; z-index: 10;">
+        <div class="flex align-items-center gap-2 min-w-0">
+          <Button class="md:hidden" icon="pi pi-bars" text rounded aria-label="Toggle menu" @click="mobileOpen = true" />
+          <Breadcrumb :home="breadcrumbHome" :model="breadcrumbItems" class="border-none p-0" />
+          <Select
+            v-if="!previewMode && session.institutes.length > 1"
+            class="institute-picker"
+            :model-value="session.activeInstitute?.id || null"
+            :options="session.institutes"
+            option-label="official_name"
+            option-value="id"
+            aria-label="Active institute"
+            style="min-width: 14rem;"
+            @update:model-value="switchInstitute"
+          />
+          <span v-else class="institute-name text-color-secondary text-sm white-space-nowrap overflow-hidden text-overflow-ellipsis hidden lg:inline-block">{{ instituteName }}</span>
+        </div>
+        <div class="flex align-items-center gap-2">
+          <Tag :value="statusValue" :severity="statusSeverity" />
+          <Tag class="role-chip" :value="roleLabel" severity="secondary" />
+          <Avatar :label="userInitial" shape="circle" :title="session.user?.email || 'Signed-in user'" />
+          <Button
+            v-if="!previewMode"
+            class="logout-button"
+            label="Sign out"
+            icon="pi pi-sign-out"
+            severity="secondary"
+            variant="outlined"
+            size="small"
+            :loading="signingOut"
+            @click="signOut"
+          />
+        </div>
+      </header>
+
+      <main id="main-content" class="flex-1 p-3 md:p-4">
+        <Message v-if="signOutError" severity="error" class="error-notice" :closable="false">{{ signOutError }}</Message>
+        <Message v-if="previewMode" severity="info" :closable="false" class="mb-3">
+          <span><i class="pi pi-info-circle mr-2" aria-hidden="true"></i>Blueprint UI preview. Forms can be reviewed locally; no records are submitted or persisted.</span>
+        </Message>
+        <RouterView :key="(previewMode ? 'preview' : 'live') + (session.activeInstitute?.id || '')" />
+      </main>
+
+      <footer class="flex align-items-center justify-content-between px-3 py-2 border-top-1 surface-border text-xs text-color-secondary">
+        <span><i class="pi pi-circle-fill mr-1" aria-hidden="true"></i>{{ previewMode ? 'Preview environment' : 'Institute workspace' }}</span>
+        <span>{{ previewMode ? 'Preview only · changes are not saved' : 'Server permissions active' }}</span>
+      </footer>
     </div>
   </div>
 </template>
