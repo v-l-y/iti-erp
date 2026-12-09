@@ -686,7 +686,7 @@ async function submitActionDueDate() {
       </aside>
 
       <section class="flex-1 min-w-0 flex flex-column gap-3 surface-card border-1 surface-border border-round p-3">
-        <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
+        <div class="flex flex-column xl:flex-row xl:align-items-start justify-content-between gap-2">
           <div>
             <h2 class="m-0 text-xl font-bold">{{ section.title }}</h2>
             <p class="mt-1 mb-0 text-color-secondary text-sm">{{ section.description }}</p>
@@ -696,7 +696,7 @@ async function submitActionDueDate() {
               v-if="(recordCount || searchText) && (!$slots[section.id] || section.searchableSlot)"
               v-model="searchText"
               name="search"
-              class="w-full md:w-20rem"
+              class="w-full xl:w-20rem"
               type="search"
               :aria-label="`Search ${section.title}`"
               :placeholder="`Search ${section.title.toLocaleLowerCase()}…`"

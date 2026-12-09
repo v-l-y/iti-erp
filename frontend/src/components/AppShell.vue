@@ -144,13 +144,15 @@ async function signOut() {
           <span v-else class="institute-name text-color-secondary text-sm white-space-nowrap overflow-hidden text-overflow-ellipsis hidden lg:inline-block">{{ instituteName }}</span>
         </div>
         <div class="flex align-items-center gap-2">
-          <Tag :value="statusValue" :severity="statusSeverity" />
+          <Tag class="hidden sm:inline-flex" :value="statusValue" :severity="statusSeverity" />
           <Tag class="role-chip" :value="roleLabel" severity="secondary" />
           <Avatar :label="userInitial" shape="circle" :title="session.user?.email || 'Signed-in user'" />
           <Button
             v-if="!previewMode"
             class="logout-button"
             label="Sign out"
+            aria-label="Sign out"
+            :pt="{ label: { class: 'hidden sm:inline' } }"
             icon="pi pi-sign-out"
             severity="secondary"
             variant="outlined"

@@ -35,7 +35,12 @@ import './styles.css'
 
 const app = createApp(App)
 app.use(router)
-app.use(PrimeVue, { theme: { preset: Aura, options: { darkModeSelector: '.app-dark' } } })
+// Button and tab captions stay on one line (PrimeFlex utility through pass-through, no CSS override):
+// a two-line "View application" in a table row reads badly; the table scrolls sideways instead.
+app.use(PrimeVue, {
+  theme: { preset: Aura, options: { darkModeSelector: '.app-dark' } },
+  pt: { button: { root: { class: 'white-space-nowrap' } }, tab: { root: { class: 'white-space-nowrap' } } },
+})
 app.component('Avatar', Avatar)
 app.component('Breadcrumb', Breadcrumb)
 app.component('Button', Button)
