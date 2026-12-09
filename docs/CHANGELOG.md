@@ -2,6 +2,18 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 9 December 2026 — Admission form update (owner's field list)
+
+- **Owner decision:** the admission form follows the owner's Bihar private-ITI field list (DGT trainee data, SIDH verification, BCECEB ITICAT). Existing databases: `php backend/bin/upgrade-admission-form-v2.php --database=<name>` (preview, then `--apply` after a backup; additive only; older records keep NULL until edited).
+- **Admission source** (required): ITICAT counselling, spot / mop-up, or management seat. ITICAT roll number, allotment letter number and counselling round are required for ITICAT counselling; rank and registration number are optional. One ITICAT roll number per open or approved admission in an institute (`ITICAT_ROLL_IN_USE`).
+- **Personal:** name in Hindi (Devanagari, required), guardian (optional), marital status, blood group and religion (optional), nationality (required), alternate mobile (optional). Aadhaar is now asked of every trainee: either the number (Verhoeff, first digit 2-9) or "No Aadhaar" for SIDH's non-Aadhaar route (`AADHAAR_REQUIRED`).
+- **Address:** post office and police station (thana) required in each address.
+- **Category:** caste certificate number, issue date and issuing authority (text) required for SC, ST, BC, EBC and RCG (`CASTE_CERTIFICATE_REQUIRED`); this replaces the BC/EBC authority-master selection, which had no screen to add authorities and so blocked every BC/EBC admission. EWS certificate number with EWS; residential certificate number with Bihar domicile; disability percentage and UDID / certificate number with PwD; other quota (ex-serviceman ward, freedom-fighter ward, sports, other) with its certificate details. No reservation percentage is stored.
+- **Bank (optional, for scholarship / DBT):** holder, bank, IFSC (RBI format) and account number (9-18 digits, typed twice on the form), all four or none.
+- **Admission / declaration:** medical fitness certificate received Yes/No (approval refused while it is No: `MEDICAL_FITNESS_REQUIRED`), hostel required, signed anti-ragging undertaking (required), place of declaration (required); declaration and anti-ragging points in English and Hindi. The document checklist adds ITICAT admit card, rank card and allotment letter, residential, EWS, medical fitness, character / transfer certificate and the anti-ragging undertaking.
+- **Fixed on the way:** Edit application failed with a server error (the quota values were compared with trainee columns); notes without a section heading showed as empty input boxes.
+- **Not done, owner to decide:** document upload (the 4 December decision is that the ERP stores no documents) and email as mandatory (decided optional on 4 December). Not built: mobile OTP (needs an SMS provider), fee payment mode / transaction ID on the form (payments are recorded in Fees after approval), SCVT trades and engineering / non-engineering type (the ERP holds NCVT CTS trades only).
+
 ## 6 December 2026 — Open-decision status review
 
 - Recorded the December 2026 DET/BCECEB/ITICAT review of the still-open regulatory items.

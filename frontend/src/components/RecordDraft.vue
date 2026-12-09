@@ -878,11 +878,24 @@ async function submitActionDueDate() {
               <small v-if="errors[field.name]" class="text-red-500 text-xs">{{ errors[field.name] }}</small><small v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
             </div>
           </div>
+          <!-- A note without a section heading (for example the undertaking points) shows as a note, not an input. -->
+          <div v-else-if="field.type === 'info'" class="col-12">
+            <div class="surface-100 border-round p-3 flex flex-column md:flex-row justify-content-between gap-2" role="note">
+              <div class="flex flex-column gap-1">
+                <strong>{{ field.label }}</strong>
+                <span v-if="field.value !== undefined && field.value !== null" class="text-color-secondary">{{ field.value }}</span>
+                <ul v-else class="m-0 pl-4 text-color-secondary"><li v-for="line in (typeof field.lines === 'function' ? field.lines(form) : field.lines)" :key="line">{{ line }}</li></ul>
+              </div>
+              <div v-if="field.action">
+                <Button :label="field.action.label" :icon="field.action.icon" severity="secondary" text size="small" @click="field.action.handler(form, field)" />
+              </div>
+            </div>
+          </div>
           <div v-else :class="['flex flex-column gap-2', field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="text-red-500">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
             <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? 'Type a name, SRN or mobile' : 'Select an option'" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
-            <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="0" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
+            <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
             <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">
               <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
                 <Select v-model="item.fee_head_id" class="flex-1" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />

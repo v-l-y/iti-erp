@@ -313,6 +313,8 @@ final class AcademicAdmissionApi extends ApiModule
         foreach ($submitted as $field => $value) {
             // The Aadhaar ciphertext differs on every encryption; its keyed hash is compared instead.
             if ($field === 'uid_cipher') continue;
+            // Admission-level values carried with the student details (quota applied) are not trainee columns.
+            if (!array_key_exists($field, $stored)) continue;
             if (is_bool($value) ? (int) $value !== (int) $stored[$field]
                 : (string) ($value ?? '') !== (string) ($stored[$field] ?? '')) {
                 return false;
@@ -347,7 +349,7 @@ final class AcademicAdmissionApi extends ApiModule
                             WHERE q.id = a.eligibility_qualification_id AND t.entry_subject_rule = 'SCIENCE_MATHEMATICS'
                               AND q.subject_basis IN ('VOCATIONAL_SAME_SECTOR', 'EQUIVALENT')) AS eligibility_needs_verification",
             self::ADMISSION_FROM, 'a.institute_id = ?', [$instituteId], 'a.created_at DESC, a.id DESC',
-            ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
+            ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.iticat_roll_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
             ['admission_status' => 'a.admission_status', 'portal_status' => 'a.portal_status'],
         );
     }
@@ -360,6 +362,14 @@ final class AcademicAdmissionApi extends ApiModule
                     st.uid_last4, st.gender, st.date_of_birth, st.father_guardian_name, st.mother_name, st.category,
                     st.highest_qualification, st.has_disability, st.pwd_category, st.economically_weaker_section,
                     st.state_reservation_category, st.bihar_domicile,
+                    st.full_name_hindi, st.guardian_name, st.marital_status, st.blood_group, st.nationality, st.religion,
+                    st.aadhaar_not_available, st.alternate_mobile, st.perm_post_office, st.perm_police_station,
+                    st.corr_post_office, st.corr_police_station, st.pwd_percentage, st.udid_number,
+                    st.bank_account_holder, st.bank_name, st.bank_ifsc, st.bank_account_number,
+                    a.admission_source, a.iticat_roll_number, a.iticat_rank, a.iticat_registration_number, a.allotment_letter_number, a.allotment_round,
+                    a.bc_ebc_certificate_number, a.bc_ebc_certificate_issue_date, a.caste_certificate_authority,
+                    a.ews_certificate_number, a.residential_certificate_number, a.other_quota, a.other_quota_detail,
+                    a.medical_fitness_certified, a.hostel_required, a.anti_ragging_undertaking, a.declared_place,
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,
@@ -639,41 +649,24 @@ final class AcademicAdmissionApi extends ApiModule
         if ($stateError !== null) {
             ApiResponse::error('STATE_CATEGORY_MISMATCH', $stateError, 422, ['fields' => ['state_reservation_category' => $stateError]]);
         }
-        // BC/EBC Certificate Authority Validation (confirmed 6 Dec 2026)
-        // For BC/EBC categories, verify the certificate issuing authority is authorized.
-        if (in_array($stateCategory, ['BC', 'EBC'], true)) {
-            $authorityId = $body['bc_ebc_certificate_authority_id'] ?? null;
-            $certificateNumber = $body['bc_ebc_certificate_number'] ?? null;
-            $certificateIssueDate = $body['bc_ebc_certificate_issue_date'] ?? null;
-            
-            $authorityId = $authorityId !== '' && $authorityId !== null ? filter_var($authorityId, FILTER_VALIDATE_INT) : null;
-            $certificateNumber = is_string($certificateNumber) && trim($certificateNumber) !== '' ? trim($certificateNumber) : null;
-            $certificateIssueDate = is_string($certificateIssueDate) && trim($certificateIssueDate) !== '' ? trim($certificateIssueDate) : null;
-            
-            if ($authorityId === null || $authorityId === false) {
-                ApiResponse::error('CERTIFICATE_AUTHORITY_REQUIRED', 'For BC/EBC category, select a valid certificate issuing authority.', 422,
-                    ['fields' => ['bc_ebc_certificate_authority_id' => 'Certificate issuing authority is required for BC/EBC.']]);
+        // Reserved categories record the caste certificate: number, issue date and the issuing authority as printed
+        // (owner's field list, 9 December 2026). The authority is recorded as text; no authority master is required.
+        $casteCertificate = [];
+        if (in_array($stateCategory, self::CASTE_CERTIFICATE_CATEGORIES, true)) {
+            $certificateNumber = self::optionalText($body['bc_ebc_certificate_number'] ?? null, 100);
+            $certificateIssueDate = self::optionalText($body['bc_ebc_certificate_issue_date'] ?? null, 10);
+            $certificateAuthority = self::optionalText($body['caste_certificate_authority'] ?? null, 150);
+            $fields = array_filter([
+                'bc_ebc_certificate_number' => $certificateNumber === null ? 'Enter the caste certificate number.' : null,
+                'bc_ebc_certificate_issue_date' => $certificateIssueDate === null || !DateValue::isValid($certificateIssueDate) || $certificateIssueDate > $admittedOn
+                    ? 'Enter the certificate issue date (not after the admission date).' : null,
+                'caste_certificate_authority' => $certificateAuthority === null ? 'Enter the authority that issued the certificate.' : null,
+            ]);
+            if ($fields !== []) {
+                ApiResponse::error('CASTE_CERTIFICATE_REQUIRED', 'For a reserved category, record the caste certificate number, issue date and issuing authority.', 422, ['fields' => $fields]);
             }
-            if ($certificateNumber === null) {
-                ApiResponse::error('CERTIFICATE_NUMBER_REQUIRED', 'For BC/EBC category, enter the certificate number.', 422,
-                    ['fields' => ['bc_ebc_certificate_number' => 'Certificate number is required for BC/EBC.']]);
-            }
-            if ($certificateIssueDate === null || !DateValue::isValid($certificateIssueDate)) {
-                ApiResponse::error('CERTIFICATE_ISSUE_DATE_REQUIRED', 'For BC/EBC category, enter a valid certificate issue date.', 422,
-                    ['fields' => ['bc_ebc_certificate_issue_date' => 'Certificate issue date is required for BC/EBC.']]);
-            }
-            
-            // Verify authority exists and is active/valid
-            $authorityCheck = $this->db->prepare(
-                "SELECT id FROM certificate_issuing_authorities 
-                 WHERE id = ? AND institute_id = ? AND category IN ('BC','EBC') AND is_active = TRUE
-                 AND valid_from <= ? AND (valid_to IS NULL OR valid_to >= ?)"
-            );
-            $authorityCheck->execute([$authorityId, $instituteId, $admittedOn, $admittedOn]);
-            if (!$authorityCheck->fetchColumn()) {
-                ApiResponse::error('INVALID_CERTIFICATE_AUTHORITY', 'Selected certificate authority is not valid for this category/date.', 422,
-                    ['fields' => ['bc_ebc_certificate_authority_id' => 'Authority not found, inactive, or not valid for the admission date.']]);
-            }
+            $casteCertificate = ['bc_ebc_certificate_number' => $certificateNumber, 'bc_ebc_certificate_issue_date' => $certificateIssueDate,
+                'caste_certificate_authority' => $certificateAuthority];
         }
         // Quota is not derived from the admission/trainee type (project decision 6 December 2026):
         // private ITIs admit directly, and the field records the Bihar reservation category the trainee applied under.
@@ -714,16 +707,8 @@ final class AcademicAdmissionApi extends ApiModule
                 ['fields' => ['declaration_accepted' => 'Accept the declaration and give the declarant\'s name.']]);
         }
 
-        // Certificate authority fields for BC/EBC
-        $certAuthorityFields = [];
-        if (in_array($stateCategory, ['BC', 'EBC'], true)) {
-            $certAuthorityFields = [
-                'bc_ebc_certificate_authority_id' => $body['bc_ebc_certificate_authority_id'] ?? null,
-                'bc_ebc_certificate_number' => $body['bc_ebc_certificate_number'] ?? null,
-                'bc_ebc_certificate_issue_date' => $body['bc_ebc_certificate_issue_date'] ?? null,
-            ];
-        }
-        
+        $form = $this->validateFormV2($body, $student, $names, $mobile, $stateCategory, $ews, $domicile, $hasDisability, $admittedOn, $uidGiven, $uid);
+
         // Quota fields for non-domicile trainees
         $quotaFields = [
             'non_domicile_quota_flag' => $nonDomicileFlag,
@@ -739,10 +724,11 @@ final class AcademicAdmissionApi extends ApiModule
             'admitted_on' => $admittedOn,
             'trainee_type' => $traineeType,
             'is_dual_mode' => $dual,
+            'admission_extra' => [...$form['admission'], ...$casteCertificate],
             'student' => [
                 'full_name' => $names['full_name'],
                 'mobile_number' => $mobile,
-                ...(!$uidGiven ? [] : ($uid === null ? ['uid_cipher' => null, 'uid_hash' => null, 'uid_last4' => null] : AadhaarVault::protect($uid))),
+                ...(!$uidGiven && !$form['no_aadhaar'] ? [] : ($uid === null || $form['no_aadhaar'] ? ['uid_cipher' => null, 'uid_hash' => null, 'uid_last4' => null] : AadhaarVault::protect($uid))),
                 'gender' => $gender,
                 'date_of_birth' => $dob,
                 'father_guardian_name' => $names['father_guardian_name'],
@@ -758,13 +744,155 @@ final class AcademicAdmissionApi extends ApiModule
                 ...$address,
                 'apaar_id' => $apaar,
                 'apaar_consent' => $apaar === null ? null : true,
-                ...$certAuthorityFields,
+                ...$form['student'],
                 ...$quotaFields,
             ],
         ];
     }
 
-    private const ADDRESS_PARTS = ['address_line' => 255, 'village_city' => 150, 'block_locality' => 150, 'district' => 100, 'state' => 100, 'pin_code' => 6];
+    /** Bihar categories that need the caste certificate. RCG (reserved category girls) is claimed on a BC certificate. */
+    private const CASTE_CERTIFICATE_CATEGORIES = ['SC', 'ST', 'BC', 'EBC', 'RCG'];
+
+    private static function optionalText(mixed $value, int $max): ?string
+    {
+        if ($value === null) return null;
+        if (!is_string($value) && !is_int($value)) ApiResponse::error('VALIDATION_FAILED', 'A text field has an invalid value.', 422);
+        $value = trim((string) $value);
+        if ($value === '') return null;
+        $length = Text::length($value);
+        if ($length === false || $length > $max) ApiResponse::error('VALIDATION_FAILED', "A text field is longer than {$max} characters.", 422);
+        return $value;
+    }
+
+    /**
+     * Fields added by the admission form update (owner's field list, 9 December 2026). Every new or edited application
+     * carries them; records saved earlier keep NULL until they are edited.
+     *
+     * @return array{student: array<string, mixed>, admission: array<string, mixed>, no_aadhaar: bool}
+     */
+    private function validateFormV2(array $body, array $student, array $names, string $mobile, string $stateCategory, bool $ews,
+        bool $domicile, bool $hasDisability, string $admittedOn, bool $uidGiven, ?string $uid): array
+    {
+        $fail = static fn(string $field, string $text, string $code = 'VALIDATION_FAILED') => ApiResponse::error($code, $text, 422, ['fields' => [$field => $text]]);
+        $choice = static fn(mixed $value, array $allowed): bool => is_string($value) && in_array($value, $allowed, true);
+
+        // 1. Admission source and the BCECEB ITICAT counselling details.
+        $source = $body['admission_source'] ?? null;
+        if (!$choice($source, ['ITICAT_COUNSELLING', 'SPOT_MOPUP', 'MANAGEMENT'])) {
+            $fail('admission_source', 'Choose how the seat was obtained: ITICAT counselling, spot / mop-up, or management seat.');
+        }
+        $roll = self::optionalText($body['iticat_roll_number'] ?? null, 30);
+        $registration = self::optionalText($body['iticat_registration_number'] ?? null, 30);
+        $letter = self::optionalText($body['allotment_letter_number'] ?? null, 50);
+        $round = $body['allotment_round'] ?? null;
+        $round = $round === '' ? null : $round;
+        $rank = $body['iticat_rank'] ?? null;
+        $rank = $rank === '' || $rank === null ? null : filter_var($rank, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        foreach (['iticat_roll_number' => $roll, 'iticat_registration_number' => $registration] as $field => $value) {
+            if ($value !== null && !preg_match('/^[A-Za-z0-9\/-]+$/D', $value)) $fail($field, 'Use letters, digits, / and - only, as printed on the ITICAT admit card.');
+        }
+        if ($rank === false) $fail('iticat_rank', 'ITICAT rank is a whole number.');
+        if ($round !== null && !$choice($round, ['ROUND_1', 'ROUND_2', 'ROUND_3', 'MOP_UP', 'SPOT'])) $fail('allotment_round', 'Choose the counselling round.');
+        if ($source === 'ITICAT_COUNSELLING') {
+            if ($roll === null) $fail('iticat_roll_number', 'ITICAT roll number is required for an ITICAT counselling admission.');
+            if ($letter === null) $fail('allotment_letter_number', 'Allotment letter number is required for an ITICAT counselling admission.');
+            if ($round === null) $fail('allotment_round', 'Choose the counselling round of the allotment.');
+        }
+
+        // 3. Personal details. The Hindi name is written in Devanagari as on the 10th certificate.
+        $hindi = self::optionalText($student['full_name_hindi'] ?? null, 150);
+        if ($hindi === null || !preg_match('/^[\x{0900}-\x{097F} .\'-]+$/uD', $hindi)) {
+            $fail('full_name_hindi', 'Enter the trainee\'s name in Hindi (Devanagari), as on the 10th certificate.');
+        }
+        $guardian = self::optionalText($student['guardian_name'] ?? null, 99);
+        if ($guardian !== null && !preg_match("/^[A-Za-z \x{2013}'.-]+$/uD", $guardian)) {
+            $fail('guardian_name', 'Guardian name uses English letters and DGT-allowed punctuation.');
+        }
+        $marital = $student['marital_status'] ?? null;
+        $blood = $student['blood_group'] ?? null;
+        $religion = $student['religion'] ?? null;
+        foreach ([['marital_status', $marital, ['UNMARRIED', 'MARRIED', 'WIDOWED', 'DIVORCED']],
+                  ['blood_group', $blood, ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']],
+                  ['religion', $religion, ['HINDU', 'MUSLIM', 'CHRISTIAN', 'SIKH', 'BUDDHIST', 'JAIN', 'OTHER']]] as [$field, $value, $allowed]) {
+            if ($value !== null && $value !== '' && !$choice($value, $allowed)) $fail($field, 'Choose a value from the list.');
+        }
+        $nationality = self::optionalText($student['nationality'] ?? null, 50);
+        if ($nationality === null || !preg_match('/^[A-Za-z ]+$/D', $nationality)) $fail('nationality', 'Enter the nationality (for example Indian).');
+
+        // Aadhaar is asked of every trainee; one without Aadhaar is marked for SIDH's non-Aadhaar verification route.
+        $noAadhaar = $student['aadhaar_not_available'] ?? null;
+        if (!is_bool($noAadhaar)) $fail('aadhaar_not_available', 'Say whether the trainee has an Aadhaar number.');
+        if ($noAadhaar && $uid !== null) $fail('uid_number', 'Leave Aadhaar blank when the trainee has no Aadhaar.');
+        if (!$noAadhaar && $uidGiven && $uid === null) $fail('uid_number', 'Enter the 12-digit Aadhaar number, or mark that the trainee has no Aadhaar.', 'AADHAAR_REQUIRED');
+
+        $alternate = self::optionalText($student['alternate_mobile'] ?? null, 10);
+        if ($alternate !== null && (!preg_match('/^[6-9][0-9]{9}$/D', $alternate) || $alternate === $mobile)) {
+            $fail('alternate_mobile', 'Alternate mobile is 10 digits (6-9 first) and different from the main mobile.');
+        }
+
+        // 4. Certificates beside the reservation answers.
+        $ewsNumber = self::optionalText($body['ews_certificate_number'] ?? null, 50);
+        if (($ews || $stateCategory === 'EWS') && $ewsNumber === null) $fail('ews_certificate_number', 'Enter the EWS (income and asset) certificate number.');
+        $residential = self::optionalText($body['residential_certificate_number'] ?? null, 50);
+        if ($domicile && $residential === null) $fail('residential_certificate_number', 'Enter the Bihar residential (domicile) certificate number.');
+        $percentage = $student['pwd_percentage'] ?? null;
+        $percentage = $percentage === '' || $percentage === null ? null : filter_var($percentage, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
+        $udid = self::optionalText($student['udid_number'] ?? null, 30);
+        if ($hasDisability) {
+            if ($percentage === null || $percentage === false) $fail('pwd_percentage', 'Enter the disability percentage (1-100) from the disability certificate.');
+            if ($udid === null) $fail('udid_number', 'Enter the UDID or disability certificate number.');
+        } elseif ($percentage !== null || $udid !== null) {
+            $fail('pwd_percentage', 'Disability percentage and UDID are recorded only for a person with disability.');
+        }
+        $quota = $body['other_quota'] ?? 'NONE';
+        $quota = $quota === '' || $quota === null ? 'NONE' : $quota;
+        if (!$choice($quota, ['NONE', 'EX_SERVICEMAN_WARD', 'FREEDOM_FIGHTER_WARD', 'SPORTS', 'OTHER'])) $fail('other_quota', 'Choose the other quota, or None.');
+        $quotaDetail = self::optionalText($body['other_quota_detail'] ?? null, 150);
+        if ($quota !== 'NONE' && $quotaDetail === null) $fail('other_quota_detail', 'Enter the certificate number / details of the quota claimed.');
+
+        // 7. Bank account for scholarship / DBT: optional, but all four together. IFSC: 4 letters, 0, then 6 letters or digits.
+        $bank = [];
+        foreach (['bank_account_holder' => 99, 'bank_name' => 100, 'bank_ifsc' => 11, 'bank_account_number' => 18] as $field => $max) {
+            $bank[$field] = self::optionalText($student[$field] ?? null, $max);
+        }
+        if ($bank['bank_ifsc'] !== null) $bank['bank_ifsc'] = strtoupper($bank['bank_ifsc']);
+        $given = array_filter($bank, static fn($v) => $v !== null);
+        if ($given !== [] && count($given) < 4) $fail('bank_account_number', 'Give all four bank details (holder, bank, IFSC, account number) or leave them all blank.');
+        if ($bank['bank_ifsc'] !== null && !preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/D', $bank['bank_ifsc'])) $fail('bank_ifsc', 'IFSC is 11 characters: 4 letters, 0, then 6 letters or digits.');
+        if ($bank['bank_account_number'] !== null && !preg_match('/^[0-9]{9,18}$/D', $bank['bank_account_number'])) $fail('bank_account_number', 'Bank account number is 9 to 18 digits.');
+
+        // 8-9. Medical fitness, hostel, anti-ragging undertaking and place of declaration.
+        $medical = $body['medical_fitness_certified'] ?? null;
+        if (!is_bool($medical)) $fail('medical_fitness_certified', 'Say whether the medical fitness certificate has been received.');
+        $hostel = $body['hostel_required'] ?? null;
+        if ($hostel !== null && !is_bool($hostel)) $fail('hostel_required', 'Answer Yes or No.');
+        if (($body['anti_ragging_undertaking'] ?? null) !== true) {
+            $fail('anti_ragging_undertaking', 'Record the signed anti-ragging and institute-rules undertaking.', 'UNDERTAKING_REQUIRED');
+        }
+        $place = self::optionalText(is_array($body['declaration'] ?? null) ? ($body['declaration']['place'] ?? null) : null, 100);
+        if ($place === null) $fail('declared_place', 'Enter the place where the declaration is signed.', 'DECLARATION_REQUIRED');
+
+        return [
+            'no_aadhaar' => $noAadhaar,
+            'student' => [
+                'full_name_hindi' => $hindi, 'guardian_name' => $guardian, 'marital_status' => $marital ?: null, 'blood_group' => $blood ?: null,
+                'nationality' => $nationality, 'religion' => $religion ?: null, 'aadhaar_not_available' => $noAadhaar, 'alternate_mobile' => $alternate,
+                'pwd_percentage' => $hasDisability ? $percentage : null, 'udid_number' => $hasDisability ? $udid : null, ...$bank,
+            ],
+            'admission' => [
+                'admission_source' => $source, 'iticat_roll_number' => $roll, 'iticat_rank' => $rank, 'iticat_registration_number' => $registration,
+                'allotment_letter_number' => $letter, 'allotment_round' => $round,
+                'bc_ebc_certificate_number' => null, 'bc_ebc_certificate_issue_date' => null, 'caste_certificate_authority' => null,
+                'ews_certificate_number' => $ews || $stateCategory === 'EWS' ? $ewsNumber : null,
+                'residential_certificate_number' => $domicile ? $residential : null,
+                'other_quota' => $quota, 'other_quota_detail' => $quota === 'NONE' ? null : $quotaDetail,
+                'medical_fitness_certified' => $medical, 'hostel_required' => $hostel,
+                'anti_ragging_undertaking' => true, 'declared_place' => $place,
+            ],
+        ];
+    }
+
+    private const ADDRESS_PARTS = ['address_line' => 255, 'village_city' => 150, 'post_office' => 100, 'police_station' => 100, 'block_locality' => 150, 'district' => 100, 'state' => 100, 'pin_code' => 6];
 
     /** Permanent address, and the correspondence address unless it is the same. */
     private function validateAddress(array $student): array
@@ -778,7 +906,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $length = $value === null ? 0 : Text::length($value);
                 if (($value === null && $part !== 'block_locality') || $length === false || $length > $max
                     || ($part === 'pin_code' && $value !== null && !preg_match('/^[1-9][0-9]{5}$/D', $value))) {
-                    ApiResponse::error('VALIDATION_FAILED', "{$label} address is incomplete or invalid (PIN code is 6 digits).", 422,
+                    ApiResponse::error('VALIDATION_FAILED', "{$label} address is incomplete or invalid (village, post office, police station, district, state and a 6-digit PIN are required).", 422,
                         ['fields' => ["{$prefix}_{$part}" => $part === 'pin_code' ? 'Enter a 6-digit PIN code.' : 'This address field is required.']]);
                 }
                 $out["{$prefix}_{$part}"] = $value;
@@ -1096,7 +1224,8 @@ final class AcademicAdmissionApi extends ApiModule
                 // every detail already on record must match.
                 $legacy = $existing['perm_address_line'] === null;
                 $stateMissing = $existing['state_reservation_category'] === null;
-                $fillIn = [...($legacy ? self::BASELINE_STUDENT_FIELDS : []), ...($stateMissing ? self::STATE_STUDENT_FIELDS : [])];
+                $fillIn = [...($legacy ? self::BASELINE_STUDENT_FIELDS : []), ...($stateMissing ? self::STATE_STUDENT_FIELDS : []),
+                    ...($existing['full_name_hindi'] === null ? self::FORM_V2_STUDENT_FIELDS : [])];
                 $storedQualifications = $this->storedQualifications($instituteId, (int) $reuseId);
                 if (!$this->traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
                     || ($storedQualifications !== [] && !$this->qualificationsMatch($admission['qualifications'], $storedQualifications))) {
@@ -1118,6 +1247,7 @@ final class AcademicAdmissionApi extends ApiModule
                     ApiResponse::error('STUDENT_ADMISSION_EXISTS', 'Trainee already has an active or pending admission.', 409);
                 }
                 $studentId = (int) $reuseId;
+                $this->requireAadhaarOnRecord($student, $existing);
                 if ($fillIn !== []) {
                     // Quota fields belong in admissions table, not students table.
                     $studentForUpdate = array_intersect_key($student, array_flip($fillIn));
@@ -1125,6 +1255,7 @@ final class AcademicAdmissionApi extends ApiModule
                     $this->updateStudent($instituteId, $studentId, $studentForUpdate);
                 }
             } else {
+                $this->requireAadhaarOnRecord($student, null);
                 // UID is an identity signal. An explicit reuse is required when it already exists.
                 if (($student['uid_hash'] ?? null) !== null) {
                     $duplicate = $pdo->prepare(
@@ -1151,12 +1282,15 @@ final class AcademicAdmissionApi extends ApiModule
                 $studentId = (int) $pdo->lastInsertId();
             }
             $qualificationIds = $this->saveQualifications($instituteId, $studentId, $admission['qualifications'], (int) $session['user_id'], null);
+            $this->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], null);
+            $extra = $admission['admission_extra'];
+            // Column names come from validateFormV2's fixed keys, never from the request.
             $insertAdmission = $pdo->prepare(
                 "INSERT INTO admissions (institute_id, student_id, batch_id, application_number,
                  admitted_on, trainee_type, is_dual_mode, eligibility_qualification_id, admission_undertaking,
                  declaration_accepted, declared_by, declared_by_name, declared_on,
-                 quota_type_applied, non_domicile_quota_flag, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, ?, ?, ?, ?, ?, ?)"
+                 quota_type_applied, non_domicile_quota_flag, created_by, " . implode(', ', array_keys($extra)) . ")
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, ?, ?, ?, ?, ?, ?" . str_repeat(', ?', count($extra)) . ")"
             );
             $applicationNumber = $this->nextApplicationNumber($instituteId, (int) $batchRow['dgt_session']);
             $insertAdmission->execute([
@@ -1164,6 +1298,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $traineeType, (int) $dual, $qualificationIds[$admission['eligibility_qualification']],
                 $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today,
                 $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false), $session['user_id'],
+                ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($extra)),
             ]);
             $admissionId = (int) $pdo->lastInsertId();
             $history = $pdo->prepare(
@@ -1194,6 +1329,37 @@ final class AcademicAdmissionApi extends ApiModule
     private const BASELINE_STUDENT_FIELDS = ['perm_address_line', 'perm_village_city', 'perm_block_locality', 'perm_district', 'perm_state', 'perm_pin_code',
         'corr_same_as_permanent', 'corr_address_line', 'corr_village_city', 'corr_block_locality', 'corr_district', 'corr_state', 'corr_pin_code',
         'apaar_id', 'apaar_consent'];
+
+    /** Student columns added by the admission form update (9 December 2026); a trainee recorded earlier has them empty. */
+    private const FORM_V2_STUDENT_FIELDS = ['full_name_hindi', 'guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
+        'aadhaar_not_available', 'alternate_mobile', 'perm_post_office', 'perm_police_station', 'corr_post_office', 'corr_police_station',
+        'pwd_percentage', 'udid_number', 'bank_account_holder', 'bank_name', 'bank_ifsc', 'bank_account_number'];
+
+    /** Aadhaar is required unless the trainee is marked as having none; a blank field on an edit keeps the number on record. */
+    private function requireAadhaarOnRecord(array $student, ?array $stored): void
+    {
+        if (($student['aadhaar_not_available'] ?? false) === true || array_key_exists('uid_hash', $student)) return;
+        if ($stored === null || $stored['uid_hash'] === null) {
+            ApiResponse::error('AADHAAR_REQUIRED', 'Enter the 12-digit Aadhaar number, or mark that the trainee has no Aadhaar.', 422,
+                ['fields' => ['uid_number' => 'Enter the Aadhaar number, or choose "No Aadhaar".']]);
+        }
+    }
+
+    /** One ITICAT roll number belongs to one open or approved admission in the institute. */
+    private function requireFreeIticatRoll(int $instituteId, ?string $roll, ?int $exceptAdmissionId): void
+    {
+        if ($roll === null) return;
+        $query = $this->db->prepare(
+            "SELECT 1 FROM admissions WHERE institute_id = ? AND iticat_roll_number = ? AND id <> ?
+               AND admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED') LIMIT 1"
+        );
+        $query->execute([$instituteId, $roll, $exceptAdmissionId ?? 0]);
+        if ($query->fetchColumn()) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            ApiResponse::error('ITICAT_ROLL_IN_USE', 'This ITICAT roll number is already on another admission of this institute.', 409,
+                ['fields' => ['iticat_roll_number' => 'Already used on another admission.']]);
+        }
+    }
 
     /** @param array<string, mixed> $fields validated student fields (fixed keys) */
     private function updateStudent(int $instituteId, int $studentId, array $fields): void
@@ -1442,7 +1608,7 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
-                        a.portal_status, a.prn, a.admission_undertaking, a.declaration_accepted, s.date_of_birth, s.state_reservation_category,
+                        a.portal_status, a.prn, a.admission_undertaking, a.declaration_accepted, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
                         s.highest_qualification, q.qualification_level, q.subject_basis
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
                  LEFT JOIN student_qualifications q ON q.id = a.eligibility_qualification_id AND q.institute_id = a.institute_id
@@ -1475,6 +1641,12 @@ final class AcademicAdmissionApi extends ApiModule
                     || ($admission['state_reservation_category'] === null && in_array($admission['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true))) {
                     $pdo->rollBack();
                     ApiResponse::error('APPLICATION_INCOMPLETE', 'Complete the application (edit it, check every detail, choose the Bihar reservation category and record the signed undertaking and declaration) before approving it.', 422);
+                }
+                // Selected candidates are admitted only after being declared medically fit (owner's field list, 9 December 2026);
+                // applications saved before the question was asked (NULL) are not blocked.
+                if ($admission['medical_fitness_certified'] !== null && !(int) $admission['medical_fitness_certified']) {
+                    $pdo->rollBack();
+                    ApiResponse::error('MEDICAL_FITNESS_REQUIRED', 'Record the medical fitness certificate (edit the application) before approving it.', 422);
                 }
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->lockAdmissionBatch($instituteId, $batchId);
@@ -1618,8 +1790,12 @@ final class AcademicAdmissionApi extends ApiModule
             $storedStudent->execute([$current['student_id'], $instituteId]);
             $storedRow = $storedStudent->fetch();
             // A trainee recorded before the Bihar reservation fields gets them filled in; that is not a profile change.
-            $stateFill = $storedRow['state_reservation_category'] === null
-                ? array_intersect_key($student, array_flip(self::STATE_STUDENT_FIELDS)) : [];
+            $stateFill = [
+                ...($storedRow['state_reservation_category'] === null ? array_intersect_key($student, array_flip(self::STATE_STUDENT_FIELDS)) : []),
+                ...($storedRow['full_name_hindi'] === null ? array_intersect_key($student, array_flip(self::FORM_V2_STUDENT_FIELDS)) : []),
+            ];
+            $this->requireAadhaarOnRecord($student, $storedRow);
+            $this->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], $admissionId);
             $hasProfileChanges = !$this->traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow)
                 || !$this->qualificationsMatch($admission['qualifications'], $this->storedQualifications($instituteId, (int) $current['student_id']));
             if ($hasProfileChanges) {
@@ -1651,6 +1827,7 @@ final class AcademicAdmissionApi extends ApiModule
                         admission_undertaking = TRUE, declaration_accepted = TRUE, declared_by = ?, declared_by_name = ?, declared_on = ?,
                         application_number = COALESCE(application_number, ?),
                         quota_type_applied = ?, non_domicile_quota_flag = ?,
+                        " . implode(', ', array_map(static fn($c) => "{$c} = ?", array_keys($admission['admission_extra']))) . ",
                         admission_status = 'PENDING', verification_status = 'PENDING',
                         decision_on = NULL, decision_note = NULL
                  WHERE id = ? AND institute_id = ?"
@@ -1662,6 +1839,7 @@ final class AcademicAdmissionApi extends ApiModule
                 // Only an older application without a number gets one; the institute lock is not needed otherwise.
                 $current['application_number'] ?? $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),
                 $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false),
+                ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($admission['admission_extra'])),
                 $admissionId, $instituteId,
             ]);
             $history = $pdo->prepare(
