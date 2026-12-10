@@ -3,6 +3,7 @@ import { can } from '../lib/session'
 import RecordDraft from '../components/RecordDraft.vue'
 import SeatAvailability from '../components/SeatAvailability.vue'
 import { field, select } from '../lib/fields'
+import { sessionLabel } from '../lib/labels'
 
 // The global calendar is maintained by a trusted operator; institutes consume it.
 function eligibleIntakes(values, references) {
@@ -69,7 +70,7 @@ const definition = {
         {
           ...field('academic_intake_id', 'Academic Intake', 'select', true, [], 'Choose a compatible Active DGT calendar entry', false, {
             endpoint: id => instituteEndpoint(id, 'academic-intakes'),
-            label: row => `Session ${row.dgt_session} — ${row.training_pattern_label}`,
+            label: row => `Session ${sessionLabel(row.dgt_session)} — ${row.training_pattern_label}`,
           }),
           dependentOptions: eligibleIntakes,
         },
@@ -150,7 +151,7 @@ const definition = {
       <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code" sort-field="batch_code" :sort-order="1" responsive-layout="scroll">
         <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · {{ data.shift_name }} · Unit {{ data.unit_number }}</strong><span>{{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
         <Column header="Course Year"><template #body="{ data }">{{ data.course_year === 1 || Number(data.course_year) === 1 ? 'First Year' : 'Second Year' }}</template></Column>
-        <Column field="training_session_year" header="Session Year"><template #body="{ data }">{{ data.training_session_year ?? 'Calendar pending' }}</template></Column>
+        <Column field="training_session_year" header="Session Year"><template #body="{ data }">{{ data.training_session_year ? sessionLabel(data.training_session_year) : 'Calendar pending' }}</template></Column>
         <Column field="training_session_code" header="Session Code"><template #body="{ data }">{{ data.training_session_code || 'Pending' }}</template></Column>
         <Column header="Training Plan Status"><template #body="{ data }">{{ {PLANNED:'Planned',CONFIRMED:'Dates confirmed',COMPLETED:'Completed'}[data.planning_status] || data.planning_status }}</template></Column>
         <Column header="Training Start"><template #body="{ data }">{{ data.training_start_date || 'Dates pending' }}</template></Column>
@@ -165,7 +166,7 @@ const definition = {
         <p v-if="!(references.itsu_register_id || []).length" class="m-0" role="status">No eligible ITSU is available. Confirm trade-unit affiliation and active status first. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>
         <p v-if="form.itsu_register_id" class="mb-0">Admission capacity: <strong>{{ references.itsu_register_id?.find(item => Number(item.value) === Number(form.itsu_register_id))?.source.unit_strength }}</strong> seats from the affiliated trade unit.</p>
         <template v-for="item in (references.academic_intake_id || []).filter(item => Number(item.value) === Number(form.academic_intake_id))" :key="item.value">
-          <p>Academic Session: {{ item.source.dgt_session }} · Session Code: {{ item.source.dgt_session_code }}</p>
+          <p>Academic Session: {{ sessionLabel(item.source.dgt_session) }} · Session Code: {{ item.source.dgt_session_code }}</p>
           <p>Admission: {{ item.source.admission_start_date || 'Opening unverified' }} to {{ item.source.admission_end_date }}</p>
           <p class="mb-0">Training: {{ item.source.training_start_date }} to {{ item.source.training_period_end_date }}</p>
         </template>

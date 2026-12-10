@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { can } from '../lib/session'
 import { admissionBlockReason, vacantSeats } from '../lib/seats'
+import { sessionLabel } from '../lib/labels'
 
 const props = defineProps({ records: { type: Array, default: () => [] }, loading: Boolean })
 const router = useRouter()
@@ -11,7 +12,7 @@ const trade = ref(null)
 const first = ref(0)
 const search = ref('')
 const intakes = computed(() => [...new Map(props.records.map(row => [Number(row.academic_intake_id), {
-  value: Number(row.academic_intake_id), label: `${row.dgt_session} · ${row.training_pattern_label}`,
+  value: Number(row.academic_intake_id), label: `${sessionLabel(row.dgt_session)} · ${row.training_pattern_label}`,
 }])).values()].sort((a, b) => b.label.localeCompare(a.label)))
 const trades = computed(() => [...new Map(props.records.filter(row => !intake.value || Number(row.academic_intake_id) === intake.value).map(row => [Number(row.cts_trade_id), {
   value: Number(row.cts_trade_id), label: row.trade_name,

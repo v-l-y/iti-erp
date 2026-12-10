@@ -4,7 +4,16 @@ const ACRONYMS = new Set(['OBC', 'SC', 'ST', 'EWS', 'PWD', 'CTS', 'NTC', 'SIDH',
 const CODE = /^(?:[A-Z]+(?:_[A-Z]+)*|\d{1,2}TH)$/
 const IDENTIFIER_KEY = /(code|number|reference|prn|username|name|_by|^id|_id)$/i
 
+// A CTS session is stored as its start year (2026, matched with the SIDH session code 82026) and shown as
+// the academic year it starts: 2026 -> "2026-2027". Only the display changes.
+export function sessionLabel(year) {
+  const y = Number(year)
+  return Number.isInteger(y) && y > 1900 ? `${y}-${y + 1}` : (year ?? '')
+}
+const SESSION_YEAR_KEYS = new Set(['session_year', 'dgt_session', 'training_session_year'])
+
 export function codeLabel(value, key = '') {
+  if (SESSION_YEAR_KEYS.has(key) && value !== null && value !== undefined && value !== '') return sessionLabel(value)
   if (typeof value !== 'string' || !CODE.test(value) || IDENTIFIER_KEY.test(key)) return value
   if (/^\d{1,2}TH$/.test(value)) return value.slice(0, -2) + 'th'
   if (ACRONYMS.has(value)) return value

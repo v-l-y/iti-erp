@@ -3,7 +3,7 @@ import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { formatIst, rupee } from '../lib/datetime'
-import { codeLabel } from '../lib/labels'
+import { codeLabel, sessionLabel } from '../lib/labels'
 
 const route = useRoute()
 const router = useRouter()
@@ -230,7 +230,7 @@ const getStatusColor = (status) => {
               ['Batch', admission.batch_code],
               ['Trade', admission.trade_name],
               ['Course Duration', `${admission.duration_months} months`],
-              ['Session', `${admission.session_year} (${admission.session_code})`],
+              ['Session', `${sessionLabel(admission.session_year)} (${admission.session_code})`],
               ['Aadhaar', admission.uid_masked],
             ]" :key="item[0]" class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
               <span class="text-color-secondary text-xs font-semibold uppercase">{{ item[0] }}</span>

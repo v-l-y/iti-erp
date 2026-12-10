@@ -3,6 +3,7 @@ import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
+import { sessionLabel } from '../lib/labels'
 
 const route = useRoute()
 const router = useRouter()
@@ -218,7 +219,7 @@ const portalStats = computed(() => [
               <template #body="{ data: row }">
                 <span v-if="row.course_years?.length">
                   <span v-for="cy in row.course_years" :key="cy.course_year" class="block text-sm">
-                    {{ cy.training_session_year || '—' }} / {{ cy.training_session_code || '—' }}
+                    {{ cy.training_session_year ? sessionLabel(cy.training_session_year) : '—' }} / {{ cy.training_session_code || '—' }}
                   </span>
                 </span>
                 <span v-else>—</span>

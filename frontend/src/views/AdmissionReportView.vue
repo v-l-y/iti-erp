@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
 import { formatIst } from '../lib/datetime'
+import { sessionLabel } from '../lib/labels'
 
 const route = useRoute()
 const router = useRouter()
@@ -248,7 +249,7 @@ function openApplication(id) {
             <Column field="trade_name" header="Trade" :sortable="true" />
             <Column field="shift_name" header="Shift" :sortable="true" />
             <Column field="unit_number" header="Unit" :sortable="true" style="width: 80px" />
-            <Column field="session_year" header="Session" :sortable="true" style="width: 100px" />
+            <Column field="session_year" header="Session" :sortable="true" style="width: 110px"><template #body="{ data }">{{ sessionLabel(data.session_year) }}</template></Column>
             <Column field="training_pattern" header="Pattern" :sortable="true" style="width: 140px" />
             <Column field="batch_status" header="Batch Status" :sortable="true" style="width: 130px">
               <template #body="{ data: row }"><Tag :value="row.batch_status" :severity="getStatusColor(row.batch_status)" /></template>

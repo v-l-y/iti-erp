@@ -4,7 +4,7 @@ import { apiGet, apiMutate } from '../lib/api'
 import RecordDraft from '../components/RecordDraft.vue'
 import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select } from '../lib/fields'
-import { codeLabel } from '../lib/labels'
+import { codeLabel, sessionLabel } from '../lib/labels'
 import { studentPermissionChoices } from '../lib/permissions'
 import { ref } from 'vue'
 import { requiredDocuments, printAdmissionForm, UNDERTAKING_POINTS, DECLARATION_POINTS, ANTI_RAGGING_POINTS, SOURCE_LABELS, ROUND_LABELS } from '../lib/admissionPrint'
@@ -33,7 +33,7 @@ function validateApplication(values, references) {
     : Number(batch?.dgt_session) === 2026 ? '2012-08-17' : null
   return {
     dgt_session_code: sessionCode.length > 20 ? 'Use 20 characters or fewer.'
-      : batch && sessionCode !== batch.dgt_session_code ? `CTS Session ${batch.dgt_session} uses session code ${batch.dgt_session_code}.` : '',
+      : batch && sessionCode !== batch.dgt_session_code ? `CTS Session ${sessionLabel(batch.dgt_session)} uses session code ${batch.dgt_session_code}.` : '',
     date_of_birth: ageCutoff && birthDate && birthDate >= ageCutoff
       ? Number(batch?.dgt_session) === 2025
         ? 'Trainee must be older than 14 on 1 September 2025.'
@@ -310,7 +310,7 @@ function batchValues(values, references) {
   return {
     ...base,
     info_trade: batch.trade_name, info_shift: batch.shift_name, info_unit: String(batch.unit_number),
-    info_intake: `CTS ${batch.dgt_session} · ${batch.training_pattern_label} · training from ${dateText(batch.training_start_date)}`,
+    info_intake: `CTS ${sessionLabel(batch.dgt_session)} · ${batch.training_pattern_label} · training from ${dateText(batch.training_start_date)}`,
     info_duration: batch.duration_months ? `${batch.duration_months} months` : '',
     dgt_session_code: batch.dgt_session_code, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
     info_window: `${batch.admission_start_date ? `Admission dates ${dateText(batch.admission_start_date)} to` : 'Admissions up to'} ${dateText(batch.admission_end_date)} · ${vacant} of ${batch.seat_capacity} seats vacant`,
