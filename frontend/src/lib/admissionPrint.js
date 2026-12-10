@@ -1,5 +1,7 @@
 // Supporting documents for an admission (final admission form, section 8). The ERP does not store them: it lists
 // which ones the applicant must attach to the printed admission form, from the applicant's own answers.
+import { codeLabel } from './labels.js'
+
 const LEVEL = { '8TH': '8th', '10TH': '10th', '12TH': '12th', DIPLOMA: 'Diploma', GRADUATE_AND_ABOVE: 'Graduate and above' }
 const yes = value => value === true || value === 'Yes' || Number(value) === 1
 
@@ -87,32 +89,32 @@ export function admissionFormHtml(d) {
   .head{display:flex;justify-content:space-between;gap:16px}.photo{width:110px;height:130px;border:1px solid #333;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px}
   table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:3px 6px;text-align:left;vertical-align:top}.kv th{width:38%;background:#f3f3f3;font-weight:600}
   .box{width:22px;text-align:center;font-size:15px}ol{margin:4px 0 0 18px;padding:0}.sign{display:flex;justify-content:space-between;margin-top:36px}.sign div{border-top:1px solid #333;width:28%;padding-top:4px;text-align:center}
-  @media print{body{margin:10mm}h2{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}}</style></head><body>
+  @media print{body{margin:10mm}h2{break-after:avoid}.kv{break-inside:avoid}table{break-inside:auto}tr{break-inside:avoid}}</style></head><body>
   <div class="head"><div><h1>Admission Form</h1><div>${esc(d.institute_name)} · ITI MIS Code ${esc(d.mis_code)}</div>
-  <div>Application number: <strong>${esc(d.application_number || 'Not numbered')}</strong> · Status: ${esc(d.admission_status)}</div></div><div class="photo">Paste passport-size photograph</div></div>
+  <div>Application number: <strong>${esc(d.application_number || 'Not numbered')}</strong> · Status: ${esc(codeLabel(d.admission_status))}</div></div><div class="photo">Paste passport-size photograph</div></div>
   ${section('1. Institute, batch & admission source', [['Trade', `${d.trade_name} (NCVT / DGT CTS)`], ['Unit / Shift', `Unit ${d.unit_number} · ${d.shift_name}`], ['Batch', d.batch_code], ['Academic year', d.academic_year], ['Dual mode', Number(d.is_dual_mode) ? 'Yes' : 'No'],
     ['Admission source', SOURCE_LABELS[d.admission_source] || 'Not recorded'],
     ...(d.admission_source && d.admission_source !== 'MANAGEMENT' ? [['ITICAT roll no. / rank / registration no.', [d.iticat_roll_number, d.iticat_rank, d.iticat_registration_number].map(v => v || '-').join(' / ')],
       ['Allotment letter no. / round', `${d.allotment_letter_number || '-'} / ${ROUND_LABELS[d.allotment_round] || '-'}`]] : [])])}
-  ${section('2. Personal details', [['Trainee name', d.full_name], ['Name in Hindi', d.full_name_hindi || ''], ['Father name', d.father_guardian_name], ['Mother name', d.mother_name], ['Guardian name', d.guardian_name || '-'], ['Date of birth', date(d.date_of_birth)], ['Gender', d.gender],
-    ['Marital status / Blood group', `${d.marital_status || '-'} / ${d.blood_group || '-'}`], ['Nationality / Religion', `${d.nationality || '-'} / ${d.religion || '-'}`],
+  ${section('2. Personal details', [['Trainee name', d.full_name], ['Name in Hindi', d.full_name_hindi || ''], ['Father name', d.father_guardian_name], ['Mother name', d.mother_name], ['Guardian name', d.guardian_name || '-'], ['Date of birth', date(d.date_of_birth)], ['Gender', codeLabel(d.gender)],
+    ['Marital status / Blood group', `${codeLabel(d.marital_status) || '-'} / ${d.blood_group || '-'}`], ['Nationality / Religion', `${d.nationality || '-'} / ${codeLabel(d.religion) || '-'}`],
     ['Mobile number', d.mobile_number], ['Alternate mobile', d.alternate_mobile || '-'], ['Email ID', d.email || 'Not given']])}
   ${section('3. Category & disability', [['Category', d.category], ['Economic Weaker Section', Number(d.economically_weaker_section) ? 'Yes' : 'No'],
     ['Bihar reservation category', d.state_reservation_category || 'Not recorded'], ['Bihar permanent resident', d.bihar_domicile === null || d.bihar_domicile === undefined ? 'Not recorded' : Number(d.bihar_domicile) ? 'Yes' : 'No'],
     ...(d.bc_ebc_certificate_number ? [['Caste certificate (no. / date / authority)', `${d.bc_ebc_certificate_number} / ${date(d.bc_ebc_certificate_issue_date)} / ${d.caste_certificate_authority || '-'}`]] : []),
     ...(d.ews_certificate_number ? [['EWS certificate no.', d.ews_certificate_number]] : []), ...(d.residential_certificate_number ? [['Residential certificate no.', d.residential_certificate_number]] : []),
-    ['Person With Disability', Number(d.has_disability) ? `Yes (${d.pwd_category}, ${d.pwd_percentage ?? '-'}%, UDID ${d.udid_number || '-'})` : 'No'],
-    ['Other quota', d.other_quota && d.other_quota !== 'NONE' ? `${d.other_quota}: ${d.other_quota_detail || ''}` : 'None']])}
+    ['Person With Disability', Number(d.has_disability) ? `Yes (${codeLabel(d.pwd_category)}, ${d.pwd_percentage ?? '-'}%, UDID ${d.udid_number || '-'})` : 'No'],
+    ['Other quota', d.other_quota && d.other_quota !== 'NONE' ? `${codeLabel(d.other_quota)}: ${d.other_quota_detail || ''}` : 'None']])}
   ${section('4. Address', [['Permanent address', address(d, 'perm') || 'Not recorded'], ['Correspondence address', Number(d.corr_same_as_permanent) ? 'Same as permanent' : address(d, 'corr') || 'Not recorded']])}
   <h2>5. Educational qualification</h2><table class="kv">${rows([['Highest qualification', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
     ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? [['Verified by the Principal against the certificate', d.eligibility_verified_on ? `${d.eligibility_verified_by} on ${date(d.eligibility_verified_on)}` : 'Pending (at approval)']] : [])])}</table>
   <table style="margin-top:4px"><tr><th>Examination</th><th>Board / University</th><th>School / College</th><th>Roll no.</th><th>Year</th><th>Total</th><th>Obtained</th><th>%</th><th>Subjects</th></tr>${qualifications || '<tr><td colspan="9">No records</td></tr>'}</table>
-  ${section('6. Admission details', [['Admission date', date(d.admitted_on)], ['Trainee type (SIDH)', d.trainee_type],
+  ${section('6. Admission details', [['Admission date', date(d.admitted_on)], ['Trainee type (SIDH)', codeLabel(d.trainee_type)],
     ['Medical fitness certificate', d.medical_fitness_certified === null || d.medical_fitness_certified === undefined ? 'Not recorded' : yes(d.medical_fitness_certified) ? 'Received' : 'Awaited'],
     ['Hostel required', d.hostel_required === null || d.hostel_required === undefined ? '-' : yes(d.hostel_required) ? 'Yes' : 'No'], ['Admission undertaking', Number(d.admission_undertaking) ? 'Signed undertaking on file (text below)' : 'Not recorded'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
   <p><strong>Undertaking.</strong> I undertake that:</p><ol>${UNDERTAKING_POINTS.map(point => `<li>${esc(point)}</li>`).join('')}</ol>
   ${section('7. Identity, bank & digital verification', [['Aadhaar number', yes(d.aadhaar_not_available) ? 'No Aadhaar (SIDH non-Aadhaar route)' : d.uid_masked || 'Not given'],
-    ['Bank account (DBT)', d.bank_account_number ? `${d.bank_account_holder} · ${d.bank_name} · IFSC ${d.bank_ifsc} · A/c ${d.bank_account_number}` : 'Not given'], ['APAAR ID', d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given'], ['SIDH status', d.portal_status]])}
+    ['Bank account (DBT)', d.bank_account_number ? `${d.bank_account_holder} · ${d.bank_name} · IFSC ${d.bank_ifsc} · A/c ${d.bank_account_number}` : 'Not given'], ['APAAR ID', d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given'], ['SIDH status', codeLabel(d.portal_status)]])}
   <h2>8. Documents to attach with this form</h2><table><tr><th></th><th>Document</th><th>Requirement</th></tr>${docs}</table>
   <h2>9. Declaration · घोषणा</h2><p>I confirm that:</p><ol>${DECLARATION_POINTS.map(point => `<li>${esc(point)}</li>`).join('')}</ol>
   <p><strong>Anti-ragging undertaking · रैगिंग विरोधी शपथ.</strong></p><ol>${ANTI_RAGGING_POINTS.map(point => `<li>${esc(point)}</li>`).join('')}</ol>

@@ -242,37 +242,6 @@ const applicationView = d => ({ account: {
     change: { ADDED: 'Added', CHANGED: 'Corrected', REMOVED: 'Removed', RESTORED: 'Restored' }[change.action] || change.action,
     details: changeText(change), by: change.changed_by })) })
 
-// Print preview: build a minimal admission record from form + batch reference and open printAdmissionForm
-function printPreview(form, references) {
-  const batch = references.batch_id?.find(item => Number(item.value) === Number(form.batch_id))?.source
-  if (!batch) return window.alert('Choose a batch first to preview the admission form.')
-  const institute = session.activeInstitute
-  const d = {
-    ...form,
-    institute_name: institute?.name || '',
-    mis_code: institute?.mis_code || '',
-    trade_name: batch.trade_name,
-    shift_name: batch.shift_name,
-    unit_number: batch.unit_number,
-    batch_code: batch.batch_code,
-    academic_year: batch.dgt_session,
-    is_dual_mode: Number(batch.is_dst_affiliated) === 1,
-    entry_qualification: batch.entry_qualification,
-    entry_subjects: batch.entry_subjects,
-    eligibility_subject_basis: form.qualifications?.find(q => q.qualification_level === form.eligibility_qualification)?.subject_basis || '',
-    eligibility_verified_on: null,
-    eligibility_verified_by: '',
-    state_registration_number: '',
-    prn: '',
-    portal_status: 'NOT_TRACKED',
-    application_number: '',
-    admission_status: 'PENDING',
-    admission_undertaking: form.admission_undertaking === 'Yes',
-    declared_on: new Date().toISOString().slice(0, 10),
-    uid_masked: form.uid_on_record || 'Not given',
-  }
-  printAdmissionForm(d) || window.alert('Allow pop-ups for this site to print the admission form.')
-}
 const QUALIFICATION_LABELS = { subject_basis: 'Subjects', vocational_subject: 'Vocational subject', vocational_sector: 'Sector', equivalence_basis: 'Equivalence basis',
   board_university: 'Board / University', institution_name: 'School / College', roll_number: 'Roll number', roll_number_absent_reason: 'No roll number (reason)', passing_year: 'Passing year',
   total_marks: 'Total marks', obtained_marks: 'Obtained marks', mathematics_passed: 'Mathematics', science_passed: 'Science' }
@@ -796,13 +765,7 @@ const definition = {
 }
 </script>
 <template>
-  <RecordDraft :definition="definition">
-    <template #form-context="{ section, form, references }">
-      <div v-if="['application', 'resubmit'].includes(section.id)">
-        <Button label="Print preview" icon="pi pi-print" severity="secondary" outlined @click="printPreview(form, references)" />
-      </div>
-    </template>
-  </RecordDraft>
+  <RecordDraft :definition="definition" />
 
   <Dialog v-model:visible="studentLoginDialog" modal header="Create student login" :style="{ width: 'min(600px, 96vw)' }">
     <form v-if="!studentLoginResult" class="flex flex-column gap-3" @submit.prevent="createStudentLogin">
