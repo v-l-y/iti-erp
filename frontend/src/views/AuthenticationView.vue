@@ -472,8 +472,8 @@ async function savePermissions() {
         </div>
         <fieldset class="border-1 surface-border border-round p-3 m-0 flex flex-column gap-2">
           <legend class="font-semibold px-1">Student permissions for this institute</legend>
-          <div v-for="[code, label] in permissionChoices" :key="code" class="flex align-items-center gap-2">
-            <Checkbox v-model="studentPermissions" :input-id="'student-perm-' + code" :value="code" :disabled="code === 'institute.view'" />
+          <div v-for="[code, label] in studentPermissionChoices" :key="code" class="flex align-items-center gap-2">
+            <Checkbox v-model="studentPermissions" :input-id="'student-perm-' + code" :value="code" :disabled="code === 'student.profile.view'" />
             <label :for="'student-perm-' + code">{{ label }}</label>
           </div>
         </fieldset>
