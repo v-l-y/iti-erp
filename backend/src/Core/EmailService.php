@@ -223,7 +223,8 @@ final class EmailService
     public function sendPasswordReset(string $toEmail, string $toName, string $resetToken, int $expiryMinutes = 30, ?string $instituteName = null): bool
     {
         $label = $this->label($instituteName);
-        $resetUrl = $this->config['app_url'] . '/reset-password?token=' . rawurlencode($resetToken);
+        // The code travels in the URL fragment, which browsers never send to the server (no access-log copy).
+        $resetUrl = $this->config['app_url'] . '/login#reset_token=' . rawurlencode($resetToken);
         $template = $this->renderTemplate('password-reset', [
             'toName' => $toName,
             'resetUrl' => $resetUrl,
@@ -248,7 +249,7 @@ final class EmailService
      */
     public function sendPrincipalInvitation(string $toEmail, string $toName, string $invitationToken, int $expiryHours = 24): bool
     {
-        $acceptUrl = $this->config['app_url'] . '/activate?token=' . rawurlencode($invitationToken);
+        $acceptUrl = $this->config['app_url'] . '/login#invite_token=' . rawurlencode($invitationToken);
         $template = $this->renderTemplate('principal-invitation', [
             'toName' => $toName,
             'acceptUrl' => $acceptUrl,

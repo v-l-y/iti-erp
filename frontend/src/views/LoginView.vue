@@ -30,10 +30,13 @@ const submitLabel = computed(() => mode.value === 'login' ? 'Sign in'
   : mode.value === 'reset' || mode.value === 'temporary' ? 'Update password'
   : 'Activate account')
 
-const resetLink = new URLSearchParams(window.location.hash.slice(1)).get('reset_token')
-if (resetLink) {
-  mode.value = 'reset'
-  token.value = resetLink
+// Email links carry the one-time code in the fragment: /login#reset_token=… or /login#invite_token=…
+const linkParams = new URLSearchParams(window.location.hash.slice(1))
+const resetLink = linkParams.get('reset_token')
+const inviteLink = linkParams.get('invite_token')
+if (resetLink || inviteLink) {
+  mode.value = resetLink ? 'reset' : 'invite'
+  token.value = resetLink || inviteLink
   window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
 }
 

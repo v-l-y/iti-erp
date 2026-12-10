@@ -43,6 +43,9 @@ const router = createRouter({
   routes: [
     { path: '/', redirect: '/app' },
     { path: '/login', component: LoginView },
+    // Links in emails sent before 10.12.2026 used these paths with ?token=…; open the matching login form.
+    { path: '/activate', redirect: to => ({ path: '/login', query: {}, hash: `#invite_token=${encodeURIComponent(String(to.query.token || ''))}` }) },
+    { path: '/reset-password', redirect: to => ({ path: '/login', query: {}, hash: `#reset_token=${encodeURIComponent(String(to.query.token || ''))}` }) },
     { path: '/ui', component: AppShell, children: workspaceChildren() },
     { path: '/app', component: AppShell, meta: { requiresAuth: true }, children: workspaceChildren() },
     { path: '/:pathMatch(.*)*', component: NotFoundView },
