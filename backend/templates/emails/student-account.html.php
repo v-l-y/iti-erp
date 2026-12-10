@@ -12,6 +12,7 @@
   - string $username           Sign-in username
   - string $temporaryPassword  Generated temporary password
   - string $loginUrl           Frontend login URL
+  - string|null $supportEmail ERP support mailbox (EMAIL_ADMINISTRATOR), added by renderTemplate
   - string $appUrl             Application frontend URL
 -->
 <body style="margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background-color:#f5f5f5;">
@@ -44,6 +45,7 @@
                 <p style="margin:0 0 8px;font-size:13px;color:#888;">Keep this password secure and do not share it.</p>
                 <p style="margin:0;font-size:13px;color:#888;">If you were not expecting this account, please contact your institute office.</p>
                 <hr style="border:none;border-top:1px solid #eee;margin:24px 0;">
+                <?php if (!empty($supportEmail)): ?><p style="margin:0 0 12px;font-size:12px;color:#888;text-align:center;">Problem with the ERP itself? Email <a href="mailto:<?= htmlspecialchars($supportEmail, ENT_QUOTES, 'UTF-8') ?>" style="color:#2563eb;"><?= htmlspecialchars($supportEmail, ENT_QUOTES, 'UTF-8') ?></a>. For admission, fee or exam questions, contact your institute office.</p><?php endif; ?>
                 <p style="margin:0;font-size:12px;color:#aaa;text-align:center;">&copy; <?= date('Y') ?> <?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?></p>
             </td>
         </tr>

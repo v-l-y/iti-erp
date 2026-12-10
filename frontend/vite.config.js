@@ -22,7 +22,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('/node_modules/primevue/datatable') || id.includes('/node_modules/primevue/column')) return 'primevue-table'
+          // One chunk for all of PrimeVue: splitting DataTable/Column out made a circular chunk pair that
+          // crashed at load ("Cannot read properties of undefined (reading 'extend')") and left a blank page.
           if (id.includes('/node_modules/primevue/')) return 'primevue-controls'
           if (id.includes('/node_modules/@primeuix/')) return 'primevue-theme'
           if (id.includes('/node_modules/vue/') || id.includes('/node_modules/@vue/') || id.includes('/node_modules/vue-router/')) return 'vue-vendor'

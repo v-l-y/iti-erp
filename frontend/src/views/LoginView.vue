@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiLogin, apiMutate, apiPost } from '../lib/api'
 import { refreshSession } from '../lib/session'
+import { SUPPORT_EMAIL } from '../lib/support'
 
 const route = useRoute()
 const router = useRouter()
@@ -169,6 +170,7 @@ async function submit() {
               <Button v-if="mode === 'reset' || mode === 'forgot'" label="Back to sign in" variant="link" class="align-self-start p-0" @click="mode = 'login'" />
               <Button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'temporary'" :label="mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in'" variant="link" class="align-self-start p-0" @click="mode = mode === 'login' ? 'invite' : 'login'" />
             </div>
+            <small class="text-color-secondary">Problem with the ERP itself? Email <a :href="`mailto:${SUPPORT_EMAIL}`">{{ SUPPORT_EMAIL }}</a>. For admission, fee or exam questions, contact your institute office.</small>
           </div>
         </template>
       </Card>

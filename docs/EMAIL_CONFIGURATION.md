@@ -41,6 +41,14 @@ account and student login emails, and a password reset for a user who belongs to
 "SRI SANT LOCHAN PVT ITI: your ITI ERP student login"). The Principal invitation, sent before the institute exists,
 and a reset for a user with no single institute use `MAIL_FROM_NAME` instead.
 
+### ERP support mailbox
+
+`EMAIL_ADMINISTRATOR` (administrator@iti-erp.in) is the ERP's own support address, for problems with the app
+itself (a bug, an error, a page that does not work). Every email names it in its footer and uses it as Reply-To
+("ITI ERP support"). The login page shows it, and every signed-in user, student included, has a "Report a problem"
+button in the header that opens an email to it with their username, role, institute, page and time (IST) filled in;
+no trainee details are added. Admission, fee and exam questions go to the institute office, not to this mailbox.
+
 ### How It Works
 | Email Type | From Address | Reply-To Address |
 |------------|--------------|------------------|

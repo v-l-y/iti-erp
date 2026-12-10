@@ -5,6 +5,7 @@
   - string $acceptUrl      Full invitation acceptance URL with token
   - string $invitationToken Raw invitation token
   - int    $expiryHours    Token expiry in hours
+  - string|null $supportEmail ERP support mailbox (EMAIL_ADMINISTRATOR), added by renderTemplate
   - string $appUrl         Application frontend URL
 -->
 <?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?> - Principal Invitation
@@ -22,4 +23,7 @@ You will be asked to set a secure password (minimum 12 characters) when you acce
 If you were not expecting this invitation, please contact the sender or ignore this email.
 
 ---
+<?php if (!empty($supportEmail)): ?>Problem with the ERP itself? Email <?= $supportEmail . "\n" ?>For admission, fee or exam questions, contact your institute office.
+
+<?php endif; ?>
 &copy; <?= date('Y') ?> <?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?>

@@ -15,7 +15,7 @@ require_once __DIR__ . '/ApiConfig.php';
  *   MAIL_FROM_NAME=ITI ERP
  *   APP_URL=http://127.0.0.1:5173  (frontend URL for links)
  *   EMAIL_PRINCIPAL=principal@iti-erp.in     (Reply-To for principal emails)
- *   EMAIL_ADMINISTRATOR=administrator@iti-erp.in  (Reply-To for admin emails)
+ *   EMAIL_ADMINISTRATOR=administrator@iti-erp.in  (ERP support mailbox: Reply-To, and named in every email)
  *
  * For Hostinger (iti-erp.in):
  *   SMTP_HOST=smtp.hostinger.com
@@ -75,6 +75,11 @@ final class EmailService
     /**
      * Official name of the one institute a user is active in, or null for none or several.
      */
+    private function supportName(): string
+    {
+        return $this->config['from_name'] . ' support';
+    }
+
     public static function instituteNameForUser(PDO $pdo, int $userId): ?string
     {
         $query = $pdo->prepare(
@@ -198,6 +203,8 @@ final class EmailService
             throw new RuntimeException("Email template not found: $templateName");
         }
 
+        // ERP support mailbox (EMAIL_ADMINISTRATOR): for problems with the app itself, shown in every email.
+        $vars['supportEmail'] = $vars['supportEmail'] ?? $this->config['administrator_email'];
         extract($vars);
         ob_start();
         include $htmlPath;
@@ -232,7 +239,7 @@ final class EmailService
             $template['html'],
             $template['text'],
             $this->config['administrator_email'],
-            $label . ' Administrator'
+            $this->supportName()
         );
     }
 
@@ -256,8 +263,8 @@ final class EmailService
             'Invitation to join ' . $this->config['from_name'] . ' as Principal',
             $template['html'],
             $template['text'],
-            $this->config['principal_email'],
-            $this->config['from_name'] . ' Principal'
+            $this->config['principal_email'] ?? $this->config['administrator_email'],
+            $this->config['principal_email'] !== null ? $this->config['from_name'] . ' Principal' : $this->supportName()
         );
     }
 
@@ -282,7 +289,7 @@ final class EmailService
             $template['html'],
             $template['text'],
             $this->config['administrator_email'],
-            $label . ' Administrator'
+            $this->supportName()
         );
     }
 
@@ -306,7 +313,7 @@ final class EmailService
             $template['html'],
             $template['text'],
             $this->config['administrator_email'],
-            $label . ' Administrator'
+            $this->supportName()
         );
     }
 }

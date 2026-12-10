@@ -5,6 +5,7 @@
   - string $username           Sign-in username
   - string $temporaryPassword  Generated temporary password
   - string $loginUrl           Frontend login URL
+  - string|null $supportEmail ERP support mailbox (EMAIL_ADMINISTRATOR), added by renderTemplate
   - string $appUrl             Application frontend URL
 -->
 <?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?> - Administrator Account
@@ -25,4 +26,7 @@ Keep this password secure and do not share it.
 If you were not expecting this account, please contact your institute Principal.
 
 ---
+<?php if (!empty($supportEmail)): ?>Problem with the ERP itself? Email <?= $supportEmail . "\n" ?>For admission, fee or exam questions, contact your institute office.
+
+<?php endif; ?>
 &copy; <?= date('Y') ?> <?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?>

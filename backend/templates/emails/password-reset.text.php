@@ -5,6 +5,7 @@
   - string $resetUrl       Full password reset URL with token
   - string $resetToken     Raw reset token
   - int    $expiryMinutes  Token expiry in minutes
+  - string|null $supportEmail ERP support mailbox (EMAIL_ADMINISTRATOR), added by renderTemplate
   - string $appUrl         Application frontend URL
 -->
 <?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?> - Password Reset
@@ -22,4 +23,7 @@ If you didn't request this, you can safely ignore this email.
 For security, this token can only be used once.
 
 ---
+<?php if (!empty($supportEmail)): ?>Problem with the ERP itself? Email <?= $supportEmail . "\n" ?>For admission, fee or exam questions, contact your institute office.
+
+<?php endif; ?>
 &copy; <?= date('Y') ?> <?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?>

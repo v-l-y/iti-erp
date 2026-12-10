@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { canSee, clearSession, refreshSession, session } from '../lib/session'
 import { apiLogout } from '../lib/api'
+import { supportMailto } from '../lib/support'
 import { navigationGroups, currentNavigation } from '../navigation'
 
 const route = useRoute()
@@ -23,6 +24,12 @@ const pageTitle = computed(() => currentItem.value?.label || 'ITI ERP')
 const breadcrumbHome = computed(() => ({ icon: 'pi pi-home', route: previewMode.value ? '/ui' : '/app' }))
 const breadcrumbItems = computed(() => [{ label: pageTitle.value }])
 const roleLabel = computed(() => session.role || (session.firstSetupAvailable ? 'Institute setup pending' : 'No role loaded'))
+const reportProblemLink = computed(() => supportMailto({
+  institute: session.activeInstitute?.official_name || '',
+  username: session.user?.username || '',
+  role: session.role || '',
+  page: typeof window === 'undefined' ? route.fullPath : window.location.origin + route.fullPath,
+}))
 const userInitial = computed(() => (session.user?.username || session.user?.email || 'U').charAt(0).toUpperCase())
 const statusValue = computed(() => previewMode.value ? 'LOCAL PREVIEW' : (session.status === 'authenticated' ? 'CONNECTED' : 'SESSION REQUIRED'))
 const statusSeverity = computed(() => previewMode.value ? 'warn' : (session.status === 'authenticated' ? 'success' : 'secondary'))
@@ -146,6 +153,18 @@ async function signOut() {
         <div class="flex align-items-center gap-2">
           <Tag class="hidden sm:inline-flex" :value="statusValue" :severity="statusSeverity" />
           <Tag class="role-chip" :value="roleLabel" severity="secondary" />
+          <Button
+            v-if="!previewMode"
+            as="a"
+            :href="reportProblemLink"
+            label="Report a problem"
+            aria-label="Report a problem by email to ERP support"
+            :pt="{ label: { class: 'hidden lg:inline' } }"
+            icon="pi pi-envelope"
+            severity="secondary"
+            text
+            size="small"
+          />
           <Avatar :label="userInitial" shape="circle" :title="session.user?.email || 'Signed-in user'" />
           <Button
             v-if="!previewMode"
