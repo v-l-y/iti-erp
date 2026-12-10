@@ -94,6 +94,12 @@ final class FeeApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('CTS_TRADE_NOT_FOUND', 'Selected CTS trade is not active.', 422);
             }
+            $unit = $pdo->prepare("SELECT id FROM trade_units WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE' AND affiliation_status = 'AFFILIATED' LIMIT 1");
+            $unit->execute([$instituteId, $tradeId]);
+            if (!$unit->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('CTS_TRADE_NOT_IN_INSTITUTE', 'This trade has no affiliated unit in this institute.', 422);
+            }
             if (!$version) {
                 // Applicability is institute + CTS trade: the next version follows the trade's highest one.
                 $next = $pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? FOR UPDATE');

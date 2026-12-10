@@ -13,7 +13,18 @@ final class InstituteOperationsApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
 
         $statusFilter = $this->request->query('include_inactive', '') === '1' ? '' : " WHERE status = 'ACTIVE'";
-        if ($kind === 'cts-trades') {
+        if ($kind === 'cts-trades' && $this->request->query('scope', '') === 'institute') {
+            // Only the trades this institute runs: those with an active, affiliated unit.
+            $stmt = $this->db->prepare(
+                "SELECT DISTINCT t.id, t.trade_name, t.dgt_trade_code, t.trade_code, t.duration_months, t.unit_strength, t.status
+                 FROM cts_trades t
+                 JOIN trade_units u ON u.cts_trade_id = t.id
+                 WHERE u.institute_id = ? AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED'
+                   AND t.status = 'ACTIVE'
+                 ORDER BY t.trade_name, t.id"
+            );
+            $stmt->execute([$instituteId]);
+        } elseif ($kind === 'cts-trades') {
             $stmt = $this->db->query(
                 "SELECT id, trade_name, dgt_trade_code, trade_code, duration_months, unit_strength, status
                  FROM cts_trades{$statusFilter} ORDER BY trade_name, id"
