@@ -1462,18 +1462,10 @@ final class AcademicAdmissionApi extends ApiModule
         return $ids;
     }
 
-    /** APP/<session year>/<5-digit serial>, numbered per institute and session; the institute row serialises numbering. */
+    /** Application numbers are issued by the shared DocumentNumber helper; see there for the format. */
     private function nextApplicationNumber(int $instituteId, int $sessionYear): string
     {
-        $this->db->prepare('SELECT id FROM institutes WHERE id = ? FOR UPDATE')->execute([$instituteId]);
-        $prefix = "APP/{$sessionYear}/";
-        $last = $this->db->prepare(
-            // Locking read, so the number never depends on the transaction's snapshot. (Today the batch lock already
-            // serialises admissions of one session, the numbering series, by locking the session row; this keeps it safe if that changes.)
-            'SELECT MAX(CAST(SUBSTRING(application_number, ?) AS UNSIGNED)) FROM admissions WHERE institute_id = ? AND application_number LIKE ? FOR UPDATE'
-        );
-        $last->execute([strlen($prefix) + 1, $instituteId, $prefix . '%']);
-        return $prefix . str_pad((string) (((int) $last->fetchColumn()) + 1), 5, '0', STR_PAD_LEFT);
+        return DocumentNumber::nextApplicationNumber($this->db, $instituteId, $sessionYear);
     }
 
     /**
