@@ -1,0 +1,10 @@
+# public_html/api/.htaccess: used when the API subdomain's document root is public_html/api (Hostinger's default
+# for a new subdomain) instead of public_html/api/public. Every request goes to public/index.php, which keeps
+# REQUEST_URI (/api/...) for the router. The backend code and .env under public/internal are never served.
+Options -Indexes
+DirectoryIndex disabled
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+RewriteRule ^(?:public/)?internal(?:/|$) - [F,L]
+RewriteRule ^ public/index.php [L]

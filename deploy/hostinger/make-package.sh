@@ -17,6 +17,8 @@ WEB="$OUT/public_html"
 API="$WEB/api/public"
 INTERNAL="$API/internal"
 mkdir -p "$INTERNAL/public" "$INTERNAL/database"
+# Absolute paths from here on: the frontend build runs from frontend/, where a relative OUT would point elsewhere.
+OUT="$(cd "$OUT" && pwd)"; WEB="$OUT/public_html"; API="$WEB/api/public"; INTERNAL="$API/internal"
 
 (cd "$ROOT/frontend" && VITE_API_BASE_URL="$API_ORIGIN" npx vite build --outDir "$WEB" --emptyOutDir false --logLevel warn)
 
@@ -31,6 +33,7 @@ if [ -d "$ROOT/backend/vendor" ]; then cp -r "$ROOT/backend/vendor" "$INTERNAL/v
 
 cp "$HERE/main.htaccess" "$WEB/.htaccess"
 cp "$HERE/api.htaccess" "$API/.htaccess"
+cp "$HERE/api-root.htaccess" "$WEB/api/.htaccess"
 cp "$HERE/api-index.php" "$API/index.php"
 cp "$HERE/internal.htaccess" "$INTERNAL/.htaccess"
 cp "$HERE/PACKAGE-README.txt" "$OUT/README.txt"

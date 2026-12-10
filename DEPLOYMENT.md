@@ -173,7 +173,9 @@ Its `README.txt` repeats where each folder goes.
 - Websites → `<domain>` → Advanced → PHP Configuration: PHP 8.3. The app needs `pdo_mysql` (`nd_pdo_mysql` in hPanel),
   `ctype`, `json` and `openssl`, which are on by default. `openssl` is required for Aadhaar encryption. It uses none of
   the functions shared hosting disables (`exec`, `proc_open` and so on). `mbstring` is not required.
-- Domains → Subdomains: `api.<domain>` with document root `public_html/api/public`.
+- Domains → Subdomains: `api.<domain>` with document root `public_html/api/public`. If hPanel left it at
+  `public_html/api` (its default for a new subdomain), the package's `public_html/api/.htaccess` routes every
+  request to `public/index.php` and denies `internal/`, so either root works.
 - Security → SSL: install the free certificate for `<domain>` and `api.<domain>` and switch on Force HTTPS.
   The `.htaccess` files also redirect HTTP to HTTPS. Login cannot work over plain HTTP, because the cookie is
   Secure.
@@ -235,18 +237,14 @@ Leave this first institute in place only if its data is real.
 
 **7. Daily backup on shared hosting (hPanel → Advanced → Cron Jobs):**
 
-1. With File Manager, create `~/.my.cnf` in the home folder (not under `public_html`), permission 600:
+1. The package contains `internal/bin/daily-backup.sh`. It reads the database login from `~/.my.cnf`
+   (permission 600, outside `public_html`) and creates that file once from the live `.env` if it is missing, so
+   no password appears in the cron line. If the database password changes, delete `~/.my.cnf` once.
 
-   ```ini
-   [client]
-   user=<db_user>
-   password=<db_password>
-   ```
-
-2. Add a daily cron job at 01:30. In crontab commands every `%` must be written as `\%`:
+2. Add a daily cron job at 02:00 IST (the server clock may be UTC: 20:30 UTC is 02:00 IST):
 
    ```sh
-   mkdir -p ~/backups/iti-erp && mysqldump --defaults-extra-file=~/.my.cnf --single-transaction --routines --triggers --no-tablespaces <db_name> | gzip > ~/backups/iti-erp/iti-erp-$(date +\%F).sql.gz && find ~/backups/iti-erp -name 'iti-erp-*.sql.gz' -mtime +30 -delete
+   bash ~/domains/<domain>/public_html/api/public/internal/bin/daily-backup.sh
    ```
 
    This keeps 30 days outside the web root. Download one copy a week to another place, because the hosting
