@@ -1,5 +1,5 @@
 <script setup>
-import { permissionChoices, principalPermissionChoices, studentPermissionChoices } from '../lib/permissions'
+import { permissionChoices, principalPermissionChoices } from '../lib/permissions'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
@@ -28,14 +28,6 @@ const principalEmail = ref('')
 const principalUsername = ref('')
 const principalPermissions = ref(principalPermissionChoices.map(([code]) => code))
 const invitationToken = ref('')
-const studentDialog = ref(false)
-const studentEmail = ref('')
-const studentUsername = ref('')
-const studentTemporaryPassword = ref('')
-const studentAdmissionNumber = ref('')
-const studentPermissions = ref(studentPermissionChoices.map(([code]) => code))
-const studentError = ref('')
-const studentSaving = ref(false)
 // Shown once only when the server could not email the sign-in details.
 const credentialDialog = ref(false)
 const credentialDetails = ref(null)
@@ -69,10 +61,8 @@ const route = useRoute()
 const canManage = computed(() => !route.path.startsWith('/ui') && session.permissions.includes('users.manage'))
 const canGrant = computed(() => canManage.value && session.role === 'PRINCIPAL')
 const canInvitePrincipal = computed(() => canManage.value && session.role === 'PRINCIPAL')
-const canCreateStudent = computed(() => canManage.value && session.permissions.includes('student.accounts.manage'))
 const membershipPath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/memberships` : null)
 const principalInvitePath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/principal-invitations` : null)
-const studentCreatePath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/student-users` : null)
 
 async function loadMemberships() {
   memberships.value = []
@@ -130,45 +120,6 @@ async function invitePrincipal() {
   finally { saving.value = false }
 }
 
-function openStudent() {
-  studentEmail.value = ''
-  studentUsername.value = ''
-  studentTemporaryPassword.value = ''
-  studentAdmissionNumber.value = ''
-  studentPermissions.value = studentPermissionChoices.map(([code]) => code)
-  studentError.value = ''
-  studentDialog.value = true
-}
-
-async function createStudent() {
-  studentError.value = ''
-  studentSaving.value = true
-  try {
-    const result = await apiMutate(studentCreatePath.value, {
-      email: studentEmail.value.trim(),
-      username: studentUsername.value.trim(),
-      temporary_password: studentTemporaryPassword.value,
-      // Links the login to the trainee record; without it the server matches the trainee by email.
-      application_number: studentAdmissionNumber.value.trim(),
-      permissions: studentPermissions.value,
-    })
-    const created = { username: studentUsername.value.trim(), temporary_password: studentTemporaryPassword.value }
-    studentDialog.value = false
-    studentEmail.value = ''
-    studentUsername.value = ''
-    studentTemporaryPassword.value = ''
-    studentAdmissionNumber.value = ''
-    studentPermissions.value = studentPermissionChoices.map(([code]) => code)
-    notice.value = result.email_sent ? 'Student account created. The sign-in details were emailed; they must change the temporary password at first sign-in.' : ''
-    if (!result.email_sent) {
-      credentialDetails.value = { kind: 'Student', ...created, message: 'Email was not sent; give these details to the trainee in person.' }
-      credentialCopied.value = false
-      credentialDialog.value = true
-    }
-    await loadMemberships()
-  } catch (cause) { studentError.value = cause.message }
-  finally { studentSaving.value = false }
-}
 async function copyCredentialPassword() {
   if (!credentialDetails.value) return
   try {
@@ -293,7 +244,6 @@ async function savePermissions() {
           <div class="flex flex-wrap gap-2">
             <Button v-if="canGrant" label="Create Administrator" icon="pi pi-user-plus" @click="openAdministrator" />
             <Button v-if="canInvitePrincipal" label="Invite or replace Principal" icon="pi pi-user-plus" severity="secondary" @click="principalDialog = true" />
-            <Button v-if="canCreateStudent" label="Create Student" icon="pi pi-user-plus" severity="secondary" @click="openStudent" />
           </div>
         </div>
       </template>
@@ -444,45 +394,6 @@ async function savePermissions() {
           <Button label="Close" severity="secondary" @click="principalDialog = false; invitationToken = ''" />
         </div>
       </div>
-    </Dialog>
-
-    <Dialog v-model:visible="studentDialog" modal header="Create Student User" :style="{ width: 'min(720px, 96vw)' }">
-      <form class="flex flex-column gap-3" @submit.prevent="createStudent">
-        <p class="mt-0">Create a student account linked to an admission record. The student can then sign in to the Student Portal to view their admission, fees, exams, and certificates.</p>
-        <div class="grid">
-          <div class="col-12 flex flex-column gap-2">
-            <label for="student-email">Email</label>
-            <InputText id="student-email" v-model="studentEmail" type="email" autocomplete="email" required />
-          </div>
-          <div class="col-12 flex flex-column gap-2">
-            <label for="student-username">Username</label>
-            <InputText id="student-username" v-model="studentUsername" autocomplete="off" required minlength="3" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9_]{2,49}" />
-            <small class="text-color-secondary">3–50 letters, numbers or underscore; no dots or spaces.</small>
-          </div>
-          <div class="col-12 flex flex-column gap-2">
-            <label for="student-temp-password">Temporary password</label>
-            <InputText id="student-temp-password" v-model="studentTemporaryPassword" type="password" autocomplete="new-password" required minlength="12" />
-            <small class="text-color-secondary">At least 12 characters. Share it securely.</small>
-          </div>
-          <div class="col-12 flex flex-column gap-2">
-            <label for="student-admission-number">Admission Number (optional)</label>
-            <InputText id="student-admission-number" v-model="studentAdmissionNumber" placeholder="APP/2026/00001" />
-            <small class="text-color-secondary">Link this user to an existing admission by application number.</small>
-          </div>
-        </div>
-        <fieldset class="border-1 surface-border border-round p-3 m-0 flex flex-column gap-2">
-          <legend class="font-semibold px-1">Student permissions for this institute</legend>
-          <div v-for="[code, label] in studentPermissionChoices" :key="code" class="flex align-items-center gap-2">
-            <Checkbox v-model="studentPermissions" :input-id="'student-perm-' + code" :value="code" :disabled="code === 'student.profile.view'" />
-            <label :for="'student-perm-' + code">{{ label }}</label>
-          </div>
-        </fieldset>
-        <Message v-if="studentError" severity="error" class="error-notice" :closable="false" role="alert">{{ studentError }}</Message>
-        <div class="flex justify-content-end gap-2">
-          <Button label="Cancel" severity="secondary" type="button" @click="studentDialog = false" />
-          <Button label="Create Student" icon="pi pi-user-plus" type="submit" :loading="studentSaving" />
-        </div>
-      </form>
     </Dialog>
 
     <Dialog v-model:visible="permissionsDialog" modal header="Administrator permissions" :style="{ width: 'min(720px, 96vw)' }">

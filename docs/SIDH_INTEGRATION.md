@@ -27,7 +27,7 @@ The local `admission_status` (`PENDING`, `CORRECTION_REQUIRED`, `APPROVED`, `REJ
 
 ## Email and contact uniqueness
 
-Email is optional at admission. SIDH needs a unique trainee email for the portal account, so `MIGRATED` and `SIDH_VERIFIED` are refused when no email is on record (`EMAIL_REQUIRED_FOR_PORTAL`). The register's **Add email** action (`POST /api/institutes/{id}/admissions/{id}/email`, `admission.manage`) records a missing email.
+Email is required at admission (owner decision 11 December 2026); older applications may lack one. SIDH needs a unique trainee email for the portal account, so `MIGRATED` and `SIDH_VERIFIED` are refused when no email is on record (`EMAIL_REQUIRED_FOR_PORTAL`). The register's **Add email** action (`POST /api/institutes/{id}/admissions/{id}/email`, `admission.manage`) records a missing email.
 
 Mobile, email and SRN are unique across the shared ERP database when recorded; Aadhaar is unique within an institute (`uid_hash`), and a cross-institute block is not enforced because no DGT rule was found. A future check is a logged soft check at the multi-institute/DET level, never a hard block at one ITI (project decision 6 December 2026, `docs/OPEN_DECISIONS.md`):
 

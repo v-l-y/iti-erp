@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 11 December 2026 — Student login needs a delivered email (owner decision)
+
+- Email is required on the admission form and in the bulk CSV import.
+- **Create student login** (Admission register) emails the sign-in details first; if that fails nothing is created (`422 EMAIL_NOT_SENT`). The credentials are no longer shown on screen.
+- The separate **Create Student** form on Users & permissions is removed.
+
 ## 10 December 2026 — Student accounts, single login and server-issued numbers
 
 - **A1 — Student logins:** `student.accounts.manage` is a new Administrator grant (the Principal receives it through `users.manage`). A login can be created only for an `APPROVED` admission (`ADMISSION_NOT_APPROVED`); the Admissions register has a **Create student login** action. The account email contains the username, temporary password and login link; the API returns `email_sent`, and the UI shows the credentials once when email was not sent. `STUDENT_CREATED` is audited with the actor.

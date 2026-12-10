@@ -361,7 +361,7 @@ const officialFields = [
   select('religion','Religion (optional)',[{label:'Hindu',value:'HINDU'},{label:'Muslim',value:'MUSLIM'},{label:'Christian',value:'CHRISTIAN'},{label:'Sikh',value:'SIKH'},{label:'Buddhist',value:'BUDDHIST'},{label:'Jain',value:'JAIN'},{label:'Other',value:'OTHER'}],false),
   field('mobile_number','Mobile Number','tel',true,[],'10 digits without +91 or 0; one number per trainee'),
   field('alternate_mobile','Alternate Mobile','tel',false,[],'Optional; a different number, e.g. a parent'),
-  field('email','Email ID','email',false,[],'Required for DET/SIDH portal migration; unique when given', false, null, { warnIfEmpty: 'Needed for DET/SIDH portal migration and SIDH registration' }),
+  field('email','Email ID','email',true,[],'Unique for each trainee; the student login details are sent here'),
   { ...select('category','Category',[{label:'General',value:'GENERAL'},{label:'OBC',value:'OBC'},{label:'SC',value:'SC'},{label:'ST',value:'ST'}]), group: '3. Category & disability' },
   { ...select('economically_weaker_section','Economic Weaker Section',yesNoOptions), defaultValue: 'No', hint: 'Yes only with the General category',
     dependentOptions: values => values.category && values.category !== 'GENERAL' ? [yesNoOptions[0]] : yesNoOptions },
@@ -555,9 +555,7 @@ async function prefillResubmission(values) {
 const studentLoginDialog = ref(false)
 const studentLoginSaving = ref(false)
 const studentLoginError = ref('')
-const studentLoginNotice = ref('')
-const studentLoginResult = ref(null)
-const studentLoginCopied = ref(false)
+const studentLoginCreated = ref(false)
 const studentLoginForm = ref({ application_number: '', email: '', username: '', temporary_password: '' })
 function temporaryPassword() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*'
@@ -572,9 +570,7 @@ function suggestedUsername(row) {
 }
 async function openStudentLogin(row) {
   studentLoginError.value = ''
-  studentLoginNotice.value = ''
-  studentLoginResult.value = null
-  studentLoginCopied.value = false
+  studentLoginCreated.value = false
   let detail = row
   if (!row.email) {
     try {
@@ -593,8 +589,6 @@ async function openStudentLogin(row) {
 async function copyStudentPassword() {
   try {
     await navigator.clipboard.writeText(studentLoginForm.value.temporary_password)
-    studentLoginCopied.value = true
-    setTimeout(() => { studentLoginCopied.value = false }, 1500)
   } catch {
     studentLoginError.value = 'Copy failed; select the password and copy it manually.'
   }
@@ -603,21 +597,14 @@ async function createStudentLogin() {
   studentLoginError.value = ''
   studentLoginSaving.value = true
   try {
-    const result = await apiMutate(`/api/institutes/${session.activeInstitute?.id}/student-users`, {
+    await apiMutate(`/api/institutes/${session.activeInstitute?.id}/student-users`, {
       email: studentLoginForm.value.email.trim(),
       username: studentLoginForm.value.username.trim(),
       temporary_password: studentLoginForm.value.temporary_password,
       application_number: studentLoginForm.value.application_number,
       permissions: studentPermissionChoices.map(([code]) => code),
     })
-    studentLoginResult.value = {
-      email_sent: Boolean(result.email_sent),
-      username: studentLoginForm.value.username.trim(),
-      temporary_password: studentLoginForm.value.temporary_password,
-    }
-    studentLoginNotice.value = result.email_sent
-      ? 'Student login created. The sign-in details were emailed to the trainee.'
-      : 'Email was not sent; give these details to the trainee in person.'
+    studentLoginCreated.value = true
   } catch (error) {
     studentLoginError.value = error.message || 'The student login could not be created.'
   } finally {
@@ -677,7 +664,7 @@ const definition = {
       }),
     },
     { id: 'email', menuHidden: true, serverPaging: true, writePermission: 'admission.manage', label: 'Add email', title: 'Add the trainee’s email',
-      description: 'Email is optional on the application, but DET migration and SIDH registration need it (DGT CTS calendar 2026, paras 6.1(b) and 6.2(b)). Record it here when the application has none.',
+      description: 'For an older application saved without an email. The student login, DET migration and SIDH registration need it (DGT CTS calendar 2026, paras 6.1(b) and 6.2(b)).',
       endpoint: admissionEndpoint, createLabel: 'Add email', formTitle: 'Add the trainee’s email', savedMessage: () => 'Email recorded.',
       columns: ['application_number','full_name','batch_code','admission_status','portal_status'],
       fields: [
@@ -768,8 +755,8 @@ const definition = {
   <RecordDraft :definition="definition" />
 
   <Dialog v-model:visible="studentLoginDialog" modal header="Create student login" :style="{ width: 'min(600px, 96vw)' }">
-    <form v-if="!studentLoginResult" class="flex flex-column gap-3" @submit.prevent="createStudentLogin">
-      <p class="mt-0 text-color-secondary">Application {{ studentLoginForm.application_number }} · only an approved admission can receive a login.</p>
+    <form v-if="!studentLoginCreated" class="flex flex-column gap-3" @submit.prevent="createStudentLogin">
+      <p class="mt-0 text-color-secondary">Application {{ studentLoginForm.application_number }} · the login is created only after the sign-in details are emailed to the trainee.</p>
       <div class="flex flex-column gap-2">
         <label for="student-login-email">Email</label>
         <InputText id="student-login-email" v-model="studentLoginForm.email" type="email" autocomplete="email" required />
@@ -795,18 +782,7 @@ const definition = {
       </div>
     </form>
     <div v-else class="flex flex-column gap-3">
-      <Message :severity="studentLoginResult.email_sent ? 'success' : 'warn'" :closable="false" role="status">{{ studentLoginNotice }}</Message>
-      <div v-if="!studentLoginResult.email_sent" class="surface-50 border-round p-3 flex flex-column gap-2">
-        <div><span class="text-color-secondary text-sm">Username</span><div class="font-semibold">{{ studentLoginResult.username }}</div></div>
-        <div>
-          <span class="text-color-secondary text-sm">Temporary password</span>
-          <div class="flex align-items-center gap-2">
-            <code class="font-semibold">{{ studentLoginResult.temporary_password }}</code>
-            <Button type="button" :label="studentLoginCopied ? 'Copied' : 'Copy password'" icon="pi pi-copy" size="small" severity="secondary" @click="copyStudentPassword" />
-          </div>
-        </div>
-        <small class="text-color-secondary">This password is shown only once. It is not stored or logged.</small>
-      </div>
+      <Message severity="success" :closable="false" role="status">Student login created. The sign-in details were emailed to the trainee.</Message>
       <div class="flex justify-content-end">
         <Button label="Done" severity="secondary" @click="studentLoginDialog = false" />
       </div>

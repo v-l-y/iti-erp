@@ -348,7 +348,10 @@ final class BulkOperationsApi extends ApiModule
         if (!preg_match('/^[6-9][0-9]{9}$/D', $mobile)) {
             return 'Invalid mobile number (must be 10 digits starting with 6-9).';
         }
-        if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254)) {
+        if ($email === '') {
+            return 'Email is required.';
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
             return 'Invalid email address.';
         }
         if (!in_array($student['gender'], ['MALE','FEMALE','OTHERS'], true)) {

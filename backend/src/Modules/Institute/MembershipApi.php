@@ -166,7 +166,6 @@ final class MembershipApi extends ApiModule
         }
 
         $pdo = $this->db;
-        $emailSent = false;
         $pdo->beginTransaction();
         try {
             $instituteLock = $pdo->prepare("SELECT id FROM institutes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE");
@@ -246,21 +245,29 @@ final class MembershipApi extends ApiModule
                 ApiResponse::error('ACCOUNT_CONFLICT', 'That trainee is already linked to another login.', 409);
             }
             $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'STUDENT_CREATED','SUCCESS');
-            $pdo->commit();
 
-            // Send the sign-in details only after the account is committed. The plain password is never stored or logged.
-            try {
-                $emailService = EmailService::getInstance();
-                if ($emailService->isConfigured()) {
+            // The account exists only when its sign-in details were emailed (owner decision 11 December 2026), so the
+            // email goes out before the commit. The plain password is never stored or logged.
+            $emailService = EmailService::getInstance();
+            $emailConfigured = $emailService->isConfigured();
+            $emailSent = false;
+            if ($emailConfigured) {
+                try {
                     $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login';
                     $instituteName = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
                     $instituteName->execute([$instituteId]);
                     $emailSent = $emailService->sendStudentAccountCreated($email, $username, $temporaryPassword, $loginUrl, $instituteName->fetchColumn() ?: null);
+                } catch (Throwable $error) {
+                    error_log('Student account email failed: ' . $error->getMessage());
                 }
-            } catch (Throwable $error) {
-                $emailSent = false;
-                error_log('Student account email failed: ' . $error->getMessage());
             }
+            if (!$emailSent) {
+                $pdo->rollBack();
+                ApiResponse::error('EMAIL_NOT_SENT', $emailConfigured
+                    ? 'The email could not be sent, so no student login was created. Check the email address and try again.'
+                    : 'Email sending is not set up on the server, so no student login was created.', 422);
+            }
+            $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string)$error->getCode() === '23000') ApiResponse::error('ACCOUNT_CONFLICT','Email or username is already registered.',409);

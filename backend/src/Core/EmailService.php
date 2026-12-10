@@ -124,6 +124,8 @@ final class EmailService
         try {
             $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
             $mail->isSMTP();
+            // A student login waits for this inside a database transaction; PHPMailer's default is 5 minutes.
+            $mail->Timeout = 20;
             $mail->Host = $this->config['host'];
             $mail->Port = $this->config['port'];
             $mail->SMTPAuth = true;

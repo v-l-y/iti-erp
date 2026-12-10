@@ -973,7 +973,6 @@ async function submitActionDueDate() {
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" />
             <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :invalid="Boolean(errors[field.name])" />
             <small v-if="errors[field.name]" class="text-red-500 text-xs">{{ errors[field.name] }}</small>
-            <small v-else-if="field.warnIfEmpty && !String(form[field.name] || '').trim()" class="text-yellow-600 text-xs"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i> {{ field.warnIfEmpty }}</small>
             <small v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
           </div>
           </template>

@@ -605,9 +605,12 @@ final class AcademicAdmissionApi extends ApiModule
         if (!is_string($mobile) || ($emailValue !== null && !is_string($emailValue)) || !is_string($dob)) {
             ApiResponse::error('VALIDATION_FAILED', 'Mobile, email and date of birth must be valid text values.', 422);
         }
-        // Email is optional in the final admission form (owner decision 4 December 2026); unique when given.
-        $email = $emailValue === null || trim($emailValue) === '' ? null : strtolower(trim($emailValue));
-        $emailLength = $email === null ? 0 : Text::length($email);
+        // Email is required (owner decision 11 December 2026): the student login details are sent to it.
+        $email = strtolower(trim((string) $emailValue));
+        if ($email === '') {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter the trainee email. An admission cannot be saved without it.', 422, ['fields' => ['email' => 'Enter the trainee email.']]);
+        }
+        $emailLength = Text::length($email);
         $gender = $student['gender'];
         $category = $student['category'];
         $qualification = $student['highest_qualification'];
@@ -615,7 +618,7 @@ final class AcademicAdmissionApi extends ApiModule
         $ews = $student['economically_weaker_section'];
         // Annexure-II row 2: 10 digits without the +91 or 0 prefix (Indian mobile numbers begin with 6-9).
         if (!preg_match('/^[6-9][0-9]{9}$/D', $mobile) || $emailLength === false || $emailLength > 254
-            || ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL))
+            || !filter_var($email, FILTER_VALIDATE_EMAIL)
             || !in_array($gender, ['MALE','FEMALE','OTHERS'], true)
             // SIDH upload checklist, DGT CTS calendar 2026 Annexure-II row 10: General, OBC, SC, ST only.
             || !in_array($category, ['GENERAL','OBC','SC','ST'], true)
@@ -1224,7 +1227,8 @@ final class AcademicAdmissionApi extends ApiModule
                 $legacy = $existing['perm_address_line'] === null;
                 $stateMissing = $existing['state_reservation_category'] === null;
                 $fillIn = [...($legacy ? self::BASELINE_STUDENT_FIELDS : []), ...($stateMissing ? self::STATE_STUDENT_FIELDS : []),
-                    ...($existing['full_name_hindi'] === null ? self::FORM_V2_STUDENT_FIELDS : [])];
+                    ...($existing['full_name_hindi'] === null ? self::FORM_V2_STUDENT_FIELDS : []),
+                    ...($existing['email'] === null ? ['email'] : [])];
                 $storedQualifications = $this->storedQualifications($instituteId, (int) $reuseId);
                 if (!$this->traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
                     || ($storedQualifications !== [] && !$this->qualificationsMatch($admission['qualifications'], $storedQualifications))) {
@@ -1532,7 +1536,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('OFFICIAL_SRN_LOCKED', 'The recorded State Registration Number is retained. Resolve discrepancies through the state portal.', 409);
             }
             // DGT CTS calendar 2026 paras 6.1(b)/6.2(b): the trainee's SIDH account needs a unique mobile number and email,
-            // so the email (optional on the application) must be recorded before the DET upload.
+            // so an older application saved without an email needs one before the DET upload.
             if ($admission['email'] === null && in_array($status, ['MIGRATED', 'SIDH_VERIFIED'], true)) {
                 $pdo->rollBack();
                 ApiResponse::error('EMAIL_REQUIRED_FOR_PORTAL', 'Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account.', 422,
@@ -1784,6 +1788,7 @@ final class AcademicAdmissionApi extends ApiModule
             $stateFill = [
                 ...($storedRow['state_reservation_category'] === null ? array_intersect_key($student, array_flip(self::STATE_STUDENT_FIELDS)) : []),
                 ...($storedRow['full_name_hindi'] === null ? array_intersect_key($student, array_flip(self::FORM_V2_STUDENT_FIELDS)) : []),
+                ...($storedRow['email'] === null ? ['email' => $student['email']] : []),
             ];
             $this->requireAadhaarOnRecord($student, $storedRow);
             $this->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], $admissionId);
