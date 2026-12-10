@@ -7,7 +7,7 @@
 </head>
 <!--
   Template variables (provided by EmailService::renderTemplate via extract($vars)):
-  - string $appName            Application name (from MAIL_FROM_NAME)
+  - string $appName            Institute name, or MAIL_FROM_NAME when no institute applies
   - string $toName             Recipient's name
   - string $username           Sign-in username
   - string $temporaryPassword  Generated temporary password

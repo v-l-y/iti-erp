@@ -33,6 +33,14 @@ EMAIL_PRINCIPAL=principal@iti-erp.in
 EMAIL_ADMINISTRATOR=administrator@iti-erp.in
 ```
 
+### Institute name in emails
+
+`MAIL_FROM_NAME` is the From display name of every email and stays the same for all institutes. Emails sent for
+an institute name it in the subject and text, from the institute's official name in the ERP: the Administrator
+account and student login emails, and a password reset for a user who belongs to exactly one institute (for example
+"SRI SANT LOCHAN PVT ITI: your ITI ERP student login"). The Principal invitation, sent before the institute exists,
+and a reset for a user with no single institute use `MAIL_FROM_NAME` instead.
+
 ### How It Works
 | Email Type | From Address | Reply-To Address |
 |------------|--------------|------------------|

@@ -62,6 +62,30 @@ final class EmailService
         return self::$instance;
     }
 
+    /**
+     * Name shown in an email's subject and text: the institute it is sent for, or MAIL_FROM_NAME when no
+     * institute applies. The From display name always stays MAIL_FROM_NAME.
+     */
+    private function label(?string $instituteName): string
+    {
+        $name = trim(preg_replace('/\s+/', ' ', (string) $instituteName));
+        return $name !== '' ? $name : (string) $this->config['from_name'];
+    }
+
+    /**
+     * Official name of the one institute a user is active in, or null for none or several.
+     */
+    public static function instituteNameForUser(PDO $pdo, int $userId): ?string
+    {
+        $query = $pdo->prepare(
+            "SELECT DISTINCT i.official_name FROM user_institute_roles r JOIN institutes i ON i.id = r.institute_id
+             WHERE r.user_id = ? AND r.status = 'ACTIVE' LIMIT 2"
+        );
+        $query->execute([$userId]);
+        $names = $query->fetchAll(PDO::FETCH_COLUMN);
+        return count($names) === 1 ? (string) $names[0] : null;
+    }
+
     public function isConfigured(): bool
     {
         return $this->config['host'] !== null && $this->config['username'] !== null;
@@ -189,25 +213,26 @@ final class EmailService
     /**
      * Send password reset email.
      */
-    public function sendPasswordReset(string $toEmail, string $toName, string $resetToken, int $expiryMinutes = 30): bool
+    public function sendPasswordReset(string $toEmail, string $toName, string $resetToken, int $expiryMinutes = 30, ?string $instituteName = null): bool
     {
+        $label = $this->label($instituteName);
         $resetUrl = $this->config['app_url'] . '/reset-password?token=' . rawurlencode($resetToken);
         $template = $this->renderTemplate('password-reset', [
             'toName' => $toName,
             'resetUrl' => $resetUrl,
             'resetToken' => $resetToken,
             'expiryMinutes' => $expiryMinutes,
-            'appName' => $this->config['from_name'],
+            'appName' => $label,
             'appUrl' => $this->config['app_url'],
         ]);
         // Use administrator email as Reply-To for password resets
         return $this->send(
             [['email' => $toEmail, 'name' => $toName]],
-            'Reset your ' . $this->config['from_name'] . ' password',
+            $label . ': reset your password',
             $template['html'],
             $template['text'],
             $this->config['administrator_email'],
-            $this->config['from_name'] . ' Administrator'
+            $label . ' Administrator'
         );
     }
 
@@ -239,47 +264,49 @@ final class EmailService
     /**
      * Send Administrator invitation email (created by Principal).
      */
-    public function sendAdministratorInvitation(string $toEmail, string $toName, string $username, string $temporaryPassword, string $loginUrl): bool
+    public function sendAdministratorInvitation(string $toEmail, string $toName, string $username, string $temporaryPassword, string $loginUrl, ?string $instituteName = null): bool
     {
+        $label = $this->label($instituteName);
         $template = $this->renderTemplate('administrator-invitation', [
             'toName' => $toName,
             'username' => $username,
             'temporaryPassword' => $temporaryPassword,
             'loginUrl' => $loginUrl,
-            'appName' => $this->config['from_name'],
+            'appName' => $label,
             'appUrl' => $this->config['app_url'],
         ]);
         // Use administrator email as Reply-To for administrator invitations
         return $this->send(
             [['email' => $toEmail, 'name' => $toName]],
-            'Your ' . $this->config['from_name'] . ' Administrator account',
+            $label . ': your ITI ERP Administrator account',
             $template['html'],
             $template['text'],
             $this->config['administrator_email'],
-            $this->config['from_name'] . ' Administrator'
+            $label . ' Administrator'
         );
     }
 
     /**
      * Send a student portal account email (created by the Principal or an Administrator).
      */
-    public function sendStudentAccountCreated(string $toEmail, string $username, string $temporaryPassword, string $loginUrl): bool
+    public function sendStudentAccountCreated(string $toEmail, string $username, string $temporaryPassword, string $loginUrl, ?string $instituteName = null): bool
     {
+        $label = $this->label($instituteName);
         $template = $this->renderTemplate('student-account', [
             'toName' => $username,
             'username' => $username,
             'temporaryPassword' => $temporaryPassword,
             'loginUrl' => $loginUrl,
-            'appName' => $this->config['from_name'],
+            'appName' => $label,
             'appUrl' => $this->config['app_url'],
         ]);
         return $this->send(
             [['email' => $toEmail, 'name' => $username]],
-            'Your ' . $this->config['from_name'] . ' student portal account',
+            $label . ': your ITI ERP student login',
             $template['html'],
             $template['text'],
             $this->config['administrator_email'],
-            $this->config['from_name'] . ' Administrator'
+            $label . ' Administrator'
         );
     }
 }

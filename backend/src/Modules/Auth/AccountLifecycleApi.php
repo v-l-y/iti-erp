@@ -230,7 +230,7 @@ final class AccountLifecycleApi extends ApiModule
                 // Send email asynchronously (fire-and-forget)
                 $emailService = EmailService::getInstance();
                 if ($emailService->isConfigured()) {
-                    $emailService->sendPasswordReset($user['email'], $user['username'], $token, 30);
+                    $emailService->sendPasswordReset($user['email'], $user['username'], $token, 30, EmailService::instituteNameForUser($pdo, (int) $user['id']));
                 }
             } catch (Throwable $error) {
                 if ($pdo->inTransaction()) {

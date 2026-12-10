@@ -108,7 +108,9 @@ final class MembershipApi extends ApiModule
                 $emailService = EmailService::getInstance();
                 if ($emailService->isConfigured()) {
                     $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login';
-                    $emailSent = $emailService->sendAdministratorInvitation($email, $username, $username, $temporaryPassword, $loginUrl);
+                    $instituteName = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
+                    $instituteName->execute([$instituteId]);
+                    $emailSent = $emailService->sendAdministratorInvitation($email, $username, $username, $temporaryPassword, $loginUrl, $instituteName->fetchColumn() ?: null);
                 }
             } catch (Throwable $error) {
                 $emailSent = false;
@@ -251,7 +253,9 @@ final class MembershipApi extends ApiModule
                 $emailService = EmailService::getInstance();
                 if ($emailService->isConfigured()) {
                     $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login';
-                    $emailSent = $emailService->sendStudentAccountCreated($email, $username, $temporaryPassword, $loginUrl);
+                    $instituteName = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
+                    $instituteName->execute([$instituteId]);
+                    $emailSent = $emailService->sendStudentAccountCreated($email, $username, $temporaryPassword, $loginUrl, $instituteName->fetchColumn() ?: null);
                 }
             } catch (Throwable $error) {
                 $emailSent = false;

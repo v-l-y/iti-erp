@@ -1,6 +1,6 @@
 <!--
   Template variables (provided by EmailService::renderTemplate via extract($vars)):
-  - string $appName            Application name (from MAIL_FROM_NAME)
+  - string $appName            Institute name, or MAIL_FROM_NAME when no institute applies
   - string $toName             Recipient name
   - string $username           Sign-in username
   - string $temporaryPassword  Generated temporary password
@@ -13,7 +13,7 @@ Hello <?= htmlspecialchars($toName ?? '', ENT_QUOTES, 'UTF-8') ?>,
 
 Your student portal account has been created on <?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?>.
 
-Username: <?= htmlspecialchars($username ?? '', ENT_QUOTES, 'UTF-8') ?>
+Username: <?= htmlspecialchars($username ?? '', ENT_QUOTES, 'UTF-8') . "\n" ?>
 Temporary Password: <?= htmlspecialchars($temporaryPassword ?? '', ENT_QUOTES, 'UTF-8') ?>
 
 Sign in at: <?= htmlspecialchars($loginUrl ?? '', ENT_QUOTES, 'UTF-8') ?>

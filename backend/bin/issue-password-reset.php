@@ -49,7 +49,7 @@ final class IssuePasswordResetCommand
         if ($sendEmail) {
             $emailService = EmailService::getInstance();
             if ($emailService->isConfigured()) {
-                $sent = $emailService->sendPasswordReset($user['email'], $user['username'], $token, 30);
+                $sent = $emailService->sendPasswordReset($user['email'], $user['username'], $token, 30, EmailService::instituteNameForUser($pdo, (int) $user['id']));
                 fwrite(STDOUT, $sent ? "Reset email sent to {$user['email']}\n" : "Email service configured but sending failed\n");
             } else {
                 fwrite(STDERR, "Email service not configured (SMTP_HOST/SMTP_USERNAME not set); token printed above\n");

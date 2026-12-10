@@ -1,6 +1,6 @@
 <!--
   Template variables (provided by EmailService::renderTemplate via extract($vars)):
-  - string $appName        Application name (from MAIL_FROM_NAME)
+  - string $appName        Institute name, or MAIL_FROM_NAME when no institute applies
   - string $toName         Recipient's name
   - string $acceptUrl      Full invitation acceptance URL with token
   - string $invitationToken Raw invitation token
