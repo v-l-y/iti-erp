@@ -9,6 +9,7 @@
   Template variables (provided by EmailService::renderTemplate via extract($vars)):
   - string $appName            Application name (from MAIL_FROM_NAME)
   - string $toName             Recipient's name
+  - string $username           Sign-in username
   - string $temporaryPassword  Generated temporary password
   - string $loginUrl           Frontend login URL
   - string $appUrl             Application frontend URL
@@ -24,6 +25,8 @@
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                     <tr>
                         <td style="background:#f8f9fa;border:1px solid #e2e8f0;border-radius:6px;padding:16px;text-align:center;">
+                            <p style="margin:0 0 6px;font-size:13px;color:#666;">Username</p>
+                            <p style="margin:0 0 14px;font-family:monospace;font-size:18px;color:#1a1a2e;font-weight:600;"><?= htmlspecialchars($username ?? '', ENT_QUOTES, 'UTF-8') ?></p>
                             <p style="margin:0 0 8px;font-size:13px;color:#666;">Temporary Password</p>
                             <p style="margin:0;font-family:monospace;font-size:18px;color:#1a1a2e;font-weight:600;letter-spacing:1px;"><?= htmlspecialchars($temporaryPassword ?? '', ENT_QUOTES, 'UTF-8') ?></p>
                         </td>

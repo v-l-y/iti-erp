@@ -36,6 +36,10 @@ const studentAdmissionNumber = ref('')
 const studentPermissions = ref(studentPermissionChoices.map(([code]) => code))
 const studentError = ref('')
 const studentSaving = ref(false)
+// Shown once only when the server could not email the sign-in details.
+const credentialDialog = ref(false)
+const credentialDetails = ref(null)
+const credentialCopied = ref(false)
 // Operations need the corresponding register to be visible in the workspace.
 const permissionViews = {
   'admission.portal': 'admission.view', 'admission.manage': 'admission.view', 'admission.review': 'admission.view',
@@ -65,7 +69,7 @@ const route = useRoute()
 const canManage = computed(() => !route.path.startsWith('/ui') && session.permissions.includes('users.manage'))
 const canGrant = computed(() => canManage.value && session.role === 'PRINCIPAL')
 const canInvitePrincipal = computed(() => canManage.value && session.role === 'PRINCIPAL')
-const canCreateStudent = computed(() => canManage.value && session.role === 'PRINCIPAL')
+const canCreateStudent = computed(() => canManage.value && session.permissions.includes('student.accounts.manage'))
 const membershipPath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/memberships` : null)
 const principalInvitePath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/principal-invitations` : null)
 const studentCreatePath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/student-users` : null)
@@ -85,17 +89,25 @@ async function grantAdministrator() {
   error.value = ''
   saving.value = true
   try {
-    await apiMutate(membershipPath.value, {
+    const result = await apiMutate(membershipPath.value, {
       email: email.value.trim(),
       username: administratorUsername.value.trim(),
       temporary_password: temporaryPassword.value,
       permissions: administratorPermissions.value,
     })
+    const created = { username: administratorUsername.value.trim(), temporary_password: temporaryPassword.value }
     grantDialog.value = false
     email.value = ''
     administratorUsername.value = ''
     temporaryPassword.value = ''
-    notice.value = 'Administrator account created. They must change the temporary password at first sign-in.'
+    notice.value = result.email_sent
+      ? 'Administrator account created. The sign-in details were emailed; they must change the temporary password at first sign-in.'
+      : ''
+    if (!result.email_sent) {
+      credentialDetails.value = { kind: 'Administrator', ...created, message: 'Email was not sent; give these details to the user in person.' }
+      credentialCopied.value = false
+      credentialDialog.value = true
+    }
     await loadMemberships()
   } catch (cause) { error.value = cause.message }
   finally { saving.value = false }
@@ -132,7 +144,7 @@ async function createStudent() {
   studentError.value = ''
   studentSaving.value = true
   try {
-    await apiMutate(studentCreatePath.value, {
+    const result = await apiMutate(studentCreatePath.value, {
       email: studentEmail.value.trim(),
       username: studentUsername.value.trim(),
       temporary_password: studentTemporaryPassword.value,
@@ -140,16 +152,30 @@ async function createStudent() {
       application_number: studentAdmissionNumber.value.trim(),
       permissions: studentPermissions.value,
     })
+    const created = { username: studentUsername.value.trim(), temporary_password: studentTemporaryPassword.value }
     studentDialog.value = false
     studentEmail.value = ''
     studentUsername.value = ''
     studentTemporaryPassword.value = ''
     studentAdmissionNumber.value = ''
     studentPermissions.value = studentPermissionChoices.map(([code]) => code)
-    notice.value = 'Student account created. They must change the temporary password at first sign-in.'
+    notice.value = result.email_sent ? 'Student account created. The sign-in details were emailed; they must change the temporary password at first sign-in.' : ''
+    if (!result.email_sent) {
+      credentialDetails.value = { kind: 'Student', ...created, message: 'Email was not sent; give these details to the trainee in person.' }
+      credentialCopied.value = false
+      credentialDialog.value = true
+    }
     await loadMemberships()
   } catch (cause) { studentError.value = cause.message }
   finally { studentSaving.value = false }
+}
+async function copyCredentialPassword() {
+  if (!credentialDetails.value) return
+  try {
+    await navigator.clipboard.writeText(credentialDetails.value.temporary_password)
+    credentialCopied.value = true
+    setTimeout(() => { credentialCopied.value = false }, 1500)
+  } catch { error.value = 'Copy failed; select the password and copy it manually.' }
 }
 function openRevoke(membership) {
   selectedMembership.value = membership
@@ -475,6 +501,25 @@ async function savePermissions() {
           <Button label="Save permissions" icon="pi pi-check" type="submit" :loading="saving" />
         </div>
       </form>
+    </Dialog>
+    <Dialog v-model:visible="credentialDialog" modal header="Sign-in details not emailed" :style="{ width: 'min(560px, 96vw)' }" @hide="credentialDetails = null">
+      <div v-if="credentialDetails" class="flex flex-column gap-3">
+        <Message severity="warn" :closable="false" role="status">{{ credentialDetails.message }}</Message>
+        <div class="surface-50 border-round p-3 flex flex-column gap-2">
+          <div><span class="text-color-secondary text-sm">Username</span><div class="font-semibold">{{ credentialDetails.username }}</div></div>
+          <div>
+            <span class="text-color-secondary text-sm">Temporary password</span>
+            <div class="flex align-items-center gap-2">
+              <code class="font-semibold">{{ credentialDetails.temporary_password }}</code>
+              <Button type="button" :label="credentialCopied ? 'Copied' : 'Copy password'" icon="pi pi-copy" size="small" severity="secondary" @click="copyCredentialPassword" />
+            </div>
+          </div>
+          <small class="text-color-secondary">This password is shown only once. It is not stored or logged.</small>
+        </div>
+        <div class="flex justify-content-end">
+          <Button label="Done" severity="secondary" @click="credentialDialog = false" />
+        </div>
+      </div>
     </Dialog>
   </div>
 </template>

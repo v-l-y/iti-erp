@@ -48,6 +48,7 @@ final class MembershipApi extends ApiModule
         }
 
         $pdo = $this->db;
+        $emailSent = false;
         $pdo->beginTransaction();
         try {
             // Serialize Administrator creation per institute so simultaneous requests
@@ -102,11 +103,16 @@ final class MembershipApi extends ApiModule
             $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'ADMINISTRATOR_CREATED','SUCCESS');
             $pdo->commit();
 
-            // Send invitation email (fire-and-forget)
-            $emailService = EmailService::getInstance();
-            if ($emailService->isConfigured()) {
-                $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login';
-                $emailService->sendAdministratorInvitation($email, $username, $temporaryPassword, $loginUrl);
+            // Send invitation email (fire-and-forget). The plain password is never stored or logged.
+            try {
+                $emailService = EmailService::getInstance();
+                if ($emailService->isConfigured()) {
+                    $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login';
+                    $emailSent = $emailService->sendAdministratorInvitation($email, $username, $username, $temporaryPassword, $loginUrl);
+                }
+            } catch (Throwable $error) {
+                $emailSent = false;
+                error_log('Administrator account email failed: ' . $error->getMessage());
             }
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -128,6 +134,7 @@ final class MembershipApi extends ApiModule
             'role' => 'ADMINISTRATOR',
             'status' => 'ACTIVE',
             'must_change_password' => true,
+            'email_sent' => $emailSent,
         ], 201);
     }
 

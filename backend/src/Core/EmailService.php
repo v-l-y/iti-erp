@@ -239,10 +239,11 @@ final class EmailService
     /**
      * Send Administrator invitation email (created by Principal).
      */
-    public function sendAdministratorInvitation(string $toEmail, string $toName, string $temporaryPassword, string $loginUrl): bool
+    public function sendAdministratorInvitation(string $toEmail, string $toName, string $username, string $temporaryPassword, string $loginUrl): bool
     {
         $template = $this->renderTemplate('administrator-invitation', [
             'toName' => $toName,
+            'username' => $username,
             'temporaryPassword' => $temporaryPassword,
             'loginUrl' => $loginUrl,
             'appName' => $this->config['from_name'],

@@ -2,6 +2,7 @@
   Template variables (provided by EmailService::renderTemplate via extract($vars)):
   - string $appName            Application name (from MAIL_FROM_NAME)
   - string $toName             Recipient's name
+  - string $username           Sign-in username
   - string $temporaryPassword  Generated temporary password
   - string $loginUrl           Frontend login URL
   - string $appUrl             Application frontend URL
@@ -13,6 +14,8 @@ Hello <?= htmlspecialchars($toName ?? '', ENT_QUOTES, 'UTF-8') ?>,
 An Administrator account has been created for you on <?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?> by your institute Principal.
 
 Temporary Password: <?= htmlspecialchars($temporaryPassword ?? '', ENT_QUOTES, 'UTF-8') ?>
+
+Username: <?= htmlspecialchars($username ?? '', ENT_QUOTES, 'UTF-8') ?>
 
 Sign in at: <?= htmlspecialchars($loginUrl ?? '', ENT_QUOTES, 'UTF-8') ?>
 
