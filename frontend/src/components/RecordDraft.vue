@@ -41,7 +41,6 @@ const detailSummaryTitle = ref('Account summary')
 const detailFollowUps = ref([])
 const detailTitle = ref('')
 let loadVersion = 0
-let recordsEndpoint = null
 const dependentLoadVersions = new Map()
 const openedInitialForms = new Set()
 const detailVisible = ref(false)
@@ -198,13 +197,11 @@ function initForm() {
 }
 async function loadRecords() {
   listError.value = ''
-  const preserve = section.value.preserveRecordsOnRefresh && recordsEndpoint === endpoint.value
-  if (!preserve) { searchText.value = ''; pagedQuery = ''; firstRow.value = 0 }
+  searchText.value = ''; pagedQuery = ''; firstRow.value = 0
   const version = ++loadVersion
   pageVersion++
   loading.value = false
-  if (!preserve) records.value = []
-  recordsEndpoint = endpoint.value
+  records.value = []
   referenceOptions.value = {}
   apiError.value = ''
   if (!endpoint.value || previewMode.value || section.value.writeOnly) return
