@@ -189,17 +189,31 @@ final class AccountLifecycleApi extends ApiModule
         $body = $this->validatedBody();
         $identifier = strtolower(trim((string) ($body['identifier'] ?? '')));
         if ($identifier === '' || strlen($identifier) > 191) {
-            ApiResponse::error('VALIDATION_FAILED', 'Enter your email or username.', 422);
+            ApiResponse::error('VALIDATION_FAILED', 'Enter your email, username or mobile number.', 422);
         }
 
         $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
-        $column = $isEmail ? 'email' : 'username';
-        $lookup = $isEmail ? $identifier : $identifier;
+        $isMobile = preg_match('/\A[6-9][0-9]{9}\z/', $identifier) === 1;
 
         $pdo = $this->db;
-        $userQuery = $pdo->prepare("SELECT id, username, email, status FROM users WHERE {$column} = ? LIMIT 1");
-        $userQuery->execute([$lookup]);
+        if ($isEmail) {
+            $userQuery = $pdo->prepare('SELECT id, username, email, status FROM users WHERE email = ? LIMIT 1');
+            $userQuery->execute([$identifier]);
+        } else {
+            $userQuery = $pdo->prepare('SELECT id, username, email, status FROM users WHERE username = ? LIMIT 1');
+            $userQuery->execute([$identifier]);
+        }
         $user = $userQuery->fetch();
+        // A trainee may only know the mobile number given at admission. Resolve it through the linked user.
+        if (!$user && $isMobile) {
+            $byMobile = $pdo->prepare(
+                'SELECT u.id, u.username, u.email, u.status
+                 FROM students s JOIN users u ON u.id = s.user_id
+                 WHERE s.mobile_number = ? ORDER BY s.id LIMIT 1'
+            );
+            $byMobile->execute([$identifier]);
+            $user = $byMobile->fetch();
+        }
 
         // Always return success to prevent account enumeration
         // But only actually send email if user exists and is ACTIVE

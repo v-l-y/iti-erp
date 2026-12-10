@@ -60,8 +60,10 @@ final class AuthApi extends ApiModule
         $body = $this->validatedBody();
         $identifier = strtolower(trim((string) ($body['identifier'] ?? $body['email'] ?? '')));
         $password = $body['password'] ?? null;
-        $validIdentifier = (strlen($identifier) <= 191 && filter_var($identifier, FILTER_VALIDATE_EMAIL))
-            || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $identifier) === 1;
+        // One identifier for every role: email, username or a 10-digit Indian mobile number.
+        $validIdentifier = (strlen($identifier) <= 191 && filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false)
+            || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $identifier) === 1
+            || preg_match('/\A[6-9][0-9]{9}\z/', $identifier) === 1;
         if (!$validIdentifier
             || !is_string($password) || $password === '' || strlen($password) > 1024) {
             ApiResponse::error('INVALID_CREDENTIALS', 'Username/email or password is incorrect.', 401);
@@ -105,6 +107,9 @@ final class AuthApi extends ApiModule
         $find = $pdo->prepare('SELECT id, email, username, password_hash, status, email_verified_at, auth_version, must_change_password FROM users WHERE email = ? OR username = ? LIMIT 1');
         $find->execute([$identifier, $identifier]);
         $user = $find->fetch();
+        if (!$user && preg_match('/\A[6-9][0-9]{9}\z/', $identifier) === 1) {
+            $user = $this->findUserByMobile($identifier);
+        }
         $validPassword = $user && is_string($user['password_hash'])
             ? password_verify($password, $user['password_hash'])
             : password_verify($password, password_hash(bin2hex(random_bytes(16)), PASSWORD_ARGON2ID));
@@ -156,12 +161,47 @@ final class AuthApi extends ApiModule
         }
 
         $this->security->setSessionCookie($token, $absoluteExpiry->getTimestamp());
-        ApiResponse::json(['user' => [
+        $linkedStudent = $this->studentLink((int) $user['id']);
+        $payload = [
             'id' => (int) $user['id'],
             'email' => $user['email'],
             'username' => $user['username'],
             'must_change_password' => (bool) $user['must_change_password'],
-        ]]);
+        ];
+        // The student portal reads these; staff logins simply omit them.
+        if ($linkedStudent) {
+            $payload['student_id'] = (int) $linkedStudent['id'];
+            $payload['institute_id'] = (int) $linkedStudent['institute_id'];
+        }
+        ApiResponse::json(['user' => $payload]);
+    }
+
+    /**
+     * The student login used `students.mobile_number` to find the linked user. It now lives here so the single
+     * login endpoint and the legacy student alias resolve mobiles the same way (no duplicate lookup).
+     */
+    private function findUserByMobile(string $mobile): array|false
+    {
+        $find = $this->db->prepare(
+            'SELECT u.id, u.email, u.username, u.password_hash, u.status, u.email_verified_at, u.auth_version,
+                    u.must_change_password
+             FROM students s
+             JOIN users u ON u.id = s.user_id
+             WHERE s.mobile_number = ?
+             ORDER BY s.id
+             LIMIT 1'
+        );
+        $find->execute([$mobile]);
+        return $find->fetch();
+    }
+
+    /** @return array{id: int, institute_id: int}|null */
+    private function studentLink(int $userId): ?array
+    {
+        $link = $this->db->prepare('SELECT id, institute_id FROM students WHERE user_id = ? ORDER BY id LIMIT 1');
+        $link->execute([$userId]);
+        $row = $link->fetch();
+        return $row ? ['id' => (int) $row['id'], 'institute_id' => (int) $row['institute_id']] : null;
     }
 
     public function me(array $session): never

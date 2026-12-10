@@ -7,8 +7,7 @@ import { refreshSession } from '../lib/session'
 const route = useRoute()
 const router = useRouter()
 // A signed-in Administrator who still has the temporary password is sent here to replace it first.
-// Student login mode is triggered by ?mode=student query param.
-const mode = ref(route.query.password === 'change' ? 'temporary' : (route.query.mode === 'student' ? 'student' : 'login'))
+const mode = ref(route.query.password === 'change' ? 'temporary' : 'login')
 const identifier = ref('')
 const password = ref('')
 const confirmation = ref('')
@@ -16,17 +15,16 @@ const token = ref('')
 const busy = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
-const hasError = computed(() => route.query.backend === 'unavailable' || route.query.error === 'student_only')
-const title = computed(() => ({ login: 'Welcome back', reset: 'Reset your password', forgot: 'Reset your password', invite: 'Activate your account', temporary: 'Change temporary password', student: 'Student Portal' }[mode.value]))
+const hasError = computed(() => route.query.backend === 'unavailable')
+const title = computed(() => ({ login: 'Welcome back', reset: 'Reset your password', forgot: 'Reset your password', invite: 'Activate your account', temporary: 'Change temporary password' }[mode.value]))
 const description = computed(() => ({
-  login: 'Sign in to manage your institute workspace.',
+  login: 'Sign in to manage your institute workspace or view your student portal.',
   reset: 'Enter the one-time reset token you received by email, then choose a new password.',
-  forgot: 'Enter your email or username to receive a password reset link.',
+  forgot: 'Enter your email, username or mobile number to receive a password reset link.',
   invite: 'Use the invitation sent by your institute to activate your account.',
-  temporary: 'Set a personal password to finish activating your Administrator access.',
-  student: 'Sign in to view your admission, fees, exam results and certificates.',
+  temporary: 'Set a personal password to finish activating your account.',
 }[mode.value]))
-const submitLabel = computed(() => mode.value === 'login' || mode.value === 'student' ? 'Sign in'
+const submitLabel = computed(() => mode.value === 'login' ? 'Sign in'
   : mode.value === 'forgot' ? 'Send reset link'
   : mode.value === 'reset' || mode.value === 'temporary' ? 'Update password'
   : 'Activate account')
@@ -52,16 +50,6 @@ async function submit() {
       }
       if (!await refreshSession()) throw new Error('Signed in, but the session could not be loaded. Check institute access and try again.')
       await router.replace('/app')
-    } else if (mode.value === 'student') {
-      if (!identifier.value.trim() || !password.value.trim()) throw new Error('Email/mobile and password are required.')
-      const login = await apiPost('/api/student/login', { identifier: identifier.value.trim(), password: password.value })
-      if (login.user?.must_change_password) {
-        password.value = ''
-        mode.value = 'temporary'
-        return
-      }
-      if (!await refreshSession()) throw new Error('Signed in, but the session could not be loaded. Check institute access and try again.')
-      await router.replace('/app')
     } else if (mode.value === 'temporary') {
       if (password.value !== confirmation.value) throw new Error('The new passwords do not match.')
       await apiMutate('/api/auth/change-temporary-password', { new_password: password.value })
@@ -79,7 +67,7 @@ async function submit() {
       token.value = ''
       successMessage.value = 'Account activated. Sign in with your new password.'
     } else if (mode.value === 'forgot') {
-      if (!identifier.value.trim()) throw new Error('Enter your email or username.')
+      if (!identifier.value.trim()) throw new Error('Enter your email, username or mobile number.')
       await apiPost('/api/auth/forgot-password', { identifier: identifier.value.trim() })
       mode.value = 'login'
       identifier.value = ''
@@ -129,26 +117,20 @@ async function submit() {
               <p class="mt-2 mb-0 text-color-secondary">{{ description }}</p>
             </div>
 
-            <Message v-if="route.query.error === 'student_only'" severity="error" class="error-notice" :closable="false">
-              <span class="flex flex-column gap-2">
-                <span><i class="pi pi-exclamation-triangle mr-2" aria-hidden="true"></i>This area is for students only. Please sign in with your student credentials.</span>
-                <Button label="Switch to Student Login" variant="text" size="small" class="align-self-start p-0" @click="mode = 'student'" />
-              </span>
-            </Message>
-            <Message v-else-if="hasError" severity="warn" :closable="false">Authentication service is unavailable or returned an unexpected response.</Message>
+            <Message v-if="hasError" severity="warn" :closable="false">Authentication service is unavailable or returned an unexpected response.</Message>
             <Message v-if="successMessage" severity="success" :closable="false">{{ successMessage }}</Message>
             <Message v-if="errorMessage" severity="error" class="error-notice" :closable="false">{{ errorMessage }}</Message>
 
             <form class="flex flex-column gap-3" @submit.prevent="submit">
               <div v-if="mode === 'login'" class="flex flex-column gap-2">
-                <label for="auth-identifier">Username or email</label>
-                <InputText id="auth-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter username or email" required />
+                <label for="auth-identifier">Email, username or mobile number</label>
+                <InputText id="auth-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter email, username or mobile number" required />
               </div>
               <div v-if="mode === 'invite' || mode === 'reset'" class="flex flex-column gap-2">
                 <label for="invite-token">{{ mode === 'invite' ? 'Invitation code' : 'Password reset code' }}</label>
                 <InputText id="invite-token" v-model="token" type="text" autocomplete="one-time-code" placeholder="Enter one-time code" required />
               </div>
-              <div v-if="mode !== 'temporary' && mode !== 'forgot' && mode !== 'student'" class="flex flex-column gap-2">
+              <div v-if="mode !== 'temporary' && mode !== 'forgot'" class="flex flex-column gap-2">
                 <label for="auth-password">{{ mode === 'invite' ? 'Create password' : 'Password' }}</label>
                 <Password
                   input-id="auth-password"
@@ -163,15 +145,9 @@ async function submit() {
                 <small v-if="mode !== 'login'" class="text-color-secondary">Use at least 12 characters.</small>
                 <Button v-if="mode === 'login'" label="Forgot password?" variant="link" class="align-self-start p-0" @click="mode = 'forgot'" />
               </div>
-              <div v-if="mode === 'student'" class="flex flex-column gap-2">
-                <label for="student-identifier">Email or mobile number</label>
-                <InputText id="student-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Email or mobile number given at admission" required />
-                <label for="student-password">Password</label>
-                <Password input-id="student-password" v-model="password" toggle-mask :feedback="false" placeholder="Enter your password" :input-props="{ autocomplete: 'current-password' }" required fluid />
-              </div>
               <div v-if="mode === 'forgot'" class="flex flex-column gap-2">
-                <label for="forgot-identifier">Email or username</label>
-                <InputText id="forgot-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter your email or username" required />
+                <label for="forgot-identifier">Email, username or mobile number</label>
+                <InputText id="forgot-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter your email, username or mobile number" required />
                 <small class="text-color-secondary">We'll send a reset link if an account exists.</small>
               </div>
               <div v-else-if="mode === 'temporary'" class="flex flex-column gap-2">
@@ -190,9 +166,8 @@ async function submit() {
 
             <Divider class="my-1" />
             <div class="flex flex-column gap-1">
-              <Button v-if="mode === 'reset' || mode === 'forgot' || mode === 'student'" label="Back to sign in" variant="link" class="align-self-start p-0" @click="mode = 'login'" />
-              <Button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'student' && mode !== 'temporary'" :label="mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in'" variant="link" class="align-self-start p-0" @click="mode = mode === 'login' ? 'invite' : 'login'" />
-              <Button v-if="mode === 'login'" label="Student? Sign in to portal" variant="link" class="align-self-start p-0" @click="mode = 'student'" />
+              <Button v-if="mode === 'reset' || mode === 'forgot'" label="Back to sign in" variant="link" class="align-self-start p-0" @click="mode = 'login'" />
+              <Button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'temporary'" :label="mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in'" variant="link" class="align-self-start p-0" @click="mode = mode === 'login' ? 'invite' : 'login'" />
             </div>
           </div>
         </template>
