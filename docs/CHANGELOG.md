@@ -102,5 +102,5 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 ## Historical verification records
 
-- `docs/ACADEMIC_SESSION_REVIEW.md` — 2 December 2026 session review (point-in-time).
+- Point-in-time test and audit reports (2–9 December 2026: academic session review, end-to-end audit, UI/UX audits, 4-year simulation report) were removed on 10 December 2026; they remain in git history.
 - `docs/MASTER_BLUEPRINT.md` — dated verification notes (1 and 4 December 2026). These counts are historical; test scripts are recreated temporarily and are not kept in the repository.

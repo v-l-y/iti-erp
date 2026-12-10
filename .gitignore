@@ -106,3 +106,20 @@ backend/verify_password_direct.php
 # The repo root has no npm package; only frontend/ does
 /package.json
 /package-lock.json
+# Database dumps and backups (schema.sql stays tracked)
+*.sql.gz
+*.dump
+backup*.sql
+dump*.sql
+*.bak
+*.bak-*
+*.orig
+
+# Local AI-agent and tool settings
+.claude/settings.local.json
+.opencode/
+opencode.json*
+
+# One-off agent prompts and scratch notes
+docs/*_PROMPT.md
+scratch/

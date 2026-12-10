@@ -38,7 +38,6 @@ iti-erp/
 |   |-- CERTIFICATE_WORKFLOW.md      # NTC record and issue workflow
 |   |-- OPEN_DECISIONS.md            # Unresolved regulatory/business decisions
 |   |-- CHANGELOG.md                 # Consolidated documentation/decision history
-|   |-- ACADEMIC_SESSION_REVIEW.md   # Point-in-time session implementation review
 |   `-- modules/                     # Module blueprints and workflows
 `-- frontend/
     |-- .env.example
