@@ -342,6 +342,7 @@ final class AcademicAdmissionApi extends ApiModule
                     a.portal_status, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
+                    (st.user_id IS NOT NULL) AS has_user_login,
                     EXISTS (SELECT 1 FROM student_qualifications q
                             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
                             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id

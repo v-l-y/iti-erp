@@ -326,6 +326,7 @@ function openActionMenu(event, row) {
   actionMenu.value.toggle(event)
 }
 function doAction(row, action) {
+  if (action.run) return action.run(row)
   if (action.to) return router.push(action.to(row))
   if (action.section) return openSectionForm(action.section, action.openForm?.(row) || {})
   return action.openForm ? openForm(action.openForm(row)) : runAction(row, action)

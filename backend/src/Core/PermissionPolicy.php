@@ -6,7 +6,7 @@ final class PermissionPolicy
     public const ADMINISTRATOR = [
         'institute.view', 'institute.manage', 'admission.view', 'admission.manage',
         'admission.portal', 'batch.manage', 'examination.view', 'examination.manage',
-        'fees.view', 'fees.manage',
+        'fees.view', 'fees.manage', 'student.accounts.manage',
     ];
     public const PRINCIPAL_ONLY = [
         'masters.manage', 'users.manage', 'units.manage', 'batch.status',
@@ -21,6 +21,7 @@ final class PermissionPolicy
         'units.manage' => 'institute.manage', 'batch.manage' => 'institute.manage',
         'batch.status' => 'institute.manage', 'admission.portal' => 'admission.review',
         'examination.correct' => 'examination.manage', 'fees.sensitive' => 'fees.manage',
+        'student.accounts.manage' => 'users.manage',
     ];
     public static function effective(string $role, array $permissions): array
     {

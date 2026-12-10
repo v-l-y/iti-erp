@@ -258,4 +258,27 @@ final class EmailService
             $this->config['from_name'] . ' Administrator'
         );
     }
+
+    /**
+     * Send a student portal account email (created by the Principal or an Administrator).
+     */
+    public function sendStudentAccountCreated(string $toEmail, string $username, string $temporaryPassword, string $loginUrl): bool
+    {
+        $template = $this->renderTemplate('student-account', [
+            'toName' => $username,
+            'username' => $username,
+            'temporaryPassword' => $temporaryPassword,
+            'loginUrl' => $loginUrl,
+            'appName' => $this->config['from_name'],
+            'appUrl' => $this->config['app_url'],
+        ]);
+        return $this->send(
+            [['email' => $toEmail, 'name' => $username]],
+            'Your ' . $this->config['from_name'] . ' student portal account',
+            $template['html'],
+            $template['text'],
+            $this->config['administrator_email'],
+            $this->config['from_name'] . ' Administrator'
+        );
+    }
 }

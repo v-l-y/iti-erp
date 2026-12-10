@@ -1,10 +1,12 @@
 <script setup>
 import { can, session } from '../lib/session'
-import { apiGet } from '../lib/api'
+import { apiGet, apiMutate } from '../lib/api'
 import RecordDraft from '../components/RecordDraft.vue'
 import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select } from '../lib/fields'
 import { codeLabel } from '../lib/labels'
+import { studentPermissionChoices } from '../lib/permissions'
+import { ref } from 'vue'
 import { requiredDocuments, printAdmissionForm, UNDERTAKING_POINTS, DECLARATION_POINTS, ANTI_RAGGING_POINTS, SOURCE_LABELS, ROUND_LABELS } from '../lib/admissionPrint'
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
 const admissionEndpoint = id => id ? `/api/institutes/${id}/admissions` : null
@@ -579,6 +581,80 @@ async function prefillResubmission(values) {
     apaar_consent_signed_by: row.apaar_consent_signed_by || null,
   }
 }
+// Create a portal login for an approved admission. The temporary password is generated in the browser and shown
+// once; the server never stores or logs it.
+const studentLoginDialog = ref(false)
+const studentLoginSaving = ref(false)
+const studentLoginError = ref('')
+const studentLoginNotice = ref('')
+const studentLoginResult = ref(null)
+const studentLoginCopied = ref(false)
+const studentLoginForm = ref({ application_number: '', email: '', username: '', temporary_password: '' })
+function temporaryPassword() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*'
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join('')
+}
+function suggestedUsername(row) {
+  const base = String(row.application_number || `student${row.student_id || ''}`).toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  return (/^[a-z0-9]/.test(base) ? base : `s_${base}`).slice(0, 50)
+}
+async function openStudentLogin(row) {
+  studentLoginError.value = ''
+  studentLoginNotice.value = ''
+  studentLoginResult.value = null
+  studentLoginCopied.value = false
+  let detail = row
+  if (!row.email) {
+    try {
+      detail = (await apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${row.id}`)).data
+    } catch (error) {
+      window.alert(error.message || 'The trainee email could not be loaded.')
+      return
+    }
+  }
+  studentLoginForm.value = {
+    application_number: row.application_number || '', email: detail.email || '',
+    username: suggestedUsername(row), temporary_password: temporaryPassword(),
+  }
+  studentLoginDialog.value = true
+}
+async function copyStudentPassword() {
+  try {
+    await navigator.clipboard.writeText(studentLoginForm.value.temporary_password)
+    studentLoginCopied.value = true
+    setTimeout(() => { studentLoginCopied.value = false }, 1500)
+  } catch {
+    studentLoginError.value = 'Copy failed; select the password and copy it manually.'
+  }
+}
+async function createStudentLogin() {
+  studentLoginError.value = ''
+  studentLoginSaving.value = true
+  try {
+    const result = await apiMutate(`/api/institutes/${session.activeInstitute?.id}/student-users`, {
+      email: studentLoginForm.value.email.trim(),
+      username: studentLoginForm.value.username.trim(),
+      temporary_password: studentLoginForm.value.temporary_password,
+      application_number: studentLoginForm.value.application_number,
+      permissions: studentPermissionChoices.map(([code]) => code),
+    })
+    studentLoginResult.value = {
+      email_sent: Boolean(result.email_sent),
+      username: studentLoginForm.value.username.trim(),
+      temporary_password: studentLoginForm.value.temporary_password,
+    }
+    studentLoginNotice.value = result.email_sent
+      ? 'Student login created. The sign-in details were emailed to the trainee.'
+      : 'Email was not sent; give these details to the trainee in person.'
+  } catch (error) {
+    studentLoginError.value = error.message || 'The student login could not be created.'
+  } finally {
+    studentLoginSaving.value = false
+  }
+}
 // One admission register: each step opens its form for the chosen row (the forms' own tabs are hidden).
 const registerActions = [{
   label: 'View application', icon: 'pi pi-eye', detailsEndpoint: (row,id) => `/api/institutes/${id}/admissions/${row.id}`,
@@ -597,6 +673,7 @@ const registerActions = [{
 }, { label: 'Review', icon: 'pi pi-check-square', permission: 'admission.review', section: 'verification', when: editableAdmission, openForm: row => ({ admission_id: row.id }) },
 { label: 'Edit application', icon: 'pi pi-pencil', permission: 'admission.manage', section: 'resubmit', when: row => editableAdmission(row) && ['NOT_TRACKED','SENT_BACK'].includes(row.portal_status), openForm: row => ({ admission_id: row.id }) },
 { label: 'Add email', icon: 'pi pi-envelope', permission: 'admission.manage', section: 'email', when: row => !Number(row.has_email) && ['PENDING','CORRECTION_REQUIRED','APPROVED'].includes(row.admission_status), openForm: row => ({ admission_id: row.id }) },
+{ label: 'Create student login', icon: 'pi pi-user-plus', permission: 'student.accounts.manage', when: row => row.admission_status === 'APPROVED' && Number(row.has_user_login) === 0, run: row => openStudentLogin(row) },
 { label: 'DET / SIDH status', icon: 'pi pi-send', permission: 'admission.portal', section: 'portal', when: row => ['PENDING','CORRECTION_REQUIRED','APPROVED'].includes(row.admission_status), openForm: row => ({ admission_id: row.id }) },
 { label: 'Admission history', icon: 'pi pi-history', detailsEndpoint: (row,id) => `/api/institutes/${id}/admissions/${row.id}/history` }]
 const definition = {
@@ -726,5 +803,51 @@ const definition = {
       </div>
     </template>
   </RecordDraft>
+
+  <Dialog v-model:visible="studentLoginDialog" modal header="Create student login" :style="{ width: 'min(600px, 96vw)' }">
+    <form v-if="!studentLoginResult" class="flex flex-column gap-3" @submit.prevent="createStudentLogin">
+      <p class="mt-0 text-color-secondary">Application {{ studentLoginForm.application_number }} · only an approved admission can receive a login.</p>
+      <div class="flex flex-column gap-2">
+        <label for="student-login-email">Email</label>
+        <InputText id="student-login-email" v-model="studentLoginForm.email" type="email" autocomplete="email" required />
+      </div>
+      <div class="flex flex-column gap-2">
+        <label for="student-login-username">Username</label>
+        <InputText id="student-login-username" v-model="studentLoginForm.username" autocomplete="off" required minlength="3" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9_]{2,49}" />
+        <small class="text-color-secondary">Suggested from the application number; 3–50 letters, numbers or underscore.</small>
+      </div>
+      <div class="flex flex-column gap-2">
+        <label for="student-login-password">Temporary password</label>
+        <div class="flex gap-2">
+          <InputText id="student-login-password" :model-value="studentLoginForm.temporary_password" readonly class="flex-1" />
+          <Button type="button" label="Copy" icon="pi pi-copy" severity="secondary" @click="copyStudentPassword" />
+          <Button type="button" label="New" icon="pi pi-refresh" severity="secondary" text @click="studentLoginForm.temporary_password = temporaryPassword()" />
+        </div>
+        <small class="text-color-secondary">At least 12 characters. The trainee must change it at first login.</small>
+      </div>
+      <Message v-if="studentLoginError" severity="error" class="error-notice" :closable="false" role="alert">{{ studentLoginError }}</Message>
+      <div class="flex justify-content-end gap-2">
+        <Button label="Cancel" severity="secondary" type="button" @click="studentLoginDialog = false" />
+        <Button label="Create login" icon="pi pi-user-plus" type="submit" :loading="studentLoginSaving" />
+      </div>
+    </form>
+    <div v-else class="flex flex-column gap-3">
+      <Message :severity="studentLoginResult.email_sent ? 'success' : 'warn'" :closable="false" role="status">{{ studentLoginNotice }}</Message>
+      <div v-if="!studentLoginResult.email_sent" class="surface-50 border-round p-3 flex flex-column gap-2">
+        <div><span class="text-color-secondary text-sm">Username</span><div class="font-semibold">{{ studentLoginResult.username }}</div></div>
+        <div>
+          <span class="text-color-secondary text-sm">Temporary password</span>
+          <div class="flex align-items-center gap-2">
+            <code class="font-semibold">{{ studentLoginResult.temporary_password }}</code>
+            <Button type="button" :label="studentLoginCopied ? 'Copied' : 'Copy password'" icon="pi pi-copy" size="small" severity="secondary" @click="copyStudentPassword" />
+          </div>
+        </div>
+        <small class="text-color-secondary">This password is shown only once. It is not stored or logged.</small>
+      </div>
+      <div class="flex justify-content-end">
+        <Button label="Done" severity="secondary" @click="studentLoginDialog = false" />
+      </div>
+    </div>
+  </Dialog>
 </template>
 

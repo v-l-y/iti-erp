@@ -134,10 +134,8 @@ final class MembershipApi extends ApiModule
     public function createStudentUser(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
-        $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
-        if ($access['role'] !== 'PRINCIPAL') {
-            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can create a Student account.', 403);
-        }
+        // The Principal holds this through the users.manage legacy mapping; an Administrator needs the grant.
+        $this->authorizeInstitute($session, $instituteId, 'student.accounts.manage');
         $body = $this->validatedBody();
         $email = strtolower(trim((string) ($body['email'] ?? '')));
         $username = strtolower(trim((string) ($body['username'] ?? '')));
@@ -159,6 +157,7 @@ final class MembershipApi extends ApiModule
         }
 
         $pdo = $this->db;
+        $emailSent = false;
         $pdo->beginTransaction();
         try {
             $instituteLock = $pdo->prepare("SELECT id FROM institutes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE");
@@ -169,6 +168,43 @@ final class MembershipApi extends ApiModule
 
             $role = $pdo->query("SELECT id FROM roles WHERE code = 'STUDENT' AND status = 'ACTIVE' LIMIT 1")->fetchColumn();
             if (!$role) throw new RuntimeException('The STUDENT role is not provisioned.');
+
+            // A student login is usable only when it is linked to an approved admission for this institute.
+            if ($applicationNumber !== '') {
+                $findAdmission = $pdo->prepare(
+                    'SELECT a.student_id, a.admission_status FROM admissions a
+                     WHERE a.institute_id = ? AND a.application_number = ? FOR UPDATE'
+                );
+                $findAdmission->execute([$instituteId, $applicationNumber]);
+            } else {
+                $findAdmission = $pdo->prepare(
+                    'SELECT a.student_id, a.admission_status FROM admissions a
+                     JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
+                     WHERE a.institute_id = ? AND s.user_id IS NULL AND s.email IS NOT NULL AND s.email = ?
+                     FOR UPDATE'
+                );
+                $findAdmission->execute([$instituteId, $email]);
+            }
+            $admission = $findAdmission->fetch();
+            if (!$admission) {
+                $pdo->rollBack();
+                ApiResponse::error(
+                    'STUDENT_NOT_FOUND',
+                    $applicationNumber !== ''
+                        ? 'No admission in this institute matches that application number.'
+                        : 'No unlinked trainee record matches this email. Enter the admission application number.',
+                    404
+                );
+            }
+            if ($admission['admission_status'] !== 'APPROVED') {
+                $pdo->rollBack();
+                ApiResponse::error(
+                    'ADMISSION_NOT_APPROVED',
+                    'Only an approved admission can be given a student login. Approve the admission first.',
+                    422
+                );
+            }
+            $studentId = (int) $admission['student_id'];
 
             $existing = $pdo->prepare('SELECT id FROM users WHERE email = ? OR username = ? FOR UPDATE');
             $existing->execute([$email, $username]);
@@ -192,32 +228,6 @@ final class MembershipApi extends ApiModule
                 $grantPermission->execute([$membershipId, $permission, $session['user_id']]);
             }
 
-            // A student login is usable only when it is linked to the trainee record the portal reads.
-            if ($applicationNumber !== '') {
-                $findStudent = $pdo->prepare(
-                    'SELECT s.id FROM admissions a
-                     JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
-                     WHERE a.institute_id = ? AND a.application_number = ? FOR UPDATE'
-                );
-                $findStudent->execute([$instituteId, $applicationNumber]);
-            } else {
-                $findStudent = $pdo->prepare(
-                    'SELECT id FROM students
-                     WHERE institute_id = ? AND user_id IS NULL AND email IS NOT NULL AND email = ? FOR UPDATE'
-                );
-                $findStudent->execute([$instituteId, $email]);
-            }
-            $studentId = $findStudent->fetchColumn();
-            if (!$studentId) {
-                $pdo->rollBack();
-                ApiResponse::error(
-                    'STUDENT_NOT_FOUND',
-                    $applicationNumber !== ''
-                        ? 'No admission in this institute matches that application number.'
-                        : 'No unlinked trainee record matches this email. Enter the admission application number.',
-                    404
-                );
-            }
             $linkStudent = $pdo->prepare(
                 'UPDATE students SET user_id = ? WHERE id = ? AND institute_id = ? AND user_id IS NULL'
             );
@@ -229,11 +239,16 @@ final class MembershipApi extends ApiModule
             $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'STUDENT_CREATED','SUCCESS');
             $pdo->commit();
 
-            // Send invitation email (fire-and-forget)
-            $emailService = EmailService::getInstance();
-            if ($emailService->isConfigured()) {
-                $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login?mode=student';
-                $emailService->sendAdministratorInvitation($email, $username, $temporaryPassword, $loginUrl);
+            // Send the sign-in details only after the account is committed. The plain password is never stored or logged.
+            try {
+                $emailService = EmailService::getInstance();
+                if ($emailService->isConfigured()) {
+                    $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login';
+                    $emailSent = $emailService->sendStudentAccountCreated($email, $username, $temporaryPassword, $loginUrl);
+                }
+            } catch (Throwable $error) {
+                $emailSent = false;
+                error_log('Student account email failed: ' . $error->getMessage());
             }
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -252,10 +267,11 @@ final class MembershipApi extends ApiModule
         ApiResponse::json([
             'id' => $membershipId,
             'user_id' => $userId,
-            'student_id' => (int) $studentId,
+            'student_id' => $studentId,
             'role' => 'STUDENT',
             'status' => 'ACTIVE',
             'must_change_password' => true,
+            'email_sent' => $emailSent,
         ], 201);
     }
 
