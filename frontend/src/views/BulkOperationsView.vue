@@ -204,7 +204,7 @@ async function submitWaiverRefund() {
 
 function addPaymentRow() {
   paymentForm.value.payments.push({
-    student_fee_account_id: '', idempotency_key: '', receipt_number: '', amount: '', payment_method: 'CASH',
+    student_fee_account_id: '', idempotency_key: '', receipt_book_number: '', amount: '', payment_method: 'CASH',
     reference_number: '', next_due_date: '', due_reason: '', allocations: [{ charge_id: '', amount: '' }],
   })
 }
@@ -304,7 +304,7 @@ onMounted(() => {
           </div>
           <div class="grid">
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Account ID *</label><InputNumber v-model="payment.student_fee_account_id" :min="0" placeholder="Account ID" fluid /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Receipt Number *</label><InputText v-model="payment.receipt_number" placeholder="RCPT-001" /></div>
+            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Receipt book no.</label><InputText v-model="payment.receipt_book_number" placeholder="Optional, from the printed book" /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Amount *</label><InputNumber v-model="payment.amount" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" placeholder="1000.00" fluid /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Payment Method *</label><Select v-model="payment.payment_method" :options="paymentMethods" option-label="label" option-value="value" fluid /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Idempotency Key *</label><InputText v-model="payment.idempotency_key" placeholder="Unique key for retry safety" /></div>

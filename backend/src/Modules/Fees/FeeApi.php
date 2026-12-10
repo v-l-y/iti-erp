@@ -369,9 +369,13 @@ final class FeeApi extends ApiModule
             $fingerprintAllocations[$chargeId] = $chargeAmount;
         }
         ksort($fingerprintAllocations, SORT_NUMERIC);
-        $receiptNumber = trim((string) ($body['receipt_number'] ?? ''));
-        if ($receiptNumber === '' || strlen($receiptNumber) > 60) {
-            ApiResponse::error('VALIDATION_FAILED', 'Receipt number is required.', 422);
+        // The ERP receipt number is issued by the server after the idempotency check. The printed receipt-book
+        // number stays an optional cross-reference and is part of the request fingerprint instead.
+        $receiptBookNumber = trim((string) ($body['receipt_book_number'] ?? ''));
+        if ($receiptBookNumber === '') {
+            $receiptBookNumber = null;
+        } elseif (strlen($receiptBookNumber) > 60) {
+            ApiResponse::error('VALIDATION_FAILED', 'Receipt book number must be 60 characters or fewer.', 422);
         }
         $fingerprint = hash('sha256', json_encode([
             'account_id' => $accountId,
@@ -380,7 +384,7 @@ final class FeeApi extends ApiModule
             'reference_number' => $reference,
             'next_due_date' => $dueDate,
             'due_reason' => $reason,
-            'receipt_number' => $receiptNumber,
+            'receipt_book_number' => $receiptBookNumber,
             'allocations' => $fingerprintAllocations,
         ], JSON_THROW_ON_ERROR));
 
@@ -388,7 +392,7 @@ final class FeeApi extends ApiModule
         $resolveRetry = static function () use ($pdo, $instituteId, $idempotency, $fingerprint, $accountId): ?array {
             $stmt = $pdo->prepare(
                 'SELECT p.id, p.payment_number, p.student_fee_account_id, p.request_fingerprint, p.posting_balance,
-                        r.receipt_number
+                        r.receipt_number, r.receipt_book_number
                  FROM fee_payments p
                  LEFT JOIN fee_receipts r ON r.payment_id = p.id AND r.institute_id = p.institute_id
                  WHERE p.institute_id = ? AND p.idempotency_key = ? LIMIT 1'
@@ -408,6 +412,7 @@ final class FeeApi extends ApiModule
                 'id' => (int) $existing['id'],
                 'payment_number' => $existing['payment_number'],
                 'receipt_number' => $existing['receipt_number'],
+                'receipt_book_number' => $existing['receipt_book_number'],
                 'balance' => Money::formatCents(max(0, Money::parseSignedCents((string) $existing['posting_balance']))),
                 'replayed' => true,
             ];
@@ -483,6 +488,9 @@ final class FeeApi extends ApiModule
             }
 
             $number = DocumentNumber::next($pdo, $instituteId, 'PAY');
+            // The ERP receipt number is issued only now, after the idempotency check decided this is a new payment.
+            $paymentDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            $receiptNumber = DocumentNumber::nextReceipt($pdo, $instituteId, $paymentDate);
             $insert = $pdo->prepare(
                 "INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key, request_fingerprint, amount, payment_method, reference_number, payment_date, status, collected_by, cash_drawer_session_id)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), 'POSTED', ?, ?)"
@@ -500,10 +508,10 @@ final class FeeApi extends ApiModule
             $ledger->execute([$instituteId, $accountId, $paymentId, Money::formatCents($amount), $session['user_id']]);
 
             $receipt = $pdo->prepare(
-                "INSERT INTO fee_receipts (institute_id, payment_id, student_fee_account_id, receipt_number, received_amount, payment_method, payment_reference, issued_at, issued_by, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, 'ISSUED')"
+                "INSERT INTO fee_receipts (institute_id, payment_id, student_fee_account_id, receipt_number, receipt_book_number, received_amount, payment_method, payment_reference, issued_at, issued_by, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, 'ISSUED')"
             );
-            $receipt->execute([$instituteId, $paymentId, $accountId, $receiptNumber, Money::formatCents($amount), $method, $reference, $session['user_id']]);
+            $receipt->execute([$instituteId, $paymentId, $accountId, $receiptNumber, $receiptBookNumber, Money::formatCents($amount), $method, $reference, $session['user_id']]);
 
             if ($drawerId) {
                 $movement = $pdo->prepare(
@@ -555,7 +563,7 @@ final class FeeApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id' => $paymentId, 'payment_number' => $number, 'receipt_number' => $receiptNumber, 'balance' => Money::formatCents(max(0, $balance))], 201);
+        ApiResponse::json(['id' => $paymentId, 'payment_number' => $number, 'receipt_number' => $receiptNumber, 'receipt_book_number' => $receiptBookNumber, 'balance' => Money::formatCents(max(0, $balance))], 201);
     }
 
     public function drawer(array $session, int $instituteId, string $action): never

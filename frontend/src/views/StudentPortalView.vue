@@ -365,6 +365,7 @@ const getStatusColor = (status) => {
         <template #content>
           <DataTable v-if="paymentHistory.length" :value="paymentHistory" responsive-layout="scroll">
             <Column field="receipt_number" header="Receipt" />
+            <Column field="receipt_book_number" header="Receipt book no." />
             <Column field="payment_number" header="Payment #" />
             <Column header="Amount"><template #body="{ data }">{{ rupee(data.amount) }}</template></Column>
             <Column field="payment_method" header="Method" />

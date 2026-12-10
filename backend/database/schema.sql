@@ -1328,6 +1328,8 @@ CREATE TABLE fee_receipts (
     payment_id BIGINT UNSIGNED NOT NULL,
     student_fee_account_id BIGINT UNSIGNED NOT NULL,
     receipt_number VARCHAR(60) NOT NULL,
+    -- Optional cross-reference to the institute's printed receipt book; the ERP number above is authoritative.
+    receipt_book_number VARCHAR(60) NULL,
     -- Receipt-time snapshot, preserved even if payment is later reversed.
     received_amount DECIMAL(12,2) NOT NULL,
     payment_method ENUM('CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER') NOT NULL,

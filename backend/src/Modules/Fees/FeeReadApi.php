@@ -30,7 +30,7 @@ final class FeeReadApi extends ApiModule
     public function feeReceipts(array $session,int $instituteId,int $accountId):never
     {
         $this->authorizeInstitute($session,$instituteId,'fees.view');
-        $stmt=$this->db->prepare('SELECT id,payment_id,receipt_number,received_amount,payment_method,payment_reference,issued_at,(SELECT username FROM users WHERE users.id=fee_receipts.issued_by) AS issued_by,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC');
+        $stmt=$this->db->prepare('SELECT id,payment_id,receipt_number,receipt_book_number,received_amount,payment_method,payment_reference,issued_at,(SELECT username FROM users WHERE users.id=fee_receipts.issued_by) AS issued_by,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC');
         $stmt->execute([$instituteId,$accountId]);ApiResponse::json(['data'=>$stmt->fetchAll()]);
     }
 
@@ -62,10 +62,10 @@ final class FeeReadApi extends ApiModule
                                ,COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted_amount
                         FROM student_fee_charges c JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
                         WHERE c.institute_id=? AND c.student_fee_account_id=? ORDER BY c.charged_at,c.id'],
-            'payments'=>['SELECT p.id,p.payment_number,p.amount,p.payment_method,p.reference_number,p.payment_date,p.status,r.receipt_number
+            'payments'=>['SELECT p.id,p.payment_number,p.amount,p.payment_method,p.reference_number,p.payment_date,p.status,r.receipt_number,r.receipt_book_number
                           FROM fee_payments p LEFT JOIN fee_receipts r ON r.payment_id=p.id AND r.institute_id=p.institute_id
                           WHERE p.institute_id=? AND p.student_fee_account_id=? ORDER BY p.payment_date DESC,p.id DESC'],
-            'receipts'=>['SELECT id,payment_id,receipt_number,received_amount,payment_method,payment_reference,issued_at,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC,id DESC'],
+            'receipts'=>['SELECT id,payment_id,receipt_number,receipt_book_number,received_amount,payment_method,payment_reference,issued_at,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC,id DESC'],
             'ledger'=>['SELECT id,entry_type,source_type,source_id,debit_amount,credit_amount,posted_at FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=? ORDER BY posted_at DESC,id DESC'],
             'due_updates'=>['SELECT id,payment_id,previous_due_date,next_due_date,change_source,reason,(SELECT username FROM users WHERE users.id=fee_due_updates.updated_by) AS updated_by,created_at FROM fee_due_updates WHERE institute_id=? AND student_fee_account_id=? ORDER BY created_at DESC,id DESC'],
         ];
@@ -194,7 +194,7 @@ final class FeeReadApi extends ApiModule
         $this->authorizeInstitute($session,$instituteId,'fees.view');
         $stmt=$this->db->prepare(
             'SELECT p.id,p.student_fee_account_id,p.payment_number,p.amount,p.payment_method,
-                    p.reference_number,p.payment_date,p.status,st.full_name,r.receipt_number
+                    p.reference_number,p.payment_date,p.status,st.full_name,r.receipt_number,r.receipt_book_number
              FROM fee_payments p
              JOIN student_fee_accounts fa ON fa.id=p.student_fee_account_id AND fa.institute_id=p.institute_id
              JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id
@@ -209,7 +209,7 @@ final class FeeReadApi extends ApiModule
     {
         $this->authorizeInstitute($session,$instituteId,'fees.view');
         $stmt=$this->db->prepare(
-            'SELECT r.id,r.student_fee_account_id,r.payment_id,r.receipt_number,r.received_amount,
+            'SELECT r.id,r.student_fee_account_id,r.payment_id,r.receipt_number,r.receipt_book_number,r.received_amount,
                     r.payment_method,r.payment_reference,r.issued_at,r.status,r.voided_at,r.void_reason,
                     st.full_name,p.payment_number
              FROM fee_receipts r
@@ -477,6 +477,20 @@ final class FeeReadApi extends ApiModule
         $headBreakdown->execute([$instituteId, $instituteId, $instituteId, $instituteId]);
         $headData = $headBreakdown->fetchAll();
 
+        // --- Recent receipts (the ERP number and the optional printed-book number are shown together) ---
+        $recent = $pdo->prepare(
+            "SELECT r.id, r.receipt_number, r.receipt_book_number, r.received_amount, r.payment_method,
+                    r.issued_at, r.status, st.full_name, p.payment_number
+             FROM fee_receipts r
+             JOIN student_fee_accounts fa ON fa.id = r.student_fee_account_id AND fa.institute_id = r.institute_id
+             JOIN enrollments e ON e.id = fa.enrollment_id AND e.institute_id = fa.institute_id
+             JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+             JOIN fee_payments p ON p.id = r.payment_id AND p.institute_id = r.institute_id
+             WHERE r.institute_id = ? ORDER BY r.issued_at DESC, r.id DESC LIMIT 20"
+        );
+        $recent->execute([$instituteId]);
+        $recentData = $recent->fetchAll();
+
         ApiResponse::json([
             'overall' => $overall,
             'monthly_collections' => $monthlyData,
@@ -487,6 +501,7 @@ final class FeeReadApi extends ApiModule
             'reversals' => $reversalsData,
             'cash_drawers' => $drawersData,
             'fee_heads' => $headData,
+            'recent_receipts' => $recentData,
         ]);
     }
 }

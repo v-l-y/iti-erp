@@ -171,7 +171,7 @@ final class StudentApi extends ApiModule
 
         $stmt = $this->db->prepare("
             SELECT p.id, p.payment_number, p.amount, p.payment_method, p.reference_number,
-                   p.payment_date, p.status, r.receipt_number,
+                   p.payment_date, p.status, r.receipt_number, r.receipt_book_number,
                    f.id as fee_account_id
             FROM fee_payments p
             JOIN student_fee_accounts f ON f.id = p.student_fee_account_id AND f.institute_id = p.institute_id

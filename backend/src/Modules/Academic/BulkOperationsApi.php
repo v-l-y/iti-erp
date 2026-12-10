@@ -524,21 +524,16 @@ final class BulkOperationsApi extends ApiModule
     
     private function nextApplicationNumber(int $instituteId, int $dgtSession): string
     {
-        $stmt = $this->db->prepare(
-            "SELECT COALESCE(MAX(CAST(SUBSTRING(application_number, LENGTH('APP/{$dgtSession}/') + 1) AS UNSIGNED)), 0) + 1
-             FROM admissions WHERE institute_id = ? AND application_number LIKE 'APP/{$dgtSession}/%'"
-        );
-        $stmt->execute([$instituteId]);
-        $serial = (int) $stmt->fetchColumn();
-        return sprintf('APP/%d/%05d', $dgtSession, $serial);
+        return DocumentNumber::nextApplicationNumber($this->db, $instituteId, $dgtSession);
     }
     
     // --- Bulk Payment Processor ---
     
     private function processBulkPayment(int $instituteId, int $userId, array $input): array
     {
-        // Expected input: student_fee_account_id, amount, payment_method, receipt_number, reference_number, next_due_date, due_reason, allocations
-        $required = ['student_fee_account_id', 'amount', 'payment_method', 'receipt_number'];
+        // Expected input: student_fee_account_id, amount, payment_method, receipt_book_number (optional), reference_number, next_due_date, due_reason, allocations.
+        // The ERP receipt number is issued by the server, as for a single payment.
+        $required = ['student_fee_account_id', 'amount', 'payment_method'];
         foreach ($required as $field) {
             if (!array_key_exists($field, $input) || $input[$field] === '') {
                 return ['success' => false, 'error' => "Missing required field: {$field}"];
@@ -548,7 +543,12 @@ final class BulkOperationsApi extends ApiModule
         $accountId = (int) $input['student_fee_account_id'];
         $amount = $input['amount'];
         $paymentMethod = $input['payment_method'];
-        $receiptNumber = $input['receipt_number'];
+        // Older clients sent the printed-book number as receipt_number; keep it as the optional cross-reference.
+        $receiptBookNumber = trim((string) ($input['receipt_book_number'] ?? $input['receipt_number'] ?? ''));
+        $receiptBookNumber = $receiptBookNumber === '' ? null : $receiptBookNumber;
+        if ($receiptBookNumber !== null && strlen($receiptBookNumber) > 60) {
+            return ['success' => false, 'error' => 'Receipt book number must be 60 characters or fewer.'];
+        }
         $referenceNumber = $input['reference_number'] ?? null;
         $nextDueDate = $input['next_due_date'] ?? null;
         $dueReason = $input['due_reason'] ?? null;
@@ -615,7 +615,7 @@ final class BulkOperationsApi extends ApiModule
         // Create payment
         $this->db->beginTransaction();
         try {
-            $idempotencyKey = 'bulk-' . $receiptNumber . '-' . microtime(true);
+            $idempotencyKey = 'bulk-' . bin2hex(random_bytes(12));
             $paymentStmt = $this->db->prepare(
                 "INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key,
                  amount, payment_method, reference_number, payment_date, status, collected_by, cash_drawer_session_id)
@@ -630,6 +630,13 @@ final class BulkOperationsApi extends ApiModule
             }
             $paymentStmt->execute([$instituteId, $accountId, $paymentNumber, $idempotencyKey, $amount, $paymentMethod, $referenceNumber, $userId, $drawerId]);
             $paymentId = (int) $this->db->lastInsertId();
+            $receiptNumber = DocumentNumber::nextReceipt(
+                $this->db, $instituteId, (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')
+            );
+            $this->db->prepare(
+                "INSERT INTO fee_receipts (institute_id, payment_id, student_fee_account_id, receipt_number, receipt_book_number, received_amount, payment_method, payment_reference, issued_at, issued_by, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, 'ISSUED')"
+            )->execute([$instituteId, $paymentId, $accountId, $receiptNumber, $receiptBookNumber, $amount, $paymentMethod, $referenceNumber, $userId]);
             
             // Process allocations
             if (!empty($allocations)) {
@@ -669,7 +676,7 @@ final class BulkOperationsApi extends ApiModule
             
             $this->db->commit();
             
-            return ['success' => true, 'data' => ['id' => $paymentId, 'payment_number' => $paymentNumber, 'type' => 'payment']];
+            return ['success' => true, 'data' => ['id' => $paymentId, 'payment_number' => $paymentNumber, 'receipt_number' => $receiptNumber, 'type' => 'payment']];
             
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();

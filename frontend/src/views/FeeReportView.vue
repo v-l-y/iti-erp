@@ -3,7 +3,7 @@ import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
-import { rupee } from '../lib/datetime'
+import { rupee, formatIst } from '../lib/datetime'
 
 const route = useRoute()
 const router = useRouter()
@@ -170,6 +170,22 @@ const metrics = computed(() => data.value ? [
             </Card>
           </div>
         </div>
+
+        <Card>
+          <template #title>Recent receipts</template>
+          <template #content>
+            <DataTable v-if="data.recent_receipts?.length" :value="data.recent_receipts" responsive-layout="scroll">
+              <Column field="receipt_number" header="Receipt" />
+              <Column field="receipt_book_number" header="Receipt book no." />
+              <Column field="payment_number" header="Payment #" />
+              <Column field="full_name" header="Student" />
+              <Column header="Amount"><template #body="{ data }">{{ rupee(data.received_amount) }}</template></Column>
+              <Column field="payment_method" header="Method" />
+              <Column header="Issued"><template #body="{ data }">{{ formatIst(data.issued_at) }}</template></Column>
+            </DataTable>
+            <p v-else class="mb-0 text-color-secondary">No receipts yet.</p>
+          </template>
+        </Card>
       </div>
 
       <!-- Monthly Trends Tab -->
