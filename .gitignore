@@ -50,8 +50,10 @@ composer.lock
 **/phpunit.xml
 **/phpunit.xml.dist
 **/tests/_output/
-/backend/tests/
-/frontend/tests/
+/backend/tests/*
+!/backend/tests/seed-4year-test-data.php
+/frontend/tests/*
+!/frontend/tests/e2e-browser.test.js
 
 # Logs
 *.log
@@ -109,6 +111,11 @@ backend/verify_password_direct.php
 # Database dumps and backups (schema.sql stays tracked)
 *.sql.gz
 *.dump
+*-dump.sql
+*.zip
+*.7z
+*.tar.gz
+**/backups/
 backup*.sql
 dump*.sql
 *.bak
