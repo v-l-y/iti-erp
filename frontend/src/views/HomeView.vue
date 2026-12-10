@@ -54,7 +54,7 @@ const metricCards = computed(() => {
   return [
     { label: 'Total Trainees', value: formatNumber(d.students?.total_students), icon: 'pi pi-id-card', color: 'primary', link: '/admissions?tab=enrollment' },
     { label: 'Active Enrollments', value: formatNumber(d.enrollments?.active_enrollments), icon: 'pi pi-users', color: 'primary', link: '/admissions?tab=enrollment' },
-    { label: 'Available Seats', value: formatNumber(seatsFree) + ' / ' + formatNumber(capacity), icon: 'pi pi-th-large', color: 'info', link: '/batches?tab=availability' },
+    { label: 'Available Seats', value: formatNumber(seatsFree) + ' / ' + formatNumber(capacity), icon: 'pi pi-th-large', color: 'info', link: '/batches?tab=batches' },
     { label: 'Active Batches', value: formatNumber(d.batches?.active_batches), icon: 'pi pi-calendar', color: 'info', link: '/batches?tab=batches' },
     { label: 'Pending Admissions', value: formatNumber(d.admissions?.pending_admissions), icon: 'pi pi-user-plus', color: 'warn', link: '/admissions?tab=application' },
     { label: 'Pending Exam Results', value: formatNumber(d.exams?.pending_attempts), icon: 'pi pi-graduation-cap', color: 'warn', link: '/examinations?tab=attempts' },
