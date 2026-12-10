@@ -12,7 +12,7 @@ When the invitee accepts the token and sets a password, one transaction activate
 
 ## 3. Authorization
 
-Login accepts username or email plus password. The backend verifies account state, password, rate limit and session expiry. For every institute request, it checks an active institute membership and the permission code on that membership. Roles identify authority, but never grant permissions by themselves. Grants do not carry into another institute.
+One login form serves every role (Principal, Administrator, Student). Login accepts an email, username or 10-digit mobile number (a mobile resolves through the student record) plus password; `/api/student/login` remains an alias. The backend verifies account state, password, rate limit and session expiry. For every institute request, it checks an active institute membership and the permission code on that membership. Roles identify authority, but never grant permissions by themselves. Grants do not carry into another institute.
 
 The `/api/me` response returns effective permissions for the selected institute. The frontend uses that response for display; the backend independently authorizes every protected operation.
 
