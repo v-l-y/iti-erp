@@ -105,6 +105,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | Code | Meaning |
 |---|---|
 | `ADMISSION_NOT_FOUND` | Admission not found in the institute |
+| `ADMISSION_NOT_APPROVED` | Student login can be created only for an approved admission |
 | `ADMISSION_CONFLICT` | Admission review conflicts with current data |
 | `ADMISSION_DUPLICATE` | Duplicate admission detected |
 | `ADMISSION_CLOSED` | Intake's admission window has closed |

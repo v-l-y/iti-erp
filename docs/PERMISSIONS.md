@@ -25,6 +25,7 @@ Every permission is stored per institute membership in `user_institute_permissio
 | `examination.manage` | Record attempts, subject results and draft certificate details |
 | `fees.view` | Read fee structures, accounts, ledger and registers |
 | `fees.manage` | Draft fee structures, collect payments, open/close drawers, request waivers/refunds/reversals, execute an approved refund/reversal |
+| `student.accounts.manage` | Create a student portal login for an approved admission |
 
 ## Principal-only permissions
 
@@ -50,6 +51,7 @@ Every permission is stored per institute membership in `user_institute_permissio
 | `admission.review` | `admission.portal` |
 | `examination.manage` | `examination.correct` |
 | `fees.manage` | `fees.sensitive` |
+| `users.manage` | `student.accounts.manage` |
 
 This expansion applies only to `PRINCIPAL` memberships. An Administrator's grants are intersected with the operational list and never expand into a Principal-only action.
 

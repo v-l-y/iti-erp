@@ -2,6 +2,15 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 10 December 2026 — Student accounts, single login and server-issued numbers
+
+- **A1 — Student logins:** `student.accounts.manage` is a new Administrator grant (the Principal receives it through `users.manage`). A login can be created only for an `APPROVED` admission (`ADMISSION_NOT_APPROVED`); the Admissions register has a **Create student login** action. The account email contains the username, temporary password and login link; the API returns `email_sent`, and the UI shows the credentials once when email was not sent. `STUDENT_CREATED` is audited with the actor.
+- **A2 — Administrator email:** creating an Administrator returns `email_sent`; the invitation text now includes the username, and the UI shows the username and temporary password once when delivery fails.
+- **A3 — One login:** `POST /api/auth/login` accepts an email, username or 10-digit mobile number (a mobile resolves through `students.mobile_number`). `POST /api/student/login` remains a thin alias. The login screen is one form for every role, and forgot-password accepts the same three identifiers.
+- **A4 — Application numbers:** new admissions use `APP/{last 4 of MIS code}/{session year}/{00001}`. A year that already has old `APP/{year}/...` numbers continues from the highest serial of either shape. Both admission generators call `DocumentNumber::nextApplicationNumber`; the institute row lock and `FOR UPDATE` keep the series gap-free.
+- **A5 — Receipt numbers:** the server issues `RCT/{last 4 of MIS code}/{Indian FY}/{000001}` inside the payment transaction (April–March, restarts each FY); a rollback returns the number. The request `receipt_number` is no longer accepted or fingerprinted; `fee_receipts.receipt_book_number` stores the optional printed-book cross-reference. The payment form keeps only that optional input, and the ERP number and book number are shown on the receipt, payment history and fee report.
+- **Upgrade:** `php backend/bin/upgrade-fee-receipt-book.php --database=<name>` (preview), then `--apply`. No backfill: existing receipts keep their numbers, with `receipt_book_number` NULL.
+
 ## 10 December 2026 — Fixes from the full test run
 
 - **Two-year batches on an earlier session:** one Academic Intake is one course-year calendar (training to 29 May, AITT June/July); a two-year trade's Second Year uses the next session's REGULAR calendar. An intake entered with the whole two-year span made First Year end after Second Year starts, so every new two-year batch on that session was refused (`COURSE_YEAR_SEQUENCE_INVALID`). `academic-intake.php` now refuses a training period longer than one year, and the batch error says to correct the intake's end date. Existing databases: check REGULAR intakes and correct any two-year span with `academic-intake.php update`.
