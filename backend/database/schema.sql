@@ -170,6 +170,13 @@ CREATE TABLE roles (
     UNIQUE KEY uq_auth_role_code (code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The three fixed roles. A fresh install needs STUDENT before a Principal can create student logins.
+INSERT INTO roles (code, name, status) VALUES
+    ('PRINCIPAL', 'Principal', 'ACTIVE'),
+    ('ADMINISTRATOR', 'Administrator', 'ACTIVE'),
+    ('STUDENT', 'Student', 'ACTIVE')
+ON DUPLICATE KEY UPDATE code = VALUES(code);
+
 CREATE TABLE user_institute_roles (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,

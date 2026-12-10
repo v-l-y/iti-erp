@@ -56,7 +56,7 @@ final class CourseYearIntake
         unset($plan);
         if ($required === 2 && $plans[0]['expected_end_date'] !== null && $plans[1]['training_start_date'] !== null
             && $plans[1]['training_start_date'] <= $plans[0]['expected_end_date']) {
-            throw new CourseYearPlanException('COURSE_YEAR_SEQUENCE_INVALID', 'Second Year training must start after First Year training ends.');
+            throw new CourseYearPlanException('COURSE_YEAR_SEQUENCE_INVALID', 'Second Year training must start after First Year training ends. First Year ends on the Academic Intake training period end, which must be the end of that course year (not of the two-year trade).');
         }
     }
 

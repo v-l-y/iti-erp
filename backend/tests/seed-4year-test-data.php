@@ -190,24 +190,26 @@ try {
     // 2. ACADEMIC INTAKES for each session
     // ==========================================
     echo "\n2. Creating Academic Intakes...\n";
+    // REGULAR calendar end = end of that course year (DGT calendar: training to 29 May, AITT June/July),
+    // not the end of a two-year trade; Second Year uses the next session's REGULAR calendar.
     $intakeData = [
         // 2023
-        [2023, 'REGULAR',  '2023-08-01', '2023-10-15', '2023-08-17', '2025-05-29', 'June/July 2025', 'COMPLETED', 'DGT CTS Calendar 2023 Annexure-II'],
+        [2023, 'REGULAR',  '2023-08-01', '2023-10-15', '2023-08-17', '2024-05-29', 'June/July 2024', 'COMPLETED', 'DGT CTS Calendar 2023 Annexure-II'],
         [2023, 'BATCH_I',  '2023-11-01', '2024-01-15', '2024-01-20', '2024-06-30', 'July 2024',      'COMPLETED', 'DGT CTS Calendar 2023 Batch I'],
         [2023, 'BATCH_II', '2024-07-01', '2024-09-30', '2024-10-01', '2025-03-31', 'April 2025',     'COMPLETED', 'DGT CTS Calendar 2023 Batch II'],
 
         // 2024
-        [2024, 'REGULAR',  '2024-08-01', '2024-10-15', '2024-08-17', '2026-05-29', 'June/July 2026', 'COMPLETED', 'DGT CTS Calendar 2024 Annexure-II'],
+        [2024, 'REGULAR',  '2024-08-01', '2024-10-15', '2024-08-17', '2025-05-29', 'June/July 2025', 'COMPLETED', 'DGT CTS Calendar 2024 Annexure-II'],
         [2024, 'BATCH_I',  '2024-11-01', '2025-01-15', '2025-01-20', '2025-06-30', 'July 2025',      'COMPLETED', 'DGT CTS Calendar 2024 Batch I'],
         [2024, 'BATCH_II', '2025-07-01', '2025-09-30', '2025-10-01', '2026-03-31', 'April 2026',     'COMPLETED', 'DGT CTS Calendar 2024 Batch II'],
 
         // 2025
-        [2025, 'REGULAR',  '2025-08-01', '2025-10-15', '2025-08-17', '2027-05-29', 'June/July 2027', 'ACTIVE',    'DGT CTS Calendar 2025 Annexure-II'],
+        [2025, 'REGULAR',  '2025-08-01', '2025-10-15', '2025-08-17', '2026-05-29', 'June/July 2026', 'ACTIVE',    'DGT CTS Calendar 2025 Annexure-II'],
         [2025, 'BATCH_I',  '2025-11-01', '2026-01-15', '2026-01-20', '2026-06-30', 'July 2026',      'ACTIVE',    'DGT CTS Calendar 2025 Batch I'],
         [2025, 'BATCH_II', '2026-07-01', '2026-09-30', '2026-10-01', '2027-03-31', 'April 2027',     'PLANNED',   'DGT CTS Calendar 2025 Batch II'],
 
         // 2026
-        [2026, 'REGULAR',  '2026-08-01', '2026-10-15', '2026-08-17', '2028-05-29', 'June/July 2028', 'ACTIVE',    'DGT CTS Calendar 2026 Annexure-II'],
+        [2026, 'REGULAR',  '2026-08-01', '2026-10-15', '2026-08-17', '2027-05-29', 'June/July 2027', 'ACTIVE',    'DGT CTS Calendar 2026 Annexure-II'],
         [2026, 'BATCH_I',  '2026-11-01', '2027-01-15', '2027-01-20', '2027-06-30', 'July 2027',      'ACTIVE',    'DGT CTS Calendar 2026 Batch I'],
         [2026, 'BATCH_II', '2027-07-01', '2027-09-30', '2027-10-01', '2028-03-31', 'April 2028',     'PLANNED',   'DGT CTS Calendar 2026 Batch II'],
     ];
@@ -331,6 +333,11 @@ try {
 
         foreach ($tradeUnitKeys as $tuKey) {
             [$tradeNum, $unitNum] = explode('_', $tuKey);
+            // A two-year trade's ITSU stays with its batch for both years (ITSU_OCCUPIED, DGT NIMS FAQ Q25),
+            // so each unit admits every other year: unit 1 in 2023/2025, unit 2 in 2024/2026.
+            if ((($year - 2023) % 2 === 0) !== ($unitNum === '1')) {
+                continue;
+            }
             $tradeCode = ($tradeNum === '1') ? '1001' : '1002';
 
             foreach ($shiftIds as $shiftId) {
@@ -402,7 +409,20 @@ try {
     );
     $tradeUnitIds['3_1'] = $deoUnitId;
 
-    foreach ($shiftIds as $shiftId) {
+    // BATCH_I uses shifts 1-3 and BATCH_II shifts 6-8 (same rule as the batch API), so the two
+    // six-month cycles never share an ITSU.
+    $deoShifts = ['BATCH_I' => [1, 2, 3], 'BATCH_II' => [6, 7, 8]];
+    foreach ([6, 7, 8] as $shiftNumber) {
+        getOrInsertId(
+            $db,
+            "SELECT id FROM shifts WHERE shift_number = ?",
+            [$shiftNumber],
+            "INSERT IGNORE INTO shifts (shift_number, shift_name, status) VALUES (?, ?, 'ACTIVE')",
+            [$shiftNumber, "Shift {$shiftNumber}"]
+        );
+    }
+    foreach (array_merge(...array_values($deoShifts)) as $shiftNumber) {
+        $shiftId = (int) $db->query('SELECT id FROM shifts WHERE shift_number = ' . (int) $shiftNumber)->fetchColumn();
         $deoItsuId = getOrInsertId(
             $db,
             "SELECT id FROM itsu_register WHERE institute_id = ? AND trade_unit_id = ? AND shift_id = ?",
@@ -411,7 +431,7 @@ try {
              VALUES (?, ?, ?, 0, 'ACTIVE')",
             [$instituteId, $deoUnitId, $shiftId]
         );
-        $itsuIds["3_1_{$shiftId}"] = $deoItsuId;
+        $itsuIds["3_1_{$shiftNumber}"] = $deoItsuId;
     }
 
     foreach ($years as $year) {
@@ -422,7 +442,7 @@ try {
             }
             $intakeDates = $intakeMeta[$intakeId];
 
-            foreach ($shiftIds as $shiftId) {
+            foreach ($deoShifts[$pattern] as $shiftId) {
                 $itsuId = $itsuIds["3_1_{$shiftId}"] ?? null;
                 if (!$itsuId) {
                     continue;
@@ -754,7 +774,7 @@ try {
     // Explicit Edge Cases 1: Pending Admissions (PENDING, CORRECTION_REQUIRED, APPROVED + SENT_BACK)
     echo "  Adding explicit pending/review edge-case admissions...\n";
     $pendingIntake2026 = $intakeIds['2026_REGULAR'] ?? null;
-    $pendingBatch2026 = $batchIds['2026_1_1_1'] ?? null;
+    $pendingBatch2026 = $batchIds['2026_1_2_1'] ?? null;
     if ($pendingIntake2026 && $pendingBatch2026) {
         $pInfo = $intakeMeta[$pendingIntake2026];
         $edgePendingAdmissions = [
@@ -918,9 +938,12 @@ try {
             "SELECT id FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? AND version_no = ?",
             [$instituteId, $fsData['trade_id'], $fsData['version']],
             "INSERT IGNORE INTO fee_structures
-             (institute_id, cts_trade_id, structure_code, structure_name, version_no, effective_from, status, created_by, activated_by, activated_at)
-             VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', 1, 1, NOW())",
-            [$instituteId, $fsData['trade_id'], $structCode, $fsData['name'], $fsData['version'], $fsData['eff_from']]
+             (institute_id, cts_trade_id, structure_code, structure_name, version_no, effective_from, effective_to, status, created_by, activated_by, activated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, NOW())",
+            // Only one ACTIVE structure per trade (uq_fee_structure_active_trade): version 1 is retired
+            // when version 2 takes effect, as fees.approve activation does in the app.
+            [$instituteId, $fsData['trade_id'], $structCode, $fsData['name'], $fsData['version'], $fsData['eff_from'],
+             $fsData['version'] === 1 ? '2024-12-31' : null, $fsData['version'] === 1 ? 'INACTIVE' : 'ACTIVE']
         );
         $feeStructureIds["{$fsData['trade_id']}_{$fsData['version']}"] = $fsId;
 

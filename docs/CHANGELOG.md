@@ -2,6 +2,13 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 10 December 2026 — Fixes from the full test run
+
+- **Two-year batches on an earlier session:** one Academic Intake is one course-year calendar (training to 29 May, AITT June/July); a two-year trade's Second Year uses the next session's REGULAR calendar. An intake entered with the whole two-year span made First Year end after Second Year starts, so every new two-year batch on that session was refused (`COURSE_YEAR_SEQUENCE_INVALID`). `academic-intake.php` now refuses a training period longer than one year, and the batch error says to correct the intake's end date. Existing databases: check REGULAR intakes and correct any two-year span with `academic-intake.php update`.
+- **Student login on a fresh install:** `schema.sql` now creates the PRINCIPAL, ADMINISTRATOR and STUDENT roles; before, creating a student login failed with a server error until `upgrade-student-user.php` was run, and that script itself failed on a fresh schema (it now adds `students.user_id` only when missing).
+- **Test data (`backend/tests/seed-4year-test-data.php`):** REGULAR calendars end in May of the next year; each two-year trade unit admits every other year and BATCH_II uses shifts 6-8, so no seeded batch overlaps another on its ITSU (`ITSU_OCCUPIED`); one ACTIVE fee structure per trade (version 1 INACTIVE from 31 December 2024) instead of the version-2 structures being silently dropped.
+- **Docs:** `ERROR_CODES.md` explains that institute endpoints answer a non-member with `FORBIDDEN` (as for a missing grant) and that `EXAM_CORRECTION_CERTIFICATE_ISSUED` is defensive.
+
 ## 9 December 2026 — Admission form update (owner's field list)
 
 - **Owner decision:** the admission form follows the owner's Bihar private-ITI field list (DGT trainee data, SIDH verification, BCECEB ITICAT). Existing databases: `php backend/bin/upgrade-admission-form-v2.php --database=<name>` (preview, then `--apply` after a backup; additive only; older records keep NULL until edited).

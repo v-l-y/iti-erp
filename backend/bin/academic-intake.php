@@ -166,6 +166,12 @@ HELP;
         if ($adEnd > $trainEnd) {
             throw new InvalidArgumentException('Admission closing date cannot be after the training period end date. Check the year against the DGT order.');
         }
+        // One intake is one course-year calendar (DGT: training August to 29 May, AITT June/July). A two-year
+        // trade's Second Year uses the next session's REGULAR calendar, so a period longer than a year is
+        // the full trade typed in by mistake and would block every new two-year batch on this session.
+        if ($trainEnd > date('Y-m-d', strtotime($trainStart . ' +1 year'))) {
+            throw new InvalidArgumentException('Training period end must be within one year of its start: enter the end of this course year (for example 29 May), not the end of a two-year trade.');
+        }
         return [$start, $adEnd, $trainStart, $trainEnd];
     }
 }

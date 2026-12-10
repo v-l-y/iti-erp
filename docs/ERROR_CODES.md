@@ -37,7 +37,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SERVICE_UNAVAILABLE` | 503 | Database temporarily unavailable |
 | `INSTITUTE_REQUIRED` | 400 | Request is missing a valid institute context |
 | `INSTITUTE_NOT_FOUND` | 404 | Institute does not exist or is outside the membership |
-| `INSTITUTE_ACCESS_DENIED` | 403 | Membership does not grant access to the institute |
+| `INSTITUTE_ACCESS_DENIED` | 403 | Selecting an active institute (`/api/me`) the user has no membership in. Institute-scoped endpoints (`/api/institutes/{id}/...`) answer a non-member with `FORBIDDEN`, the same as a member without the grant, so the response does not reveal whether the institute exists |
 | `CORE_RECORD_NOT_FOUND` | 404 | Generic core master record not found |
 | `CTS_TRADE_NOT_FOUND` | 404 | CTS trade not found |
 | `SHIFT_NOT_FOUND` | 404 | Shift not found |
@@ -177,7 +177,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SUPPLEMENTARY_SUBJECT_INVALID` | Supplementary subject was not failed/absent earlier |
 | `EXAM_CORRECTION_NOT_LATEST` | Only the latest attempt can be corrected |
 | `EXAM_CORRECTION_UNAVAILABLE` | Correction is not available for this enrollment state |
-| `EXAM_CORRECTION_CERTIFICATE_ISSUED` | Results cannot change after certificate issue |
+| `EXAM_CORRECTION_CERTIFICATE_ISSUED` | Results cannot change after certificate issue (defensive: a certificate needs a COMPLETED enrollment and corrections an ACTIVE one, so the API normally answers `EXAM_CORRECTION_UNAVAILABLE` first) |
 | `CERTIFICATE_EXISTS` | Issued certificate cannot be edited as a draft |
 | `CERTIFICATE_NOT_ELIGIBLE` | A required course year has not passed |
 | `CERTIFICATE_DATE_INVALID` | Issue date precedes results or is in the future |

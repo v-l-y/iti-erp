@@ -65,22 +65,11 @@ try {
             ON DUPLICATE KEY UPDATE code = VALUES(code)
         ");
         echo "STUDENT role added.\n";
-
-        // Add user_id column to students table
-        $pdo->exec("
-            ALTER TABLE students
-            ADD COLUMN user_id BIGINT UNSIGNED NULL,
-            ADD CONSTRAINT fk_student_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
-            ADD UNIQUE KEY uq_student_user (user_id)
-        ");
-        echo "Added user_id column to students table.\n";
-
-        // Add student-specific permissions to PermissionPolicy (handled in PHP code)
-        echo "Database schema updated for student users.\n";
     } else {
-        echo "STUDENT role already exists. Checking user_id column...\n";
-        
-        // Check if user_id column exists
+        echo "STUDENT role already exists.\n";
+    }
+    {
+        // Add the user_id link only when missing (schema.sql already has it on a fresh install).
         $colCheck = $pdo->prepare("
             SELECT 1 FROM information_schema.COLUMNS 
             WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'students' AND COLUMN_NAME = 'user_id'
