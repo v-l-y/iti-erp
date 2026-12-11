@@ -3,7 +3,7 @@
  * Seed 4-Year Dummy Test Data for ITI ERP (with Explicit Edge Cases)
  *
  * Creates comprehensive test data for academic sessions 2023, 2024, 2025, 2026
- * covering Electrician and Fitter trades (plus DEO short-term batches) with multiple
+ * covering Electrician, Fitter (two years) and Mechanic Diesel (one year) with multiple
  * batches, students, admissions, enrollments, fees, exams, and certificates,
  * plus dedicated edge-case records for:
  *   - Pending admissions (including correction-required and portal sent-back cases)
@@ -245,14 +245,27 @@ try {
     }
 
     // ==========================================
-    // 3. TRADE UNITS for Electrician and Fitter
+    // 3. TRADE UNITS for Electrician, Fitter and Mechanic Diesel
     // ==========================================
     echo "\n3. Creating Trade Units...\n";
+    // Electrician and Fitter are trades 1 and 2. Values as in backend/README.md (Mechanic Diesel CTS 2.0 NSQF-3, p. 11).
+    $dieselTradeId = getOrInsertId(
+        $db,
+        "SELECT id FROM cts_trades WHERE dgt_trade_code = ?",
+        ['DGT/1006'],
+        "INSERT INTO cts_trades (trade_name, dgt_trade_code, trade_code, duration_months, unit_strength, entry_qualification,
+                                 minimum_age_years, entry_qualification_level, entry_subject_rule)
+         VALUES ('Mechanic Diesel', 'DGT/1006', '1006', 12, 24, '10th class examination passed with Science and Mathematics',
+                 14, '10TH', 'SCIENCE_MATHEMATICS')",
+        []
+    );
     $tradeUnits = [
         ['trade_id' => 1, 'unit_number' => 1, 'aff_order' => 'AFF-ELEC-2023-001'],
         ['trade_id' => 1, 'unit_number' => 2, 'aff_order' => 'AFF-ELEC-2024-001'],
         ['trade_id' => 2, 'unit_number' => 1, 'aff_order' => 'AFF-FIT-2023-001'],
         ['trade_id' => 2, 'unit_number' => 2, 'aff_order' => 'AFF-FIT-2024-001'],
+        ['trade_id' => $dieselTradeId, 'unit_number' => 1, 'aff_order' => 'AFF-DSL-2023-001'],
+        ['trade_id' => $dieselTradeId, 'unit_number' => 2, 'aff_order' => 'AFF-DSL-2023-002'],
     ];
 
     $tradeUnitIds = [];
@@ -285,16 +298,14 @@ try {
     $itsuData = [
         ['trade_unit_key' => '1_1', 'shift_id' => 1, 'dst' => false],
         ['trade_unit_key' => '1_1', 'shift_id' => 2, 'dst' => false],
-        ['trade_unit_key' => '1_1', 'shift_id' => 3, 'dst' => false],
         ['trade_unit_key' => '1_2', 'shift_id' => 1, 'dst' => false],
         ['trade_unit_key' => '1_2', 'shift_id' => 2, 'dst' => false],
-        ['trade_unit_key' => '1_2', 'shift_id' => 3, 'dst' => false],
         ['trade_unit_key' => '2_1', 'shift_id' => 1, 'dst' => false],
         ['trade_unit_key' => '2_1', 'shift_id' => 2, 'dst' => false],
-        ['trade_unit_key' => '2_1', 'shift_id' => 3, 'dst' => false],
         ['trade_unit_key' => '2_2', 'shift_id' => 1, 'dst' => false],
         ['trade_unit_key' => '2_2', 'shift_id' => 2, 'dst' => false],
-        ['trade_unit_key' => '2_2', 'shift_id' => 3, 'dst' => false],
+        ['trade_unit_key' => "{$dieselTradeId}_1", 'shift_id' => 1, 'dst' => false],
+        ['trade_unit_key' => "{$dieselTradeId}_2", 'shift_id' => 2, 'dst' => false],
     ];
 
     $itsuIds = [];
@@ -318,8 +329,8 @@ try {
     // ==========================================
     echo "\n5. Creating Batches...\n";
     $years = [2023, 2024, 2025, 2026];
-    $tradeUnitKeys = ['1_1', '1_2', '2_1', '2_2'];
-    $shiftIds = [1, 2, 3];
+    $tradeUnitKeys = array_keys($tradeUnitIds);
+    $shiftIds = [1, 2];
 
     $batchIds = [];
     $batchCourseYearIds = [];
@@ -333,12 +344,13 @@ try {
 
         foreach ($tradeUnitKeys as $tuKey) {
             [$tradeNum, $unitNum] = explode('_', $tuKey);
+            $twoYear = (int) $tradeNum !== $dieselTradeId;
             // A two-year trade's ITSU stays with its batch for both years (ITSU_OCCUPIED, DGT NIMS FAQ Q25),
-            // so each unit admits every other year: unit 1 in 2023/2025, unit 2 in 2024/2026.
-            if ((($year - 2023) % 2 === 0) !== ($unitNum === '1')) {
+            // so each unit admits every other year: unit 1 in 2023/2025, unit 2 in 2024/2026. Mechanic Diesel takes one year and admits every year.
+            if ($twoYear && ((($year - 2023) % 2 === 0) !== ($unitNum === '1'))) {
                 continue;
             }
-            $tradeCode = ($tradeNum === '1') ? '1001' : '1002';
+            $tradeCode = $twoYear ? ($tradeNum === '1' ? '1001' : '1002') : '1006';
 
             foreach ($shiftIds as $shiftId) {
                 $itsuKey = "{$tuKey}_{$shiftId}";
@@ -368,6 +380,10 @@ try {
                     [$instituteId, $batchId, $intakeId, $intakeDates['training_start_date'], $intakeDates['training_period_end_date']]
                 );
                 $batchCourseYearIds["{$year}_{$tuKey}_{$shiftId}_1"] = $cy1Id;
+                if (!$twoYear) {
+                    echo "  Batch {$batchCode} (Year {$year}) -> ID: {$batchId}, CY1: {$cy1Id}\n";
+                    continue;
+                }
 
                 $nextYear = $year + 1;
                 $nextIntakeId = $intakeIds["{$nextYear}_REGULAR"] ?? null;
@@ -394,84 +410,6 @@ try {
                 $batchCourseYearIds["{$year}_{$tuKey}_{$shiftId}_2"] = $cy2Id;
 
                 echo "  Batch {$batchCode} (Year {$year}) -> ID: {$batchId}, CY1: {$cy1Id}, CY2: {$cy2Id}\n";
-            }
-        }
-    }
-
-    // 6-month trade batches (Data Entry Operator - trade_id 3)
-    $deoUnitId = getOrInsertId(
-        $db,
-        "SELECT id FROM trade_units WHERE institute_id = ? AND cts_trade_id = 3 AND unit_number = 1",
-        [$instituteId],
-        "INSERT IGNORE INTO trade_units (institute_id, cts_trade_id, unit_number, affiliation_order_number, affiliation_status, status)
-         VALUES (?, 3, 1, 'AFF-DEO-2023-001', 'AFFILIATED', 'ACTIVE')",
-        [$instituteId]
-    );
-    $tradeUnitIds['3_1'] = $deoUnitId;
-
-    // BATCH_I uses shifts 1-3 and BATCH_II shifts 6-8 (same rule as the batch API), so the two
-    // six-month cycles never share an ITSU.
-    $deoShifts = ['BATCH_I' => [1, 2, 3], 'BATCH_II' => [6, 7, 8]];
-    foreach ([6, 7, 8] as $shiftNumber) {
-        getOrInsertId(
-            $db,
-            "SELECT id FROM shifts WHERE shift_number = ?",
-            [$shiftNumber],
-            "INSERT IGNORE INTO shifts (shift_number, shift_name, status) VALUES (?, ?, 'ACTIVE')",
-            [$shiftNumber, "Shift {$shiftNumber}"]
-        );
-    }
-    foreach (array_merge(...array_values($deoShifts)) as $shiftNumber) {
-        $shiftId = (int) $db->query('SELECT id FROM shifts WHERE shift_number = ' . (int) $shiftNumber)->fetchColumn();
-        $deoItsuId = getOrInsertId(
-            $db,
-            "SELECT id FROM itsu_register WHERE institute_id = ? AND trade_unit_id = ? AND shift_id = ?",
-            [$instituteId, $deoUnitId, $shiftId],
-            "INSERT IGNORE INTO itsu_register (institute_id, trade_unit_id, shift_id, is_dst_affiliated, status)
-             VALUES (?, ?, ?, 0, 'ACTIVE')",
-            [$instituteId, $deoUnitId, $shiftId]
-        );
-        $itsuIds["3_1_{$shiftNumber}"] = $deoItsuId;
-    }
-
-    foreach ($years as $year) {
-        foreach (['BATCH_I', 'BATCH_II'] as $pattern) {
-            $intakeId = $intakeIds["{$year}_{$pattern}"] ?? null;
-            if (!$intakeId) {
-                continue;
-            }
-            $intakeDates = $intakeMeta[$intakeId];
-
-            foreach ($deoShifts[$pattern] as $shiftId) {
-                $itsuId = $itsuIds["3_1_{$shiftId}"] ?? null;
-                if (!$itsuId) {
-                    continue;
-                }
-
-                $suffix = ($pattern === 'BATCH_I') ? 'I' : 'II';
-                $batchCode = "2001-U1-S{$shiftId}-{$year}-{$suffix}";
-                $batchId = getOrInsertId(
-                    $db,
-                    "SELECT id FROM batches WHERE institute_id = ? AND batch_code = ?",
-                    [$instituteId, $batchCode],
-                    "INSERT IGNORE INTO batches (institute_id, itsu_register_id, academic_intake_id, batch_code, status)
-                     VALUES (?, ?, ?, ?, 'ACTIVE')",
-                    [$instituteId, $itsuId, $intakeId, $batchCode]
-                );
-                $batchIds["{$year}_3_1_{$shiftId}_{$pattern}"] = $batchId;
-
-                $cy1Id = getOrInsertId(
-                    $db,
-                    "SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ? AND course_year = 1",
-                    [$instituteId, $batchId],
-                    "INSERT IGNORE INTO batch_course_years
-                     (institute_id, batch_id, course_year, academic_intake_id, planning_status, training_start_date, expected_end_date)
-                     VALUES (?, ?, 1, ?, 'CONFIRMED', ?, ?)",
-                    [$instituteId, $batchId, $intakeId, $intakeDates['training_start_date'], $intakeDates['training_period_end_date']]
-                );
-                $batchCourseYearIds["{$year}_3_1_{$shiftId}_{$pattern}_1"] = $cy1Id;
-
-                echo "  DEO Batch {$batchCode} (Year {$year}) -> ID: {$batchId}, CY1: {$cy1Id}\n";
             }
         }
     }
@@ -505,14 +443,11 @@ try {
     $studentCount = 0;
 
     $targetStudentsPerBatch = [
-        '2year'  => 12,
-        '6month' => 20,
+        '2year' => 12,
+        '1year' => 16,
     ];
 
     foreach ($batchIds as $batchKey => $batchId) {
-        $is2Year = !preg_match('/_(BATCH_I|BATCH_II)$/', $batchKey) && strpos($batchKey, '_3_1_') === false;
-        $maxStudents = $is2Year ? $targetStudentsPerBatch['2year'] : $targetStudentsPerBatch['6month'];
-
         $stmt = $db->prepare("SELECT itsu_register_id, academic_intake_id FROM batches WHERE id = ?");
         $stmt->execute([$batchId]);
         $batchInfo = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -535,6 +470,8 @@ try {
         $tradeInfo = $stmt->fetch(PDO::FETCH_ASSOC);
         $tradeId = (int)$tradeInfo['cts_trade_id'];
         $duration = (int)$tradeInfo['duration_months'];
+
+        $maxStudents = $targetStudentsPerBatch[$duration > 12 ? '2year' : '1year'];
 
         for ($i = 1; $i <= $maxStudents; $i++) {
             $studentCount++;
@@ -600,9 +537,9 @@ try {
                     'duration' => $duration,
                 ];
 
-                $subjBasis = ($tradeId <= 2) ? 'SCIENCE_MATHEMATICS' : 'OTHER';
-                $mathPassed = ($subjBasis === 'SCIENCE_MATHEMATICS') ? 1 : null;
-                $sciPassed = ($subjBasis === 'SCIENCE_MATHEMATICS') ? 1 : null;
+                $subjBasis = 'SCIENCE_MATHEMATICS';
+                $mathPassed = 1;
+                $sciPassed = 1;
                 $rollNo = 'R' . sprintf('%06d', rand(100000, 999999));
 
                 getOrInsertId(
@@ -922,17 +859,17 @@ try {
         ['trade_id' => 2, 'name' => 'Fitter Fee Structure 2025-26', 'version' => 2, 'eff_from' => '2025-01-01', 'items' => [
             'TUITION' => 14000, 'DEV' => 3500, 'LAB' => 6000, 'LIB' => 1200, 'EXAM' => 1800, 'CAUTION' => 2000, 'UNIFORM' => 3000, 'INSURANCE' => 600,
         ]],
-        ['trade_id' => 3, 'name' => 'DEO Fee Structure 2023-24', 'version' => 1, 'eff_from' => '2023-01-01', 'items' => [
+        ['trade_id' => $dieselTradeId, 'name' => 'Mechanic Diesel Fee Structure 2023-24', 'version' => 1, 'eff_from' => '2023-01-01', 'items' => [
             'TUITION' => 8000, 'DEV' => 2000, 'LAB' => 3000, 'LIB' => 500, 'EXAM' => 1000, 'CAUTION' => 1500, 'UNIFORM' => 1500, 'INSURANCE' => 300,
         ]],
-        ['trade_id' => 3, 'name' => 'DEO Fee Structure 2025-26', 'version' => 2, 'eff_from' => '2025-01-01', 'items' => [
+        ['trade_id' => $dieselTradeId, 'name' => 'Mechanic Diesel Fee Structure 2025-26', 'version' => 2, 'eff_from' => '2025-01-01', 'items' => [
             'TUITION' => 9500, 'DEV' => 2500, 'LAB' => 3500, 'LIB' => 600, 'EXAM' => 1200, 'CAUTION' => 1500, 'UNIFORM' => 1800, 'INSURANCE' => 400,
         ]],
     ];
 
     $feeStructureIds = [];
     foreach ($feeStructures as $fsData) {
-        $structCode = ($fsData['trade_id'] === 1 ? 'ELEC' : ($fsData['trade_id'] === 2 ? 'FIT' : 'DEO')) . '-' . $fsData['version'];
+        $structCode = ($fsData['trade_id'] === 1 ? 'ELEC' : ($fsData['trade_id'] === 2 ? 'FIT' : 'DSL')) . '-' . $fsData['version'];
         $fsId = getOrInsertId(
             $db,
             "SELECT id FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? AND version_no = ?",
@@ -1244,7 +1181,7 @@ try {
             1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation & Science', 'Engineering Drawing', 'Employability Skills'],
             2 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation & Science', 'Engineering Drawing', 'Employability Skills'],
         ],
-        3 => [
+        $dieselTradeId => [
             1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills'],
         ],
     ];
