@@ -6,8 +6,9 @@ import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select } from '../lib/fields'
 import { codeLabel, sessionLabel } from '../lib/labels'
 import { studentPermissionChoices } from '../lib/permissions'
+import { bilingual } from '../lib/admissionHindi'
 import { ref } from 'vue'
-import { requiredDocuments, printAdmissionForm, UNDERTAKING_POINTS, DECLARATION_POINTS, ANTI_RAGGING_POINTS, SOURCE_LABELS, ROUND_LABELS } from '../lib/admissionPrint'
+import { requiredDocuments, resultPercent, printAdmissionForm, UNDERTAKING_POINTS, DECLARATION_POINTS, ANTI_RAGGING_POINTS, SOURCE_LABELS, ROUND_LABELS } from '../lib/admissionPrint'
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
 const admissionEndpoint = id => id ? `/api/institutes/${id}/admissions` : null
 const editableAdmission = row => ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status)
@@ -77,7 +78,6 @@ function formV2Errors(values) {
   const bankGiven = bankFields.filter(name => !blank(values[name])).length
   return {
     iticat_roll_number: values.iticat_roll_number && !/^[A-Za-z0-9/-]+$/.test(String(values.iticat_roll_number).trim()) ? 'Use letters, digits, / and - only, as on the admit card.' : '',
-    full_name_hindi: values.full_name_hindi && !/^[\u0900-\u097F .'-]+$/.test(String(values.full_name_hindi).trim()) ? 'Write the name in Hindi (Devanagari) as on the 10th certificate.' : '',
     alternate_mobile: values.alternate_mobile && (!/^[6-9][0-9]{9}$/.test(String(values.alternate_mobile)) || String(values.alternate_mobile) === String(values.mobile_number))
       ? '10 digits (6-9 first), different from the main mobile.' : '',
     nationality: values.nationality && !/^[A-Za-z ]+$/.test(String(values.nationality).trim()) ? 'Use English letters, e.g. Indian.' : '',
@@ -111,7 +111,7 @@ const levelRank = { '8TH': 1, '10TH': 2, '12TH': 3, DIPLOMA: 3, GRADUATE_AND_ABO
 const levelLabel = value => levelOptions.find(item => item.value === value)?.label || value
 const basisOptions = [{label:'Science & Maths',value:'SCIENCE_MATHEMATICS'},{label:'Vocational (same sector)',value:'VOCATIONAL_SAME_SECTOR'},{label:'Equivalent qualification',value:'EQUIVALENT'},{label:'Other subjects',value:'OTHER'}]
 const emptyQualification = () => ({ qualification_level: '', subject_basis: '', vocational_subject: '', vocational_sector: '', equivalence_basis: '',
-  board_university: '', institution_name: '', roll_number: '', roll_number_absent_reason: '', passing_year: null, total_marks: null, obtained_marks: null,
+  board_university: '', institution_name: '', roll_number: '', certificate_number: '', passing_year: null, result_type: 'MARKS', total_marks: null, obtained_marks: null, cgpa: null,
   mathematics_passed: '', science_passed: '' })
 const passedOptions = [{ label: 'Passed', value: 'Yes' }, { label: 'Not passed', value: 'No' }]
 // Mathematics and Science results are asked only where the batch's CTS trade needs them (trade master subject rule)
@@ -125,9 +125,6 @@ const qualificationDetails = [
   { name: 'equivalence_basis', label: 'Basis of equivalence', placeholder: 'Board / certificate and the order or notification that makes it equivalent', when: row => row.subject_basis === 'EQUIVALENT', max: 200 },
   { name: 'mathematics_passed', label: 'Mathematics (as on the marksheet)', type: 'select', options: passedOptions, when: subjectResultsNeeded },
   { name: 'science_passed', label: 'Science (as on the marksheet)', type: 'select', options: passedOptions, when: subjectResultsNeeded },
-  // Only when the board issued no roll number: the reason is recorded instead of an invented number.
-  { name: 'roll_number_absent_reason', label: 'No roll number on the certificate? Reason', placeholder: 'Only if the board issued no roll number',
-    when: row => !String(row.roll_number || '').trim(), max: 200 },
 ]
 const textDetails = qualificationDetails.filter(detail => detail.type !== 'select')
 const passedText = value => value === null || value === undefined || value === '' ? '' : Number(value) ? 'passed' : 'not passed'
@@ -138,32 +135,38 @@ const basisText = row => {
     : row.subject_basis === 'EQUIVALENT' && row.equivalence_basis ? `${label}: ${row.equivalence_basis}`
     : results.length ? `${label} (${results.join(', ')})` : label
 }
-const percentText = row => Number(row.total_marks) > 0 && row.obtained_marks !== null && row.obtained_marks !== ''
-  ? `${(Number(row.obtained_marks) * 100 / Number(row.total_marks)).toFixed(2)}%` : '—'
+// The result is given as marks or as a CGPA out of 10; only the kind chosen is saved.
+const resultOptions = [{ label: 'Marks', value: 'MARKS' }, { label: 'CGPA', value: 'CGPA' }]
+const byCgpa = row => row.result_type === 'CGPA'
+const given = value => value !== null && value !== undefined && value !== ''
+const savedResult = row => byCgpa(row) ? { total_marks: null, obtained_marks: null, cgpa: given(row.cgpa) ? Number(row.cgpa) : null }
+  : { total_marks: given(row.total_marks) ? Number(row.total_marks) : null, obtained_marks: given(row.obtained_marks) ? Number(row.obtained_marks) : null, cgpa: null }
+const percentText = row => resultPercent({ ...row, ...savedResult(row) }) || '—'
 function qualificationError(values, birthDate) {
   const rows = values.qualifications || []
   const year = Number(indiaDate.format(new Date()).slice(0, 4))
   const birthYear = Number(String(birthDate).slice(0, 4)) || 1900
   if (!rows.length) return 'Add the qualification used for trade eligibility.'
   for (const row of rows) {
-    const marksGiven = [row.total_marks, row.obtained_marks].filter(value => value !== null && value !== '').length
+    const marksGiven = byCgpa(row) ? 0 : [row.total_marks, row.obtained_marks].filter(given).length
     if (!row.qualification_level || !row.subject_basis || !String(row.board_university || '').trim()
       || !String(row.institution_name || '').trim() || !row.passing_year)
       return 'Each qualification needs its level, subjects, board / university, school / college and passing year.'
     if (String(row.institution_name).trim().length > 150) return 'School / college: use 150 characters or fewer.'
     if (String(row.roll_number || '').trim().length > 50) return 'Roll number: use 50 characters or fewer.'
     if (row.passing_year < birthYear + 8 || row.passing_year > year) return `Passing year must be between ${birthYear + 8} and ${year}.`
-    if (!String(row.roll_number || '').trim() && !String(row.roll_number_absent_reason || '').trim())
-      return `${levelLabel(row.qualification_level)}: enter the roll number, or the reason the certificate has none.`
+    if (String(row.certificate_number || '').trim().length > 50) return 'Certificate number: use 50 characters or fewer.'
+    if (blank(row.roll_number) && blank(row.certificate_number))
+      return `${levelLabel(row.qualification_level)}: enter the roll number or the certificate number.`
+    if (byCgpa(row) && given(row.cgpa) && !(Number(row.cgpa) > 0 && Number(row.cgpa) <= 10)) return 'CGPA is more than 0 and at most 10.'
     for (const detail of qualificationDetails.filter(item => item.when(row, values))) {
       if (detail.type === 'select') {
         if (!row[detail.name]) return `${levelLabel(row.qualification_level)}: choose whether ${detail.label.split(' (')[0]} was passed.`
         continue
       }
-      const given = String(row[detail.name] || '').trim()
-      if (detail.name === 'roll_number_absent_reason') { if (given.length > detail.max) return `Roll number reason: use ${detail.max} characters or fewer.`; continue }
-      if (!given) return `${levelLabel(row.qualification_level)}: enter the ${detail.label.toLowerCase()}.`
-      if (given.length > detail.max) return `${detail.label}: use ${detail.max} characters or fewer.`
+      const answer = String(row[detail.name] || '').trim()
+      if (!answer) return `${levelLabel(row.qualification_level)}: enter the ${detail.label.toLowerCase()}.`
+      if (answer.length > detail.max) return `${detail.label}: use ${detail.max} characters or fewer.`
     }
     if (marksGiven === 1) return 'Enter both total and obtained marks, or neither.'
     if (marksGiven === 2 && (Number(row.total_marks) <= 0 || Number(row.obtained_marks) > Number(row.total_marks))) return 'Obtained marks cannot exceed total marks.'
@@ -198,7 +201,7 @@ const applicationViewV2 = d => d.admission_source === null || d.admission_source
   'Admission source': SOURCE_LABELS[d.admission_source] || d.admission_source,
   ...(d.admission_source === 'MANAGEMENT' ? {} : { 'ITICAT roll / rank / registration': [d.iticat_roll_number, d.iticat_rank && `Rank ${d.iticat_rank}`, d.iticat_registration_number].filter(Boolean).join(' · ') || '-',
     'Allotment letter / round': [d.allotment_letter_number, ROUND_LABELS[d.allotment_round]].filter(Boolean).join(' · ') || '-' }),
-  'Name in Hindi': d.full_name_hindi || '-', 'Guardian': d.guardian_name || '-',
+  'Guardian': d.guardian_name || '-',
   'Marital status / Blood group': [codeLabel(d.marital_status), d.blood_group].filter(Boolean).join(' · ') || '-',
   'Nationality / Religion': [d.nationality, codeLabel(d.religion)].filter(Boolean).join(' · ') || '-',
   'Aadhaar': Number(d.aadhaar_not_available) ? 'No Aadhaar: SIDH non-Aadhaar verification' : (d.uid_masked || 'Not given'),
@@ -235,16 +238,16 @@ const applicationView = d => ({ account: {
   'Declaration': Number(d.declaration_accepted) ? `Accepted by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}${d.declared_place ? ` at ${d.declared_place}` : ''}` : 'Not recorded',
 }, qualifications: (d.qualifications || []).map(row => ({ level: levelLabel(row.qualification_level),
   subjects: basisText(row), board_university: row.board_university, school_college: row.institution_name || 'Not recorded',
-  roll_number: row.roll_number || `Not issued (${row.roll_number_absent_reason || 'no reason recorded'})`, passing_year: row.passing_year, total_marks: row.total_marks ?? '-', obtained_marks: row.obtained_marks ?? '-',
-  percentage: row.percentage === null || row.percentage === undefined ? '-' : `${row.percentage}%` })),
+  roll_number: row.roll_number || '-', certificate_number: row.certificate_number || '-', passing_year: row.passing_year, total_marks: row.total_marks ?? '-', obtained_marks: row.obtained_marks ?? '-',
+  cgpa: row.cgpa ?? '-', percentage: resultPercent(row) || '-' })),
   // Qualification records are never deleted: every addition, correction and removal is listed with who made it.
   qualification_changes: (d.qualification_changes || []).map(change => ({ on: change.created_at, level: levelLabel(change.qualification_level),
     change: { ADDED: 'Added', CHANGED: 'Corrected', REMOVED: 'Removed', RESTORED: 'Restored' }[change.action] || change.action,
     details: changeText(change), by: change.changed_by })) })
 
 const QUALIFICATION_LABELS = { subject_basis: 'Subjects', vocational_subject: 'Vocational subject', vocational_sector: 'Sector', equivalence_basis: 'Equivalence basis',
-  board_university: 'Board / University', institution_name: 'School / College', roll_number: 'Roll number', roll_number_absent_reason: 'No roll number (reason)', passing_year: 'Passing year',
-  total_marks: 'Total marks', obtained_marks: 'Obtained marks', mathematics_passed: 'Mathematics', science_passed: 'Science' }
+  board_university: 'Board / University', institution_name: 'School / College', roll_number: 'Roll number', certificate_number: 'Certificate number', roll_number_absent_reason: 'No roll number (reason)', passing_year: 'Passing year',
+  total_marks: 'Total marks', obtained_marks: 'Obtained marks', cgpa: 'CGPA', mathematics_passed: 'Mathematics', science_passed: 'Science' }
 const PASSED_FIELDS = ['mathematics_passed', 'science_passed']
 function changeText(change) {
   const parse = value => { try { return value ? (typeof value === 'string' ? JSON.parse(value) : value) : {} } catch { return {} } }
@@ -254,7 +257,7 @@ function changeText(change) {
   if (change.action === 'CHANGED') return Object.keys(QUALIFICATION_LABELS).filter(key => shown(before[key], key) !== shown(after[key], key))
     .map(key => `${QUALIFICATION_LABELS[key]}: ${shown(before[key], key)} → ${shown(after[key], key)}`).join('; ')
   const values = change.action === 'REMOVED' ? before : after
-  return [values.board_university, values.roll_number, values.passing_year].filter(Boolean).join(' · ')
+  return [values.board_university, values.roll_number || values.certificate_number, values.passing_year].filter(Boolean).join(' · ')
 }
 const info = (name, label, hint = '') => ({ ...field(name, label, 'text', false, [], hint, true), batchInfo: true })
 // The final admission form (owner's approved baseline, 4 December 2026) in nine numbered sections. It includes the 22 fields
@@ -262,7 +265,7 @@ const info = (name, label, hint = '') => ({ ...field(name, label, 'text', false,
 // Section 8 lists the documents to attach to the printed form; the ERP does not store documents (owner decision 4 December 2026).
 const addressFields = ['address_line','village_city','post_office','police_station','block_locality','district','state','pin_code']
 // The saved Aadhaar is never sent back to the form: it shows masked, and a blank Aadhaar field keeps it.
-const reusedFields = ['full_name','full_name_hindi','mobile_number','alternate_mobile','gender','father_guardian_name','mother_name','guardian_name','marital_status','blood_group','nationality','religion',
+const reusedFields = ['full_name','mobile_number','alternate_mobile','gender','father_guardian_name','mother_name','guardian_name','marital_status','blood_group','nationality','religion',
   'email','category','state_reservation_category','highest_qualification','pwd_category','udid_number', ...bankFields,
   ...addressFields.flatMap(part => [`perm_${part}`, `corr_${part}`]), 'apaar_id']
 // Saved trainee details as form values: yes/no answers, and qualification records (numbers as numbers).
@@ -270,11 +273,11 @@ const savedTraineeValues = row => ({
   ...Object.fromEntries(reusedFields.map(name => [name, row[name] ?? ''])),
   has_disability: yesNoText(row.has_disability), economically_weaker_section: yesNoText(row.economically_weaker_section),
   bihar_domicile: yesNoText(row.bihar_domicile),
-  corr_same_as_permanent: yesNoText(row.corr_same_as_permanent), apaar_consent: row.apaar_id ? 'Yes' : '', uid_number: '', uid_on_record: row.uid_masked || '',
+  corr_same_as_permanent: yesNoText(row.corr_same_as_permanent), apaar_consent: row.apaar_id ? 'Yes' : 'No', uid_number: '', uid_on_record: row.uid_masked || '',
   aadhaar_not_available: yesNoText(row.aadhaar_not_available) || 'No', pwd_percentage: row.pwd_percentage === null || row.pwd_percentage === undefined ? null : Number(row.pwd_percentage),
   bank_account_confirm: row.bank_account_number || '', nationality: row.nationality || 'Indian',
   qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, institution_name: item.institution_name || '', passing_year: Number(item.passing_year),
-    roll_number: item.roll_number ?? '', roll_number_absent_reason: item.roll_number_absent_reason ?? '',
+    roll_number: item.roll_number ?? '', certificate_number: item.certificate_number ?? '', result_type: given(item.cgpa) ? 'CGPA' : 'MARKS', cgpa: given(item.cgpa) ? Number(item.cgpa) : null,
     mathematics_passed: yesNoText(item.mathematics_passed), science_passed: yesNoText(item.science_passed),
     total_marks: item.total_marks === null ? null : Number(item.total_marks), obtained_marks: item.obtained_marks === null ? null : Number(item.obtained_marks) })) : [emptyQualification()],
 })
@@ -286,7 +289,7 @@ function applicationValues(values, references) {
   if (!studentId) {
     return values.prefilled_student_id
       ? { ...fromBatch, ...Object.fromEntries(reusedFields.map(name => [name, ''])), uid_number: '', uid_on_record: '', date_of_birth: null,
-        has_disability: 'No', economically_weaker_section: 'No', bihar_domicile: '', corr_same_as_permanent: 'Yes', apaar_consent: '',
+        has_disability: 'No', economically_weaker_section: 'No', bihar_domicile: 'Yes', corr_same_as_permanent: 'Yes', apaar_consent: 'No', marital_status: 'UNMARRIED',
         aadhaar_not_available: 'No', pwd_percentage: null, bank_account_confirm: '', nationality: 'Indian',
         qualifications: [emptyQualification()], eligibility_qualification: '', prefilled_student_id: null }
       : fromBatch
@@ -329,7 +332,7 @@ const correspondenceHidden = values => values.corr_same_as_permanent !== 'No'
 // How the seat was obtained: BCECEB ITICAT counselling, spot / mop-up round, or a management seat where State rules allow it.
 const notIticat = values => !values.admission_source || values.admission_source === 'MANAGEMENT'
 const sourceFields = [
-  { ...select('admission_source','Admission source',Object.entries(SOURCE_LABELS).map(([value, label]) => ({ label, value }))), group: '1. Admission source · ITICAT',
+  { ...select('admission_source','Admission source',Object.entries(SOURCE_LABELS).map(([value, label]) => ({ label, value }))), defaultValue: 'ITICAT_COUNSELLING', group: '1. Admission source · ITICAT',
     hint: 'ITICAT (BCECEB) counselling; management seat only where State rules allow it' },
   { ...field('iticat_roll_number','ITICAT Roll Number','text',false,[],'As on the ITICAT admit card; one admission per roll number'), required: iticatSource, hidden: notIticat },
   { ...field('iticat_rank','ITICAT Rank','number',false,[],'From the rank card'), min: 1, hidden: notIticat },
@@ -348,14 +351,13 @@ const officialFields = [
   info('is_dual_mode','Dual mode'),
   { ...info('info_window','Admission window and seats'), wide: true },
   { ...field('full_name','Trainee Name (English)','text',true,[],'Letters A–Z and – - \' . only, as on the 10th certificate'), group: '2. Personal details' },
-  field('full_name_hindi','Trainee Name (Hindi) · प्रशिक्षु का नाम','text',true,[],'देवनागरी में, 10वीं के प्रमाण-पत्र के अनुसार'),
   { ...notes('match_warning', 'Match with the 10th certificate', ['Name, date of birth and Aadhaar must match the 10th certificate exactly: a mismatch is the most common reason SIDH verification fails.']), wide: true },
   field('father_guardian_name','Father Name','text',true,[],'SIDH: Father / Guardian name'),
   field('mother_name','Mother Name','text',true),
   field('guardian_name','Guardian Name (if any)','text',false,[],'Optional; only when a guardian other than the parents is responsible'),
   field('date_of_birth','Date of Birth','date',true,[],'As on the 10th certificate'),
   select('gender','Gender',[{label:'Male',value:'MALE'},{label:'Female',value:'FEMALE'},{label:'Others',value:'OTHERS'}]),
-  select('marital_status','Marital Status',[{label:'Unmarried',value:'UNMARRIED'},{label:'Married',value:'MARRIED'},{label:'Widowed',value:'WIDOWED'},{label:'Divorced',value:'DIVORCED'}],false),
+  { ...select('marital_status','Marital Status',[{label:'Unmarried',value:'UNMARRIED'},{label:'Married',value:'MARRIED'},{label:'Widowed',value:'WIDOWED'},{label:'Divorced',value:'DIVORCED'}],false), defaultValue: 'UNMARRIED' },
   select('blood_group','Blood Group',['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(value => ({ label: value, value })),false),
   { ...field('nationality','Nationality','text',true), defaultValue: 'Indian' },
   select('religion','Religion (optional)',[{label:'Hindu',value:'HINDU'},{label:'Muslim',value:'MUSLIM'},{label:'Christian',value:'CHRISTIAN'},{label:'Sikh',value:'SIKH'},{label:'Buddhist',value:'BUDDHIST'},{label:'Jain',value:'JAIN'},{label:'Other',value:'OTHER'}],false),
@@ -366,7 +368,7 @@ const officialFields = [
   { ...select('economically_weaker_section','Economic Weaker Section',yesNoOptions), defaultValue: 'No', hint: 'Yes only with the General category',
     dependentOptions: values => values.category && values.category !== 'GENERAL' ? [yesNoOptions[0]] : yesNoOptions },
   { ...select('state_reservation_category','Bihar reservation category',stateCategoryOptions), hint: 'From the Bihar caste / EWS certificate; UR when none applies. Kept beside the SIDH category above.' },
-  { ...select('bihar_domicile','Bihar permanent resident',yesNoOptions), hint: 'Yes only with a Bihar permanent-resident (domicile) certificate' },
+  { ...select('bihar_domicile','Bihar permanent resident',yesNoOptions), defaultValue: 'Yes', hint: 'Yes only with a Bihar permanent-resident (domicile) certificate' },
   
   // Caste certificate for a reserved Bihar category; the issuing authority is written as printed on the certificate.
   { ...field('bc_ebc_certificate_number','Caste Certificate Number','text',false,[],'As printed on the caste certificate'), required: casteCertificateNeeded, hidden: values => !casteCertificateNeeded(values) },
@@ -385,29 +387,32 @@ const officialFields = [
   ...addressGroup('perm').map((item, index) => index ? item : { ...item, group: '4. Address · Permanent' }),
   { ...select('corr_same_as_permanent','Correspondence address same as permanent?',yesNoOptions), defaultValue: 'Yes' },
   ...addressGroup('corr', correspondenceHidden).map(item => ({ ...item, label: `Correspondence: ${item.label}` })),
-  { ...select('highest_qualification','Highest Qualification',levelOptions), group: '5. Educational qualification' },
-  { name: 'qualifications', label: 'Qualification records', type: 'rows', required: true, rowLabel: 'qualification', addLabel: 'Add qualification', maxRows: 5, newRow: emptyQualification, layout: 'cards',
-    hint: 'One row per qualification, including the highest (marks optional, both or neither). Percentage is calculated. A trade that needs Science and Mathematics asks for both results.', columns: [
+  { ...info('info_entry','Entry qualification of the trade (CTS trade master)','Check first that the applicant has it'), wide: true, group: '5. Educational qualification' },
+  select('highest_qualification','Highest Qualification',levelOptions),
+  { name: 'qualifications', label: 'Qualification records', type: 'rows', required: true, rowLabel: 'Qualification / योग्यता', addLabel: 'Add qualification / योग्यता जोड़ें', maxRows: 5, newRow: emptyQualification, layout: 'cards',
+    hint: 'One card per qualification, including the highest. Roll number or certificate number is required. Marks or CGPA optional. A trade that needs Science and Mathematics asks for both results.', columns: [
       { name: 'qualification_level', label: 'Level', type: 'select', options: levelOptions, width: 1.4 },
       { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.1 },
       { name: 'board_university', label: 'Board / University', width: 1.6, optionsFrom: { endpoint: id => `/api/institutes/${id}/boards`, serverSearch: true, label: r => r.name, value: 'name', filter: r => r.active !== false } },
       { name: 'institution_name', label: 'School / College', width: 1.8, optionsFrom: { endpoint: id => `/api/institutes/${id}/institutions`, serverSearch: true, label: r => r.name, value: 'name', filter: r => r.active !== false } },
       { name: 'roll_number', label: 'Roll number', width: 1.2 },
+      { name: 'certificate_number', label: 'Certificate number', width: 1.2 },
       { name: 'passing_year', label: 'Passing year', type: 'number', width: 0.9, min: 1950, max: new Date().getFullYear() },
-      { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 0, width: 0.8 },
-      { name: 'obtained_marks', label: 'Obtained', type: 'number', decimals: 0, width: 0.8 },
-      { name: 'percentage', label: '%', type: 'computed', value: percentText, width: 0.7 },
+      { name: 'result_type', label: 'Result', type: 'select', options: resultOptions, width: 1 },
+      { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 0, width: 0.8, when: row => !byCgpa(row) },
+      { name: 'obtained_marks', label: 'Obtained marks', type: 'number', decimals: 0, width: 0.8, when: row => !byCgpa(row) },
+      { name: 'cgpa', label: 'CGPA', type: 'number', decimals: 2, max: 10, width: 0.8, when: byCgpa },
+      { name: 'percentage', label: 'Percentage', type: 'computed', value: percentText, width: 0.7 },
     ], rowDetails: qualificationDetails },
-  { ...select('eligibility_qualification','Qualification used for trade eligibility',[]), hint: 'Checked against the trade’s CTS entry qualification below',
+  { ...select('eligibility_qualification','Qualification used for trade eligibility',[]), hint: 'Checked against the trade’s CTS entry qualification above',
     dependentOptions: values => (values.qualifications || []).filter(row => row.qualification_level)
       .map(row => ({ label: `${levelLabel(row.qualification_level)} · ${basisOptions.find(item => item.value === row.subject_basis)?.label || 'subjects not chosen'}`, value: row.qualification_level })) },
   { ...notes('eligibility_check', 'Principal’s check', ['An equivalent qualification, or a same-sector vocational subject for a trade that needs Science and Mathematics, is verified by the Principal against the certificate before approval.']),
     hidden: values => !(values.qualifications || []).some(row => ['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(row.subject_basis)) },
-  { ...info('info_entry','Entry qualification of the trade (CTS trade master)'), wide: true },
   { ...field('admitted_on','Admission Date','date',true,[],'Within the admission dates shown above, not later than today'), group: '6. Admission details' },
   { ...select('trainee_type','Trainee type (SIDH)',[{label:'Trainee',value:'TRAINEE'},{label:'Private',value:'PRIVATE'}]), hint: 'SIDH trainee type: Trainee / Private' },
-  { ...select('medical_fitness_certified','Medical fitness certificate received',yesNoOptions), hint: 'Save with No if still awaited; the Principal approves only after it is Yes' },
-  { ...select('hostel_required','Hostel required',yesNoOptions,false) },
+  { ...select('medical_fitness_certified','Medical fitness certificate received',yesNoOptions), defaultValue: 'No', hint: 'Save with No if still awaited; the Principal approves only after it is Yes' },
+  { ...select('hostel_required','Hostel required',yesNoOptions,false), defaultValue: 'No' },
   notes('undertaking_points', 'Admission undertaking: the trainee (or guardian) signs that', UNDERTAKING_POINTS),
   { ...select('admission_undertaking','Signed admission undertaking (all points above) on file',yesNoOptions), hint: 'Required; the undertaking is printed with the admission form' },
   notes('admission_numbers','Numbers and status', ['Application number: generated when the application is saved.', 'Status: Pending Principal review when saved.',
@@ -417,7 +422,7 @@ const officialFields = [
     required: values => values.aadhaar_not_available !== 'Yes' && !values.uid_on_record, hidden: values => values.aadhaar_not_available === 'Yes' },
   { ...info('uid_on_record','Aadhaar on record'), batchInfo: false, hint: 'Leave the Aadhaar field blank to keep it; enter the number again only to correct it.', hidden: values => !values.uid_on_record, value: values => values.uid_on_record, action: { label: 'Edit', icon: 'pi pi-pencil', handler: (form) => { form.uid_number = ''; form.uid_on_record = ''; } } },
   field('apaar_id','APAAR ID','text',false,[],'Optional; 12 digits'),
-  { ...select('apaar_consent','Trainee’s consent to record the APAAR ID',yesNoOptions,false), hint: 'Separate consent; required when an APAAR ID is entered', required: values => String(values.apaar_id || '').trim().length === 12 },
+  { ...select('apaar_consent','Trainee’s consent to record the APAAR ID',yesNoOptions,false), defaultValue: 'No', hint: 'Separate consent; required when an APAAR ID is entered', required: values => String(values.apaar_id || '').trim().length === 12 },
   
   // APAAR Consent Form for Minors (Open Decision #7)
   { ...field('apaar_consent_form_attached','Consent Form Attached','select',false,[],'Required for trainees under 18 with APAAR ID',false,{ options: [{label:'Yes',value:'Yes'},{label:'No',value:'No'}] }), hidden: values => !values.apaar_id || values.apaar_consent !== 'Yes' },
@@ -432,17 +437,29 @@ const officialFields = [
   { ...field('bank_account_confirm','Account Number (again)','text',false,[],'Type it again to confirm'), required: values => !blank(values.bank_account_number), hidden: values => blank(values.bank_account_number) },
   // Documents are not stored in the ERP: the list follows the answers above, and they are attached to the printed form.
   { ...notes('documents','Documents to attach to the printed admission form (not uploaded or stored in the ERP)',
-    values => [...requiredDocuments(values).map(doc => `${doc.name}: ${doc.rule}.`),
-      'After saving, print the form from View application → Print admission form and attach these documents to it.']), group: '8. Supporting documents' },
-  { ...notes('declaration_points','The applicant confirms · आवेदक घोषणा करता/करती है', DECLARATION_POINTS), group: '9. Declaration' },
+    values => [...requiredDocuments(values).map(doc => `${doc.name} / ${doc.hindi}: ${doc.rule}.`),
+      'After saving, print the form from View application → Print admission form and attach these documents to it. / सहेजने के बाद View application → Print admission form से फ़ॉर्म प्रिंट करें और ये दस्तावेज़ साथ लगाएँ।']), group: '8. Supporting documents' },
+  { ...notes('declaration_points','The applicant confirms / आवेदक घोषणा करता/करती है', DECLARATION_POINTS), group: '9. Declaration' },
   select('declaration_accepted','Declaration accepted',yesNoOptions),
-  notes('anti_ragging_points','Anti-ragging and institute rules · रैगिंग विरोधी शपथ', ANTI_RAGGING_POINTS),
+  notes('anti_ragging_points','Anti-ragging and institute rules / रैगिंग विरोधी शपथ', ANTI_RAGGING_POINTS),
   { ...select('anti_ragging_undertaking','Signed anti-ragging undertaking on file',yesNoOptions), hint: 'Required; printed with the admission form' },
-  select('declared_by','Declared by',[{label:'Applicant',value:'APPLICANT'},{label:'Guardian',value:'GUARDIAN'}]),
+  { ...select('declared_by','Declared by',[{label:'Applicant',value:'APPLICANT'},{label:'Guardian',value:'GUARDIAN'}]), defaultValue: 'APPLICANT' },
   field('declared_by_name','Applicant / guardian name','text',true,[],'Submission date is recorded on save'),
   field('declared_place','Place','text',true,[],'Where the declaration is signed'),
 ]
-const application = { id: 'application', serverPaging: true, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission', deriveValues: applicationValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'Choose the batch, then fill the nine sections from the original documents. Fields marked * are required.', endpoint: admissionEndpoint,
+const applicationFields = () => [
+  { ...field('batch_id','Batch','select',true,[],'Choose an active affiliated batch with vacant seats; the batch details below fill from it.',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: admissionBatchAvailable, label: row => `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${Math.max(0, Number(row.seat_capacity) - Number(row.approved_admissions))} vacant` }), group: '1. Institute & batch' },
+  ...officialFields.slice(0, 9).map(item => item.group ? { ...item, group: undefined } : item),
+  ...sourceFields,
+  { ...field('reuse_student_id','Re-admission of an earlier trainee (optional)','select',false,[],
+    'Only when an earlier trainee of this institute is admitted again: their saved details fill in. Clear it to start a new applicant.',false,{
+      serverSearch: true, endpoint: id => id ? `/api/institutes/${id}/admissions` : null,
+      label: row => `#${row.student_id} · ${row.full_name} · ${row.mobile_number}`,
+      value: 'student_id',
+    }), group: '2. Personal details', showClear: true },
+  ...officialFields.slice(9).map(item => item.name === 'full_name' ? { ...item, group: undefined } : item),
+]
+const application = { id: 'application', serverPaging: true, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission / प्रवेश सहेजें', deriveValues: applicationValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'Choose the batch, then fill the nine sections from the original documents. Fields marked * are required.', endpoint: admissionEndpoint,
   savedMessage: result => `Application ${result.application_number || '#' + result.id} recorded · Principal review pending. आवेदन दर्ज हुआ · Principal review बाकी है।`,
   columns: ['application_number', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
   initialValues: (query, references) => {
@@ -480,7 +497,7 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
       // A blank Aadhaar is left out: a new applicant has none, and an edit keeps the Aadhaar on record.
       student: { full_name: data.full_name, mobile_number: data.mobile_number, ...(data.aadhaar_not_available !== 'Yes' && String(uid_number || '').trim() ? { uid_number: String(uid_number).trim() } : {}), gender: data.gender,
         aadhaar_not_available: data.aadhaar_not_available === 'Yes',
-        ...Object.fromEntries(['full_name_hindi','guardian_name','nationality','alternate_mobile','udid_number','bank_account_holder','bank_name','bank_account_number']
+        ...Object.fromEntries(['guardian_name','nationality','alternate_mobile','udid_number','bank_account_holder','bank_name','bank_account_number']
           .map(name => [name, String(data[name] || '').trim() || null])),
         bank_ifsc: String(data.bank_ifsc || '').trim().toUpperCase() || null,
         marital_status: data.marital_status || null, blood_group: data.blood_group || null, religion: data.religion || null,
@@ -502,25 +519,13 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
         ...(row.subject_basis === 'SCIENCE_MATHEMATICS' ? Object.fromEntries(['mathematics_passed', 'science_passed']
           .filter(name => ['Yes', 'No'].includes(row[name])).map(name => [name, row[name] === 'Yes'])) : {}),
         board_university: String(row.board_university || '').trim(), institution_name: String(row.institution_name || '').trim(),
-        roll_number: String(row.roll_number || '').trim(), passing_year: Number(row.passing_year),
-        total_marks: row.total_marks === null || row.total_marks === '' ? null : Number(row.total_marks),
-        obtained_marks: row.obtained_marks === null || row.obtained_marks === '' ? null : Number(row.obtained_marks) })),
+        roll_number: String(row.roll_number || '').trim() || null, certificate_number: String(row.certificate_number || '').trim() || null,
+        passing_year: Number(row.passing_year), ...savedResult(row) })),
       eligibility_qualification: data.eligibility_qualification,
       admission_undertaking: data.admission_undertaking === 'Yes',
       declaration: { accepted: data.declaration_accepted === 'Yes', declared_by: data.declared_by, declared_by_name: String(data.declared_by_name || '').trim(), place: String(data.declared_place || '').trim() },
     }
-  }, fields: [
-      { ...field('batch_id','Batch','select',true,[],'Choose an active affiliated batch with vacant seats; the batch details below fill from it.',false,{ endpoint: id => id ? `/api/institutes/${id}/batches` : null, filter: admissionBatchAvailable, label: row => `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${Math.max(0, Number(row.seat_capacity) - Number(row.approved_admissions))} vacant` }), group: '1. Institute & batch' },
-      ...officialFields.slice(0, 9).map(item => item.group ? { ...item, group: undefined } : item),
-      ...sourceFields,
-      { ...field('reuse_student_id','Re-admission of an earlier trainee (optional)','select',false,[],
-        'Only when an earlier trainee of this institute is admitted again: their saved details fill in. Clear it to start a new applicant.',false,{
-          serverSearch: true, endpoint: id => id ? `/api/institutes/${id}/admissions` : null,
-          label: row => `#${row.student_id} · ${row.full_name} · ${row.mobile_number}`,
-          value: 'student_id',
-        }), group: '2. Personal details', showClear: true },
-      ...officialFields.slice(9).map(item => item.name === 'full_name' ? { ...item, group: undefined } : item),
-    ]}
+  }, fields: bilingual(applicationFields()) }
 // Edit admission: once an application is chosen, load its full record (personal details are not in the list).
 async function prefillResubmission(values) {
   const id = Number(values.admission_id)
@@ -532,7 +537,7 @@ async function prefillResubmission(values) {
   return {
     ...savedTraineeValues(row), dgt_session_code: row.dgt_session_code ?? '', trainee_type: row.trainee_type ?? '',
     corr_same_as_permanent: yesNo(row.corr_same_as_permanent) || 'Yes', eligibility_qualification: row.eligibility_qualification || '',
-    entry_subject_rule: row.entry_subject_rule || '',
+    entry_subject_rule: row.entry_subject_rule || '', info_entry: [row.entry_qualification, row.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
     admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : '', declaration_accepted: '', declared_by: row.declared_by || '', declared_by_name: row.declared_by_name || '',
     date_of_birth: asDate(row.date_of_birth), admitted_on: asDate(row.admitted_on),
     is_dual_mode: yesNo(row.is_dual_mode), prefilled_admission_id: row.id,
@@ -642,9 +647,9 @@ const definition = {
   sections: [
     { ...application, columns: [...application.columns, 'prn'], rowActions: registerActions },
     {
-      ...application, id: 'resubmit', menuHidden: true, savedMessage: () => 'Application saved · Principal review pending.', createLabel: 'Edit admission', formTitle: 'Edit admission', deriveValues: prefillResubmission, label: 'Edit application', title: 'Edit pending or returned application',
+      ...application, id: 'resubmit', menuHidden: true, savedMessage: () => 'Application saved · Principal review pending.', createLabel: 'Edit admission', formTitle: 'Edit admission · प्रवेश में सुधार', deriveValues: prefillResubmission, label: 'Edit application', title: 'Edit pending or returned application',
       description: 'Choosing an application fills in its saved details; change only what needs correcting. Keep the saved trainee details if the profile is shared with an earlier admission. Resolve migrated or verified record corrections through Bihar DET or SIDH.',
-      fields: [
+      fields: bilingual([
         field('admission_id','Application','select',true,[],'',false,{
           serverSearch: true, serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED&portal_status=NOT_TRACKED,SENT_BACK', endpoint: application.endpoint, filter: editableAdmission,
           label: row => `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code}`,
@@ -652,11 +657,11 @@ const definition = {
         { ...field('principal_note','Principal’s correction reason','text',false,[],'Correct what the Principal asked for, then save.',true), wide: true, hidden: values => !values.principal_note },
         ...sourceFields,
         // Session code and Dual Mode come from the original batch and stay read-only, as in New admission.
-        ...application.fields.filter(item => !['batch_id','reuse_student_id'].includes(item.name) && !sourceFields.includes(item) && !(item.batchInfo && !['dgt_session_code','is_dual_mode'].includes(item.name)))
+        ...applicationFields().filter(item => !['batch_id','reuse_student_id'].includes(item.name) && !sourceFields.includes(item) && !(item.batchInfo && !['dgt_session_code','is_dual_mode','info_entry'].includes(item.name)))
           .map(item => ['dgt_session_code','is_dual_mode'].includes(item.name) ? { ...item, group: undefined, hint: 'From the original admission batch' }
             : item.name === 'full_name' ? { ...item, group: '2. Personal details' } : item),
         field('resubmission_note','Resubmission note','textarea'),
-      ],
+      ]),
       submitEndpoint: (values,id) => `/api/institutes/${id}/admissions/${values.admission_id}/resubmit`,
       toPayload: (values, options) => ({
         ...application.toPayload({ ...values, batch_id: options.admission_id.find(item => item.value === values.admission_id).source.batch_id }),
