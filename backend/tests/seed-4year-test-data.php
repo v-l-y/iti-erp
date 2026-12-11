@@ -265,7 +265,6 @@ try {
         ['trade_id' => 2, 'unit_number' => 1, 'aff_order' => 'AFF-FIT-2023-001'],
         ['trade_id' => 2, 'unit_number' => 2, 'aff_order' => 'AFF-FIT-2024-001'],
         ['trade_id' => $dieselTradeId, 'unit_number' => 1, 'aff_order' => 'AFF-DSL-2023-001'],
-        ['trade_id' => $dieselTradeId, 'unit_number' => 2, 'aff_order' => 'AFF-DSL-2023-002'],
     ];
 
     $tradeUnitIds = [];
@@ -305,7 +304,7 @@ try {
         ['trade_unit_key' => '2_2', 'shift_id' => 1, 'dst' => false],
         ['trade_unit_key' => '2_2', 'shift_id' => 2, 'dst' => false],
         ['trade_unit_key' => "{$dieselTradeId}_1", 'shift_id' => 1, 'dst' => false],
-        ['trade_unit_key' => "{$dieselTradeId}_2", 'shift_id' => 2, 'dst' => false],
+        ['trade_unit_key' => "{$dieselTradeId}_1", 'shift_id' => 2, 'dst' => false],
     ];
 
     $itsuIds = [];
