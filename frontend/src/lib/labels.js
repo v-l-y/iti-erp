@@ -2,7 +2,7 @@
 // Identifiers (codes, numbers, references, usernames) are never changed.
 const ACRONYMS = new Set(['OBC', 'SC', 'ST', 'EWS', 'PWD', 'CTS', 'NTC', 'SIDH', 'DET', 'AITT', 'DGT', 'ITI', 'ITSU', 'UID', 'SRN', 'PRN', 'NCVT', 'DST'])
 const CODE = /^(?:[A-Z]+(?:_[A-Z]+)*|\d{1,2}TH)$/
-const IDENTIFIER_KEY = /(code|number|reference|prn|username|name|_by|^id|_id)$/i
+const IDENTIFIER_KEY = /(code|number|reference|prn|username|name|_by|^id|_id|university|college|registration|round|guardian|place)$/i
 
 // A CTS session is stored as its start year (2026, matched with the SIDH session code 82026) and shown as
 // the academic year it starts: 2026 -> "2026-2027". Only the display changes.

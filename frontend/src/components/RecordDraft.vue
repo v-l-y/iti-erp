@@ -146,6 +146,25 @@ watch(form, values => {
 function isHidden(f) { return typeof f.hidden === 'function' ? f.hidden(form.value) : Boolean(f.hidden) }
 function isRequired(f) { return typeof f.required === 'function' ? f.required(form.value) : Boolean(f.required) }
 const visibleFields = computed(() => section.value.fields.filter(item => !isHidden(item)))
+// A section may show its own wording for the shared texts and messages (the admission form is English / Hindi).
+const tr = text => section.value.translate?.(text) ?? text
+// A long form (section.confirmDiscard) asks before Cancel, X or Escape throws away what was filled in. The form as it
+// was before the first click or key is kept, so values loaded by the form itself do not count as filled in.
+const discardVisible = ref(false)
+let baseline = null
+let discardAskedAt = 0
+function markBaseline() { baseline ??= JSON.stringify(form.value) }
+watch(dialogVisible, () => { baseline = null })
+watch(discardVisible, () => { discardAskedAt = Date.now() })
+function requestClose() {
+  // The Escape that closes the question also reaches the form behind it.
+  if (discardVisible.value || Date.now() - discardAskedAt < 300) return
+  if (section.value.confirmDiscard && baseline !== null && JSON.stringify(form.value) !== baseline) {
+    // After this key press, or the Escape that asks would also close the question.
+    setTimeout(() => { discardVisible.value = true })
+  }
+  else dialogVisible.value = false
+}
 // Escape closes the form unless an open dropdown or date panel should close first.
 function escapeDialog(close) { if (!document.querySelector('.p-select-overlay, .p-datepicker-panel')) close() }
 // Detail dialogs: hide internal record numbers and show money in rupees.
@@ -445,6 +464,9 @@ function validate() {
     for (const [name, message] of Object.entries(section.value.validate(values, referenceOptions.value))) if (message) found[name] = message
   }
   for (const name of Object.keys(invalidDates.value)) found[name] = `"${invalidDates.value[name]}" is invalid. Enter a date in DD/MM/YYYY format.`
+  // A hidden field cannot be corrected, and its value is not asked for, so it never blocks saving.
+  for (const f of section.value.fields) if (isHidden(f)) { delete found[f.name]; delete invalidDates.value[f.name] }
+  for (const name of Object.keys(found)) found[name] = tr(found[name])
   errors.value = found
   preview.value = !Object.keys(found).length
   return !Object.keys(found).length
@@ -459,7 +481,8 @@ function apiValue(value) {
   return value
 }
 // After a failed save, move to the first field to fix (in form order) so it is not lost below the fold.
-const errorCount = computed(() => Object.values(errors.value).filter(Boolean).length)
+const errorList = computed(() => Object.entries(errors.value).filter(([, message]) => message))
+const errorCount = computed(() => errorList.value.length)
 function getFieldLabel(name) {
   const field = section.value.fields.find(f => f.name === name)
   return field?.label || name
@@ -513,10 +536,10 @@ async function submitForm() {
     // eligibility); errorAliases shows it on the field the user fills in.
     errors.value = Object.entries(error.validationErrors || {}).reduce((found, [name, message]) => {
       const target = section.value.errorAliases?.[name] || name
-      found[target] = found[target] ? `${found[target]} ${message}` : message
+      found[target] = found[target] ? `${found[target]} ${tr(message)}` : tr(message)
       return found
     }, {})
-    apiError.value = error.message
+    apiError.value = tr(error.message)
     if (errorCount.value) await focusFirstError()
   } finally {
     saving.value = false
@@ -757,22 +780,22 @@ async function submitActionDueDate() {
       </section>
     </div>
 
-    <Dialog v-model:visible="dialogVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+    <Dialog :visible="dialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2 mb-3">
         <i class="pi pi-file-edit" aria-hidden="true"></i><span>{{ section.formDescription || section.description }}</span>
       </div>
       <Message v-if="apiError" severity="error" class="error-notice" :closable="false">{{ apiError }}</Message>
       <Message v-if="errorCount" severity="error" class="error-notice" :closable="false">
         <div class="flex flex-column gap-1">
-          <span class="flex align-items-center gap-2 font-bold"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ errorCount === 1 ? '1 field to fix' : `${errorCount} fields to fix` }}</span>
+          <span class="flex align-items-center gap-2 font-bold"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ tr(errorCount === 1 ? '1 field to fix' : `${errorCount} fields to fix`) }}</span>
           <ul class="m-0 pl-4">
-            <li v-for="(message, name) in errors" :key="name" v-if="message">
+            <li v-for="[name, message] in errorList" :key="name">
               <a :href="'#' + section.id + '-' + name" @click.prevent="scrollToField(name)">{{ getFieldLabel(name) }}: {{ message }}</a>
             </li>
           </ul>
         </div>
       </Message>
-      <form class="flex flex-column gap-3" novalidate @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">
+      <form class="flex flex-column gap-3" novalidate @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(requestClose)">
         <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
         <div class="grid">
           <template v-for="field in visibleFields" :key="section.id + field.name">
@@ -791,7 +814,7 @@ async function submitActionDueDate() {
             <div v-else :class="['flex flex-column gap-2', field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
               <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="text-red-500">*</span></label>
               <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
-              <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? 'Type a name, SRN or mobile' : 'Select an option'" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
+              <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
               <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
               <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">
                 <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
@@ -807,12 +830,12 @@ async function submitActionDueDate() {
                 <fieldset v-for="(item,index) in form[field.name]" :key="index" class="border-1 surface-border border-round p-3 flex flex-column gap-2 m-0">
                   <legend class="font-semibold px-1">{{ field.cardTitle ? field.cardTitle(item, index) : `${field.rowLabel || 'Row'} ${index+1}` }}</legend>
                   <div v-if="form[field.name].length > 1" class="flex justify-content-end">
-                    <Button icon="pi pi-trash" label="Remove" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" />
+                    <Button icon="pi pi-trash" :label="tr('Remove')" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" />
                   </div>
                   <div class="grid">
                     <template v-for="column in field.columns.filter(column => !column.when || column.when(item))" :key="column.name">
                       <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="column.required" class="text-red-500"> *</span></span>
-                        <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" placeholder="Select" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                        <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                         <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                         <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
                         <InputText v-else v-model="item[column.name]" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
@@ -892,7 +915,7 @@ async function submitActionDueDate() {
           <div v-else :class="['flex flex-column gap-2', field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="text-red-500">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
-            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? 'Type a name, SRN or mobile' : 'Select an option'" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
+            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
             <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
             <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">
               <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
@@ -907,11 +930,11 @@ async function submitActionDueDate() {
             <div v-else-if="field.type==='rows' && field.layout==='cards'" :id="section.id+'-'+field.name" class="flex flex-column gap-3" tabindex="-1">
               <fieldset v-for="(item,index) in form[field.name]" :key="index" class="border-1 surface-border border-round p-3 flex flex-column gap-2 m-0">
                 <legend class="font-semibold px-1">{{ field.cardTitle ? field.cardTitle(item, index) : `${field.rowLabel || 'Row'} ${index+1}` }}</legend>
-                <div v-if="form[field.name].length > 1" class="flex justify-content-end"><Button icon="pi pi-trash" label="Remove" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" /></div>
+                <div v-if="form[field.name].length > 1" class="flex justify-content-end"><Button icon="pi pi-trash" :label="tr('Remove')" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" /></div>
                 <div class="grid">
                   <template v-for="column in field.columns.filter(column => !column.when || column.when(item))" :key="column.name">
                     <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="column.required" class="text-red-500"> *</span></span>
-                      <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" placeholder="Select" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                      <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                       <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                       <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
                       <InputText v-else v-model="item[column.name]" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
@@ -988,10 +1011,18 @@ async function submitActionDueDate() {
           </dl>
         </div>
         <div class="flex justify-content-end gap-2">
-          <Button label="Cancel" severity="secondary" type="button" @click="dialogVisible=false" />
+          <Button :label="tr('Cancel')" severity="secondary" type="button" @click="requestClose" />
           <Button :label="endpoint && !previewMode ? (section.saveLabel || 'Save record') : 'Review draft'" :icon="endpoint && !previewMode ? 'pi pi-save' : 'pi pi-check'" type="submit" :loading="saving" />
         </div>
       </form>
+    </Dialog>
+
+    <Dialog v-model:visible="discardVisible" modal :header="tr('Close without saving?')" :style="{ width: 'min(480px, 95vw)' }">
+      <p class="mt-0">{{ tr('What you filled in this form will be lost.') }}</p>
+      <div class="flex flex-wrap justify-content-end gap-2">
+        <Button :label="tr('Keep filling')" autofocus type="button" @click="discardVisible = false" />
+        <Button :label="tr('Close without saving')" severity="danger" type="button" @click="discardVisible = false; dialogVisible = false" />
+      </div>
     </Dialog>
 
     <Dialog v-model:visible="detailVisible" modal :header="detailTitle" :style="{ width: 'min(1100px, 96vw)' }" :breakpoints="{ '640px': '98vw' }">

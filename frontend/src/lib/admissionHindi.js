@@ -1,3 +1,5 @@
+import { UNDERTAKING_HINDI } from './admissionPrint.js'
+
 // Admission form wording in English / Hindi (owner's instruction, 11 December 2026). Only what the form shows changes:
 // field names, values and rules stay as they are. Government terms (OBC, SC, ST, ITICAT, SIDH, UDID, IFSC) are kept.
 const LABELS = {
@@ -12,7 +14,7 @@ const LABELS = {
   mobile_number: 'मोबाइल नंबर', alternate_mobile: 'दूसरा मोबाइल नंबर', email: 'ईमेल',
   category: 'वर्ग (SIDH के लिए)', economically_weaker_section: 'आर्थिक रूप से कमज़ोर वर्ग (EWS)', state_reservation_category: 'बिहार आरक्षण वर्ग', bihar_domicile: 'बिहार के स्थायी निवासी?',
   bc_ebc_certificate_number: 'जाति प्रमाण-पत्र संख्या', bc_ebc_certificate_issue_date: 'जाति प्रमाण-पत्र जारी होने की तारीख', caste_certificate_authority: 'किस अधिकारी ने जारी किया',
-  ews_certificate_number: 'EWS प्रमाण-पत्र संख्या', residential_certificate_number: 'निवास प्रमाण-पत्र संख्या',
+  ews_certificate_number: 'EWS प्रमाण-पत्र संख्या', residential_certificate_number: 'आवासीय प्रमाण-पत्र संख्या',
   has_disability: 'दिव्यांग हैं?', pwd_category: 'दिव्यांगता का प्रकार', pwd_percentage: 'दिव्यांगता प्रतिशत', udid_number: 'UDID / दिव्यांगता प्रमाण-पत्र संख्या',
   other_quota: 'कोई अन्य कोटा', other_quota_detail: 'कोटा प्रमाण-पत्र संख्या / विवरण',
   corr_same_as_permanent: 'पत्राचार का पता यही है?', highest_qualification: 'सबसे ऊँची योग्यता', qualifications: 'पढ़ाई का विवरण',
@@ -20,14 +22,14 @@ const LABELS = {
   admitted_on: 'प्रवेश की तारीख', trainee_type: 'प्रशिक्षु का प्रकार', medical_fitness_certified: 'मेडिकल फिटनेस प्रमाण-पत्र मिला?', hostel_required: 'छात्रावास चाहिए?',
   undertaking_points: 'प्रवेश वचन-पत्र: प्रशिक्षु (या अभिभावक) इन बातों पर हस्ताक्षर करता है', admission_undertaking: 'हस्ताक्षर किया प्रवेश वचन-पत्र जमा है?', admission_numbers: 'नंबर और स्थिति',
   aadhaar_not_available: 'आधार है?', uid_number: 'आधार नंबर', uid_on_record: 'दर्ज आधार', apaar_id: 'अपार आईडी', apaar_consent: 'अपार आईडी दर्ज करने की सहमति',
-  apaar_consent_form_attached: 'सहमति फ़ॉर्म लगा है?', apaar_consent_form_reference: 'सहमति फ़ॉर्म की संख्या', apaar_consent_signed_at: 'सहमति फ़ॉर्म पर हस्ताक्षर की तारीख', apaar_consent_signed_by: 'सहमति फ़ॉर्म पर हस्ताक्षर किसने किया',
+  apaar_consent_form_attached: 'माता-पिता / अभिभावक ने सहमति फ़ॉर्म पर हस्ताक्षर किया?', apaar_consent_form_reference: 'सहमति फ़ॉर्म की संख्या', apaar_consent_signed_at: 'सहमति फ़ॉर्म पर हस्ताक्षर की तारीख', apaar_consent_signed_by: 'सहमति फ़ॉर्म पर हस्ताक्षर किसने किया',
   bank_account_holder: 'खाताधारक का नाम', bank_name: 'बैंक का नाम', bank_ifsc: 'IFSC कोड', bank_account_number: 'खाता संख्या', bank_account_confirm: 'खाता संख्या दोबारा',
-  documents: 'प्रिंट किए फ़ॉर्म के साथ लगाने वाले दस्तावेज़ (ERP में अपलोड नहीं होते)', declaration_accepted: 'घोषणा स्वीकार है?', anti_ragging_undertaking: 'हस्ताक्षर किया रैगिंग विरोधी शपथ-पत्र जमा है?',
+  documents: 'प्रिंट किए फ़ॉर्म के साथ लगाने वाले दस्तावेज़ (ERP में अपलोड नहीं होते)', declaration_accepted: 'घोषणा स्वीकार है?', anti_ragging_undertaking: 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र जमा है?',
   declared_by: 'घोषणा किसने की', declared_by_name: 'आवेदक / अभिभावक का नाम', declared_place: 'स्थान',
   // Address parts, after perm_ / corr_.
   address_line: 'मकान नंबर, गली', village_city: 'गाँव / मोहल्ला / शहर', post_office: 'डाकघर', police_station: 'थाना', block_locality: 'प्रखंड / इलाका', district: 'ज़िला', state: 'राज्य', pin_code: 'पिन कोड',
   // Qualification record columns and details.
-  qualification_level: 'कक्षा', subject_basis: 'विषय', board_university: 'बोर्ड / विश्वविद्यालय', institution_name: 'स्कूल / कॉलेज', roll_number: 'रोल नंबर', certificate_number: 'प्रमाण-पत्र संख्या',
+  qualification_level: 'परीक्षा', subject_basis: 'विषय', board_university: 'बोर्ड / विश्वविद्यालय', institution_name: 'स्कूल / कॉलेज', roll_number: 'रोल नंबर (या प्रमाण-पत्र संख्या)', certificate_number: 'प्रमाण-पत्र संख्या',
   passing_year: 'पास होने का वर्ष', result_type: 'परिणाम', total_marks: 'कुल अंक', obtained_marks: 'प्राप्त अंक', cgpa: '10 में से', percentage: 'प्रतिशत',
   vocational_subject: 'व्यावसायिक विषय', vocational_sector: 'व्यावसायिक विषय का सेक्टर', equivalence_basis: 'समकक्षता का आधार', mathematics_passed: 'गणित (मार्कशीट के अनुसार)', science_passed: 'विज्ञान (मार्कशीट के अनुसार)',
 }
@@ -37,27 +39,27 @@ const HINTS = {
   reuse_student_id: 'केवल तब चुनें जब छात्र इसी संस्थान में पहले पढ़ चुका हो; उसका पुराना विवरण भर जाएगा। नए छात्र के लिए खाली रखें।',
   full_name: '10वीं के सर्टिफिकेट जैसा ही, केवल अंग्रेज़ी अक्षर', father_guardian_name: '10वीं के सर्टिफिकेट के अनुसार', guardian_name: 'केवल जब माता-पिता के अलावा कोई और अभिभावक हो', date_of_birth: '10वीं के सर्टिफिकेट के अनुसार',
   mobile_number: '10 अंक, +91 या 0 न लगाएँ; हर छात्र का अलग नंबर', alternate_mobile: 'वैकल्पिक; अलग नंबर, जैसे माता-पिता का', email: 'छात्र का लॉगिन इसी ईमेल पर जाएगा; हर छात्र का अलग ईमेल',
-  economically_weaker_section: 'Yes केवल General वर्ग में', state_reservation_category: 'बिहार के जाति / EWS प्रमाण-पत्र से; कोई न हो तो UR', bihar_domicile: 'Yes केवल जब बिहार का निवास प्रमाण-पत्र हो',
+  economically_weaker_section: 'Yes केवल General वर्ग में', state_reservation_category: 'बिहार के जाति / EWS प्रमाण-पत्र से; कोई न हो तो UR', bihar_domicile: 'बिहार के स्थायी निवासी के लिए Yes', residential_certificate_number: 'अभी न हो तो खाली छोड़कर सहेजें; बाद में Edit से भरें',
   bc_ebc_certificate_number: 'जैसा जाति प्रमाण-पत्र पर छपा है', caste_certificate_authority: 'जैसे अंचल अधिकारी (CO) / SDO, जगह के साथ', ews_certificate_number: 'आय एवं संपत्ति प्रमाण-पत्र',
   pwd_percentage: 'दिव्यांगता प्रमाण-पत्र से देखें', other_quota: 'केवल जो राज्य की अधिसूचना में हो', block_locality: 'वैकल्पिक',
   qualifications: 'हर परीक्षा के लिए एक कार्ड, सबसे ऊँची योग्यता भी जोड़ें। रोल नंबर या प्रमाण-पत्र संख्या में से एक ज़रूरी। अंक या CGPA वैकल्पिक।',
   eligibility_qualification: 'ऊपर लिखी ट्रेड की ज़रूरी योग्यता से मिलाई जाती है', info_entry: 'पहले देख लें कि छात्र के पास यह योग्यता है',
   admitted_on: 'ऊपर दी गई प्रवेश तारीखों के बीच, आज के बाद की नहीं', trainee_type: 'SIDH में दर्ज होने वाला प्रकार', medical_fitness_certified: 'न मिला हो तो No रखकर सहेजें; Principal की मंज़ूरी Yes होने पर ही',
-  admission_undertaking: 'ज़रूरी; कागज़ पर हस्ताक्षर होने के बाद ही Yes चुनें', uid_number: '12 अंक, आधार कार्ड के अनुसार; सुरक्षित रखा जाता है', uid_on_record: 'वही रखना हो तो आधार नंबर खाली छोड़ें; सुधारना हो तभी दोबारा लिखें।',
-  apaar_id: 'वैकल्पिक; 12 अंक', apaar_consent: 'अपार आईडी लिखने पर ही Yes ज़रूरी', apaar_consent_form_attached: '18 वर्ष से कम के छात्र के लिए ज़रूरी', apaar_consent_form_reference: 'हस्ताक्षर किए फ़ॉर्म पर लिखी संख्या',
+  admission_undertaking: 'No रखकर सहेजें, फ़ॉर्म प्रिंट करके हस्ताक्षर कराएँ, फिर Edit से Yes करें; Principal की मंज़ूरी Yes होने पर ही', uid_number: '12 अंक, आधार कार्ड के अनुसार; सुरक्षित रखा जाता है', uid_on_record: 'वही रखना हो तो आधार नंबर खाली छोड़ें; सुधारना हो तभी दोबारा लिखें।',
+  apaar_id: 'वैकल्पिक; 12 अंक', apaar_consent: 'अपार आईडी लिखने पर ही Yes ज़रूरी', apaar_consent_form_attached: 'APAAR देने वाले 18 वर्ष से कम के छात्र के लिए ज़रूरी', apaar_consent_form_reference: 'हस्ताक्षर किए फ़ॉर्म पर लिखी संख्या',
   apaar_consent_signed_at: 'जिस दिन हस्ताक्षर हुआ', apaar_consent_signed_by: 'माता-पिता, अभिभावक या स्वयं',
   bank_account_holder: 'वैकल्पिक; छात्रवृत्ति / DBT के लिए। चारों जानकारी भरें या चारों खाली छोड़ें।', bank_ifsc: '11 अक्षर, जैसे SBIN0001234', bank_account_number: '9 से 18 अंक', bank_account_confirm: 'मिलाने के लिए दोबारा लिखें',
-  anti_ragging_undertaking: 'ज़रूरी; कागज़ पर हस्ताक्षर होने के बाद ही Yes चुनें', declared_by_name: 'सहेजने की तारीख अपने आप दर्ज होगी', declared_place: 'जहाँ घोषणा पर हस्ताक्षर हुआ',
+  anti_ragging_undertaking: 'No रखकर सहेजें, फ़ॉर्म प्रिंट करके हस्ताक्षर कराएँ, फिर Edit से Yes करें; Principal की मंज़ूरी Yes होने पर ही', declared_by_name: 'सहेजने की तारीख अपने आप दर्ज होगी', declared_place: 'जहाँ घोषणा पर हस्ताक्षर हुआ',
 }
 const GROUPS = {
-  '1. Institute & batch': 'संस्थान और बैच', '1. Admission source · ITICAT': 'प्रवेश का माध्यम · ITICAT', '2. Personal details': 'व्यक्तिगत विवरण', '3. Category & disability': 'वर्ग और दिव्यांगता',
+  '1. Institute & batch': 'संस्थान और बैच', 'Admission source · ITICAT': 'प्रवेश का माध्यम · ITICAT', '2. Personal details': 'व्यक्तिगत विवरण', '3. Category & disability': 'वर्ग और दिव्यांगता',
   '4. Address · Permanent': 'पता · स्थायी', '5. Educational qualification': 'शैक्षणिक योग्यता', '6. Admission details': 'प्रवेश का विवरण', '7. Identity & digital verification': 'पहचान और डिजिटल सत्यापन',
   'Bank details for scholarship / DBT (optional)': 'छात्रवृत्ति / DBT के लिए बैंक विवरण (वैकल्पिक)', '8. Supporting documents': 'संलग्न दस्तावेज़', '9. Declaration': 'घोषणा',
 }
 const OPTIONS = {
   Yes: 'हाँ', No: 'नहीं', Male: 'पुरुष', Female: 'महिला', Others: 'अन्य', Unmarried: 'अविवाहित', Married: 'विवाहित', Widowed: 'विधवा / विधुर', Divorced: 'तलाकशुदा',
   Hindu: 'हिंदू', Muslim: 'मुस्लिम', Christian: 'ईसाई', Sikh: 'सिख', Buddhist: 'बौद्ध', Jain: 'जैन', Other: 'अन्य', General: 'सामान्य',
-  'UR (Unreserved)': 'सामान्य', BC: 'पिछड़ा वर्ग', EBC: 'अति पिछड़ा वर्ग', 'RCG (reserved category girls)': 'आरक्षित वर्ग की छात्रा',
+  'UR (Unreserved)': 'अनारक्षित', BC: 'पिछड़ा वर्ग', EBC: 'अति पिछड़ा वर्ग', 'RCG (reserved category girls)': 'आरक्षित वर्ग की छात्रा',
   Blind: 'दृष्टिबाधित', Deaf: 'श्रवण बाधित', 'Motor Disability': 'चलन दिव्यांगता', 'Mental Disability': 'मानसिक दिव्यांगता',
   None: 'कोई नहीं', 'Ward of ex-serviceman': 'भूतपूर्व सैनिक की संतान', 'Ward of freedom fighter': 'स्वतंत्रता सेनानी के आश्रित', Sports: 'खेल', 'Other (as notified by the State)': 'अन्य (राज्य की अधिसूचना अनुसार)',
   '8th': '8वीं', '10th': '10वीं', '12th': '12वीं', Diploma: 'डिप्लोमा', 'Graduate and Above': 'स्नातक या अधिक',
@@ -71,7 +73,7 @@ const OPTIONS = {
 const LINES = {
   match_warning: ['नाम, जन्म तिथि और आधार 10वीं के सर्टिफिकेट से बिल्कुल मिलना चाहिए; न मिलने पर SIDH सत्यापन रुक जाता है।'],
   eligibility_check: ['समकक्ष योग्यता या उसी सेक्टर के व्यावसायिक विषय को Principal मंज़ूरी से पहले प्रमाण-पत्र से मिलाते हैं।'],
-  undertaking_points: ['मेरा किसी और CTS कोर्स या ITI में चालू प्रवेश नहीं है और मैंने ऐसा कोई प्रवेश छिपाया नहीं है।', 'मेरे दिए शैक्षणिक और अन्य दस्तावेज़ असली हैं।', 'इस प्रवेश फ़ॉर्म की जानकारी सही है।', 'मुझे संस्थान के नियम और CTS / DGT के लागू नियम स्वीकार हैं।'],
+  undertaking_points: UNDERTAKING_HINDI,
   admission_numbers: ['आवेदन संख्या: सहेजने पर अपने आप बनेगी।', 'स्थिति: सहेजने पर Principal की जाँच बाकी रहेगी।', 'SRN: DET पोर्टल पर अपलोड होने पर मिलता है।', 'PRN: SIDH सत्यापन के बाद दर्ज होता है; मंज़ूरी पर नहीं।'],
 }
 
@@ -88,7 +90,7 @@ function bilingualField(item) {
   const lines = LINES[item.name]
   return { ...item,
     label: both(item.label, correspondence ? `पत्राचार: ${hindi}` : hindi),
-    ...(item.hint && hint ? { hint } : {}),
+    ...(item.hint ? { hint: both(item.hint, hint) } : {}),
     ...(item.group ? { group: both(item.group, GROUPS[item.group]) } : {}),
     ...(Array.isArray(item.options) ? { options: item.options.map(option) } : {}),
     ...(item.dependentOptions ? { dependentOptions: (...args) => item.dependentOptions(...args).map(option) } : {}),
@@ -98,3 +100,63 @@ function bilingualField(item) {
 }
 /** The same fields with every label, heading, option and hint as "English / हिंदी". */
 export const bilingual = fields => fields.map(bilingualField)
+
+// Messages and shared words of the form (errors from the form and from the server), English → Hindi.
+const TEXTS = {
+  'Select an option': 'चुनें', Select: 'चुनें', 'Type a name, SRN or mobile': 'नाम, SRN या मोबाइल लिखें', Cancel: 'रद्द करें', Remove: 'हटाएँ',
+  'Close without saving?': 'बिना सहेजे बंद करें?', 'Close without saving': 'बिना सहेजे बंद करें', 'Keep filling': 'भरना जारी रखें', 'What you filled in this form will be lost.': 'इस फ़ॉर्म में भरी जानकारी मिट जाएगी।',
+  '1 field to fix': '1 खाना ठीक करें', 'This field is required': 'यह खाना ज़रूरी है', 'Enter a valid number': 'सही संख्या लिखें', 'Must not be negative': 'ऋणात्मक न हो',
+  'Enter a 10-digit mobile number': '10 अंकों का मोबाइल नंबर लिखें', 'Enter a 12-digit Aadhaar number starting with 2-9': '12 अंकों का आधार नंबर लिखें, पहला अंक 2 से 9', 'Enter a valid email address': 'सही ईमेल लिखें',
+  'Use letters and numbers only': 'केवल अक्षर और अंक लिखें', 'Use 99 characters or fewer': '99 अक्षर से ज़्यादा न हों', 'Select a PWD category': 'दिव्यांगता का प्रकार चुनें',
+  'Use 254 characters or fewer.': '254 अक्षर से ज़्यादा न हों।', 'Enter a date within the intake admission window and no later than today.': 'प्रवेश की तारीखों के बीच की तारीख लिखें, आज के बाद की नहीं।', 'EWS applies only to the General (unreserved) category.': 'EWS केवल General वर्ग के लिए है।',
+  'Enter a valid 12-digit Aadhaar number (first digit 2-9, valid check digit).': 'आधार नंबर सही नहीं है; कार्ड देखकर 12 अंक दोबारा लिखें।', 'Aadhaar must be a valid 12-digit UIDAI number (first digit 2-9, Verhoeff check digit).': 'आधार नंबर सही नहीं है; कार्ड देखकर 12 अंक दोबारा लिखें।',
+  'APAAR ID is 12 digits.': 'अपार आईडी 12 अंकों की होती है।', 'APAAR ID is saved only with the trainee’s separate consent.': 'अपार आईडी प्रशिक्षु की सहमति Yes होने पर ही दर्ज होती है।', 'Enter the 12-digit APAAR ID and record the consent.': '12 अंकों की अपार आईडी लिखें और सहमति Yes करें।', "APAAR ID is 12 digits and needs the trainee's separate consent.": '12 अंकों की अपार आईडी लिखें और सहमति Yes करें।',
+  'A trainee under 18 needs the signed consent form to give an APAAR ID; leave the APAAR ID blank until then.': '18 वर्ष से कम के छात्र की अपार आईडी के लिए हस्ताक्षर किया सहमति फ़ॉर्म ज़रूरी है; तब तक अपार आईडी खाली छोड़ें।',
+  'A trainee under 18 with an APAAR ID needs the consent form signed by the parent or guardian.': '18 वर्ष से कम के छात्र की अपार आईडी के लिए माता-पिता या अभिभावक का हस्ताक्षर किया सहमति फ़ॉर्म ज़रूरी है।',
+  'Consent form reference number is required.': 'सहमति फ़ॉर्म की संख्या लिखें।', 'Enter the date the consent form was signed (not in the future).': 'सहमति फ़ॉर्म पर हस्ताक्षर की तारीख लिखें, आज के बाद की नहीं।', 'Choose who signed the consent form.': 'सहमति फ़ॉर्म पर किसने हस्ताक्षर किया, चुनें।',
+  'Enter a 6-digit PIN code.': '6 अंकों का पिन कोड लिखें।', 'Enter a six-digit PIN code': '6 अंकों का पिन कोड लिखें।', 'This address field is required.': 'पते का यह खाना ज़रूरी है।', 'Say whether the correspondence address is the same as the permanent address.': 'बताएँ कि पत्राचार का पता वही है या नहीं।',
+  'The applicant or guardian must accept the declaration.': 'आवेदक या अभिभावक की घोषणा स्वीकार (Yes) होनी चाहिए।', 'The applicant or guardian must accept the declaration and give their name.': 'आवेदक या अभिभावक घोषणा स्वीकार करे और अपना नाम दे।', "Accept the declaration and give the declarant's name.": 'घोषणा स्वीकार करें और नाम लिखें।',
+  'Use letters, digits, / and - only, as on the admit card.': 'एडमिट कार्ड जैसा ही लिखें: केवल अक्षर, अंक, / और -।', 'Use letters, digits, / and - only, as printed on the ITICAT admit card.': 'एडमिट कार्ड जैसा ही लिखें: केवल अक्षर, अंक, / और -।',
+  '10 digits (6-9 first), different from the main mobile.': '10 अंक (पहला 6-9), पहले मोबाइल से अलग।', 'Alternate mobile is 10 digits (6-9 first) and different from the main mobile.': '10 अंक (पहला 6-9), पहले मोबाइल से अलग।', 'Use English letters, e.g. Indian.': 'अंग्रेज़ी अक्षरों में लिखें, जैसे Indian।', 'Enter the nationality (for example Indian).': 'राष्ट्रीयता लिखें, जैसे Indian।',
+  'The certificate cannot be issued after the admission date.': 'प्रमाण-पत्र की तारीख प्रवेश की तारीख के बाद की नहीं हो सकती।', 'Enter 1 to 100.': '1 से 100 के बीच लिखें।', 'Enter the disability percentage (1-100) from the disability certificate.': 'दिव्यांगता प्रमाण-पत्र देखकर 1 से 100 प्रतिशत लिखें।', 'Enter the UDID or disability certificate number.': 'UDID या दिव्यांगता प्रमाण-पत्र की संख्या लिखें।',
+  'IFSC: 4 letters, 0, then 6 letters or digits.': 'IFSC: 4 अक्षर, फिर 0, फिर 6 अक्षर या अंक।', 'IFSC is 11 characters: 4 letters, 0, then 6 letters or digits.': 'IFSC: 4 अक्षर, फिर 0, फिर 6 अक्षर या अंक।', 'Account number is 9 to 18 digits.': 'खाता संख्या 9 से 18 अंकों की होती है।', 'Bank account number is 9 to 18 digits.': 'खाता संख्या 9 से 18 अंकों की होती है।',
+  'Give all four bank details, or leave them all blank.': 'बैंक की चारों जानकारी भरें या चारों खाली छोड़ें।', 'Give all four bank details (holder, bank, IFSC, account number) or leave them all blank.': 'बैंक की चारों जानकारी भरें या चारों खाली छोड़ें।', 'The two account numbers do not match.': 'दोनों खाता संख्या एक जैसी नहीं हैं।',
+  'RCG (reserved category girls) applies only to female trainees.': 'RCG केवल छात्राओं के लिए है।', 'SC must be chosen in both the SIDH category and the Bihar category.': 'SC हो तो दोनों जगह SC चुनें।', 'ST must be chosen in both the SIDH category and the Bihar category.': 'ST हो तो दोनों जगह ST चुनें।', 'Bihar EWS needs SIDH category General with EWS Yes.': 'बिहार EWS के लिए वर्ग General और EWS Yes चुनें।', 'Choose the Bihar reservation category.': 'बिहार आरक्षण वर्ग चुनें।',
+  'For a reserved category, record the caste certificate number, issue date and issuing authority.': 'आरक्षित वर्ग के लिए जाति प्रमाण-पत्र की संख्या, तारीख और अधिकारी लिखें।', 'Enter the caste certificate number.': 'जाति प्रमाण-पत्र की संख्या लिखें।', 'Enter the certificate issue date (not after the admission date).': 'प्रमाण-पत्र की तारीख लिखें, प्रवेश की तारीख के बाद की नहीं।', 'Enter the authority that issued the certificate.': 'प्रमाण-पत्र जारी करने वाले अधिकारी लिखें।', 'Enter the EWS (income and asset) certificate number.': 'EWS प्रमाण-पत्र की संख्या लिखें।', 'Enter the certificate number / details of the quota claimed.': 'कोटे के प्रमाण-पत्र की संख्या / विवरण लिखें।',
+  'Names must use English letters and DGT-allowed punctuation, within 99 characters.': 'नाम अंग्रेज़ी अक्षरों में लिखें, 99 अक्षर तक।', 'Guardian name uses English letters and DGT-allowed punctuation.': 'अभिभावक का नाम अंग्रेज़ी अक्षरों में लिखें।',
+  'Add the qualification used for trade eligibility.': 'जिस योग्यता से ट्रेड की पात्रता है उसे जोड़ें।', 'Each qualification needs its level, subjects, board / university, school / college and passing year.': 'हर योग्यता में परीक्षा, विषय, बोर्ड, स्कूल / कॉलेज और पास होने का वर्ष भरें।',
+  'School / college: use 150 characters or fewer.': 'स्कूल / कॉलेज: 150 अक्षर तक।', 'Roll number: use 50 characters or fewer.': 'रोल नंबर: 50 अक्षर तक।', 'Certificate number: use 50 characters or fewer.': 'प्रमाण-पत्र संख्या: 50 अक्षर तक।', 'CGPA is more than 0 and at most 10.': 'CGPA 0 से ज़्यादा और 10 तक होता है।',
+  'enter the roll number or the certificate number.': 'रोल नंबर या प्रमाण-पत्र संख्या लिखें।', 'choose whether Mathematics was passed.': 'गणित में पास है या नहीं, चुनें।', 'choose whether Science was passed.': 'विज्ञान में पास है या नहीं, चुनें।', 'enter the vocational subject.': 'व्यावसायिक विषय लिखें।', 'enter the sector of the vocational subject.': 'व्यावसायिक विषय का सेक्टर लिखें।', 'enter the basis of equivalence.': 'समकक्षता का आधार लिखें।',
+  'Say whether Mathematics and Science were passed.': 'गणित और विज्ञान में पास है या नहीं, चुनें।', 'Enter both total and obtained marks, or neither.': 'कुल और प्राप्त अंक दोनों लिखें या दोनों खाली छोड़ें।', 'Obtained marks cannot exceed total marks.': 'प्राप्त अंक कुल अंक से ज़्यादा नहीं हो सकते।', 'Record each qualification level once.': 'हर परीक्षा एक ही बार जोड़ें।',
+  'A Diploma is accepted for a 12th-entry trade only as an equivalent qualification, with the basis of its equivalence.': '12वीं वाले ट्रेड में डिप्लोमा केवल समकक्ष योग्यता के रूप में, आधार के साथ मान्य है।', 'Choose the qualification used for trade eligibility.': 'ट्रेड की पात्रता वाली योग्यता चुनें।',
+  'Choose how the seat was obtained: ITICAT counselling, spot / mop-up, or management seat.': 'प्रवेश किस माध्यम से हुआ, चुनें।', 'Enter the place where the declaration is signed.': 'घोषणा पर हस्ताक्षर की जगह लिखें।', 'Enter the 12-digit Aadhaar number, or mark that the trainee has no Aadhaar.': '12 अंकों का आधार नंबर लिखें, या "आधार नहीं है" चुनें।', 'Enter the Aadhaar number, or choose "No Aadhaar".': 'आधार नंबर लिखें, या "आधार नहीं है" चुनें।',
+  'This mobile number is already registered for another trainee. SIDH needs a unique mobile number per trainee.': 'यह मोबाइल नंबर दूसरे छात्र के नाम दर्ज है; हर छात्र का अलग नंबर चाहिए।', 'This email address is already registered for another trainee. SIDH needs a unique email per trainee.': 'यह ईमेल दूसरे छात्र के नाम दर्ज है; हर छात्र का अलग ईमेल चाहिए।', 'This Aadhaar number is already recorded for a trainee in this institute.': 'यह आधार नंबर इस संस्थान के दूसरे छात्र के नाम दर्ज है।', 'This APAAR ID is already recorded for another trainee in this institute.': 'यह अपार आईडी इस संस्थान के दूसरे छात्र के नाम दर्ज है।',
+  'This UID already belongs to an institute trainee. Select the existing trainee record.': 'यह आधार पहले से दर्ज छात्र का है; "पुराने छात्र का दोबारा प्रवेश" से उसे चुनें।', 'This ITICAT roll number is already on another admission of this institute.': 'यह ITICAT रोल नंबर दूसरे प्रवेश में दर्ज है।', 'Already used on another admission.': 'दूसरे प्रवेश में दर्ज है।',
+  'All seats for this batch have been filled.': 'इस बैच की सभी सीटें भर चुकी हैं।', 'Trainee already has an active or pending admission.': 'इस छात्र का एक प्रवेश पहले से चालू या लंबित है।', 'Existing trainee details must match the submitted record.': 'पुराने छात्र का विवरण पहले से दर्ज विवरण से मिलना चाहिए।', 'Only a pending or returned admission can be edited.': 'केवल लंबित या सुधार के लिए लौटाया गया आवेदन बदला जा सकता है।',
+  'This trainee profile is linked to another admission. Keep its saved details and resolve profile discrepancies through the official process.': 'इस छात्र का दूसरा प्रवेश भी दर्ज है; दर्ज विवरण न बदलें।', 'Resolve corrections through Bihar DET or SIDH. Migrated and verified details are protected.': 'DET / SIDH पर अपलोड हो चुका है; सुधार वहीं से कराएँ।', 'Select an active batch, intake and affiliated ITSU in this institute.': 'चालू बैच चुनें जिसकी यूनिट संबद्ध हो।', 'Student details are invalid.': 'छात्र का विवरण सही नहीं है; मोबाइल, ईमेल और जन्म तिथि जाँचें।', 'Admission details are invalid.': 'प्रवेश का विवरण सही नहीं है।',
+}
+const PATTERNS = [
+  [/^(\d+) fields to fix$/, m => `${m[1]} खाने ठीक करें`],
+  [/^(8th|10th|12th|Diploma|Graduate and Above): (.+)$/, m => TEXTS[m[2]] && `${OPTIONS[m[1]] || m[1]}: ${TEXTS[m[2]]}`],
+  [/^Trainee must be older than 14 on (.+)\.$/, m => `${m[1]} को उम्र 14 वर्ष से ज़्यादा होनी चाहिए।`],
+  [/^Passing year must be between (\d+) and (\d+)\.$/, m => `पास होने का वर्ष ${m[1]} से ${m[2]} के बीच होना चाहिए।`],
+  [/^(.+) is above the highest qualification; correct either\.$/, m => `${OPTIONS[m[1]] || m[1]} सबसे ऊँची योग्यता से ऊपर है; किसी एक को सुधारें।`],
+  [/^Add the (.+) record \(the highest qualification\), or correct the highest qualification\.$/, m => `${OPTIONS[m[1]] || m[1]} (सबसे ऊँची योग्यता) भी जोड़ें, या सबसे ऊँची योग्यता सुधारें।`],
+  [/^(.+) needs Science and Mathematics passed; (.+) not passed in this qualification\.$/, m => `${m[1]} के लिए गणित और विज्ञान दोनों में पास होना ज़रूरी है।`],
+  [/^(.+) needs Science and Mathematics, a vocational/, m => `${m[1]} के लिए विज्ञान और गणित, उसी सेक्टर का व्यावसायिक विषय या समकक्ष योग्यता चाहिए।`],
+  [/^(.+) needs (.+)\.$/, m => `${m[1]} के लिए ज़रूरी योग्यता: ${m[2]}`],
+  [/^"(.*)" is invalid\. Enter a date/, m => `"${m[1]}" सही तारीख नहीं है; DD/MM/YYYY में लिखें।`],
+  [/^CTS Session (.+) uses session code (.+)\.$/, m => `सत्र ${m[1]} का कोड ${m[2]} है।`],
+  [/^Admissions for this batch closed on (.+)\.$/, m => `इस बैच में प्रवेश ${m[1]} को बंद हो गया।`],
+  [/^(.+) requires a minimum age of (\d+) years/, m => `${m[1]} के लिए सत्र शुरू होने पर कम से कम ${m[2]} वर्ष उम्र चाहिए।`],
+  [/use (\d+) characters or fewer\.$/i, m => `${m[1]} अक्षर तक लिखें।`],
+]
+/** A message of the form as "English / हिंदी"; one that is not listed stays in English. */
+export function bilingualText(text) {
+  if (TEXTS[text]) return both(text, TEXTS[text])
+  for (const [pattern, hindi] of PATTERNS) {
+    const match = String(text).match(pattern)
+    if (match) return both(text, hindi(match))
+  }
+  return text
+}

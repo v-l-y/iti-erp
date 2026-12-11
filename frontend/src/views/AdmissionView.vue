@@ -6,7 +6,7 @@ import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select } from '../lib/fields'
 import { codeLabel, sessionLabel } from '../lib/labels'
 import { studentPermissionChoices } from '../lib/permissions'
-import { bilingual } from '../lib/admissionHindi'
+import { bilingual, bilingualText } from '../lib/admissionHindi'
 import { ref } from 'vue'
 import { requiredDocuments, resultPercent, printAdmissionForm, UNDERTAKING_POINTS, DECLARATION_POINTS, ANTI_RAGGING_POINTS, SOURCE_LABELS, ROUND_LABELS } from '../lib/admissionPrint'
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
@@ -54,20 +54,25 @@ function validateApplication(values, references) {
     corr_pin_code: values.corr_same_as_permanent === 'No' && values.corr_pin_code && !/^[1-9][0-9]{5}$/.test(String(values.corr_pin_code)) ? 'Enter a 6-digit PIN code.' : '',
     qualifications: qualificationError(values, birthDate),
     eligibility_qualification: eligibilityError(values, batch),
-    admission_undertaking: values.admission_undertaking && values.admission_undertaking !== 'Yes' ? 'The signed admission undertaking is required.' : '',
     declaration_accepted: values.declaration_accepted && values.declaration_accepted !== 'Yes' ? 'The applicant or guardian must accept the declaration.' : '',
     ...formV2Errors(values),
-    // APAAR Consent Form for Minors
-    apaar_consent_form_attached: values.apaar_id && values.apaar_consent === 'Yes' && values.apaar_consent_form_attached !== 'Yes'
-      ? 'Consent form is required for trainees under 18 with APAAR ID.' : '',
-    apaar_consent_form_reference: values.apaar_consent_form_attached === 'Yes' && !values.apaar_consent_form_reference
-      ? 'Consent form reference number is required.' : '',
-    apaar_consent_signed_at: values.apaar_consent_form_attached === 'Yes' && !values.apaar_consent_signed_at
-      ? 'Consent form signed date is required.' : '',
-    apaar_consent_signed_by: values.apaar_consent_form_attached === 'Yes' && !values.apaar_consent_signed_by
-      ? 'Consent form signed by (parent/guardian/self) is required.' : '',
+    apaar_consent_form_attached: apaarFormNeeded(values) && values.apaar_consent_form_attached === 'No'
+      ? 'A trainee under 18 needs the signed consent form to give an APAAR ID; leave the APAAR ID blank until then.' : '',
+    ...Object.fromEntries(['full_name','father_guardian_name','mother_name','guardian_name'].filter(name => values[name] && !/^[A-Za-z \u2013'.-]+$/.test(String(values[name]).trim()))
+      .map(name => [name, 'Names must use English letters and DGT-allowed punctuation, within 99 characters.'])),
   }
 }
+// Under 18 on the admission date (today until it is entered) with an APAAR ID: the parent or guardian's consent form.
+const asIsoDate = value => value instanceof Date
+  ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}` : String(value || '').slice(0, 10)
+function apaarFormNeeded(values) {
+  const born = asIsoDate(values.date_of_birth)
+  if (!born || !String(values.apaar_id || '').trim() || values.apaar_consent !== 'Yes') return false
+  const on = asIsoDate(values.admitted_on) || indiaDate.format(new Date())
+  return born > `${Number(on.slice(0, 4)) - 18}${on.slice(4)}`
+}
+const apaarFormSigned = values => apaarFormNeeded(values) && values.apaar_consent_form_attached === 'Yes'
+const asDate = value => { if (!value) return ''; const [y, m, d] = String(value).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d) }
 // Fields added by the admission form update (owner's field list, 9 December 2026); the server runs the same checks.
 const casteCertificateNeeded = values => ['SC','ST','BC','EBC','RCG'].includes(values.state_reservation_category)
 const ewsCertificateNeeded = values => values.economically_weaker_section === 'Yes' || values.state_reservation_category === 'EWS'
@@ -90,7 +95,6 @@ function formV2Errors(values) {
       : bankGiven && bankGiven < 4 ? 'Give all four bank details, or leave them all blank.' : '',
     bank_account_confirm: !blank(values.bank_account_number) && String(values.bank_account_confirm || '').trim() !== String(values.bank_account_number).trim()
       ? 'The two account numbers do not match.' : '',
-    anti_ragging_undertaking: values.anti_ragging_undertaking && values.anti_ragging_undertaking !== 'Yes' ? 'The signed anti-ragging undertaking is required.' : '',
   }
 }
 // Bihar reservation category beside the SIDH category (owner decision 5 December 2026); the server runs the same checks.
@@ -120,11 +124,11 @@ const subjectResultsNeeded = (row, values) => values?.entry_subject_rule === 'SC
 // A same-sector vocational subject is recorded with its sector, and an equivalent qualification with the basis of its
 // equivalence (trade syllabus: "... or with vocational subject in same sector or its equivalent"); the Principal checks them.
 const qualificationDetails = [
-  { name: 'vocational_subject', label: 'Vocational subject', placeholder: 'As on the marksheet', when: row => row.subject_basis === 'VOCATIONAL_SAME_SECTOR', max: 150 },
-  { name: 'vocational_sector', label: 'Sector of the vocational subject', placeholder: 'e.g. Electronics, Automotive', when: row => row.subject_basis === 'VOCATIONAL_SAME_SECTOR', max: 100 },
-  { name: 'equivalence_basis', label: 'Basis of equivalence', placeholder: 'Board / certificate and the order or notification that makes it equivalent', when: row => row.subject_basis === 'EQUIVALENT', max: 200 },
-  { name: 'mathematics_passed', label: 'Mathematics (as on the marksheet)', type: 'select', options: passedOptions, when: subjectResultsNeeded },
-  { name: 'science_passed', label: 'Science (as on the marksheet)', type: 'select', options: passedOptions, when: subjectResultsNeeded },
+  { name: 'vocational_subject', label: 'Vocational subject', placeholder: 'As on the marksheet / मार्कशीट के अनुसार', required: true, when: row => row.subject_basis === 'VOCATIONAL_SAME_SECTOR', max: 150 },
+  { name: 'vocational_sector', label: 'Sector of the vocational subject', placeholder: 'e.g. Electronics, Automotive / जैसे', required: true, when: row => row.subject_basis === 'VOCATIONAL_SAME_SECTOR', max: 100 },
+  { name: 'equivalence_basis', label: 'Basis of equivalence', placeholder: 'Board / certificate and the order that makes it equivalent / किस आदेश से समकक्ष है', required: true, when: row => row.subject_basis === 'EQUIVALENT', max: 200 },
+  { name: 'mathematics_passed', label: 'Mathematics (as on the marksheet)', type: 'select', options: passedOptions, required: true, when: subjectResultsNeeded },
+  { name: 'science_passed', label: 'Science (as on the marksheet)', type: 'select', options: passedOptions, required: true, when: subjectResultsNeeded },
 ]
 const textDetails = qualificationDetails.filter(detail => detail.type !== 'select')
 const passedText = value => value === null || value === undefined || value === '' ? '' : Number(value) ? 'passed' : 'not passed'
@@ -213,7 +217,7 @@ const applicationViewV2 = d => d.admission_source === null || d.admission_source
   'Other quota': d.other_quota && d.other_quota !== 'NONE' ? `${codeLabel(d.other_quota)}: ${d.other_quota_detail || ''}` : 'None',
   'Bank (DBT)': d.bank_account_number ? `${d.bank_account_holder} · ${d.bank_name} · ${d.bank_ifsc} · A/c ${d.bank_account_number}` : 'Not given',
   'Medical fitness certificate': yesNoText(d.medical_fitness_certified) || '-', 'Hostel required': yesNoText(d.hostel_required) || '-',
-  'Anti-ragging undertaking': Number(d.anti_ragging_undertaking) ? 'Signed undertaking on file' : 'Not recorded',
+  'Anti-ragging undertaking': Number(d.anti_ragging_undertaking) ? 'Signed undertaking on file' : 'Not signed yet: needed before approval',
 }
 const applicationView = d => ({ account: {
   '1. SRN': d.state_registration_number || 'Not issued yet (recorded at the DET portal upload)', '2. Mobile Number': d.mobile_number, '3. UID / Aadhaar Number': d.uid_masked || 'Not given',
@@ -232,9 +236,11 @@ const applicationView = d => ({ account: {
   'Qualification used for trade eligibility': d.eligibility_qualification ? levelLabel(d.eligibility_qualification) : 'Not recorded',
   ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? { 'Eligibility verified by Principal': d.eligibility_verified_on
     ? `${d.eligibility_verified_by} on ${dateText(d.eligibility_verified_on)} (checked against the certificate)` : 'Not yet: checked on approval' } : {}),
+  ...(d.entry_subject_rule === 'SCIENCE_MATHEMATICS' && d.eligibility_subject_basis === 'SCIENCE_MATHEMATICS' ? { 'Mathematics / Science': (record => ['mathematics_passed', 'science_passed']
+    .map((name, index) => `${['Mathematics', 'Science'][index]} ${passedText(record?.[name]) || 'not recorded'}`).join(', '))((d.qualifications || []).find(row => row.qualification_level === d.eligibility_qualification)) } : {}),
   'Trade entry qualification': [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' '),
-  'APAAR ID': d.apaar_id ? `${d.apaar_id} (consent recorded; signed consent form attached to the printed form)` : 'Not given',
-  'Admission undertaking': Number(d.admission_undertaking) ? `Signed undertaking on file: ${UNDERTAKING_POINTS.join(' ')}` : 'Not recorded',
+  'APAAR ID': d.apaar_id ? `${d.apaar_id} (consent recorded${d.apaar_consent_form_reference ? `; consent form ${d.apaar_consent_form_reference} signed by ${codeLabel(d.apaar_consent_signed_by)} on ${dateText(d.apaar_consent_signed_at)}` : ''})` : 'Not given',
+  'Admission undertaking': Number(d.admission_undertaking) ? `Signed undertaking on file: ${UNDERTAKING_POINTS.join(' ')}` : 'Not signed yet: needed before approval',
   'Declaration': Number(d.declaration_accepted) ? `Accepted by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}${d.declared_place ? ` at ${d.declared_place}` : ''}` : 'Not recorded',
 }, qualifications: (d.qualifications || []).map(row => ({ level: levelLabel(row.qualification_level),
   subjects: basisText(row), board_university: row.board_university, school_college: row.institution_name || 'Not recorded',
@@ -273,7 +279,9 @@ const savedTraineeValues = row => ({
   ...Object.fromEntries(reusedFields.map(name => [name, row[name] ?? ''])),
   has_disability: yesNoText(row.has_disability), economically_weaker_section: yesNoText(row.economically_weaker_section),
   bihar_domicile: yesNoText(row.bihar_domicile),
-  corr_same_as_permanent: yesNoText(row.corr_same_as_permanent), apaar_consent: row.apaar_id ? 'Yes' : 'No', uid_number: '', uid_on_record: row.uid_masked || '',
+  corr_same_as_permanent: yesNoText(row.corr_same_as_permanent), apaar_consent: row.apaar_id ? 'Yes' : 'No',
+    apaar_consent_form_attached: row.apaar_consent_form_reference ? 'Yes' : '', apaar_consent_form_reference: row.apaar_consent_form_reference || '',
+    apaar_consent_signed_at: asDate(row.apaar_consent_signed_at), apaar_consent_signed_by: row.apaar_consent_signed_by || '', uid_number: '', uid_on_record: row.uid_masked || '',
   aadhaar_not_available: yesNoText(row.aadhaar_not_available) || 'No', pwd_percentage: row.pwd_percentage === null || row.pwd_percentage === undefined ? null : Number(row.pwd_percentage),
   bank_account_confirm: row.bank_account_number || '', nationality: row.nationality || 'Indian',
   qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, institution_name: item.institution_name || '', passing_year: Number(item.passing_year),
@@ -290,6 +298,7 @@ function applicationValues(values, references) {
     return values.prefilled_student_id
       ? { ...fromBatch, ...Object.fromEntries(reusedFields.map(name => [name, ''])), uid_number: '', uid_on_record: '', date_of_birth: null,
         has_disability: 'No', economically_weaker_section: 'No', bihar_domicile: 'Yes', corr_same_as_permanent: 'Yes', apaar_consent: 'No', marital_status: 'UNMARRIED',
+        apaar_consent_form_attached: '', apaar_consent_form_reference: '', apaar_consent_signed_at: '', apaar_consent_signed_by: '',
         aadhaar_not_available: 'No', pwd_percentage: null, bank_account_confirm: '', nationality: 'Indian',
         qualifications: [emptyQualification()], eligibility_qualification: '', prefilled_student_id: null }
       : fromBatch
@@ -307,7 +316,7 @@ function applicationValues(values, references) {
 function batchValues(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
   const institute = session.activeInstitute
-  const base = { info_mis_code: [institute?.name, institute?.mis_code].filter(Boolean).join(' · ') }
+  const base = { info_mis_code: [institute?.official_name, institute?.mis_code].filter(Boolean).join(' · ') }
   if (!batch) return { ...base, info_trade: '', info_shift: '', info_unit: '', info_intake: '', info_duration: '', dgt_session_code: '', is_dual_mode: '', info_window: '', info_entry: '', entry_subject_rule: '' }
   const vacant = Math.max(0, Number(batch.seat_capacity) - Number(batch.approved_admissions))
   return {
@@ -332,7 +341,7 @@ const correspondenceHidden = values => values.corr_same_as_permanent !== 'No'
 // How the seat was obtained: BCECEB ITICAT counselling, spot / mop-up round, or a management seat where State rules allow it.
 const notIticat = values => !values.admission_source || values.admission_source === 'MANAGEMENT'
 const sourceFields = [
-  { ...select('admission_source','Admission source',Object.entries(SOURCE_LABELS).map(([value, label]) => ({ label, value }))), defaultValue: 'ITICAT_COUNSELLING', group: '1. Admission source · ITICAT',
+  { ...select('admission_source','Admission source',Object.entries(SOURCE_LABELS).map(([value, label]) => ({ label, value }))), defaultValue: 'ITICAT_COUNSELLING', group: 'Admission source · ITICAT',
     hint: 'ITICAT (BCECEB) counselling; management seat only where State rules allow it' },
   { ...field('iticat_roll_number','ITICAT Roll Number','text',false,[],'As on the ITICAT admit card; one admission per roll number'), required: iticatSource, hidden: notIticat },
   { ...field('iticat_rank','ITICAT Rank','number',false,[],'From the rank card'), min: 1, hidden: notIticat },
@@ -352,7 +361,7 @@ const officialFields = [
   { ...info('info_window','Admission window and seats'), wide: true },
   { ...field('full_name','Trainee Name (English)','text',true,[],'Letters A–Z and – - \' . only, as on the 10th certificate'), group: '2. Personal details' },
   { ...notes('match_warning', 'Match with the 10th certificate', ['Name, date of birth and Aadhaar must match the 10th certificate exactly: a mismatch is the most common reason SIDH verification fails.']), wide: true },
-  field('father_guardian_name','Father Name','text',true,[],'SIDH: Father / Guardian name'),
+  field('father_guardian_name','Father Name','text',true,[],'As on the 10th certificate (SIDH: Father / Guardian name)'),
   field('mother_name','Mother Name','text',true),
   field('guardian_name','Guardian Name (if any)','text',false,[],'Optional; only when a guardian other than the parents is responsible'),
   field('date_of_birth','Date of Birth','date',true,[],'As on the 10th certificate'),
@@ -368,14 +377,14 @@ const officialFields = [
   { ...select('economically_weaker_section','Economic Weaker Section',yesNoOptions), defaultValue: 'No', hint: 'Yes only with the General category',
     dependentOptions: values => values.category && values.category !== 'GENERAL' ? [yesNoOptions[0]] : yesNoOptions },
   { ...select('state_reservation_category','Bihar reservation category',stateCategoryOptions), hint: 'From the Bihar caste / EWS certificate; UR when none applies. Kept beside the SIDH category above.' },
-  { ...select('bihar_domicile','Bihar permanent resident',yesNoOptions), defaultValue: 'Yes', hint: 'Yes only with a Bihar permanent-resident (domicile) certificate' },
+  { ...select('bihar_domicile','Bihar permanent resident',yesNoOptions), defaultValue: 'Yes', hint: 'Yes for a permanent resident of Bihar' },
   
   // Caste certificate for a reserved Bihar category; the issuing authority is written as printed on the certificate.
   { ...field('bc_ebc_certificate_number','Caste Certificate Number','text',false,[],'As printed on the caste certificate'), required: casteCertificateNeeded, hidden: values => !casteCertificateNeeded(values) },
   { ...field('bc_ebc_certificate_issue_date','Caste Certificate Issue Date','date',false), required: casteCertificateNeeded, hidden: values => !casteCertificateNeeded(values) },
   { ...field('caste_certificate_authority','Issued by (authority)','text',false,[],'e.g. Circle Officer / SDO, with the place'), required: casteCertificateNeeded, hidden: values => !casteCertificateNeeded(values) },
   { ...field('ews_certificate_number','EWS Certificate Number','text',false,[],'Income and asset certificate'), required: ewsCertificateNeeded, hidden: values => !ewsCertificateNeeded(values) },
-  { ...field('residential_certificate_number','Residential (Domicile) Certificate Number','text',false), required: values => values.bihar_domicile === 'Yes', hidden: values => values.bihar_domicile !== 'Yes' },
+  { ...field('residential_certificate_number','Residential (Domicile) Certificate Number','text',false), hint: 'If it is not available yet, save without it and add it later through Edit', hidden: values => values.bihar_domicile !== 'Yes' },
   { ...select('has_disability','Person With Disability',yesNoOptions), defaultValue: 'No' },
   { ...select('pwd_category','PwD Category',[{label:'Blind',value:'BLIND'},{label:'Deaf',value:'DEAF'},{label:'Motor Disability',value:'MOTOR_DISABILITY'},{label:'Mental Disability',value:'MENTAL_DISABILITY'}]),
     hidden: v => v.has_disability !== 'Yes' },
@@ -391,13 +400,13 @@ const officialFields = [
   select('highest_qualification','Highest Qualification',levelOptions),
   { name: 'qualifications', label: 'Qualification records', type: 'rows', required: true, rowLabel: 'Qualification / योग्यता', addLabel: 'Add qualification / योग्यता जोड़ें', maxRows: 5, newRow: emptyQualification, layout: 'cards',
     hint: 'One card per qualification, including the highest. Roll number or certificate number is required. Marks or CGPA optional. A trade that needs Science and Mathematics asks for both results.', columns: [
-      { name: 'qualification_level', label: 'Level', type: 'select', options: levelOptions, width: 1.4 },
-      { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.1 },
-      { name: 'board_university', label: 'Board / University', width: 1.6, optionsFrom: { endpoint: id => `/api/institutes/${id}/boards`, serverSearch: true, label: r => r.name, value: 'name', filter: r => r.active !== false } },
-      { name: 'institution_name', label: 'School / College', width: 1.8, optionsFrom: { endpoint: id => `/api/institutes/${id}/institutions`, serverSearch: true, label: r => r.name, value: 'name', filter: r => r.active !== false } },
-      { name: 'roll_number', label: 'Roll number', width: 1.2 },
+      { name: 'qualification_level', label: 'Level', type: 'select', options: levelOptions, width: 1.4, required: true },
+      { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.1, required: true },
+      { name: 'board_university', label: 'Board / University', width: 1.6, required: true },
+      { name: 'institution_name', label: 'School / College', width: 1.8, required: true },
+      { name: 'roll_number', label: 'Roll number (or certificate number) *', width: 1.2 },
       { name: 'certificate_number', label: 'Certificate number', width: 1.2 },
-      { name: 'passing_year', label: 'Passing year', type: 'number', width: 0.9, min: 1950, max: new Date().getFullYear() },
+      { name: 'passing_year', label: 'Passing year', type: 'number', width: 0.9, required: true, min: 1950, max: new Date().getFullYear() },
       { name: 'result_type', label: 'Result', type: 'select', options: resultOptions, width: 1 },
       { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 0, width: 0.8, when: row => !byCgpa(row) },
       { name: 'obtained_marks', label: 'Obtained marks', type: 'number', decimals: 0, width: 0.8, when: row => !byCgpa(row) },
@@ -414,7 +423,7 @@ const officialFields = [
   { ...select('medical_fitness_certified','Medical fitness certificate received',yesNoOptions), defaultValue: 'No', hint: 'Save with No if still awaited; the Principal approves only after it is Yes' },
   { ...select('hostel_required','Hostel required',yesNoOptions,false), defaultValue: 'No' },
   notes('undertaking_points', 'Admission undertaking: the trainee (or guardian) signs that', UNDERTAKING_POINTS),
-  { ...select('admission_undertaking','Signed admission undertaking (all points above) on file',yesNoOptions), hint: 'Required; the undertaking is printed with the admission form' },
+  { ...select('admission_undertaking','Signed admission undertaking (all points above) on file',yesNoOptions), defaultValue: 'No', hint: 'Save with No, print the form, get it signed, then choose Yes through Edit; the Principal approves only after it is Yes' },
   notes('admission_numbers','Numbers and status', ['Application number: generated when the application is saved.', 'Status: Pending Principal review when saved.',
     'SRN: issued when the admission is uploaded to the DET portal (recorded in DET / SIDH status).', 'PRN: recorded after SIDH verification; never on approval.']),
   { ...select('aadhaar_not_available','Aadhaar',[{label:'Trainee has Aadhaar',value:'No'},{label:'No Aadhaar (SIDH non-Aadhaar verification)',value:'Yes'}]), defaultValue: 'No', group: '7. Identity & digital verification' },
@@ -424,12 +433,11 @@ const officialFields = [
   field('apaar_id','APAAR ID','text',false,[],'Optional; 12 digits'),
   { ...select('apaar_consent','Trainee’s consent to record the APAAR ID',yesNoOptions,false), defaultValue: 'No', hint: 'Separate consent; required when an APAAR ID is entered', required: values => String(values.apaar_id || '').trim().length === 12 },
   
-  // APAAR Consent Form for Minors (Open Decision #7)
-  { ...field('apaar_consent_form_attached','Consent Form Attached','select',false,[],'Required for trainees under 18 with APAAR ID',false,{ options: [{label:'Yes',value:'Yes'},{label:'No',value:'No'}] }), hidden: values => !values.apaar_id || values.apaar_consent !== 'Yes' },
-  { ...field('apaar_consent_form_reference','Consent Form Reference','text',false,[],'Document reference number from signed consent form'), hidden: values => !values.apaar_consent_form_attached || values.apaar_consent_form_attached !== 'Yes' },
-  { ...field('apaar_consent_signed_at','Consent Form Signed Date','date',false,[],'Date the consent form was signed'), hidden: values => !values.apaar_consent_form_attached || values.apaar_consent_form_attached !== 'Yes' },
-  { ...field('apaar_consent_signed_by','Consent Form Signed By','select',false,[],'Who signed the consent form',false,{ options: [{label:'Father',value:'PARENT'},{label:'Mother',value:'PARENT'},{label:'Guardian',value:'GUARDIAN'},{label:'Self (18+)',value:'SELF'}] }), hidden: values => !values.apaar_consent_form_attached || values.apaar_consent_form_attached !== 'Yes' },
-  
+  // A trainee under 18 with an APAAR ID: the parent or guardian signs the consent form.
+  { ...select('apaar_consent_form_attached','Consent form signed by the parent / guardian?',yesNoOptions), hint: 'Required for a trainee under 18 who gives an APAAR ID', hidden: values => !apaarFormNeeded(values) },
+  { ...field('apaar_consent_form_reference','Consent form number','text',true,[],'The number on the signed consent form'), hidden: values => !apaarFormSigned(values) },
+  { ...field('apaar_consent_signed_at','Consent form signed on','date',true,[],'Date the consent form was signed'), hidden: values => !apaarFormSigned(values) },
+  { ...select('apaar_consent_signed_by','Consent form signed by',[{label:'Father',value:'FATHER'},{label:'Mother',value:'MOTHER'},{label:'Guardian',value:'GUARDIAN'}]), hidden: values => !apaarFormSigned(values) },
   { ...field('bank_account_holder','Account Holder Name','text',false,[],'Optional; for scholarship / DBT. Give all four or none.'), group: 'Bank details for scholarship / DBT (optional)' },
   field('bank_name','Bank Name','text',false),
   field('bank_ifsc','IFSC','text',false,[],'11 characters, e.g. SBIN0001234'),
@@ -437,12 +445,12 @@ const officialFields = [
   { ...field('bank_account_confirm','Account Number (again)','text',false,[],'Type it again to confirm'), required: values => !blank(values.bank_account_number), hidden: values => blank(values.bank_account_number) },
   // Documents are not stored in the ERP: the list follows the answers above, and they are attached to the printed form.
   { ...notes('documents','Documents to attach to the printed admission form (not uploaded or stored in the ERP)',
-    values => [...requiredDocuments(values).map(doc => `${doc.name} / ${doc.hindi}: ${doc.rule}.`),
+    values => [...requiredDocuments(values).map(doc => `${doc.name} / ${doc.hindi}: ${doc.rule} / ${doc.ruleHindi}`),
       'After saving, print the form from View application → Print admission form and attach these documents to it. / सहेजने के बाद View application → Print admission form से फ़ॉर्म प्रिंट करें और ये दस्तावेज़ साथ लगाएँ।']), group: '8. Supporting documents' },
   { ...notes('declaration_points','The applicant confirms / आवेदक घोषणा करता/करती है', DECLARATION_POINTS), group: '9. Declaration' },
   select('declaration_accepted','Declaration accepted',yesNoOptions),
-  notes('anti_ragging_points','Anti-ragging and institute rules / रैगिंग विरोधी शपथ', ANTI_RAGGING_POINTS),
-  { ...select('anti_ragging_undertaking','Signed anti-ragging undertaking on file',yesNoOptions), hint: 'Required; printed with the admission form' },
+  notes('anti_ragging_points','Anti-ragging and institute rules / रैगिंग विरोधी वचन', ANTI_RAGGING_POINTS),
+  { ...select('anti_ragging_undertaking','Signed anti-ragging undertaking on file',yesNoOptions), defaultValue: 'No', hint: 'Save with No, print the form, get it signed, then choose Yes through Edit; the Principal approves only after it is Yes' },
   { ...select('declared_by','Declared by',[{label:'Applicant',value:'APPLICANT'},{label:'Guardian',value:'GUARDIAN'}]), defaultValue: 'APPLICANT' },
   field('declared_by_name','Applicant / guardian name','text',true,[],'Submission date is recorded on save'),
   field('declared_place','Place','text',true,[],'Where the declaration is signed'),
@@ -459,7 +467,8 @@ const applicationFields = () => [
     }), group: '2. Personal details', showClear: true },
   ...officialFields.slice(9).map(item => item.name === 'full_name' ? { ...item, group: undefined } : item),
 ]
-const application = { id: 'application', serverPaging: true, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission / प्रवेश सहेजें', deriveValues: applicationValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'Choose the batch, then fill the nine sections from the original documents. Fields marked * are required.', endpoint: admissionEndpoint,
+const application = { id: 'application', serverPaging: true, createLabel: 'New admission', emptyHint: 'Create an admission for each applicant after choosing an open batch.', formTitle: 'New admission · नया प्रशिक्षु प्रवेश', saveLabel: 'Save admission / प्रवेश सहेजें', deriveValues: applicationValues, label: 'Admission applications', title: 'Application & trainee details', description: 'Admission applications with their batch, SRN and review status.', formDescription: 'Choose the batch, then fill the nine sections from the original documents. Fields marked * are required. / बैच चुनें, फिर मूल दस्तावेज़ देखकर नौ भाग भरें। * वाले खाने ज़रूरी हैं।',
+  translate: bilingualText, confirmDiscard: true, endpoint: admissionEndpoint,
   savedMessage: result => `Application ${result.application_number || '#' + result.id} recorded · Principal review pending. आवेदन दर्ज हुआ · Principal review बाकी है।`,
   columns: ['application_number', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
   initialValues: (query, references) => {
@@ -469,15 +478,9 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
   validate: validateApplication, toPayload: ({ has_disability, economically_weaker_section, bihar_domicile, pwd_category, uid_number, reuse_student_id, ...data }) => {
     const same = data.corr_same_as_permanent === 'Yes'
     const apaar = String(data.apaar_id || '').trim()
-    // APAAR Consent Form fields for minors
-    const apaarConsentFields = data.apaar_consent === 'Yes' && data.apaar_consent_form_attached === 'Yes'
-      ? {
-          apaar_consent_form_attached: true,
-          apaar_consent_form_reference: data.apaar_consent_form_reference || null,
-          apaar_consent_signed_at: data.apaar_consent_signed_at || null,
-          apaar_consent_signed_by: data.apaar_consent_signed_by || null,
-        }
-      : { apaar_consent_form_attached: false }
+    const apaarConsentFields = apaarFormSigned(data)
+      ? { apaar_consent_form_reference: String(data.apaar_consent_form_reference || '').trim() || null,
+          apaar_consent_signed_at: data.apaar_consent_signed_at || null, apaar_consent_signed_by: data.apaar_consent_signed_by || null } : {}
     return {
       ...(reuse_student_id ? { reuse_student_id: Number(reuse_student_id) } : {}),
       batch_id: data.batch_id, dgt_session_code: data.dgt_session_code,
@@ -533,12 +536,11 @@ async function prefillResubmission(values) {
   const row = (await apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${id}`)).data
   if (Number(values.admission_id) !== id) return null
   const yesNo = value => value === null || value === undefined ? '' : (Number(value) ? 'Yes' : 'No')
-  const asDate = value => { if (!value) return ''; const [y, m, d] = String(value).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d) }
   return {
     ...savedTraineeValues(row), dgt_session_code: row.dgt_session_code ?? '', trainee_type: row.trainee_type ?? '',
     corr_same_as_permanent: yesNo(row.corr_same_as_permanent) || 'Yes', eligibility_qualification: row.eligibility_qualification || '',
     entry_subject_rule: row.entry_subject_rule || '', info_entry: [row.entry_qualification, row.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
-    admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : '', declaration_accepted: '', declared_by: row.declared_by || '', declared_by_name: row.declared_by_name || '',
+    admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : 'No', declaration_accepted: '', declared_by: row.declared_by || '', declared_by_name: row.declared_by_name || '',
     date_of_birth: asDate(row.date_of_birth), admitted_on: asDate(row.admitted_on),
     is_dual_mode: yesNo(row.is_dual_mode), prefilled_admission_id: row.id,
     principal_note: row.admission_status === 'CORRECTION_REQUIRED' ? (row.decision_note || '') : '',
@@ -547,12 +549,7 @@ async function prefillResubmission(values) {
       'ews_certificate_number','residential_certificate_number','other_quota_detail','declared_place'].map(name => [name, row[name] ?? ''])),
     iticat_rank: row.iticat_rank === null || row.iticat_rank === undefined ? null : Number(row.iticat_rank), other_quota: row.other_quota || 'NONE',
     medical_fitness_certified: yesNo(row.medical_fitness_certified), hostel_required: yesNo(row.hostel_required),
-    anti_ragging_undertaking: Number(row.anti_ragging_undertaking) ? 'Yes' : '',
-    // APAAR Consent Form fields
-    apaar_consent_form_attached: row.apaar_consent_form_attached ? 'Yes' : 'No',
-    apaar_consent_form_reference: row.apaar_consent_form_reference || null,
-    apaar_consent_signed_at: row.apaar_consent_signed_at || null,
-    apaar_consent_signed_by: row.apaar_consent_signed_by || null,
+    anti_ragging_undertaking: Number(row.anti_ragging_undertaking) ? 'Yes' : 'No',
   }
 }
 // Create a portal login for an approved admission. The temporary password is generated in the browser and shown
@@ -647,7 +644,7 @@ const definition = {
   sections: [
     { ...application, columns: [...application.columns, 'prn'], rowActions: registerActions },
     {
-      ...application, id: 'resubmit', menuHidden: true, savedMessage: () => 'Application saved · Principal review pending.', createLabel: 'Edit admission', formTitle: 'Edit admission · प्रवेश में सुधार', deriveValues: prefillResubmission, label: 'Edit application', title: 'Edit pending or returned application',
+      ...application, id: 'resubmit', menuHidden: true, savedMessage: () => 'Application saved · Principal review pending. आवेदन सहेजा गया · Principal review बाकी है।', formDescription: 'The saved details fill in; change only what needs correcting. / दर्ज विवरण अपने आप भर जाता है; केवल जो सुधारना हो वही बदलें।', createLabel: 'Edit admission', formTitle: 'Edit admission · प्रवेश में सुधार', deriveValues: prefillResubmission, label: 'Edit application', title: 'Edit pending or returned application',
       description: 'Choosing an application fills in its saved details; change only what needs correcting. Keep the saved trainee details if the profile is shared with an earlier admission. Resolve migrated or verified record corrections through Bihar DET or SIDH.',
       fields: bilingual([
         field('admission_id','Application','select',true,[],'',false,{
