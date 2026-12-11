@@ -381,6 +381,7 @@ final class AcademicAdmissionApi extends ApiModule
                     st.perm_address_line, st.perm_village_city, st.perm_block_locality, st.perm_district, st.perm_state, st.perm_pin_code,
                     st.corr_same_as_permanent, st.corr_address_line, st.corr_village_city, st.corr_block_locality, st.corr_district,
                     st.corr_state, st.corr_pin_code, st.apaar_id, st.apaar_consent,
+                    st.apaar_consent_form_reference, st.apaar_consent_signed_at, st.apaar_consent_signed_by,
                     i.official_name AS institute_name, i.mis_code, t.trade_name, t.entry_qualification, t.entry_subjects,
                     t.entry_qualification_level, t.entry_subject_rule, s.shift_name, u.unit_number
              " . self::ADMISSION_FROM . "
@@ -400,7 +401,7 @@ final class AcademicAdmissionApi extends ApiModule
         $row['uid_masked'] = AadhaarVault::mask($row['uid_last4']);
         $qualifications = $this->db->prepare(
             'SELECT qualification_level, subject_basis, vocational_subject, vocational_sector, equivalence_basis,
-                    board_university, institution_name, roll_number, certificate_number, passing_year, total_marks, obtained_marks, cgpa, subject_marks,
+                    board_university, institution_name, roll_number, certificate_number, passing_year, total_marks, obtained_marks, cgpa, subject_marks, mathematics_passed, science_passed,
                     CASE WHEN total_marks > 0 THEN ROUND(obtained_marks * 100 / total_marks, 2) END AS percentage
              FROM student_qualifications WHERE institute_id = ? AND student_id = ? AND removed_at IS NULL ORDER BY passing_year, id'
         );
@@ -594,7 +595,8 @@ final class AcademicAdmissionApi extends ApiModule
             $length = Text::length($value);
             if ($value === '' || $length === false || $length > $maxLength
                 || preg_match($namePatterns[$field], $value) !== 1) {
-                ApiResponse::error('VALIDATION_FAILED', 'Names must use English letters and DGT-allowed punctuation, within 99 characters.', 422);
+                ApiResponse::error('VALIDATION_FAILED', 'Names must use English letters and DGT-allowed punctuation, within 99 characters.', 422,
+                    ['fields' => [$field => 'Names must use English letters and DGT-allowed punctuation, within 99 characters.']]);
             }
             $names[$field] = $value;
         }
@@ -694,10 +696,32 @@ final class AcademicAdmissionApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'APAAR ID is 12 digits and needs the trainee\'s separate consent.', 422,
                 ['fields' => ['apaar_id' => 'Enter the 12-digit APAAR ID and record the consent.']]);
         }
+        // APAAR of a minor: the parent or guardian signs the consent form (18 years on the admission date). An adult's
+        // consent needs no form; what is already on record is then left as it is.
+        $apaarForm = [];
+        if ($apaar === null) {
+            $apaarForm = array_fill_keys(self::APAAR_FORM_FIELDS, null);
+        } elseif ($dob > (new DateTimeImmutable($admittedOn))->modify('-18 years')->format('Y-m-d')) {
+            $reference = self::optionalText($student['apaar_consent_form_reference'] ?? null, 100);
+            $signedAt = self::optionalText($student['apaar_consent_signed_at'] ?? null, 10);
+            $signedBy = $student['apaar_consent_signed_by'] ?? null;
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            $fields = array_filter([
+                'apaar_consent_form_reference' => $reference === null ? 'Consent form reference number is required.' : null,
+                'apaar_consent_signed_at' => $signedAt === null || !DateValue::isValid($signedAt) || $signedAt > $today || $signedAt < $dob
+                    ? 'Enter the date the consent form was signed (not in the future).' : null,
+                'apaar_consent_signed_by' => !in_array($signedBy, ['FATHER', 'MOTHER', 'GUARDIAN'], true) ? 'Choose who signed the consent form.' : null,
+            ]);
+            if ($fields !== []) {
+                ApiResponse::error('APAAR_CONSENT_FORM_REQUIRED', 'A trainee under 18 with an APAAR ID needs the consent form signed by the parent or guardian.', 422, ['fields' => $fields]);
+            }
+            $apaarForm = ['apaar_consent_form_reference' => $reference, 'apaar_consent_signed_at' => $signedAt, 'apaar_consent_signed_by' => $signedBy];
+        }
         [$qualifications, $eligibility] = $this->validateQualifications($body, $qualification, $dob);
-        if (($body['admission_undertaking'] ?? null) !== true) {
-            ApiResponse::error('UNDERTAKING_REQUIRED', 'Record that the signed admission undertaking of the trainee is on file.', 422,
-                ['fields' => ['admission_undertaking' => 'The admission undertaking is required.']]);
+        // The undertakings are printed with the saved application, so "not signed yet" (false) saves; approval needs both.
+        if (!is_bool($body['admission_undertaking'] ?? null)) {
+            ApiResponse::error('UNDERTAKING_REQUIRED', 'Say whether the signed admission undertaking of the trainee is on file.', 422,
+                ['fields' => ['admission_undertaking' => 'Answer Yes or No.']]);
         }
         $declaration = $body['declaration'] ?? null;
         $declaredName = is_array($declaration) && is_string($declaration['declared_by_name'] ?? null) ? trim($declaration['declared_by_name']) : '';
@@ -722,6 +746,7 @@ final class AcademicAdmissionApi extends ApiModule
             'qualifications' => $qualifications,
             'eligibility_qualification' => $eligibility,
             'declaration' => ['declared_by' => $declaration['declared_by'], 'declared_by_name' => $declaredName],
+            'admission_undertaking' => $body['admission_undertaking'],
             'dgt_session_code' => $sessionCode,
             'admitted_on' => $admittedOn,
             'trainee_type' => $traineeType,
@@ -746,6 +771,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ...$address,
                 'apaar_id' => $apaar,
                 'apaar_consent' => $apaar === null ? null : true,
+                ...$apaarForm,
                 ...$form['student'],
                 ...$quotaFields,
             ],
@@ -832,7 +858,7 @@ final class AcademicAdmissionApi extends ApiModule
         $ewsNumber = self::optionalText($body['ews_certificate_number'] ?? null, 50);
         if (($ews || $stateCategory === 'EWS') && $ewsNumber === null) $fail('ews_certificate_number', 'Enter the EWS (income and asset) certificate number.');
         $residential = self::optionalText($body['residential_certificate_number'] ?? null, 50);
-        if ($domicile && $residential === null) $fail('residential_certificate_number', 'Enter the Bihar residential (domicile) certificate number.');
+        // The residential certificate number may be added later through Edit; a Bihar resident without it is still a resident.
         $percentage = $student['pwd_percentage'] ?? null;
         $percentage = $percentage === '' || $percentage === null ? null : filter_var($percentage, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
         $udid = self::optionalText($student['udid_number'] ?? null, 30);
@@ -864,8 +890,8 @@ final class AcademicAdmissionApi extends ApiModule
         if (!is_bool($medical)) $fail('medical_fitness_certified', 'Say whether the medical fitness certificate has been received.');
         $hostel = $body['hostel_required'] ?? null;
         if ($hostel !== null && !is_bool($hostel)) $fail('hostel_required', 'Answer Yes or No.');
-        if (($body['anti_ragging_undertaking'] ?? null) !== true) {
-            $fail('anti_ragging_undertaking', 'Record the signed anti-ragging and institute-rules undertaking.', 'UNDERTAKING_REQUIRED');
+        if (!is_bool($body['anti_ragging_undertaking'] ?? null)) {
+            $fail('anti_ragging_undertaking', 'Say whether the signed anti-ragging undertaking is on file.', 'UNDERTAKING_REQUIRED');
         }
         $place = self::optionalText(is_array($body['declaration'] ?? null) ? ($body['declaration']['place'] ?? null) : null, 100);
         if ($place === null) $fail('declared_place', 'Enter the place where the declaration is signed.', 'DECLARATION_REQUIRED');
@@ -885,7 +911,7 @@ final class AcademicAdmissionApi extends ApiModule
                 'residential_certificate_number' => $domicile ? $residential : null,
                 'other_quota' => $quota, 'other_quota_detail' => $quota === 'NONE' ? null : $quotaDetail,
                 'medical_fitness_certified' => $medical, 'hostel_required' => $hostel,
-                'anti_ragging_undertaking' => true, 'declared_place' => $place,
+                'anti_ragging_undertaking' => $body['anti_ragging_undertaking'], 'declared_place' => $place,
             ],
         ];
     }
@@ -984,13 +1010,23 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('QUALIFICATION_ABOVE_HIGHEST', 'A qualification record is above the declared highest qualification.', 422,
                     ['fields' => ['highest_qualification' => 'The highest qualification must be at least every recorded qualification.']]);
             }
+            // Mathematics / Science passed, as on the marksheet, for a Science-and-Mathematics record only.
+            $passed = [];
+            foreach (['mathematics_passed', 'science_passed'] as $name) {
+                $answer = $basis === 'SCIENCE_MATHEMATICS' ? ($record[$name] ?? null) : null;
+                if ($answer !== null && !is_bool($answer)) {
+                    ApiResponse::error('VALIDATION_FAILED', 'Say whether Mathematics and Science were passed.', 422,
+                        ['fields' => ['qualifications' => 'Say whether Mathematics and Science were passed.']]);
+                }
+                $passed[$name] = $answer === null ? null : (int) $answer;
+            }
             $levels[$level] = true;
             $out[] = ['qualification_level' => $level, 'subject_basis' => $basis, 'vocational_subject' => $vocationalSubject,
                 'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'institution_name' => $institution, 'roll_number' => $roll === '' ? null : $roll,
                 'certificate_number' => $certificate === '' ? null : $certificate,
                 'passing_year' => $passing, 'total_marks' => $total === null ? null : number_format((float) $total, 2, '.', ''),
                 'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', ''),
-                'cgpa' => $cgpa === null ? null : number_format((float) $cgpa, 2, '.', ''), 'subject_marks' => $subjects];
+                'cgpa' => $cgpa === null ? null : number_format((float) $cgpa, 2, '.', ''), 'subject_marks' => $subjects, ...$passed];
         }
         $eligibility = $body['eligibility_qualification'] ?? null;
         if (!is_string($eligibility) || !isset($levels[$eligibility])) {
@@ -1057,7 +1093,7 @@ final class AcademicAdmissionApi extends ApiModule
      * The syllabus wording is shown to users; the check uses the internal qualification-level code recorded with it.
      * An optional maximum age (NULL = no upper limit) is applied on the same date when one is recorded.
      */
-    private function requireTradeEntry(array $trade, array $student, ?array $eligibility = null): void
+    private function requireTradeEntry(array $trade, array $student, ?array $eligibility = null, bool $resultsRequired = false): void
     {
         if ($trade['entry_qualification'] === null || $trade['entry_qualification_level'] === null
             || $trade['entry_subject_rule'] === null || $trade['minimum_age_years'] === null) {
@@ -1070,6 +1106,20 @@ final class AcademicAdmissionApi extends ApiModule
         if ($rank < self::QUALIFICATION_RANK[$trade['entry_qualification_level']]) {
             ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']}", 422,
                 ['fields' => ['eligibility_qualification' => "Needs {$trade['entry_qualification']}"]]);
+        }
+        // A Science-and-Mathematics record counts only with both subjects passed. A result not recorded (an application
+        // saved before it was stored) is refused on a new or edited application, not at approval.
+        if ($eligibility !== null && $trade['entry_subject_rule'] === 'SCIENCE_MATHEMATICS' && $eligibility['subject_basis'] === 'SCIENCE_MATHEMATICS') {
+            $results = ['Mathematics' => $eligibility['mathematics_passed'] ?? null, 'Science' => $eligibility['science_passed'] ?? null];
+            $failed = array_keys(array_filter($results, static fn($v) => $v !== null && !(int) $v));
+            if ($failed !== []) {
+                $text = "{$trade['trade_name']} needs Science and Mathematics passed; " . implode(' and ', $failed) . ' not passed in this qualification.';
+                ApiResponse::error('TRADE_SUBJECTS_NOT_MET', $text, 422, ['fields' => ['eligibility_qualification' => $text]]);
+            }
+            if ($resultsRequired && in_array(null, $results, true)) {
+                ApiResponse::error('TRADE_SUBJECTS_NOT_MET', 'Say whether Mathematics and Science were passed.', 422,
+                    ['fields' => ['qualifications' => 'Say whether Mathematics and Science were passed.']]);
+            }
         }
         // Trade syllabus entry qualification, e.g. Electrician: "10th class examination passed with Science and
         // Mathematics or with vocational subject in same sector or its equivalent."
@@ -1203,7 +1253,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
             }
             $this->requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date'], $batchRow['dgt_session_code']);
-            $this->requireTradeEntry($batchRow, $student, $this->eligibilityRecord($admission));
+            $this->requireTradeEntry($batchRow, $student, $this->eligibilityRecord($admission), true);
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
                  AND course_year = 1'
@@ -1234,6 +1284,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $stateMissing = $existing['state_reservation_category'] === null;
                 $fillIn = [...($legacy ? self::BASELINE_STUDENT_FIELDS : []), ...($stateMissing ? self::STATE_STUDENT_FIELDS : []),
                     ...($existing['nationality'] === null ? self::FORM_V2_STUDENT_FIELDS : []),
+                    ...($existing['apaar_consent_form_reference'] === null ? self::APAAR_FORM_FIELDS : []),
                     ...($existing['email'] === null ? ['email'] : [])];
                 $storedQualifications = $this->storedQualifications($instituteId, (int) $reuseId);
                 if (!$this->traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
@@ -1261,7 +1312,7 @@ final class AcademicAdmissionApi extends ApiModule
                     // Quota fields belong in admissions table, not students table.
                     $studentForUpdate = array_intersect_key($student, array_flip($fillIn));
                     unset($studentForUpdate['non_domicile_quota_flag'], $studentForUpdate['quota_type_applied']);
-                    $this->updateStudent($instituteId, $studentId, $studentForUpdate);
+                    if ($studentForUpdate !== []) $this->updateStudent($instituteId, $studentId, $studentForUpdate);
                 }
             } else {
                 $this->requireAadhaarOnRecord($student, null);
@@ -1299,12 +1350,12 @@ final class AcademicAdmissionApi extends ApiModule
                  admitted_on, trainee_type, is_dual_mode, eligibility_qualification_id, admission_undertaking,
                  declaration_accepted, declared_by, declared_by_name, declared_on,
                  quota_type_applied, non_domicile_quota_flag, created_by, " . implode(', ', array_keys($extra)) . ")
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, ?, ?, ?, ?, ?, ?" . str_repeat(', ?', count($extra)) . ")"
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, ?, ?, ?, ?, ?, ?" . str_repeat(', ?', count($extra)) . ")"
             );
             $applicationNumber = $this->nextApplicationNumber($instituteId, (int) $batchRow['dgt_session']);
             $insertAdmission->execute([
                 $instituteId, $studentId, $batchId, $applicationNumber, $admittedOn,
-                $traineeType, (int) $dual, $qualificationIds[$admission['eligibility_qualification']],
+                $traineeType, (int) $dual, $qualificationIds[$admission['eligibility_qualification']], (int) $admission['admission_undertaking'],
                 $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today,
                 $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false), $session['user_id'],
                 ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($extra)),
@@ -1338,6 +1389,9 @@ final class AcademicAdmissionApi extends ApiModule
     private const BASELINE_STUDENT_FIELDS = ['perm_address_line', 'perm_village_city', 'perm_block_locality', 'perm_district', 'perm_state', 'perm_pin_code',
         'corr_same_as_permanent', 'corr_address_line', 'corr_village_city', 'corr_block_locality', 'corr_district', 'corr_state', 'corr_pin_code',
         'apaar_id', 'apaar_consent'];
+
+    /** The signed consent form for a minor's APAAR ID (11 December 2026); empty for an adult and for older records. */
+    private const APAAR_FORM_FIELDS = ['apaar_consent_form_reference', 'apaar_consent_signed_at', 'apaar_consent_signed_by'];
 
     /** Student columns added by the admission form update (9 December 2026); a trainee recorded earlier has them empty. */
     private const FORM_V2_STUDENT_FIELDS = ['guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
@@ -1387,7 +1441,7 @@ final class AcademicAdmissionApi extends ApiModule
     }
 
     private const QUALIFICATION_FIELDS = ['subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
-        'board_university', 'institution_name', 'roll_number', 'certificate_number', 'passing_year', 'total_marks', 'obtained_marks', 'cgpa', 'subject_marks'];
+        'board_university', 'institution_name', 'roll_number', 'certificate_number', 'passing_year', 'total_marks', 'obtained_marks', 'cgpa', 'subject_marks', 'mathematics_passed', 'science_passed'];
 
     /** @return array<string, array<string, mixed>> keyed by level; removed records only when asked for */
     private function storedQualifications(int $instituteId, int $studentId, bool $withRemoved = false): array
@@ -1410,6 +1464,10 @@ final class AcademicAdmissionApi extends ApiModule
             $row = $stored[$record['qualification_level']] ?? null;
             // Records saved before the school / college was asked for get it filled in on re-admission.
             if ($row !== null && $row['institution_name'] === null) unset($record['institution_name']);
+            // So do the Mathematics / Science results.
+            foreach (['mathematics_passed', 'science_passed'] as $name) {
+                if ($row !== null && $row[$name] === null) unset($record[$name]);
+            }
             if ($row === null || !$this->traineeDetailsMatch($record, $row)) return false;
         }
         return true;
@@ -1521,7 +1579,7 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, st.email
+            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, st.email
                 FROM admissions a JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
             $lock->execute([$instituteId, $admissionId]);
             $admission = $lock->fetch();
@@ -1547,6 +1605,14 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('EMAIL_REQUIRED_FOR_PORTAL', 'Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account.', 422,
                     ['fields' => ['portal_status' => 'Add the trainee email first.']]);
+            }
+            // An uploaded application can no longer be edited here, so its undertakings are completed first; otherwise
+            // its approval would wait for an edit that is not allowed.
+            if ($admission['admission_status'] !== 'APPROVED' && $admission['admission_source'] !== null && in_array($status, ['MIGRATED', 'SIDH_VERIFIED'], true)
+                && (!(int) $admission['admission_undertaking'] || !(int) $admission['anti_ragging_undertaking'])) {
+                $pdo->rollBack();
+                ApiResponse::error('UNDERTAKING_REQUIRED', 'Record the signed admission undertaking and anti-ragging undertaking (edit the application) before the DET / SIDH upload.', 422,
+                    ['fields' => ['portal_status' => 'Record the signed undertakings first.']]);
             }
             $srn ??= $admission['state_registration_number'];
             if ($srn === null && in_array($status, ['MIGRATED', 'SIDH_VERIFIED'], true)) {
@@ -1609,8 +1675,8 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
-                        a.portal_status, a.prn, a.admission_undertaking, a.declaration_accepted, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
-                        s.highest_qualification, q.qualification_level, q.subject_basis
+                        a.portal_status, a.prn, a.admission_undertaking, a.anti_ragging_undertaking, a.admission_source, a.declaration_accepted, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
+                        s.highest_qualification, q.qualification_level, q.subject_basis, q.mathematics_passed, q.science_passed
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
                  LEFT JOIN student_qualifications q ON q.id = a.eligibility_qualification_id AND q.institute_id = a.institute_id
                  WHERE a.id = ? AND a.institute_id = ? FOR UPDATE"
@@ -1638,10 +1704,16 @@ final class AcademicAdmissionApi extends ApiModule
                 // An application recorded without the signed undertaking and declaration (for example one loaded from a
                 // paper list with placeholder details) has to be completed through Edit before it can be approved.
                 // A locally editable application also needs the Bihar reservation category (added 5 December 2026).
-                if (!(int) $admission['admission_undertaking'] || !(int) $admission['declaration_accepted']
+                if (!(int) $admission['declaration_accepted']
                     || ($admission['state_reservation_category'] === null && in_array($admission['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true))) {
                     $pdo->rollBack();
-                    ApiResponse::error('APPLICATION_INCOMPLETE', 'Complete the application (edit it, check every detail, choose the Bihar reservation category and record the signed undertaking and declaration) before approving it.', 422);
+                    ApiResponse::error('APPLICATION_INCOMPLETE', 'Complete the application (edit it, check every detail, choose the Bihar reservation category and record the declaration) before approving it.', 422);
+                }
+                // Both signed undertakings are on file before approval. An application saved before the 9 December form
+                // (no admission source) was never asked for the anti-ragging one.
+                if (!(int) $admission['admission_undertaking'] || ($admission['admission_source'] !== null && !(int) $admission['anti_ragging_undertaking'])) {
+                    $pdo->rollBack();
+                    ApiResponse::error('UNDERTAKING_REQUIRED', 'Record the signed admission undertaking and anti-ragging undertaking (edit the application) before approving it.', 422);
                 }
                 // Selected candidates are admitted only after being declared medically fit (owner's field list, 9 December 2026);
                 // applications saved before the question was asked (NULL) are not blocked.
@@ -1780,7 +1852,7 @@ final class AcademicAdmissionApi extends ApiModule
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             $this->requireAdmissionDate($current, $admission['admitted_on'], $today);
             $this->requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
-            $this->requireTradeEntry($current, $admission['student'], $this->eligibilityRecord($admission));
+            $this->requireTradeEntry($current, $admission['student'], $this->eligibilityRecord($admission), true);
             if ((int) $current['is_dst_affiliated'] !== (int) $admission['is_dual_mode']) {
                 $pdo->rollBack();
                 ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);
@@ -1794,6 +1866,7 @@ final class AcademicAdmissionApi extends ApiModule
             $stateFill = [
                 ...($storedRow['state_reservation_category'] === null ? array_intersect_key($student, array_flip(self::STATE_STUDENT_FIELDS)) : []),
                 ...($storedRow['nationality'] === null ? array_intersect_key($student, array_flip(self::FORM_V2_STUDENT_FIELDS)) : []),
+                ...($storedRow['apaar_consent_form_reference'] === null ? array_intersect_key($student, array_flip(self::APAAR_FORM_FIELDS)) : []),
                 ...($storedRow['email'] === null ? ['email' => $student['email']] : []),
             ];
             $this->requireAadhaarOnRecord($student, $storedRow);
@@ -1826,7 +1899,7 @@ final class AcademicAdmissionApi extends ApiModule
             $updateAdmission = $pdo->prepare(
                 "UPDATE admissions SET admitted_on = ?,
                         trainee_type = ?, is_dual_mode = ?, eligibility_qualification_id = ?,
-                        admission_undertaking = TRUE, declaration_accepted = TRUE, declared_by = ?, declared_by_name = ?, declared_on = ?,
+                        admission_undertaking = ?, declaration_accepted = TRUE, declared_by = ?, declared_by_name = ?, declared_on = ?,
                         application_number = COALESCE(application_number, ?),
                         quota_type_applied = ?, non_domicile_quota_flag = ?,
                         " . implode(', ', array_map(static fn($c) => "{$c} = ?", array_keys($admission['admission_extra']))) . ",
@@ -1836,7 +1909,7 @@ final class AcademicAdmissionApi extends ApiModule
             );
             $updateAdmission->execute([
                 $admission['admitted_on'],
-                $admission['trainee_type'], (int) $admission['is_dual_mode'], $qualificationIds[$admission['eligibility_qualification']],
+                $admission['trainee_type'], (int) $admission['is_dual_mode'], $qualificationIds[$admission['eligibility_qualification']], (int) $admission['admission_undertaking'],
                 $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today,
                 // Only an older application without a number gets one; the institute lock is not needed otherwise.
                 $current['application_number'] ?? $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),

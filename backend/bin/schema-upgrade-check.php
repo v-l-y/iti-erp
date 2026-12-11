@@ -142,6 +142,10 @@ try {
         && (int) $db->query("SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND (CONSTRAINT_NAME='chk_student_qualification_cgpa' OR (CONSTRAINT_NAME='chk_student_qualification_roll' AND CHECK_CLAUSE LIKE '%certificate_number%'))")->fetchColumn() === 2;
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification CGPA and certificate number' . ($good ? '' : ' (bin/upgrade-qualification-cgpa-certificate.php)') . PHP_EOL;
     $allGood = $allGood && $good;
+    // Consent form of a minor's APAAR ID (admission form review, 11.12.2026).
+    $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME IN ('apaar_consent_form_reference','apaar_consent_signed_at','apaar_consent_signed_by')")->fetchColumn() === 3;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'students APAAR consent form (under 18)' . ($good ? '' : ' (bin/upgrade-apaar-consent-form.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);
     $good = !in_array('instructor_name', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);

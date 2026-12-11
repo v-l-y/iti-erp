@@ -645,6 +645,10 @@ CREATE TABLE students (
     bihar_domicile BOOLEAN NULL,
     apaar_id CHAR(12) NULL,
     apaar_consent BOOLEAN NULL,
+    -- Consent form signed by the parent or guardian of a trainee under 18 who gives an APAAR ID.
+    apaar_consent_form_reference VARCHAR(100) NULL,
+    apaar_consent_signed_at DATE NULL,
+    apaar_consent_signed_by ENUM('FATHER','MOTHER','GUARDIAN') NULL,
     -- Bank account for scholarship / DBT (optional; all four together).
     bank_account_holder VARCHAR(99) NULL,
     bank_name VARCHAR(100) NULL,
