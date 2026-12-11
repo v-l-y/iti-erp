@@ -134,7 +134,8 @@ Use a stable code in the client, not the message text. Messages may change.
 | `QUALIFICATION_ABOVE_HIGHEST` | Qualification record is above the declared highest level |
 | `HIGHEST_QUALIFICATION_NOT_RECORDED` | Trainee must declare a highest qualification before adding qualifications |
 | `APAAR_IN_USE` | APAAR ID already recorded |
-| `UNDERTAKING_REQUIRED` | Signed admission undertaking is missing |
+| `UNDERTAKING_REQUIRED` | An undertaking is not answered Yes or No, or approval / DET upload is tried before both signed undertakings are on file |
+| `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |
 | `DECLARATION_REQUIRED` | Applicant/guardian declaration is missing |
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |
 | `STATE_CATEGORY_MISMATCH` | Bihar category conflicts with SIDH category, gender or EWS rules |

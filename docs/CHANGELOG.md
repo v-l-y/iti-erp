@@ -2,6 +2,16 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 11 December 2026 — Admission form review fixes (owner's instruction)
+
+- **APAAR consent form:** asked only of a trainee under 18 (on the admission date) who gives an APAAR ID: form number, date and who signed (father, mother or guardian). Stored on the trainee; code `APAAR_CONSENT_FORM_REQUIRED`.
+- **Mathematics / Science passed** is now stored and shown. A Science-and-Mathematics trade refuses a record with either not passed, and needs both answered when a Science & Maths record is used. Older records without an answer are not blocked at approval.
+- **Signed undertakings** (admission and anti-ragging) start as No and the application saves, so it can be printed and signed. Approval and the DET / SIDH upload need both Yes (`UNDERTAKING_REQUIRED`); applications saved before the 9 December form are not asked for the anti-ragging one.
+- **Bihar resident:** the residential certificate number may be left blank and added later through Edit.
+- **Form:** the error list shows its entries, hidden fields no longer block saving, closing a filled form asks first, required qualification cells carry `*`, and errors and shared wording are English / हिंदी. The printed form is also English / हिंदी.
+- **CBSE CGPA × 9.5** applies to class 10 only. Codes such as BSEB keep their capitals.
+- **Upgrade, before the new code is deployed:** `php backend/bin/upgrade-apaar-consent-form.php --database=<name>` (preview), then `--apply`.
+
 ## 11 December 2026 — Admission form in English / हिंदी, CGPA and certificate number (owner's instruction)
 
 - **Wording:** every heading, label, option and hint of New admission and Edit admission shows as English / हिंदी (`frontend/src/lib/admissionHindi.js`). Values, field names and rules are unchanged.
