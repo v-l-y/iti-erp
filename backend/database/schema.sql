@@ -716,12 +716,16 @@ CREATE TABLE student_qualifications (
     board_university VARCHAR(150) NOT NULL,
     -- School / college as on the marksheet; NULL only for records saved before the field was asked for.
     institution_name VARCHAR(150) NULL,
-    -- NULL only when the board issued no roll number; the reason is recorded instead (never an invented number).
+    -- The roll number or the certificate number is recorded, or both. roll_number_absent_reason is no longer asked
+    -- for; it stays for records saved with it.
     roll_number VARCHAR(50) NULL,
+    certificate_number VARCHAR(50) NULL,
     roll_number_absent_reason VARCHAR(200) NULL,
     passing_year SMALLINT UNSIGNED NOT NULL,
     total_marks DECIMAL(7,2) NULL,
     obtained_marks DECIMAL(7,2) NULL,
+    -- Result given as a CGPA out of 10 instead of marks.
+    cgpa DECIMAL(4,2) NULL,
     -- Optional subject-wise marks as on the marksheet, canonical JSON text (subject, max_marks, obtained_marks).
     subject_marks TEXT NULL,
     -- Mathematics / Science passed, from the marksheet, for a Science-and-Mathematics record (NULL = not recorded;
@@ -741,7 +745,9 @@ CREATE TABLE student_qualifications (
     CONSTRAINT chk_student_qualification_basis CHECK
         ((subject_basis = 'VOCATIONAL_SAME_SECTOR') = (vocational_subject IS NOT NULL AND vocational_sector IS NOT NULL)
          AND (subject_basis = 'EQUIVALENT') = (equivalence_basis IS NOT NULL)),
-    CONSTRAINT chk_student_qualification_roll CHECK ((roll_number IS NULL) = (roll_number_absent_reason IS NOT NULL)),
+    CONSTRAINT chk_student_qualification_roll CHECK
+        (roll_number IS NOT NULL OR certificate_number IS NOT NULL OR roll_number_absent_reason IS NOT NULL),
+    CONSTRAINT chk_student_qualification_cgpa CHECK (cgpa IS NULL OR (cgpa > 0 AND cgpa <= 10 AND total_marks IS NULL)),
     CONSTRAINT chk_student_qualification_subjects CHECK
         (subject_basis = 'SCIENCE_MATHEMATICS' OR (mathematics_passed IS NULL AND science_passed IS NULL)),
     CONSTRAINT chk_student_qualification_subject_marks CHECK

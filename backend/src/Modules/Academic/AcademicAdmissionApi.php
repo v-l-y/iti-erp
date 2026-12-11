@@ -400,7 +400,7 @@ final class AcademicAdmissionApi extends ApiModule
         $row['uid_masked'] = AadhaarVault::mask($row['uid_last4']);
         $qualifications = $this->db->prepare(
             'SELECT qualification_level, subject_basis, vocational_subject, vocational_sector, equivalence_basis,
-                    board_university, institution_name, roll_number, passing_year, total_marks, obtained_marks, subject_marks,
+                    board_university, institution_name, roll_number, certificate_number, passing_year, total_marks, obtained_marks, cgpa, subject_marks,
                     CASE WHEN total_marks > 0 THEN ROUND(obtained_marks * 100 / total_marks, 2) END AS percentage
              FROM student_qualifications WHERE institute_id = ? AND student_id = ? AND removed_at IS NULL ORDER BY passing_year, id'
         );
@@ -801,11 +801,7 @@ final class AcademicAdmissionApi extends ApiModule
             if ($round === null) $fail('allotment_round', 'Choose the counselling round of the allotment.');
         }
 
-        // 3. Personal details. The Hindi name is written in Devanagari as on the 10th certificate.
-        $hindi = self::optionalText($student['full_name_hindi'] ?? null, 150);
-        if ($hindi === null || !preg_match('/^[\x{0900}-\x{097F} .\'-]+$/uD', $hindi)) {
-            $fail('full_name_hindi', 'Enter the trainee\'s name in Hindi (Devanagari), as on the 10th certificate.');
-        }
+        // 3. Personal details.
         $guardian = self::optionalText($student['guardian_name'] ?? null, 99);
         if ($guardian !== null && !preg_match("/^[A-Za-z \x{2013}'.-]+$/uD", $guardian)) {
             $fail('guardian_name', 'Guardian name uses English letters and DGT-allowed punctuation.');
@@ -877,7 +873,7 @@ final class AcademicAdmissionApi extends ApiModule
         return [
             'no_aadhaar' => $noAadhaar,
             'student' => [
-                'full_name_hindi' => $hindi, 'guardian_name' => $guardian, 'marital_status' => $marital ?: null, 'blood_group' => $blood ?: null,
+                'guardian_name' => $guardian, 'marital_status' => $marital ?: null, 'blood_group' => $blood ?: null,
                 'nationality' => $nationality, 'religion' => $religion ?: null, 'aadhaar_not_available' => $noAadhaar, 'alternate_mobile' => $alternate,
                 'pwd_percentage' => $hasDisability ? $percentage : null, 'udid_number' => $hasDisability ? $udid : null, ...$bank,
             ],
@@ -924,8 +920,8 @@ final class AcademicAdmissionApi extends ApiModule
 
     /**
      * Qualification records (one per level) and the level used for the trade's entry qualification. Board, school or
-     * college, roll number and passing year are recorded for each; marks are optional (some boards give grades only)
-     * but come as a pair. No record may be above the
+     * college and passing year are recorded for each, with the roll number or the certificate number (or both). The
+     * result is optional: total and obtained marks as a pair, or the CGPA out of 10. No record may be above the
      * declared highest qualification.
      *
      * @return array{0: list<array<string, mixed>>, 1: string}
@@ -946,12 +942,16 @@ final class AcademicAdmissionApi extends ApiModule
             $board = is_array($record) && is_string($record['board_university'] ?? null) ? trim($record['board_university']) : '';
             $institution = is_array($record) && is_string($record['institution_name'] ?? null) ? trim($record['institution_name']) : '';
             $roll = is_array($record) && is_string($record['roll_number'] ?? null) ? trim($record['roll_number']) : '';
+            $certificate = is_array($record) && is_string($record['certificate_number'] ?? null) ? trim($record['certificate_number']) : '';
+            $cgpa = is_array($record) ? ($record['cgpa'] ?? null) : null;
             $passing = is_array($record) ? filter_var($record['passing_year'] ?? null, FILTER_VALIDATE_INT) : false;
             $total = is_array($record) ? ($record['total_marks'] ?? null) : null;
             $obtained = is_array($record) ? ($record['obtained_marks'] ?? null) : null;
             $marksValid = ($total === null && $obtained === null)
                 || (is_numeric($total) && is_numeric($obtained) && (float) $total > 0 && (float) $total <= 99999.99
                     && (float) $obtained >= 0 && (float) $obtained <= (float) $total);
+            $resultValid = $marksValid && ($cgpa === null
+                || (is_numeric($cgpa) && (float) $cgpa >= 0.01 && (float) $cgpa <= 10 && $total === null && $obtained === null));
             $text = static function (string $name, int $max) use ($record): ?string {
                 $value = is_array($record) && is_string($record[$name] ?? null) ? trim($record[$name]) : '';
                 return $value === '' || Text::length($value) > $max ? null : $value;
@@ -968,10 +968,14 @@ final class AcademicAdmissionApi extends ApiModule
                     ['fields' => ['qualifications' => 'Vocational subject and sector, or the equivalence basis, are required.']]);
             }
             if (!isset(self::QUALIFICATION_RANK[$level]) || !in_array($basis, ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'], true)
-                || $board === '' || Text::length($board) > 150 || $institution === '' || Text::length($institution) > 150 || $roll === '' || Text::length($roll) > 50
-                || $passing === false || $passing < (int) substr($dob, 0, 4) + 8 || $passing > $year || !$marksValid) {
-                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its examination, Science & Maths answer, board, school or college, roll number and passing year; marks obtained cannot exceed total marks.', 422,
+                || $board === '' || Text::length($board) > 150 || $institution === '' || Text::length($institution) > 150 || Text::length($roll) > 50 || Text::length($certificate) > 50
+                || $passing === false || $passing < (int) substr($dob, 0, 4) + 8 || $passing > $year || !$resultValid) {
+                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its examination, Science & Maths answer, board, school or college and passing year; give marks (obtained not above total) or a CGPA up to 10, not both.', 422,
                     ['fields' => ['qualifications' => 'Complete every qualification record.']]);
+            }
+            if ($roll === '' && $certificate === '') {
+                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its roll number or its certificate number.', 422,
+                    ['fields' => ['qualifications' => 'Enter the roll number or the certificate number of every qualification.']]);
             }
             if (isset($levels[$level])) {
                 ApiResponse::error('DUPLICATE_QUALIFICATION', 'Record each qualification level once.', 422, ['fields' => ['qualifications' => 'Each level can appear only once.']]);
@@ -982,9 +986,11 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $levels[$level] = true;
             $out[] = ['qualification_level' => $level, 'subject_basis' => $basis, 'vocational_subject' => $vocationalSubject,
-                'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'institution_name' => $institution, 'roll_number' => $roll,
+                'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'institution_name' => $institution, 'roll_number' => $roll === '' ? null : $roll,
+                'certificate_number' => $certificate === '' ? null : $certificate,
                 'passing_year' => $passing, 'total_marks' => $total === null ? null : number_format((float) $total, 2, '.', ''),
-                'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', ''), 'subject_marks' => $subjects];
+                'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', ''),
+                'cgpa' => $cgpa === null ? null : number_format((float) $cgpa, 2, '.', ''), 'subject_marks' => $subjects];
         }
         $eligibility = $body['eligibility_qualification'] ?? null;
         if (!is_string($eligibility) || !isset($levels[$eligibility])) {
@@ -1227,7 +1233,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $legacy = $existing['perm_address_line'] === null;
                 $stateMissing = $existing['state_reservation_category'] === null;
                 $fillIn = [...($legacy ? self::BASELINE_STUDENT_FIELDS : []), ...($stateMissing ? self::STATE_STUDENT_FIELDS : []),
-                    ...($existing['full_name_hindi'] === null ? self::FORM_V2_STUDENT_FIELDS : []),
+                    ...($existing['nationality'] === null ? self::FORM_V2_STUDENT_FIELDS : []),
                     ...($existing['email'] === null ? ['email'] : [])];
                 $storedQualifications = $this->storedQualifications($instituteId, (int) $reuseId);
                 if (!$this->traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
@@ -1334,7 +1340,7 @@ final class AcademicAdmissionApi extends ApiModule
         'apaar_id', 'apaar_consent'];
 
     /** Student columns added by the admission form update (9 December 2026); a trainee recorded earlier has them empty. */
-    private const FORM_V2_STUDENT_FIELDS = ['full_name_hindi', 'guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
+    private const FORM_V2_STUDENT_FIELDS = ['guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
         'aadhaar_not_available', 'alternate_mobile', 'perm_post_office', 'perm_police_station', 'corr_post_office', 'corr_police_station',
         'pwd_percentage', 'udid_number', 'bank_account_holder', 'bank_name', 'bank_ifsc', 'bank_account_number'];
 
@@ -1381,7 +1387,7 @@ final class AcademicAdmissionApi extends ApiModule
     }
 
     private const QUALIFICATION_FIELDS = ['subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
-        'board_university', 'institution_name', 'roll_number', 'passing_year', 'total_marks', 'obtained_marks', 'subject_marks'];
+        'board_university', 'institution_name', 'roll_number', 'certificate_number', 'passing_year', 'total_marks', 'obtained_marks', 'cgpa', 'subject_marks'];
 
     /** @return array<string, array<string, mixed>> keyed by level; removed records only when asked for */
     private function storedQualifications(int $instituteId, int $studentId, bool $withRemoved = false): array
@@ -1787,7 +1793,7 @@ final class AcademicAdmissionApi extends ApiModule
             // A trainee recorded before the Bihar reservation fields gets them filled in; that is not a profile change.
             $stateFill = [
                 ...($storedRow['state_reservation_category'] === null ? array_intersect_key($student, array_flip(self::STATE_STUDENT_FIELDS)) : []),
-                ...($storedRow['full_name_hindi'] === null ? array_intersect_key($student, array_flip(self::FORM_V2_STUDENT_FIELDS)) : []),
+                ...($storedRow['nationality'] === null ? array_intersect_key($student, array_flip(self::FORM_V2_STUDENT_FIELDS)) : []),
                 ...($storedRow['email'] === null ? ['email' => $student['email']] : []),
             ];
             $this->requireAadhaarOnRecord($student, $storedRow);

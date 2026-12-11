@@ -137,6 +137,11 @@ try {
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND CONSTRAINT_NAME='chk_student_qualification_subject_marks'")->fetchColumn();
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification subject-wise marks' . ($good ? '' : ' (bin/upgrade-qualification-subject-marks.php)') . PHP_EOL;
     $allGood = $allGood && $good;
+    // CGPA and certificate number on qualification records (owner's instruction, 11.12.2026).
+    $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME IN ('cgpa','certificate_number')")->fetchColumn() === 2
+        && (int) $db->query("SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND (CONSTRAINT_NAME='chk_student_qualification_cgpa' OR (CONSTRAINT_NAME='chk_student_qualification_roll' AND CHECK_CLAUSE LIKE '%certificate_number%'))")->fetchColumn() === 2;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification CGPA and certificate number' . ($good ? '' : ' (bin/upgrade-qualification-cgpa-certificate.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);
     $good = !in_array('instructor_name', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);
