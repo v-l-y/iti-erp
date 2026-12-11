@@ -108,19 +108,41 @@ const basis = q => [BASIS[q.subject_basis] || q.subject_basis,
 
 /** The submitted application as a printable admission form, with the documents to attach. */
 export function admissionFormHtml(d) {
-  const rows = pairs => pairs.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${esc(value) || '&nbsp;'}</td></tr>`).join('')
-  const section = (title, pairs) => `<h2>${esc(title)}</h2><table class="kv">${rows(pairs)}</table>`
+  // "English / हिंदी": the Hindi part smaller, on the same line where it fits.
+  const bi = text => {
+    const value = String(text ?? ''), first = value.search(/[\u0900-\u097F]/)
+    const cut = first < 0 ? -1 : Math.max(value.lastIndexOf(' / ', first), value.lastIndexOf(' · ', first))
+    return cut < 0 ? esc(value) : `${esc(value.slice(0, cut))} <span class="hi">/ ${esc(value.slice(cut + 3))}</span>`
+  }
+  // Two fields to a line; a long value takes the whole line.
+  const rows = pairs => {
+    const out = []
+    let left = null
+    const cell = ([label, value], wide) => `<th>${bi(label)}</th><td${wide ? ' colspan="3"' : ''}>${bi(value) || '&nbsp;'}</td>`
+    for (const pair of pairs) {
+      const wide = String(pair[1] ?? '').length > 36
+      if (left && !wide) { out.push(cell(left) + cell(pair)); left = null; continue }
+      if (left) { out.push(cell(left, true)); left = null }
+      if (wide) out.push(cell(pair, true))
+      else left = pair
+    }
+    if (left) out.push(cell(left, true))
+    return out.map(row => `<tr>${row}</tr>`).join('')
+  }
+  const section = (title, pairs) => `<h2>${bi(title)}</h2><table class="kv"><colgroup><col class="l"><col class="v"><col class="l"><col class="v"></colgroup>${rows(pairs)}</table>`
   const qualifications = (d.qualifications || []).map(q => `<tr><td>${esc(LEVEL[q.qualification_level] || q.qualification_level)}</td>
     <td>${esc(q.board_university)}</td><td>${esc(q.institution_name || '')}</td><td>${esc([q.roll_number, q.certificate_number && `Cert. ${q.certificate_number}`].filter(Boolean).join(' / '))}</td><td>${esc(q.passing_year)}</td><td>${esc(q.total_marks ?? '-')}</td><td>${esc(q.obtained_marks ?? (q.cgpa ? `CGPA ${q.cgpa}` : '-'))}</td>
-    <td>${esc(resultPercent(q) || '-')}</td><td>${esc(basis(q))}</td></tr>`).join('')
-  const docs = requiredDocuments(d).map(doc => `<tr><td class="box">&#9744;</td><td>${esc(doc.name)} / ${esc(doc.hindi)}</td><td>${esc(doc.rule)} / ${esc(doc.ruleHindi)}</td></tr>`).join('')
+    <td style="white-space:nowrap">${esc(resultPercent(q) || '-')}</td><td>${esc(basis(q))}</td></tr>`).join('')
+  const docCells = requiredDocuments(d).map(doc => `<td><span class="box">&#9744;</span> ${bi(`${doc.name} / ${doc.hindi}`)}<br><small>${bi(`${doc.rule} / ${doc.ruleHindi}`)}</small></td>`)
+  const docs = docCells.map((cell, index) => index % 2 ? '' : `<tr>${cell}${docCells[index + 1] || '<td></td>'}</tr>`).join('')
   const declarant = d.declared_by === 'GUARDIAN' ? 'guardian / अभिभावक' : 'applicant / आवेदक'
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Admission form ${esc(d.application_number || d.id)}</title><style>
-  body{font:12px/1.4 Arial,sans-serif;color:#111;margin:24px}h1{font-size:18px;margin:0}h2{font-size:13px;margin:14px 0 4px;border-bottom:1px solid #999}
-  .head{display:flex;justify-content:space-between;gap:16px}.photo{width:110px;height:130px;border:1px solid #333;display:flex;align-items:center;justify-content:center;text-align:center;font-size:11px}
-  table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:3px 6px;text-align:left;vertical-align:top}.kv th{width:38%;background:#f3f3f3;font-weight:600}
-  .box{width:22px;text-align:center;font-size:15px}ol{margin:4px 0 0 18px;padding:0}.sign{display:flex;justify-content:space-between;margin-top:36px}.sign div{border-top:1px solid #333;width:28%;padding-top:4px;text-align:center}
-  @media print{body{margin:10mm}h2{break-after:avoid}.kv{break-inside:avoid}table{break-inside:auto}tr{break-inside:avoid}}</style></head><body>
+  @page{size:A4;margin:9mm 10mm}
+  body{font:9.5pt/1.25 Arial,sans-serif;color:#111;margin:24px}h1{font-size:15pt;line-height:1.5;margin:0}h2{font-size:10pt;margin:8px 0 2px;break-after:avoid}p{margin:4px 0}.hi{font-size:.88em;font-weight:400}small{font-size:8pt;color:#333}
+  .head{display:flex;justify-content:space-between;gap:16px}.photo{width:30mm;height:34mm;flex:none;border:1px solid #333;display:flex;align-items:center;justify-content:center;text-align:center;font-size:8pt}
+  table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:2px 5px;text-align:left;vertical-align:top;overflow-wrap:break-word}.kv{table-layout:fixed}.l{width:22%}.v{width:28%}.kv th{background:#f3f3f3;font-weight:600}.kv td{overflow-wrap:anywhere}
+  .docs{table-layout:fixed}.docs td{width:50%}.box{font-size:12pt;line-height:1}ol{margin:2px 0 0 18px;padding:0}.sign{display:flex;justify-content:space-between;margin-top:16mm}.sign div{border-top:1px solid #333;width:30%;padding-top:3px;text-align:center;font-size:8.5pt}
+  .keep{break-inside:avoid}@media print{body{margin:0;-webkit-print-color-adjust:exact}.kv,.docs,tr{break-inside:avoid}}</style></head><body>
   <div class="head"><div><h1>Admission Form / प्रवेश फ़ॉर्म</h1><div>${esc(d.institute_name)} · ITI MIS Code / MIS कोड ${esc(d.mis_code)}</div>
   <div>Application number / आवेदन संख्या: <strong>${esc(d.application_number || 'Not numbered')}</strong> · Status / स्थिति: ${esc(codeLabel(d.admission_status))}</div></div><div class="photo">Paste passport-size photograph / पासपोर्ट साइज़ फोटो चिपकाएँ</div></div>
   ${section('1. Institute, batch & admission source / संस्थान, बैच और प्रवेश का माध्यम', [['Trade / ट्रेड', `${d.trade_name} (NCVT / DGT CTS)`], ['Unit / Shift / यूनिट / पाली', `Unit ${d.unit_number} · ${d.shift_name}`], ['Batch / बैच', d.batch_code], ['Academic year / शैक्षणिक सत्र', d.academic_year], ['Dual mode / ड्यूल मोड', Number(d.is_dual_mode) ? 'Yes' : 'No'],
@@ -137,20 +159,20 @@ export function admissionFormHtml(d) {
     ['Person With Disability / दिव्यांग', Number(d.has_disability) ? `Yes (${codeLabel(d.pwd_category)}, ${d.pwd_percentage ?? '-'}%, UDID ${d.udid_number || '-'})` : 'No'],
     ['Other quota / अन्य कोटा', d.other_quota && d.other_quota !== 'NONE' ? `${codeLabel(d.other_quota)}: ${d.other_quota_detail || ''}` : 'None']])}
   ${section('4. Address / पता', [['Permanent address / स्थायी पता', address(d, 'perm') || 'Not recorded'], ['Correspondence address / पत्राचार का पता', Number(d.corr_same_as_permanent) ? 'Same as permanent' : address(d, 'corr') || 'Not recorded']])}
-  <h2>5. Educational qualification / शैक्षणिक योग्यता</h2><table class="kv">${rows([['Highest qualification / सबसे ऊँची योग्यता', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility / ट्रेड की पात्रता किस योग्यता से', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification / ट्रेड के लिए ज़रूरी योग्यता', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
+  <div class="keep"><h2>${bi('5. Educational qualification / शैक्षणिक योग्यता')}</h2><table class="kv"><colgroup><col class="l"><col class="v"><col class="l"><col class="v"></colgroup>${rows([['Highest qualification / सबसे ऊँची योग्यता', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility / ट्रेड की पात्रता किस योग्यता से', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification / ट्रेड के लिए ज़रूरी योग्यता', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
     ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? [['Verified by the Principal against the certificate / Principal ने प्रमाण-पत्र से मिलाया', d.eligibility_verified_on ? `${d.eligibility_verified_by} on ${date(d.eligibility_verified_on)}` : 'Pending (at approval)']] : [])])}</table>
-  <table style="margin-top:4px"><tr><th>Examination / परीक्षा</th><th>Board / बोर्ड</th><th>School / स्कूल</th><th>Roll / certificate no. / रोल या प्रमाण-पत्र सं.</th><th>Year / वर्ष</th><th>Total / कुल</th><th>Obtained / प्राप्त</th><th>%</th><th>Subjects / विषय</th></tr>${qualifications || '<tr><td colspan="9">No records / कोई नहीं</td></tr>'}</table>
+  <table style="margin-top:4px"><tr><th>${bi('Examination / परीक्षा')}</th><th>${bi('Board / बोर्ड')}</th><th>${bi('School / स्कूल')}</th><th>${bi('Roll / certificate no. / रोल या प्रमाण-पत्र सं.')}</th><th>${bi('Year / वर्ष')}</th><th>${bi('Total / कुल')}</th><th>${bi('Obtained / प्राप्त')}</th><th>${bi('%')}</th><th>${bi('Subjects / विषय')}</th></tr>${qualifications || '<tr><td colspan="9">No records / कोई नहीं</td></tr>'}</table></div>
   ${section('6. Admission details / प्रवेश का विवरण', [['Admission date / प्रवेश की तारीख', date(d.admitted_on)], ['Trainee type (SIDH) / प्रशिक्षु का प्रकार', codeLabel(d.trainee_type)],
     ['Medical fitness certificate / मेडिकल फिटनेस प्रमाण-पत्र', d.medical_fitness_certified === null || d.medical_fitness_certified === undefined ? 'Not recorded' : yes(d.medical_fitness_certified) ? 'Received' : 'Awaited'],
     ['Hostel required / छात्रावास चाहिए', d.hostel_required === null || d.hostel_required === undefined ? '-' : yes(d.hostel_required) ? 'Yes' : 'No'], ['Admission undertaking / प्रवेश वचन-पत्र', Number(d.admission_undertaking) ? 'Signed undertaking on file (text below) / हस्ताक्षर किया जमा है' : 'To be signed below / नीचे हस्ताक्षर करें'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
-  <p><strong>Undertaking / वचन-पत्र.</strong> I undertake that / मैं वचन देता/देती हूँ कि:</p><ol>${UNDERTAKING_POINTS.map((point, i) => `<li>${esc(point)} · ${esc(UNDERTAKING_HINDI[i])}</li>`).join('')}</ol>
+  <div class="keep"><p><strong>Undertaking / वचन-पत्र.</strong> I undertake that / मैं वचन देता/देती हूँ कि:</p><ol>${UNDERTAKING_POINTS.map((point, i) => `<li>${esc(point)} <span class="hi">· ${esc(UNDERTAKING_HINDI[i])}</span></li>`).join('')}</ol></div>
   ${section('7. Identity, bank & digital verification / पहचान, बैंक और डिजिटल सत्यापन', [['Aadhaar number / आधार नंबर', yes(d.aadhaar_not_available) ? 'No Aadhaar (SIDH non-Aadhaar route)' : d.uid_masked || 'Not given'],
     ['Bank account (DBT) / बैंक खाता', d.bank_account_number ? `${d.bank_account_holder} · ${d.bank_name} · IFSC ${d.bank_ifsc} · A/c ${d.bank_account_number}` : 'Not given'], ['APAAR ID / अपार आईडी', d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given'], ['SIDH status / SIDH की स्थिति', codeLabel(d.portal_status)]])}
-  <h2>8. Documents to attach with this form / साथ लगाने वाले दस्तावेज़</h2><table><tr><th></th><th>Document / दस्तावेज़</th><th>Requirement / कब ज़रूरी</th></tr>${docs}</table>
-  <h2>9. Declaration · घोषणा</h2><p>I confirm that / मैं पुष्टि करता/करती हूँ कि:</p><ol>${DECLARATION_POINTS.map(point => `<li>${esc(point)}</li>`).join('')}</ol>
-  <p><strong>Anti-ragging undertaking · रैगिंग विरोधी वचन-पत्र.</strong></p><ol>${ANTI_RAGGING_POINTS.map(point => `<li>${esc(point)}</li>`).join('')}</ol>
+  <h2>${bi('8. Documents to attach with this form / साथ लगाने वाले दस्तावेज़')}</h2><table class="docs">${docs}</table>
+  <div class="keep"><h2>${bi('9. Declaration · घोषणा')}</h2><p>I confirm that / मैं पुष्टि करता/करती हूँ कि:</p><ol>${DECLARATION_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>
+  <p><strong>Anti-ragging undertaking · रैगिंग विरोधी वचन-पत्र.</strong></p><ol>${ANTI_RAGGING_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>
   <p>${Number(d.declaration_accepted) ? `Accepted by / स्वीकार किया: ${esc(declarant)} ${esc(d.declared_by_name)}, ${esc(date(d.declared_on))}${d.declared_place ? `, ${esc(d.declared_place)}` : ''}.` : 'Declaration not recorded / घोषणा दर्ज नहीं.'}</p>
-  <div class="sign"><div>Signature of the applicant / आवेदक के हस्ताक्षर</div><div>Signature of the parent / guardian / माता-पिता या अभिभावक के हस्ताक्षर</div><div>Signature of the Principal with seal / Principal के हस्ताक्षर और मुहर</div></div>
+  <div class="sign"><div>Signature of the applicant / आवेदक के हस्ताक्षर</div><div>Signature of the parent / guardian / माता-पिता या अभिभावक के हस्ताक्षर</div><div>Signature of the Principal with seal / Principal के हस्ताक्षर और मुहर</div></div></div>
   </body></html>`
 }
 

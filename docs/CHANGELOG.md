@@ -9,6 +9,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Signed undertakings** (admission and anti-ragging) start as No and the application saves, so it can be printed and signed. Approval and the DET / SIDH upload need both Yes (`UNDERTAKING_REQUIRED`); applications saved before the 9 December form are not asked for the anti-ragging one.
 - **Bihar resident:** the residential certificate number may be left blank and added later through Edit.
 - **Form:** the error list shows its entries, hidden fields no longer block saving, closing a filled form asks first, required qualification cells carry `*`, and errors and shared wording are English / हिंदी. The printed form is also English / हिंदी.
+- **Print:** the admission form fits 2 to 3 A4 pages (two fields to a line, documents in two columns).
 - **CBSE CGPA × 9.5** applies to class 10 only. Codes such as BSEB keep their capitals.
 - **Upgrade, before the new code is deployed:** `php backend/bin/upgrade-apaar-consent-form.php --database=<name>` (preview), then `--apply`.
 
