@@ -1691,6 +1691,48 @@ try {
     }
     echo "Reversals created: {$reversalCount}\n";
 
+    // ==========================================
+    // 14. ADMISSION FORM FIELDS (9 and 11 December 2026)
+    // ==========================================
+    // Fills what the current form requires, so a seeded application can be edited; only empty values are filled.
+    echo "\n14. Completing Admission Form Fields...\n";
+    $seeded = "s.institute_id = {$instituteId} AND s.email LIKE '%@test.local'";
+    $db->exec("UPDATE students s SET
+                 nationality = COALESCE(nationality, 'Indian'), marital_status = COALESCE(marital_status, 'UNMARRIED'),
+                 aadhaar_not_available = COALESCE(aadhaar_not_available, uid_hash IS NULL),
+                 perm_post_office = COALESCE(perm_post_office, 'Patna GPO'), perm_police_station = COALESCE(perm_police_station, 'Kotwali')
+               WHERE {$seeded}");
+    // A seeded 12th record makes 12th the highest qualification.
+    $db->exec("UPDATE students s JOIN student_qualifications q ON q.student_id = s.id AND q.institute_id = s.institute_id
+                 AND q.qualification_level = '12TH' AND q.removed_at IS NULL
+               SET s.highest_qualification = '12TH' WHERE {$seeded} AND s.highest_qualification = '10TH'");
+    // Two in three come from ITICAT counselling, the rest from a management seat. One in four pending applications still
+    // awaits the medical certificate.
+    $db->exec("UPDATE admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id SET
+                 a.iticat_roll_number = IF(a.id % 3, CONCAT('ITICAT', a.id), NULL), a.iticat_rank = IF(a.id % 3, a.id, NULL),
+                 a.allotment_letter_number = IF(a.id % 3, CONCAT('AL/', a.id), NULL),
+                 a.allotment_round = IF(a.id % 3, 'ROUND_1', NULL),
+                 a.admission_source = IF(a.id % 3, 'ITICAT_COUNSELLING', 'MANAGEMENT'),
+                 a.bc_ebc_certificate_number = IF(s.state_reservation_category IN ('SC','ST','BC','EBC','RCG'), CONCAT('CASTE/', a.id), NULL),
+                 a.bc_ebc_certificate_issue_date = IF(s.state_reservation_category IN ('SC','ST','BC','EBC','RCG'), DATE_SUB(a.admitted_on, INTERVAL 60 DAY), NULL),
+                 a.caste_certificate_authority = IF(s.state_reservation_category IN ('SC','ST','BC','EBC','RCG'), 'Circle Officer, Patna', NULL),
+                 a.ews_certificate_number = IF(s.economically_weaker_section OR s.state_reservation_category = 'EWS', CONCAT('EWS/', a.id), NULL),
+                 a.residential_certificate_number = IF(s.bihar_domicile, CONCAT('RES/', a.id), NULL),
+                 a.other_quota = 'NONE', a.hostel_required = 0, a.anti_ragging_undertaking = 1, a.declared_place = 'Patna',
+                 a.medical_fitness_certified = IF(a.admission_status = 'APPROVED' OR a.id % 4, 1, 0)
+               WHERE {$seeded} AND a.admission_source IS NULL");
+    // Result samples among the 10th records: of every ten, one CBSE CGPA and one with a certificate number only.
+    // The rest keep their marks and roll number.
+    $db->exec("UPDATE student_qualifications q JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id SET
+                 q.board_university = 'CBSE', q.total_marks = NULL, q.obtained_marks = NULL, q.cgpa = 5 + (q.student_id % 50) / 10
+               WHERE {$seeded} AND q.qualification_level = '10TH' AND q.student_id % 10 = 3 AND q.cgpa IS NULL");
+    $db->exec("UPDATE student_qualifications q JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id SET
+                 q.certificate_number = CONCAT('CERT', q.id), q.roll_number = NULL
+               WHERE {$seeded} AND q.qualification_level = '10TH' AND q.student_id % 10 = 7 AND q.certificate_number IS NULL");
+    $samples = $db->query("SELECT SUM(q.cgpa IS NOT NULL), SUM(q.roll_number IS NULL) FROM student_qualifications q
+                             JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id WHERE {$seeded}")->fetch(PDO::FETCH_NUM);
+    echo "CGPA samples: {$samples[0]}\nCertificate-number-only samples: {$samples[1]}\n";
+
     $db->commit();
     echo "\n=== Seeding Complete ===\n";
     echo "Summary:\n";

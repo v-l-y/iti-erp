@@ -9,6 +9,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Defaults on a new form:** Bihar permanent resident Yes, hostel No, medical certificate No, APAAR consent No, marital status Unmarried, admission source ITICAT, declared by Applicant. The admission undertaking, declaration and anti-ragging answers stay blank so staff confirm the signed paper.
 - **Entry qualification of the trade** is the first line of section 5, also when editing.
 - **Qualification records:** the roll number or the certificate number is required (or both); the "no roll number" reason is no longer asked for. The result is marks or a CGPA out of 10. A CBSE CGPA shows the derived percentage (CGPA × 9.5); other boards show none. Percentage is never used for eligibility.
+- **Test data:** `backend/tests/seed-4year-test-data.php` now fills the 9 December form fields and includes CGPA and certificate-number-only records.
 - **Upgrade, before the new code is deployed:** `php backend/bin/upgrade-qualification-cgpa-certificate.php --database=<name>` (preview), then `--apply`.
 
 ## 11 December 2026 — Student login needs a delivered email (owner decision)
