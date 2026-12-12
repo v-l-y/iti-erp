@@ -1400,12 +1400,15 @@ CREATE TABLE fee_refunds (
     refund_method ENUM('CASH','UPI','BANK_TRANSFER','OTHER') NOT NULL,
     reference_number VARCHAR(100) NULL,
     reason TEXT NOT NULL,
+    cancelled_reason TEXT NULL,
     status ENUM('PENDING','APPROVED','REJECTED','PAID','CANCELLED') NOT NULL DEFAULT 'PENDING',
     requested_by BIGINT UNSIGNED NOT NULL,
     approved_by BIGINT UNSIGNED NULL,
     paid_by BIGINT UNSIGNED NULL,
     approved_at DATETIME NULL,
     refunded_at DATETIME NULL,
+    cancelled_by BIGINT UNSIGNED NULL,
+    cancelled_at DATETIME NULL,
     cash_drawer_session_id BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_refund_number (institute_id, refund_number),
@@ -1416,7 +1419,8 @@ CREATE TABLE fee_refunds (
     CONSTRAINT chk_refund_cash_drawer CHECK ((refund_method = 'CASH' AND (status <> 'PAID' OR cash_drawer_session_id IS NOT NULL)) OR (refund_method <> 'CASH' AND cash_drawer_session_id IS NULL)),
     CONSTRAINT fk_fee_refund_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_refund_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_refund_paid_by FOREIGN KEY (paid_by) REFERENCES users(id) ON DELETE RESTRICT
+    CONSTRAINT fk_fee_refund_paid_by FOREIGN KEY (paid_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_fee_refund_cancelled_by FOREIGN KEY (cancelled_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Refund source is the student fee account's verified net refundable credit.
@@ -1428,10 +1432,13 @@ CREATE TABLE fee_payment_reversals (
     original_payment_id BIGINT UNSIGNED NOT NULL,
     reversal_number VARCHAR(60) NOT NULL,
     reason TEXT NOT NULL,
-    status ENUM('PENDING','APPROVED','REJECTED','EXECUTED') NOT NULL DEFAULT 'PENDING',
+    cancelled_reason TEXT NULL,
+    status ENUM('PENDING','APPROVED','REJECTED','EXECUTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
     requested_by BIGINT UNSIGNED NOT NULL,
     approved_by BIGINT UNSIGNED NULL,
     reversed_at DATETIME NULL,
+    cancelled_by BIGINT UNSIGNED NULL,
+    cancelled_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     executed_payment_id BIGINT UNSIGNED GENERATED ALWAYS AS (CASE WHEN status = 'EXECUTED' THEN original_payment_id ELSE NULL END) STORED,
     UNIQUE KEY uq_reversal_number (institute_id, reversal_number),
@@ -1440,7 +1447,8 @@ CREATE TABLE fee_payment_reversals (
     CONSTRAINT chk_reversal_approval CHECK (status <> 'EXECUTED' OR approved_by IS NOT NULL),
     CONSTRAINT chk_reversal_execution CHECK ((status = 'EXECUTED' AND reversed_at IS NOT NULL) OR (status <> 'EXECUTED' AND reversed_at IS NULL)),
     CONSTRAINT fk_fee_reversal_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_reversal_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT
+    CONSTRAINT fk_fee_reversal_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_fee_reversal_cancelled_by FOREIGN KEY (cancelled_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE cash_drawer_movements (

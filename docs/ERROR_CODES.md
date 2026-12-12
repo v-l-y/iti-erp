@@ -223,12 +223,17 @@ Use a stable code in the client, not the message text. Messages may change.
 | `REFUND_CREDIT_EXCEEDED` | Refund exceeds verified refundable credit |
 | `REFUND_CREDIT_CHANGED` | Refundable credit changed before payout |
 | `REFUND_STATE_INVALID` | Refund state is not valid for the action |
+| `REFUND_NOT_CANCELLABLE` | Refund is not pending or approved, so it cannot be cancelled |
 | `REVERSAL_CONFLICT` | Reversal changed before the operation |
 | `REVERSAL_STATE_INVALID` | Reversal state is not valid for the action |
-| `REVERSAL_BLOCKED_BY_REFUND` | Reversal would invalidate a downstream refund |
+| `REVERSAL_NOT_CANCELLABLE` | Reversal is not pending or approved, so it cannot be cancelled |
+| `REVERSAL_BLOCKED_BY_REFUND` | Reversal would invalidate a refund paid from this payment |
 | `CASH_DRAWER_REQUIRED` | Cash operation needs an open collector drawer |
+| `CASH_DRAWER_INSUFFICIENT` | Open cash drawer cannot cover this cash payout |
 | `DRAWER_ALREADY_OPEN` | Collector already has an open drawer |
 | `DRAWER_NOT_OPEN` | Collector has no open drawer |
+| `DRAWER_NOT_YOURS` | Closing another collector's drawer needs fee approval |
+| `DRAWER_REASON_REQUIRED` | A closing difference needs a reason |
 
 ## Notes
 

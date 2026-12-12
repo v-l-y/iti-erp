@@ -226,6 +226,14 @@ try {
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'students Bihar reservation category and domicile' . ($good ? '' : ' (bin/upgrade-bihar-reservation.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    // Cancelled fee requests keep their reason (fee workflow review).
+    $cancelColumns = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME IN ('cancelled_reason','cancelled_by','cancelled_at') AND TABLE_NAME IN ('fee_refunds','fee_payment_reversals')")->fetchColumn();
+    $reversalStatus = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='fee_payment_reversals' AND COLUMN_NAME='status'")->fetchColumn();
+    $cancelConstraints = (int) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME IN ('fk_fee_refund_cancelled_by','fk_fee_reversal_cancelled_by')")->fetchColumn();
+    $good = $cancelColumns === 6 && str_contains($reversalStatus, "'CANCELLED'") && $cancelConstraints === 2;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'fee refund and reversal cancellation state' . ($good ? '' : ' (bin/upgrade-fee-cancelled-state.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     // Read-only data check: an intake whose admission closing date is after its training period end
     // is a calendar entry error (for example 2027-10-15 for 2026-10-15) and keeps admissions open.
     $badIntakes = $db->query('SELECT id, admission_end_date, training_period_end_date FROM academic_intakes WHERE admission_end_date > training_period_end_date ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);

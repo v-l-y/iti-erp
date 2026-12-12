@@ -279,10 +279,60 @@ final class FeeWorkflowApi extends ApiModule
         ApiResponse::json(['ok'=>true,'status'=>$decision]);
     }
 
+    /**
+     * True only when a paid refund was funded by this specific payment. Paid refunds consume the
+     * posted payments oldest-first, and only payments that already existed when the refund was paid,
+     * so a later payment is not blamed for an earlier refund.
+     */
+    private function paymentFundsPaidRefund(int $instituteId, int $accountId, int $paymentId): bool
+    {
+        $pdo = $this->db;
+        $payments = $pdo->prepare(
+            "SELECT id, amount, payment_date FROM fee_payments
+             WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'POSTED'
+             ORDER BY payment_date, id"
+        );
+        $payments->execute([$instituteId, $accountId]);
+        $rows = $payments->fetchAll();
+        $remaining = [];
+        $funded = [];
+        foreach ($rows as $row) {
+            $remaining[(int) $row['id']] = Money::parseCents((string) $row['amount']);
+            $funded[(int) $row['id']] = 0;
+        }
+
+        $refunds = $pdo->prepare(
+            "SELECT amount, refunded_at FROM fee_refunds
+             WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PAID'
+             ORDER BY refunded_at, id"
+        );
+        $refunds->execute([$instituteId, $accountId]);
+        foreach ($refunds->fetchAll() as $refund) {
+            $need = Money::parseCents((string) $refund['amount']);
+            if ($need === false || $need < 1) {
+                continue;
+            }
+            foreach ($rows as $row) {
+                $id = (int) $row['id'];
+                if ($remaining[$id] < 1 || $row['payment_date'] > $refund['refunded_at']) {
+                    continue;
+                }
+                $take = min($need, $remaining[$id]);
+                $remaining[$id] -= $take;
+                $funded[$id] += $take;
+                $need -= $take;
+                if ($need < 1) {
+                    break;
+                }
+            }
+        }
+        return ($funded[$paymentId] ?? 0) > 0;
+    }
+
     public function refund(array $session,int $instituteId,string $action,?int $refundId=null):never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session,$instituteId,$action==='approve'?'fees.approve':'fees.manage');
+        $this->authorizeInstitute($session,$instituteId,in_array($action,['approve','cancel'],true)?'fees.approve':'fees.manage');
         $pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$accountId=filter_var($body['fee_account_id']??null,FILTER_VALIDATE_INT);
@@ -298,6 +348,21 @@ final class FeeWorkflowApi extends ApiModule
                 ApiResponse::error($error->errorCode,$error->getMessage(),$error->status);
             }
             ApiResponse::json($result,201);
+        }
+        if($action==='cancel'){
+            $body=$this->validatedBody();$reason=trim((string)($body['reason']??''));
+            if($reason==='')ApiResponse::error('VALIDATION_FAILED','A cancellation reason is required.',422);
+            $pdo->beginTransaction();
+            try{
+                $q=$pdo->prepare('SELECT status FROM fee_refunds WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$refundId,$instituteId]);$status=$q->fetchColumn();
+                if(!$status||!in_array($status,['PENDING','APPROVED'],true)){$pdo->rollBack();ApiResponse::error('REFUND_NOT_CANCELLABLE','Refund was not found in a cancellable state.',409);}
+                $upd=$pdo->prepare("UPDATE fee_refunds SET status='CANCELLED',cancelled_reason=?,cancelled_by=?,cancelled_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=? AND status IN ('PENDING','APPROVED')");
+                $upd->execute([$reason,$session['user_id'],$refundId,$instituteId]);
+                if($upd->rowCount()!==1){$pdo->rollBack();ApiResponse::error('REFUND_NOT_CANCELLABLE','Refund changed before cancellation.',409);}
+                $pdo->commit();
+                $this->audit((int)$session['user_id'],null,$instituteId,'FEE_REFUND_CANCELLED','SUCCESS');
+            }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+            ApiResponse::json(['ok'=>true,'status'=>'CANCELLED']);
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if($action==='approve'&&!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
@@ -338,7 +403,7 @@ final class FeeWorkflowApi extends ApiModule
 
     public function reversal(array $session,int $instituteId,string $action,?int $reversalId=null):never
     {
-        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,$action==='approve'?'fees.approve':'fees.manage');$pdo=$this->db;
+        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,in_array($action,['approve','cancel'],true)?'fees.approve':'fees.manage');$pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$paymentId=filter_var($body['payment_id']??null,FILTER_VALIDATE_INT);$reason=trim((string)($body['reason']??''));
             if(!$paymentId||$reason==='')ApiResponse::error('VALIDATION_FAILED','Reversal request is invalid.',422);
@@ -357,6 +422,21 @@ final class FeeWorkflowApi extends ApiModule
                 $pdo->commit();
             } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
             ApiResponse::json(['id'=>$id,'reversal_number'=>$number,'status'=>'PENDING'],201);
+        }
+        if($action==='cancel'){
+            $body=$this->validatedBody();$reason=trim((string)($body['reason']??''));
+            if($reason==='')ApiResponse::error('VALIDATION_FAILED','A cancellation reason is required.',422);
+            $pdo->beginTransaction();
+            try{
+                $q=$pdo->prepare('SELECT status FROM fee_payment_reversals WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$reversalId,$instituteId]);$status=$q->fetchColumn();
+                if(!$status||!in_array($status,['PENDING','APPROVED'],true)){$pdo->rollBack();ApiResponse::error('REVERSAL_NOT_CANCELLABLE','Reversal was not found in a cancellable state.',409);}
+                $upd=$pdo->prepare("UPDATE fee_payment_reversals SET status='CANCELLED',cancelled_reason=?,cancelled_by=?,cancelled_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=? AND status IN ('PENDING','APPROVED')");
+                $upd->execute([$reason,$session['user_id'],$reversalId,$instituteId]);
+                if($upd->rowCount()!==1){$pdo->rollBack();ApiResponse::error('REVERSAL_NOT_CANCELLABLE','Reversal changed before cancellation.',409);}
+                $pdo->commit();
+                $this->audit((int)$session['user_id'],null,$instituteId,'FEE_REVERSAL_CANCELLED','SUCCESS');
+            }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+            ApiResponse::json(['ok'=>true,'status'=>'CANCELLED']);
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         $requestedDueDate = $body['next_due_date'] ?? null;
@@ -377,8 +457,12 @@ final class FeeWorkflowApi extends ApiModule
                     $pdo->rollBack();
                     ApiResponse::error('PAYMENT_NOT_REVERSIBLE', 'The original payment is no longer posted.', 409);
                 }
-                $paidRefund=$pdo->prepare("SELECT COUNT(*) FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? AND status='PAID'");$paidRefund->execute([$instituteId,$r['student_fee_account_id']]);
-                if((int)$paidRefund->fetchColumn()>0){$pdo->rollBack();ApiResponse::error('REVERSAL_BLOCKED_BY_REFUND','Payment cannot be reversed after a refund payout.',409);}
+                // Only a paid refund funded by this payment blocks its reversal; a refund paid from
+                // another collection on the same account is not this payment's liability.
+                if ($this->paymentFundsPaidRefund($instituteId, (int) $r['student_fee_account_id'], (int) $r['original_payment_id'])) {
+                    $pdo->rollBack();
+                    ApiResponse::error('REVERSAL_BLOCKED_BY_REFUND','Payment cannot be reversed after a refund payout from this payment.',409);
+                }
                 $drawerId=null;
                 if($r['payment_method']==='CASH'){
                     $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");$drawer->execute([$instituteId,$session['user_id']]);$drawerId=$drawer->fetchColumn();
@@ -431,9 +515,9 @@ final class FeeWorkflowApi extends ApiModule
                 'FROM student_fee_charge_adjustments a ' . sprintf($trainee, 'a.student_fee_account_id', 'a'), 'a', 'a.adjustment_number'],
             'fee-waivers' => ['SELECT w.id,w.student_fee_account_id,w.waiver_number,w.amount,w.reason,w.status,w.created_at,st.full_name',
                 'FROM fee_waivers w ' . sprintf($trainee, 'w.student_fee_account_id', 'w'), 'w', 'w.waiver_number'],
-            'fee-refunds' => ['SELECT r.id,r.student_fee_account_id,r.refund_number,r.amount,r.refund_method,r.reference_number,r.reason,r.status,r.created_at,st.full_name',
+            'fee-refunds' => ['SELECT r.id,r.student_fee_account_id,r.refund_number,r.amount,r.refund_method,r.reference_number,r.reason,r.cancelled_reason,r.status,r.created_at,st.full_name',
                 'FROM fee_refunds r ' . sprintf($trainee, 'r.student_fee_account_id', 'r'), 'r', 'r.refund_number'],
-            'payment-reversals' => ['SELECT r.id,r.original_payment_id,p.student_fee_account_id,r.reversal_number,r.reason,r.status,r.created_at,st.full_name',
+            'payment-reversals' => ['SELECT r.id,r.original_payment_id,p.student_fee_account_id,r.reversal_number,r.reason,r.cancelled_reason,r.status,r.created_at,st.full_name',
                 'FROM fee_payment_reversals r JOIN fee_payments p ON p.id=r.original_payment_id AND p.institute_id=r.institute_id ' . sprintf($trainee, 'p.student_fee_account_id', 'p'), 'r', 'r.reversal_number'],
             default => throw new LogicException('Unsupported fee workflow registry.'),
         };
@@ -454,9 +538,11 @@ final class FeeWorkflowApi extends ApiModule
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-refunds$#',$path,$m)===1&&$method==='POST')$this->refund($session,(int)$m[1],'request');
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-refunds/([1-9][0-9]*)/approve$#',$path,$m)===1&&$method==='POST')$this->refund($session,(int)$m[1],'approve',(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-refunds/([1-9][0-9]*)/pay$#',$path,$m)===1&&$method==='POST')$this->refund($session,(int)$m[1],'pay',(int)$m[2]);
+        if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-refunds/([1-9][0-9]*)/cancel$#',$path,$m)===1&&$method==='POST')$this->refund($session,(int)$m[1],'cancel',(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/payment-reversals$#',$path,$m)===1&&$method==='POST')$this->reversal($session,(int)$m[1],'request');
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/payment-reversals/([1-9][0-9]*)/decision$#',$path,$m)===1&&$method==='POST')$this->reversal($session,(int)$m[1],'approve',(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/payment-reversals/([1-9][0-9]*)/execute$#',$path,$m)===1&&$method==='POST')$this->reversal($session,(int)$m[1],'execute',(int)$m[2]);
+        if(preg_match('#^/api/institutes/([1-9][0-9]*)/payment-reversals/([1-9][0-9]*)/cancel$#',$path,$m)===1&&$method==='POST')$this->reversal($session,(int)$m[1],'cancel',(int)$m[2]);
         return false;
     }
 }

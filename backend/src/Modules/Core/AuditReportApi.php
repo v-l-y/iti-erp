@@ -142,6 +142,7 @@ final class AuditReportApi extends ApiModule
                         'FEE_STRUCTURE_ACTIVATED', 'FEE_HEAD_CREATED',
                         'FEE_PAYMENT_POSTED', 'FEE_WAIVER_APPROVED', 'FEE_REFUND_APPROVED', 'FEE_REFUND_PAID',
                         'FEE_REVERSAL_APPROVED', 'FEE_REVERSAL_EXECUTED', 'FEE_ADJUSTMENT_APPROVED',
+                        'FEE_REFUND_CANCELLED', 'FEE_REVERSAL_CANCELLED',
                         'DUE_DATE_CHANGED', 'CASH_DRAWER_OPENED', 'CASH_DRAWER_CLOSED', 'CASH_DRAWER_ADJUSTED'
                     )
                     ORDER BY a.occurred_at DESC LIMIT 100"
