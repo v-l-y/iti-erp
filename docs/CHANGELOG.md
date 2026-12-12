@@ -2,6 +2,19 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 12 December 2026 — Fee management fixes (owner's instruction)
+
+- **One posting path:** single and bulk payments, waivers and refunds use `FeePosting`. Bulk rows post once (key `bulk-{operation}-{item}`); bulk waivers and refunds wait for the Principal. Bulk fee operations need `fees.view` to read, and another institute's operation is not found.
+- **Payment input:** UPI, bank transfer, card and cheque need a reference number; the same method and reference cannot be used on two posted payments. A new due date cannot be earlier than today.
+- **Reversal after a refund** is allowed (a cheque can bounce later): the balance becomes due again. This replaces `REVERSAL_BLOCKED_BY_REFUND`. Only one reversal request can be open for a payment.
+- **Cancel:** the Principal can cancel a refund that is not paid and a reversal that is not executed, with a reason.
+- **Cash drawer:** cash cannot go out beyond what the drawer holds. The Principal can close another collector's drawer with a note; any difference needs a note.
+- **Audit report:** every fee decision, payment and drawer action is recorded with the action itself, also rejections.
+- **Fee report:** outstanding, debit and credit are sums of account balances; Pending Structure counts active enrollments without a fee account; months and due dates follow India dates; void receipts are marked.
+- **Student portal:** correct paid, waived and adjusted amounts; reversed payments are shown as reversed.
+- **Receipt:** trade, application number, fee-head split, amount in words, issuer, and a large VOID mark.
+- **Upgrade, before the new code is deployed:** `php backend/bin/upgrade-fee-cancelled-state.php --database=<name>` (preview), then `--apply`.
+
 ## 11 December 2026 — Admission form review fixes (owner's instruction)
 
 - **APAAR consent form:** asked only of a trainee under 18 (on the admission date) who gives an APAAR ID: form number, date and who signed (father, mother or guardian). Stored on the trainee; code `APAAR_CONSENT_FORM_REQUIRED`.

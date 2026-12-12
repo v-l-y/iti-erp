@@ -66,13 +66,15 @@ The cashier screen creates one request key for each payment payload. A retry wit
 1. Open a reversal request against an existing posted payment with reason and approver.
 2. Execute no more than one successful reversal per payment, with an atomic ledger counter-entry and matching CASH drawer movement if the original was cash.
 3. Mark original payment REVERSED and receipt VOID according to business policy; keep both original records for audit.
-4. Recompute due and enter a REVERSAL due-update record where next_due_date changes. If an outstanding balance has no due date, require an explicit new due date. A reversal may reopen a previously closed settled account atomically. Forbid reversals that would invalidate downstream refunds or other reconciled allocations without an explicit compensating workflow.
+4. Recompute due and enter a REVERSAL due-update record where next_due_date changes. If an outstanding balance has no due date, require an explicit new due date. A reversal may reopen a previously closed settled account atomically. A refund already paid does not stop a later reversal (for example a bounced cheque): the ledger makes the amount due again from the trainee.
+5. One reversal request at a time may be open for a payment. The Principal may cancel a pending or approved reversal that is not executed, with a reason.
 
 ### F. Refund
 1. Request a refund only if the student fee account has verified net refundable credit, rather than merely having payments in history.
 2. Under an account-level transaction lock, compute eligible credit from the posted ledger net of already paid refunds, reversals and any other non-refundable commitments; forbid negative available credit or duplicate payout.
 3. After approval, mark refund PAID only when disbursed, and atomically record refund ledger debit and CASH drawer outflow when applicable.
-4. Keep the account association, reason, actors, timestamps and historical refund record. No separate polymorphic refund-allocation table is needed for V1.
+4. The Principal may cancel a pending or approved refund that is not paid, with a reason.
+5. Keep the account association, reason, actors, timestamps and historical refund record. No separate polymorphic refund-allocation table is needed for V1.
 
 ### G. Cash drawer
 1. Authorized collector opens one active drawer per institute/collector with a recorded opening amount. Store opening cash only on the session, not a duplicate OPENING movement.
@@ -80,7 +82,8 @@ The cashier screen creates one request key for each payment payload. A retry wit
 3. At closure, calculate expected cash = opening + cash inflows - cash outflows +/- adjustments.
 4. Require a reason for each manual cash adjustment and retain it in the movement history. The Principal may post it on any open drawer of the institute (for example after counting a cashier's drawer), and the movement records who posted it.
 5. Cash paid back for a reversed payment or a refund leaves the open drawer of the person who pays it out; the movement register shows the drawer that took the original payment (`original_drawer_id`).
-6. Record actual count, difference, closing actor/time and investigate discrepancy. A CLOSED drawer cannot receive new movements.
+6. Cash cannot go out beyond what the drawer holds (`CASH_DRAWER_INSUFFICIENT`).
+7. Record actual count, difference, closing actor/time and investigate discrepancy. A difference needs a note. The Principal may close another collector's open drawer, with a note. A CLOSED drawer cannot receive new movements.
 
 ## Integrity rules for future implementation
 - Use DECIMAL for money; no floating-point arithmetic. Reject zero/negative financial amounts unless schema explicitly defines a zero-allowed field.

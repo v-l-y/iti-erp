@@ -227,13 +227,16 @@ Use a stable code in the client, not the message text. Messages may change.
 | `REVERSAL_CONFLICT` | Reversal changed before the operation |
 | `REVERSAL_STATE_INVALID` | Reversal state is not valid for the action |
 | `REVERSAL_NOT_CANCELLABLE` | Reversal is not pending or approved, so it cannot be cancelled |
-| `REVERSAL_BLOCKED_BY_REFUND` | Reversal would invalidate a refund paid from this payment |
+| `REVERSAL_ALREADY_REQUESTED` | A pending or approved reversal already exists for this payment |
+| `PAYMENT_REFERENCE_REQUIRED` | UPI, bank transfer, card and cheque payments need a reference number |
+| `DUPLICATE_PAYMENT_REFERENCE` | The reference is already recorded on another posted payment of the same method |
+| `DUE_DATE_IN_PAST` | A new due date cannot be earlier than today (India) |
 | `CASH_DRAWER_REQUIRED` | Cash operation needs an open collector drawer |
 | `CASH_DRAWER_INSUFFICIENT` | Open cash drawer cannot cover this cash payout |
 | `DRAWER_ALREADY_OPEN` | Collector already has an open drawer |
 | `DRAWER_NOT_OPEN` | Collector has no open drawer |
 | `DRAWER_NOT_YOURS` | Closing another collector's drawer needs fee approval |
-| `DRAWER_REASON_REQUIRED` | A closing difference needs a reason |
+| `DRAWER_REASON_REQUIRED` | A closing difference, or closing another collector's drawer, needs a note |
 
 ## Notes
 
