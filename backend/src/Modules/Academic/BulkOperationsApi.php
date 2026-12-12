@@ -113,12 +113,17 @@ final class BulkOperationsApi extends ApiModule
         };
         $this->authorizeInstitute($session, $instituteId, $permission);
         
-        // Update to processing
-        $this->db->prepare("UPDATE bulk_operations SET status = 'PROCESSING', started_at = UTC_TIMESTAMP() WHERE id = ?")->execute([$operationId]);
+        // Update to processing. The institute is part of the predicate so a stale URL cannot move
+        // another institute's operation.
+        $claimOperation = $this->db->prepare("UPDATE bulk_operations SET status = 'PROCESSING', started_at = UTC_TIMESTAMP() WHERE id = ? AND institute_id = ? AND status = 'PENDING'");
+        $claimOperation->execute([$operationId, $instituteId]);
+        if ($claimOperation->rowCount() !== 1) {
+            ApiResponse::error('INVALID_OPERATION_STATE', 'Operation is already being processed.', 409);
+        }
         
-        // Get pending items
-        $itemsStmt = $this->db->prepare("SELECT * FROM bulk_operation_items WHERE bulk_operation_id = ? AND status = 'PENDING' ORDER BY row_number");
-        $itemsStmt->execute([$operationId]);
+        // Get pending items, still constrained to the operation's own institute.
+        $itemsStmt = $this->db->prepare("SELECT i.* FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE i.bulk_operation_id = ? AND i.status = 'PENDING' ORDER BY i.row_number");
+        $itemsStmt->execute([$instituteId, $operationId]);
         $items = $itemsStmt->fetchAll();
         
         $successful = 0;
@@ -151,29 +156,34 @@ final class BulkOperationsApi extends ApiModule
         }
         
         foreach ($items as $item) {
-            $this->db->prepare("UPDATE bulk_operation_items SET status = 'PROCESSING', processed_at = UTC_TIMESTAMP() WHERE id = ?")->execute([$item['id']]);
+            // Claim one row atomically: a concurrent process call must not run the same item twice.
+            $claimed = $this->db->prepare("UPDATE bulk_operation_items SET status = 'PROCESSING', processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ? AND status = 'PENDING'");
+            $claimed->execute([$item['id'], $operationId]);
+            if ($claimed->rowCount() !== 1) {
+                continue;
+            }
             
             try {
                 $input = json_decode($item['input_data'], true);
                 
                 $result = match ($operation['operation_type']) {
                     'ADMISSION_IMPORT' => $this->createAdmissionFromBulk($instituteId, $session['user_id'], $input),
-                    'PAYMENT_POSTING' => $this->processBulkPayment($instituteId, $session['user_id'], $input),
-                    'WAIVER_REQUEST' => $this->processBulkWaiver($instituteId, $session['user_id'], $input),
-                    'REFUND_REQUEST' => $this->processBulkRefund($instituteId, $session['user_id'], $input),
+                    'PAYMENT_POSTING' => $this->processBulkPayment($instituteId, $session['user_id'], (int) $operationId, (int) $item['id'], $input),
+                    'WAIVER_REQUEST' => $this->processBulkWaiver($instituteId, $session['user_id'], (int) $operationId, (int) $item['id'], $input),
+                    'REFUND_REQUEST' => $this->processBulkRefund($instituteId, $session['user_id'], (int) $operationId, (int) $item['id'], $input),
                     default => ['success' => false, 'error' => 'Unknown operation type'],
                 };
                 
                 if ($result['success']) {
-                    $this->db->prepare("UPDATE bulk_operation_items SET status = 'SUCCESS', result_data = ?, created_record_id = ?, created_record_type = ?, processed_at = UTC_TIMESTAMP() WHERE id = ?")
-                        ->execute([json_encode($result['data'] ?? []), $result['data']['id'] ?? null, $result['data']['type'] ?? null, $item['id']]);
+                    $this->db->prepare("UPDATE bulk_operation_items SET status = 'SUCCESS', result_data = ?, created_record_id = ?, created_record_type = ?, processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ?")
+                        ->execute([json_encode($result['data'] ?? []), $result['data']['id'] ?? null, $result['data']['type'] ?? null, $item['id'], $operationId]);
                     $successful++;
                 } else {
                     throw new Exception($result['error']);
                 }
             } catch (Throwable $e) {
-                $this->db->prepare("UPDATE bulk_operation_items SET status = 'FAILED', error_message = ?, processed_at = UTC_TIMESTAMP() WHERE id = ?")
-                    ->execute([$e->getMessage(), $item['id']]);
+                $this->db->prepare("UPDATE bulk_operation_items SET status = 'FAILED', error_message = ?, processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ?")
+                    ->execute([$e->getMessage(), $item['id'], $operationId]);
                 $failed++;
                 $errors[] = "Row {$item['row_number']}: " . $e->getMessage();
             }
@@ -181,8 +191,8 @@ final class BulkOperationsApi extends ApiModule
         
         // Update operation
         $finalStatus = $failed === 0 ? 'COMPLETED' : ($successful > 0 ? 'PARTIAL' : 'FAILED');
-        $this->db->prepare("UPDATE bulk_operations SET status = ?, completed_at = UTC_TIMESTAMP(), processed_records = ?, successful_records = ?, failed_records = ?, error_summary = ? WHERE id = ?")
-            ->execute([$finalStatus, $successful + $failed, $successful, $failed, $errors ? implode('; ', $errors) : null, $operationId]);
+        $this->db->prepare("UPDATE bulk_operations SET status = ?, completed_at = UTC_TIMESTAMP(), processed_records = ?, successful_records = ?, failed_records = ?, error_summary = ? WHERE id = ? AND institute_id = ?")
+            ->execute([$finalStatus, $successful + $failed, $successful, $failed, $errors ? implode('; ', $errors) : null, $operationId, $instituteId]);
         
         $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_OPERATION_PROCESSED', 'SUCCESS');
         ApiResponse::json(['status' => $finalStatus, 'successful' => $successful, 'failed' => $failed]);
@@ -912,8 +922,8 @@ final class BulkOperationsApi extends ApiModule
         if (!$op) ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
         
         // Get items summary
-        $itemStmt = $this->db->prepare("SELECT status, COUNT(*) as count FROM bulk_operation_items WHERE bulk_operation_id = ? GROUP BY status");
-        $itemStmt->execute([$operationId]);
+        $itemStmt = $this->db->prepare("SELECT i.status, COUNT(*) as count FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE i.bulk_operation_id = ? GROUP BY i.status");
+        $itemStmt->execute([$instituteId, $operationId]);
         $itemsSummary = $itemStmt->fetchAll(PDO::FETCH_KEY_PAIR);
         
         $op['items_summary'] = $itemsSummary;
@@ -924,14 +934,22 @@ final class BulkOperationsApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
         
-        $status = $this->request->query('status');
-        $where = ['bulk_operation_id = ?'];
-        $params = [$operationId];
-        if ($status) { $where[] = 'status = ?'; $params[] = $status; }
+        // The URL names an institute; the operation must be one of that institute's own.
+        // Without this check a Principal could read another institute's imported trainee rows.
+        $operation = $this->db->prepare("SELECT id FROM bulk_operations WHERE id = ? AND institute_id = ?");
+        $operation->execute([$operationId, $instituteId]);
+        if (!$operation->fetchColumn()) {
+            ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
+        }
         
-        $sql = "SELECT * FROM bulk_operation_items WHERE " . implode(' AND ', $where) . " ORDER BY row_number";
+        $status = $this->request->query('status');
+        $where = ['i.bulk_operation_id = ?'];
+        $params = [$operationId];
+        if ($status) { $where[] = 'i.status = ?'; $params[] = $status; }
+        
+        $sql = "SELECT i.* FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE " . implode(' AND ', $where) . " ORDER BY i.row_number";
         $stmt = $this->db->prepare($sql);
-        $stmt->execute($params);
+        $stmt->execute(array_merge([$instituteId], $params));
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
     
