@@ -85,6 +85,12 @@ export function requiredDocuments(a) {
   return docs.map(doc => ({ ...doc, ruleHindi: RULE_HINDI[doc.rule] }))
 }
 
+/** Trainee type as shown in the form. SIDH (and the database) hold it as Trainee / Private plus Dual Mode. */
+export const TRAINEE_TYPES = { REGULAR: 'Regular (CTS)', DST: 'DST (Dual System of Training)', PRIVATE: 'Private Candidate' }
+export const traineeType = (type, dual) => type === 'PRIVATE' ? 'PRIVATE' : Number(dual) ? 'DST' : 'REGULAR'
+/** @param {{ trainee_type?: string, is_dual_mode?: number | boolean }} d */
+export const traineeTypeText = d => d.trainee_type ? `${TRAINEE_TYPES[traineeType(d.trainee_type, d.is_dual_mode)]} · SIDH: ${d.trainee_type === 'PRIVATE' ? 'Private' : 'Trainee'}` : ''
+
 /**
  * A qualification's percentage: from its marks, or for a CBSE class 10 CGPA by the board's own CGPA x 9.5 (marked as derived).
  * Other boards and classes convert differently, so their CGPA shows no percentage. Never used for eligibility.
@@ -162,7 +168,7 @@ export function admissionFormHtml(d) {
   <div class="keep"><h2>${bi('5. Educational qualification / शैक्षणिक योग्यता')}</h2><table class="kv"><colgroup><col class="l"><col class="v"><col class="l"><col class="v"></colgroup>${rows([['Highest qualification / सबसे ऊँची योग्यता', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility / ट्रेड की पात्रता किस योग्यता से', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification / ट्रेड के लिए ज़रूरी योग्यता', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
     ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? [['Verified by the Principal against the certificate / Principal ने प्रमाण-पत्र से मिलाया', d.eligibility_verified_on ? `${d.eligibility_verified_by} on ${date(d.eligibility_verified_on)}` : 'Pending (at approval)']] : [])])}</table>
   <table style="margin-top:4px"><tr><th>${bi('Examination / परीक्षा')}</th><th>${bi('Board / बोर्ड')}</th><th>${bi('School / स्कूल')}</th><th>${bi('Roll / certificate no. / रोल या प्रमाण-पत्र सं.')}</th><th>${bi('Year / वर्ष')}</th><th>${bi('Total / कुल')}</th><th>${bi('Obtained / प्राप्त')}</th><th>${bi('%')}</th><th>${bi('Subjects / विषय')}</th></tr>${qualifications || '<tr><td colspan="9">No records / कोई नहीं</td></tr>'}</table></div>
-  ${section('6. Admission details / प्रवेश का विवरण', [['Admission date / प्रवेश की तारीख', date(d.admitted_on)], ['Trainee type (SIDH) / प्रशिक्षु का प्रकार', codeLabel(d.trainee_type)],
+  ${section('6. Admission details / प्रवेश का विवरण', [['Admission date / प्रवेश की तारीख', date(d.admitted_on)], ['Trainee type / प्रशिक्षु का प्रकार', traineeTypeText(d)],
     ['Medical fitness certificate / मेडिकल फिटनेस प्रमाण-पत्र', d.medical_fitness_certified === null || d.medical_fitness_certified === undefined ? 'Not recorded' : yes(d.medical_fitness_certified) ? 'Received' : 'Awaited'],
     ['Hostel required / छात्रावास चाहिए', d.hostel_required === null || d.hostel_required === undefined ? '-' : yes(d.hostel_required) ? 'Yes' : 'No'], ['Admission undertaking / प्रवेश वचन-पत्र', Number(d.admission_undertaking) ? 'Signed undertaking on file (text below) / हस्ताक्षर किया जमा है' : 'To be signed below / नीचे हस्ताक्षर करें'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
   <div class="keep"><p><strong>Undertaking / वचन-पत्र.</strong> I undertake that / मैं वचन देता/देती हूँ कि:</p><ol>${UNDERTAKING_POINTS.map((point, i) => `<li>${esc(point)} <span class="hi">· ${esc(UNDERTAKING_HINDI[i])}</span></li>`).join('')}</ol></div>

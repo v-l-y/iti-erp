@@ -54,7 +54,7 @@ final class BulkOperationsApi extends ApiModule
         'obtained_marks' => [false, 'Total and obtained marks together, or the CGPA'],
         'cgpa' => [false, 'Out of 10, instead of marks'],
         'admitted_on' => [true, 'Admission date, DD-MM-YYYY or YYYY-MM-DD'],
-        'trainee_type' => [true, 'PRIVATE or TRAINEE'],
+        'trainee_type' => [false, 'REGULAR, DST or PRIVATE; blank follows the batch (DST batch: DST, otherwise Regular)'],
         'admission_source' => [true, 'MANAGEMENT, ITICAT_COUNSELLING or SPOT_MOPUP'],
         'medical_fitness_certified' => [true, 'Yes or No; the Principal can approve only with Yes'],
         'admission_undertaking' => [true, 'Signed undertaking on file: Yes or No; approval needs Yes'],
@@ -100,7 +100,8 @@ final class BulkOperationsApi extends ApiModule
         'highest_qualification' => ['8TH', '10TH', '12TH', 'DIPLOMA', 'GRADUATE_AND_ABOVE'],
         'qualification_level' => ['8TH', '10TH', '12TH', 'DIPLOMA', 'GRADUATE_AND_ABOVE'],
         'subject_basis' => ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'],
-        'trainee_type' => ['PRIVATE', 'TRAINEE'],
+        // TRAINEE is the SIDH name for Regular and DST; files made before 12.12.2026 use it.
+        'trainee_type' => ['REGULAR', 'DST', 'PRIVATE', 'TRAINEE'],
         'admission_source' => ['MANAGEMENT', 'ITICAT_COUNSELLING', 'SPOT_MOPUP'],
         'declared_by' => ['APPLICANT', 'GUARDIAN'],
         'marital_status' => ['UNMARRIED', 'MARRIED', 'WIDOWED', 'DIVORCED'],
@@ -382,6 +383,11 @@ final class BulkOperationsApi extends ApiModule
         // The form reports these two only as "Student details are invalid"; name them here.
         if ($row['mobile_number'] !== null && !preg_match('/^[6-9][0-9]{9}$/D', $row['mobile_number'])) $problems[] = 'mobile_number must be 10 digits beginning with 6 to 9';
         if ($row['email'] !== null && !filter_var($row['email'], FILTER_VALIDATE_EMAIL)) $problems[] = 'email is not a valid address';
+        $dst = (bool) $batchRow['is_dst_affiliated'];
+        if ($row['trainee_type'] === ($dst ? 'REGULAR' : 'DST')) {
+            $problems[] = $dst ? 'trainee_type must be DST for this DST batch' : 'trainee_type cannot be DST: this batch is not affiliated under DST';
+        }
+        $row['trainee_type'] = $row['trainee_type'] === 'PRIVATE' ? 'PRIVATE' : 'TRAINEE';
         if ($problems !== []) {
             throw new InvalidArgumentException('Correct these columns: ' . implode('; ', $problems) . '.');
         }
@@ -394,7 +400,7 @@ final class BulkOperationsApi extends ApiModule
                 'allotment_round', 'hostel_required']),
             'batch_id' => (int) $input['batch_id'],
             'dgt_session_code' => (string) $batchRow['session_code'],
-            'is_dual_mode' => (bool) $batchRow['is_dst_affiliated'],
+            'is_dual_mode' => $dst,
             'student' => [
                 ...$pick(['full_name', 'father_guardian_name', 'mother_name', 'date_of_birth', 'gender', 'mobile_number', 'email', 'nationality',
                     'aadhaar_not_available', 'category', 'economically_weaker_section', 'state_reservation_category', 'bihar_domicile', 'has_disability',

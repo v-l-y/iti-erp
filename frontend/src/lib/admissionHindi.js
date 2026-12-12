@@ -44,7 +44,7 @@ const HINTS = {
   pwd_percentage: 'दिव्यांगता प्रमाण-पत्र से देखें', other_quota: 'केवल जो राज्य की अधिसूचना में हो', block_locality: 'वैकल्पिक',
   qualifications: 'हर परीक्षा के लिए एक कार्ड, सबसे ऊँची योग्यता भी जोड़ें। रोल नंबर या प्रमाण-पत्र संख्या में से एक ज़रूरी। अंक या CGPA वैकल्पिक।',
   eligibility_qualification: 'ऊपर लिखी ट्रेड की ज़रूरी योग्यता से मिलाई जाती है', info_entry: 'पहले देख लें कि छात्र के पास यह योग्यता है',
-  admitted_on: 'ऊपर दी गई प्रवेश तारीखों के बीच, आज के बाद की नहीं', trainee_type: 'SIDH में दर्ज होने वाला प्रकार', medical_fitness_certified: 'न मिला हो तो No रखकर सहेजें; Principal की मंज़ूरी Yes होने पर ही',
+  admitted_on: 'ऊपर दी गई प्रवेश तारीखों के बीच, आज के बाद की नहीं', trainee_type: 'नियमित: रोज़ ITI में कक्षा। DST: कुछ प्रशिक्षण उद्योग में, केवल DST बैच में। प्राइवेट: नियमित कक्षा के बिना परीक्षा।', medical_fitness_certified: 'न मिला हो तो No रखकर सहेजें; Principal की मंज़ूरी Yes होने पर ही',
   admission_undertaking: 'No रखकर सहेजें, फ़ॉर्म प्रिंट करके हस्ताक्षर कराएँ, फिर Edit से Yes करें; Principal की मंज़ूरी Yes होने पर ही', uid_number: '12 अंक, आधार कार्ड के अनुसार; सुरक्षित रखा जाता है', uid_on_record: 'वही रखना हो तो आधार नंबर खाली छोड़ें; सुधारना हो तभी दोबारा लिखें।',
   apaar_id: 'वैकल्पिक; 12 अंक', apaar_consent: 'अपार आईडी लिखने पर ही Yes ज़रूरी', apaar_consent_form_attached: 'APAAR देने वाले 18 वर्ष से कम के छात्र के लिए ज़रूरी', apaar_consent_form_reference: 'हस्ताक्षर किए फ़ॉर्म पर लिखी संख्या',
   apaar_consent_signed_at: 'जिस दिन हस्ताक्षर हुआ', apaar_consent_signed_by: 'माता-पिता, अभिभावक या स्वयं',
@@ -63,7 +63,8 @@ const OPTIONS = {
   Blind: 'दृष्टिबाधित', Deaf: 'श्रवण बाधित', 'Motor Disability': 'चलन दिव्यांगता', 'Mental Disability': 'मानसिक दिव्यांगता',
   None: 'कोई नहीं', 'Ward of ex-serviceman': 'भूतपूर्व सैनिक की संतान', 'Ward of freedom fighter': 'स्वतंत्रता सेनानी के आश्रित', Sports: 'खेल', 'Other (as notified by the State)': 'अन्य (राज्य की अधिसूचना अनुसार)',
   '8th': '8वीं', '10th': '10वीं', '12th': '12वीं', Diploma: 'डिप्लोमा', 'Graduate and Above': 'स्नातक या अधिक',
-  'Science & Maths': 'विज्ञान और गणित', 'Vocational (same sector)': 'व्यावसायिक (उसी सेक्टर का)', 'Equivalent qualification': 'समकक्ष योग्यता', 'Other subjects': 'अन्य विषय', 'subjects not chosen': 'विषय नहीं चुना',
+  'Science & Maths': 'विज्ञान और गणित', 'Vocational (same sector)': 'व्यावसायिक (उसी सेक्टर का)', 'Equivalent qualification': 'समकक्ष योग्यता', 'Other subjects': 'अन्य विषय', 'Regular (CTS)': 'नियमित', 'DST (Dual System of Training)': 'दोहरी प्रशिक्षण प्रणाली', 'Private Candidate': 'प्राइवेट उम्मीदवार',
+  'subjects not chosen': 'विषय नहीं चुना',
   Passed: 'पास', 'Not passed': 'पास नहीं', Marks: 'अंक', Trainee: 'प्रशिक्षु', Private: 'प्राइवेट',
   'Trainee has Aadhaar': 'आधार है', 'No Aadhaar (SIDH non-Aadhaar verification)': 'आधार नहीं है', Applicant: 'आवेदक', Guardian: 'अभिभावक', Father: 'पिता', Mother: 'माता', 'Self (18+)': 'स्वयं (18+)',
   'ITICAT counselling (BCECEB)': 'ITICAT काउंसलिंग', 'Spot / Mop-up round': 'स्पॉट / मॉप-अप राउंड', 'Management seat (where State rules allow)': 'मैनेजमेंट सीट (राज्य के नियम अनुसार)',
@@ -103,6 +104,8 @@ export const bilingual = fields => fields.map(bilingualField)
 
 // Messages and shared words of the form (errors from the form and from the server), English → Hindi.
 const TEXTS = {
+  'This batch is not affiliated under DST. Choose Regular (CTS).': 'यह बैच DST में संबद्ध नहीं है। Regular (CTS) चुनें।',
+  'This batch is affiliated under DST. Choose DST.': 'यह बैच DST में संबद्ध है। DST चुनें।',
   'Select an option': 'चुनें', Select: 'चुनें', 'Type a name, SRN or mobile': 'नाम, SRN या मोबाइल लिखें', Cancel: 'रद्द करें', Remove: 'हटाएँ',
   'Close without saving?': 'बिना सहेजे बंद करें?', 'Close without saving': 'बिना सहेजे बंद करें', 'Keep filling': 'भरना जारी रखें', 'What you filled in this form will be lost.': 'इस फ़ॉर्म में भरी जानकारी मिट जाएगी।',
   '1 field to fix': '1 खाना ठीक करें', 'This field is required': 'यह खाना ज़रूरी है', 'Enter a valid number': 'सही संख्या लिखें', 'Must not be negative': 'ऋणात्मक न हो',

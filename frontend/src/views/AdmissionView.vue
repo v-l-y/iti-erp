@@ -8,7 +8,7 @@ import { codeLabel, sessionLabel } from '../lib/labels'
 import { studentPermissionChoices } from '../lib/permissions'
 import { bilingual, bilingualText } from '../lib/admissionHindi'
 import { ref } from 'vue'
-import { requiredDocuments, resultPercent, printAdmissionForm, UNDERTAKING_POINTS, DECLARATION_POINTS, ANTI_RAGGING_POINTS, SOURCE_LABELS, ROUND_LABELS } from '../lib/admissionPrint'
+import { requiredDocuments, resultPercent, printAdmissionForm, UNDERTAKING_POINTS, DECLARATION_POINTS, ANTI_RAGGING_POINTS, SOURCE_LABELS, ROUND_LABELS, TRAINEE_TYPES, traineeType, traineeTypeText } from '../lib/admissionPrint'
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
 const admissionEndpoint = id => id ? `/api/institutes/${id}/admissions` : null
 const editableAdmission = row => ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status)
@@ -46,6 +46,8 @@ function validateApplication(values, references) {
     economically_weaker_section: values.economically_weaker_section === 'Yes' && values.category && values.category !== 'GENERAL'
       ? 'EWS applies only to the General (unreserved) category.' : '',
     state_reservation_category: stateCategoryError(values),
+    trainee_type: values.trainee_type === 'DST' && values.is_dual_mode === 'No' ? 'This batch is not affiliated under DST. Choose Regular (CTS).'
+      : values.trainee_type === 'REGULAR' && values.is_dual_mode === 'Yes' ? 'This batch is affiliated under DST. Choose DST.' : '',
     uid_number: values.uid_number && (!/^[2-9][0-9]{11}$/.test(String(values.uid_number)) || !verhoeffValid(String(values.uid_number)))
       ? 'Enter a valid 12-digit Aadhaar number (first digit 2-9, valid check digit).' : '',
     apaar_id: values.apaar_id && !/^[0-9]{12}$/.test(String(values.apaar_id).trim()) ? 'APAAR ID is 12 digits.' : '',
@@ -225,7 +227,7 @@ const applicationView = d => ({ account: {
   '7. Father / Guardian Name': d.father_guardian_name, '8. Mother Name': d.mother_name, '9. Email ID': d.email || 'Not given',
   '10. Category': d.category, '11. Highest Qualification': d.highest_qualification, '12. ITI MIS Code': d.mis_code,
   '13. Trade': d.trade_name, '14. Shift': d.shift_name, '15. Unit': d.unit_number, '16. Session': d.dgt_session_code,
-  '17. Admission Date': dateText(d.admitted_on), '18. Trainee Type': d.trainee_type, '19. Person With Disability': yesNoText(d.has_disability),
+  '17. Admission Date': dateText(d.admitted_on), '18. Trainee Type': traineeTypeText(d), '19. Person With Disability': yesNoText(d.has_disability),
   '20. PwD Category': d.pwd_category || '-', '21. Is Trainee Dual Mode': yesNoText(d.is_dual_mode), '22. Economic Weaker Section': yesNoText(d.economically_weaker_section),
   'Bihar reservation category': stateCategoryOptions.find(item => item.value === d.state_reservation_category)?.label || 'Not recorded (edit the application)',
   'Bihar permanent resident': yesNoText(d.bihar_domicile) || 'Not recorded',
@@ -313,6 +315,9 @@ function applicationValues(values, references) {
       corr_same_as_permanent: yesNoText(row.corr_same_as_permanent) || 'Yes', prefilled_student_id: studentId }
   })
 }
+// Regular or DST follows the DST affiliation of the batch, set once each time a batch is chosen; Private Candidate is kept.
+const batchTraineeType = (values, batch) => values.trainee_type_batch === batch.id ? {}
+  : { trainee_type_batch: batch.id, ...(values.trainee_type === 'PRIVATE' ? {} : { trainee_type: traineeType('TRAINEE', batch.is_dst_affiliated) }) }
 function batchValues(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
   const institute = session.activeInstitute
@@ -324,7 +329,7 @@ function batchValues(values, references) {
     info_trade: batch.trade_name, info_shift: batch.shift_name, info_unit: String(batch.unit_number),
     info_intake: `CTS ${sessionLabel(batch.dgt_session)} · ${batch.training_pattern_label} · training from ${dateText(batch.training_start_date)}`,
     info_duration: batch.duration_months ? `${batch.duration_months} months` : '',
-    dgt_session_code: batch.dgt_session_code, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
+    dgt_session_code: batch.dgt_session_code, is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No', ...batchTraineeType(values, batch),
     info_window: `${batch.admission_start_date ? `Admission dates ${dateText(batch.admission_start_date)} to` : 'Admissions up to'} ${dateText(batch.admission_end_date)} · ${vacant} of ${batch.seat_capacity} seats vacant`,
     info_entry: [batch.entry_qualification, batch.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
     // Not a field: tells Section 5 whether to ask for the Mathematics and Science results.
@@ -419,7 +424,8 @@ const officialFields = [
   { ...notes('eligibility_check', 'Principal’s check', ['An equivalent qualification, or a same-sector vocational subject for a trade that needs Science and Mathematics, is verified by the Principal against the certificate before approval.']),
     hidden: values => !(values.qualifications || []).some(row => ['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(row.subject_basis)) },
   { ...field('admitted_on','Admission Date','date',true,[],'Within the admission dates shown above, not later than today'), group: '6. Admission details' },
-  { ...select('trainee_type','Trainee type (SIDH)',[{label:'Trainee',value:'TRAINEE'},{label:'Private',value:'PRIVATE'}]), hint: 'SIDH trainee type: Trainee / Private' },
+  { ...select('trainee_type','Trainee type',Object.entries(TRAINEE_TYPES).map(([value, label]) => ({ label, value }))), defaultValue: 'REGULAR',
+    hint: 'Regular: daily classes at the ITI. DST: part of the training in industry, only in a DST batch. Private: exam without regular classes.' },
   { ...select('medical_fitness_certified','Medical fitness certificate received',yesNoOptions), defaultValue: 'No', hint: 'Save with No if still awaited; the Principal approves only after it is Yes' },
   { ...select('hostel_required','Hostel required',yesNoOptions,false), defaultValue: 'No' },
   notes('undertaking_points', 'Admission undertaking: the trainee (or guardian) signs that', UNDERTAKING_POINTS),
@@ -484,7 +490,9 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
     return {
       ...(reuse_student_id ? { reuse_student_id: Number(reuse_student_id) } : {}),
       batch_id: data.batch_id, dgt_session_code: data.dgt_session_code,
-      admitted_on: data.admitted_on, trainee_type: data.trainee_type, is_dual_mode: data.is_dual_mode === 'Yes',
+      admitted_on: data.admitted_on,
+      // SIDH keeps two fields: type Trainee / Private, and Dual Mode, which comes from the batch.
+      trainee_type: data.trainee_type === 'PRIVATE' ? 'PRIVATE' : 'TRAINEE', is_dual_mode: data.is_dual_mode === 'Yes',
       admission_source: data.admission_source,
       ...Object.fromEntries(['iticat_roll_number','iticat_registration_number','allotment_letter_number'].map(name => [name, notIticat(data) ? null : String(data[name] || '').trim() || null])),
       iticat_rank: notIticat(data) || data.iticat_rank === null || data.iticat_rank === '' || data.iticat_rank === undefined ? null : Number(data.iticat_rank),
@@ -537,7 +545,7 @@ async function prefillResubmission(values) {
   if (Number(values.admission_id) !== id) return null
   const yesNo = value => value === null || value === undefined ? '' : (Number(value) ? 'Yes' : 'No')
   return {
-    ...savedTraineeValues(row), dgt_session_code: row.dgt_session_code ?? '', trainee_type: row.trainee_type ?? '',
+    ...savedTraineeValues(row), dgt_session_code: row.dgt_session_code ?? '', trainee_type: row.trainee_type ? traineeType(row.trainee_type, row.is_dual_mode) : '',
     corr_same_as_permanent: yesNo(row.corr_same_as_permanent) || 'Yes', eligibility_qualification: row.eligibility_qualification || '',
     entry_subject_rule: row.entry_subject_rule || '', info_entry: [row.entry_qualification, row.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
     admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : 'No', declaration_accepted: '', declared_by: row.declared_by || '', declared_by_name: row.declared_by_name || '',

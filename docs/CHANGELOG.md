@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 12 December 2026 — Trainee type (owner's instruction)
+
+- The admission form offers **Regular (CTS)**, **DST** and **Private Candidate**; Regular is the default. Choosing a batch affiliated under DST sets DST, and Regular/DST must match the batch. Apprentice (ATS) is not an ITI admission and is not offered.
+- Nothing changes in the database or the API: SIDH has two fields, trainee type (`TRAINEE` / `PRIVATE`) and Dual Mode. Regular is `TRAINEE` with Dual Mode No, DST is `TRAINEE` with Dual Mode Yes. The 80% attendance rule therefore covers Regular and DST, not Private.
+- CSV import: `trainee_type` takes REGULAR, DST or PRIVATE, or may be blank to follow the batch. `TRAINEE` in older files still works.
+
 ## 12 December 2026 — Admission review in the menu (owner's instruction)
 
 - Admission now always shows **Admission applications** and **Admission review** to those who may review. Admission review lists only applications waiting for a decision (pending or returned for correction); the full register stays under Admission applications.
