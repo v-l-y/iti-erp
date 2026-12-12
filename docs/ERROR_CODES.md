@@ -112,6 +112,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ADMISSION_BATCH_IMMUTABLE` | Original batch/intake cannot be changed |
 | `INVALID_ADMISSION_DATE` | Date is future, before a known opening, or after the closing date |
 | `INVALID_ADMISSION_TRANSITION` | Admission status transition is not allowed |
+| `CSV_COLUMNS_INVALID` | Admission CSV: a required column is missing, a column is unknown or repeated, or a row has more values than the header |
 | `APPLICATION_INCOMPLETE` | Undertaking, declaration, Bihar category or another required item is missing |
 | `SEAT_CAPACITY_REACHED` | All seats for the batch are filled |
 | `TRADE_ENTRY_RULES_MISSING` | Trade entry rules are not recorded |

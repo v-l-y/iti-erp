@@ -2,96 +2,229 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/AcademicAdmissionApi.php';
 require_once __DIR__ . '/../Fees/FeePosting.php';
 
 final class BulkOperationsApi extends ApiModule
 {
     // --- Admission CSV Import ---
+
+    /**
+     * The CSV columns, in template order: name => [required, how to fill it]. "Required" columns must be in the header
+     * and filled in every row; the others are needed only in the case their note names. The admission form's own rules
+     * (AcademicAdmissionApi::saveNewAdmission) decide whether a row is accepted; nothing is filled in by default.
+     */
+    private const IMPORT_COLUMNS = [
+        'full_name' => [true, 'English letters, as on the certificate'],
+        'father_guardian_name' => [true, 'English letters'],
+        'mother_name' => [true, 'English letters'],
+        'date_of_birth' => [true, 'DD-MM-YYYY or YYYY-MM-DD'],
+        'gender' => [true, 'MALE, FEMALE or OTHERS'],
+        'mobile_number' => [true, '10 digits, different for every trainee'],
+        'email' => [true, 'Different for every trainee'],
+        'nationality' => [true, 'For example Indian'],
+        'aadhaar_not_available' => [true, 'Yes only when the trainee has no Aadhaar'],
+        'uid_number' => [false, '12-digit Aadhaar number; needed when aadhaar_not_available is No'],
+        'category' => [true, 'SIDH category: GENERAL, OBC, SC or ST'],
+        'economically_weaker_section' => [true, 'Yes or No; Yes only with GENERAL'],
+        'state_reservation_category' => [true, 'Bihar category: UR, EWS, BC, EBC, RCG, SC or ST'],
+        'bihar_domicile' => [true, 'Yes or No'],
+        'has_disability' => [true, 'Yes or No'],
+        'perm_address_line' => [true, 'Permanent address: house, street or ward'],
+        'perm_village_city' => [true, 'Village or city'],
+        'perm_post_office' => [true, 'Post office'],
+        'perm_police_station' => [true, 'Police station (thana)'],
+        'perm_district' => [true, 'District'],
+        'perm_state' => [true, 'State'],
+        'perm_pin_code' => [true, '6-digit PIN code'],
+        'highest_qualification' => [true, '8TH, 10TH, 12TH, DIPLOMA or GRADUATE_AND_ABOVE'],
+        'qualification_level' => [true, 'Examination used for the trade eligibility, for example 10TH'],
+        'subject_basis' => [true, 'SCIENCE_MATHEMATICS, VOCATIONAL_SAME_SECTOR, EQUIVALENT or OTHER'],
+        'board_university' => [true, 'Board of that examination'],
+        'institution_name' => [true, 'School or college'],
+        'passing_year' => [true, 'Four digits'],
+        'qualification_roll_number' => [false, 'Roll number or certificate number: one of the two is needed'],
+        'qualification_certificate_number' => [false, 'Roll number or certificate number: one of the two is needed'],
+        'mathematics_passed' => [false, 'Yes or No; needed with SCIENCE_MATHEMATICS'],
+        'science_passed' => [false, 'Yes or No; needed with SCIENCE_MATHEMATICS'],
+        'vocational_subject' => [false, 'For VOCATIONAL_SAME_SECTOR: the subject'],
+        'vocational_sector' => [false, 'For VOCATIONAL_SAME_SECTOR: its sector'],
+        'equivalence_basis' => [false, 'For EQUIVALENT: the order or authority it is based on'],
+        'total_marks' => [false, 'Total and obtained marks together, or the CGPA'],
+        'obtained_marks' => [false, 'Total and obtained marks together, or the CGPA'],
+        'cgpa' => [false, 'Out of 10, instead of marks'],
+        'admitted_on' => [true, 'Admission date, DD-MM-YYYY or YYYY-MM-DD'],
+        'trainee_type' => [true, 'PRIVATE or TRAINEE'],
+        'admission_source' => [true, 'MANAGEMENT, ITICAT_COUNSELLING or SPOT_MOPUP'],
+        'medical_fitness_certified' => [true, 'Yes or No; the Principal can approve only with Yes'],
+        'admission_undertaking' => [true, 'Signed undertaking on file: Yes or No; approval needs Yes'],
+        'anti_ragging_undertaking' => [true, 'Signed undertaking on file: Yes or No; approval needs Yes'],
+        'declaration_accepted' => [true, 'Yes when the applicant or guardian has accepted the declaration'],
+        'declared_by' => [true, 'APPLICANT or GUARDIAN'],
+        'declared_by_name' => [true, 'Name of the person who signed'],
+        'declared_place' => [true, 'Place of signing'],
+        'perm_block_locality' => [false, 'Block or locality'],
+        'guardian_name' => [false, 'When different from the father'],
+        'alternate_mobile' => [false, '10 digits'],
+        'marital_status' => [false, 'UNMARRIED, MARRIED, WIDOWED or DIVORCED'],
+        'blood_group' => [false, 'For example B+'],
+        'religion' => [false, 'HINDU, MUSLIM, CHRISTIAN, SIKH, BUDDHIST, JAIN or OTHER'],
+        'pwd_category' => [false, 'With disability Yes: BLIND, DEAF, MOTOR_DISABILITY or MENTAL_DISABILITY'],
+        'pwd_percentage' => [false, 'With disability Yes: 1 to 100'],
+        'udid_number' => [false, 'With disability Yes: UDID or certificate number'],
+        'bc_ebc_certificate_number' => [false, 'Caste certificate number, for SC, ST, BC, EBC and RCG'],
+        'bc_ebc_certificate_issue_date' => [false, 'Caste certificate date, for SC, ST, BC, EBC and RCG'],
+        'caste_certificate_authority' => [false, 'Issuing authority, for SC, ST, BC, EBC and RCG'],
+        'ews_certificate_number' => [false, 'For EWS Yes'],
+        'residential_certificate_number' => [false, 'Bihar residential certificate, may be added later'],
+        'other_quota' => [false, 'NONE, EX_SERVICEMAN_WARD, FREEDOM_FIGHTER_WARD, SPORTS or OTHER'],
+        'other_quota_detail' => [false, 'Certificate number or details of that quota'],
+        'iticat_roll_number' => [false, 'For ITICAT_COUNSELLING'],
+        'iticat_rank' => [false, 'ITICAT rank'],
+        'iticat_registration_number' => [false, 'ITICAT registration number'],
+        'allotment_letter_number' => [false, 'For ITICAT_COUNSELLING'],
+        'allotment_round' => [false, 'For ITICAT_COUNSELLING: ROUND_1, ROUND_2, ROUND_3, MOP_UP or SPOT'],
+        'hostel_required' => [false, 'Yes or No'],
+    ];
+
+    private const IMPORT_YES_NO = ['aadhaar_not_available', 'economically_weaker_section', 'bihar_domicile', 'has_disability', 'mathematics_passed',
+        'science_passed', 'medical_fitness_certified', 'admission_undertaking', 'anti_ragging_undertaking', 'declaration_accepted', 'hostel_required'];
+
+    private const IMPORT_DATES = ['date_of_birth', 'admitted_on', 'bc_ebc_certificate_issue_date'];
+
+    /** Columns that take a value from a fixed list, checked here only so that the message names the column. */
+    private const IMPORT_CHOICES = [
+        'gender' => ['MALE', 'FEMALE', 'OTHERS'],
+        'category' => ['GENERAL', 'OBC', 'SC', 'ST'],
+        'state_reservation_category' => ['UR', 'EWS', 'BC', 'EBC', 'RCG', 'SC', 'ST'],
+        'highest_qualification' => ['8TH', '10TH', '12TH', 'DIPLOMA', 'GRADUATE_AND_ABOVE'],
+        'qualification_level' => ['8TH', '10TH', '12TH', 'DIPLOMA', 'GRADUATE_AND_ABOVE'],
+        'subject_basis' => ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'],
+        'trainee_type' => ['PRIVATE', 'TRAINEE'],
+        'admission_source' => ['MANAGEMENT', 'ITICAT_COUNSELLING', 'SPOT_MOPUP'],
+        'declared_by' => ['APPLICANT', 'GUARDIAN'],
+        'marital_status' => ['UNMARRIED', 'MARRIED', 'WIDOWED', 'DIVORCED'],
+        'blood_group' => ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+        'religion' => ['HINDU', 'MUSLIM', 'CHRISTIAN', 'SIKH', 'BUDDHIST', 'JAIN', 'OTHER'],
+        'pwd_category' => ['BLIND', 'DEAF', 'MOTOR_DISABILITY', 'MENTAL_DISABILITY'],
+        'other_quota' => ['NONE', 'EX_SERVICEMAN_WARD', 'FREEDOM_FIGHTER_WARD', 'SPORTS', 'OTHER'],
+        'allotment_round' => ['ROUND_1', 'ROUND_2', 'ROUND_3', 'MOP_UP', 'SPOT'],
+    ];
+
+    private const IMPORT_MAX_ROWS = 500;
+
+    /** The column list shown on the screen and used for the downloadable template. */
+    public function importColumns(array $session, int $instituteId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'admission.manage');
+        $columns = [];
+        foreach (self::IMPORT_COLUMNS as $name => [$required, $note]) {
+            $columns[] = ['name' => $name, 'required' => $required, 'note' => $note];
+        }
+        ApiResponse::json(['data' => $columns]);
+    }
+
     public function importAdmissions(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'admission.manage');
-        
-        $body = $this->validatedBody();
+
+        // A full file of 500 trainees is longer than an ordinary text field may be.
+        $body = $this->validatedBody(1000000);
         $csvContent = $body['csv_content'] ?? null;
-        $batchId = $body['batch_id'] ?? null;
-        $skipHeader = (bool) ($body['skip_header'] ?? true);
-        
-        if (!$csvContent || !is_string($csvContent)) {
+        $batchId = filter_var($body['batch_id'] ?? null, FILTER_VALIDATE_INT);
+        if (!is_string($csvContent) || trim($csvContent) === '') {
             ApiResponse::error('VALIDATION_FAILED', 'CSV content is required.', 422);
         }
-        if (!$batchId || !filter_var($batchId, FILTER_VALIDATE_INT)) {
+        if (!$batchId) {
             ApiResponse::error('VALIDATION_FAILED', 'Valid batch_id is required.', 422);
         }
-        
-        // Validate batch exists and is active
         $batchCheck = $this->db->prepare("SELECT id FROM batches WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'");
         $batchCheck->execute([$batchId, $instituteId]);
         if (!$batchCheck->fetchColumn()) {
             ApiResponse::error('BATCH_NOT_FOUND', 'Active batch not found.', 404);
         }
-        
-        // Parse CSV
-        $lines = array_filter(array_map('trim', explode("\n", $csvContent)));
-        if ($skipHeader && count($lines) > 0) {
-            array_shift($lines);
-        }
-        $totalRecords = count($lines);
-        
-        if ($totalRecords === 0) {
-            ApiResponse::error('VALIDATION_FAILED', 'No data rows found in CSV.', 422);
-        }
-        if ($totalRecords > 5000) {
-            ApiResponse::error('VALIDATION_FAILED', 'Maximum 5000 records per import.', 422);
-        }
-        
-        // Create bulk operation record
+        $rows = $this->parseAdmissionCsv($csvContent);
+
         $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare(
-                "INSERT INTO bulk_operations (institute_id, operation_type, source_filename, total_records, created_by) 
+                "INSERT INTO bulk_operations (institute_id, operation_type, source_filename, total_records, created_by)
                  VALUES (?, 'ADMISSION_IMPORT', 'admissions_import.csv', ?, ?)"
             );
-            $stmt->execute([$instituteId, $totalRecords, $session['user_id']]);
+            $stmt->execute([$instituteId, count($rows), $session['user_id']]);
             $operationId = (int) $this->db->lastInsertId();
-            
-            // Insert items
             $itemStmt = $this->db->prepare(
                 "INSERT INTO bulk_operation_items (bulk_operation_id, row_number, input_data, status) VALUES (?, ?, ?, 'PENDING')"
             );
-            foreach ($lines as $index => $line) {
-                $fields = str_getcsv($line);
-                $inputData = [
-                    'full_name' => $fields[0] ?? '',
-                    'mobile_number' => $fields[1] ?? '',
-                    'gender' => $fields[2] ?? '',
-                    'date_of_birth' => $fields[3] ?? '',
-                    'father_guardian_name' => $fields[4] ?? '',
-                    'mother_name' => $fields[5] ?? '',
-                    'email' => $fields[6] ?? '',
-                    'category' => $fields[7] ?? '',
-                    'highest_qualification' => $fields[8] ?? '',
-                    'has_disability' => $fields[9] ?? '',
-                    'economically_weaker_section' => $fields[10] ?? '',
-                    'state_reservation_category' => $fields[11] ?? '',
-                    'bihar_domicile' => $fields[12] ?? '',
-                    'admitted_on' => $fields[13] ?? '',
-                    'trainee_type' => $fields[14] ?? '',
-                    // ... more fields as needed
-                ];
-                $itemStmt->execute([$operationId, $index + 1, json_encode($inputData)]);
+            foreach ($rows as $number => $row) {
+                // The Aadhaar number waits for processing encrypted, like the one on the trainee record.
+                $uid = (string) preg_replace('/\s+/', '', $row['uid_number'] ?? '');
+                unset($row['uid_number']);
+                if ($uid !== '') {
+                    $row['uid_cipher'] = AadhaarVault::protect($uid)['uid_cipher'];
+                }
+                $itemStmt->execute([$operationId, $number, json_encode(['batch_id' => $batchId] + $row, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
             }
-            
             $this->db->commit();
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             throw $e;
         }
-        
+
         $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_ADMISSION_IMPORT_STARTED', 'SUCCESS');
-        ApiResponse::json(['id' => $operationId, 'total_records' => $totalRecords, 'status' => 'PENDING'], 201);
+        ApiResponse::json(['id' => $operationId, 'total_records' => count($rows), 'status' => 'PENDING'], 201);
     }
-    
+
+    /**
+     * Reads the CSV by its header row, in any column order. The whole file is refused when a required column is
+     * missing or a column is not known, so a shifted or misspelt column can never be saved under another field.
+     *
+     * @return array<int, array<string, string>> rows keyed by their row number in the file (the header is row 1)
+     */
+    private function parseAdmissionCsv(string $content): array
+    {
+        $content = preg_replace('/^\x{FEFF}/u', '', $content);
+        if ($content === null) {
+            ApiResponse::error('VALIDATION_FAILED', 'The CSV file must be saved as UTF-8 text (in Excel: CSV UTF-8).', 422);
+        }
+        $stream = fopen('php://temp', 'r+b');
+        fwrite($stream, $content);
+        rewind($stream);
+        $header = array_map(static fn($name): string => strtolower(trim((string) $name)), fgetcsv($stream, null, ',', '"', '') ?: []);
+        while ($header !== [] && end($header) === '') array_pop($header);
+        $required = array_keys(array_filter(self::IMPORT_COLUMNS, static fn(array $column): bool => $column[0]));
+        $list = static fn(array $names): string => implode(', ', array_map(static fn(string $name): string => $name === '' ? '(blank)' : mb_substr($name, 0, 60), $names));
+        $missing = array_diff($required, $header);
+        $unknown = array_diff($header, array_keys(self::IMPORT_COLUMNS));
+        $repeated = array_diff(array_keys(array_filter(array_count_values($header), static fn(int $count): bool => $count > 1)), $unknown);
+        $problems = array_filter([
+            $missing === [] ? null : 'missing: ' . $list($missing),
+            $unknown === [] ? null : 'not known: ' . $list($unknown),
+            $repeated === [] ? null : 'repeated: ' . $list($repeated),
+        ]);
+        if ($problems !== []) {
+            ApiResponse::error('CSV_COLUMNS_INVALID', 'The first row must hold the column names of the template. Columns ' . implode('; ', $problems) . '.', 422);
+        }
+        $rows = [];
+        for ($number = 2; ($fields = fgetcsv($stream, null, ',', '"', '')) !== false; $number++) {
+            $fields = array_map(static fn($value): string => trim((string) $value), $fields);
+            if (implode('', $fields) === '') continue;
+            if (implode('', array_slice($fields, count($header))) !== '') {
+                ApiResponse::error('CSV_COLUMNS_INVALID', "Row {$number} has more values than the header. Put a value that contains a comma in double quotes.", 422);
+            }
+            $rows[$number] = array_combine($header, array_slice(array_pad($fields, count($header), ''), 0, count($header)));
+        }
+        fclose($stream);
+        if ($rows === []) {
+            ApiResponse::error('VALIDATION_FAILED', 'No data rows found in CSV.', 422);
+        }
+        if (count($rows) > self::IMPORT_MAX_ROWS) {
+            ApiResponse::error('VALIDATION_FAILED', 'Maximum ' . self::IMPORT_MAX_ROWS . ' trainees per import.', 422);
+        }
+        return $rows;
+    }
+
     public function processBulkOperation(array $session, int $instituteId, int $operationId): never
     {
         $this->security->csrfGuard($session);
@@ -131,31 +264,6 @@ final class BulkOperationsApi extends ApiModule
         $failed = 0;
         $errors = [];
         
-        // For admission import, fetch batch context
-        if ($operation['operation_type'] === 'ADMISSION_IMPORT') {
-            $batchInfo = $this->db->prepare("SELECT b.id, acs.session_year, acs.session_code 
-                FROM batches b JOIN academic_intakes ai ON ai.id = b.academic_intake_id 
-                JOIN academic_sessions acs ON acs.id = ai.academic_session_id 
-                WHERE b.id = (SELECT JSON_EXTRACT(input_data, '$.batch_id') FROM bulk_operation_items WHERE bulk_operation_id = ? AND status = 'PENDING' LIMIT 1)");
-            // Simpler: get batch_id from first item
-            $firstItem = reset($items);
-            if ($firstItem) {
-                $input = json_decode($firstItem['input_data'], true);
-                $batchId = $input['batch_id'] ?? 0;
-                if ($batchId) {
-                    $batchStmt = $this->db->prepare("SELECT b.id, acs.session_year, acs.session_code 
-                        FROM batches b JOIN academic_intakes ai ON ai.id = b.academic_intake_id 
-                        JOIN academic_sessions acs ON acs.id = ai.academic_session_id 
-                        WHERE b.id = ? AND b.institute_id = ?");
-                    $batchStmt->execute([$batchId, $instituteId]);
-                    $batchRow = $batchStmt->fetch();
-                    if ($batchRow) {
-                        $this->setBatchContext((int) $batchRow['id'], (string) $batchRow['session_code']);
-                    }
-                }
-            }
-        }
-        
         foreach ($items as $item) {
             // Claim one row atomically: a concurrent process call must not run the same item twice.
             $claimed = $this->db->prepare("UPDATE bulk_operation_items SET status = 'PROCESSING', processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ? AND status = 'PENDING'");
@@ -168,7 +276,7 @@ final class BulkOperationsApi extends ApiModule
                 $input = json_decode($item['input_data'], true);
                 
                 $result = match ($operation['operation_type']) {
-                    'ADMISSION_IMPORT' => $this->createAdmissionFromBulk($instituteId, $session['user_id'], $input),
+                    'ADMISSION_IMPORT' => $this->createAdmissionFromBulk($instituteId, (int) $session['user_id'], (int) $item['id'], $input),
                     'PAYMENT_POSTING' => $this->processBulkPayment($instituteId, $session['user_id'], (int) $operationId, (int) $item['id'], $input),
                     'WAIVER_REQUEST' => $this->processBulkWaiver($instituteId, (int) $session['user_id'], $input),
                     'REFUND_REQUEST' => $this->processBulkRefund($instituteId, (int) $session['user_id'], $input),
@@ -205,348 +313,110 @@ final class BulkOperationsApi extends ApiModule
         ApiResponse::json(['status' => $finalStatus, 'successful' => $successful, 'failed' => $failed]);
     }
     
-    private function createAdmissionFromBulk(int $instituteId, int $userId, array $input): array
+    /** One CSV row becomes one PENDING application, saved by the same code as the admission form. */
+    private function createAdmissionFromBulk(int $instituteId, int $userId, int $itemId, array $input): array
     {
-        // Bulk admission import: creates PENDING admissions from CSV data.
-        // This mirrors the validation and creation logic from AcademicAdmissionApi::createAdmission
-        // but adapted for batch processing with per-row error handling.
-        
-        // Required fields from CSV (columns 0-14)
-        $requiredCsvFields = [
-            'full_name' => 0, 'mobile_number' => 1, 'gender' => 2, 'date_of_birth' => 3,
-            'father_guardian_name' => 4, 'mother_name' => 5, 'email' => 6,
-            'category' => 7, 'highest_qualification' => 8, 'has_disability' => 9,
-            'economically_weaker_section' => 10, 'state_reservation_category' => 11,
-            'bihar_domicile' => 12, 'admitted_on' => 13, 'trainee_type' => 14,
-        ];
-        
-        // Build student array from CSV input
-        $student = [];
-        foreach ($requiredCsvFields as $field => $idx) {
-            $value = $input[$field] ?? '';
-            $student[$field] = is_string($value) ? trim($value) : '';
-        }
-        
-        // Parse boolean fields
-        $student['has_disability'] = filter_var($student['has_disability'], FILTER_VALIDATE_BOOLEAN);
-        $student['economically_weaker_section'] = filter_var($student['economically_weaker_section'], FILTER_VALIDATE_BOOLEAN);
-        $student['bihar_domicile'] = filter_var($student['bihar_domicile'], FILTER_VALIDATE_BOOLEAN);
-        
-        // Default optional fields not in CSV
-        $student['pwd_category'] = null;
-        $student['apaar_id'] = null;
-        $student['apaar_consent'] = null;
-        $student['uid_number'] = null; // Not provided in bulk import
-        
-        // Address fields - use permanent address from CSV or defaults
-        $student['perm_address_line'] = $input['perm_address_line'] ?? 'BULK IMPORT - TO BE UPDATED';
-        $student['perm_village_city'] = $input['perm_village_city'] ?? 'Patna';
-        $student['perm_block_locality'] = $input['perm_block_locality'] ?? null;
-        $student['perm_district'] = $input['perm_district'] ?? 'Patna';
-        $student['perm_state'] = $input['perm_state'] ?? 'Bihar';
-        $student['perm_pin_code'] = $input['perm_pin_code'] ?? '800001';
-        $student['corr_same_as_permanent'] = true;
-        
-        // Batch context - passed via operation creation
-        $batchId = $this->currentBatchId ?? 0;
-        $dgtSessionCode = $this->currentDgtSessionCode ?? '';
-        $admittedOn = $student['admitted_on'];
-        $traineeType = $student['trainee_type'];
-        $dual = false; // Default, can be overridden via operation metadata
-        
-        // Validate student details (same as AcademicAdmissionApi::validateAdmissionPayload)
-        $validationError = $this->validateBulkStudent($student, $admittedOn);
-        if ($validationError) {
-            return ['success' => false, 'error' => $validationError];
-        }
-        
-        // Validate batch, capacity, dates
-        $pdo = $this->db;
-        $pdo->beginTransaction();
+        // The encrypted Aadhaar number is needed only now; the trainee record keeps its own copy.
+        $this->db->prepare("UPDATE bulk_operation_items SET input_data = JSON_REMOVE(input_data, '$.uid_cipher') WHERE id = ?")->execute([$itemId]);
         try {
-            $batchRow = $this->lockAdmissionBatchForBulk($instituteId, $batchId);
-            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
-            
-            if ($today > $batchRow['admission_end_date']) {
-                throw new Exception('Admissions for this batch closed on ' . $batchRow['admission_end_date'] . '.');
-            }
-            
-            if ($admittedOn < $batchRow['admission_start_date'] || $admittedOn > $batchRow['admission_end_date']) {
-                throw new Exception("Admission date {$admittedOn} is outside the batch admission window ({$batchRow['admission_start_date']} to {$batchRow['admission_end_date']}).");
-            }
-            
-            if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batchRow['seat_capacity']) {
-                throw new Exception('All seats for this batch have been filled.');
-            }
-            
-            // Check trade entry eligibility (age)
-            $this->requireTradeEntryForBulk($batchRow, $student);
-            
-            // Find or create student
-            $studentId = $this->findOrCreateStudentForBulk($instituteId, $student);
-            
-            // Save qualifications (minimal - just the highest qualification)
-            $qualificationIds = $this->saveBulkQualifications($instituteId, $studentId, $student['highest_qualification'], $userId);
-            
-            // Generate application number
-            $applicationNumber = $this->nextApplicationNumber($instituteId, (int) $batchRow['dgt_session']);
-            
-            // Quota fields
-            $stateCategory = $student['state_reservation_category'];
-            $domicile = $student['bihar_domicile'];
-            $nonDomicileFlag = $domicile === false;
-            $quotaTypeApplied = $stateCategory;
-            
-            // Insert admission
-            $insertAdmission = $pdo->prepare(
-                "INSERT INTO admissions (institute_id, student_id, batch_id, application_number,
-                 admitted_on, trainee_type, is_dual_mode, eligibility_qualification_id, admission_undertaking,
-                 declaration_accepted, declared_by, declared_by_name, declared_on,
-                 quota_type_applied, non_domicile_quota_flag, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, ?, ?, ?, ?, ?, ?)"
+            $payload = $this->admissionPayload($instituteId, $input);
+            $saved = ApiResponse::capture(
+                fn(): array => (new AcademicAdmissionApi($this->db, $this->request))->saveNewAdmission($instituteId, $userId, $payload)
             );
-            $insertAdmission->execute([
-                $instituteId, $studentId, $batchId, $applicationNumber, $admittedOn,
-                $traineeType, (int) $dual, $qualificationIds[$student['highest_qualification']],
-                'APPLICANT', $student['full_name'], $today,
-                $quotaTypeApplied, (int) $nonDomicileFlag, $userId,
-            ]);
-            $admissionId = (int) $pdo->lastInsertId();
-            
-            // Admission review history
-            $history = $pdo->prepare(
-                "INSERT INTO admission_review_history (admission_id, from_status, to_status, actor_user_id)
-                 VALUES (?, NULL, 'PENDING', ?)"
-            );
-            $history->execute([$admissionId, $userId]);
-            
-            $pdo->commit();
-            
-            return ['success' => true, 'admission_id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId];
-            
-        } catch (Throwable $e) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            return ['success' => false, 'error' => $e->getMessage()];
-        }
-    }
-    
-    // Context setters for bulk processing
-    private int $currentBatchId = 0;
-    private string $currentDgtSessionCode = '';
-    
-    public function setBatchContext(int $batchId, string $dgtSessionCode): void {
-        $this->currentBatchId = $batchId;
-        $this->currentDgtSessionCode = $dgtSessionCode;
-    }
-    
-    // --- Helper methods for bulk admission import ---
-    
-    private function validateBulkStudent(array $student, string $admittedOn): ?string
-    {
-        $required = ['full_name','mobile_number','gender','date_of_birth','father_guardian_name','mother_name','category','highest_qualification','has_disability','economically_weaker_section','state_reservation_category','bihar_domicile','admitted_on','trainee_type'];
-        foreach ($required as $field) {
-            if (!array_key_exists($field, $student) || $student[$field] === '') {
-                return "Missing required field: {$field}";
+        } catch (ApiResponseException $error) {
+            $details = [];
+            foreach ($error->details['fields'] ?? [] as $field => $text) {
+                $details[] = $text === $error->getMessage() ? $field : "{$field}: {$text}";
             }
+            return ['success' => false, 'error' => $error->getMessage() . ($details === [] ? '' : ' [' . implode('; ', $details) . ']')];
+        } catch (InvalidArgumentException $error) {
+            return ['success' => false, 'error' => $error->getMessage()];
         }
-        
-        $namePattern = "/^[A-Za-z \x{2013}'.-]+$/uD";
-        foreach (['full_name','father_guardian_name','mother_name'] as $field) {
-            $value = $student[$field];
-            if (!is_string($value) || trim($value) === '' || preg_match($namePattern, $value) !== 1) {
-                return "Invalid {$field}: must use English letters and DGT-allowed punctuation, within 99 characters.";
-            }
-            $student[$field] = trim($value);
-        }
-        
-        $mobile = $student['mobile_number'];
-        $email = $student['email'];
-        $dob = $student['date_of_birth'];
-        if (!preg_match('/^[6-9][0-9]{9}$/D', $mobile)) {
-            return 'Invalid mobile number (must be 10 digits starting with 6-9).';
-        }
-        if ($email === '') {
-            return 'Email is required.';
-        }
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 254) {
-            return 'Invalid email address.';
-        }
-        if (!in_array($student['gender'], ['MALE','FEMALE','OTHERS'], true)) {
-            return 'Invalid gender.';
-        }
-        if (!in_array($student['category'], ['GENERAL','OBC','SC','ST'], true)) {
-            return 'Invalid category (must be GENERAL, OBC, SC, or ST).';
-        }
-        if (!in_array($student['highest_qualification'], ['8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE'], true)) {
-            return 'Invalid highest qualification.';
-        }
-        if (!is_bool($student['has_disability']) || !is_bool($student['economically_weaker_section'])) {
-            return 'has_disability and economically_weaker_section must be boolean.';
-        }
-        if (!DateValue::isValid($dob) || $dob > $admittedOn) {
-            return 'Invalid date of birth.';
-        }
-        if ($student['economically_weaker_section'] && $student['category'] !== 'GENERAL') {
-            return 'EWS applies only to the General (unreserved) category.';
-        }
-        
-        $stateCategories = ['UR', 'EWS', 'BC', 'EBC', 'RCG', 'SC', 'ST'];
-        if (!in_array($student['state_reservation_category'], $stateCategories, true) || !is_bool($student['bihar_domicile'])) {
-            return 'Invalid state reservation category or domicile.';
-        }
-        $stateError = match (true) {
-            $student['state_reservation_category'] === 'RCG' && $student['gender'] !== 'FEMALE' => 'RCG applies only to female trainees.',
-            ($student['state_reservation_category'] === 'SC') !== ($student['category'] === 'SC') => 'SC must be chosen in both SIDH and Bihar categories.',
-            ($student['state_reservation_category'] === 'ST') !== ($student['category'] === 'ST') => 'ST must be chosen in both SIDH and Bihar categories.',
-            $student['state_reservation_category'] === 'EWS' && !($student['category'] === 'GENERAL' && $student['economically_weaker_section']) => 'Bihar EWS needs SIDH category General with EWS Yes.',
-            default => null,
-        };
-        if ($stateError !== null) {
-            return $stateError;
-        }
-        
-        if (!in_array($student['trainee_type'], ['PRIVATE','TRAINEE'], true)) {
-            return 'Invalid trainee_type.';
-        }
-        if (!DateValue::isValid($admittedOn)) {
-            return 'Invalid admitted_on date.';
-        }
-        
-        return null;
+        return ['success' => true, 'data' => [
+            'id' => $saved['id'],
+            'application_number' => $saved['application_number'],
+            'student_id' => $saved['student_id'],
+            'type' => 'admission',
+        ]];
     }
-    
-    private function lockAdmissionBatchForBulk(int $instituteId, int $batchId): array
+
+    /** Turns CSV text into the admission form's request. Throws InvalidArgumentException naming the columns to correct. */
+    private function admissionPayload(int $instituteId, array $input): array
     {
-        $query = $this->db->prepare(
-            "SELECT b.*, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
-                    t.duration_months, u.unit_number, s.shift_number, g.is_dst_affiliated, g.status AS itsu_status,
-                    ai.status AS intake_status, t.status AS trade_status, s.status AS shift_status, u.status AS unit_status,
-                    u.affiliation_status, u.affiliation_order_number
+        $batch = $this->db->prepare(
+            'SELECT acs.session_code, g.is_dst_affiliated
              FROM batches b
-             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
-             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
-             JOIN cts_trades t ON t.id = u.cts_trade_id
-             JOIN shifts s ON s.id = g.shift_id
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
-             WHERE b.id = ? AND b.institute_id = ? FOR UPDATE"
+             JOIN academic_sessions acs ON acs.id = ai.academic_session_id
+             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+             WHERE b.id = ? AND b.institute_id = ?'
         );
-        $query->execute([$batchId, $instituteId]);
-        $batch = $query->fetch();
-        if (!$batch) {
-            throw new Exception('Batch not found.');
+        $batch->execute([(int) ($input['batch_id'] ?? 0), $instituteId]);
+        $batchRow = $batch->fetch();
+        if (!$batchRow) {
+            throw new InvalidArgumentException('Batch not found.');
         }
-        if ($batch['intake_status'] !== 'ACTIVE' || $batch['itsu_status'] !== 'ACTIVE'
-            || $batch['trade_status'] !== 'ACTIVE' || $batch['shift_status'] !== 'ACTIVE'
-            || $batch['unit_status'] !== 'ACTIVE' || $batch['affiliation_status'] !== 'AFFILIATED'
-            || trim((string) $batch['affiliation_order_number']) === '') {
-            throw new Exception('Batch is not eligible for admissions (intake/ITSU/trade/unit must be active and affiliated).');
+
+        $problems = [];
+        $row = [];
+        foreach (self::IMPORT_COLUMNS as $name => [$required]) {
+            $value = trim((string) ($input[$name] ?? ''));
+            if ($value === '') {
+                if ($required) $problems[] = "{$name} is blank";
+                $row[$name] = null;
+            } elseif (in_array($name, self::IMPORT_YES_NO, true)) {
+                $row[$name] = match (strtoupper($value)) { 'YES', 'Y' => true, 'NO', 'N' => false, default => null };
+                if ($row[$name] === null) $problems[] = "{$name} must be Yes or No";
+            } elseif (in_array($name, self::IMPORT_DATES, true)) {
+                // Spreadsheets in India write 01-08-2026 as day, month, year.
+                $row[$name] = preg_match('#^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$#', $value, $m) === 1 ? sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]) : $value;
+                if (!DateValue::isValid($row[$name])) $problems[] = "{$name} must be a date as DD-MM-YYYY or YYYY-MM-DD";
+            } elseif (isset(self::IMPORT_CHOICES[$name])) {
+                $row[$name] = strtoupper($value);
+                if ($name !== 'blood_group') $row[$name] = preg_replace('/[\s-]+/', '_', $row[$name]);
+                if (!in_array($row[$name], self::IMPORT_CHOICES[$name], true)) $problems[] = "{$name} must be one of " . implode(', ', self::IMPORT_CHOICES[$name]);
+            } else {
+                $row[$name] = $value;
+            }
         }
-        return $batch;
-    }
-    
-    private function approvedAdmissionCount(int $instituteId, int $batchId): int
-    {
-        $stmt = $this->db->prepare("SELECT COUNT(*) FROM admissions WHERE institute_id = ? AND batch_id = ? AND admission_status = 'APPROVED'");
-        $stmt->execute([$instituteId, $batchId]);
-        return (int) $stmt->fetchColumn();
-    }
-    
-    private function requireTradeEntryForBulk(array $batchRow, array $student): void
-    {
-        $tradeMinAge = (int) $batchRow['duration_months']; // duration_months is used as a proxy, but we need actual min age
-        // Get the trade's minimum age from cts_trades
-        $tradeStmt = $this->db->prepare("SELECT min_age FROM cts_trades WHERE id = ?");
-        $tradeStmt->execute([$batchRow['cts_trade_id']]);
-        $minAge = $tradeStmt->fetchColumn();
-        if (!$minAge) {
-            // Fallback: typical minimum age for most trades is 14
-            $minAge = 14;
+        // The form reports these two only as "Student details are invalid"; name them here.
+        if ($row['mobile_number'] !== null && !preg_match('/^[6-9][0-9]{9}$/D', $row['mobile_number'])) $problems[] = 'mobile_number must be 10 digits beginning with 6 to 9';
+        if ($row['email'] !== null && !filter_var($row['email'], FILTER_VALIDATE_EMAIL)) $problems[] = 'email is not a valid address';
+        if ($problems !== []) {
+            throw new InvalidArgumentException('Correct these columns: ' . implode('; ', $problems) . '.');
         }
-        $dob = new DateTimeImmutable($student['date_of_birth']);
-        $sessionStart = new DateTimeImmutable($batchRow['training_start_date']);
-        $age = $sessionStart->diff($dob)->y;
-        if ($age < $minAge) {
-            throw new Exception("{$batchRow['trade_name']} requires a minimum age of {$minAge} years on the session start date {$batchRow['training_start_date']}.");
-        }
-        // Max age check (typically 40 for most trades)
-        $maxAge = 40;
-        if ($age > $maxAge) {
-            throw new Exception("{$batchRow['trade_name']} allows a maximum age of {$maxAge} years on the session start date {$batchRow['training_start_date']}.");
-        }
-    }
-    
-    private function findOrCreateStudentForBulk(int $instituteId, array $student): int
-    {
-        $pdo = $this->db;
-        // Check for existing student by mobile (unique per institute)
-        $find = $pdo->prepare('SELECT id FROM students WHERE institute_id = ? AND mobile_number = ? LIMIT 1');
-        $find->execute([$instituteId, $student['mobile_number']]);
-        $existingId = $find->fetchColumn();
-        
-        if ($existingId) {
-            // Student exists - verify details match for non-legacy fields
-            $check = $pdo->prepare('SELECT * FROM students WHERE id = ? AND institute_id = ?');
-            $check->execute([$existingId, $instituteId]);
-            $existing = $check->fetch();
-            // For bulk import, we allow updating address/state fields if they were legacy placeholders
-            $legacy = $existing['perm_address_line'] === null || str_starts_with($existing['perm_address_line'], 'BULK IMPORT');
-            $stateMissing = $existing['state_reservation_category'] === null;
-            return (int) $existingId;
-        }
-        
-        // Create new student
-        $studentForInsert = $student;
-        unset($studentForInsert['non_domicile_quota_flag'], $studentForInsert['quota_type_applied'], $studentForInsert['admitted_on'], $studentForInsert['trainee_type']);
-        $cols = array_keys($studentForInsert);
-        $placeholders = implode(', ', array_fill(0, count($cols), '?'));
-        $insert = $pdo->prepare("INSERT INTO students (institute_id, " . implode(', ', $cols) . ") VALUES (?, {$placeholders})");
-        $values = [$instituteId];
-        foreach ($studentForInsert as $v) {
-            $values[] = is_bool($v) ? (int) $v : $v;
-        }
-        $insert->execute($values);
-        return (int) $pdo->lastInsertId();
-    }
-    
-    private function saveBulkQualifications(int $instituteId, int $studentId, string $highestQual, int $userId): array
-    {
-        // Save a single qualification record for the highest qualification
-        $qual = [
-            'qualification_level' => $highestQual,
-            'subject_basis' => 'ANY',
-            'vocational_subject' => null,
-            'vocational_sector' => null,
-            'equivalence_basis' => null,
-            'board_university' => 'BULK IMPORT',
-            'institution_name' => 'BULK IMPORT - TO BE UPDATED',
-            'roll_number' => 'BULK-' . $studentId,
-            'passing_year' => (int) date('Y') - 2,
-            'total_marks' => '0.00',
-            'obtained_marks' => '0.00',
-            'subject_marks' => [],
+
+        $pick = static fn(array $names): array => array_intersect_key($row, array_flip($names));
+        return [
+            ...$pick(['admitted_on', 'trainee_type', 'admission_source', 'medical_fitness_certified', 'admission_undertaking', 'anti_ragging_undertaking',
+                'bc_ebc_certificate_number', 'bc_ebc_certificate_issue_date', 'caste_certificate_authority', 'ews_certificate_number', 'residential_certificate_number',
+                'other_quota', 'other_quota_detail', 'iticat_roll_number', 'iticat_rank', 'iticat_registration_number', 'allotment_letter_number',
+                'allotment_round', 'hostel_required']),
+            'batch_id' => (int) $input['batch_id'],
+            'dgt_session_code' => (string) $batchRow['session_code'],
+            'is_dual_mode' => (bool) $batchRow['is_dst_affiliated'],
+            'student' => [
+                ...$pick(['full_name', 'father_guardian_name', 'mother_name', 'date_of_birth', 'gender', 'mobile_number', 'email', 'nationality',
+                    'aadhaar_not_available', 'category', 'economically_weaker_section', 'state_reservation_category', 'bihar_domicile', 'has_disability',
+                    'highest_qualification', 'perm_address_line', 'perm_village_city', 'perm_post_office', 'perm_police_station', 'perm_block_locality',
+                    'perm_district', 'perm_state', 'perm_pin_code', 'guardian_name', 'alternate_mobile', 'marital_status', 'blood_group', 'religion',
+                    'pwd_category', 'pwd_percentage', 'udid_number']),
+                'uid_number' => isset($input['uid_cipher']) ? AadhaarVault::reveal((string) $input['uid_cipher']) : null,
+                // The file carries one address; another correspondence address, bank details and APAAR are added through Edit.
+                'corr_same_as_permanent' => true,
+            ],
+            'qualifications' => [[
+                ...$pick(['qualification_level', 'subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis', 'board_university',
+                    'institution_name', 'passing_year', 'total_marks', 'obtained_marks', 'cgpa', 'mathematics_passed', 'science_passed']),
+                'roll_number' => $row['qualification_roll_number'],
+                'certificate_number' => $row['qualification_certificate_number'],
+            ]],
+            'eligibility_qualification' => $row['qualification_level'],
+            'declaration' => ['accepted' => $row['declaration_accepted'], 'declared_by' => $row['declared_by'],
+                'declared_by_name' => $row['declared_by_name'], 'place' => $row['declared_place']],
         ];
-        
-        $insert = $this->db->prepare(
-            "INSERT INTO student_qualifications (institute_id, student_id, qualification_level, subject_basis, vocational_subject,
-             vocational_sector, equivalence_basis, board_university, institution_name, roll_number, passing_year,
-             total_marks, obtained_marks, subject_marks, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        );
-        $insert->execute([
-            $instituteId, $studentId, $qual['qualification_level'], $qual['subject_basis'],
-            $qual['vocational_subject'], $qual['vocational_sector'], $qual['equivalence_basis'],
-            $qual['board_university'], $qual['institution_name'], $qual['roll_number'],
-            $qual['passing_year'], $qual['total_marks'], $qual['obtained_marks'],
-            json_encode($qual['subject_marks']), $userId
-        ]);
-        return [$highestQual => (int) $this->db->lastInsertId()];
     }
-    
-    private function nextApplicationNumber(int $instituteId, int $dgtSession): string
-    {
-        return DocumentNumber::nextApplicationNumber($this->db, $instituteId, $dgtSession);
-    }
-    
+
     // --- Bulk Payment Processor ---
     
     private function processBulkPayment(int $instituteId, int $userId, int $operationId, int $itemId, array $input): array
@@ -790,7 +660,11 @@ final class BulkOperationsApi extends ApiModule
         $sql = "SELECT i.* FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE " . implode(' AND ', $where) . " ORDER BY i.row_number";
         $stmt = $this->db->prepare($sql);
         $stmt->execute(array_merge([$instituteId], $params));
-        ApiResponse::json(['data' => $stmt->fetchAll()]);
+        ApiResponse::json(['data' => array_map(static function (array $row): array {
+            $row['input_data'] = json_decode((string) $row['input_data'], true);
+            unset($row['input_data']['uid_cipher']);
+            return $row;
+        }, $stmt->fetchAll())]);
     }
     
     public function listBulkOperations(array $session, int $instituteId): never
@@ -821,6 +695,12 @@ final class BulkOperationsApi extends ApiModule
             return true;
         }
         
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/admissions/columns$#', $path, $m) === 1 && $method === 'GET') {
+            if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
+            $this->importColumns($session, (int) $m[1]);
+            return true;
+        }
+
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/admissions/([1-9][0-9]*)/process$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
             $this->processBulkOperation($session, (int) $m[1], (int) $m[2]);

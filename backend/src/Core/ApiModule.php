@@ -81,10 +81,10 @@ abstract class ApiModule
     }
 
     /** @return array<string, mixed> */
-    protected function validatedBody(): array
+    protected function validatedBody(int $maxText = 50000): array
     {
         $body = $this->request->body();
-        $errors = ApiValidator::requestBodyErrors($body);
+        $errors = ApiValidator::requestBodyErrors($body, $maxText);
         if ($errors !== []) {
             ApiResponse::error('VALIDATION_FAILED', 'Request data has an invalid structure.', 422, ['fields' => $errors]);
         }

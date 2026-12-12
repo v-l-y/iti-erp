@@ -4,7 +4,7 @@ declare(strict_types=1);
 final class ApiValidator
 {
     /** @return array<string, string> */
-    public static function requestBodyErrors(array $data): array
+    public static function requestBodyErrors(array $data, int $maxText = 50000): array
     {
         $errors = [];
         foreach ($data as $field => $value) {
@@ -12,7 +12,7 @@ final class ApiValidator
                 $errors['body'] = 'Request field names must be valid identifiers of at most 64 characters.';
                 continue;
             }
-            self::inspectValue($value, $field, 0, $errors);
+            self::inspectValue($value, $field, 0, $errors, $maxText);
         }
         return $errors;
     }
@@ -122,7 +122,7 @@ final class ApiValidator
     }
 
     /** @param array<string, string> $errors */
-    private static function inspectValue(mixed $value, string $path, int $depth, array &$errors): void
+    private static function inspectValue(mixed $value, string $path, int $depth, array &$errors, int $maxText): void
     {
         if ($depth > 16) {
             $errors[$path] = 'Nested request data is too deep.';
@@ -130,8 +130,8 @@ final class ApiValidator
         }
         if (is_string($value)) {
             $length = preg_match_all('/./us', $value);
-            if ($length === false || $length > 50000) {
-                $errors[$path] = 'Text is invalid or exceeds 50000 characters.';
+            if ($length === false || $length > $maxText) {
+                $errors[$path] = "Text is invalid or exceeds {$maxText} characters.";
             }
             return;
         }
@@ -150,7 +150,7 @@ final class ApiValidator
                     $errors[$childPath] = 'Nested field names must be valid identifiers of at most 64 characters.';
                     continue;
                 }
-                self::inspectValue($child, $childPath, $depth + 1, $errors);
+                self::inspectValue($child, $childPath, $depth + 1, $errors, $maxText);
             }
         }
     }

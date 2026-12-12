@@ -1,8 +1,37 @@
 <?php
 declare(strict_types=1);
 
+/** An API error raised while ApiResponse::capture() runs; it carries what the response would have said. */
+final class ApiResponseException extends RuntimeException
+{
+    public function __construct(
+        public readonly string $errorCode,
+        string $message,
+        public readonly int $status,
+        public readonly array $details = [],
+    ) {
+        parent::__construct($message);
+    }
+}
+
 final class ApiResponse
 {
+    private static bool $capturing = false;
+
+    /**
+     * Runs endpoint logic for one row of a bulk operation: an API error is thrown as ApiResponseException instead of
+     * ending the request, so the next row can still be processed.
+     */
+    public static function capture(callable $work): mixed
+    {
+        self::$capturing = true;
+        try {
+            return $work();
+        } finally {
+            self::$capturing = false;
+        }
+    }
+
     public static function json(array $data, int $status = 200): never
     {
         // Every response ends the request. A transaction still open here was not committed (an error path returned
@@ -17,6 +46,9 @@ final class ApiResponse
 
     public static function error(string $code, string $message, int $status, array $details = []): never
     {
+        if (self::$capturing) {
+            throw new ApiResponseException($code, $message, $status, $details);
+        }
         $payload = ['error' => ['code' => $code, 'message' => $message]];
         if ($details !== []) {
             $payload['error']['details'] = $details;

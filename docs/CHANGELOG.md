@@ -2,6 +2,13 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 12 December 2026 — Admission CSV import (owner's instruction)
+
+- The import failed on every row because the chosen batch was not stored with the rows. It now works.
+- Every row is saved by the same code as the admission form (`AcademicAdmissionApi::saveNewAdmission`), so all rules are the same. Placeholder address, board and marks are gone: a missing detail rejects the row with its reason.
+- The file is read by its column names. A template and the column list come from the server; a file with a missing, unknown or repeated column is refused as a whole. Correct rows are saved as pending applications even when other rows fail.
+- Aadhaar numbers wait for processing encrypted, are removed from the import row afterwards, and are not shown in the operation history. At most 500 trainees per file.
+
 ## 12 December 2026 — Fee management fixes (owner's instruction)
 
 - **One posting path:** single and bulk payments, waivers and refunds use `FeePosting`. Bulk rows post once (key `bulk-{operation}-{item}`); bulk waivers and refunds wait for the Principal. Bulk fee operations need `fees.view` to read, and another institute's operation is not found.

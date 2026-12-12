@@ -1220,7 +1220,17 @@ final class AcademicAdmissionApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'admission.manage');
-        $body = $this->validatedBody();
+        ApiResponse::json($this->saveNewAdmission($instituteId, (int) $session['user_id'], $this->validatedBody()), 201);
+    }
+
+    /**
+     * Validates and saves one new application (PENDING). The admission form and the CSV import both use it, so every
+     * rule is the same. The caller has checked the institute and the admission.manage permission.
+     *
+     * @return array{id: int, application_number: string, student_id: int, admission_status: string}
+     */
+    public function saveNewAdmission(int $instituteId, int $actorId, array $body): array
+    {
         $admission = $this->validateAdmissionPayload($body);
         $batchId = $admission['batch_id'];
         $sessionCode = $admission['dgt_session_code'];
@@ -1341,7 +1351,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $insertStudent->execute([$instituteId, ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($studentForInsert))]);
                 $studentId = (int) $pdo->lastInsertId();
             }
-            $qualificationIds = $this->saveQualifications($instituteId, $studentId, $admission['qualifications'], (int) $session['user_id'], null);
+            $qualificationIds = $this->saveQualifications($instituteId, $studentId, $admission['qualifications'], $actorId, null);
             $this->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], null);
             $extra = $admission['admission_extra'];
             // Column names come from validateFormV2's fixed keys, never from the request.
@@ -1357,7 +1367,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $instituteId, $studentId, $batchId, $applicationNumber, $admittedOn,
                 $traineeType, (int) $dual, $qualificationIds[$admission['eligibility_qualification']], (int) $admission['admission_undertaking'],
                 $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'], $today,
-                $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false), $session['user_id'],
+                $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false), $actorId,
                 ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($extra)),
             ]);
             $admissionId = (int) $pdo->lastInsertId();
@@ -1365,7 +1375,7 @@ final class AcademicAdmissionApi extends ApiModule
                 "INSERT INTO admission_review_history (admission_id, from_status, to_status, actor_user_id)
                  VALUES (?, NULL, 'PENDING', ?)"
             );
-            $history->execute([$admissionId, $session['user_id']]);
+            $history->execute([$admissionId, $actorId]);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -1377,7 +1387,7 @@ final class AcademicAdmissionApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'admission_status' => 'PENDING'], 201);
+        return ['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'admission_status' => 'PENDING'];
     }
 
     private const STATE_CATEGORIES = ['UR', 'EWS', 'BC', 'EBC', 'RCG', 'SC', 'ST'];
