@@ -14,7 +14,7 @@ export function feeReceiptHtml(r, institute = {}) {
   const isVoid = receiptStatus === 'VOID'
   const amount = r.received_amount ?? r.amount
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${isVoid ? 'VOID ' : ''}Fee receipt ${esc(r.receipt_number || r.id)}</title><style>
-  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#111;margin:24px;font-size:13px${isVoid ? ';border:6px solid #b91c1c' : ''}}
+  body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;color:#111;margin:24px;font-size:13px${isVoid ? ';border:6px solid #b91c1c;padding:12px' : ''}}
   .head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:12px}
   .head h1{font-size:18px;margin:0}.head small{color:#555}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin:10px 0}
@@ -22,7 +22,7 @@ export function feeReceiptHtml(r, institute = {}) {
   .grid span:first-child{color:#555}
   .amount{font-size:20px;font-weight:700;margin:12px 0}.amount small{display:block;font-size:13px;font-weight:400;margin-top:2px}
   table{width:100%;border-collapse:collapse;margin-top:8px}td,th{border:1px solid #999;padding:6px;text-align:left}
-  .void-mark{border:6px solid #b91c1c;color:#b91c1c;font-size:52px;font-weight:900;letter-spacing:10px;text-align:center;padding:8px;margin:12px 0;transform:rotate(-2deg)}
+  .void-mark{border:6px solid #b91c1c;color:#b91c1c;font-size:52px;font-weight:900;letter-spacing:10px;text-align:center;padding:8px;margin:12px 0}
   .void-reason{border:2px solid #b91c1c;background:#fef2f2;color:#991b1b;padding:8px;margin:10px 0;font-weight:600}
   .foot{margin-top:28px;display:flex;justify-content:space-between;color:#555;font-size:12px}
   .sign{margin-top:48px;text-align:right}.sign div{border-top:1px solid #111;display:inline-block;padding-top:4px}

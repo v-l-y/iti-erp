@@ -59,7 +59,7 @@ const historyTypeOptions = [
   { value: 'WAIVER_REQUEST', label: 'Waiver Request' },
   { value: 'REFUND_REQUEST', label: 'Refund Request' },
 ]
-const historyStatusOptions = ['PENDING', 'PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED'].map(value => ({ value, label: value }))
+const historyStatusOptions = ['PENDING', 'PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED'].map(value => ({ value, label: codeLabel(value) }))
 
 function getStatusSeverity(status) {
   const colors = { PENDING: 'info', PROCESSING: 'warn', COMPLETED: 'success', PARTIAL: 'warn', FAILED: 'danger' }

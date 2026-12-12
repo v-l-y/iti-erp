@@ -1,6 +1,6 @@
 // Stored codes (MALE, NOT_TRACKED, SIDH_VERIFIED, 10TH...) shown as readable words on screen.
 // Identifiers (codes, numbers, references, usernames) are never changed.
-const ACRONYMS = new Set(['OBC', 'SC', 'ST', 'EWS', 'PWD', 'CTS', 'NTC', 'SIDH', 'DET', 'AITT', 'DGT', 'ITI', 'ITSU', 'UID', 'SRN', 'PRN', 'NCVT', 'DST'])
+const ACRONYMS = new Set(['OBC', 'SC', 'ST', 'EWS', 'PWD', 'CTS', 'NTC', 'SIDH', 'DET', 'AITT', 'DGT', 'ITI', 'ITSU', 'UID', 'SRN', 'PRN', 'NCVT', 'DST', 'UPI'])
 const CODE = /^(?:[A-Z]+(?:_[A-Z]+)*|\d{1,2}TH)$/
 const IDENTIFIER_KEY = /(code|number|reference|prn|username|name|_by|^id|_id|university|college|registration|round|guardian|place)$/i
 
