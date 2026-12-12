@@ -170,8 +170,8 @@ final class BulkOperationsApi extends ApiModule
                 $result = match ($operation['operation_type']) {
                     'ADMISSION_IMPORT' => $this->createAdmissionFromBulk($instituteId, $session['user_id'], $input),
                     'PAYMENT_POSTING' => $this->processBulkPayment($instituteId, $session['user_id'], (int) $operationId, (int) $item['id'], $input),
-                    'WAIVER_REQUEST' => $this->processBulkWaiver($instituteId, $session['user_id'], (int) $operationId, (int) $item['id'], $input),
-                    'REFUND_REQUEST' => $this->processBulkRefund($instituteId, $session['user_id'], (int) $operationId, (int) $item['id'], $input),
+                    'WAIVER_REQUEST' => $this->processBulkWaiver($instituteId, (int) $session['user_id'], $input),
+                    'REFUND_REQUEST' => $this->processBulkRefund($instituteId, (int) $session['user_id'], $input),
                     default => ['success' => false, 'error' => 'Unknown operation type'],
                 };
                 
@@ -183,10 +183,16 @@ final class BulkOperationsApi extends ApiModule
                     throw new Exception($result['error']);
                 }
             } catch (Throwable $e) {
+                // Database errors go to the server log; the row shows a plain message instead of SQL text.
+                $message = $e->getMessage();
+                if ($e instanceof PDOException || $e instanceof Error) {
+                    error_log("Bulk operation {$operationId} row {$item['row_number']}: " . $message);
+                    $message = 'This row could not be saved. Check its details and enter it again.';
+                }
                 $this->db->prepare("UPDATE bulk_operation_items SET status = 'FAILED', error_message = ?, processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ?")
-                    ->execute([$e->getMessage(), $item['id'], $operationId]);
+                    ->execute([$message, $item['id'], $operationId]);
                 $failed++;
-                $errors[] = "Row {$item['row_number']}: " . $e->getMessage();
+                $errors[] = "Row {$item['row_number']}: " . $message;
             }
         }
         
@@ -590,9 +596,10 @@ final class BulkOperationsApi extends ApiModule
             'type' => 'payment',
         ]];
     }
-        // --- Bulk Waiver Processor ---
-    
-    private function processBulkWaiver(int $instituteId, int $userId, int $operationId, int $itemId, array $input): array
+
+    // --- Bulk Waiver Processor ---
+
+    private function processBulkWaiver(int $instituteId, int $userId, array $input): array
     {
         $accountId = (int) ($input['student_fee_account_id'] ?? $input['fee_account_id'] ?? 0);
         if (!$accountId) {
@@ -617,9 +624,10 @@ final class BulkOperationsApi extends ApiModule
             'status' => $result['status'],
         ]];
     }
-        // --- Bulk Refund Processor ---
-    
-    private function processBulkRefund(int $instituteId, int $userId, int $operationId, int $itemId, array $input): array
+
+    // --- Bulk Refund Processor ---
+
+    private function processBulkRefund(int $instituteId, int $userId, array $input): array
     {
         $accountId = (int) ($input['student_fee_account_id'] ?? $input['fee_account_id'] ?? 0);
         if (!$accountId) {
@@ -646,7 +654,8 @@ final class BulkOperationsApi extends ApiModule
             'status' => $result['status'],
         ]];
     }
-        // --- Batch Payment Posting ---
+
+    // --- Batch Payment Posting ---
     public function batchPayments(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);

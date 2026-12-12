@@ -168,7 +168,12 @@ async function submitBatchPayments() {
     error.value = ''
     success.value = ''
     const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/payments`, {
-      payments: paymentForm.value.payments,
+      // Rupee inputs hold numbers; the server takes exact two-decimal text.
+      payments: paymentForm.value.payments.map(payment => ({
+        ...payment,
+        amount: moneyText(payment.amount),
+        allocations: payment.allocations.map(part => ({ charge_id: part.charge_id ?? '', amount: moneyText(part.amount) })),
+      })),
     })
     success.value = `Batch payment queued: ${res.total_records} payments (Operation ID: ${res.id})`
     paymentForm.value.payments = []
@@ -191,7 +196,7 @@ async function submitWaiverRefund() {
     success.value = ''
     const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/waiver-refund`, {
       type: waiverRefundForm.value.type,
-      requests: waiverRefundForm.value.requests,
+      requests: waiverRefundForm.value.requests.map(request => ({ ...request, amount: moneyText(request.amount) })),
     })
     success.value = `Batch ${waiverRefundForm.value.type} queued: ${res.total_records} requests (Operation ID: ${res.id})`
     waiverRefundForm.value.requests = []
@@ -202,6 +207,8 @@ async function submitWaiverRefund() {
     waiverRefundLoading.value = false
   }
 }
+
+const moneyText = value => value === '' || value === null || value === undefined ? '' : Number(value).toFixed(2)
 
 function addPaymentRow() {
   paymentForm.value.payments.push({
