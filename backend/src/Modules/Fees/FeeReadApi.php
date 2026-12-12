@@ -81,9 +81,13 @@ final class FeeReadApi extends ApiModule
         if(($date!==null&&!DateValue::isValid($date))||$reason===''||strlen($reason)>500)ApiResponse::error('VALIDATION_FAILED','Due date and reason are invalid.',422);
         $pdo=$this->db;$pdo->beginTransaction();
         try{
-            $account=$pdo->prepare('SELECT next_due_date FROM student_fee_accounts WHERE id=? AND institute_id=? AND account_status=\'OPEN\' FOR UPDATE');
+            $account=$pdo->prepare('SELECT next_due_date,created_at FROM student_fee_accounts WHERE id=? AND institute_id=? AND account_status=\'OPEN\' FOR UPDATE');
             $account->execute([$accountId,$instituteId]);$row=$account->fetch();
             if(!$row){$pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_NOT_FOUND','Open fee account was not found.',404);}
+            if($date!==null){
+                $openedOn=(new DateTimeImmutable((string)$row['created_at'],new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('Y-m-d');
+                if($date<$openedOn){$pdo->rollBack();ApiResponse::error('DUE_DATE_BEFORE_ACCOUNT_OPENED','The due date cannot be earlier than the fee account opening date.',422);}
+            }
             $q=$pdo->prepare('SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');$q->execute([$instituteId,$accountId]);
             $balance=Money::parseSignedCents((string)$q->fetchColumn());
             if(($balance>0&&$date===null)||($balance<=0&&$date!==null)){
@@ -105,10 +109,14 @@ final class FeeReadApi extends ApiModule
         if($action==='reopen'&&(!DateValue::isValid($date)||$reason===''||strlen($reason)>500))ApiResponse::error('VALIDATION_FAILED','Reopening requires a due date and reason.',422);
         $pdo=$this->db;$pdo->beginTransaction();
         try{
-            $q=$pdo->prepare('SELECT account_status,next_due_date FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');
+            $q=$pdo->prepare('SELECT account_status,next_due_date,created_at FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');
             $q->execute([$accountId,$instituteId]);$row=$q->fetch();
             $expected=$action==='close'?'OPEN':'CLOSED';
             if(!$row||$row['account_status']!==$expected){$pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_STATE_INVALID','Fee account is not in the expected state.',409);}
+            if($action==='reopen'){
+                $openedOn=(new DateTimeImmutable((string)$row['created_at'],new DateTimeZone('UTC')))->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('Y-m-d');
+                if($date<$openedOn){$pdo->rollBack();ApiResponse::error('DUE_DATE_BEFORE_ACCOUNT_OPENED','The due date cannot be earlier than the fee account opening date.',422);}
+            }
             $balance=$pdo->prepare('SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');
             $balance->execute([$instituteId,$accountId]);$net=Money::parseSignedCents((string)$balance->fetchColumn());
             if(($action==='close'&&($net!==0||$row['next_due_date']!==null))||($action==='reopen'&&$net<=0)){

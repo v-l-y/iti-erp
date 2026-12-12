@@ -15,7 +15,7 @@ final class FeeWorkflowApi extends ApiModule
     private function lockPostingAccount(int $instituteId, int $accountId, bool $allowClosed = false): array
     {
         $query = $this->db->prepare(
-            'SELECT id, account_status, next_due_date FROM student_fee_accounts
+            'SELECT id, account_status, next_due_date, created_at FROM student_fee_accounts
              WHERE id = ? AND institute_id = ? FOR UPDATE'
         );
         $query->execute([$accountId, $instituteId]);
@@ -54,6 +54,14 @@ final class FeeWorkflowApi extends ApiModule
         if ($requestedDueDate !== null && !DateValue::isValid($requestedDueDate)) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
+        }
+        if ($requestedDueDate !== null) {
+            $openedOn = (new DateTimeImmutable((string) $account['created_at'], new DateTimeZone('UTC')))
+                ->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('Y-m-d');
+            if ($requestedDueDate < $openedOn) {
+                if ($this->db->inTransaction()) $this->db->rollBack();
+                ApiResponse::error('DUE_DATE_BEFORE_ACCOUNT_OPENED', 'The due date cannot be earlier than the fee account opening date.', 422);
+            }
         }
         $statement = $this->db->prepare(
             'SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries
