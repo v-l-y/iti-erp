@@ -737,14 +737,28 @@ final class BulkOperationsApi extends ApiModule
     }
     
     // --- Status & History ---
+
+    /**
+     * One bulk operation of this institute that the user may read: fee operations need fees.view, admission
+     * imports need admission.view. An operation of another institute is reported as not found.
+     */
+    private function readableOperation(array $session, int $instituteId, int $operationId): array
+    {
+        $this->authorizeInstituteAny($session, $instituteId, ['admission.view', 'fees.view']);
+        $stmt = $this->db->prepare('SELECT * FROM bulk_operations WHERE id = ? AND institute_id = ?');
+        $stmt->execute([$operationId, $instituteId]);
+        $operation = $stmt->fetch();
+        if (!$operation) {
+            ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
+        }
+        $this->authorizeInstitute($session, $instituteId,
+            $operation['operation_type'] === 'ADMISSION_IMPORT' ? 'admission.view' : 'fees.view');
+        return $operation;
+    }
+
     public function getBulkOperation(array $session, int $instituteId, int $operationId): never
     {
-        $this->authorizeInstitute($session, $instituteId, 'admission.view'); // or fees.view
-        
-        $stmt = $this->db->prepare("SELECT * FROM bulk_operations WHERE id = ? AND institute_id = ?");
-        $stmt->execute([$operationId, $instituteId]);
-        $op = $stmt->fetch();
-        if (!$op) ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
+        $op = $this->readableOperation($session, $instituteId, $operationId);
         
         // Get items summary
         $itemStmt = $this->db->prepare("SELECT i.status, COUNT(*) as count FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE i.bulk_operation_id = ? GROUP BY i.status");
@@ -757,15 +771,7 @@ final class BulkOperationsApi extends ApiModule
     
     public function getBulkOperationItems(array $session, int $instituteId, int $operationId): never
     {
-        $this->authorizeInstitute($session, $instituteId, 'admission.view');
-        
-        // The URL names an institute; the operation must be one of that institute's own.
-        // Without this check a Principal could read another institute's imported trainee rows.
-        $operation = $this->db->prepare("SELECT id FROM bulk_operations WHERE id = ? AND institute_id = ?");
-        $operation->execute([$operationId, $instituteId]);
-        if (!$operation->fetchColumn()) {
-            ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
-        }
+        $this->readableOperation($session, $instituteId, $operationId);
         
         $status = $this->request->query('status');
         $where = ['i.bulk_operation_id = ?'];
@@ -780,12 +786,15 @@ final class BulkOperationsApi extends ApiModule
     
     public function listBulkOperations(array $session, int $instituteId): never
     {
-        $this->authorizeInstitute($session, $instituteId, 'admission.view');
+        $this->authorizeInstituteAny($session, $instituteId, ['admission.view', 'fees.view']);
         
         $type = $this->request->query('type');
         $status = $this->request->query('status');
         $where = ['institute_id = ?'];
         $params = [$instituteId];
+        $userId = (int) $session['user_id'];
+        if (!$this->instituteAuthorizer->allows($userId, $instituteId, 'admission.view')) $where[] = "operation_type <> 'ADMISSION_IMPORT'";
+        if (!$this->instituteAuthorizer->allows($userId, $instituteId, 'fees.view')) $where[] = "operation_type = 'ADMISSION_IMPORT'";
         if ($type) { $where[] = 'operation_type = ?'; $params[] = $type; }
         if ($status) { $where[] = 'status = ?'; $params[] = $status; }
         
