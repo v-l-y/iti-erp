@@ -302,22 +302,20 @@ final class FeeReadApi extends ApiModule
 
         // --- Overall Summary ---
         // The ledger is totalled once per account before the join: joining the raw ledger rows would
-        // repeat each account once per entry and inflate the account counts.
+        // repeat each account once per entry and inflate the account counts. Outstanding and debit are
+        // the sum of each account's own net debit; an account in credit cannot cancel another's debt.
         $summary = $pdo->prepare(
             "SELECT
                 COUNT(DISTINCT a.id) AS total_accounts,
                 SUM(CASE WHEN a.account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
                 SUM(CASE WHEN a.account_status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_accounts,
-                SUM(CASE WHEN a.account_status = 'PENDING_STRUCTURE' THEN 1 ELSE 0 END) AS pending_structure,
-                COALESCE(SUM(l.balance), 0) AS total_outstanding,
-                COALESCE(SUM(l.debit_balance), 0) AS total_debit,
-                COALESCE(SUM(l.credit_balance), 0) AS total_credit
+                0 AS pending_structure,
+                COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_outstanding,
+                COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_debit,
+                COALESCE(SUM(GREATEST(-l.balance, 0)), 0) AS total_credit
              FROM student_fee_accounts a
              LEFT JOIN (
-                SELECT student_fee_account_id,
-                       SUM(debit_amount - credit_amount) AS balance,
-                       SUM(CASE WHEN debit_amount > credit_amount THEN debit_amount - credit_amount ELSE 0 END) AS debit_balance,
-                       SUM(CASE WHEN credit_amount > debit_amount THEN credit_amount - debit_amount ELSE 0 END) AS credit_balance
+                SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance
                 FROM student_fee_ledger_entries
                 WHERE institute_id = ?
                 GROUP BY student_fee_account_id
@@ -327,7 +325,21 @@ final class FeeReadApi extends ApiModule
         $summary->execute([$instituteId, $instituteId]);
         $overall = $summary->fetch(PDO::FETCH_ASSOC);
 
+        // An active enrollment with no fee account has no effective fee structure yet. These trainees are
+        // shown as "Pending Structure" even though no empty account row exists to count.
+        $pending = $pdo->prepare(
+            "SELECT COUNT(*) FROM enrollments e
+             WHERE e.institute_id = ? AND e.status = 'ACTIVE'
+               AND NOT EXISTS (SELECT 1 FROM student_fee_accounts a
+                               WHERE a.institute_id = e.institute_id AND a.enrollment_id = e.id)"
+        );
+        $pending->execute([$instituteId]);
+        $overall['pending_structure'] = (int) $pending->fetchColumn();
+
         // --- Collections by Month (last 12 months) ---
+        // payment_date is an India-date, so the 12-month window starts from today in Asia/Kolkata.
+        $cutoff = (new DateTimeImmutable('today', new DateTimeZone('Asia/Kolkata')))
+            ->modify('-12 months')->format('Y-m-d');
         $monthly = $pdo->prepare(
             "SELECT DATE_FORMAT(p.payment_date, '%Y-%m') AS month,
                     COUNT(*) AS payment_count,
@@ -339,10 +351,10 @@ final class FeeReadApi extends ApiModule
                     SUM(CASE WHEN p.payment_method = 'CHEQUE' THEN p.amount ELSE 0 END) AS cheque_amount,
                     SUM(CASE WHEN p.payment_method = 'OTHER' THEN p.amount ELSE 0 END) AS other_amount
              FROM fee_payments p
-             WHERE p.institute_id = ? AND p.status = 'POSTED' AND p.payment_date >= UTC_TIMESTAMP() - INTERVAL 12 MONTH
+             WHERE p.institute_id = ? AND p.status = 'POSTED' AND p.payment_date >= ?
              GROUP BY month ORDER BY month"
         );
-        $monthly->execute([$instituteId]);
+        $monthly->execute([$instituteId, $cutoff]);
         $monthlyData = $monthly->fetchAll();
 
         // --- Collections by Batch/Trade ---
@@ -350,9 +362,9 @@ final class FeeReadApi extends ApiModule
             "SELECT b.id AS batch_id, b.batch_code, t.trade_name, t.dgt_trade_code, s.shift_name, u.unit_number,
                     COUNT(DISTINCT a.id) AS accounts,
                     SUM(CASE WHEN a.account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
-                    COALESCE(SUM(l.balance), 0) AS outstanding,
-                    COALESCE(SUM(l.debit_balance), 0) AS debit_balance,
-                    COALESCE(SUM(l.credit_balance), 0) AS credit_balance
+                    COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS outstanding,
+                    COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS debit_balance,
+                    COALESCE(SUM(GREATEST(-l.balance, 0)), 0) AS credit_balance
              FROM student_fee_accounts a
              JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
              JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
@@ -362,10 +374,7 @@ final class FeeReadApi extends ApiModule
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
              LEFT JOIN (
-                SELECT student_fee_account_id,
-                       SUM(debit_amount - credit_amount) AS balance,
-                       SUM(CASE WHEN debit_amount > credit_amount THEN debit_amount - credit_amount ELSE 0 END) AS debit_balance,
-                       SUM(CASE WHEN credit_amount > debit_amount THEN credit_amount - debit_amount ELSE 0 END) AS credit_balance
+                SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance
                 FROM student_fee_ledger_entries
                 WHERE institute_id = ?
                 GROUP BY student_fee_account_id
@@ -378,7 +387,7 @@ final class FeeReadApi extends ApiModule
         $batchData = $byBatch->fetchAll();
 
         // --- Aging Analysis (buckets by next_due_date) ---
-        $today = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d');
+        $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
         $aging = $pdo->prepare(
             "SELECT
                 SUM(CASE WHEN a.next_due_date IS NULL AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS no_due_date,

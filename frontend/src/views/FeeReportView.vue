@@ -177,6 +177,11 @@ const metrics = computed(() => data.value ? [
             <DataTable v-if="data.recent_receipts?.length" :value="data.recent_receipts" responsive-layout="scroll">
               <Column field="receipt_number" header="Receipt" />
               <Column field="receipt_book_number" header="Receipt book no." />
+              <Column field="status" header="Status">
+                <template #body="{ data }">
+                  <Tag :value="data.status" :severity="data.status === 'VOID' ? 'danger' : 'success'" />
+                </template>
+              </Column>
               <Column field="payment_number" header="Payment #" />
               <Column field="full_name" header="Student" />
               <Column header="Amount"><template #body="{ data }">{{ rupee(data.received_amount) }}</template></Column>
