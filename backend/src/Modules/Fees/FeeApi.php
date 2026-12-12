@@ -400,7 +400,7 @@ final class FeeApi extends ApiModule
         }
         $pdo->beginTransaction();
         try {
-            $query = $pdo->prepare("SELECT opening_balance, opened_by FROM cash_drawer_sessions WHERE id = ? AND institute_id = ? AND status = 'OPEN' FOR UPDATE");
+            $query = $pdo->prepare("SELECT opened_by FROM cash_drawer_sessions WHERE id = ? AND institute_id = ? AND status = 'OPEN' FOR UPDATE");
             $query->execute([$drawerId, $instituteId]);
             $drawer = $query->fetch();
             if (!$drawer) {
@@ -413,21 +413,14 @@ final class FeeApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('DRAWER_NOT_YOURS', 'Only the collector who opened this drawer or a user with fee approval can close it.', 403);
             }
-            $movements = $pdo->prepare(
-                "SELECT COALESCE(SUM(CASE WHEN movement_type IN ('PAYMENT_IN','ADJUSTMENT_IN') THEN amount ELSE -amount END),0)
-                 FROM cash_drawer_movements WHERE institute_id = ? AND cash_drawer_session_id = ?"
-            );
-            $movements->execute([$instituteId, $drawerId]);
-            $openingCents = Money::parseCents((string) $drawer['opening_balance']);
-            $movementCents = Money::parseSignedCents((string) $movements->fetchColumn());
-            if ($openingCents === false || $movementCents === false) {
-                throw new RuntimeException('Invalid cash drawer balance.');
-            }
-            $expected = $openingCents + $movementCents;
+            $expected = CashDrawer::balanceCents($pdo, $instituteId, (int) $drawerId);
             $difference = $actual - $expected;
-            if ($difference !== 0 && ($note === null || $note === '')) {
+            $other = (int) $drawer['opened_by'] !== (int) $session['user_id'];
+            if (($difference !== 0 || $other) && ($note === null || $note === '')) {
                 $pdo->rollBack();
-                ApiResponse::error('DRAWER_REASON_REQUIRED', 'A reason is required when the counted cash differs from the expected balance.', 422);
+                ApiResponse::error('DRAWER_REASON_REQUIRED', $other
+                    ? 'Write a closing note when you close another collector\'s drawer.'
+                    : 'A reason is required when the counted cash differs from the expected balance.', 422);
             }
             $close = $pdo->prepare(
                 "UPDATE cash_drawer_sessions SET closed_by = ?, closed_at = UTC_TIMESTAMP(),
