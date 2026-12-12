@@ -200,18 +200,30 @@ final class FeeReadApi extends ApiModule
         );
     }
 
+    /** Adds the fee heads each payment was applied to, with their amounts (shown in the details and on the receipt). */
+    private function withFeeItems(int $instituteId,array $rows,string $paymentKey):array
+    {
+        $stmt=$this->db->prepare(
+            'SELECT pa.fee_payment_id,h.head_code,h.head_name,pa.allocated_amount AS amount
+             FROM fee_payment_allocations pa
+             JOIN student_fee_charges c ON c.id=pa.student_fee_charge_id AND c.institute_id=pa.institute_id
+             JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
+             WHERE pa.institute_id=? ORDER BY pa.id'
+        );
+        $stmt->execute([$instituteId]);$items=[];
+        foreach($stmt->fetchAll() as $item)$items[$item['fee_payment_id']][]=['head_code'=>$item['head_code'],'head_name'=>$item['head_name'],'amount'=>$item['amount']];
+        foreach($rows as &$row)$row['fee_items']=$items[$row[$paymentKey]]??[];
+        unset($row);
+        return $rows;
+    }
+
     public function feePaymentRegistry(array $session,int $instituteId):never
     {
         $this->authorizeInstitute($session,$instituteId,'fees.view');
         $stmt=$this->db->prepare(
             'SELECT p.id,p.student_fee_account_id,p.payment_number,p.amount,p.payment_method,
-                    p.reference_number,p.payment_date,p.status,st.full_name,r.receipt_number,r.receipt_book_number,r.status AS receipt_status,
+                    p.reference_number,p.payment_date,p.status,st.full_name,r.receipt_number,r.receipt_book_number,r.status AS receipt_status,r.void_reason,
                     ad.application_number,t.trade_name,
-                    (SELECT GROUP_CONCAT(DISTINCT h.head_name ORDER BY h.head_name SEPARATOR \', \')
-                     FROM fee_payment_allocations pa
-                     JOIN student_fee_charges c ON c.id=pa.student_fee_charge_id AND c.institute_id=pa.institute_id
-                     JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
-                     WHERE pa.institute_id=p.institute_id AND pa.fee_payment_id=p.id) AS fee_heads,
                     (SELECT username FROM users WHERE users.id=p.collected_by) AS issued_by
              FROM fee_payments p
              JOIN student_fee_accounts fa ON fa.id=p.student_fee_account_id AND fa.institute_id=p.institute_id
@@ -225,7 +237,7 @@ final class FeeReadApi extends ApiModule
              LEFT JOIN fee_receipts r ON r.payment_id=p.id AND r.institute_id=p.institute_id
              WHERE p.institute_id=? ORDER BY p.payment_date DESC,p.id DESC'
         );
-        $stmt->execute([$instituteId]);ApiResponse::json(['data'=>$stmt->fetchAll()]);
+        $stmt->execute([$instituteId]);ApiResponse::json(['data'=>$this->withFeeItems($instituteId,$stmt->fetchAll(),'id')]);
     }
 
     public function feeReceiptRegistry(array $session,int $instituteId):never
@@ -235,11 +247,6 @@ final class FeeReadApi extends ApiModule
             'SELECT r.id,r.student_fee_account_id,r.payment_id,r.receipt_number,r.receipt_book_number,r.received_amount,
                     r.payment_method,r.payment_reference,r.issued_at,r.status,r.voided_at,r.void_reason,
                     st.full_name,p.payment_number,ad.application_number,t.trade_name,
-                    (SELECT GROUP_CONCAT(DISTINCT h.head_name ORDER BY h.head_name SEPARATOR \', \')
-                     FROM fee_payment_allocations pa
-                     JOIN student_fee_charges c ON c.id=pa.student_fee_charge_id AND c.institute_id=pa.institute_id
-                     JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
-                     WHERE pa.institute_id=p.institute_id AND pa.fee_payment_id=p.id) AS fee_heads,
                     (SELECT username FROM users WHERE users.id=r.issued_by) AS issued_by
              FROM fee_receipts r
              JOIN student_fee_accounts fa ON fa.id=r.student_fee_account_id AND fa.institute_id=r.institute_id
@@ -253,7 +260,7 @@ final class FeeReadApi extends ApiModule
              JOIN fee_payments p ON p.id=r.payment_id AND p.institute_id=r.institute_id
              WHERE r.institute_id=? ORDER BY r.issued_at DESC,r.id DESC'
         );
-        $stmt->execute([$instituteId]);ApiResponse::json(['data'=>$stmt->fetchAll()]);
+        $stmt->execute([$instituteId]);ApiResponse::json(['data'=>$this->withFeeItems($instituteId,$stmt->fetchAll(),'payment_id')]);
     }
 
     public function feeLedgerRegistry(array $session,int $instituteId):never
