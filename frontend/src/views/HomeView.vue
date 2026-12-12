@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
+import { codeLabel } from '../lib/labels'
 import { formatIst, rupee } from '../lib/datetime'
 
 const route = useRoute()
@@ -286,10 +287,10 @@ function go(path) {
                   <Column field="full_name" header="Trainee" />
                   <Column field="batch_code" header="Batch" />
                   <Column header="Status">
-                    <template #body="{ data: row }"><Tag :value="row.admission_status" :severity="getStatusSeverity(row.admission_status)" /></template>
+                    <template #body="{ data: row }"><Tag :value="codeLabel(row.admission_status)" :severity="getStatusSeverity(row.admission_status)" /></template>
                   </Column>
                   <Column header="Portal">
-                    <template #body="{ data: row }"><Tag :value="row.portal_status" :severity="getPortalSeverity(row.portal_status)" /></template>
+                    <template #body="{ data: row }"><Tag :value="codeLabel(row.portal_status)" :severity="getPortalSeverity(row.portal_status)" /></template>
                   </Column>
                   <Column header="Date">
                     <template #body="{ data: row }">{{ formatIst(row.created_at) }}</template>
@@ -304,7 +305,7 @@ function go(path) {
                   <Column header="Amount">
                     <template #body="{ data: row }">{{ rupee(row.amount) }}</template>
                   </Column>
-                  <Column field="payment_method" header="Method" />
+                  <Column field="payment_method" header="Method"><template #body="{ data: row }">{{ codeLabel(row.payment_method) }}</template></Column>
                   <Column header="Date">
                     <template #body="{ data: row }">{{ formatIst(row.payment_date) }}</template>
                   </Column>
@@ -319,7 +320,7 @@ function go(path) {
                     <template #body="{ data: row }">Year {{ row.course_year }}</template>
                   </Column>
                   <Column header="Result">
-                    <template #body="{ data: row }"><Tag :value="row.result_status" :severity="getResultSeverity(row.result_status)" /></template>
+                    <template #body="{ data: row }"><Tag :value="codeLabel(row.result_status)" :severity="getResultSeverity(row.result_status)" /></template>
                   </Column>
                   <Column header="Declared">
                     <template #body="{ data: row }">{{ formatIst(row.result_declared_on) }}</template>

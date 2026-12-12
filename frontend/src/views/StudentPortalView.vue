@@ -208,7 +208,7 @@ const getStatusColor = (status) => {
                 </span>
                 <div class="flex flex-column">
                   <span class="font-medium">Payment {{ p.payment_number }}</span>
-                  <span class="text-color-secondary text-sm">{{ rupee(p.amount) }} · {{ p.payment_method }} · {{ formatDate(p.payment_date) }}</span>
+                  <span class="text-color-secondary text-sm">{{ rupee(p.amount) }} · {{ codeLabel(p.payment_method) }} · {{ formatDate(p.payment_date) }}</span>
                 </div>
               </div>
             </div>
@@ -368,7 +368,7 @@ const getStatusColor = (status) => {
             <Column field="receipt_book_number" header="Receipt book no." />
             <Column field="payment_number" header="Payment #" />
             <Column header="Amount"><template #body="{ data }">{{ rupee(data.amount) }}</template></Column>
-            <Column field="payment_method" header="Method" />
+            <Column field="payment_method" header="Method"><template #body="{ data }">{{ codeLabel(data.payment_method) }}</template></Column>
             <Column header="Date"><template #body="{ data }">{{ formatDate(data.payment_date) }}</template></Column>
             <Column header="Status"><template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="getStatusColor(data.status)" /></template></Column>
           </DataTable>

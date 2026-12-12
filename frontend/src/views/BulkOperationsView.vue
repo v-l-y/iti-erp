@@ -3,6 +3,7 @@ import { onMounted, ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
+import { codeLabel } from '../lib/labels'
 import { formatIst } from '../lib/datetime'
 
 const route = useRoute()
@@ -46,8 +47,8 @@ const tabs = [
   { id: 'history', label: 'Operation History', icon: 'pi pi-history' },
 ]
 
-const paymentMethods = ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE', 'OTHER'].map(value => ({ value, label: value }))
-const refundMethods = ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'].map(value => ({ value, label: value }))
+const paymentMethods = ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE', 'OTHER'].map(value => ({ value, label: codeLabel(value) }))
+const refundMethods = ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'].map(value => ({ value, label: codeLabel(value) }))
 const historyTypeOptions = [
   { value: 'ADMISSION_IMPORT', label: 'Admission Import' },
   { value: 'PAYMENT_POSTING', label: 'Payment Posting' },
@@ -391,9 +392,11 @@ onMounted(() => {
         <Message v-else-if="historyError" severity="error" class="error-notice" :closable="false">{{ historyError }}</Message>
         <DataTable v-else :value="operations" responsive-layout="scroll" sort-field="created_at" :sort-order="-1">
           <Column field="id" header="ID" :sortable="true" style="width: 80px" />
-          <Column field="operation_type" header="Type" :sortable="true" style="width: 180px" />
+          <Column field="operation_type" header="Type" :sortable="true" style="width: 180px">
+            <template #body="{ data }">{{ codeLabel(data.operation_type) }}</template>
+          </Column>
           <Column field="status" header="Status" :sortable="true" style="width: 130px">
-            <template #body="{ data }"><Tag :value="data.status" :severity="getStatusSeverity(data.status)" /></template>
+            <template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="getStatusSeverity(data.status)" /></template>
           </Column>
           <Column field="total_records" header="Total Records" :sortable="true" style="width: 130px" />
           <Column field="processed_records" header="Processed" :sortable="true" style="width: 100px" />
@@ -423,7 +426,7 @@ onMounted(() => {
         </DataTable>
 
         <div v-if="selectedOperation" class="mt-4 flex flex-column gap-2">
-          <h3 class="m-0 text-lg font-bold">Operation Items (Operation #{{ selectedOperation.id }} - {{ selectedOperation.operation_type }})</h3>
+          <h3 class="m-0 text-lg font-bold">Operation Items (Operation #{{ selectedOperation.id }} - {{ codeLabel(selectedOperation.operation_type) }})</h3>
           <div v-if="itemsLoading" class="flex justify-content-center py-4">
             <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading items"></i>
           </div>
@@ -431,7 +434,7 @@ onMounted(() => {
           <DataTable v-else :value="operationItems" responsive-layout="scroll">
             <Column field="row_number" header="Row" :sortable="true" style="width: 80px" />
             <Column field="status" header="Status" :sortable="true" style="width: 130px">
-              <template #body="{ data }"><Tag :value="data.status" :severity="getItemStatusSeverity(data.status)" /></template>
+              <template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="getItemStatusSeverity(data.status)" /></template>
             </Column>
             <Column field="input_data" header="Input Data" style="width: 400px">
               <template #body="{ data }"><pre class="surface-100 border-round p-2 m-0" style="max-height: 200px; overflow: auto; font-size: 0.75rem;">{{ JSON.stringify(data.input_data, null, 2) }}</pre></template>

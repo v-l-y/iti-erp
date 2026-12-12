@@ -3,6 +3,7 @@ import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
+import { codeLabel } from '../lib/labels'
 import { rupee, formatIst } from '../lib/datetime'
 
 const route = useRoute()
@@ -179,13 +180,13 @@ const metrics = computed(() => data.value ? [
               <Column field="receipt_book_number" header="Receipt book no." />
               <Column field="status" header="Status">
                 <template #body="{ data }">
-                  <Tag :value="data.status" :severity="data.status === 'VOID' ? 'danger' : 'success'" />
+                  <Tag :value="codeLabel(data.status)" :severity="data.status === 'VOID' ? 'danger' : 'success'" />
                 </template>
               </Column>
               <Column field="payment_number" header="Payment #" />
               <Column field="full_name" header="Student" />
               <Column header="Amount"><template #body="{ data }">{{ rupee(data.received_amount) }}</template></Column>
-              <Column field="payment_method" header="Method" />
+              <Column field="payment_method" header="Method"><template #body="{ data }">{{ codeLabel(data.payment_method) }}</template></Column>
               <Column header="Issued"><template #body="{ data }">{{ formatIst(data.issued_at) }}</template></Column>
             </DataTable>
             <p v-else class="mb-0 text-color-secondary">No receipts yet.</p>
