@@ -211,11 +211,23 @@ final class FeeReadApi extends ApiModule
         $this->authorizeInstitute($session,$instituteId,'fees.view');
         $stmt=$this->db->prepare(
             'SELECT p.id,p.student_fee_account_id,p.payment_number,p.amount,p.payment_method,
-                    p.reference_number,p.payment_date,p.status,st.full_name,r.receipt_number,r.receipt_book_number
+                    p.reference_number,p.payment_date,p.status,st.full_name,r.receipt_number,r.receipt_book_number,r.status AS receipt_status,
+                    ad.application_number,t.trade_name,
+                    (SELECT GROUP_CONCAT(DISTINCT h.head_name ORDER BY h.head_name SEPARATOR \', \')
+                     FROM fee_payment_allocations pa
+                     JOIN student_fee_charges c ON c.id=pa.student_fee_charge_id AND c.institute_id=pa.institute_id
+                     JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
+                     WHERE pa.institute_id=p.institute_id AND pa.fee_payment_id=p.id) AS fee_heads,
+                    (SELECT username FROM users WHERE users.id=p.collected_by) AS issued_by
              FROM fee_payments p
              JOIN student_fee_accounts fa ON fa.id=p.student_fee_account_id AND fa.institute_id=p.institute_id
              JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id
              JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
+             JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id
+             LEFT JOIN batches b ON b.id=ad.batch_id AND b.institute_id=ad.institute_id
+             LEFT JOIN itsu_register iu ON iu.id=b.itsu_register_id AND iu.institute_id=b.institute_id
+             LEFT JOIN trade_units tu ON tu.id=iu.trade_unit_id AND tu.institute_id=iu.institute_id
+             LEFT JOIN cts_trades t ON t.id=tu.cts_trade_id
              LEFT JOIN fee_receipts r ON r.payment_id=p.id AND r.institute_id=p.institute_id
              WHERE p.institute_id=? ORDER BY p.payment_date DESC,p.id DESC'
         );
@@ -228,11 +240,22 @@ final class FeeReadApi extends ApiModule
         $stmt=$this->db->prepare(
             'SELECT r.id,r.student_fee_account_id,r.payment_id,r.receipt_number,r.receipt_book_number,r.received_amount,
                     r.payment_method,r.payment_reference,r.issued_at,r.status,r.voided_at,r.void_reason,
-                    st.full_name,p.payment_number
+                    st.full_name,p.payment_number,ad.application_number,t.trade_name,
+                    (SELECT GROUP_CONCAT(DISTINCT h.head_name ORDER BY h.head_name SEPARATOR \', \')
+                     FROM fee_payment_allocations pa
+                     JOIN student_fee_charges c ON c.id=pa.student_fee_charge_id AND c.institute_id=pa.institute_id
+                     JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
+                     WHERE pa.institute_id=p.institute_id AND pa.fee_payment_id=p.id) AS fee_heads,
+                    (SELECT username FROM users WHERE users.id=r.issued_by) AS issued_by
              FROM fee_receipts r
              JOIN student_fee_accounts fa ON fa.id=r.student_fee_account_id AND fa.institute_id=r.institute_id
              JOIN enrollments e ON e.id=fa.enrollment_id AND e.institute_id=fa.institute_id
              JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
+             JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id
+             LEFT JOIN batches b ON b.id=ad.batch_id AND b.institute_id=ad.institute_id
+             LEFT JOIN itsu_register iu ON iu.id=b.itsu_register_id AND iu.institute_id=b.institute_id
+             LEFT JOIN trade_units tu ON tu.id=iu.trade_unit_id AND tu.institute_id=iu.institute_id
+             LEFT JOIN cts_trades t ON t.id=tu.cts_trade_id
              JOIN fee_payments p ON p.id=r.payment_id AND p.institute_id=r.institute_id
              WHERE r.institute_id=? ORDER BY r.issued_at DESC,r.id DESC'
         );
