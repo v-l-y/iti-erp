@@ -3,7 +3,20 @@ import RecordDraft from '../components/RecordDraft.vue'
 import { field, text, select, date, money, note } from '../lib/fields'
 import { can, session } from '../lib/session'
 import { formatIst } from '../lib/datetime'
-import { printFeeReceipt } from '../lib/feeReceiptPrint'
+import { ref } from 'vue'
+import { apiGet } from '../lib/api'
+import { openPrintTab, printFeeReceipt } from '../lib/feeReceiptPrint'
+import { feeReportHtml, printFeeStatement } from '../lib/feeReportPrint'
+const printing=ref(false)
+// The tab opens on the click itself: a browser blocks a tab opened after waiting for the server.
+async function printReport(){
+  const tab=window.open('','_blank')
+  if(!tab)return window.alert('Allow pop-ups for this site to print the report.')
+  printing.value=true
+  try{openPrintTab(feeReportHtml(await apiGet(`/api/institutes/${session.activeInstitute.id}/fee-report`),session.activeInstitute,session.user?.username),tab)}
+  catch(error){tab.close();window.alert(`The fee report could not be loaded: ${error.message}`)}
+  finally{printing.value=false}
+}
 const methods=['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER']
 // A payment settles the account's outstanding charges oldest first; the split is shown before posting.
 const outstandingCharges=options=>(options.charge_id||[]).map(item=>item.source).filter(row=>row&&Number(row.remaining)>0).sort((a,b)=>Number(a.id)-Number(b.id))
@@ -26,7 +39,7 @@ const definition={
     label:'Close account',when:row=>can('fees.sensitive') && row.account_status==='OPEN' && Number(row.balance)===0 && !row.next_due_date,
     confirm:row=>`Close the settled fee account for ${row.full_name}?`,
     endpoint:(row,id)=>`/api/institutes/${id}/fee-accounts/${row.id}/close`,
-  },{label:'Account history',icon:'pi pi-history',detailsEndpoint:(row,id)=>`/api/institutes/${id}/fee-accounts/${row.id}`}],submitEndpoint:(values,id)=>`/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/fee-account`,deriveValues:(values,refs)=>({enrollment_ended:(()=>{const row=refs.enrollment_id?.find(item=>Number(item.value)===Number(values.enrollment_id))?.source;return Boolean(row&&row.status!=='ACTIVE')})()}),toPayload:({recovery_reason})=>(recovery_reason?.trim()?{recovery_reason:recovery_reason.trim()}:{}),validate:(values,options)=>{const enrollment=options.enrollment_id?.find(item=>Number(item.value)===Number(values.enrollment_id))?.source;return{recovery_reason:enrollment&&enrollment.status!=='ACTIVE'&&!values.recovery_reason?.trim()?'Give the reason for opening this account after the enrollment ended.':''}},fields:[field('enrollment_id','Enrollment without a fee account','select',true,[],'Approved enrollments whose fee account is pending. An ended enrollment can be opened only to record its missed fees, with a reason.',false,{serverSearch: true, serverQuery: 'fee_account=PENDING_STRUCTURE', endpoint:id=>id?`/api/institutes/${id}/enrollments`:null,filter:row=>row.fee_account_status==='PENDING_STRUCTURE',label:row=>`#${row.id} · ${row.full_name} · ${row.batch_code}${row.status==='ACTIVE'?'':` · ${row.status} (recovery)`}`}),{...note('recovery_reason','Reason for opening after the enrollment ended'),hidden:(values)=>!values.enrollment_ended,hint:'Required for a withdrawn, cancelled or completed enrollment; kept with the account and audited.'}]},
+  },{label:'Account history',icon:'pi pi-history',detailsEndpoint:(row,id)=>`/api/institutes/${id}/fee-accounts/${row.id}`,detailActions:[{label:'Print statement',icon:'pi pi-print',run:data=>printFeeStatement(data,session.activeInstitute,session.user?.username)||window.alert('Allow pop-ups for this site to print the statement.')}]}],submitEndpoint:(values,id)=>`/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/fee-account`,deriveValues:(values,refs)=>({enrollment_ended:(()=>{const row=refs.enrollment_id?.find(item=>Number(item.value)===Number(values.enrollment_id))?.source;return Boolean(row&&row.status!=='ACTIVE')})()}),toPayload:({recovery_reason})=>(recovery_reason?.trim()?{recovery_reason:recovery_reason.trim()}:{}),validate:(values,options)=>{const enrollment=options.enrollment_id?.find(item=>Number(item.value)===Number(values.enrollment_id))?.source;return{recovery_reason:enrollment&&enrollment.status!=='ACTIVE'&&!values.recovery_reason?.trim()?'Give the reason for opening this account after the enrollment ended.':''}},fields:[field('enrollment_id','Enrollment without a fee account','select',true,[],'Approved enrollments whose fee account is pending. An ended enrollment can be opened only to record its missed fees, with a reason.',false,{serverSearch: true, serverQuery: 'fee_account=PENDING_STRUCTURE', endpoint:id=>id?`/api/institutes/${id}/enrollments`:null,filter:row=>row.fee_account_status==='PENDING_STRUCTURE',label:row=>`#${row.id} · ${row.full_name} · ${row.batch_code}${row.status==='ACTIVE'?'':` · ${row.status} (recovery)`}`}),{...note('recovery_reason','Reason for opening after the enrollment ended'),hidden:(values)=>!values.enrollment_ended,hint:'Required for a withdrawn, cancelled or completed enrollment; kept with the account and audited.'}]},
   {
     id:'reopen',menuHidden:true,serverPaging:true, writePermission:'fees.sensitive', label:'Reopen account', title:'Reopen fee account',
     description:'Select a closed account with an outstanding debit balance.',
@@ -57,6 +70,9 @@ const definition={
 </script>
 <template>
   <RecordDraft :definition="definition">
+    <template #header-actions>
+      <Button v-if="can('fees.view')" label="Print fee report" icon="pi pi-print" severity="secondary" :loading="printing" @click="printReport" />
+    </template>
     <template #form-context="{ section, references, loading }">
       <div v-if="section.id === 'accounts' && !loading" class="surface-100 border-round p-3 mb-3" role="status">
         <p v-if="!(references.enrollment_id || []).length" class="mt-0">Type the trainee's name, SRN or mobile in Enrollment to find an active enrollment without a fee account. If none appears, approve the admission first.</p>

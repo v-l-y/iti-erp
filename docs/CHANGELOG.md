@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 12 December 2026 — Fee report printing (owner's instruction)
+
+- **Print fee report** (Fee management and Fee Report screens) prints the whole Fee Collection Report on A4: summary, months, batches, fee heads, due dates, requests, cash drawers and the latest receipts. VOID receipts are marked and left out of the total. It covers the whole institute; the report has no filters.
+- **Print statement** (Fee management → account → Account history) prints one trainee's charges, payments, waivers, adjustments, refunds and balance.
+- Fee-head "Outstanding" is now counted per charge, so caution money that was returned no longer shows as a negative due. Who can see the report can print it; no permission changed.
+
 ## 12 December 2026 — Admission CSV import (owner's instruction)
 
 - The import failed on every row because the chosen batch was not stored with the rows. It now works.

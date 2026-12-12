@@ -5,6 +5,7 @@ import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
 import { codeLabel } from '../lib/labels'
 import { rupee, formatIst } from '../lib/datetime'
+import { printFeeReport } from '../lib/feeReportPrint'
 
 const route = useRoute()
 const router = useRouter()
@@ -14,6 +15,7 @@ const previewMode = computed(() => prefix.value === '/ui')
 const loading = ref(true)
 const error = ref('')
 const data = ref(null)
+const loadedAt = ref('')
 const activeTab = ref('overview')
 
 async function loadReport() {
@@ -23,6 +25,7 @@ async function loadReport() {
     error.value = ''
     const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/fee-report`)
     data.value = res
+    loadedAt.value = new Date().toISOString().slice(0, 19)
   } catch (e) {
     error.value = e.message || 'Failed to load fee report'
   } finally {
@@ -31,6 +34,11 @@ async function loadReport() {
 }
 
 onMounted(() => loadReport())
+
+// Prints every tab of the report as loaded on the screen.
+function printReport() {
+  if (!printFeeReport(data.value, session.activeInstitute, session.user?.username, loadedAt.value)) error.value = 'Allow pop-ups for this site to print the report.'
+}
 
 const formatNumber = (n) => Number(n ?? 0).toLocaleString()
 const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
@@ -65,7 +73,10 @@ const metrics = computed(() => data.value ? [
         <h1 class="m-0 text-3xl font-bold">Fee Collection Report</h1>
         <p class="mt-1 mb-0 text-color-secondary">Institute-wide fee summary, trends and aging analysis</p>
       </div>
-      <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
+      <div class="flex align-items-center gap-2">
+        <Button v-if="data && !previewMode" label="Print report" icon="pi pi-print" :disabled="loading" @click="printReport" />
+        <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
+      </div>
     </div>
 
     <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
@@ -330,9 +341,9 @@ const metrics = computed(() => data.value ? [
             <Column field="adjusted_total" header="Adjusted" :sortable="true">
               <template #body="{ data }">{{ rupee(data.adjusted_total) }}</template>
             </Column>
-            <Column header="Outstanding">
+            <Column field="outstanding_total" header="Outstanding" :sortable="true">
               <template #body="{ data }">
-                <span :class="Number(data.charged_total) - Number(data.paid_total) - Number(data.waived_total) + Number(data.adjusted_total) > 0 ? 'text-red-500 font-semibold' : ''">{{ rupee(Number(data.charged_total) - Number(data.paid_total) - Number(data.waived_total) + Number(data.adjusted_total)) }}</span>
+                <span :class="Number(data.outstanding_total) > 0 ? 'text-red-500 font-semibold' : ''">{{ rupee(data.outstanding_total) }}</span>
               </template>
             </Column>
           </DataTable>

@@ -1,6 +1,6 @@
 import { formatIst, rupee } from './datetime'
 
-const esc = value => String(value ?? '')
+export const esc = value => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
 const methodLabel = value => String(value ?? '').replaceAll('_', ' ')
@@ -69,11 +69,13 @@ export function rupeesInWords(value) {
 }
 
 /** Opens the printable receipt in a new tab and starts printing; returns false when the browser blocked the tab. */
-export function printFeeReceipt(r, institute) {
-  const tab = window.open('', '_blank')
+export const printFeeReceipt = (r, institute) => openPrintTab(feeReceiptHtml(r, institute))
+
+/** Opens a printable document in a new tab (or fills the given one) and starts printing; false when the browser blocked the tab. */
+export function openPrintTab(html, tab = window.open('', '_blank')) {
   if (!tab) return false
   tab.document.open()
-  tab.document.write(feeReceiptHtml(r, institute))
+  tab.document.write(html)
   tab.document.close()
   tab.focus()
   tab.print()
