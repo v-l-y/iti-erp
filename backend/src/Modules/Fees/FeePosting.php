@@ -328,6 +328,7 @@ final class FeePosting
             $pdo->prepare('UPDATE fee_payments SET posting_balance = ? WHERE id = ? AND institute_id = ?')
                 ->execute([Money::formatCents($balance), $paymentId, $instituteId]);
             $pdo->commit();
+            $this->auditLogger->record($actorId, null, $instituteId, 'FEE_PAYMENT_POSTED', 'SUCCESS');
         } catch (FeePostingException $error) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();

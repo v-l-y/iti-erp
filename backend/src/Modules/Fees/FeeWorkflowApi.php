@@ -188,7 +188,7 @@ final class FeeWorkflowApi extends ApiModule
                 $correctableLiability=Money::parseCents($charge['amount'])-Money::parseCents($charge['waived'])+Money::parseSignedCents((string)$charge['adjusted']);
                 if(Money::parseCents($a['amount'])>$correctableLiability){$pdo->rollBack();ApiResponse::error('ADJUSTMENT_EXCEEDS_BALANCE','Credit adjustment exceeds the remaining assessed charge amount.',409);}
             }
-            $approvedBy=$decision==='APPROVED'?(int)$session['user_id']:null;
+            $approvedBy=(int)$session['user_id'];
             $upd=$pdo->prepare('UPDATE student_fee_charge_adjustments SET status=?, approved_by=?, approved_at=IF(?=\'APPROVED\',UTC_TIMESTAMP(),NULL) WHERE id=? AND institute_id=?');
             $upd->execute([$decision,$approvedBy,$decision,$adjustmentId,$instituteId]);
             if($decision==='APPROVED'){
@@ -204,6 +204,9 @@ final class FeeWorkflowApi extends ApiModule
                 );
             }
             $pdo->commit();
+            if ($decision === 'APPROVED') {
+                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_ADJUSTMENT_APPROVED', 'SUCCESS');
+            }
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$decision]);
     }
@@ -268,6 +271,9 @@ final class FeeWorkflowApi extends ApiModule
                 );
             }else $pdo->prepare("UPDATE fee_waivers SET status='REJECTED',approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$waiverId,$instituteId]);
             $pdo->commit();
+            if ($decision === 'APPROVED') {
+                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_WAIVER_APPROVED', 'SUCCESS');
+            }
         }catch(DomainException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error('WAIVER_VALIDATION_FAILED',$e->getMessage(),422);}
         catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$decision]);
@@ -318,6 +324,11 @@ final class FeeWorkflowApi extends ApiModule
                 if($drawerId){$movement=$pdo->prepare("INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,created_by) VALUES (?,?,'REFUND_OUT','REFUND',?,?,?)");$movement->execute([$instituteId,$drawerId,$refundId,$r['amount'],$session['user_id']]);}
             }
             $pdo->commit();
+            if ($action === 'approve' && $decision === 'APPROVED') {
+                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REFUND_APPROVED', 'SUCCESS');
+            } elseif ($action === 'pay') {
+                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REFUND_PAID', 'SUCCESS');
+            }
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$action==='approve'?$decision:'PAID']);
     }
@@ -393,6 +404,11 @@ final class FeeWorkflowApi extends ApiModule
                 $pdo->prepare("UPDATE fee_payment_reversals SET status='EXECUTED',reversed_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$reversalId,$instituteId]);
             }
             $pdo->commit();
+            if ($action === 'approve' && $decision === 'APPROVED') {
+                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REVERSAL_APPROVED', 'SUCCESS');
+            } elseif ($action === 'execute') {
+                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REVERSAL_EXECUTED', 'SUCCESS');
+            }
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$action==='approve'?$decision:'EXECUTED']);
     }

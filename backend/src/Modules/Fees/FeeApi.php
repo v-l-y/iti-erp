@@ -370,6 +370,7 @@ final class FeeApi extends ApiModule
                 if ((string) $error->getCode() === '23000') ApiResponse::error('DRAWER_ALREADY_OPEN', 'A cash drawer is already open for this collector.', 409);
                 throw $error;
             }
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CASH_DRAWER_OPENED', 'SUCCESS');
             ApiResponse::json(['id' => (int) $pdo->lastInsertId(), 'status' => 'OPEN'], 201);
         }
 
@@ -408,6 +409,7 @@ final class FeeApi extends ApiModule
             );
             $close->execute([$session['user_id'], Money::formatCents($expected), Money::formatCents($actual), Money::formatCents($difference), $note, $drawerId, $instituteId]);
             $pdo->commit();
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CASH_DRAWER_CLOSED', 'SUCCESS');
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
