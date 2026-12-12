@@ -21,7 +21,9 @@ const itemsLoading = ref(false)
 const itemsError = ref('')
 
 // Import Admissions
-const importForm = ref({ csv_content: '', batch_id: '', skip_header: true })
+const importForm = ref({ csv_content: '', batch_id: '' })
+const importColumns = ref([])
+const importFileName = ref('')
 const importBatchOptions = ref([])
 const importLoading = ref(false)
 const importResult = ref(null)
@@ -97,6 +99,43 @@ async function loadImportBatches() {
   }
 }
 
+// The server owns the column list, so the screen and the template always match what the import accepts.
+async function loadImportColumns() {
+  if (!session.activeInstitute?.id) return
+  try {
+    const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/bulk/admissions/columns`)
+    importColumns.value = res.data || []
+  } catch (e) {
+    console.error('Failed to load the CSV columns:', e)
+  }
+}
+
+function downloadTemplate() {
+  // The byte order mark makes Excel read and save the file as UTF-8.
+  const blob = new Blob(['\ufeff' + importColumns.value.map(column => column.name).join(',') + '\r\n'], { type: 'text/csv;charset=utf-8' })
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = 'admission-import-template.csv'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+}
+
+async function readImportFile(event) {
+  const file = event.target.files?.[0]
+  if (!file) return
+  importForm.value.csv_content = await file.text()
+  importFileName.value = file.name
+  event.target.value = ''
+}
+
+async function processImport() {
+  const id = importResult.value.id
+  await processOperation(id)
+  importResult.value = null
+  activeTab.value = 'history'
+  await loadOperationItems(id)
+}
+
 async function loadOperationItems(operationId) {
   try {
     itemsLoading.value = true
@@ -127,11 +166,11 @@ async function submitImport() {
     const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/admissions/import`, {
       csv_content: importForm.value.csv_content,
       batch_id: Number(importForm.value.batch_id),
-      skip_header: importForm.value.skip_header,
     })
     importResult.value = res
-    success.value = `Import started: ${res.total_records} records queued (Operation ID: ${res.id})`
-    importForm.value = { csv_content: '', batch_id: '', skip_header: true }
+    success.value = `File accepted: ${res.total_records} trainee(s) read. Press "Save applications" to check and save them.`
+    importForm.value = { csv_content: '', batch_id: '' }
+    importFileName.value = ''
     await loadOperations()
   } catch (e) {
     error.value = e.message || 'Import failed'
@@ -236,6 +275,7 @@ function removeWaiverRefundRow(index) {
 onMounted(() => {
   loadOperations()
   loadImportBatches()
+  loadImportColumns()
 })
 </script>
 
@@ -265,7 +305,19 @@ onMounted(() => {
       <Card>
         <template #title>Import Admissions from CSV</template>
         <template #content>
-          <p class="mt-0 text-color-secondary">Upload a CSV file with admission data. Required columns: full_name, mobile_number, gender, date_of_birth, father_guardian_name, mother_name, email, category, highest_qualification, has_disability, economically_weaker_section, state_reservation_category, bihar_domicile, admitted_on, trainee_type</p>
+          <p class="mt-0 text-color-secondary">Download the template, fill one trainee per row and upload it. Every row is checked by the same rules as the admission form. Correct rows are saved as pending applications; a row with a mistake is not saved and its reason is shown. Correct those rows and upload only them again.</p>
+          <div class="flex flex-wrap gap-2 mb-3">
+            <Button label="Download template" icon="pi pi-download" variant="outlined" :disabled="!importColumns.length" @click="downloadTemplate" />
+          </div>
+          <details class="mb-3">
+            <summary class="cursor-pointer font-semibold">Columns and how to fill them ({{ importColumns.length }})</summary>
+            <p class="text-color-secondary text-sm">Correspondence address is saved as the permanent address. Bank details, APAAR ID and more qualifications are added later through Edit.</p>
+            <DataTable :value="importColumns" size="small" scrollable scroll-height="320px">
+              <Column field="name" header="Column" />
+              <Column field="required" header="Required"><template #body="{ data }">{{ data.required ? 'Yes' : 'As needed' }}</template></Column>
+              <Column field="note" header="What to enter" />
+            </DataTable>
+          </details>
           <div class="flex flex-column gap-3">
             <div class="flex flex-column gap-2">
               <label>Batch <span class="text-red-500">*</span></label>
@@ -278,16 +330,16 @@ onMounted(() => {
               </Select>
             </div>
             <div class="flex flex-column gap-2">
-              <label>CSV Content <span class="text-red-500">*</span></label>
-              <Textarea v-model="importForm.csv_content" rows="10" class="font-mono" placeholder="full_name,mobile_number,gender,date_of_birth,father_guardian_name,mother_name,email,category,highest_qualification,has_disability,economically_weaker_section,state_reservation_category,bihar_domicile,admitted_on,trainee_type&#10;John Doe,9876543210,MALE,2005-01-01,Mr. Doe,Mrs. Doe,john@email.com,GENERAL,10TH,No,No,UR,Yes,2026-08-20,TRAINEE" />
-              <small class="text-color-secondary">Paste CSV content here. First row will be treated as header if "Skip header row" is checked.</small>
+              <label for="import-file">CSV file <span class="text-red-500">*</span></label>
+              <input id="import-file" type="file" accept=".csv,text/csv" @change="readImportFile" />
+              <small class="text-color-secondary">{{ importFileName ? `Selected: ${importFileName}` : 'In Excel, save as "CSV UTF-8". Format the mobile and Aadhaar columns as Text first.' }}</small>
             </div>
-            <div class="flex align-items-center gap-2">
-              <Checkbox v-model="importForm.skip_header" input-id="skip-header" binary />
-              <label for="skip-header">Skip header row (first row contains column names)</label>
+            <div class="flex flex-column gap-2">
+              <label for="import-text">Or paste the CSV, with the column names in the first row</label>
+              <Textarea id="import-text" v-model="importForm.csv_content" rows="6" class="font-mono" />
             </div>
             <div>
-              <Button label="Import Admissions" icon="pi pi-upload" :loading="importLoading" @click="submitImport" />
+              <Button label="Upload" icon="pi pi-upload" :loading="importLoading" @click="submitImport" />
             </div>
           </div>
         </template>
@@ -295,11 +347,10 @@ onMounted(() => {
 
       <Card v-if="importResult">
         <template #content>
-          <strong>Import Started</strong>
-          <div class="mt-2">Operation ID: {{ importResult.id }}</div>
-          <div>Total Records: {{ importResult.total_records }}</div>
-          <div>Status: {{ importResult.status }}</div>
-          <Button label="View Operation" icon="pi pi-eye" size="small" variant="outlined" class="mt-3" @click="loadOperationItems(importResult.id)" />
+          <strong>{{ importResult.total_records }} trainee(s) ready to be checked and saved</strong>
+          <div class="mt-3">
+            <Button label="Save applications" icon="pi pi-check" :loading="loading" @click="processImport" />
+          </div>
         </template>
       </Card>
     </div>
@@ -448,7 +499,7 @@ onMounted(() => {
               <template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="getItemStatusSeverity(data.status)" /></template>
             </Column>
             <Column field="input_data" header="Input Data" style="width: 400px">
-              <template #body="{ data }"><pre class="surface-100 border-round p-2 m-0" style="max-height: 200px; overflow: auto; font-size: 0.75rem;">{{ JSON.stringify(data.input_data, null, 2) }}</pre></template>
+              <template #body="{ data }"><span v-if="selectedOperation.operation_type === 'ADMISSION_IMPORT'">{{ data.input_data?.full_name }} · {{ data.input_data?.mobile_number }}</span><pre v-else class="surface-100 border-round p-2 m-0" style="max-height: 200px; overflow: auto; font-size: 0.75rem;">{{ JSON.stringify(data.input_data, null, 2) }}</pre></template>
             </Column>
             <Column field="error_message" header="Error" style="width: 300px">
               <template #body="{ data }"><span v-if="data.error_message" class="text-red-500">{{ data.error_message }}</span></template>
