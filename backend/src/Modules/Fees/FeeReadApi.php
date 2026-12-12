@@ -347,7 +347,6 @@ final class FeeReadApi extends ApiModule
                 COUNT(DISTINCT a.id) AS total_accounts,
                 SUM(CASE WHEN a.account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
                 SUM(CASE WHEN a.account_status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_accounts,
-                0 AS pending_structure,
                 COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_outstanding,
                 COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_debit,
                 COALESCE(SUM(GREATEST(-l.balance, 0)), 0) AS total_credit
@@ -375,11 +374,11 @@ final class FeeReadApi extends ApiModule
         $overall['pending_structure'] = (int) $pending->fetchColumn();
 
         // --- Collections by Month (last 12 months) ---
-        // payment_date is an India-date, so the 12-month window starts from today in Asia/Kolkata.
+        // payment_date is stored in UTC, 5:30 behind India: both the month and the 12-month window are India dates.
         $cutoff = (new DateTimeImmutable('today', new DateTimeZone('Asia/Kolkata')))
-            ->modify('-12 months')->format('Y-m-d');
+            ->modify('-12 months')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $monthly = $pdo->prepare(
-            "SELECT DATE_FORMAT(p.payment_date, '%Y-%m') AS month,
+            "SELECT DATE_FORMAT(p.payment_date + INTERVAL 330 MINUTE, '%Y-%m') AS month,
                     COUNT(*) AS payment_count,
                     COALESCE(SUM(p.amount), 0) AS collected_amount,
                     SUM(CASE WHEN p.payment_method = 'CASH' THEN p.amount ELSE 0 END) AS cash_amount,
