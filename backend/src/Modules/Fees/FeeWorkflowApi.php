@@ -317,6 +317,8 @@ final class FeeWorkflowApi extends ApiModule
                 if($r['refund_method']==='CASH'){
                     $d=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");$d->execute([$instituteId,$session['user_id']]);$drawerId=$d->fetchColumn();
                     if(!$drawerId){$pdo->rollBack();ApiResponse::error('CASH_DRAWER_REQUIRED','Open a cash drawer before paying a cash refund.',409);}
+                    CashDrawer::requirePayoutCapacity($pdo, $instituteId, (int) $drawerId, Money::parseCents($r['amount']),
+                        'Cash drawer balance is too low to pay this refund.');
                 }
                 $pdo->prepare("UPDATE fee_refunds SET status='PAID',paid_by=?,refunded_at=UTC_TIMESTAMP(),cash_drawer_session_id=? WHERE id=? AND institute_id=?")->execute([$session['user_id'],$drawerId,$refundId,$instituteId]);
                 $amountCents=Money::parseCents($r['amount']);
@@ -329,7 +331,8 @@ final class FeeWorkflowApi extends ApiModule
             } elseif ($action === 'pay') {
                 $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REFUND_PAID', 'SUCCESS');
             }
-        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        }catch(CashDrawerException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);}
+        catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$action==='approve'?$decision:'PAID']);
     }
 
@@ -380,6 +383,8 @@ final class FeeWorkflowApi extends ApiModule
                 if($r['payment_method']==='CASH'){
                     $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");$drawer->execute([$instituteId,$session['user_id']]);$drawerId=$drawer->fetchColumn();
                     if(!$drawerId){$pdo->rollBack();ApiResponse::error('CASH_DRAWER_REQUIRED','Open a cash drawer before reversing cash.',409);}
+                    CashDrawer::requirePayoutCapacity($pdo, $instituteId, (int) $drawerId, Money::parseCents($r['amount']),
+                        'Cash drawer balance is too low to reverse this cash payment.');
                 }
                 $paymentUpdate = $pdo->prepare("UPDATE fee_payments SET status='REVERSED' WHERE id=? AND institute_id=? AND status='POSTED'");
                 $paymentUpdate->execute([$r['original_payment_id'],$instituteId]);
@@ -409,7 +414,8 @@ final class FeeWorkflowApi extends ApiModule
             } elseif ($action === 'execute') {
                 $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REVERSAL_EXECUTED', 'SUCCESS');
             }
-        }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
+        }catch(CashDrawerException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);}
+        catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$action==='approve'?$decision:'EXECUTED']);
     }
 

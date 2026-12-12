@@ -147,11 +147,18 @@ final class FeeReadApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('DRAWER_NOT_OPEN','Open drawer was not found in this institute.',404);
             }
+            if ($type === 'ADJUSTMENT_OUT') {
+                CashDrawer::requirePayoutCapacity($pdo, $instituteId, (int) $drawerId, $amount,
+                    'Cash drawer balance is too low for this adjustment.');
+            }
             $stmt=$pdo->prepare('INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,reason,created_by) VALUES (?,?,?,?,NULL,?,?,?)');
             $stmt->execute([$instituteId,$drawerId,$type,'MANUAL_ADJUSTMENT',Money::formatCents($amount),$reason,$session['user_id']]);
             $id=(int)$pdo->lastInsertId();
             $this->audit((int)$session['user_id'],null,$instituteId,'CASH_DRAWER_ADJUSTED','SUCCESS');
             $pdo->commit();
+        } catch (CashDrawerException $error) {
+            if($pdo->inTransaction())$pdo->rollBack();
+            ApiResponse::error($error->errorCode, $error->getMessage(), $error->status);
         } catch (Throwable $error) {
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;

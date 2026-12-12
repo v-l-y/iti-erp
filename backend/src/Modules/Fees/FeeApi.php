@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
 require_once __DIR__ . '/FeePosting.php';
+require_once __DIR__ . '/CashDrawer.php';
 
 final class FeeApi extends ApiModule
 {
@@ -358,7 +359,12 @@ final class FeeApi extends ApiModule
     public function drawer(array $session, int $instituteId, string $action): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'fees.manage');
+        if ($action === 'open') {
+            $this->authorizeInstitute($session, $instituteId, 'fees.manage');
+        } else {
+            // The collector may reconcile their own drawer; fee approval may close any collector's drawer.
+            $this->authorizeInstituteAny($session, $instituteId, ['fees.manage', 'fees.approve']);
+        }
         $pdo = $this->db;
         if ($action === 'open') {
             $body = $this->validatedBody();
@@ -383,12 +389,18 @@ final class FeeApi extends ApiModule
         }
         $pdo->beginTransaction();
         try {
-            $query = $pdo->prepare("SELECT opening_balance FROM cash_drawer_sessions WHERE id = ? AND institute_id = ? AND opened_by = ? AND status = 'OPEN' FOR UPDATE");
-            $query->execute([$drawerId, $instituteId, $session['user_id']]);
+            $query = $pdo->prepare("SELECT opening_balance, opened_by FROM cash_drawer_sessions WHERE id = ? AND institute_id = ? AND status = 'OPEN' FOR UPDATE");
+            $query->execute([$drawerId, $instituteId]);
             $drawer = $query->fetch();
             if (!$drawer) {
                 $pdo->rollBack();
-                ApiResponse::error('DRAWER_NOT_OPEN', 'Open drawer was not found for this collector.', 404);
+                ApiResponse::error('DRAWER_NOT_OPEN', 'Open drawer was not found.', 404);
+            }
+            // A different collector may close it only with fee approval (the Principal's reconciliation).
+            if ((int) $drawer['opened_by'] !== (int) $session['user_id']
+                && !$this->instituteAuthorizer->allows((int) $session['user_id'], $instituteId, 'fees.approve')) {
+                $pdo->rollBack();
+                ApiResponse::error('DRAWER_NOT_YOURS', 'Only the collector who opened this drawer or a user with fee approval can close it.', 403);
             }
             $movements = $pdo->prepare(
                 "SELECT COALESCE(SUM(CASE WHEN movement_type IN ('PAYMENT_IN','ADJUSTMENT_IN') THEN amount ELSE -amount END),0)
@@ -402,6 +414,10 @@ final class FeeApi extends ApiModule
             }
             $expected = $openingCents + $movementCents;
             $difference = $actual - $expected;
+            if ($difference !== 0 && ($note === null || $note === '')) {
+                $pdo->rollBack();
+                ApiResponse::error('DRAWER_REASON_REQUIRED', 'A reason is required when the counted cash differs from the expected balance.', 422);
+            }
             $close = $pdo->prepare(
                 "UPDATE cash_drawer_sessions SET closed_by = ?, closed_at = UTC_TIMESTAMP(),
                  expected_closing_balance = ?, actual_closing_balance = ?, difference_amount = ?, closing_note = ?, status = 'CLOSED'
