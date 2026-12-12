@@ -178,8 +178,8 @@ final class StudentApi extends ApiModule
             JOIN student_fee_accounts f ON f.id = p.student_fee_account_id AND f.institute_id = p.institute_id
             JOIN enrollments e ON e.id = f.enrollment_id AND e.institute_id = f.institute_id
             LEFT JOIN fee_receipts r ON r.payment_id = p.id AND r.institute_id = p.institute_id
-            WHERE e.student_id = ? AND e.institute_id = ? AND p.status = 'POSTED'
-            ORDER BY p.payment_date DESC
+            WHERE e.student_id = ? AND e.institute_id = ?
+            ORDER BY p.payment_date DESC, p.id DESC
         ");
         $stmt->execute([$studentId, $instituteId]);
         $payments = $stmt->fetchAll();

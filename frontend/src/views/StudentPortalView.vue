@@ -207,7 +207,7 @@ const getStatusColor = (status) => {
                   <i class="pi pi-money-bill" aria-hidden="true"></i>
                 </span>
                 <div class="flex flex-column">
-                  <span class="font-medium">Payment {{ p.payment_number }}</span>
+                  <span class="font-medium">Payment {{ p.payment_number }} <Tag v-if="p.status !== 'POSTED'" :value="codeLabel(p.status)" :severity="getStatusColor(p.status)" /></span>
                   <span class="text-color-secondary text-sm">{{ rupee(p.amount) }} · {{ codeLabel(p.payment_method) }} · {{ formatDate(p.payment_date) }}</span>
                 </div>
               </div>
@@ -260,7 +260,7 @@ const getStatusColor = (status) => {
                   <Tag :value="codeLabel(account.account_status)" :severity="getStatusColor(account.account_status)" />
                 </div>
                 <span :class="Number(account.balance) > 0 ? 'text-red-500' : 'text-green-500'">
-                  {{ Number(account.balance) > 0 ? 'Outstanding' : 'Credit' }}: {{ rupee(account.balance) }}
+                  {{ Number(account.balance) === 0 ? 'Settled' : `${Number(account.balance) > 0 ? 'Outstanding' : 'Credit'}: ${rupee(Math.abs(Number(account.balance)))}` }}
                 </span>
               </div>
             </template>
