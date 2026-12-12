@@ -72,18 +72,19 @@ final class StudentApi extends ApiModule
             $placeholders = implode(',', array_fill(0, count($accountIds), '?'));
             $chargesSql = "
                 SELECT c.id, c.student_fee_account_id, h.head_name, c.amount, c.charged_at,
-                       COALESCE(SUM(pa.allocated_amount), 0) as paid,
-                       COALESCE(SUM(wa.allocated_amount), 0) as waived,
-                       COALESCE(SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END), 0) as adjusted
+                       COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa
+                           JOIN fee_payments p ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
+                           WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) as paid,
+                       COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa
+                           JOIN fee_waivers w ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
+                           WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) as waived,
+                       COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
+                           FROM student_fee_charge_adjustments ad
+                           WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id AND ad.status = 'APPROVED'), 0) as adjusted
                 FROM student_fee_charges c
                 JOIN fee_heads h ON h.id = c.fee_head_id AND h.institute_id = c.institute_id
-                LEFT JOIN fee_payment_allocations pa ON pa.student_fee_charge_id = c.id AND pa.institute_id = c.institute_id
-                LEFT JOIN fee_payments p ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
-                LEFT JOIN fee_waiver_allocations wa ON wa.student_fee_charge_id = c.id AND wa.institute_id = c.institute_id
-                LEFT JOIN fee_waivers w ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
-                LEFT JOIN student_fee_charge_adjustments ad ON ad.student_fee_charge_id = c.id AND ad.institute_id = c.institute_id AND ad.status = 'APPROVED'
                 WHERE c.student_fee_account_id IN ($placeholders) AND c.institute_id = ?
-                GROUP BY c.id
+                ORDER BY c.charged_at, c.id
             ";
             $chargesStmt = $this->db->prepare(str_replace('$placeholders', $placeholders, $chargesSql));
             $chargesStmt->execute([...$accountIds, $instituteId]);
