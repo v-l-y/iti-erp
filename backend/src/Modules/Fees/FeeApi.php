@@ -30,14 +30,19 @@ final class FeeApi extends ApiModule
             || ($description !== null && strlen($description) > 500)) {
             ApiResponse::error('VALIDATION_FAILED', 'Fee head details are invalid.', 422);
         }
+        $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare('INSERT INTO fee_heads (institute_id, head_code, head_name, description) VALUES (?, ?, ?, ?)');
             $stmt->execute([$instituteId, $code, $name, $description]);
+            $headId = (int) $this->db->lastInsertId();
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_HEAD_CREATED', 'SUCCESS');
+            $this->db->commit();
         } catch (PDOException $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
             if ((string) $error->getCode() === '23000') ApiResponse::error('FEE_HEAD_EXISTS', 'Fee head code already exists.', 409);
             throw $error;
         }
-        ApiResponse::json(['id' => (int) $this->db->lastInsertId()], 201);
+        ApiResponse::json(['id' => $headId], 201);
     }
 
     public function feeStructures(array $session, int $instituteId): never
@@ -175,6 +180,7 @@ final class FeeApi extends ApiModule
                  WHERE id = ? AND institute_id = ? AND status = 'DRAFT'"
             );
             $activate->execute([$session['user_id'], $structureId, $instituteId]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_ACTIVATED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -371,13 +377,18 @@ final class FeeApi extends ApiModule
             $opening = Money::parseCents($body['opening_balance'] ?? null);
             if ($opening === false) ApiResponse::error('VALIDATION_FAILED', 'Opening balance is invalid.', 422);
             $stmt = $pdo->prepare("INSERT INTO cash_drawer_sessions (institute_id, opened_by, opened_at, opening_balance, status) VALUES (?, ?, UTC_TIMESTAMP(), ?, 'OPEN')");
-            try { $stmt->execute([$instituteId, $session['user_id'], Money::formatCents($opening)]); }
-            catch (PDOException $error) {
+            $pdo->beginTransaction();
+            try {
+                $stmt->execute([$instituteId, $session['user_id'], Money::formatCents($opening)]);
+                $drawerId = (int) $pdo->lastInsertId();
+                $this->audit((int) $session['user_id'], null, $instituteId, 'CASH_DRAWER_OPENED', 'SUCCESS');
+                $pdo->commit();
+            } catch (PDOException $error) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
                 if ((string) $error->getCode() === '23000') ApiResponse::error('DRAWER_ALREADY_OPEN', 'A cash drawer is already open for this collector.', 409);
                 throw $error;
             }
-            $this->audit((int) $session['user_id'], null, $instituteId, 'CASH_DRAWER_OPENED', 'SUCCESS');
-            ApiResponse::json(['id' => (int) $pdo->lastInsertId(), 'status' => 'OPEN'], 201);
+            ApiResponse::json(['id' => $drawerId, 'status' => 'OPEN'], 201);
         }
 
         $body = $this->validatedBody();
@@ -424,8 +435,8 @@ final class FeeApi extends ApiModule
                  WHERE id = ? AND institute_id = ? AND status = 'OPEN'"
             );
             $close->execute([$session['user_id'], Money::formatCents($expected), Money::formatCents($actual), Money::formatCents($difference), $note, $drawerId, $instituteId]);
-            $pdo->commit();
             $this->audit((int) $session['user_id'], null, $instituteId, 'CASH_DRAWER_CLOSED', 'SUCCESS');
+            $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;

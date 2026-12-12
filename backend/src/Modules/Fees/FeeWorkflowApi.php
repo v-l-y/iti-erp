@@ -197,8 +197,8 @@ final class FeeWorkflowApi extends ApiModule
                 if(Money::parseCents($a['amount'])>$correctableLiability){$pdo->rollBack();ApiResponse::error('ADJUSTMENT_EXCEEDS_BALANCE','Credit adjustment exceeds the remaining assessed charge amount.',409);}
             }
             $approvedBy=(int)$session['user_id'];
-            $upd=$pdo->prepare('UPDATE student_fee_charge_adjustments SET status=?, approved_by=?, approved_at=IF(?=\'APPROVED\',UTC_TIMESTAMP(),NULL) WHERE id=? AND institute_id=?');
-            $upd->execute([$decision,$approvedBy,$decision,$adjustmentId,$instituteId]);
+            $upd=$pdo->prepare('UPDATE student_fee_charge_adjustments SET status=?, approved_by=?, approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?');
+            $upd->execute([$decision,$approvedBy,$adjustmentId,$instituteId]);
             if($decision==='APPROVED'){
                 $this->feeLedgerWriter->post($instituteId,(int)$a['student_fee_account_id'],'ADJUSTMENT','ADJUSTMENT',$adjustmentId,
                     $a['adjustment_type']==='DEBIT'?Money::parseCents($a['amount']):0,
@@ -211,10 +211,8 @@ final class FeeWorkflowApi extends ApiModule
                     $a['reason']
                 );
             }
+            $this->audit((int) $session['user_id'], null, $instituteId, "FEE_ADJUSTMENT_{$decision}", 'SUCCESS');
             $pdo->commit();
-            if ($decision === 'APPROVED') {
-                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_ADJUSTMENT_APPROVED', 'SUCCESS');
-            }
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$decision]);
     }
@@ -278,10 +276,8 @@ final class FeeWorkflowApi extends ApiModule
                     'WAIVER', (int)$session['user_id'], $body['next_due_date'] ?? null, $w['reason']
                 );
             }else $pdo->prepare("UPDATE fee_waivers SET status='REJECTED',approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$waiverId,$instituteId]);
+            $this->audit((int) $session['user_id'], null, $instituteId, "FEE_WAIVER_{$decision}", 'SUCCESS');
             $pdo->commit();
-            if ($decision === 'APPROVED') {
-                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_WAIVER_APPROVED', 'SUCCESS');
-            }
         }catch(DomainException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error('WAIVER_VALIDATION_FAILED',$e->getMessage(),422);}
         catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$decision]);
@@ -367,8 +363,8 @@ final class FeeWorkflowApi extends ApiModule
                 $upd=$pdo->prepare("UPDATE fee_refunds SET status='CANCELLED',cancelled_reason=?,cancelled_by=?,cancelled_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=? AND status IN ('PENDING','APPROVED')");
                 $upd->execute([$reason,$session['user_id'],$refundId,$instituteId]);
                 if($upd->rowCount()!==1){$pdo->rollBack();ApiResponse::error('REFUND_NOT_CANCELLABLE','Refund changed before cancellation.',409);}
-                $pdo->commit();
                 $this->audit((int)$session['user_id'],null,$instituteId,'FEE_REFUND_CANCELLED','SUCCESS');
+                $pdo->commit();
             }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
             ApiResponse::json(['ok'=>true,'status'=>'CANCELLED']);
         }
@@ -398,12 +394,8 @@ final class FeeWorkflowApi extends ApiModule
                 $this->feeLedgerWriter->post($instituteId,(int)$r['student_fee_account_id'],'REFUND','REFUND',$refundId,$amountCents,0,(int)$session['user_id']);
                 if($drawerId){$movement=$pdo->prepare("INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,created_by) VALUES (?,?,'REFUND_OUT','REFUND',?,?,?)");$movement->execute([$instituteId,$drawerId,$refundId,$r['amount'],$session['user_id']]);}
             }
+            $this->audit((int) $session['user_id'], null, $instituteId, $action === 'approve' ? "FEE_REFUND_{$decision}" : 'FEE_REFUND_PAID', 'SUCCESS');
             $pdo->commit();
-            if ($action === 'approve' && $decision === 'APPROVED') {
-                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REFUND_APPROVED', 'SUCCESS');
-            } elseif ($action === 'pay') {
-                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REFUND_PAID', 'SUCCESS');
-            }
         }catch(CashDrawerException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);}
         catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$action==='approve'?$decision:'PAID']);
@@ -441,8 +433,8 @@ final class FeeWorkflowApi extends ApiModule
                 $upd=$pdo->prepare("UPDATE fee_payment_reversals SET status='CANCELLED',cancelled_reason=?,cancelled_by=?,cancelled_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=? AND status IN ('PENDING','APPROVED')");
                 $upd->execute([$reason,$session['user_id'],$reversalId,$instituteId]);
                 if($upd->rowCount()!==1){$pdo->rollBack();ApiResponse::error('REVERSAL_NOT_CANCELLABLE','Reversal changed before cancellation.',409);}
-                $pdo->commit();
                 $this->audit((int)$session['user_id'],null,$instituteId,'FEE_REVERSAL_CANCELLED','SUCCESS');
+                $pdo->commit();
             }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
             ApiResponse::json(['ok'=>true,'status'=>'CANCELLED']);
         }
@@ -500,12 +492,8 @@ final class FeeWorkflowApi extends ApiModule
                 if($drawerId){$movement=$pdo->prepare("INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,created_by) VALUES (?,?,'PAYMENT_REVERSAL_OUT','REVERSAL',?,?,?)");$movement->execute([$instituteId,$drawerId,$reversalId,$r['amount'],$session['user_id']]);}
                 $pdo->prepare("UPDATE fee_payment_reversals SET status='EXECUTED',reversed_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$reversalId,$instituteId]);
             }
+            $this->audit((int) $session['user_id'], null, $instituteId, $action === 'approve' ? "FEE_REVERSAL_{$decision}" : 'FEE_REVERSAL_EXECUTED', 'SUCCESS');
             $pdo->commit();
-            if ($action === 'approve' && $decision === 'APPROVED') {
-                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REVERSAL_APPROVED', 'SUCCESS');
-            } elseif ($action === 'execute') {
-                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REVERSAL_EXECUTED', 'SUCCESS');
-            }
         }catch(CashDrawerException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);}
         catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$action==='approve'?$decision:'EXECUTED']);
