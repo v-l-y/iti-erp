@@ -283,56 +283,6 @@ final class FeeWorkflowApi extends ApiModule
         ApiResponse::json(['ok'=>true,'status'=>$decision]);
     }
 
-    /**
-     * True only when a paid refund was funded by this specific payment. Paid refunds consume the
-     * posted payments oldest-first, and only payments that already existed when the refund was paid,
-     * so a later payment is not blamed for an earlier refund.
-     */
-    private function paymentFundsPaidRefund(int $instituteId, int $accountId, int $paymentId): bool
-    {
-        $pdo = $this->db;
-        $payments = $pdo->prepare(
-            "SELECT id, amount, payment_date FROM fee_payments
-             WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'POSTED'
-             ORDER BY payment_date, id"
-        );
-        $payments->execute([$instituteId, $accountId]);
-        $rows = $payments->fetchAll();
-        $remaining = [];
-        $funded = [];
-        foreach ($rows as $row) {
-            $remaining[(int) $row['id']] = Money::parseCents((string) $row['amount']);
-            $funded[(int) $row['id']] = 0;
-        }
-
-        $refunds = $pdo->prepare(
-            "SELECT amount, refunded_at FROM fee_refunds
-             WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PAID'
-             ORDER BY refunded_at, id"
-        );
-        $refunds->execute([$instituteId, $accountId]);
-        foreach ($refunds->fetchAll() as $refund) {
-            $need = Money::parseCents((string) $refund['amount']);
-            if ($need === false || $need < 1) {
-                continue;
-            }
-            foreach ($rows as $row) {
-                $id = (int) $row['id'];
-                if ($remaining[$id] < 1 || $row['payment_date'] > $refund['refunded_at']) {
-                    continue;
-                }
-                $take = min($need, $remaining[$id]);
-                $remaining[$id] -= $take;
-                $funded[$id] += $take;
-                $need -= $take;
-                if ($need < 1) {
-                    break;
-                }
-            }
-        }
-        return ($funded[$paymentId] ?? 0) > 0;
-    }
-
     public function refund(array $session,int $instituteId,string $action,?int $refundId=null):never
     {
         $this->security->csrfGuard($session);
@@ -415,6 +365,10 @@ final class FeeWorkflowApi extends ApiModule
                 // Same lock order as payment posting: the account row, then the number series.
                 $this->lockPostingAccount($instituteId,(int)$accountId,true);
                 $number = DocumentNumber::next($pdo, $instituteId, 'REV');
+                // Locking read after the institute lock, so it sees a request committed while this one waited.
+                $open=$pdo->prepare("SELECT reversal_number FROM fee_payment_reversals WHERE institute_id=? AND original_payment_id=? AND status IN ('PENDING','APPROVED') LIMIT 1 FOR UPDATE");
+                $open->execute([$instituteId,$paymentId]);$openNumber=$open->fetchColumn();
+                if($openNumber){$pdo->rollBack();ApiResponse::error('REVERSAL_ALREADY_REQUESTED',"Reversal {$openNumber} is already open for this payment. Execute or cancel it first.",409);}
                 $stmt=$pdo->prepare("INSERT INTO fee_payment_reversals (institute_id,original_payment_id,reversal_number,reason,requested_by) SELECT ?,id,?,?,? FROM fee_payments WHERE id=? AND institute_id=? AND status='POSTED'");
                 $stmt->execute([$instituteId,$number,$reason,$session['user_id'],$paymentId,$instituteId]);
                 if($stmt->rowCount()!==1){$pdo->rollBack();ApiResponse::error('PAYMENT_NOT_REVERSIBLE','Posted payment was not found.',404);}
@@ -457,12 +411,8 @@ final class FeeWorkflowApi extends ApiModule
                     $pdo->rollBack();
                     ApiResponse::error('PAYMENT_NOT_REVERSIBLE', 'The original payment is no longer posted.', 409);
                 }
-                // Only a paid refund funded by this payment blocks its reversal; a refund paid from
-                // another collection on the same account is not this payment's liability.
-                if ($this->paymentFundsPaidRefund($instituteId, (int) $r['student_fee_account_id'], (int) $r['original_payment_id'])) {
-                    $pdo->rollBack();
-                    ApiResponse::error('REVERSAL_BLOCKED_BY_REFUND','Payment cannot be reversed after a refund payout from this payment.',409);
-                }
+                // A paid refund does not stop the reversal (a cheque can bounce after the refund was paid): the
+                // ledger makes the amount due from the trainee again, with the usual next due date rule below.
                 $drawerId=null;
                 if($r['payment_method']==='CASH'){
                     $drawer=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");$drawer->execute([$instituteId,$session['user_id']]);$drawerId=$drawer->fetchColumn();
