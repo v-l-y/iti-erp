@@ -345,8 +345,8 @@ final class AcademicAdmissionApi extends ApiModule
                             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
                             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
                             JOIN cts_trades t ON t.id = u.cts_trade_id
-                            WHERE q.id = a.eligibility_qualification_id AND t.entry_subject_rule = 'SCIENCE_MATHEMATICS'
-                              AND q.subject_basis IN ('VOCATIONAL_SAME_SECTOR', 'EQUIVALENT')) AS eligibility_needs_verification",
+                            WHERE q.id = a.eligibility_qualification_id AND (q.qualification_level = 'OTHER'
+                              OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis IN ('VOCATIONAL_SAME_SECTOR', 'EQUIVALENT')))) AS eligibility_needs_verification",
             self::ADMISSION_FROM, 'a.institute_id = ?', [$instituteId], 'a.created_at DESC, a.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.iticat_roll_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
             ['admission_status' => 'a.admission_status', 'portal_status' => 'a.portal_status'],
@@ -400,8 +400,8 @@ final class AcademicAdmissionApi extends ApiModule
         // Aadhaar is shown masked; the full number needs the Principal's review permission (aadhaar endpoint, audited).
         $row['uid_masked'] = AadhaarVault::mask($row['uid_last4']);
         $qualifications = $this->db->prepare(
-            'SELECT qualification_level, subject_basis, vocational_subject, vocational_sector, equivalence_basis,
-                    board_university, institution_name, roll_number, certificate_number, passing_year, total_marks, obtained_marks, cgpa, subject_marks, mathematics_passed, science_passed,
+            'SELECT qualification_level, qualification_name, subject_basis, vocational_subject, vocational_sector, equivalence_basis,
+                    board_university, institution_name, roll_code, roll_number, certificate_number, passing_year, result_type, grade, total_marks, obtained_marks, cgpa, subject_marks, mathematics_passed, science_passed,
                     CASE WHEN total_marks > 0 THEN ROUND(obtained_marks * 100 / total_marks, 2) END AS percentage
              FROM student_qualifications WHERE institute_id = ? AND student_id = ? AND removed_at IS NULL ORDER BY passing_year, id'
         );
@@ -555,7 +555,7 @@ final class AcademicAdmissionApi extends ApiModule
         if (!is_array($student)) {
             ApiResponse::error('VALIDATION_FAILED', 'Student details are required.', 422);
         }
-        $required = ['full_name','mobile_number','gender','date_of_birth','father_guardian_name','mother_name','category','highest_qualification','has_disability','economically_weaker_section'];
+        $required = ['full_name','mobile_number','gender','date_of_birth','father_guardian_name','mother_name','category','has_disability','economically_weaker_section'];
         foreach ($required as $field) {
             if (!array_key_exists($field, $student)) {
                 ApiResponse::error('VALIDATION_FAILED', 'Required student details are missing.', 422);
@@ -615,7 +615,8 @@ final class AcademicAdmissionApi extends ApiModule
         $emailLength = Text::length($email);
         $gender = $student['gender'];
         $category = $student['category'];
-        $qualification = $student['highest_qualification'];
+        // Optional: left blank, the highest of the recorded qualifications is saved.
+        $qualification = ($student['highest_qualification'] ?? '') === '' ? null : $student['highest_qualification'];
         $hasDisability = $student['has_disability'];
         $ews = $student['economically_weaker_section'];
         // Annexure-II row 2: 10 digits without the +91 or 0 prefix (Indian mobile numbers begin with 6-9).
@@ -624,7 +625,7 @@ final class AcademicAdmissionApi extends ApiModule
             || !in_array($gender, ['MALE','FEMALE','OTHERS'], true)
             // SIDH upload checklist, DGT CTS calendar 2026 Annexure-II row 10: General, OBC, SC, ST only.
             || !in_array($category, ['GENERAL','OBC','SC','ST'], true)
-            || !in_array($qualification, ['8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE'], true)
+            || ($qualification !== null && !in_array($qualification, ['8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE'], true))
             || !is_bool($hasDisability) || !is_bool($ews) || !DateValue::isValid($dob) || $dob > $admittedOn) {
             ApiResponse::error('VALIDATION_FAILED', 'Student details are invalid.', 422);
         }
@@ -717,7 +718,12 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $apaarForm = ['apaar_consent_form_reference' => $reference, 'apaar_consent_signed_at' => $signedAt, 'apaar_consent_signed_by' => $signedBy];
         }
-        [$qualifications, $eligibility] = $this->validateQualifications($body, $qualification, $dob);
+        [$qualifications, $eligibility, $subjectMarksMissing] = $this->validateQualifications($body, $qualification, $dob);
+        if ($qualification === null) {
+            $levels = array_intersect(array_column($qualifications, 'qualification_level'), array_keys(self::QUALIFICATION_RANK));
+            usort($levels, static fn(string $a, string $b): int => self::QUALIFICATION_RANK[$b] <=> self::QUALIFICATION_RANK[$a]);
+            $qualification = $levels[0] ?? null;
+        }
         // The undertakings are printed with the saved application, so "not signed yet" (false) saves; approval needs both.
         if (!is_bool($body['admission_undertaking'] ?? null)) {
             ApiResponse::error('UNDERTAKING_REQUIRED', 'Say whether the signed admission undertaking of the trainee is on file.', 422,
@@ -745,6 +751,7 @@ final class AcademicAdmissionApi extends ApiModule
             'batch_id' => (int) $batchId,
             'qualifications' => $qualifications,
             'eligibility_qualification' => $eligibility,
+            'subject_marks_missing' => $subjectMarksMissing,
             'declaration' => ['declared_by' => $declaration['declared_by'], 'declared_by_name' => $declaredName],
             'admission_undertaking' => $body['admission_undertaking'],
             'dgt_session_code' => $sessionCode,
@@ -952,7 +959,7 @@ final class AcademicAdmissionApi extends ApiModule
      *
      * @return array{0: list<array<string, mixed>>, 1: string}
      */
-    private function validateQualifications(array $body, string $highest, string $dob): array
+    private function validateQualifications(array $body, ?string $highest, string $dob): array
     {
         $records = $body['qualifications'] ?? null;
         if (!is_array($records) || count($records) < 1 || count($records) > 5 || !array_is_list($records)) {
@@ -962,6 +969,7 @@ final class AcademicAdmissionApi extends ApiModule
         $year = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y');
         $levels = [];
         $out = [];
+        $subjectMarksMissing = [];
         foreach ($records as $record) {
             $level = is_array($record) ? ($record['qualification_level'] ?? null) : null;
             $basis = is_array($record) ? ($record['subject_basis'] ?? null) : null;
@@ -976,8 +984,15 @@ final class AcademicAdmissionApi extends ApiModule
             $marksValid = ($total === null && $obtained === null)
                 || (is_numeric($total) && is_numeric($obtained) && (float) $total > 0 && (float) $total <= 99999.99
                     && (float) $obtained >= 0 && (float) $obtained <= (float) $total);
+            // A request without a result type (older clients and files) gets it from its marks or CGPA.
+            $resultType = is_array($record) ? ($record['result_type'] ?? null) : null;
+            $resultTypeGiven = $resultType !== null;
+            $resultType ??= $cgpa !== null ? 'CGPA' : ($total !== null ? 'MARKS' : null);
             $resultValid = $marksValid && ($cgpa === null
-                || (is_numeric($cgpa) && (float) $cgpa >= 0.01 && (float) $cgpa <= 10 && $total === null && $obtained === null));
+                || (is_numeric($cgpa) && (float) $cgpa >= 0.01 && (float) $cgpa <= 10 && $total === null && $obtained === null))
+                && in_array($resultType, [null, 'MARKS', 'CGPA', 'GRADE', 'APPEARING'], true)
+                && ($resultType === 'MARKS' || $total === null) && ($resultType === 'CGPA' || $cgpa === null);
+            $appearing = $resultType === 'APPEARING';
             $text = static function (string $name, int $max) use ($record): ?string {
                 $value = is_array($record) && is_string($record[$name] ?? null) ? trim($record[$name]) : '';
                 return $value === '' || Text::length($value) > $max ? null : $value;
@@ -987,16 +1002,29 @@ final class AcademicAdmissionApi extends ApiModule
             $vocationalSubject = $basis === 'VOCATIONAL_SAME_SECTOR' ? $text('vocational_subject', 150) : null;
             $vocationalSector = $basis === 'VOCATIONAL_SAME_SECTOR' ? $text('vocational_sector', 100) : null;
             $equivalence = $basis === 'EQUIVALENT' ? $text('equivalence_basis', 200) : null;
+            $optional = static function (string $name, int $max, string $label) use ($record): ?string {
+                $value = is_array($record) && is_string($record[$name] ?? null) ? trim($record[$name]) : '';
+                if (Text::length($value) > $max) {
+                    ApiResponse::error('VALIDATION_FAILED', "{$label}: use {$max} characters or fewer.", 422, ['fields' => ['qualifications' => "{$label}: use {$max} characters or fewer."]]);
+                }
+                return $value === '' ? null : $value;
+            };
+            $rollCode = $optional('roll_code', 20, 'Roll code');
+            $grade = $resultType === 'GRADE' ? $optional('grade', 20, 'Grade') : null;
+            $levelName = $level === 'OTHER' ? $optional('qualification_name', 100, 'Name of the qualification') : null;
+            if ($level === 'OTHER' && $levelName === null) {
+                ApiResponse::error('VALIDATION_FAILED', 'Enter the name of the Other qualification.', 422, ['fields' => ['qualifications' => 'Enter the name of the Other qualification.']]);
+            }
             $subjects = $this->subjectMarks(is_array($record) ? ($record['subject_marks'] ?? null) : null);
             if (($basis === 'VOCATIONAL_SAME_SECTOR' && ($vocationalSubject === null || $vocationalSector === null))
                 || ($basis === 'EQUIVALENT' && $equivalence === null)) {
                 ApiResponse::error('VALIDATION_FAILED', 'Give the vocational subject and its sector, or the basis of the equivalent qualification.', 422,
                     ['fields' => ['qualifications' => 'Vocational subject and sector, or the equivalence basis, are required.']]);
             }
-            if (!isset(self::QUALIFICATION_RANK[$level]) || !in_array($basis, ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'], true)
-                || $board === '' || Text::length($board) > 150 || $institution === '' || Text::length($institution) > 150 || Text::length($roll) > 50 || Text::length($certificate) > 50
-                || $passing === false || $passing < (int) substr($dob, 0, 4) + 8 || $passing > $year || !$resultValid) {
-                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its examination, Science & Maths answer, board, school or college and passing year; give marks (obtained not above total) or a CGPA up to 10, not both.', 422,
+            if ((!isset(self::QUALIFICATION_RANK[$level]) && $level !== 'OTHER') || !in_array($basis, ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'], true)
+                || $board === '' || Text::length($board) > 150 || Text::length($institution) > 150 || Text::length($roll) > 50 || Text::length($certificate) > 50
+                || $passing === false || $passing < (int) substr($dob, 0, 4) + 8 || $passing > $year + (int) $appearing || !$resultValid) {
+                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its examination, Science & Maths answer, board and passing year; give marks (obtained not above total) or a CGPA up to 10, as the result type says.', 422,
                     ['fields' => ['qualifications' => 'Complete every qualification record.']]);
             }
             if ($roll === '' && $certificate === '') {
@@ -1006,25 +1034,30 @@ final class AcademicAdmissionApi extends ApiModule
             if (isset($levels[$level])) {
                 ApiResponse::error('DUPLICATE_QUALIFICATION', 'Record each qualification level once.', 422, ['fields' => ['qualifications' => 'Each level can appear only once.']]);
             }
-            if (self::QUALIFICATION_RANK[$level] > self::QUALIFICATION_RANK[$highest]) {
+            if ($highest !== null && $level !== 'OTHER' && self::QUALIFICATION_RANK[$level] > self::QUALIFICATION_RANK[$highest]) {
                 ApiResponse::error('QUALIFICATION_ABOVE_HIGHEST', 'A qualification record is above the declared highest qualification.', 422,
                     ['fields' => ['highest_qualification' => 'The highest qualification must be at least every recorded qualification.']]);
             }
             // Mathematics / Science passed, as on the marksheet, for a Science-and-Mathematics record only.
             $passed = [];
             foreach (['mathematics_passed', 'science_passed'] as $name) {
-                $answer = $basis === 'SCIENCE_MATHEMATICS' ? ($record[$name] ?? null) : null;
+                $answer = $basis === 'SCIENCE_MATHEMATICS' && !$appearing ? ($record[$name] ?? null) : null;
                 if ($answer !== null && !is_bool($answer)) {
                     ApiResponse::error('VALIDATION_FAILED', 'Say whether Mathematics and Science were passed.', 422,
                         ['fields' => ['qualifications' => 'Say whether Mathematics and Science were passed.']]);
                 }
                 $passed[$name] = $answer === null ? null : (int) $answer;
             }
+            // A 10th marksheet shows the Science and Mathematics marks; a trade that needs both subjects asks for them.
+            if ($resultTypeGiven && $resultType === 'MARKS' && $level === '10TH' && $basis === 'SCIENCE_MATHEMATICS'
+                && array_diff(['science', 'mathematics'], array_map(static fn(array $subject): string => mb_strtolower($subject['subject']), $subjects === null ? [] : json_decode($subjects, true))) !== []) {
+                $subjectMarksMissing[] = $level;
+            }
             $levels[$level] = true;
-            $out[] = ['qualification_level' => $level, 'subject_basis' => $basis, 'vocational_subject' => $vocationalSubject,
-                'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'institution_name' => $institution, 'roll_number' => $roll === '' ? null : $roll,
+            $out[] = ['qualification_level' => $level, 'qualification_name' => $levelName, 'subject_basis' => $basis, 'vocational_subject' => $vocationalSubject,
+                'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'institution_name' => $institution === '' ? null : $institution, 'roll_code' => $rollCode, 'roll_number' => $roll === '' ? null : $roll,
                 'certificate_number' => $certificate === '' ? null : $certificate,
-                'passing_year' => $passing, 'total_marks' => $total === null ? null : number_format((float) $total, 2, '.', ''),
+                'passing_year' => $passing, 'result_type' => $resultType, 'grade' => $grade, 'total_marks' => $total === null ? null : number_format((float) $total, 2, '.', ''),
                 'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', ''),
                 'cgpa' => $cgpa === null ? null : number_format((float) $cgpa, 2, '.', ''), 'subject_marks' => $subjects, ...$passed];
         }
@@ -1033,7 +1066,7 @@ final class AcademicAdmissionApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Choose which recorded qualification is used for trade eligibility.', 422,
                 ['fields' => ['eligibility_qualification' => 'Choose the qualification used for trade eligibility.']]);
         }
-        return [$out, $eligibility];
+        return [$out, $eligibility, $subjectMarksMissing];
     }
 
     private const SUBJECT_LIMIT = 12;
@@ -1092,8 +1125,9 @@ final class AcademicAdmissionApi extends ApiModule
      * and "Minimum Age ... as on first day of academic session" (the intake's training start date).
      * The syllabus wording is shown to users; the check uses the internal qualification-level code recorded with it.
      * An optional maximum age (NULL = no upper limit) is applied on the same date when one is recorded.
+     * $subjectMarksMissing: 10th records entered with marks but without the Science and Mathematics marks.
      */
-    private function requireTradeEntry(array $trade, array $student, ?array $eligibility = null, bool $resultsRequired = false): void
+    private function requireTradeEntry(array $trade, array $student, ?array $eligibility = null, bool $resultsRequired = false, array $subjectMarksMissing = []): void
     {
         if ($trade['entry_qualification'] === null || $trade['entry_qualification_level'] === null
             || $trade['entry_subject_rule'] === null || $trade['minimum_age_years'] === null) {
@@ -1102,10 +1136,21 @@ final class AcademicAdmissionApi extends ApiModule
         }
         // The qualification named for trade eligibility is checked against the trade master; admissions recorded
         // before the final form (no eligibility record) are checked on the highest qualification only.
-        $rank = self::QUALIFICATION_RANK[$eligibility['qualification_level'] ?? $student['highest_qualification']] ?? 0;
-        if ($rank < self::QUALIFICATION_RANK[$trade['entry_qualification_level']]) {
+        $level = $eligibility['qualification_level'] ?? $student['highest_qualification'] ?? '';
+        $rank = self::QUALIFICATION_RANK[$level] ?? 0;
+        if ($level === 'OTHER') {
+            // Its level is not known to the ERP: it counts only as an equivalent, which the Principal checks on approval.
+            if ($eligibility['subject_basis'] !== 'EQUIVALENT') {
+                $text = 'An Other qualification counts for trade eligibility only as an equivalent qualification, with the basis of its equivalence.';
+                ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', $text, 422, ['fields' => ['eligibility_qualification' => $text]]);
+            }
+        } elseif ($rank < self::QUALIFICATION_RANK[$trade['entry_qualification_level']]) {
             ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']}", 422,
                 ['fields' => ['eligibility_qualification' => "Needs {$trade['entry_qualification']}"]]);
+        }
+        if ($subjectMarksMissing !== [] && $trade['entry_subject_rule'] === 'SCIENCE_MATHEMATICS') {
+            ApiResponse::error('SUBJECT_MARKS_REQUIRED', 'Enter the Science and Mathematics marks of the 10th.', 422,
+                ['fields' => ['qualifications' => 'Enter the Science and Mathematics marks of the 10th.']]);
         }
         // A Science-and-Mathematics record counts only with both subjects passed. A result not recorded (an application
         // saved before it was stored) is refused on a new or edited application, not at approval.
@@ -1116,7 +1161,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $text = "{$trade['trade_name']} needs Science and Mathematics passed; " . implode(' and ', $failed) . ' not passed in this qualification.';
                 ApiResponse::error('TRADE_SUBJECTS_NOT_MET', $text, 422, ['fields' => ['eligibility_qualification' => $text]]);
             }
-            if ($resultsRequired && in_array(null, $results, true)) {
+            if ($resultsRequired && $eligibility['result_type'] !== 'APPEARING' && in_array(null, $results, true)) {
                 ApiResponse::error('TRADE_SUBJECTS_NOT_MET', 'Say whether Mathematics and Science were passed.', 422,
                     ['fields' => ['qualifications' => 'Say whether Mathematics and Science were passed.']]);
             }
@@ -1263,7 +1308,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
             }
             $this->requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date'], $batchRow['dgt_session_code']);
-            $this->requireTradeEntry($batchRow, $student, $this->eligibilityRecord($admission), true);
+            $this->requireTradeEntry($batchRow, $student, $this->eligibilityRecord($admission), true, $admission['subject_marks_missing']);
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
                  AND course_year = 1'
@@ -1450,8 +1495,8 @@ final class AcademicAdmissionApi extends ApiModule
         throw new LogicException('Eligibility qualification is validated to be one of the records.');
     }
 
-    private const QUALIFICATION_FIELDS = ['subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
-        'board_university', 'institution_name', 'roll_number', 'certificate_number', 'passing_year', 'total_marks', 'obtained_marks', 'cgpa', 'subject_marks', 'mathematics_passed', 'science_passed'];
+    private const QUALIFICATION_FIELDS = ['qualification_name', 'subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
+        'board_university', 'institution_name', 'roll_code', 'roll_number', 'certificate_number', 'passing_year', 'result_type', 'grade', 'total_marks', 'obtained_marks', 'cgpa', 'subject_marks', 'mathematics_passed', 'science_passed'];
 
     /** @return array<string, array<string, mixed>> keyed by level; removed records only when asked for */
     private function storedQualifications(int $instituteId, int $studentId, bool $withRemoved = false): array
@@ -1474,8 +1519,8 @@ final class AcademicAdmissionApi extends ApiModule
             $row = $stored[$record['qualification_level']] ?? null;
             // Records saved before the school / college was asked for get it filled in on re-admission.
             if ($row !== null && $row['institution_name'] === null) unset($record['institution_name']);
-            // So do the Mathematics / Science results.
-            foreach (['mathematics_passed', 'science_passed'] as $name) {
+            // So do the details asked for later: subject results and marks, roll code and result type.
+            foreach (['mathematics_passed', 'science_passed', 'subject_marks', 'roll_code', 'result_type', 'grade'] as $name) {
                 if ($row !== null && $row[$name] === null) unset($record[$name]);
             }
             if ($row === null || !$this->traineeDetailsMatch($record, $row)) return false;
@@ -1686,7 +1731,7 @@ final class AcademicAdmissionApi extends ApiModule
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
                         a.portal_status, a.prn, a.admission_undertaking, a.anti_ragging_undertaking, a.admission_source, a.declaration_accepted, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
-                        s.highest_qualification, q.qualification_level, q.subject_basis, q.mathematics_passed, q.science_passed
+                        s.highest_qualification, q.qualification_level, q.subject_basis, q.result_type, q.mathematics_passed, q.science_passed
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
                  LEFT JOIN student_qualifications q ON q.id = a.eligibility_qualification_id AND q.institute_id = a.institute_id
                  WHERE a.id = ? AND a.institute_id = ? FOR UPDATE"
@@ -1737,14 +1782,19 @@ final class AcademicAdmissionApi extends ApiModule
                 $this->requireAdmissionDate($batch, $admission['admitted_on'], $today);
                 $this->requireSessionEligibility((int) $batch['dgt_session'], $batch['dgt_session_code'], $admission['date_of_birth'], $batch['training_start_date'], $batch['dgt_session_code']);
                 $this->requireTradeEntry($batch, $admission, $admission['qualification_level'] === null ? null : $admission);
+                // "Appearing": the trade needs the examination passed, so its result comes first.
+                if ($admission['result_type'] === 'APPEARING') {
+                    $pdo->rollBack();
+                    ApiResponse::error('RESULT_AWAITED', 'The result of the qualification used for trade eligibility is awaited. Record the result (edit the application) before approving it.', 422);
+                }
                 // The batch lock ensures concurrent approvals share the same seat limit.
                 if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batch['seat_capacity']) {
                     ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
                 }
                 // A same-sector vocational subject or an equivalent qualification is accepted only after the Principal
                 // has checked it against the original certificate (and, for equivalence, the official order).
-                $verifyEligibility = $batch['entry_subject_rule'] === 'SCIENCE_MATHEMATICS'
-                    && in_array($admission['subject_basis'], ['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'], true);
+                $verifyEligibility = $admission['qualification_level'] === 'OTHER' || ($batch['entry_subject_rule'] === 'SCIENCE_MATHEMATICS'
+                    && in_array($admission['subject_basis'], ['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'], true));
                 if ($verifyEligibility && ($body['eligibility_verified'] ?? null) !== true) {
                     $pdo->rollBack();
                     ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED', 'Confirm that the vocational subject or equivalent qualification was checked against the original certificate.', 422,
@@ -1862,7 +1912,7 @@ final class AcademicAdmissionApi extends ApiModule
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             $this->requireAdmissionDate($current, $admission['admitted_on'], $today);
             $this->requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
-            $this->requireTradeEntry($current, $admission['student'], $this->eligibilityRecord($admission), true);
+            $this->requireTradeEntry($current, $admission['student'], $this->eligibilityRecord($admission), true, $admission['subject_marks_missing']);
             if ((int) $current['is_dst_affiliated'] !== (int) $admission['is_dual_mode']) {
                 $pdo->rollBack();
                 ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);

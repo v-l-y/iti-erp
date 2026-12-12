@@ -37,12 +37,14 @@ final class BulkOperationsApi extends ApiModule
         'perm_district' => [true, 'District'],
         'perm_state' => [true, 'State'],
         'perm_pin_code' => [true, '6-digit PIN code'],
-        'highest_qualification' => [true, '8TH, 10TH, 12TH, DIPLOMA or GRADUATE_AND_ABOVE'],
-        'qualification_level' => [true, 'Examination used for the trade eligibility, for example 10TH'],
+        'highest_qualification' => [false, '8TH, 10TH, 12TH, DIPLOMA or GRADUATE_AND_ABOVE; blank takes the examination below'],
+        'qualification_level' => [true, 'Examination used for the trade eligibility: 8TH, 10TH, 12TH, DIPLOMA, GRADUATE_AND_ABOVE or OTHER'],
+        'qualification_name' => [false, 'For OTHER: the name of the qualification'],
         'subject_basis' => [true, 'SCIENCE_MATHEMATICS, VOCATIONAL_SAME_SECTOR, EQUIVALENT or OTHER'],
         'board_university' => [true, 'Board of that examination'],
-        'institution_name' => [true, 'School or college'],
+        'institution_name' => [false, 'School or institute'],
         'passing_year' => [true, 'Four digits'],
+        'qualification_roll_code' => [false, 'Roll code, for example of BSEB'],
         'qualification_roll_number' => [false, 'Roll number or certificate number: one of the two is needed'],
         'qualification_certificate_number' => [false, 'Roll number or certificate number: one of the two is needed'],
         'mathematics_passed' => [false, 'Yes or No; needed with SCIENCE_MATHEMATICS'],
@@ -50,9 +52,15 @@ final class BulkOperationsApi extends ApiModule
         'vocational_subject' => [false, 'For VOCATIONAL_SAME_SECTOR: the subject'],
         'vocational_sector' => [false, 'For VOCATIONAL_SAME_SECTOR: its sector'],
         'equivalence_basis' => [false, 'For EQUIVALENT: the order or authority it is based on'],
+        'result_type' => [false, 'MARKS, CGPA, GRADE or APPEARING (result awaited); blank takes it from the marks or CGPA'],
+        'grade' => [false, 'For GRADE'],
         'total_marks' => [false, 'Total and obtained marks together, or the CGPA'],
         'obtained_marks' => [false, 'Total and obtained marks together, or the CGPA'],
         'cgpa' => [false, 'Out of 10, instead of marks'],
+        'science_obtained_marks' => [false, 'Science marks on the 10th marksheet, obtained; needed with MARKS when the trade needs Science and Mathematics'],
+        'science_total_marks' => [false, 'Science marks on the 10th marksheet, total; needed with MARKS when the trade needs Science and Mathematics'],
+        'mathematics_obtained_marks' => [false, 'Mathematics marks on the 10th marksheet, obtained; needed with MARKS when the trade needs Science and Mathematics'],
+        'mathematics_total_marks' => [false, 'Mathematics marks on the 10th marksheet, total; needed with MARKS when the trade needs Science and Mathematics'],
         'admitted_on' => [true, 'Admission date, DD-MM-YYYY or YYYY-MM-DD'],
         'trainee_type' => [false, 'REGULAR, DST or PRIVATE; blank follows the batch (DST batch: DST, otherwise Regular)'],
         'admission_source' => [true, 'MANAGEMENT, ITICAT_COUNSELLING or SPOT_MOPUP'],
@@ -98,7 +106,8 @@ final class BulkOperationsApi extends ApiModule
         'category' => ['GENERAL', 'OBC', 'SC', 'ST'],
         'state_reservation_category' => ['UR', 'EWS', 'BC', 'EBC', 'RCG', 'SC', 'ST'],
         'highest_qualification' => ['8TH', '10TH', '12TH', 'DIPLOMA', 'GRADUATE_AND_ABOVE'],
-        'qualification_level' => ['8TH', '10TH', '12TH', 'DIPLOMA', 'GRADUATE_AND_ABOVE'],
+        'qualification_level' => ['8TH', '10TH', '12TH', 'DIPLOMA', 'GRADUATE_AND_ABOVE', 'OTHER'],
+        'result_type' => ['MARKS', 'CGPA', 'GRADE', 'APPEARING'],
         'subject_basis' => ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'],
         // TRAINEE is the SIDH name for Regular and DST; files made before 12.12.2026 use it.
         'trainee_type' => ['REGULAR', 'DST', 'PRIVATE', 'TRAINEE'],
@@ -392,6 +401,11 @@ final class BulkOperationsApi extends ApiModule
             throw new InvalidArgumentException('Correct these columns: ' . implode('; ', $problems) . '.');
         }
 
+        $subjectMarks = [];
+        foreach (['Science', 'Mathematics'] as $subject) {
+            $marks = [$row[strtolower($subject) . '_total_marks'], $row[strtolower($subject) . '_obtained_marks']];
+            if ($marks !== [null, null]) $subjectMarks[] = ['subject' => $subject, 'max_marks' => $marks[0], 'obtained_marks' => $marks[1]];
+        }
         $pick = static fn(array $names): array => array_intersect_key($row, array_flip($names));
         return [
             ...$pick(['admitted_on', 'trainee_type', 'admission_source', 'medical_fitness_certified', 'admission_undertaking', 'anti_ragging_undertaking',
@@ -412,8 +426,10 @@ final class BulkOperationsApi extends ApiModule
                 'corr_same_as_permanent' => true,
             ],
             'qualifications' => [[
-                ...$pick(['qualification_level', 'subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis', 'board_university',
-                    'institution_name', 'passing_year', 'total_marks', 'obtained_marks', 'cgpa', 'mathematics_passed', 'science_passed']),
+                ...$pick(['qualification_level', 'qualification_name', 'subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis', 'board_university',
+                    'institution_name', 'passing_year', 'result_type', 'grade', 'total_marks', 'obtained_marks', 'cgpa', 'mathematics_passed', 'science_passed']),
+                'subject_marks' => $subjectMarks,
+                'roll_code' => $row['qualification_roll_code'],
                 'roll_number' => $row['qualification_roll_number'],
                 'certificate_number' => $row['qualification_certificate_number'],
             ]],

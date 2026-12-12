@@ -344,18 +344,26 @@ function openActionMenu(event, row) {
 function doAction(row, action) {
   if (action.run) return action.run(row)
   if (action.to) return router.push(action.to(row))
-  if (action.section) return openSectionForm(action.section, action.openForm?.(row) || {})
+  if (action.section) return openSectionForm(action.section, action.openForm?.(row) || {}, row)
   return action.openForm ? openForm(action.openForm(row)) : runAction(row, action)
 }
 // Opens another section's form from this list; when that form closes, the list it was opened from returns
 // with its search, and the saved message stays.
 const returnSection = ref(null)
-async function openSectionForm(sectionId, values) {
+async function openSectionForm(sectionId, values, row = null) {
+  const listPath = endpoint.value?.split('?')[0]
   if (sectionId && sectionId !== section.value.id) {
     const from = { id: section.value.id, search: searchText.value }
     await router.replace({ query: { ...route.query, tab: sectionId } })
     await nextTick()
     returnSection.value = from
+  }
+  // The record the form was opened on is already here: its picker need not search for it (a search by a short id
+  // matches many records and may leave this one out).
+  for (const field of row ? section.value.fields.filter(item => item.optionsFrom?.serverSearch) : []) {
+    const source = field.optionsFrom, id = row[source.value || 'id']
+    const path = typeof source.endpoint === 'function' ? source.endpoint(session.activeInstitute?.id) : source.endpoint
+    if (values[field.name] === id && path?.split('?')[0] === listPath) referenceOptions.value[field.name] = [{ label: source.label(row), value: id, source: row }]
   }
   openForm(values)
 }
@@ -563,7 +571,7 @@ async function runAction(row, action) {
       detailFollowUps.value = (action.detailActions || []).filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(row)))
         // A follow-up either opens a form for the row or works on the loaded record itself (for example printing it).
         .map(item => ({ label: item.label, icon: item.icon, severity: item.severity, open: item.run ? () => item.run(data, row)
-          : () => { detailVisible.value = false; openSectionForm(item.section, item.openForm(row)) } }))
+          : () => { detailVisible.value = false; openSectionForm(item.section, item.openForm(row), row) } }))
       detailRecord.value = Array.isArray(shaped) ? { [action.label]: shaped } : shaped
     } catch (error) {
       detailRecord.value = null
@@ -834,8 +842,8 @@ async function submitActionDueDate() {
                     <Button icon="pi pi-trash" :label="tr('Remove')" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" />
                   </div>
                   <div class="grid">
-                    <template v-for="column in field.columns.filter(column => !column.when || column.when(item))" :key="column.name">
-                      <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="column.required" class="text-red-500"> *</span></span>
+                    <template v-for="column in field.columns.filter(column => !column.when || column.when(item, form))" :key="column.name">
+                      <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="typeof column.required === 'function' ? column.required(item, form) : column.required" class="text-red-500"> *</span></span>
                         <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                         <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                         <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
@@ -933,8 +941,8 @@ async function submitActionDueDate() {
                 <legend class="font-semibold px-1">{{ field.cardTitle ? field.cardTitle(item, index) : `${field.rowLabel || 'Row'} ${index+1}` }}</legend>
                 <div v-if="form[field.name].length > 1" class="flex justify-content-end"><Button icon="pi pi-trash" :label="tr('Remove')" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" /></div>
                 <div class="grid">
-                  <template v-for="column in field.columns.filter(column => !column.when || column.when(item))" :key="column.name">
-                    <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="column.required" class="text-red-500"> *</span></span>
+                  <template v-for="column in field.columns.filter(column => !column.when || column.when(item, form))" :key="column.name">
+                    <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="typeof column.required === 'function' ? column.required(item, form) : column.required" class="text-red-500"> *</span></span>
                       <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                       <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
                       <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>

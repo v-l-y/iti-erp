@@ -2,7 +2,7 @@
 // which ones the applicant must attach to the printed admission form, from the applicant's own answers.
 import { codeLabel } from './labels.js'
 
-const LEVEL = { '8TH': '8th', '10TH': '10th', '12TH': '12th', DIPLOMA: 'Diploma', GRADUATE_AND_ABOVE: 'Graduate and above' }
+const LEVEL = { '8TH': '8th', '10TH': '10th', '12TH': '12th', DIPLOMA: 'Diploma', GRADUATE_AND_ABOVE: 'Graduate and above', OTHER: 'Other' }
 const yes = value => value === true || value === 'Yes' || Number(value) === 1
 
 // The admission undertaking the trainee (or guardian) signs. DGT CTS calendar: the ITI checks that the trainee holds no
@@ -50,11 +50,11 @@ const RULE_HINDI = {
 
 /**
  * @param {{ category?: string, state_reservation_category?: string, bihar_domicile?: unknown, economically_weaker_section?: unknown, has_disability?: unknown, uid_number?: string, uid_masked?: string,
- *   uid_on_record?: string, qualifications?: Array<{ qualification_level?: string, subject_basis?: string }> }} a
+ *   uid_on_record?: string, qualifications?: Array<{ qualification_level?: string, qualification_name?: string, subject_basis?: string }> }} a
  * @returns {Array<{ name: string, hindi: string, rule: string, ruleHindi: string }>}
  */
 export function requiredDocuments(a) {
-  const levels = [...new Set((a.qualifications || []).map(row => row.qualification_level).filter(Boolean))]
+  const levels = [...new Set((a.qualifications || []).map(row => row.qualification_level === 'OTHER' && row.qualification_name || row.qualification_level).filter(Boolean))]
   const docs = [
     { hindi: 'पासपोर्ट साइज़ फोटो', name: 'Passport-size photograph (paste on the form)', rule: 'Required' },
     { hindi: 'फ़ॉर्म पर आवेदक के हस्ताक्षर', name: 'Signature of the applicant on the form', rule: 'Required' },
@@ -112,6 +112,13 @@ const basis = q => [BASIS[q.subject_basis] || q.subject_basis,
   q.subject_basis === 'EQUIVALENT' ? q.equivalence_basis : '',
   given(q.mathematics_passed) && given(q.science_passed) ? `Maths ${Number(q.mathematics_passed) ? 'passed' : 'not passed'}, Science ${Number(q.science_passed) ? 'passed' : 'not passed'}` : ''].filter(Boolean).join(': ')
 
+/** Subject marks of a saved record (JSON text), as "Science 60/100, Mathematics 55/100". */
+export function subjectMarksText(q) {
+  let subjects
+  try { subjects = typeof q.subject_marks === 'string' ? JSON.parse(q.subject_marks) : q.subject_marks } catch { subjects = [] }
+  return (subjects || []).map(item => `${item.subject} ${Number(item.obtained_marks)}/${Number(item.max_marks)}`).join(', ')
+}
+
 /** The submitted application as a printable admission form, with the documents to attach. */
 export function admissionFormHtml(d) {
   // "English / हिंदी": the Hindi part smaller, on the same line where it fits.
@@ -136,9 +143,9 @@ export function admissionFormHtml(d) {
     return out.map(row => `<tr>${row}</tr>`).join('')
   }
   const section = (title, pairs) => `<h2>${bi(title)}</h2><table class="kv"><colgroup><col class="l"><col class="v"><col class="l"><col class="v"></colgroup>${rows(pairs)}</table>`
-  const qualifications = (d.qualifications || []).map(q => `<tr><td>${esc(LEVEL[q.qualification_level] || q.qualification_level)}</td>
-    <td>${esc(q.board_university)}</td><td>${esc(q.institution_name || '')}</td><td>${esc([q.roll_number, q.certificate_number && `Cert. ${q.certificate_number}`].filter(Boolean).join(' / '))}</td><td>${esc(q.passing_year)}</td><td>${esc(q.total_marks ?? '-')}</td><td>${esc(q.obtained_marks ?? (q.cgpa ? `CGPA ${q.cgpa}` : '-'))}</td>
-    <td style="white-space:nowrap">${esc(resultPercent(q) || '-')}</td><td>${esc(basis(q))}</td></tr>`).join('')
+  const qualifications = (d.qualifications || []).map(q => `<tr><td>${esc(q.qualification_level === 'OTHER' && q.qualification_name || LEVEL[q.qualification_level] || q.qualification_level)}</td>
+    <td>${esc(q.board_university)}</td><td>${esc(q.institution_name || '')}</td><td>${esc([q.roll_code && `Code ${q.roll_code}`, q.roll_number, q.certificate_number && `Cert. ${q.certificate_number}`].filter(Boolean).join(' / '))}</td><td>${esc(q.passing_year)}</td><td>${esc(q.total_marks ?? '-')}</td><td>${esc(q.obtained_marks ?? (q.cgpa ? `CGPA ${q.cgpa}` : q.grade ? `Grade ${q.grade}` : q.result_type === 'APPEARING' ? 'Appearing' : '-'))}</td>
+    <td style="white-space:nowrap">${esc(resultPercent(q) || '-')}</td><td>${esc([basis(q), subjectMarksText(q)].filter(Boolean).join('; '))}</td></tr>`).join('')
   const docCells = requiredDocuments(d).map(doc => `<td><span class="box">&#9744;</span> ${bi(`${doc.name} / ${doc.hindi}`)}<br><small>${bi(`${doc.rule} / ${doc.ruleHindi}`)}</small></td>`)
   const docs = docCells.map((cell, index) => index % 2 ? '' : `<tr>${cell}${docCells[index + 1] || '<td></td>'}</tr>`).join('')
   const declarant = d.declared_by === 'GUARDIAN' ? 'guardian / अभिभावक' : 'applicant / आवेदक'
@@ -165,7 +172,7 @@ export function admissionFormHtml(d) {
     ['Person With Disability / दिव्यांग', Number(d.has_disability) ? `Yes (${codeLabel(d.pwd_category)}, ${d.pwd_percentage ?? '-'}%, UDID ${d.udid_number || '-'})` : 'No'],
     ['Other quota / अन्य कोटा', d.other_quota && d.other_quota !== 'NONE' ? `${codeLabel(d.other_quota)}: ${d.other_quota_detail || ''}` : 'None']])}
   ${section('4. Address / पता', [['Permanent address / स्थायी पता', address(d, 'perm') || 'Not recorded'], ['Correspondence address / पत्राचार का पता', Number(d.corr_same_as_permanent) ? 'Same as permanent' : address(d, 'corr') || 'Not recorded']])}
-  <div class="keep"><h2>${bi('5. Educational qualification / शैक्षणिक योग्यता')}</h2><table class="kv"><colgroup><col class="l"><col class="v"><col class="l"><col class="v"></colgroup>${rows([['Highest qualification / सबसे ऊँची योग्यता', LEVEL[d.highest_qualification] || d.highest_qualification], ['Used for trade eligibility / ट्रेड की पात्रता किस योग्यता से', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification / ट्रेड के लिए ज़रूरी योग्यता', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
+  <div class="keep"><h2>${bi('5. Educational qualification / शैक्षणिक योग्यता')}</h2><table class="kv"><colgroup><col class="l"><col class="v"><col class="l"><col class="v"></colgroup>${rows([['Highest qualification / सबसे ऊँची योग्यता', LEVEL[d.highest_qualification] || 'Not recorded'], ['Used for trade eligibility / ट्रेड की पात्रता किस योग्यता से', LEVEL[d.eligibility_qualification] || d.eligibility_qualification || 'Not recorded'], ['Trade entry qualification / ट्रेड के लिए ज़रूरी योग्यता', [d.entry_qualification, d.entry_subjects].filter(Boolean).join(' ')],
     ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis) ? [['Verified by the Principal against the certificate / Principal ने प्रमाण-पत्र से मिलाया', d.eligibility_verified_on ? `${d.eligibility_verified_by} on ${date(d.eligibility_verified_on)}` : 'Pending (at approval)']] : [])])}</table>
   <table style="margin-top:4px"><tr><th>${bi('Examination / परीक्षा')}</th><th>${bi('Board / बोर्ड')}</th><th>${bi('School / स्कूल')}</th><th>${bi('Roll / certificate no. / रोल या प्रमाण-पत्र सं.')}</th><th>${bi('Year / वर्ष')}</th><th>${bi('Total / कुल')}</th><th>${bi('Obtained / प्राप्त')}</th><th>${bi('%')}</th><th>${bi('Subjects / विषय')}</th></tr>${qualifications || '<tr><td colspan="9">No records / कोई नहीं</td></tr>'}</table></div>
   ${section('6. Admission details / प्रवेश का विवरण', [['Admission date / प्रवेश की तारीख', date(d.admitted_on)], ['Trainee type / प्रशिक्षु का प्रकार', traineeTypeText(d)],

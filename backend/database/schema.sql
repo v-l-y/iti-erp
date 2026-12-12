@@ -632,7 +632,8 @@ CREATE TABLE students (
     -- SIDH upload fields (DGT CTS calendar 2026, Annexure-II);
     -- row 10 allows General, Other Backward Class, Schedule Castes and Schedule Tribes.
     category ENUM('GENERAL','OBC','SC','ST') NOT NULL,
-    highest_qualification ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
+    -- Optional on the form: left blank, the highest recorded qualification is saved (NULL when only an OTHER record exists).
+    highest_qualification ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NULL,
     has_disability BOOLEAN NOT NULL,
     pwd_category ENUM('BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY') NULL,
     pwd_percentage TINYINT UNSIGNED NULL,
@@ -712,7 +713,9 @@ CREATE TABLE student_qualifications (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     student_id BIGINT UNSIGNED NOT NULL,
-    qualification_level ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
+    qualification_level ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE','OTHER') NOT NULL,
+    -- What an OTHER record is, as on the certificate.
+    qualification_name VARCHAR(100) NULL,
     subject_basis ENUM('SCIENCE_MATHEMATICS','VOCATIONAL_SAME_SECTOR','EQUIVALENT','OTHER') NOT NULL,
     vocational_subject VARCHAR(150) NULL,
     vocational_sector VARCHAR(100) NULL,
@@ -722,10 +725,14 @@ CREATE TABLE student_qualifications (
     institution_name VARCHAR(150) NULL,
     -- The roll number or the certificate number is recorded, or both. roll_number_absent_reason is no longer asked
     -- for; it stays for records saved with it.
+    roll_code VARCHAR(20) NULL,
     roll_number VARCHAR(50) NULL,
     certificate_number VARCHAR(50) NULL,
     roll_number_absent_reason VARCHAR(200) NULL,
     passing_year SMALLINT UNSIGNED NOT NULL,
+    -- NULL = no result recorded with an older record. APPEARING = result awaited: approval needs the result.
+    result_type ENUM('MARKS','CGPA','GRADE','APPEARING') NULL,
+    grade VARCHAR(20) NULL,
     total_marks DECIMAL(7,2) NULL,
     obtained_marks DECIMAL(7,2) NULL,
     -- Result given as a CGPA out of 10 instead of marks.
@@ -752,6 +759,10 @@ CREATE TABLE student_qualifications (
     CONSTRAINT chk_student_qualification_roll CHECK
         (roll_number IS NOT NULL OR certificate_number IS NOT NULL OR roll_number_absent_reason IS NOT NULL),
     CONSTRAINT chk_student_qualification_cgpa CHECK (cgpa IS NULL OR (cgpa > 0 AND cgpa <= 10 AND total_marks IS NULL)),
+    CONSTRAINT chk_student_qualification_result CHECK
+        (result_type IS NULL OR ((result_type = 'MARKS' OR total_marks IS NULL) AND (result_type = 'CGPA' OR cgpa IS NULL)
+         AND (result_type = 'GRADE' OR grade IS NULL))),
+    CONSTRAINT chk_student_qualification_name CHECK ((qualification_level = 'OTHER') = (qualification_name IS NOT NULL)),
     CONSTRAINT chk_student_qualification_subjects CHECK
         (subject_basis = 'SCIENCE_MATHEMATICS' OR (mathematics_passed IS NULL AND science_passed IS NULL)),
     CONSTRAINT chk_student_qualification_subject_marks CHECK
@@ -764,7 +775,7 @@ CREATE TABLE student_qualification_history (
     student_id BIGINT UNSIGNED NOT NULL,
     qualification_id BIGINT UNSIGNED NOT NULL,
     admission_id BIGINT UNSIGNED NULL,
-    qualification_level ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NOT NULL,
+    qualification_level ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE','OTHER') NOT NULL,
     action ENUM('ADDED','CHANGED','REMOVED','RESTORED') NOT NULL,
     before_values JSON NULL,
     after_values JSON NULL,

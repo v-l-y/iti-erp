@@ -8,7 +8,7 @@ import { codeLabel, sessionLabel } from '../lib/labels'
 import { studentPermissionChoices } from '../lib/permissions'
 import { bilingual, bilingualText } from '../lib/admissionHindi'
 import { ref } from 'vue'
-import { requiredDocuments, resultPercent, printAdmissionForm, UNDERTAKING_POINTS, DECLARATION_POINTS, ANTI_RAGGING_POINTS, SOURCE_LABELS, ROUND_LABELS, TRAINEE_TYPES, traineeType, traineeTypeText } from '../lib/admissionPrint'
+import { requiredDocuments, resultPercent, subjectMarksText, printAdmissionForm, UNDERTAKING_POINTS, DECLARATION_POINTS, ANTI_RAGGING_POINTS, SOURCE_LABELS, ROUND_LABELS, TRAINEE_TYPES, traineeType, traineeTypeText } from '../lib/admissionPrint'
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
 const admissionEndpoint = id => id ? `/api/institutes/${id}/admissions` : null
 const editableAdmission = row => ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status)
@@ -112,17 +112,45 @@ function stateCategoryError(values) {
   return ''
 }
 const levelOptions = [{label:'8th',value:'8TH'},{label:'10th',value:'10TH'},{label:'12th',value:'12TH'},{label:'Diploma',value:'DIPLOMA'},{label:'Graduate and Above',value:'GRADUATE_AND_ABOVE'}]
+// The card's own names of the examinations; messages and lists use the short ones above.
+const cardLevelOptions = [{label:'8th',value:'8TH'},{label:'10th / Matriculation',value:'10TH'},{label:'12th / Intermediate',value:'12TH'},{label:'Diploma',value:'DIPLOMA'},{label:'Graduation',value:'GRADUATE_AND_ABOVE'},{label:'Other',value:'OTHER'}]
 // 12th and Diploma share a rank for ordering only; they are different credentials (see eligibilityError).
 const levelRank = { '8TH': 1, '10TH': 2, '12TH': 3, DIPLOMA: 3, GRADUATE_AND_ABOVE: 4 }
-const levelLabel = value => levelOptions.find(item => item.value === value)?.label || value
+const levelLabel = (value, name = '') => value === 'OTHER' ? (name ? `Other (${name})` : 'Other') : levelOptions.find(item => item.value === value)?.label || value
 const basisOptions = [{label:'Science & Maths',value:'SCIENCE_MATHEMATICS'},{label:'Vocational (same sector)',value:'VOCATIONAL_SAME_SECTOR'},{label:'Equivalent qualification',value:'EQUIVALENT'},{label:'Other subjects',value:'OTHER'}]
-const emptyQualification = () => ({ qualification_level: '', subject_basis: '', vocational_subject: '', vocational_sector: '', equivalence_basis: '',
-  board_university: '', institution_name: '', roll_number: '', certificate_number: '', passing_year: null, result_type: 'MARKS', total_marks: null, obtained_marks: null, cgpa: null,
+// The board is chosen from this list or typed under Other; it is saved as one text (board_university).
+const BOARDS = ['BSEB', 'CBSE', 'ICSE', 'NIOS']
+const boardOptions = [...BOARDS.map(value => ({ label: value, value })), { label: 'Other', value: 'OTHER' }]
+const boardText = row => row.board_choice === 'OTHER' ? String(row.board_university || '').trim() : row.board_choice || ''
+const emptyQualification = () => ({ qualification_level: '', qualification_name: '', subject_basis: '', vocational_subject: '', vocational_sector: '', equivalence_basis: '',
+  board_choice: '', board_university: '', institution_name: '', roll_code: '', roll_number: '', certificate_number: '', passing_year: null, result_type: 'MARKS', total_marks: null, obtained_marks: null, cgpa: null, grade: '',
+  science_obtained: null, science_total: null, mathematics_obtained: null, mathematics_total: null, saved_subjects: [],
   mathematics_passed: '', science_passed: '' })
 const passedOptions = [{ label: 'Passed', value: 'Yes' }, { label: 'Not passed', value: 'No' }]
 // Mathematics and Science results are asked only where the batch's CTS trade needs them (trade master subject rule)
 // and the record is on the Science-and-Mathematics basis.
-const subjectResultsNeeded = (row, values) => values?.entry_subject_rule === 'SCIENCE_MATHEMATICS' && row.subject_basis === 'SCIENCE_MATHEMATICS'
+const subjectResultsNeeded = (row, values) => values?.entry_subject_rule === 'SCIENCE_MATHEMATICS' && row.subject_basis === 'SCIENCE_MATHEMATICS' && row.result_type !== 'APPEARING'
+// The Science and Mathematics marks of the 10th marksheet, for a trade that needs both subjects.
+const subjectMarksShown = (row, values) => row.qualification_level === '10TH' && values?.entry_subject_rule === 'SCIENCE_MATHEMATICS' && row.result_type !== 'APPEARING'
+const subjectMarksNeeded = (row, values) => subjectMarksShown(row, values) && row.result_type === 'MARKS' && row.subject_basis === 'SCIENCE_MATHEMATICS'
+const MARKED_SUBJECTS = [['Science', 'science'], ['Mathematics', 'mathematics']]
+const savedSubjects = row => { try { return (typeof row.subject_marks === 'string' ? JSON.parse(row.subject_marks) : row.subject_marks) || [] } catch { return [] } }
+const markedKey = item => MARKED_SUBJECTS.find(([name]) => name.toLowerCase() === String(item.subject).toLowerCase())?.[1]
+// Saved subject marks as form values: Science and Mathematics of the 10th in their own boxes; saved_subjects keeps the rest, in their order.
+const subjectValues = row => {
+  const subjects = savedSubjects(row), tenth = row.qualification_level === '10TH'
+  return { saved_subjects: subjects,
+    ...Object.fromEntries(MARKED_SUBJECTS.flatMap(([name, key]) => {
+      const saved = tenth && subjects.find(item => String(item.subject).toLowerCase() === name.toLowerCase())
+      return [[`${key}_obtained`, saved ? Number(saved.obtained_marks) : null], [`${key}_total`, saved ? Number(saved.max_marks) : null]]
+    })) }
+}
+const subjectPayload = row => row.result_type === 'APPEARING' ? [] : row.qualification_level !== '10TH' ? row.saved_subjects || [] : (() => {
+  const entered = (subject, key) => given(row[`${key}_obtained`]) && given(row[`${key}_total`]) ? [{ subject, max_marks: Number(row[`${key}_total`]), obtained_marks: Number(row[`${key}_obtained`]) }] : []
+  const saved = row.saved_subjects || []
+  return [...saved.flatMap(item => markedKey(item) ? entered(item.subject, markedKey(item)) : [item]),
+    ...MARKED_SUBJECTS.flatMap(([name, key]) => saved.some(item => markedKey(item) === key) ? [] : entered(name, key))]
+})()
 // A same-sector vocational subject is recorded with its sector, and an equivalent qualification with the basis of its
 // equivalence (trade syllabus: "... or with vocational subject in same sector or its equivalent"); the Principal checks them.
 const qualificationDetails = [
@@ -141,30 +169,39 @@ const basisText = row => {
     : row.subject_basis === 'EQUIVALENT' && row.equivalence_basis ? `${label}: ${row.equivalence_basis}`
     : results.length ? `${label} (${results.join(', ')})` : label
 }
-// The result is given as marks or as a CGPA out of 10; only the kind chosen is saved.
-const resultOptions = [{ label: 'Marks', value: 'MARKS' }, { label: 'CGPA', value: 'CGPA' }]
+// Only the kind of result chosen is saved. Appearing = result awaited: it saves, and approval waits for the result.
+const resultOptions = [{ label: 'Marks', value: 'MARKS' }, { label: 'CGPA', value: 'CGPA' }, { label: 'Grade', value: 'GRADE' }, { label: 'Appearing', value: 'APPEARING' }]
+const byMarks = row => row.result_type === 'MARKS'
 const byCgpa = row => row.result_type === 'CGPA'
 const given = value => value !== null && value !== undefined && value !== ''
-const savedResult = row => byCgpa(row) ? { total_marks: null, obtained_marks: null, cgpa: given(row.cgpa) ? Number(row.cgpa) : null }
-  : { total_marks: given(row.total_marks) ? Number(row.total_marks) : null, obtained_marks: given(row.obtained_marks) ? Number(row.obtained_marks) : null, cgpa: null }
-const percentText = row => resultPercent({ ...row, ...savedResult(row) }) || '—'
+const savedResult = row => ({ total_marks: byMarks(row) && given(row.total_marks) ? Number(row.total_marks) : null,
+  obtained_marks: byMarks(row) && given(row.obtained_marks) ? Number(row.obtained_marks) : null, cgpa: byCgpa(row) && given(row.cgpa) ? Number(row.cgpa) : null })
+const percentText = row => resultPercent({ ...row, ...savedResult(row), board_university: boardText(row) })
+// The result of a saved record in words, where it has no marks or CGPA to show.
+const resultText = row => row.result_type === 'APPEARING' ? 'Appearing (result awaited)' : row.grade ? `Grade ${row.grade}` : ''
 function qualificationError(values, birthDate) {
   const rows = values.qualifications || []
   const year = Number(indiaDate.format(new Date()).slice(0, 4))
   const birthYear = Number(String(birthDate).slice(0, 4)) || 1900
   if (!rows.length) return 'Add the qualification used for trade eligibility.'
   for (const row of rows) {
-    const marksGiven = byCgpa(row) ? 0 : [row.total_marks, row.obtained_marks].filter(given).length
-    if (!row.qualification_level || !row.subject_basis || !String(row.board_university || '').trim()
-      || !String(row.institution_name || '').trim() || !row.passing_year)
-      return 'Each qualification needs its level, subjects, board / university, school / college and passing year.'
-    if (String(row.institution_name).trim().length > 150) return 'School / college: use 150 characters or fewer.'
+    const marksGiven = byMarks(row) ? [row.total_marks, row.obtained_marks].filter(given).length : 0
+    const lastYear = year + (row.result_type === 'APPEARING' ? 1 : 0)
+    if (!row.qualification_level || !row.subject_basis || !row.board_choice || !row.passing_year)
+      return 'Each qualification needs its level, subjects, board / university and passing year.'
+    if (row.qualification_level === 'OTHER' && !String(row.qualification_name || '').trim()) return 'Enter the name of the Other qualification.'
+    if (String(row.qualification_name || '').trim().length > 100) return 'Name of the qualification: use 100 characters or fewer.'
+    if (!boardText(row)) return 'Enter the name of the board / university.'
+    if (boardText(row).length > 150) return 'Board / University: use 150 characters or fewer.'
+    if (String(row.institution_name || '').trim().length > 150) return 'School / institute: use 150 characters or fewer.'
+    if (String(row.roll_code || '').trim().length > 20) return 'Roll code: use 20 characters or fewer.'
     if (String(row.roll_number || '').trim().length > 50) return 'Roll number: use 50 characters or fewer.'
-    if (row.passing_year < birthYear + 8 || row.passing_year > year) return `Passing year must be between ${birthYear + 8} and ${year}.`
+    if (row.passing_year < birthYear + 8 || row.passing_year > lastYear) return `Passing year must be between ${birthYear + 8} and ${lastYear}.`
     if (String(row.certificate_number || '').trim().length > 50) return 'Certificate number: use 50 characters or fewer.'
     if (blank(row.roll_number) && blank(row.certificate_number))
       return `${levelLabel(row.qualification_level)}: enter the roll number or the certificate number.`
     if (byCgpa(row) && given(row.cgpa) && !(Number(row.cgpa) > 0 && Number(row.cgpa) <= 10)) return 'CGPA is more than 0 and at most 10.'
+    if (row.result_type === 'GRADE' && String(row.grade || '').trim().length > 20) return 'Grade: use 20 characters or fewer.'
     for (const detail of qualificationDetails.filter(item => item.when(row, values))) {
       if (detail.type === 'select') {
         if (!row[detail.name]) return `${levelLabel(row.qualification_level)}: choose whether ${detail.label.split(' (')[0]} was passed.`
@@ -176,18 +213,23 @@ function qualificationError(values, birthDate) {
     }
     if (marksGiven === 1) return 'Enter both total and obtained marks, or neither.'
     if (marksGiven === 2 && (Number(row.total_marks) <= 0 || Number(row.obtained_marks) > Number(row.total_marks))) return 'Obtained marks cannot exceed total marks.'
+    if (subjectMarksShown(row, values)) for (const [name, key] of MARKED_SUBJECTS) {
+      const marks = [row[`${key}_obtained`], row[`${key}_total`]]
+      if (marks.filter(given).length === 1 || (subjectMarksNeeded(row, values) && !marks.every(given))) return `Enter the ${name} marks of the 10th, obtained and total.`
+      if (marks.every(given) && (Number(marks[1]) <= 0 || Number(marks[0]) > Number(marks[1]))) return `${name} marks: obtained marks cannot exceed total marks.`
+    }
     if (values.highest_qualification && levelRank[row.qualification_level] > levelRank[values.highest_qualification])
       return `${levelLabel(row.qualification_level)} is above the highest qualification; correct either.`
   }
   if (new Set(rows.map(row => row.qualification_level)).size !== rows.length) return 'Record each qualification level once.'
-  if (values.highest_qualification && !rows.some(row => row.qualification_level === values.highest_qualification))
-    return `Add the ${levelLabel(values.highest_qualification)} record (the highest qualification), or correct the highest qualification.`
   return ''
 }
 // The trade's entry qualification comes from the CTS trade master; the same check runs on the server.
 function eligibilityError(values, batch) {
   const row = (values.qualifications || []).find(item => item.qualification_level && item.qualification_level === values.eligibility_qualification)
   if (!row || !batch?.entry_qualification_level) return ''
+  if (row.qualification_level === 'OTHER' && row.subject_basis !== 'EQUIVALENT')
+    return 'An Other qualification counts for trade eligibility only as an equivalent qualification, with the basis of its equivalence.'
   if (levelRank[row.qualification_level] < levelRank[batch.entry_qualification_level]) return `${batch.trade_name} needs ${batch.entry_qualification}.`
   if (row.qualification_level === 'DIPLOMA' && batch.entry_qualification_level === '12TH' && row.subject_basis !== 'EQUIVALENT')
     return 'A Diploma is accepted for a 12th-entry trade only as an equivalent qualification, with the basis of its equivalence.'
@@ -225,7 +267,7 @@ const applicationView = d => ({ account: {
   '1. SRN': d.state_registration_number || 'Not issued yet (recorded at the DET portal upload)', '2. Mobile Number': d.mobile_number, '3. UID / Aadhaar Number': d.uid_masked || 'Not given',
   '4. Trainee Name': d.full_name, '5. Gender': d.gender, '6. Date of Birth': dateText(d.date_of_birth),
   '7. Father / Guardian Name': d.father_guardian_name, '8. Mother Name': d.mother_name, '9. Email ID': d.email || 'Not given',
-  '10. Category': d.category, '11. Highest Qualification': d.highest_qualification, '12. ITI MIS Code': d.mis_code,
+  '10. Category': d.category, '11. Highest Qualification': d.highest_qualification || 'Not recorded', '12. ITI MIS Code': d.mis_code,
   '13. Trade': d.trade_name, '14. Shift': d.shift_name, '15. Unit': d.unit_number, '16. Session': d.dgt_session_code,
   '17. Admission Date': dateText(d.admitted_on), '18. Trainee Type': traineeTypeText(d), '19. Person With Disability': yesNoText(d.has_disability),
   '20. PwD Category': d.pwd_category || '-', '21. Is Trainee Dual Mode': yesNoText(d.is_dual_mode), '22. Economic Weaker Section': yesNoText(d.economically_weaker_section),
@@ -244,24 +286,24 @@ const applicationView = d => ({ account: {
   'APAAR ID': d.apaar_id ? `${d.apaar_id} (consent recorded${d.apaar_consent_form_reference ? `; consent form ${d.apaar_consent_form_reference} signed by ${codeLabel(d.apaar_consent_signed_by)} on ${dateText(d.apaar_consent_signed_at)}` : ''})` : 'Not given',
   'Admission undertaking': Number(d.admission_undertaking) ? `Signed undertaking on file: ${UNDERTAKING_POINTS.join(' ')}` : 'Not signed yet: needed before approval',
   'Declaration': Number(d.declaration_accepted) ? `Accepted by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}${d.declared_place ? ` at ${d.declared_place}` : ''}` : 'Not recorded',
-}, qualifications: (d.qualifications || []).map(row => ({ level: levelLabel(row.qualification_level),
-  subjects: basisText(row), board_university: row.board_university, school_college: row.institution_name || 'Not recorded',
-  roll_number: row.roll_number || '-', certificate_number: row.certificate_number || '-', passing_year: row.passing_year, total_marks: row.total_marks ?? '-', obtained_marks: row.obtained_marks ?? '-',
-  cgpa: row.cgpa ?? '-', percentage: resultPercent(row) || '-' })),
+}, qualifications: (d.qualifications || []).map(row => ({ level: levelLabel(row.qualification_level, row.qualification_name),
+  subjects: [basisText(row), subjectMarksText(row)].filter(Boolean).join(' · '), board_university: row.board_university, school_college: row.institution_name || 'Not recorded',
+  roll_number: [row.roll_code && `Roll code ${row.roll_code}`, row.roll_number].filter(Boolean).join(' · ') || '-', certificate_number: row.certificate_number || '-', passing_year: row.passing_year, total_marks: row.total_marks ?? '-', obtained_marks: row.obtained_marks ?? '-',
+  cgpa: row.cgpa ?? '-', percentage: resultPercent(row) || resultText(row) || '-' })),
   // Qualification records are never deleted: every addition, correction and removal is listed with who made it.
   qualification_changes: (d.qualification_changes || []).map(change => ({ on: change.created_at, level: levelLabel(change.qualification_level),
     change: { ADDED: 'Added', CHANGED: 'Corrected', REMOVED: 'Removed', RESTORED: 'Restored' }[change.action] || change.action,
     details: changeText(change), by: change.changed_by })) })
 
-const QUALIFICATION_LABELS = { subject_basis: 'Subjects', vocational_subject: 'Vocational subject', vocational_sector: 'Sector', equivalence_basis: 'Equivalence basis',
-  board_university: 'Board / University', institution_name: 'School / College', roll_number: 'Roll number', certificate_number: 'Certificate number', roll_number_absent_reason: 'No roll number (reason)', passing_year: 'Passing year',
-  total_marks: 'Total marks', obtained_marks: 'Obtained marks', cgpa: 'CGPA', mathematics_passed: 'Mathematics', science_passed: 'Science' }
+const QUALIFICATION_LABELS = { qualification_name: 'Qualification name', subject_basis: 'Subjects', vocational_subject: 'Vocational subject', vocational_sector: 'Sector', equivalence_basis: 'Equivalence basis',
+  board_university: 'Board / University', institution_name: 'School / Institute', roll_code: 'Roll code', roll_number: 'Roll number', certificate_number: 'Certificate number', roll_number_absent_reason: 'No roll number (reason)', passing_year: 'Passing year',
+  result_type: 'Result type', grade: 'Grade', total_marks: 'Total marks', obtained_marks: 'Obtained marks', cgpa: 'CGPA', subject_marks: 'Subject marks', mathematics_passed: 'Mathematics', science_passed: 'Science' }
 const PASSED_FIELDS = ['mathematics_passed', 'science_passed']
 function changeText(change) {
   const parse = value => { try { return value ? (typeof value === 'string' ? JSON.parse(value) : value) : {} } catch { return {} } }
   const before = parse(change.before_values), after = parse(change.after_values)
   const shown = (value, key) => value === null || value === undefined || value === '' ? '—'
-    : PASSED_FIELDS.includes(key) ? (Number(value) ? 'Passed' : 'Not passed') : String(value)
+    : key === 'subject_marks' ? subjectMarksText({ subject_marks: value }) : PASSED_FIELDS.includes(key) ? (Number(value) ? 'Passed' : 'Not passed') : String(value)
   if (change.action === 'CHANGED') return Object.keys(QUALIFICATION_LABELS).filter(key => shown(before[key], key) !== shown(after[key], key))
     .map(key => `${QUALIFICATION_LABELS[key]}: ${shown(before[key], key)} → ${shown(after[key], key)}`).join('; ')
   const values = change.action === 'REMOVED' ? before : after
@@ -286,8 +328,9 @@ const savedTraineeValues = row => ({
     apaar_consent_signed_at: asDate(row.apaar_consent_signed_at), apaar_consent_signed_by: row.apaar_consent_signed_by || '', uid_number: '', uid_on_record: row.uid_masked || '',
   aadhaar_not_available: yesNoText(row.aadhaar_not_available) || 'No', pwd_percentage: row.pwd_percentage === null || row.pwd_percentage === undefined ? null : Number(row.pwd_percentage),
   bank_account_confirm: row.bank_account_number || '', nationality: row.nationality || 'Indian',
-  qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, institution_name: item.institution_name || '', passing_year: Number(item.passing_year),
-    roll_number: item.roll_number ?? '', certificate_number: item.certificate_number ?? '', result_type: given(item.cgpa) ? 'CGPA' : 'MARKS', cgpa: given(item.cgpa) ? Number(item.cgpa) : null,
+  qualifications: row.qualifications?.length ? row.qualifications.map(item => ({ ...emptyQualification(), ...item, ...subjectValues(item), institution_name: item.institution_name || '', qualification_name: item.qualification_name || '', roll_code: item.roll_code || '', grade: item.grade || '',
+    board_choice: BOARDS.includes(item.board_university) ? item.board_university : item.board_university ? 'OTHER' : '', board_university: BOARDS.includes(item.board_university) ? '' : item.board_university || '', passing_year: Number(item.passing_year),
+    roll_number: item.roll_number ?? '', certificate_number: item.certificate_number ?? '', result_type: item.result_type || (given(item.cgpa) ? 'CGPA' : 'MARKS'), cgpa: given(item.cgpa) ? Number(item.cgpa) : null,
     mathematics_passed: yesNoText(item.mathematics_passed), science_passed: yesNoText(item.science_passed),
     total_marks: item.total_marks === null ? null : Number(item.total_marks), obtained_marks: item.obtained_marks === null ? null : Number(item.obtained_marks) })) : [emptyQualification()],
 })
@@ -402,25 +445,31 @@ const officialFields = [
   { ...select('corr_same_as_permanent','Correspondence address same as permanent?',yesNoOptions), defaultValue: 'Yes' },
   ...addressGroup('corr', correspondenceHidden).map(item => ({ ...item, label: `Correspondence: ${item.label}` })),
   { ...info('info_entry','Entry qualification of the trade (CTS trade master)','Check first that the applicant has it'), wide: true, group: '5. Educational qualification' },
-  select('highest_qualification','Highest Qualification',levelOptions),
+  { ...select('highest_qualification','Highest Qualification',levelOptions,false), showClear: true, hint: 'Optional: left blank, the highest qualification recorded below is saved' },
   { name: 'qualifications', label: 'Qualification records', type: 'rows', required: true, rowLabel: 'Qualification / योग्यता', addLabel: 'Add qualification / योग्यता जोड़ें', maxRows: 5, newRow: emptyQualification, layout: 'cards',
     hint: 'One card per qualification, including the highest. Roll number or certificate number is required. Marks or CGPA optional. A trade that needs Science and Mathematics asks for both results.', columns: [
-      { name: 'qualification_level', label: 'Level', type: 'select', options: levelOptions, width: 1.4, required: true },
-      { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, width: 2.1, required: true },
-      { name: 'board_university', label: 'Board / University', width: 1.6, required: true },
-      { name: 'institution_name', label: 'School / College', width: 1.8, required: true },
-      { name: 'roll_number', label: 'Roll number (or certificate number) *', width: 1.2 },
-      { name: 'certificate_number', label: 'Certificate number', width: 1.2 },
-      { name: 'passing_year', label: 'Passing year', type: 'number', width: 0.9, required: true, min: 1950, max: new Date().getFullYear() },
-      { name: 'result_type', label: 'Result', type: 'select', options: resultOptions, width: 1 },
-      { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 0, width: 0.8, when: row => !byCgpa(row) },
-      { name: 'obtained_marks', label: 'Obtained marks', type: 'number', decimals: 0, width: 0.8, when: row => !byCgpa(row) },
-      { name: 'cgpa', label: 'CGPA', type: 'number', decimals: 2, max: 10, width: 0.8, when: byCgpa },
-      { name: 'percentage', label: 'Percentage', type: 'computed', value: percentText, width: 0.7 },
+      { name: 'qualification_level', label: 'Qualification', type: 'select', options: cardLevelOptions, required: true },
+      { name: 'qualification_name', label: 'Name of the qualification', required: true, when: row => row.qualification_level === 'OTHER' },
+      { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, required: true },
+      { name: 'board_choice', label: 'Board / University', type: 'select', options: boardOptions, required: true },
+      { name: 'board_university', label: 'Name of the board / university', required: true, when: row => row.board_choice === 'OTHER' },
+      { name: 'institution_name', label: 'School / Institute Name' },
+      { name: 'roll_code', label: 'Roll Code', when: row => row.board_choice === 'BSEB' || Boolean(row.roll_code) },
+      { name: 'roll_number', label: 'Roll Number' },
+      { name: 'certificate_number', label: 'Certificate Number' },
+      { name: 'passing_year', label: 'Passing year', type: 'number', required: true, min: 1950, max: new Date().getFullYear() + 1 },
+      { name: 'result_type', label: 'Result Type', type: 'select', options: resultOptions },
+      { name: 'total_marks', label: 'Total marks', type: 'number', decimals: 0, when: byMarks },
+      { name: 'obtained_marks', label: 'Obtained marks', type: 'number', decimals: 0, when: byMarks },
+      { name: 'cgpa', label: 'CGPA', type: 'number', decimals: 2, max: 10, when: byCgpa },
+      { name: 'grade', label: 'Grade', when: row => row.result_type === 'GRADE' },
+      { name: 'percentage', label: 'Percentage', type: 'computed', value: row => percentText(row) || '—', when: row => byMarks(row) || (byCgpa(row) && Boolean(percentText(row))) },
+      ...MARKED_SUBJECTS.flatMap(([name, key]) => [['obtained', 'Obtained'], ['total', 'Total']].map(([part, label]) => ({ name: `${key}_${part}`, label: `${name} Marks (${label})`,
+        type: 'number', decimals: 2, max: 999.99, required: subjectMarksNeeded, when: subjectMarksShown }))),
     ], rowDetails: qualificationDetails },
-  { ...select('eligibility_qualification','Qualification used for trade eligibility',[]), hint: 'Checked against the trade’s CTS entry qualification above',
+  { ...select('eligibility_qualification','Trade eligibility qualification',[]), hint: 'Checked against the trade’s CTS entry qualification above',
     dependentOptions: values => (values.qualifications || []).filter(row => row.qualification_level)
-      .map(row => ({ label: `${levelLabel(row.qualification_level)} · ${basisOptions.find(item => item.value === row.subject_basis)?.label || 'subjects not chosen'}`, value: row.qualification_level })) },
+      .map(row => ({ label: `${levelLabel(row.qualification_level, String(row.qualification_name || '').trim())} · ${basisOptions.find(item => item.value === row.subject_basis)?.label || 'subjects not chosen'}`, value: row.qualification_level })) },
   { ...notes('eligibility_check', 'Principal’s check', ['An equivalent qualification, or a same-sector vocational subject for a trade that needs Science and Mathematics, is verified by the Principal against the certificate before approval.']),
     hidden: values => !(values.qualifications || []).some(row => ['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(row.subject_basis)) },
   { ...field('admitted_on','Admission Date','date',true,[],'Within the admission dates shown above, not later than today'), group: '6. Admission details' },
@@ -514,7 +563,7 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
         marital_status: data.marital_status || null, blood_group: data.blood_group || null, religion: data.religion || null,
         pwd_percentage: has_disability === 'Yes' && data.pwd_percentage !== null && data.pwd_percentage !== '' && data.pwd_percentage !== undefined ? Number(data.pwd_percentage) : null,
         date_of_birth: data.date_of_birth, father_guardian_name: data.father_guardian_name, mother_name: data.mother_name,
-        email: String(data.email || '').trim() || null, category: data.category, highest_qualification: data.highest_qualification,
+        email: String(data.email || '').trim() || null, category: data.category, highest_qualification: data.highest_qualification || null,
         has_disability: has_disability === 'Yes', pwd_category: has_disability === 'Yes' ? (pwd_category || null) : null,
         ...(has_disability === 'Yes' ? {} : { udid_number: null }),
         economically_weaker_section: economically_weaker_section === 'Yes',
@@ -524,14 +573,16 @@ const application = { id: 'application', serverPaging: true, createLabel: 'New a
         ...Object.fromEntries(addressFields.map(part => [`corr_${part}`, same ? null : String(data[`corr_${part}`] || '').trim() || null])),
         apaar_id: apaar || null, ...(apaar ? { apaar_consent: data.apaar_consent === 'Yes' } : {}),
         ...apaarConsentFields },
-      qualifications: (data.qualifications || []).map(row => ({ qualification_level: row.qualification_level, subject_basis: row.subject_basis,
+      qualifications: (data.qualifications || []).map(row => ({ qualification_level: row.qualification_level, ...(row.qualification_level === 'OTHER' ? { qualification_name: String(row.qualification_name || '').trim() } : {}), subject_basis: row.subject_basis,
         ...Object.fromEntries(textDetails.filter(detail => detail.when(row, data)).map(detail => [detail.name, String(row[detail.name] || '').trim()])),
         // Mathematics / Science results go with a Science-and-Mathematics record when recorded.
-        ...(row.subject_basis === 'SCIENCE_MATHEMATICS' ? Object.fromEntries(['mathematics_passed', 'science_passed']
+        ...(row.subject_basis === 'SCIENCE_MATHEMATICS' && row.result_type !== 'APPEARING' ? Object.fromEntries(['mathematics_passed', 'science_passed']
           .filter(name => ['Yes', 'No'].includes(row[name])).map(name => [name, row[name] === 'Yes'])) : {}),
-        board_university: String(row.board_university || '').trim(), institution_name: String(row.institution_name || '').trim(),
+        board_university: boardText(row), institution_name: String(row.institution_name || '').trim() || null,
+        roll_code: String(row.roll_code || '').trim() || null,
         roll_number: String(row.roll_number || '').trim() || null, certificate_number: String(row.certificate_number || '').trim() || null,
-        passing_year: Number(row.passing_year), ...savedResult(row) })),
+        passing_year: Number(row.passing_year), result_type: row.result_type || 'MARKS', grade: row.result_type === 'GRADE' ? String(row.grade || '').trim() || null : null,
+        ...savedResult(row), subject_marks: subjectPayload(row) })),
       eligibility_qualification: data.eligibility_qualification,
       admission_undertaking: data.admission_undertaking === 'Yes',
       declaration: { accepted: data.declaration_accepted === 'Yes', declared_by: data.declared_by, declared_by_name: String(data.declared_by_name || '').trim(), place: String(data.declared_place || '').trim() },

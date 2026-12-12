@@ -1660,11 +1660,25 @@ try {
     // Result samples among the 10th records: of every ten, one CBSE CGPA and one with a certificate number only.
     // The rest keep their marks and roll number.
     $db->exec("UPDATE student_qualifications q JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id SET
-                 q.board_university = 'CBSE', q.total_marks = NULL, q.obtained_marks = NULL, q.cgpa = 5 + (q.student_id % 50) / 10
+                 q.board_university = 'CBSE', q.total_marks = NULL, q.obtained_marks = NULL, q.result_type = 'CGPA', q.cgpa = 5 + (q.student_id % 50) / 10
                WHERE {$seeded} AND q.qualification_level = '10TH' AND q.student_id % 10 = 3 AND q.cgpa IS NULL");
     $db->exec("UPDATE student_qualifications q JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id SET
                  q.certificate_number = CONCAT('CERT', q.id), q.roll_number = NULL
                WHERE {$seeded} AND q.qualification_level = '10TH' AND q.student_id % 10 = 7 AND q.certificate_number IS NULL");
+    // One in ten has a grade; the others their marks, with the Science and Mathematics marks of the 10th. BSEB records have a roll code.
+    $db->exec("UPDATE student_qualifications q JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id SET
+                 q.total_marks = NULL, q.obtained_marks = NULL, q.result_type = 'GRADE', q.grade = 'B+'
+               WHERE {$seeded} AND q.qualification_level = '10TH' AND q.student_id % 10 = 5 AND q.grade IS NULL");
+    $db->exec("UPDATE student_qualifications q JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id SET
+                 q.result_type = 'MARKS' WHERE {$seeded} AND q.result_type IS NULL AND q.total_marks IS NOT NULL");
+    $db->exec("UPDATE student_qualifications q JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id SET
+                 q.subject_marks = CONCAT('[{\"subject\":\"Science\",\"max_marks\":\"100.00\",\"obtained_marks\":\"', 45 + q.student_id % 50,
+                   '.00\"},{\"subject\":\"Mathematics\",\"max_marks\":\"100.00\",\"obtained_marks\":\"', 40 + q.student_id % 55, '.00\"}]')
+               WHERE {$seeded} AND q.qualification_level = '10TH' AND q.subject_basis = 'SCIENCE_MATHEMATICS'
+                 AND q.result_type = 'MARKS' AND q.subject_marks IS NULL");
+    $db->exec("UPDATE student_qualifications q JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id SET
+                 q.board_university = 'BSEB', q.roll_code = 31000 + q.student_id % 900
+               WHERE {$seeded} AND q.board_university IN ('BSEB', 'Bihar School Examination Board') AND q.roll_code IS NULL");
     $samples = $db->query("SELECT SUM(q.cgpa IS NOT NULL), SUM(q.roll_number IS NULL) FROM student_qualifications q
                              JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id WHERE {$seeded}")->fetch(PDO::FETCH_NUM);
     echo "CGPA samples: {$samples[0]}\nCertificate-number-only samples: {$samples[1]}\n";

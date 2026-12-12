@@ -2,6 +2,17 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 12 December 2026 — Qualification card (owner's instruction)
+
+- Each card has the qualification (8th, 10th / Matriculation, 12th / Intermediate, Diploma, Graduation, Other), subjects, board (BSEB, CBSE, ICSE, NIOS or Other with its name), school (optional), roll code (BSEB), roll number, certificate number, passing year and result type. At least one of roll and certificate number is needed.
+- **Result type:** Marks (percentage calculated), CGPA, Grade or Appearing. Appearing saves the application; the Principal cannot approve it until the result is recorded (`RESULT_AWAITED`).
+- **10th card on a trade that needs Science and Mathematics:** the Science and Mathematics marks are required with Marks, next to the Passed / Not passed answers. An older application is asked for them when it is next edited.
+- **Highest qualification** is optional; left blank, the highest recorded qualification is saved. It stays blank when only an Other qualification is recorded.
+- **Other** counts for trade eligibility only as an equivalent qualification with its basis, checked by the Principal against the certificate.
+- The API keeps its fields. New optional ones: `qualification_name`, `roll_code`, `result_type`, `grade`; `highest_qualification` and `institution_name` may be blank. The CSV import has the same new columns and the subject marks.
+- Fix: Edit application and Review opened from a row failed when many other applications matched the record's number; the form now uses the row itself.
+- **Upgrade, before the new code is deployed:** `php backend/bin/upgrade-qualification-card.php --database=<name>` (preview), then `--apply`.
+
 ## 12 December 2026 — Trainee type (owner's instruction)
 
 - The admission form offers **Regular (CTS)**, **DST** and **Private Candidate**; Regular is the default. Choosing a batch affiliated under DST sets DST, and Regular/DST must match the batch. Apprentice (ATS) is not an ITI admission and is not offered.
