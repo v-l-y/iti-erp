@@ -58,6 +58,9 @@ const eventCodeLabels = {
   'FEE_ADJUSTMENT_APPROVED': 'Adjustment Approved', 'DUE_DATE_CHANGED': 'Due Date Changed',
   'CASH_DRAWER_OPENED': 'Cash Drawer Opened', 'CASH_DRAWER_CLOSED': 'Cash Drawer Closed',
   'CASH_DRAWER_ADJUSTED': 'Cash Drawer Adjusted',
+  'FEE_WAIVER_REJECTED': 'Waiver Rejected', 'FEE_ADJUSTMENT_REJECTED': 'Adjustment Rejected',
+  'FEE_REFUND_REJECTED': 'Refund Rejected', 'FEE_REFUND_CANCELLED': 'Refund Cancelled',
+  'FEE_REVERSAL_REJECTED': 'Reversal Rejected', 'FEE_REVERSAL_CANCELLED': 'Reversal Cancelled',
   'TEMPORARY_PASSWORD_CHANGED': 'Temp Password Changed', 'PASSWORD_RESET': 'Password Reset',
   'PASSWORD_RESET_ISSUED': 'Password Reset Issued',
 }

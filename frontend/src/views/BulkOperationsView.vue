@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
@@ -33,6 +33,10 @@ const paymentLoading = ref(false)
 // Waiver/Refund Batch
 const waiverRefundForm = ref({ type: 'waiver', requests: [] })
 const waiverRefundLoading = ref(false)
+// The waiver and refund tabs share one form: each tab starts its own list, so a refund is never sent as a waiver.
+watch(activeTab, tab => {
+  if (tab === 'waivers' || tab === 'refunds') waiverRefundForm.value = { type: tab === 'refunds' ? 'refund' : 'waiver', requests: [] }
+})
 
 // Operation History
 const historyLoading = ref(false)
