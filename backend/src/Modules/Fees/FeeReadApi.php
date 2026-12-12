@@ -40,13 +40,14 @@ final class FeeReadApi extends ApiModule
         $pdo=$this->db;
         $account=$pdo->prepare(
             'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,a.created_at,a.opening_reason,
-                    st.full_name,st.mobile_number,ad.state_registration_number,
+                    st.full_name,st.mobile_number,ad.application_number,ad.state_registration_number,b.batch_code,
                     fs.structure_name,fs.version_no,t.trade_name,
                     COALESCE((SELECT SUM(l.debit_amount-l.credit_amount) FROM student_fee_ledger_entries l WHERE l.institute_id=a.institute_id AND l.student_fee_account_id=a.id),0) AS balance
              FROM student_fee_accounts a
              JOIN enrollments e ON e.id=a.enrollment_id AND e.institute_id=a.institute_id
              JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
              JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id
+             JOIN batches b ON b.id=ad.batch_id AND b.institute_id=ad.institute_id
              JOIN fee_structures fs ON fs.id=a.fee_structure_id AND fs.institute_id=a.institute_id
              JOIN cts_trades t ON t.id=fs.cts_trade_id
              WHERE a.institute_id=? AND a.id=?'
@@ -71,6 +72,18 @@ final class FeeReadApi extends ApiModule
         ];
         $data=['account'=>$row];
         foreach($queries as $key=>[$sql]){$q=$pdo->prepare($sql);$q->execute([$instituteId,$accountId]);$data[$key]=$q->fetchAll();}
+        // What changed the balance besides charges and payments (the fee statement lists these).
+        $corrections=$pdo->prepare(
+            "SELECT 'WAIVER' AS entry_type,waiver_number AS entry_number,amount,reason,approved_at AS decided_at FROM fee_waivers
+              WHERE institute_id=? AND student_fee_account_id=? AND status='APPROVED'
+             UNION ALL SELECT adjustment_type,adjustment_number,amount,reason,approved_at FROM student_fee_charge_adjustments
+              WHERE institute_id=? AND student_fee_account_id=? AND status='APPROVED'
+             UNION ALL SELECT 'REFUND',refund_number,amount,reason,refunded_at FROM fee_refunds
+              WHERE institute_id=? AND student_fee_account_id=? AND status='PAID'
+             ORDER BY decided_at"
+        );
+        $corrections->execute([$instituteId,$accountId,$instituteId,$accountId,$instituteId,$accountId]);
+        $data['corrections']=$corrections->fetchAll();
         ApiResponse::json(['data'=>$data]);
     }
 
@@ -502,7 +515,9 @@ final class FeeReadApi extends ApiModule
                     COALESCE(SUM(c.amount), 0) AS charged_total,
                     COALESCE(SUM(paid.paid), 0) AS paid_total,
                     COALESCE(SUM(waived.waived), 0) AS waived_total,
-                    COALESCE(SUM(adj.adjusted), 0) AS adjusted_total
+                    COALESCE(SUM(adj.adjusted), 0) AS adjusted_total,
+                    -- Per charge: a paid charge reduced later (caution money returned) is a credit, not a negative due.
+                    COALESCE(SUM(GREATEST(c.amount - COALESCE(paid.paid, 0) - COALESCE(waived.waived, 0) + COALESCE(adj.adjusted, 0), 0)), 0) AS outstanding_total
              FROM student_fee_charges c
              JOIN fee_heads h ON h.id = c.fee_head_id AND h.institute_id = c.institute_id
              LEFT JOIN (
