@@ -55,10 +55,11 @@ final class FeeWorkflowApi extends ApiModule
             if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
         }
-        // An existing past due date may stay; a new one may not be in the past.
-        if ($requestedDueDate !== null && $requestedDueDate !== $account['next_due_date'] && $requestedDueDate < DateValue::todayIst()) {
+        try {
+            FeePosting::assertDueDateAllowed($this->db, $instituteId, $accountId, $requestedDueDate, $account['next_due_date']);
+        } catch (FeePostingException $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            ApiResponse::error('DUE_DATE_IN_PAST', 'The next due date cannot be earlier than today.', 422);
+            ApiResponse::error($error->errorCode, $error->getMessage(), $error->status);
         }
         $statement = $this->db->prepare(
             'SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries

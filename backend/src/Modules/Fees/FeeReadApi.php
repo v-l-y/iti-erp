@@ -84,7 +84,7 @@ final class FeeReadApi extends ApiModule
             $account=$pdo->prepare('SELECT next_due_date FROM student_fee_accounts WHERE id=? AND institute_id=? AND account_status=\'OPEN\' FOR UPDATE');
             $account->execute([$accountId,$instituteId]);$row=$account->fetch();
             if(!$row){$pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_NOT_FOUND','Open fee account was not found.',404);}
-            if($date!==null&&$date!==$row['next_due_date']&&$date<DateValue::todayIst()){$pdo->rollBack();ApiResponse::error('DUE_DATE_IN_PAST','The due date cannot be earlier than today.',422);}
+            FeePosting::assertDueDateAllowed($pdo,$instituteId,$accountId,$date,$row['next_due_date']);
             $q=$pdo->prepare('SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');$q->execute([$instituteId,$accountId]);
             $balance=Money::parseSignedCents((string)$q->fetchColumn());
             if(($balance>0&&$date===null)||($balance<=0&&$date!==null)){
@@ -95,6 +95,7 @@ final class FeeReadApi extends ApiModule
                 ->execute([$instituteId,$accountId,$row['next_due_date'],$date,$reason,$session['user_id']]);
             $this->audit((int)$session['user_id'],null,$instituteId,'DUE_DATE_CHANGED','SUCCESS');
             $pdo->commit();
+        }catch(FeePostingException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'next_due_date'=>$date]);
     }
@@ -110,7 +111,7 @@ final class FeeReadApi extends ApiModule
             $q->execute([$accountId,$instituteId]);$row=$q->fetch();
             $expected=$action==='close'?'OPEN':'CLOSED';
             if(!$row||$row['account_status']!==$expected){$pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_STATE_INVALID','Fee account is not in the expected state.',409);}
-            if($action==='reopen'&&$date<DateValue::todayIst()){$pdo->rollBack();ApiResponse::error('DUE_DATE_IN_PAST','The due date cannot be earlier than today.',422);}
+            if($action==='reopen')FeePosting::assertDueDateAllowed($pdo,$instituteId,$accountId,$date,null);
             $balance=$pdo->prepare('SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');
             $balance->execute([$instituteId,$accountId]);$net=Money::parseSignedCents((string)$balance->fetchColumn());
             if(($action==='close'&&($net!==0||$row['next_due_date']!==null))||($action==='reopen'&&$net<=0)){
@@ -126,6 +127,7 @@ final class FeeReadApi extends ApiModule
             // Who closed or reopened the account, and when (audit log; the account row keeps only its status).
             $this->audit((int)$session['user_id'],null,$instituteId,$action==='close'?'FEE_ACCOUNT_CLOSED':'FEE_ACCOUNT_REOPENED','SUCCESS');
             $pdo->commit();
+        }catch(FeePostingException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'account_status'=>$status]);
     }

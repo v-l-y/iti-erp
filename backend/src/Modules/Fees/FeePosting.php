@@ -34,6 +34,44 @@ final class FeePosting
     }
 
     /**
+     * A new due date must lie between the trainee's start and five years after the fee account was opened.
+     * The start is the admission date or the account opening date (India), whichever is earlier: a trainee
+     * entered late has an account opened today but instalments that were due after the admission.
+     * Keeping the recorded date is always allowed. Call with the account row locked.
+     */
+    public static function assertDueDateAllowed(PDO $db, int $instituteId, int $accountId, ?string $dueDate, ?string $recordedDueDate): void
+    {
+        if ($dueDate === null || $dueDate === $recordedDueDate) {
+            return;
+        }
+        $query = $db->prepare(
+            'SELECT sfa.created_at, a.admitted_on
+             FROM student_fee_accounts sfa
+             JOIN enrollments e ON e.id = sfa.enrollment_id AND e.institute_id = sfa.institute_id
+             JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+             WHERE sfa.id = ? AND sfa.institute_id = ?'
+        );
+        $query->execute([$accountId, $instituteId]);
+        $row = $query->fetch();
+        if (!$row) {
+            throw new FeePostingException('FEE_ACCOUNT_NOT_FOUND', 'Fee account was not found.', 404);
+        }
+        $openedAt = (new DateTimeImmutable((string) $row['created_at'], new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone('Asia/Kolkata'));
+        $openedOn = $openedAt->format('Y-m-d');
+        $admittedOn = (string) $row['admitted_on'];
+        if ($dueDate < min($openedOn, $admittedOn)) {
+            throw new FeePostingException('DUE_DATE_BEFORE_ACCOUNT_OPENED', $admittedOn < $openedOn
+                ? "The due date cannot be earlier than the admission date, {$admittedOn} (fee account opened on {$openedOn})."
+                : "The due date cannot be earlier than the fee account opening date, {$openedOn}.", 422);
+        }
+        $latest = $openedAt->modify('+5 years')->format('Y-m-d');
+        if ($dueDate > $latest) {
+            throw new FeePostingException('DUE_DATE_TOO_LATE', "The due date cannot be later than {$latest}, five years after the fee account was opened.", 422);
+        }
+    }
+
+    /**
      * Posts one payment and its receipt. The payment key is fixed by the caller (the UI request key,
      * or bulk-{operation id}-{item id}); retrying the same key and request replays the original result.
      *
@@ -168,9 +206,7 @@ final class FeePosting
                 throw new FeePostingException('FEE_ACCOUNT_CLOSED', 'Fee account is unavailable or closed.', 409);
             }
 
-            if ($dueDate !== null && $dueDate !== $accountRow['next_due_date'] && $dueDate < DateValue::todayIst()) {
-                throw new FeePostingException('DUE_DATE_IN_PAST', 'The next due date cannot be earlier than today.', 422);
-            }
+            self::assertDueDateAllowed($pdo, $instituteId, $accountId, $dueDate, $accountRow['next_due_date']);
 
             $drawerId = null;
             if ($method === 'CASH') {

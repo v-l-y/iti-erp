@@ -230,7 +230,8 @@ Use a stable code in the client, not the message text. Messages may change.
 | `REVERSAL_ALREADY_REQUESTED` | A pending or approved reversal already exists for this payment |
 | `PAYMENT_REFERENCE_REQUIRED` | UPI, bank transfer, card and cheque payments need a reference number |
 | `DUPLICATE_PAYMENT_REFERENCE` | The reference is already recorded on another posted payment of the same method |
-| `DUE_DATE_IN_PAST` | A new due date cannot be earlier than today (India) |
+| `DUE_DATE_BEFORE_ACCOUNT_OPENED` | A new due date cannot be earlier than the admission date or the fee account opening date, whichever is earlier |
+| `DUE_DATE_TOO_LATE` | A new due date cannot be more than five years after the fee account opening date |
 | `CASH_DRAWER_REQUIRED` | Cash operation needs an open collector drawer |
 | `CASH_DRAWER_INSUFFICIENT` | Open cash drawer cannot cover this cash payout |
 | `DRAWER_ALREADY_OPEN` | Collector already has an open drawer |
