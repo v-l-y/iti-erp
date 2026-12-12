@@ -1043,7 +1043,7 @@ try {
             } elseif ($method === 'CARD') {
                 $refNo = 'CARD' . rand(100000000, 999999999);
             } elseif ($method === 'CHEQUE') {
-                $refNo = 'CHQ' . rand(100000, 999999);
+                $refNo = 'CHQ' . rand(100000000, 999999999);
             }
 
             $drawerId = null;
