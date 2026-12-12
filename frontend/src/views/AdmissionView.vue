@@ -710,7 +710,8 @@ const definition = {
       toPayload: ({ portal_status, portal_reference, prn, state_registration_number }) => ({ portal_status, portal_reference, ...(portal_status === 'SIDH_VERIFIED' ? { prn } : {}),
         ...(String(state_registration_number || '').trim() ? { state_registration_number: String(state_registration_number).trim().toUpperCase() } : {}) }),
     },
-    { id: 'verification', menuHidden: true, serverPaging: true, createLabel: 'Review admission', formTitle: 'Review admission', writePermission: 'admission.review', label: 'Admission review', title: 'Admission review', description: 'Request corrections, approve, or end an application. Approval creates one enrollment and occupies one seat after the details are checked. Record Bihar DET/SIDH status and PRN separately.', endpoint: admissionEndpoint,
+    // In the menu for those who decide; it lists only the applications still waiting for a decision.
+    { id: 'verification', menuHidden: !can('admission.review'), serverPaging: true, emptyHint: 'No application is waiting for review.', createLabel: 'Review admission', formTitle: 'Review admission', writePermission: 'admission.review', label: 'Admission review', title: 'Admission review', description: 'Request corrections, approve, or end an application. Approval creates one enrollment and occupies one seat after the details are checked. Record Bihar DET/SIDH status and PRN separately.', endpoint: id => id ? `/api/institutes/${id}/admissions?admission_status=PENDING,CORRECTION_REQUIRED` : null,
       columns: ['application_number','full_name','batch_code','admitted_on','admission_status','portal_status','prn','decision_note'], rowActions: registerActions, validate: (values, options) => {
       const row = options.admission_id?.find(item => item.value === values.admission_id)?.source
       const verified = row?.portal_status === 'SIDH_VERIFIED'

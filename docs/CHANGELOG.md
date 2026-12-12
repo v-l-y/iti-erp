@@ -2,6 +2,10 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 12 December 2026 — Admission review in the menu (owner's instruction)
+
+- Admission now always shows **Admission applications** and **Admission review** to those who may review. Admission review lists only applications waiting for a decision (pending or returned for correction); the full register stays under Admission applications.
+
 ## 12 December 2026 — Fee report printing (owner's instruction)
 
 - **Print fee report** (Fee management and Fee Report screens) prints the whole Fee Collection Report on A4: summary, months, batches, fee heads, due dates, requests, cash drawers and the latest receipts. VOID receipts are marked and left out of the total. It covers the whole institute; the report has no filters.
