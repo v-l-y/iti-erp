@@ -120,11 +120,14 @@ final class FeeApi extends ApiModule
             $insert->execute([$instituteId, $tradeId, $code, $name, $version, $from, $to, $session['user_id']]);
             $structureId = (int) $pdo->lastInsertId();
             $itemInsert = $pdo->prepare('INSERT INTO fee_structure_items (institute_id, fee_structure_id, fee_head_id, amount) VALUES (?, ?, ?, ?)');
+            $usedHeads = [];
             foreach ($items as $item) {
                 if (!is_array($item)) throw new DomainException('Invalid fee structure item.');
                 $headId = filter_var($item['fee_head_id'] ?? null, FILTER_VALIDATE_INT);
                 $amount = Money::parseCents($item['amount'] ?? null);
                 if (!$headId || $amount === false) throw new DomainException('Invalid fee structure item.');
+                if (isset($usedHeads[$headId])) throw new DomainException('The same fee head is entered twice. Enter each fee head once.');
+                $usedHeads[$headId] = true;
                 $head = $pdo->prepare("SELECT id FROM fee_heads WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'");
                 $head->execute([$headId, $instituteId]);
                 if (!$head->fetchColumn()) throw new DomainException('Fee head is not active in this institute.');
