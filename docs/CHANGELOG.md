@@ -2,6 +2,10 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 12 December 2026 — Admission review in the menu (owner's instruction)
+
+- Admission now always shows **Admission applications** and **Admission review** to those who may review. Admission review lists only applications waiting for a decision (pending or returned for correction); the full register stays under Admission applications.
+
 ## 12 December 2026 — Admission CSV import (owner's instruction)
 
 - The import failed on every row because the chosen batch was not stored with the rows. It now works.
