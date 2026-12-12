@@ -140,7 +140,7 @@ async function processOperation(operationId) {
     loading.value = true
     error.value = ''
     success.value = ''
-    const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/admissions/${operationId}/process`, {})
+    const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/operations/${operationId}/process`, {})
     if (res.status === 'FAILED') {
       error.value = `Processing failed for all ${res.failed} row(s). Open the operation to see row errors.`
     } else if (res.failed > 0) {
@@ -204,7 +204,7 @@ async function submitWaiverRefund() {
 
 function addPaymentRow() {
   paymentForm.value.payments.push({
-    student_fee_account_id: '', idempotency_key: '', receipt_book_number: '', amount: '', payment_method: 'CASH',
+    student_fee_account_id: '', receipt_book_number: '', amount: '', payment_method: 'CASH',
     reference_number: '', next_due_date: '', due_reason: '', allocations: [{ charge_id: '', amount: '' }],
   })
 }
@@ -213,7 +213,7 @@ function removePaymentRow(index) {
 }
 function addWaiverRefundRow() {
   waiverRefundForm.value.requests.push({
-    fee_account_id: '', amount: '', reason: '',
+    student_fee_account_id: '', amount: '', reason: '',
     ...(waiverRefundForm.value.type === 'refund' ? { refund_method: 'CASH', reference_number: '' } : {}),
   })
 }
@@ -307,7 +307,6 @@ onMounted(() => {
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Receipt book no.</label><InputText v-model="payment.receipt_book_number" placeholder="Optional, from the printed book" /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Amount *</label><InputNumber v-model="payment.amount" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" placeholder="1000.00" fluid /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Payment Method *</label><Select v-model="payment.payment_method" :options="paymentMethods" option-label="label" option-value="value" fluid /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Idempotency Key *</label><InputText v-model="payment.idempotency_key" placeholder="Unique key for retry safety" /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Reference Number</label><InputText v-model="payment.reference_number" placeholder="Transaction ref" /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Next Due Date</label><InputText v-model="payment.next_due_date" type="date" /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Due Reason</label><InputText v-model="payment.due_reason" placeholder="Reason for due date" /></div>
@@ -332,7 +331,7 @@ onMounted(() => {
             <Button v-if="waiverRefundForm.requests.length > 1" label="Remove" icon="pi pi-trash" size="small" severity="danger" text @click="removeWaiverRefundRow(index)" />
           </div>
           <div class="grid">
-            <div class="col-12 md:col-4 flex flex-column gap-2"><label>Fee Account ID *</label><InputNumber v-model="request.fee_account_id" :min="0" placeholder="Account ID" fluid /></div>
+            <div class="col-12 md:col-4 flex flex-column gap-2"><label>Fee Account ID *</label><InputNumber v-model="request.student_fee_account_id" :min="0" placeholder="Account ID" fluid /></div>
             <div class="col-12 md:col-4 flex flex-column gap-2"><label>Amount *</label><InputNumber v-model="request.amount" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" placeholder="1000.00" fluid /></div>
             <div class="col-12 md:col-4 flex flex-column gap-2"><label>Reason *</label><InputText v-model="request.reason" placeholder="Reason for waiver" /></div>
           </div>
@@ -354,7 +353,7 @@ onMounted(() => {
             <Button v-if="waiverRefundForm.requests.length > 1" label="Remove" icon="pi pi-trash" size="small" severity="danger" text @click="removeWaiverRefundRow(index)" />
           </div>
           <div class="grid">
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Fee Account ID *</label><InputNumber v-model="request.fee_account_id" :min="0" placeholder="Account ID" fluid /></div>
+            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Fee Account ID *</label><InputNumber v-model="request.student_fee_account_id" :min="0" placeholder="Account ID" fluid /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Amount *</label><InputNumber v-model="request.amount" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" placeholder="1000.00" fluid /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Refund Method *</label><Select v-model="request.refund_method" :options="refundMethods" option-label="label" option-value="value" fluid /></div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Reference Number</label><InputText v-model="request.reference_number" placeholder="Ref reference" /></div>
@@ -417,7 +416,7 @@ onMounted(() => {
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
                 <Button v-if="['COMPLETED','PARTIAL','FAILED'].includes(data.status)" label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
-                <Button v-if="data.status === 'PENDING' && data.operation_type === 'ADMISSION_IMPORT'" label="Process" icon="pi pi-play" size="small" @click="processOperation(data.id)" />
+                <Button v-if="data.status === 'PENDING'" label="Process" icon="pi pi-play" size="small" @click="processOperation(data.id)" />
               </div>
             </template>
           </Column>

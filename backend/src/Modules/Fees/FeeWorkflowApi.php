@@ -215,18 +215,15 @@ final class FeeWorkflowApi extends ApiModule
         $pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$accountId=filter_var($body['fee_account_id']??null,FILTER_VALIDATE_INT);
-            $amount=Money::parseCents($body['amount']??null);$reason=trim((string)($body['reason']??''));
-            if(!$accountId||$amount===false||$amount<1||$reason==='')ApiResponse::error('VALIDATION_FAILED','Waiver request is invalid.',422);
-            $pdo->beginTransaction();
+            if(!$accountId)ApiResponse::error('VALIDATION_FAILED','Waiver request is invalid.',422);
             try {
-                $this->lockOpenAccountForRequest($instituteId, (int) $accountId, 'Only an open fee account can request a waiver.');
-                $number = DocumentNumber::next($pdo, $instituteId, 'WVR');
-                $stmt=$pdo->prepare('INSERT INTO fee_waivers (institute_id,student_fee_account_id,waiver_number,amount,reason,requested_by) VALUES (?,?,?,?,?,?)');
-                $stmt->execute([$instituteId,$accountId,$number,Money::formatCents($amount),$reason,$session['user_id']]);
-                $id = (int) $pdo->lastInsertId();
-                $pdo->commit();
-            } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
-            ApiResponse::json(['id'=>$id,'waiver_number'=>$number,'status'=>'PENDING'],201);
+                $result=(new FeePosting($this->db,$this->auditLogger))->requestWaiver(
+                    $instituteId,(int)$session['user_id'],(int)$accountId,$body['amount']??null,(string)($body['reason']??'')
+                );
+            } catch (FeePostingException $error) {
+                ApiResponse::error($error->errorCode,$error->getMessage(),$error->status);
+            }
+            ApiResponse::json($result,201);
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if(!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
@@ -283,24 +280,18 @@ final class FeeWorkflowApi extends ApiModule
         $pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$accountId=filter_var($body['fee_account_id']??null,FILTER_VALIDATE_INT);
-            $amount=Money::parseCents($body['amount']??null);
-            $method=$body['refund_method']??'';$reason=trim((string)($body['reason']??''));$ref=$body['reference_number']??null;
-            if(!$accountId||$amount===false||$amount<1
-               ||!in_array($method,['CASH','UPI','BANK_TRANSFER','OTHER'],true)||$reason===''||($ref!==null&&strlen((string)$ref)>100))ApiResponse::error('VALIDATION_FAILED','Refund request is invalid.',422);
-            $pdo->beginTransaction();
-            try{
-                $q=$pdo->prepare('SELECT id FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$accountId,$instituteId]);
-                if(!$q->fetchColumn()){$pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_NOT_FOUND','Fee account was not found.',404);}
-                $balance=$pdo->prepare('SELECT SUM(debit_amount-credit_amount) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');$balance->execute([$instituteId,$accountId]);
-                $net=Money::parseSignedCents((string)$balance->fetchColumn());
-                $pending=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? AND status IN ('PENDING','APPROVED')");$pending->execute([$instituteId,$accountId]);
-                $credit=max(0,-$net-Money::parseCents((string)$pending->fetchColumn()));
-                if($amount>$credit){$pdo->rollBack();ApiResponse::error('REFUND_CREDIT_EXCEEDED','Refund exceeds verified available account credit.',409);}
-                $number = DocumentNumber::next($pdo, $instituteId, 'RFD');
-                $stmt=$pdo->prepare("INSERT INTO fee_refunds (institute_id,student_fee_account_id,refund_number,amount,refund_method,reference_number,reason,requested_by) VALUES (?,?,?,?,?,?,?,?)");
-                $stmt->execute([$instituteId,$accountId,$number,Money::formatCents($amount),$method,$ref,$reason,$session['user_id']]);$id=(int)$pdo->lastInsertId();$pdo->commit();
-            }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
-            ApiResponse::json(['id'=>$id,'refund_number'=>$number,'status'=>'PENDING'],201);
+            if(!$accountId)ApiResponse::error('VALIDATION_FAILED','Refund request is invalid.',422);
+            try {
+                $result=(new FeePosting($this->db,$this->auditLogger))->requestRefund(
+                    $instituteId,(int)$session['user_id'],(int)$accountId,$body['amount']??null,
+                    (string)($body['refund_method']??''),
+                    isset($body['reference_number'])?(string)$body['reference_number']:null,
+                    (string)($body['reason']??'')
+                );
+            } catch (FeePostingException $error) {
+                ApiResponse::error($error->errorCode,$error->getMessage(),$error->status);
+            }
+            ApiResponse::json($result,201);
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if($action==='approve'&&!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/../Fees/FeePosting.php';
 
 final class BulkOperationsApi extends ApiModule
 {
@@ -542,286 +543,110 @@ final class BulkOperationsApi extends ApiModule
     
     // --- Bulk Payment Processor ---
     
-    private function processBulkPayment(int $instituteId, int $userId, array $input): array
+    private function processBulkPayment(int $instituteId, int $userId, int $operationId, int $itemId, array $input): array
     {
-        // Expected input: student_fee_account_id, amount, payment_method, receipt_book_number (optional), reference_number, next_due_date, due_reason, allocations.
-        // The ERP receipt number is issued by the server, as for a single payment.
-        $required = ['student_fee_account_id', 'amount', 'payment_method'];
-        foreach ($required as $field) {
-            if (!array_key_exists($field, $input) || $input[$field] === '') {
-                return ['success' => false, 'error' => "Missing required field: {$field}"];
-            }
+        // Input: student_fee_account_id (or the older fee_account_id), amount, payment_method,
+        // optional receipt_book_number, reference_number, next_due_date, due_reason and allocations.
+        // The payment itself is posted by the same FeePosting class as the single payment screen.
+        $accountId = (int) ($input['student_fee_account_id'] ?? $input['fee_account_id'] ?? 0);
+        if (!$accountId) {
+            return ['success' => false, 'error' => 'Missing required field: student_fee_account_id'];
+        }
+        if (($input['amount'] ?? '') === '') {
+            return ['success' => false, 'error' => 'Missing required field: amount'];
+        }
+        if (($input['payment_method'] ?? '') === '') {
+            return ['success' => false, 'error' => 'Missing required field: payment_method'];
         }
         
-        $accountId = (int) $input['student_fee_account_id'];
-        $amount = $input['amount'];
-        $paymentMethod = $input['payment_method'];
-        // Older clients sent the printed-book number as receipt_number; keep it as the optional cross-reference.
-        $receiptBookNumber = trim((string) ($input['receipt_book_number'] ?? $input['receipt_number'] ?? ''));
-        $receiptBookNumber = $receiptBookNumber === '' ? null : $receiptBookNumber;
-        if ($receiptBookNumber !== null && strlen($receiptBookNumber) > 60) {
-            return ['success' => false, 'error' => 'Receipt book number must be 60 characters or fewer.'];
-        }
-        $referenceNumber = $input['reference_number'] ?? null;
-        $nextDueDate = $input['next_due_date'] ?? null;
-        $dueReason = $input['due_reason'] ?? null;
-        $allocations = $input['allocations'] ?? []; // array of [charge_id => amount]
-        
-        // Validate payment method
-        if (!in_array($paymentMethod, ['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER'], true)) {
-            return ['success' => false, 'error' => 'Invalid payment method.'];
-        }
-        
-        // Validate amount
-        $amount = (float) $amount;
-        if ($amount <= 0) {
-            return ['success' => false, 'error' => 'Payment amount must be positive.'];
-        }
-        
-        // Check if account exists and is open
-        $acctStmt = $this->db->prepare("SELECT id, account_status, balance FROM student_fee_accounts WHERE id = ? AND institute_id = ?");
-        $acctStmt->execute([$accountId, $instituteId]);
-        $account = $acctStmt->fetch();
-        if (!$account) {
-            return ['success' => false, 'error' => 'Fee account not found.'];
-        }
-        if ($account['account_status'] !== 'OPEN') {
-            return ['success' => false, 'error' => 'Fee account is not open.'];
-        }
-        
-        // For cash payments, verify user has an open cash drawer
-        if ($paymentMethod === 'CASH') {
-            $drawerStmt = $this->db->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id = ? AND status = 'OPEN' AND opened_by = ? LIMIT 1");
-            $drawerStmt->execute([$instituteId, $userId]);
-            if (!$drawerStmt->fetchColumn()) {
-                return ['success' => false, 'error' => 'No open cash drawer for this user. Cash payments require an open drawer.'];
-            }
-        }
-        
-        // Validate allocations match charges on this account
-        if (!empty($allocations)) {
-            $chargeIds = array_column($allocations, 'charge_id');
-            $placeholders = implode(',', array_fill(0, count($chargeIds), '?'));
-            $chargeStmt = $this->db->prepare("SELECT id, amount, (SELECT COALESCE(SUM(pa.allocated_amount),0) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id WHERE pa.charge_id = c.id AND p.status='POSTED') AS paid FROM student_fee_charges c WHERE c.institute_id = ? AND c.student_fee_account_id = ? AND c.id IN ({$placeholders})");
-            $chargeStmt->execute(array_merge([$instituteId, $accountId], $chargeIds));
-            $charges = $chargeStmt->fetchAll(PDO::FETCH_KEY_PAIR);
-            
-            $totalAllocated = 0;
-            foreach ($allocations as $alloc) {
-                $chargeId = (int) $alloc['charge_id'];
-                $allocAmount = (float) $alloc['amount'];
-                if (!isset($charges[$chargeId])) {
-                    return ['success' => false, 'error' => "Charge {$chargeId} not found on this account."];
-                }
-                $chargeAmount = (float) $charges[$chargeId];
-                $chargePaid = (float) $chargeStmt->fetchColumn(); // This won't work as expected, need to re-fetch
-                // Actually let's just check the total
-                $totalAllocated += $allocAmount;
-            }
-            
-            // Verify total allocation doesn't exceed payment amount
-            if (abs($totalAllocated - $amount) > 0.009) {
-                return ['success' => false, 'error' => 'Total allocation must equal payment amount.'];
-            }
-        }
-        
-        // Create payment
-        $this->db->beginTransaction();
+        $payload = [
+            // Fixed per item, so a retried operation can never post the same row twice.
+            'idempotency_key' => "bulk-{$operationId}-{$itemId}",
+            'amount' => $input['amount'],
+            'payment_method' => $input['payment_method'],
+            'reference_number' => $input['reference_number'] ?? null,
+            'receipt_book_number' => $input['receipt_book_number'] ?? $input['receipt_number'] ?? null,
+            'next_due_date' => $input['next_due_date'] ?? null,
+            'due_reason' => $input['due_reason'] ?? null,
+            'allocations' => $input['allocations'] ?? [],
+        ];
         try {
-            $idempotencyKey = 'bulk-' . bin2hex(random_bytes(12));
-            $paymentStmt = $this->db->prepare(
-                "INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key,
-                 amount, payment_method, reference_number, payment_date, status, collected_by, cash_drawer_session_id)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), 'POSTED', ?, ?)"
+            $result = (new FeePosting($this->db, $this->auditLogger))->postPayment(
+                $instituteId,
+                $accountId,
+                $userId,
+                $payload,
+                $this->instituteAuthorizer->allows($userId, $instituteId, 'fees.sensitive'),
+                true,
             );
-            $paymentNumber = 'BULK-PAY-' . date('Ymd') . '-' . str_pad((string) $accountId, 6, '0', STR_PAD_LEFT);
-            $drawerId = null;
-            if ($paymentMethod === 'CASH') {
-                $drawerStmt = $this->db->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id = ? AND status = 'OPEN' AND opened_by = ? LIMIT 1");
-                $drawerStmt->execute([$instituteId, $userId]);
-                $drawerId = $drawerStmt->fetchColumn();
-            }
-            $paymentStmt->execute([$instituteId, $accountId, $paymentNumber, $idempotencyKey, $amount, $paymentMethod, $referenceNumber, $userId, $drawerId]);
-            $paymentId = (int) $this->db->lastInsertId();
-            $receiptNumber = DocumentNumber::nextReceipt(
-                $this->db, $instituteId, (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')
+        } catch (FeePostingException $error) {
+            return ['success' => false, 'error' => $error->getMessage()];
+        }
+        
+        return ['success' => true, 'data' => [
+            'id' => $result['id'],
+            'payment_number' => $result['payment_number'],
+            'receipt_number' => $result['receipt_number'],
+            'type' => 'payment',
+        ]];
+    }
+        // --- Bulk Waiver Processor ---
+    
+    private function processBulkWaiver(int $instituteId, int $userId, int $operationId, int $itemId, array $input): array
+    {
+        $accountId = (int) ($input['student_fee_account_id'] ?? $input['fee_account_id'] ?? 0);
+        if (!$accountId) {
+            return ['success' => false, 'error' => 'Missing required field: student_fee_account_id'];
+        }
+        try {
+            $result = (new FeePosting($this->db, $this->auditLogger))->requestWaiver(
+                $instituteId,
+                $userId,
+                $accountId,
+                $input['amount'] ?? null,
+                (string) ($input['reason'] ?? ''),
             );
-            $this->db->prepare(
-                "INSERT INTO fee_receipts (institute_id, payment_id, student_fee_account_id, receipt_number, receipt_book_number, received_amount, payment_method, payment_reference, issued_at, issued_by, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, 'ISSUED')"
-            )->execute([$instituteId, $paymentId, $accountId, $receiptNumber, $receiptBookNumber, $amount, $paymentMethod, $referenceNumber, $userId]);
-            
-            // Process allocations
-            if (!empty($allocations)) {
-                $allocStmt = $this->db->prepare("INSERT INTO fee_payment_allocations (institute_id, fee_payment_id, student_fee_charge_id, student_fee_account_id, allocated_amount) VALUES (?, ?, ?, ?, ?)");
-                foreach ($allocations as $alloc) {
-                    $allocStmt->execute([$instituteId, $paymentId, (int) $alloc['charge_id'], $accountId, (float) $alloc['amount']]);
-                }
-            } else {
-                // Auto-allocate to oldest unpaid charges
-                $chargeStmt = $this->db->prepare("SELECT id, amount FROM student_fee_charges WHERE institute_id = ? AND student_fee_account_id = ? ORDER BY charged_at, id");
-                $chargeStmt->execute([$instituteId, $accountId]);
-                $charges = $chargeStmt->fetchAll();
-                $remaining = $amount;
-                foreach ($charges as $charge) {
-                    if ($remaining <= 0) break;
-                    $paidStmt = $this->db->prepare("SELECT COALESCE(SUM(pa.allocated_amount),0) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id WHERE pa.charge_id = ? AND p.status='POSTED'");
-                    $paidStmt->execute([$charge['id']]);
-                    $paid = (float) $paidStmt->fetchColumn();
-                    $unpaid = (float) $charge['amount'] - $paid;
-                    if ($unpaid <= 0) continue;
-                    $take = min($remaining, $unpaid);
-                    $this->db->prepare("INSERT INTO fee_payment_allocations (institute_id, fee_payment_id, student_fee_charge_id, student_fee_account_id, allocated_amount) VALUES (?, ?, ?, ?, ?)")
-                        ->execute([$instituteId, $paymentId, $charge['id'], $accountId, $take]);
-                    $remaining -= $take;
-                }
-            }
-            
-            // Record in ledger
-            $this->db->prepare("INSERT INTO student_fee_ledger_entries (institute_id, student_fee_account_id, entry_type, source_type, source_id, debit_amount, credit_amount, posted_at, posted_by) VALUES (?, ?, 'PAYMENT', 'PAYMENT', ?, 0, ?, UTC_TIMESTAMP(), ?)")
-                ->execute([$instituteId, $accountId, $paymentId, $amount, $userId]);
-            
-            // Update next due date if provided
-            if ($nextDueDate !== null) {
-                $this->db->prepare("UPDATE student_fee_accounts SET next_due_date = ? WHERE id = ? AND institute_id = ?")
-                    ->execute([$nextDueDate, $accountId, $instituteId]);
-            }
-            
-            $this->db->commit();
-            
-            return ['success' => true, 'data' => ['id' => $paymentId, 'payment_number' => $paymentNumber, 'receipt_number' => $receiptNumber, 'type' => 'payment']];
-            
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
-            return ['success' => false, 'error' => $e->getMessage()];
+        } catch (FeePostingException $error) {
+            return ['success' => false, 'error' => $error->getMessage()];
         }
+        
+        return ['success' => true, 'data' => [
+            'id' => $result['id'],
+            'waiver_number' => $result['waiver_number'],
+            'type' => 'waiver',
+            'status' => $result['status'],
+        ]];
     }
+        // --- Bulk Refund Processor ---
     
-    // --- Bulk Waiver Processor ---
-    
-    private function processBulkWaiver(int $instituteId, int $userId, array $input): array
+    private function processBulkRefund(int $instituteId, int $userId, int $operationId, int $itemId, array $input): array
     {
-        // Expected input: student_fee_account_id, charge_id, amount, reason
-        $required = ['student_fee_account_id', 'charge_id', 'amount', 'reason'];
-        foreach ($required as $field) {
-            if (!array_key_exists($field, $input) || $input[$field] === '') {
-                return ['success' => false, 'error' => "Missing required field: {$field}"];
-            }
+        $accountId = (int) ($input['student_fee_account_id'] ?? $input['fee_account_id'] ?? 0);
+        if (!$accountId) {
+            return ['success' => false, 'error' => 'Missing required field: student_fee_account_id'];
         }
-        
-        $accountId = (int) $input['student_fee_account_id'];
-        $chargeId = (int) $input['charge_id'];
-        $amount = (float) $input['amount'];
-        $reason = trim($input['reason']);
-        
-        if ($amount <= 0) {
-            return ['success' => false, 'error' => 'Waiver amount must be positive.'];
-        }
-        if (strlen($reason) < 10) {
-            return ['success' => false, 'error' => 'Reason must be at least 10 characters.'];
-        }
-        
-        // Verify charge exists on account
-        $chargeStmt = $this->db->prepare("SELECT id, amount FROM student_fee_charges WHERE id = ? AND institute_id = ? AND student_fee_account_id = ?");
-        $chargeStmt->execute([$chargeId, $instituteId, $accountId]);
-        $charge = $chargeStmt->fetch();
-        if (!$charge) {
-            return ['success' => false, 'error' => 'Charge not found on this account.'];
-        }
-        
-        // Check already waived amount
-        $waivedStmt = $this->db->prepare("SELECT COALESCE(SUM(wa.allocated_amount),0) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id WHERE wa.charge_id = ? AND w.status='APPROVED'");
-        $waivedStmt->execute([$chargeId]);
-        $alreadyWaived = (float) $waivedStmt->fetchColumn();
-        
-        if ($alreadyWaived + $amount > (float) $charge['amount'] + 0.009) {
-            return ['success' => false, 'error' => 'Waiver would exceed charge amount.'];
-        }
-        
-        $this->db->beginTransaction();
         try {
-            // Create waiver request
-            $waiverNumber = 'BULK-WVR-' . date('Ymd') . '-' . str_pad((string) $accountId, 6, '0', STR_PAD_LEFT);
-            $waiverStmt = $this->db->prepare("INSERT INTO fee_waivers (institute_id, student_fee_account_id, waiver_number, amount, reason, status, requested_by) VALUES (?, ?, ?, ?, ?, 'PENDING', ?)");
-            $waiverStmt->execute([$instituteId, $accountId, $waiverNumber, $amount, $reason, $userId]);
-            $waiverId = (int) $this->db->lastInsertId();
-            
-            // Create allocation
-            $this->db->prepare("INSERT INTO fee_waiver_allocations (institute_id, fee_waiver_id, charge_id, allocated_amount) VALUES (?, ?, ?, ?)")
-                ->execute([$instituteId, $waiverId, $chargeId, $amount]);
-            
-            // Auto-approve for bulk (or could leave pending for review)
-            // For bulk operations, we'll leave as PENDING for Principal review
-            // $this->db->prepare("UPDATE fee_waivers SET status='APPROVED', approved_by=?, approved_at=UTC_TIMESTAMP() WHERE id=?")->execute([$userId, $waiverId]);
-            // if approved, record in ledger
-            
-            $this->db->commit();
-            
-            return ['success' => true, 'data' => ['id' => $waiverId, 'waiver_number' => $waiverNumber, 'type' => 'waiver', 'status' => 'PENDING']];
-            
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
-            return ['success' => false, 'error' => $e->getMessage()];
+            $result = (new FeePosting($this->db, $this->auditLogger))->requestRefund(
+                $instituteId,
+                $userId,
+                $accountId,
+                $input['amount'] ?? null,
+                (string) ($input['refund_method'] ?? 'CASH'),
+                isset($input['reference_number']) ? (string) $input['reference_number'] : null,
+                (string) ($input['reason'] ?? ''),
+            );
+        } catch (FeePostingException $error) {
+            return ['success' => false, 'error' => $error->getMessage()];
         }
+        
+        return ['success' => true, 'data' => [
+            'id' => $result['id'],
+            'refund_number' => $result['refund_number'],
+            'type' => 'refund',
+            'status' => $result['status'],
+        ]];
     }
-    
-    // --- Bulk Refund Processor ---
-    
-    private function processBulkRefund(int $instituteId, int $userId, array $input): array
-    {
-        // Expected input: student_fee_account_id, amount, reason, original_payment_id (optional)
-        $required = ['student_fee_account_id', 'amount', 'reason'];
-        foreach ($required as $field) {
-            if (!array_key_exists($field, $input) || $input[$field] === '') {
-                return ['success' => false, 'error' => "Missing required field: {$field}"];
-            }
-        }
-        
-        $accountId = (int) $input['student_fee_account_id'];
-        $amount = (float) $input['amount'];
-        $reason = trim($input['reason']);
-        $originalPaymentId = $input['original_payment_id'] ?? null;
-        
-        if ($amount <= 0) {
-            return ['success' => false, 'error' => 'Refund amount must be positive.'];
-        }
-        if (strlen($reason) < 10) {
-            return ['success' => false, 'error' => 'Reason must be at least 10 characters.'];
-        }
-        
-        // Verify account exists and has credit balance
-        $acctStmt = $this->db->prepare("SELECT id, balance FROM student_fee_accounts WHERE id = ? AND institute_id = ?");
-        $acctStmt->execute([$accountId, $instituteId]);
-        $account = $acctStmt->fetch();
-        if (!$account) {
-            return ['success' => false, 'error' => 'Fee account not found.'];
-        }
-        $balance = (float) $account['balance'];
-        if ($balance >= -0.009) { // balance is debit - credit, so negative means credit
-            return ['success' => false, 'error' => 'Account has no credit balance to refund.'];
-        }
-        if ($amount > abs($balance) + 0.009) {
-            return ['success' => false, 'error' => 'Refund amount exceeds available credit balance.'];
-        }
-        
-        $this->db->beginTransaction();
-        try {
-            $refundNumber = 'BULK-RFD-' . date('Ymd') . '-' . str_pad((string) $accountId, 6, '0', STR_PAD_LEFT);
-            $refundStmt = $this->db->prepare("INSERT INTO fee_refunds (institute_id, student_fee_account_id, refund_number, amount, reason, status, requested_by) VALUES (?, ?, ?, ?, ?, 'PENDING', ?)");
-            $refundStmt->execute([$instituteId, $accountId, $refundNumber, $amount, $reason, $userId]);
-            $refundId = (int) $this->db->lastInsertId();
-            
-            $this->db->commit();
-            
-            return ['success' => true, 'data' => ['id' => $refundId, 'refund_number' => $refundNumber, 'type' => 'refund', 'status' => 'PENDING']];
-            
-        } catch (Throwable $e) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
-            return ['success' => false, 'error' => $e->getMessage()];
-        }
-    }
-    
-    // --- Batch Payment Posting ---
+        // --- Batch Payment Posting ---
     public function batchPayments(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
@@ -1014,7 +839,7 @@ final class BulkOperationsApi extends ApiModule
             return true;
         }
         
-        if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/admissions/([1-9][0-9]*)/process$#', $path, $m) === 1 && $method === 'POST') {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/operations/([1-9][0-9]*)/process$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
             $this->processBulkOperation($session, (int) $m[1], (int) $m[2]);
             return true;

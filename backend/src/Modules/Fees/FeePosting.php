@@ -1,0 +1,442 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../Core/bootstrap.php';
+
+/**
+ * A fee posting rejected by a business rule. Callers map it to an API error; the shared posting
+ * logic stays free of ApiResponse so single, bulk and retry paths behave identically.
+ */
+final class FeePostingException extends RuntimeException
+{
+    public function __construct(
+        public readonly string $errorCode,
+        string $message,
+        public readonly int $status = 422,
+    ) {
+        parent::__construct($message);
+    }
+}
+
+/**
+ * One posting implementation for single and bulk fee operations.
+ *
+ * Every entry point locks the student_fee_accounts row first, uses Money (integer paise) and issues
+ * numbers through DocumentNumber, so a bulk payment cannot take a different path from the payment
+ * screen. Callers own CSRF, permission checks and the HTTP response.
+ */
+final class FeePosting
+{
+    public function __construct(
+        private readonly PDO $db,
+        private readonly AuditLogger $auditLogger,
+    ) {
+    }
+
+    /**
+     * Posts one payment and its receipt. The payment key is fixed by the caller (the UI request key,
+     * or bulk-{operation id}-{item id}); retrying the same key and request replays the original result.
+     *
+     * @return array{id:int,payment_number:string,receipt_number:string,receipt_book_number:?string,balance:string,replayed?:bool}
+     */
+    public function postPayment(
+        int $instituteId,
+        int $accountId,
+        int $actorId,
+        array $body,
+        bool $canChangeDueDate,
+        bool $allowAutoAllocate = false,
+    ): array {
+        $idempotency = trim((string) ($body['idempotency_key'] ?? ''));
+        $amount = Money::parseCents($body['amount'] ?? null);
+        $method = $body['payment_method'] ?? '';
+        $reference = isset($body['reference_number']) ? trim((string) $body['reference_number']) : null;
+        if ($reference === '') {
+            $reference = null;
+        }
+        $dueDate = $body['next_due_date'] ?? null;
+        if ($dueDate === '') {
+            $dueDate = null;
+        }
+        $reason = isset($body['due_reason']) ? trim((string) $body['due_reason']) : null;
+        if ($reason === '') {
+            $reason = null;
+        }
+        $rawAllocations = $body['allocations'] ?? [];
+
+        if ($idempotency === '' || strlen($idempotency) > 100
+            || $amount === false || $amount < 1
+            || !in_array($method, ['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER'], true)
+            || ($reference !== null && strlen($reference) > 100)
+            || ($dueDate !== null && !DateValue::isValid($dueDate))
+            || ($reason !== null && Text::length($reason) > 500)
+            || !is_array($rawAllocations)) {
+            throw new FeePostingException('VALIDATION_FAILED', 'Payment details are invalid.', 422);
+        }
+
+        // Empty allocation rows from the bulk form mean "split oldest charge first on the server".
+        $allocations = [];
+        foreach ($rawAllocations as $allocation) {
+            if (!is_array($allocation)) {
+                throw new FeePostingException('VALIDATION_FAILED', 'Payment allocation is invalid.', 422);
+            }
+            $chargeId = filter_var($allocation['charge_id'] ?? null, FILTER_VALIDATE_INT);
+            $chargeAmount = Money::parseCents($allocation['amount'] ?? null);
+            $blank = !$chargeId && ($allocation['amount'] ?? '') === '';
+            if ($blank) {
+                continue;
+            }
+            if (!$chargeId || $chargeAmount === false || $chargeAmount < 1) {
+                throw new FeePostingException('VALIDATION_FAILED', 'Payment allocation is invalid or duplicated.', 422);
+            }
+            if (isset($allocations[$chargeId])) {
+                throw new FeePostingException('VALIDATION_FAILED', 'Payment allocation is invalid or duplicated.', 422);
+            }
+            $allocations[$chargeId] = $chargeAmount;
+        }
+        if ($allocations !== []) {
+            ksort($allocations, SORT_NUMERIC);
+        }
+        if ($allocations === [] && !$allowAutoAllocate) {
+            throw new FeePostingException('VALIDATION_FAILED', 'Payment details are invalid.', 422);
+        }
+
+        $receiptBookNumber = trim((string) ($body['receipt_book_number'] ?? ''));
+        if ($receiptBookNumber === '') {
+            $receiptBookNumber = null;
+        } elseif (strlen($receiptBookNumber) > 60) {
+            throw new FeePostingException('VALIDATION_FAILED', 'Receipt book number must be 60 characters or fewer.', 422);
+        }
+        $fingerprint = hash('sha256', json_encode([
+            'account_id' => $accountId,
+            'amount_cents' => $amount,
+            'payment_method' => $method,
+            'reference_number' => $reference,
+            'next_due_date' => $dueDate,
+            'due_reason' => $reason,
+            'receipt_book_number' => $receiptBookNumber,
+            'allocations' => $allocations,
+        ], JSON_THROW_ON_ERROR));
+
+        $pdo = $this->db;
+        $resolveRetry = function () use ($pdo, $instituteId, $idempotency, $fingerprint, $accountId): ?array {
+            $stmt = $pdo->prepare(
+                'SELECT p.id, p.payment_number, p.student_fee_account_id, p.request_fingerprint, p.posting_balance,
+                        r.receipt_number, r.receipt_book_number
+                 FROM fee_payments p
+                 LEFT JOIN fee_receipts r ON r.payment_id = p.id AND r.institute_id = p.institute_id
+                 WHERE p.institute_id = ? AND p.idempotency_key = ? LIMIT 1'
+            );
+            $stmt->execute([$instituteId, $idempotency]);
+            $existing = $stmt->fetch();
+            if (!$existing) {
+                return null;
+            }
+            if ((int) $existing['student_fee_account_id'] !== $accountId
+                || !is_string($existing['request_fingerprint'])
+                || !hash_equals($existing['request_fingerprint'], $fingerprint)) {
+                throw new FeePostingException('IDEMPOTENCY_CONFLICT', 'Idempotency key was already used for a different payment request.', 409);
+            }
+            if ($existing['posting_balance'] === null || $existing['receipt_number'] === null) {
+                throw new FeePostingException('IDEMPOTENCY_LEGACY_CONFLICT', 'The original payment result cannot be safely replayed.', 409);
+            }
+            return [
+                'id' => (int) $existing['id'],
+                'payment_number' => $existing['payment_number'],
+                'receipt_number' => $existing['receipt_number'],
+                'receipt_book_number' => $existing['receipt_book_number'],
+                'balance' => Money::formatCents(max(0, Money::parseSignedCents((string) $existing['posting_balance']))),
+                'replayed' => true,
+            ];
+        };
+
+        $pdo->beginTransaction();
+        try {
+            $account = $pdo->prepare('SELECT id, account_status, next_due_date, created_at FROM student_fee_accounts WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $account->execute([$accountId, $instituteId]);
+            $accountRow = $account->fetch();
+            $retry = $resolveRetry();
+            if ($retry !== null) {
+                $pdo->rollBack();
+                return $retry;
+            }
+            if (!$accountRow || $accountRow['account_status'] !== 'OPEN') {
+                throw new FeePostingException('FEE_ACCOUNT_CLOSED', 'Fee account is unavailable or closed.', 409);
+            }
+
+            // A due date before the account existed is never a real instalment date.
+            if ($dueDate !== null) {
+                $openedOn = (new DateTimeImmutable((string) $accountRow['created_at'], new DateTimeZone('UTC')))
+                    ->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('Y-m-d');
+                if ($dueDate < $openedOn) {
+                    throw new FeePostingException('DUE_DATE_BEFORE_ACCOUNT_OPENED', 'The due date cannot be earlier than the fee account opening date.', 422);
+                }
+            }
+
+            $drawerId = null;
+            if ($method === 'CASH') {
+                $drawer = $pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id = ? AND opened_by = ? AND status = 'OPEN' FOR UPDATE");
+                $drawer->execute([$instituteId, $actorId]);
+                $drawerId = $drawer->fetchColumn();
+                if (!$drawerId) {
+                    throw new FeePostingException('CASH_DRAWER_REQUIRED', 'Open a cash drawer before accepting cash.', 409);
+                }
+            }
+
+            // The same non-cash reference cannot settle two different payments in this institute.
+            if ($method !== 'CASH' && $reference !== null) {
+                $duplicate = $pdo->prepare("SELECT id FROM fee_payments WHERE institute_id = ? AND status = 'POSTED' AND payment_method <> 'CASH' AND reference_number = ? LIMIT 1");
+                $duplicate->execute([$instituteId, $reference]);
+                if ($duplicate->fetchColumn()) {
+                    throw new FeePostingException('DUPLICATE_PAYMENT_REFERENCE', 'This payment reference is already recorded for another payment.', 422);
+                }
+            }
+
+            // Build the oldest-first split only when the caller did not supply allocations (bulk payment).
+            if ($allocations === [] && $allowAutoAllocate) {
+                $charges = $pdo->prepare(
+                    "SELECT c.id, c.amount,
+                        COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p
+                            ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
+                            WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) AS paid,
+                        COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w
+                            ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
+                            WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived,
+                        COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
+                            FROM student_fee_charge_adjustments ad
+                            WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id
+                              AND ad.status = 'APPROVED'), 0) AS adjusted
+                     FROM student_fee_charges c
+                     WHERE c.institute_id = ? AND c.student_fee_account_id = ?
+                     ORDER BY c.charged_at, c.id FOR UPDATE"
+                );
+                $charges->execute([$instituteId, $accountId]);
+                $remaining = $amount;
+                foreach ($charges->fetchAll() as $charge) {
+                    if ($remaining <= 0) {
+                        break;
+                    }
+                    $outstanding = Money::parseCents((string) $charge['amount'])
+                        - Money::parseCents((string) $charge['paid'])
+                        - Money::parseCents((string) $charge['waived']) + Money::parseSignedCents((string) $charge['adjusted']);
+                    if ($outstanding <= 0) {
+                        continue;
+                    }
+                    $take = min($remaining, $outstanding);
+                    $allocations[(int) $charge['id']] = $take;
+                    $remaining -= $take;
+                }
+                if ($remaining > 0) {
+                    throw new FeePostingException('PAYMENT_VALIDATION_FAILED', 'Payment exceeds the unpaid charge balance.', 422);
+                }
+            }
+
+            $normalized = [];
+            $sum = 0;
+            foreach ($allocations as $chargeId => $cents) {
+                $q = $pdo->prepare(
+                    "SELECT c.amount, c.fee_head_id, c.fee_structure_id,
+                        COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p
+                            ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
+                            WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) AS paid,
+                        COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w
+                            ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
+                            WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived,
+                        COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
+                            FROM student_fee_charge_adjustments ad
+                            WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id
+                              AND ad.status = 'APPROVED'), 0) AS adjusted
+                     FROM student_fee_charges c
+                     WHERE c.id = ? AND c.institute_id = ? AND c.student_fee_account_id = ? FOR UPDATE"
+                );
+                $q->execute([$chargeId, $instituteId, $accountId]);
+                $charge = $q->fetch();
+                if (!$charge) {
+                    throw new FeePostingException('PAYMENT_VALIDATION_FAILED', 'Allocation charge does not belong to this account.', 422);
+                }
+                $outstanding = Money::parseCents((string) $charge['amount'])
+                    - Money::parseCents((string) $charge['paid'])
+                    - Money::parseCents((string) $charge['waived']) + Money::parseSignedCents((string) $charge['adjusted']);
+                if ($cents > $outstanding) {
+                    throw new FeePostingException('PAYMENT_VALIDATION_FAILED', 'Allocation exceeds the unpaid charge balance.', 422);
+                }
+                $normalized[$chargeId] = [$cents, $charge];
+                $sum += $cents;
+            }
+            if ($sum !== $amount) {
+                throw new FeePostingException('PAYMENT_VALIDATION_FAILED', 'Payment allocations must equal the payment amount.', 422);
+            }
+            $owed = $pdo->prepare('SELECT COALESCE(SUM(debit_amount - credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?');
+            $owed->execute([$instituteId, $accountId]);
+            $owedCents = Money::parseSignedCents((string) $owed->fetchColumn());
+            if ($amount > $owedCents) {
+                throw new FeePostingException('PAYMENT_VALIDATION_FAILED', 'Payment exceeds the account total outstanding of ' . Money::formatCents(max(0, $owedCents)) . '.', 422);
+            }
+
+            $number = DocumentNumber::next($pdo, $instituteId, 'PAY');
+            $paymentDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            $receiptNumber = DocumentNumber::nextReceipt($pdo, $instituteId, $paymentDate);
+            $insert = $pdo->prepare(
+                "INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key, request_fingerprint, amount, payment_method, reference_number, payment_date, status, collected_by, cash_drawer_session_id)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), 'POSTED', ?, ?)"
+            );
+            $insert->execute([$instituteId, $accountId, $number, $idempotency, $fingerprint, Money::formatCents($amount), $method, $reference, $actorId, $drawerId]);
+            $paymentId = (int) $pdo->lastInsertId();
+            $alloc = $pdo->prepare('INSERT INTO fee_payment_allocations (institute_id, fee_payment_id, student_fee_charge_id, student_fee_account_id, allocated_amount) VALUES (?, ?, ?, ?, ?)');
+            $ledger = $pdo->prepare(
+                "INSERT INTO student_fee_ledger_entries (institute_id, student_fee_account_id, entry_type, source_type, source_id, debit_amount, credit_amount, posted_at, posted_by)
+                 VALUES (?, ?, 'PAYMENT', 'PAYMENT', ?, 0, ?, UTC_TIMESTAMP(), ?)"
+            );
+            foreach ($normalized as $chargeId => [$cents, $charge]) {
+                $alloc->execute([$instituteId, $paymentId, $chargeId, $accountId, Money::formatCents($cents)]);
+            }
+            $ledger->execute([$instituteId, $accountId, $paymentId, Money::formatCents($amount), $actorId]);
+
+            $receipt = $pdo->prepare(
+                "INSERT INTO fee_receipts (institute_id, payment_id, student_fee_account_id, receipt_number, receipt_book_number, received_amount, payment_method, payment_reference, issued_at, issued_by, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, 'ISSUED')"
+            );
+            $receipt->execute([$instituteId, $paymentId, $accountId, $receiptNumber, $receiptBookNumber, Money::formatCents($amount), $method, $reference, $actorId]);
+
+            if ($drawerId) {
+                $movement = $pdo->prepare(
+                    "INSERT INTO cash_drawer_movements (institute_id, cash_drawer_session_id, movement_type, source_type, source_id, amount, created_by)
+                     VALUES (?, ?, 'PAYMENT_IN', 'PAYMENT', ?, ?, ?)"
+                );
+                $movement->execute([$instituteId, $drawerId, $paymentId, Money::formatCents($amount), $actorId]);
+            }
+
+            $balanceQuery = $pdo->prepare('SELECT COALESCE(SUM(debit_amount - credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?');
+            $balanceQuery->execute([$instituteId, $accountId]);
+            $balance = Money::parseSignedCents((string) $balanceQuery->fetchColumn());
+            $oldDue = $accountRow['next_due_date'];
+            // A part payment keeps the current due date unless one is given. Moving an existing due date is the
+            // Principal's standalone due-date change (fees.sensitive), so a payment cannot be used to postpone it.
+            $nextDue = $balance <= 0 ? null : ($dueDate ?? $oldDue);
+            if ($balance > 0 && $nextDue === null) {
+                throw new FeePostingException('NEXT_DUE_DATE_REQUIRED', 'Set the next due date for the remaining balance.', 422);
+            }
+            if ($balance > 0 && $oldDue !== null && $nextDue !== $oldDue && !$canChangeDueDate) {
+                throw new FeePostingException('DUE_DATE_CHANGE_FORBIDDEN', "Only the Principal can change the due date. Leave it as {$oldDue} to record this payment.", 403);
+            }
+            if ($oldDue !== $nextDue) {
+                $pdo->prepare('UPDATE student_fee_accounts SET next_due_date = ? WHERE id = ? AND institute_id = ?')->execute([$nextDue, $accountId, $instituteId]);
+                $source = $balance <= 0 ? 'SETTLEMENT' : 'PAYMENT';
+                $updateDue = $pdo->prepare('INSERT INTO fee_due_updates (institute_id, student_fee_account_id, payment_id, previous_due_date, next_due_date, change_source, reason, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+                $updateDue->execute([$instituteId, $accountId, $paymentId, $oldDue, $nextDue, $source, $reason, $actorId]);
+            }
+            $pdo->prepare('UPDATE fee_payments SET posting_balance = ? WHERE id = ? AND institute_id = ?')
+                ->execute([Money::formatCents($balance), $paymentId, $instituteId]);
+            $pdo->commit();
+        } catch (FeePostingException $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ((string) $error->getCode() === '23000') {
+                // A same-key request on another account may race past its account lock.
+                // The unique key resolves that race; read the winner after rolling back.
+                $retry = $resolveRetry();
+                if ($retry !== null) {
+                    return $retry;
+                }
+                throw new FeePostingException('PAYMENT_CONFLICT', 'Payment or receipt number already exists.', 409);
+            }
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+
+        return [
+            'id' => $paymentId,
+            'payment_number' => $number,
+            'receipt_number' => $receiptNumber,
+            'receipt_book_number' => $receiptBookNumber,
+            'balance' => Money::formatCents(max(0, $balance)),
+        ];
+    }
+
+    /** Creates a pending waiver request; approval and charge allocation stay in the workflow API. */
+    public function requestWaiver(int $instituteId, int $actorId, int $accountId, mixed $amountInput, string $reason): array
+    {
+        $amount = Money::parseCents($amountInput);
+        if (!$accountId || $amount === false || $amount < 1 || trim($reason) === '') {
+            throw new FeePostingException('VALIDATION_FAILED', 'Waiver request is invalid.', 422);
+        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $account = $pdo->prepare("SELECT id FROM student_fee_accounts WHERE id = ? AND institute_id = ? AND account_status = 'OPEN' FOR UPDATE");
+            $account->execute([$accountId, $instituteId]);
+            if (!$account->fetchColumn()) {
+                throw new FeePostingException('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request a waiver.', 409);
+            }
+            $number = DocumentNumber::next($pdo, $instituteId, 'WVR');
+            $stmt = $pdo->prepare('INSERT INTO fee_waivers (institute_id, student_fee_account_id, waiver_number, amount, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?)');
+            $stmt->execute([$instituteId, $accountId, $number, Money::formatCents($amount), trim($reason), $actorId]);
+            $id = (int) $pdo->lastInsertId();
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+        return ['id' => $id, 'waiver_number' => $number, 'status' => 'PENDING'];
+    }
+
+    /** Creates a pending refund request against verified net account credit. */
+    public function requestRefund(
+        int $instituteId,
+        int $actorId,
+        int $accountId,
+        mixed $amountInput,
+        string $method,
+        ?string $reference,
+        string $reason,
+    ): array {
+        $amount = Money::parseCents($amountInput);
+        $reference = $reference !== null && trim($reference) !== '' ? trim($reference) : null;
+        if (!$accountId || $amount === false || $amount < 1
+            || !in_array($method, ['CASH','UPI','BANK_TRANSFER','OTHER'], true)
+            || trim($reason) === '' || ($reference !== null && strlen($reference) > 100)) {
+            throw new FeePostingException('VALIDATION_FAILED', 'Refund request is invalid.', 422);
+        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $account = $pdo->prepare('SELECT id FROM student_fee_accounts WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $account->execute([$accountId, $instituteId]);
+            if (!$account->fetchColumn()) {
+                throw new FeePostingException('FEE_ACCOUNT_NOT_FOUND', 'Fee account was not found.', 404);
+            }
+            $balance = $pdo->prepare('SELECT COALESCE(SUM(debit_amount - credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?');
+            $balance->execute([$instituteId, $accountId]);
+            $net = Money::parseSignedCents((string) $balance->fetchColumn());
+            $pending = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fee_refunds WHERE institute_id = ? AND student_fee_account_id = ? AND status IN ('PENDING','APPROVED')");
+            $pending->execute([$instituteId, $accountId]);
+            $credit = max(0, -$net - Money::parseCents((string) $pending->fetchColumn()));
+            if ($amount > $credit) {
+                throw new FeePostingException('REFUND_CREDIT_EXCEEDED', 'Refund exceeds verified available account credit.', 409);
+            }
+            $number = DocumentNumber::next($pdo, $instituteId, 'RFD');
+            $stmt = $pdo->prepare('INSERT INTO fee_refunds (institute_id, student_fee_account_id, refund_number, amount, refund_method, reference_number, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+            $stmt->execute([$instituteId, $accountId, $number, Money::formatCents($amount), $method, $reference, trim($reason), $actorId]);
+            $id = (int) $pdo->lastInsertId();
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+        return ['id' => $id, 'refund_number' => $number, 'status' => 'PENDING'];
+    }
+}
