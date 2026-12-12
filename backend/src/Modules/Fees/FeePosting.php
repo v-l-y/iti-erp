@@ -74,6 +74,10 @@ final class FeePosting
             throw new FeePostingException('VALIDATION_FAILED', 'Payment details are invalid.', 422);
         }
 
+        if ($reference === null && in_array($method, ['UPI','BANK_TRANSFER','CARD','CHEQUE'], true)) {
+            throw new FeePostingException('PAYMENT_REFERENCE_REQUIRED', 'Enter the transaction or cheque number for this payment method.', 422);
+        }
+
         // Empty allocation rows from the bulk form mean "split oldest charge first on the server".
         $allocations = [];
         foreach ($rawAllocations as $allocation) {
@@ -152,7 +156,7 @@ final class FeePosting
 
         $pdo->beginTransaction();
         try {
-            $account = $pdo->prepare('SELECT id, account_status, next_due_date, created_at FROM student_fee_accounts WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $account = $pdo->prepare('SELECT id, account_status, next_due_date FROM student_fee_accounts WHERE id = ? AND institute_id = ? FOR UPDATE');
             $account->execute([$accountId, $instituteId]);
             $accountRow = $account->fetch();
             $retry = $resolveRetry();
@@ -164,13 +168,8 @@ final class FeePosting
                 throw new FeePostingException('FEE_ACCOUNT_CLOSED', 'Fee account is unavailable or closed.', 409);
             }
 
-            // A due date before the account existed is never a real instalment date.
-            if ($dueDate !== null) {
-                $openedOn = (new DateTimeImmutable((string) $accountRow['created_at'], new DateTimeZone('UTC')))
-                    ->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('Y-m-d');
-                if ($dueDate < $openedOn) {
-                    throw new FeePostingException('DUE_DATE_BEFORE_ACCOUNT_OPENED', 'The due date cannot be earlier than the fee account opening date.', 422);
-                }
+            if ($dueDate !== null && $dueDate !== $accountRow['next_due_date'] && $dueDate < DateValue::todayIst()) {
+                throw new FeePostingException('DUE_DATE_IN_PAST', 'The next due date cannot be earlier than today.', 422);
             }
 
             $drawerId = null;
@@ -180,15 +179,6 @@ final class FeePosting
                 $drawerId = $drawer->fetchColumn();
                 if (!$drawerId) {
                     throw new FeePostingException('CASH_DRAWER_REQUIRED', 'Open a cash drawer before accepting cash.', 409);
-                }
-            }
-
-            // The same non-cash reference cannot settle two different payments in this institute.
-            if ($method !== 'CASH' && $reference !== null) {
-                $duplicate = $pdo->prepare("SELECT id FROM fee_payments WHERE institute_id = ? AND status = 'POSTED' AND payment_method <> 'CASH' AND reference_number = ? LIMIT 1");
-                $duplicate->execute([$instituteId, $reference]);
-                if ($duplicate->fetchColumn()) {
-                    throw new FeePostingException('DUPLICATE_PAYMENT_REFERENCE', 'This payment reference is already recorded for another payment.', 422);
                 }
             }
 
@@ -274,6 +264,20 @@ final class FeePosting
             }
 
             $number = DocumentNumber::next($pdo, $instituteId, 'PAY');
+            // One transaction reference settles one payment. The institute lock above serialises payments, and the
+            // locking read sees the latest committed rows. A reversed payment frees its reference.
+            if ($method !== 'CASH' && $reference !== null) {
+                $duplicate = $pdo->prepare(
+                    "SELECT r.receipt_number FROM fee_payments p
+                     JOIN fee_receipts r ON r.payment_id = p.id AND r.institute_id = p.institute_id
+                     WHERE p.institute_id = ? AND p.status = 'POSTED' AND p.payment_method = ? AND p.reference_number = ? LIMIT 1 FOR UPDATE"
+                );
+                $duplicate->execute([$instituteId, $method, $reference]);
+                $usedOn = $duplicate->fetchColumn();
+                if ($usedOn !== false) {
+                    throw new FeePostingException('DUPLICATE_PAYMENT_REFERENCE', "This reference is already recorded on receipt {$usedOn}.", 409);
+                }
+            }
             $paymentDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             $receiptNumber = DocumentNumber::nextReceipt($pdo, $instituteId, $paymentDate);
             $insert = $pdo->prepare(
