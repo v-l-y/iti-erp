@@ -1,6 +1,6 @@
 <script setup>
 import { permissionLabel } from '../lib/permissions'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
@@ -27,8 +27,6 @@ const preview = ref(false)
 const errors = ref({})
 // The error summary lists the first few fields: a long admission form can fail dozens at once.
 const showAllErrors = ref(false)
-// The block highlighted in the form's section bar; reset whenever a new form opens.
-const activeGroup = ref('')
 const records = ref([])
 const loading = ref(false)
 const saving = ref(false)
@@ -239,7 +237,6 @@ function initForm() {
   invalidDates.value = {}
   form.value = defaults
   errors.value = {}
-  activeGroup.value = ''
   showAllErrors.value = false
   preview.value = false
   apiError.value = ''
@@ -534,39 +531,6 @@ function apiValue(value) {
 const errorList = computed(() => Object.entries(errors.value).filter(([name, message]) => !name.endsWith('_cells') && message))
 const errorCount = computed(() => errorList.value.length)
 const listedErrors = computed(() => (showAllErrors.value ? errorList.value : errorList.value.slice(0, 6)))
-// The admission form is eleven blocks and many screens long, so the form gets a sticky section bar:
-// a user jumps to a block instead of scrolling past everything above it.
-const formGroups = computed(() => {
-  const list = []
-  for (const field of visibleFields.value) if (field.group && !list.includes(field.group)) list.push(field.group)
-  return list
-})
-const groupAnchor = index => `${section.value.id}-group-${index}`
-const groupShortLabel = group => String(group).split(' / ')[0]
-async function jumpToGroup(group) {
-  activeGroup.value = group
-  await nextTick()
-  const content = document.querySelector('.p-dialog-content')
-  const element = document.getElementById(groupAnchor(formGroups.value.indexOf(group)))
-  if (!content || !element) return
-  // Jump instantly: a smooth animation here fought with the browser's own focus scroll and landed
-  // the block under, or past, the section bar.
-  content.scrollTop = content.scrollTop + element.getBoundingClientRect().top - content.getBoundingClientRect().top - 8
-}
-// Keep the bar's current block in step with the scroll position of the dialog (scroll does not bubble).
-function onFormScroll(event) {
-  const content = event.target
-  if (!dialogVisible.value || !content?.classList?.contains('p-dialog-content')) return
-  const limit = content.getBoundingClientRect().top + 24
-  let current = formGroups.value[0] || ''
-  formGroups.value.forEach((group, index) => {
-    const element = document.getElementById(groupAnchor(index))
-    if (element && element.getBoundingClientRect().top <= limit) current = group
-  })
-  activeGroup.value = current
-}
-onMounted(() => document.addEventListener('scroll', onFormScroll, true))
-onBeforeUnmount(() => document.removeEventListener('scroll', onFormScroll, true))
 // A label's for attribute may only point at a native control: PrimeVue renders a Select as a span and
 // a rows field as a container, and Chrome reports a for pointing at those as a page error.
 const labelFor = field => (['select', 'rows', 'feeItems'].includes(field.type) ? undefined : `${section.value.id}-${field.name}`)
@@ -928,23 +892,9 @@ async function submitActionDueDate() {
       </Message>
       <form :id="section.id + '-form'" class="flex flex-column gap-3" novalidate @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(requestClose)">
         <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
-        <nav v-if="formGroups.length > 2" class="flex flex-nowrap md:flex-wrap gap-2 mb-2 overflow-x-auto" :aria-label="tr('Form sections')">
-          <Button
-            v-for="group in formGroups"
-            :key="group"
-            type="button"
-            class="flex-shrink-0"
-            size="small"
-            rounded
-            :label="groupShortLabel(group)"
-            :severity="(activeGroup || formGroups[0]) === group ? 'primary' : 'secondary'"
-            :variant="(activeGroup || formGroups[0]) === group ? 'filled' : 'text'"
-            @click="jumpToGroup(group)"
-          />
-        </nav>
         <div class="grid">
           <template v-for="field in visibleFields" :key="section.id + field.name">
-          <div v-if="field.group" :id="groupAnchor(formGroups.indexOf(field.group))" class="col-12 flex flex-column gap-2">
+          <div v-if="field.group" class="col-12 flex flex-column gap-2">
             <legend class="text-lg font-bold m-0">{{ field.group }}</legend>
             <div v-if="field.type === 'info'" class="surface-100 border-round p-3 flex flex-column md:flex-row justify-content-between gap-2" role="note">
               <div class="flex flex-column gap-1">

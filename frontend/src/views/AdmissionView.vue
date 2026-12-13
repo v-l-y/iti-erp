@@ -1457,7 +1457,7 @@ const application = {
   title: 'Application & trainee details',
   description: 'Admission applications with their batch, SRN and review status.',
   formDescription:
-    'Choose the batch, then fill each section from the original documents; the bar above the form jumps between them. * indicates required fields. / बैच चुनें, फिर मूल दस्तावेज़ देखकर हर भाग भरें; ऊपर की पट्टी से भाग बदलें। * वाले खाने ज़रूरी हैं।',
+    'Choose the batch, then fill each section from the original documents. * indicates required fields. / बैच चुनें, फिर मूल दस्तावेज़ देखकर हर भाग भरें। * वाले खाने ज़रूरी हैं।',
   translate: bilingualText,
   confirmDiscard: true,
   endpoint: admissionEndpoint,
