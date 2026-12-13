@@ -81,6 +81,7 @@ const LINES = {
 }
 
 const both = (english, hindi) => hindi ? `${english} / ${hindi}` : english
+const tradeSubject = s => s === 'This trade' ? 'इस ट्रेड' : s
 // A label made of parts ("10th · Science & Maths") is translated part by part.
 const hindiOption = label => OPTIONS[label] || (label.split(' · ').some(piece => OPTIONS[piece]) ? label.split(' · ').map(piece => OPTIONS[piece] || piece).join(' · ') : '')
 const option = item => typeof item?.label === 'string' ? { ...item, label: both(item.label, hindiOption(item.label)) } : item
@@ -130,15 +131,18 @@ const TEXTS = {
   'For a reserved category, record the caste certificate number, issue date and issuing authority.': 'आरक्षित वर्ग के लिए जाति प्रमाण-पत्र की संख्या, तारीख और अधिकारी लिखें।', 'Enter the caste certificate number.': 'जाति प्रमाण-पत्र की संख्या लिखें।', 'Enter the certificate issue date (not after the admission date).': 'प्रमाण-पत्र की तारीख लिखें, प्रवेश की तारीख के बाद की नहीं।', 'Enter the authority that issued the certificate.': 'प्रमाण-पत्र जारी करने वाले अधिकारी लिखें।', 'Enter the EWS (income and asset) certificate number.': 'EWS प्रमाण-पत्र की संख्या लिखें।', 'Enter the certificate number / details of the quota claimed.': 'कोटे के प्रमाण-पत्र की संख्या / विवरण लिखें।',
   'Names must use English letters and DGT-allowed punctuation, within 99 characters.': 'नाम अंग्रेज़ी अक्षरों में लिखें, 99 अक्षर तक।', 'Guardian name uses English letters and DGT-allowed punctuation.': 'अभिभावक का नाम अंग्रेज़ी अक्षरों में लिखें।',
   'Add the qualification used for trade eligibility.': 'जिस योग्यता से ट्रेड की पात्रता है उसे जोड़ें।', 'Each qualification needs its level, subjects, board / university and passing year.': 'हर योग्यता में परीक्षा, विषय, बोर्ड और पास होने का वर्ष भरें।',
+  'Enter qualification level, subjects, board / university and passing year.': 'परीक्षा स्तर, विषय, बोर्ड और पास होने का वर्ष भरें।',
   'Enter the name of the Other qualification.': '"अन्य" योग्यता का नाम लिखें।', 'Enter the name of the board / university.': 'बोर्ड / विश्वविद्यालय का नाम लिखें।', 'Enter the Science and Mathematics marks of the 10th.': '10वीं के विज्ञान और गणित के अंक लिखें।',
   'Enter the Science marks of the 10th, obtained and total.': '10वीं में विज्ञान के प्राप्त और कुल अंक लिखें।', 'Enter the Mathematics marks of the 10th, obtained and total.': '10वीं में गणित के प्राप्त और कुल अंक लिखें।',
   'Science marks: obtained marks cannot exceed total marks.': 'विज्ञान में प्राप्त अंक कुल अंक से ज़्यादा नहीं हो सकते।', 'Mathematics marks: obtained marks cannot exceed total marks.': 'गणित में प्राप्त अंक कुल अंक से ज़्यादा नहीं हो सकते।',
   'An Other qualification counts for trade eligibility only as an equivalent qualification, with the basis of its equivalence.': '"अन्य" योग्यता ट्रेड की पात्रता में केवल समकक्ष योग्यता के रूप में, आधार के साथ मान्य है।',
   'The result of the qualification used for trade eligibility is awaited. Record the result (edit the application) before approving it.': 'ट्रेड पात्रता वाली योग्यता का परिणाम बाकी है; मंज़ूरी से पहले आवेदन में परिणाम दर्ज करें।',
   'School / institute: use 150 characters or fewer.': 'स्कूल / संस्थान: 150 अक्षर तक।', 'Roll number: use 50 characters or fewer.': 'रोल नंबर: 50 अक्षर तक।', 'Certificate number: use 50 characters or fewer.': 'प्रमाण-पत्र संख्या: 50 अक्षर तक।', 'CGPA is more than 0 and at most 10.': 'CGPA 0 से ज़्यादा और 10 तक होता है।',
-  'enter the roll number or the certificate number.': 'रोल नंबर या प्रमाण-पत्र संख्या लिखें।', 'choose whether Mathematics was passed.': 'गणित में पास है या नहीं, चुनें।', 'choose whether Science was passed.': 'विज्ञान में पास है या नहीं, चुनें।', 'enter the vocational subject.': 'व्यावसायिक विषय लिखें।', 'enter the sector of the vocational subject.': 'व्यावसायिक विषय का सेक्टर लिखें।', 'enter the basis of equivalence.': 'समकक्षता का आधार लिखें।',
-  'Say whether Mathematics and Science were passed.': 'गणित और विज्ञान में पास है या नहीं, चुनें।', 'Enter both total and obtained marks, or neither.': 'कुल और प्राप्त अंक दोनों लिखें या दोनों खाली छोड़ें।', 'Obtained marks cannot exceed total marks.': 'प्राप्त अंक कुल अंक से ज़्यादा नहीं हो सकते।', 'Record each qualification level once.': 'हर परीक्षा एक ही बार जोड़ें।',
-  'A Diploma is accepted for a 12th-entry trade only as an equivalent qualification, with the basis of its equivalence.': '12वीं वाले ट्रेड में डिप्लोमा केवल समकक्ष योग्यता के रूप में, आधार के साथ मान्य है।', 'Choose the qualification used for trade eligibility.': 'ट्रेड की पात्रता वाली योग्यता चुनें।',
+  'CGPA must be greater than 0 and at most 10.': 'CGPA 0 से ज़्यादा और 10 तक होना चाहिए।',
+  'enter the roll number or the certificate number.': 'रोल नंबर या प्रमाण-पत्र संख्या लिखें।', 'Enter the roll number or the certificate number.': 'रोल नंबर या प्रमाण-पत्र संख्या लिखें।',
+  'choose whether Mathematics was passed.': 'गणित में पास है या नहीं, चुनें।', 'choose whether Science was passed.': 'विज्ञान में पास है या नहीं, चुनें।', 'enter the vocational subject.': 'व्यावसायिक विषय लिखें।', 'enter the sector of the vocational subject.': 'व्यावसायिक विषय का सेक्टर लिखें।', 'enter the basis of equivalence.': 'समकक्षता का आधार लिखें।',
+  'Say whether Mathematics and Science were passed.': 'गणित और विज्ञान में पास है या नहीं, चुनें।', 'Enter both total and obtained marks, or neither.': 'कुल और प्राप्त अंक दोनों लिखें या दोनों खाली छोड़ें।', 'Obtained marks cannot exceed total marks.': 'प्राप्त अंक कुल अंक से ज़्यादा नहीं हो सकते।', 'Record each qualification level once.': 'हर परीक्षा एक ही बार जोड़ें।', 'This level is already recorded in another card.': 'यह योग्यता दूसरे कार्ड में पहले से दर्ज है।',
+  'A Diploma is accepted for a 12th-entry trade only as an equivalent qualification, with the basis of its equivalence.': '12वीं वाले ट्रेड में डिप्लोमा केवल समकक्ष योग्यता के रूप में, आधार के साथ मान्य है।', 'Choose the qualification used for trade eligibility.': 'ट्रेड की पात्रता वाली योग्यता चुनें।', 'This trade needs Science and Mathematics, a vocational subject in the same sector, or an equivalent qualification.': 'इस ट्रेड के लिए विज्ञान और गणित, उसी सेक्टर का व्यावसायिक विषय या समकक्ष योग्यता चाहिए।',
   'Choose how the seat was obtained: ITICAT counselling, spot / mop-up, or management seat.': 'प्रवेश किस माध्यम से हुआ, चुनें।', 'Enter the place where the declaration is signed.': 'घोषणा पर हस्ताक्षर की जगह लिखें।', 'Enter the 12-digit Aadhaar number, or mark that the trainee has no Aadhaar.': '12 अंकों का आधार नंबर लिखें, या "आधार नहीं है" चुनें।', 'Enter the Aadhaar number, or choose "No Aadhaar".': 'आधार नंबर लिखें, या "आधार नहीं है" चुनें।',
   'This mobile number is already registered for another trainee. SIDH needs a unique mobile number per trainee.': 'यह मोबाइल नंबर दूसरे छात्र के नाम दर्ज है; हर छात्र का अलग नंबर चाहिए।', 'This email address is already registered for another trainee. SIDH needs a unique email per trainee.': 'यह ईमेल दूसरे छात्र के नाम दर्ज है; हर छात्र का अलग ईमेल चाहिए।', 'This Aadhaar number is already recorded for a trainee in this institute.': 'यह आधार नंबर इस संस्थान के दूसरे छात्र के नाम दर्ज है।', 'This APAAR ID is already recorded for another trainee in this institute.': 'यह अपार आईडी इस संस्थान के दूसरे छात्र के नाम दर्ज है।',
   'This UID already belongs to an institute trainee. Select the existing trainee record.': 'यह आधार पहले से दर्ज छात्र का है; "पुराने छात्र का दोबारा प्रवेश" से उसे चुनें।', 'This ITICAT roll number is already on another admission of this institute.': 'यह ITICAT रोल नंबर दूसरे प्रवेश में दर्ज है।', 'Already used on another admission.': 'दूसरे प्रवेश में दर्ज है।',
@@ -147,17 +151,22 @@ const TEXTS = {
 }
 const PATTERNS = [
   [/^(\d+) fields to fix$/, m => `${m[1]} खाने ठीक करें`],
+  [/^Qualification #(\d+)(?: \(([^)]+)\))?: (.+)$/, m => {
+    const label = m[2] ? `${OPTIONS[m[2]] || m[2]} (कार्ड #${m[1]})` : `योग्यता कार्ड #${m[1]}`
+    const translated = TEXTS[m[3]] || bilingualText(m[3]).split(' / ')[1]
+    return translated ? `${label}: ${translated}` : null
+  }],
   [/^(8th|10th|12th|Diploma|Graduate and Above|Other): (.+)$/, m => TEXTS[m[2]] && `${OPTIONS[m[1]] || m[1]}: ${TEXTS[m[2]]}`],
   [/^Trainee must be older than 14 on (.+)\.$/, m => `${m[1]} को उम्र 14 वर्ष से ज़्यादा होनी चाहिए।`],
   [/^Passing year must be between (\d+) and (\d+)\.$/, m => `पास होने का वर्ष ${m[1]} से ${m[2]} के बीच होना चाहिए।`],
   [/^(.+) is above the highest qualification; correct either\.$/, m => `${OPTIONS[m[1]] || m[1]} सबसे ऊँची योग्यता से ऊपर है; किसी एक को सुधारें।`],
-  [/^(.+) needs Science and Mathematics passed; (.+) not passed in this qualification\.$/, m => `${m[1]} के लिए गणित और विज्ञान दोनों में पास होना ज़रूरी है।`],
-  [/^(.+) needs Science and Mathematics, a vocational/, m => `${m[1]} के लिए विज्ञान और गणित, उसी सेक्टर का व्यावसायिक विषय या समकक्ष योग्यता चाहिए।`],
-  [/^(.+) needs (.+)\.$/, m => `${m[1]} के लिए ज़रूरी योग्यता: ${m[2]}`],
+  [/^(.+) needs Science and Mathematics passed; (.+) not passed in this qualification\.$/, m => `${tradeSubject(m[1])} के लिए गणित और विज्ञान दोनों में पास होना ज़रूरी है।`],
+  [/^(.+) needs Science and Mathematics, a vocational/, m => `${tradeSubject(m[1])} के लिए विज्ञान और गणित, उसी सेक्टर का व्यावसायिक विषय या समकक्ष योग्यता चाहिए।`],
+  [/^(.+) needs (.+)\.$/, m => `${tradeSubject(m[1])} के लिए ज़रूरी योग्यता: ${m[2]}`],
   [/^"(.*)" is invalid\. Enter a date/, m => `"${m[1]}" सही तारीख नहीं है; DD/MM/YYYY में लिखें।`],
   [/^CTS Session (.+) uses session code (.+)\.$/, m => `सत्र ${m[1]} का कोड ${m[2]} है।`],
   [/^Admissions for this batch closed on (.+)\.$/, m => `इस बैच में प्रवेश ${m[1]} को बंद हो गया।`],
-  [/^(.+) requires a minimum age of (\d+) years/, m => `${m[1]} के लिए सत्र शुरू होने पर कम से कम ${m[2]} वर्ष उम्र चाहिए।`],
+  [/^(.+) requires a minimum age of (\d+) years/, m => `${tradeSubject(m[1])} के लिए सत्र शुरू होने पर कम से कम ${m[2]} वर्ष उम्र चाहिए।`],
   [/use (\d+) characters or fewer\.$/i, m => `${m[1]} अक्षर तक लिखें।`],
 ]
 /** A message of the form as "English / हिंदी"; one that is not listed stays in English. */

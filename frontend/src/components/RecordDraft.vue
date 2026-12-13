@@ -136,10 +136,20 @@ watch(() => section.value.deriveValues?.(form.value, referenceOptions.value), va
 })
 // A field's error goes away as soon as that field is changed, instead of staying until the next save.
 let erroredValues = {}
-watch(errors, found => { erroredValues = Object.fromEntries(Object.keys(found).map(name => [name, JSON.stringify(form.value[name] ?? '')])) })
+watch(errors, found => {
+  erroredValues = Object.fromEntries(
+    Object.keys(found)
+      .filter(name => !name.endsWith('_cells'))
+      .map(name => [name, JSON.stringify(form.value[name] ?? '')])
+  )
+})
 watch(form, values => {
   for (const name of Object.keys(errors.value)) {
-    if (name in erroredValues && JSON.stringify(values[name] ?? '') !== erroredValues[name]) delete errors.value[name]
+    if (name.endsWith('_cells')) continue
+    if (name in erroredValues && JSON.stringify(values[name] ?? '') !== erroredValues[name]) {
+      delete errors.value[name]
+      delete errors.value[`${name}_cells`]
+    }
   }
 }, { deep: true })
 // A field may be shown or required only for some form states (for example the chosen action).
@@ -148,6 +158,23 @@ function isRequired(f) { return typeof f.required === 'function' ? f.required(fo
 const visibleFields = computed(() => section.value.fields.filter(item => !isHidden(item)))
 // A section may show its own wording for the shared texts and messages (the admission form is English / Hindi).
 const tr = text => section.value.translate?.(text) ?? text
+
+// Card-level and cell-level invalid highlighting for 'rows' / 'cards' fields so one mistake doesn't turn all 38 inputs red.
+function isRowCardInvalid(fieldName, rowIndex) {
+  const err = errors.value[fieldName]
+  if (!err) return false
+  const cardMatch = String(err).match(/#(\d+)/)
+  if (!cardMatch) return true
+  return Number(cardMatch[1]) - 1 === rowIndex
+}
+function isRowCellInvalid(fieldName, rowIndex, colName) {
+  const cellMap = errors.value[`${fieldName}_cells`]
+  if (cellMap && Object.keys(cellMap).length > 0) {
+    return Boolean(cellMap[`${rowIndex}.${colName}`])
+  }
+  return false
+}
+
 // A long form (section.confirmDiscard) asks before Cancel, X or Escape throws away what was filled in. The form as it
 // was before the first click or key is kept, so values loaded by the form itself do not count as filled in.
 const discardVisible = ref(false)
@@ -194,7 +221,7 @@ function cellText(data, column) {
   return raw === null || raw === undefined || raw === '' ? '-' : codeLabel(formatIst(raw), column)
 }
 function humanize(value) {
-  const acronyms = { dgt: 'DGT', itsu: 'ITSU', uid: 'UID', inr: 'INR', iprn: 'IPRN', sidh: 'SIDH', cts: 'CTS', aitt: 'AITT' }
+  const acronyms = { dgt: 'DGT', itsu: 'ITSU', uid: 'UID', inr: 'INR', iprn: 'IPRN', sidh: 'SIDH', cts: 'CTS', aitt: 'AITT', ebc: 'EBC', obc: 'OBC', sc: 'SC', st: 'ST', ur: 'UR', ews: 'EWS', rcg: 'RCG' }
   return String(value).split('_').filter(Boolean).map(part => acronyms[part.toLowerCase()] || part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
 }
 
@@ -469,15 +496,24 @@ function validate() {
   }
   const values = form.value
   if (section.value.validate) {
-    for (const [name, message] of Object.entries(section.value.validate(values, referenceOptions.value))) if (message) found[name] = message
+    for (const [name, message] of Object.entries(section.value.validate(values, referenceOptions.value))) {
+      if (!message) continue
+      if (name.endsWith('_cells') && typeof message === 'object') {
+        found[name] = message
+      } else {
+        found[name] = message
+      }
+    }
   }
   for (const name of Object.keys(invalidDates.value)) found[name] = `"${invalidDates.value[name]}" is invalid. Enter a date in DD/MM/YYYY format.`
   // A hidden field cannot be corrected, and its value is not asked for, so it never blocks saving.
-  for (const f of section.value.fields) if (isHidden(f)) { delete found[f.name]; delete invalidDates.value[f.name] }
-  for (const name of Object.keys(found)) found[name] = tr(found[name])
+  for (const f of section.value.fields) if (isHidden(f)) { delete found[f.name]; delete found[`${f.name}_cells`]; delete invalidDates.value[f.name] }
+  for (const name of Object.keys(found)) {
+    if (!name.endsWith('_cells')) found[name] = tr(found[name])
+  }
   errors.value = found
-  preview.value = !Object.keys(found).length
-  return !Object.keys(found).length
+  preview.value = !Object.keys(found).filter(k => !k.endsWith('_cells')).length
+  return preview.value
 }
 function apiValue(value) {
   if (value instanceof Date) {
@@ -488,8 +524,8 @@ function apiValue(value) {
   }
   return value
 }
-// After a failed save, move to the first field to fix (in form order) so it is not lost below the fold.
-const errorList = computed(() => Object.entries(errors.value).filter(([, message]) => message))
+// After a failed save, scroll to the top error summary banner so the user sees every message clearly and can click to jump.
+const errorList = computed(() => Object.entries(errors.value).filter(([name, message]) => !name.endsWith('_cells') && message))
 const errorCount = computed(() => errorList.value.length)
 function getFieldLabel(name) {
   const field = section.value.fields.find(f => f.name === name)
@@ -504,10 +540,16 @@ function scrollToField(name) {
 }
 async function focusFirstError() {
   await nextTick()
+  const dialogContent = document.querySelector('.p-dialog-content')
+  const banner = dialogContent?.querySelector('.error-notice')
+  if (banner) {
+    banner.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    return
+  }
   const first = visibleFields.value.find(item => errors.value[item.name])
   const element = first && document.getElementById(`${section.value.id}-${first.name}`)
   if (!element) return
-  element.scrollIntoView({ block: 'center' })
+  element.scrollIntoView({ block: 'center', behavior: 'smooth' })
   element.focus({ preventScroll: true })
 }
 async function submitForm() {
@@ -548,7 +590,7 @@ async function submitForm() {
       return found
     }, {})
     apiError.value = tr(error.message)
-    if (errorCount.value) await focusFirstError()
+    if (errorCount.value || apiError.value) await focusFirstError()
   } finally {
     saving.value = false
   }
@@ -836,7 +878,7 @@ async function submitActionDueDate() {
               <!-- layout 'cards': each record is a card of labelled boxes (for example one per examination passed), so nothing is cut short.
                    fixedRows: no Add button; the records given (one new card, or those loaded) are all there is. -->
               <div v-else-if="field.type==='rows' && field.layout==='cards'" :id="section.id+'-'+field.name" class="flex flex-column gap-3" tabindex="-1">
-                <fieldset v-for="(item,index) in form[field.name]" :key="index" class="border-1 surface-border border-round p-3 flex flex-column gap-2 m-0">
+                <fieldset v-for="(item,index) in form[field.name]" :key="index" :class="['border-1 border-round p-3 flex flex-column gap-2 m-0', isRowCardInvalid(field.name, index) ? 'border-red-500' : 'surface-border']">
                   <legend class="font-semibold px-1">{{ field.cardTitle ? field.cardTitle(item, index) : `${field.rowLabel || 'Row'} ${index+1}` }}</legend>
                   <div v-if="form[field.name].length > 1" class="flex justify-content-end">
                     <Button icon="pi pi-trash" :label="tr('Remove')" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" />
@@ -844,15 +886,15 @@ async function submitActionDueDate() {
                   <div class="grid">
                     <template v-for="column in field.columns.filter(column => !column.when || column.when(item, form))" :key="column.name">
                       <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="typeof column.required === 'function' ? column.required(item, form) : column.required" class="text-red-500"> *</span></span>
-                        <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
-                        <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                        <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
+                        <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                         <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
-                        <InputText v-else v-model="item[column.name]" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                        <InputText v-else v-model="item[column.name]" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                       </label>
                     </template>
                     <label v-for="detail in (field.rowDetails || []).filter(item2 => item2.when(item, form))" :key="detail.name" class="col-12 flex flex-column gap-1"><span>{{ detail.label }}<span v-if="detail.required" class="text-red-500"> *</span></span>
-                      <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
-                      <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
+                      <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" />
+                      <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" /></label>
                   </div>
                   <!-- subRows: an optional list inside each card (for example subject-wise marks of an examination). -->
                   <div v-if="field.subRows" class="flex flex-column gap-2" role="group" :aria-label="`${field.subRows.label} (${field.rowLabel || 'row'} ${index+1})`">
@@ -863,9 +905,9 @@ async function submitActionDueDate() {
                     <div v-for="(sub,subIndex) in (item[field.subRows.name] || [])" :key="subIndex" class="grid align-items-center">
                       <template v-for="column in field.subRows.columns" :key="column.name">
                         <div class="col">
-                          <InputNumber v-if="column.type==='number'" v-model="sub[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="Boolean(errors[field.name])" />
+                          <InputNumber v-if="column.type==='number'" v-model="sub[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                           <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2">{{ column.value(sub) }}</output>
-                          <InputText v-else v-model="sub[column.name]" :placeholder="column.placeholder || column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="Boolean(errors[field.name])" />
+                          <InputText v-else v-model="sub[column.name]" :placeholder="column.placeholder || column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                         </div>
                       </template>
                       <div class="col-fixed">
@@ -886,10 +928,10 @@ async function submitActionDueDate() {
                   <!-- Each cell carries its column name, shown on narrow screens where the header row is hidden. -->
                   <div v-for="column in field.columns" :key="column.name" class="col flex flex-column gap-1">
                     <span class="text-xs text-color-secondary md:hidden" aria-hidden="true">{{ column.label }}</span>
-                    <Select v-if="column.type==='select'" v-model="item[column.name]" :options="column.options" option-label="label" option-value="value" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
-                    <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                    <Select v-if="column.type==='select'" v-model="item[column.name]" :options="column.options" option-label="label" option-value="value" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
+                    <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                     <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
-                    <InputText v-else v-model="item[column.name]" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                    <InputText v-else v-model="item[column.name]" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                   </div>
                   <div class="col-fixed">
                     <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" />
@@ -897,8 +939,8 @@ async function submitActionDueDate() {
                   <!-- Extra details a row needs only for some answers (for example the sector of a vocational subject), on a line of their own. -->
                   <div v-if="(field.rowDetails || []).some(detail => detail.when(item, form))" class="col-12 grid">
                     <div v-for="detail in field.rowDetails.filter(item2 => item2.when(item, form))" :key="detail.name" class="col-12 md:col-6 flex flex-column gap-1"><span class="text-sm">{{ detail.label }}</span>
-                      <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
-                      <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></div>
+                      <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" />
+                      <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" /></div>
                   </div>
                 </div>
                 <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
@@ -937,21 +979,21 @@ async function submitActionDueDate() {
             <!-- layout 'cards': each record is a card of labelled boxes (for example one per examination passed), so nothing is cut short.
                  fixedRows: no Add button; the records given (one new card, or those loaded) are all there is. -->
             <div v-else-if="field.type==='rows' && field.layout==='cards'" :id="section.id+'-'+field.name" class="flex flex-column gap-3" tabindex="-1">
-              <fieldset v-for="(item,index) in form[field.name]" :key="index" class="border-1 surface-border border-round p-3 flex flex-column gap-2 m-0">
+              <fieldset v-for="(item,index) in form[field.name]" :key="index" :class="['border-1 border-round p-3 flex flex-column gap-2 m-0', isRowCardInvalid(field.name, index) ? 'border-red-500' : 'surface-border']">
                 <legend class="font-semibold px-1">{{ field.cardTitle ? field.cardTitle(item, index) : `${field.rowLabel || 'Row'} ${index+1}` }}</legend>
                 <div v-if="form[field.name].length > 1" class="flex justify-content-end"><Button icon="pi pi-trash" :label="tr('Remove')" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" /></div>
                 <div class="grid">
                   <template v-for="column in field.columns.filter(column => !column.when || column.when(item, form))" :key="column.name">
                     <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="typeof column.required === 'function' ? column.required(item, form) : column.required" class="text-red-500"> *</span></span>
-                      <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
-                      <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                      <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
+                      <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                       <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
-                      <InputText v-else v-model="item[column.name]" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                      <InputText v-else v-model="item[column.name]" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                     </label>
                   </template>
                   <label v-for="detail in (field.rowDetails || []).filter(item2 => item2.when(item, form))" :key="detail.name" class="col-12 flex flex-column gap-1"><span>{{ detail.label }}<span v-if="detail.required" class="text-red-500"> *</span></span>
-                    <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
-                    <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></label>
+                    <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" />
+                    <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" /></label>
                 </div>
                 <!-- subRows: an optional list inside each card (for example subject-wise marks of an examination). -->
                 <div v-if="field.subRows" class="flex flex-column gap-2" role="group" :aria-label="`${field.subRows.label} (${field.rowLabel || 'row'} ${index+1})`">
@@ -962,9 +1004,9 @@ async function submitActionDueDate() {
                   <div v-for="(sub,subIndex) in (item[field.subRows.name] || [])" :key="subIndex" class="grid align-items-center">
                     <template v-for="column in field.subRows.columns" :key="column.name">
                       <div class="col">
-                        <InputNumber v-if="column.type==='number'" v-model="sub[column.name]" :min="0" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="Boolean(errors[field.name])" />
+                        <InputNumber v-if="column.type==='number'" v-model="sub[column.name]" :min="0" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                         <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2">{{ column.value(sub) }}</output>
-                        <InputText v-else v-model="sub[column.name]" :placeholder="column.placeholder || column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="Boolean(errors[field.name])" />
+                        <InputText v-else v-model="sub[column.name]" :placeholder="column.placeholder || column.label" :aria-label="`${column.label} (${field.subRows.rowLabel} ${subIndex+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                       </div>
                     </template>
                     <div class="col-fixed">
@@ -985,10 +1027,10 @@ async function submitActionDueDate() {
                 <!-- Each cell carries its column name, shown on narrow screens where the header row is hidden. -->
                 <div v-for="column in field.columns" :key="column.name" class="col flex flex-column gap-1">
                   <span class="text-xs text-color-secondary md:hidden" aria-hidden="true">{{ column.label }}</span>
-                  <Select v-if="column.type==='select'" v-model="item[column.name]" :options="column.options" option-label="label" option-value="value" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
-                  <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="0" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                  <Select v-if="column.type==='select'" v-model="item[column.name]" :options="column.options" option-label="label" option-value="value" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
+                  <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :min="0" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                   <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
-                  <InputText v-else v-model="item[column.name]" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
+                  <InputText v-else v-model="item[column.name]" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                 </div>
                 <div class="col-fixed">
                   <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" />
@@ -996,8 +1038,8 @@ async function submitActionDueDate() {
                 <!-- Extra details a row needs only for some answers (for example the sector of a vocational subject), on a line of their own. -->
                 <div v-if="(field.rowDetails || []).some(detail => detail.when(item, form))" class="col-12 grid">
                   <div v-for="detail in field.rowDetails.filter(item2 => item2.when(item, form))" :key="detail.name" class="col-12 md:col-6 flex flex-column gap-1"><span class="text-sm">{{ detail.label }}</span>
-                    <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" />
-                    <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="Boolean(errors[field.name])" /></div>
+                    <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" />
+                    <InputText v-else v-model="item[detail.name]" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" /></div>
                 </div>
               </div>
               <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
