@@ -132,6 +132,7 @@ const TEXTS = {
   'Names must use English letters and DGT-allowed punctuation, within 99 characters.': 'नाम अंग्रेज़ी अक्षरों में लिखें, 99 अक्षर तक।', 'Guardian name uses English letters and DGT-allowed punctuation.': 'अभिभावक का नाम अंग्रेज़ी अक्षरों में लिखें।',
   'Add the qualification used for trade eligibility.': 'जिस योग्यता से ट्रेड की पात्रता है उसे जोड़ें।', 'Each qualification needs its level, subjects, board / university and passing year.': 'हर योग्यता में परीक्षा, विषय, बोर्ड और पास होने का वर्ष भरें।',
   'Enter qualification level, subjects, board / university and passing year.': 'परीक्षा स्तर, विषय, बोर्ड और पास होने का वर्ष भरें।',
+  'Level, subjects, board / university and passing year are required.': 'स्तर, विषय, बोर्ड / विश्वविद्यालय और पास होने का वर्ष भरें।',
   'Enter the name of the Other qualification.': '"अन्य" योग्यता का नाम लिखें।', 'Enter the name of the board / university.': 'बोर्ड / विश्वविद्यालय का नाम लिखें।', 'Enter the Science and Mathematics marks of the 10th.': '10वीं के विज्ञान और गणित के अंक लिखें।',
   'Enter the Science marks of the 10th, obtained and total.': '10वीं में विज्ञान के प्राप्त और कुल अंक लिखें।', 'Enter the Mathematics marks of the 10th, obtained and total.': '10वीं में गणित के प्राप्त और कुल अंक लिखें।',
   'Science marks: obtained marks cannot exceed total marks.': 'विज्ञान में प्राप्त अंक कुल अंक से ज़्यादा नहीं हो सकते।', 'Mathematics marks: obtained marks cannot exceed total marks.': 'गणित में प्राप्त अंक कुल अंक से ज़्यादा नहीं हो सकते।',

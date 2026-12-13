@@ -1,6 +1,6 @@
 <script setup>
 import { permissionLabel } from '../lib/permissions'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
@@ -27,6 +27,8 @@ const preview = ref(false)
 const errors = ref({})
 // The error summary lists the first few fields: a long admission form can fail dozens at once.
 const showAllErrors = ref(false)
+// The block highlighted in the form's section bar; reset whenever a new form opens.
+const activeGroup = ref('')
 const records = ref([])
 const loading = ref(false)
 const saving = ref(false)
@@ -237,6 +239,7 @@ function initForm() {
   invalidDates.value = {}
   form.value = defaults
   errors.value = {}
+  activeGroup.value = ''
   showAllErrors.value = false
   preview.value = false
   apiError.value = ''
@@ -534,6 +537,46 @@ const listedErrors = computed(() => (showAllErrors.value ? errorList.value : err
 // Hindi labels are doubled ("Father Name / पिता का नाम") and wrap to two lines, so only such forms
 // reserve a second label line; an English-only form keeps its tighter spacing.
 const bilingualLabels = computed(() => visibleFields.value.some(field => String(field.label || '').includes(' / ')))
+// The admission form is eleven blocks and many screens long, so the form gets a sticky section bar:
+// a user jumps to a block instead of scrolling past everything above it.
+const formGroups = computed(() => {
+  const list = []
+  for (const field of visibleFields.value) if (field.group && !list.includes(field.group)) list.push(field.group)
+  return list
+})
+const groupAnchor = index => `${section.value.id}-group-${index}`
+const groupShortLabel = group => String(group).split(' / ')[0]
+async function jumpToGroup(group) {
+  activeGroup.value = group
+  await nextTick()
+  const content = document.querySelector('.p-dialog-content')
+  const element = document.getElementById(groupAnchor(formGroups.value.indexOf(group)))
+  const nav = content?.querySelector('.form-nav')
+  if (!content || !element) return
+  const offset = (nav?.offsetHeight || 0) + 8
+  // Jump instantly: a smooth animation here fought with the browser's own focus scroll and landed
+  // the block under, or past, the section bar.
+  content.scrollTop = content.scrollTop + element.getBoundingClientRect().top - content.getBoundingClientRect().top - offset
+}
+// Keep the bar's current block in step with the scroll position of the dialog (scroll does not bubble).
+function onFormScroll(event) {
+  const content = event.target
+  if (!dialogVisible.value || !content?.classList?.contains('p-dialog-content')) return
+  const limit = content.getBoundingClientRect().top + 72
+  let current = formGroups.value[0] || ''
+  formGroups.value.forEach((group, index) => {
+    const element = document.getElementById(groupAnchor(index))
+    if (element && element.getBoundingClientRect().top <= limit) current = group
+  })
+  activeGroup.value = current
+}
+onMounted(() => document.addEventListener('scroll', onFormScroll, true))
+onBeforeUnmount(() => document.removeEventListener('scroll', onFormScroll, true))
+// A failed field is announced with its message, and a required field says so before the asterisk is read.
+const describedBy = field => {
+  if (errors.value[field.name]) return `${section.value.id}-${field.name}-error`
+  return field.hint ? `${section.value.id}-${field.name}-hint` : undefined
+}
 function getFieldLabel(name) {
   const field = section.value.fields.find(f => f.name === name)
   return field?.label || name
@@ -840,7 +883,7 @@ async function submitActionDueDate() {
       </section>
     </div>
 
-    <Dialog :visible="dialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+    <Dialog class="record-form-dialog" :visible="dialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }">
       <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2 mb-3">
         <i class="pi pi-file-edit" aria-hidden="true"></i><span>{{ section.formDescription || section.description }}</span>
       </div>
@@ -877,9 +920,19 @@ async function submitActionDueDate() {
       </Message>
       <form class="flex flex-column gap-3" novalidate @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(requestClose)">
         <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
+        <nav v-if="formGroups.length > 2" class="form-nav" :aria-label="tr('Form sections')">
+          <button
+            v-for="group in formGroups"
+            :key="group"
+            type="button"
+            class="form-nav-chip"
+            :class="{ active: (activeGroup || formGroups[0]) === group }"
+            @click="jumpToGroup(group)"
+          >{{ groupShortLabel(group) }}</button>
+        </nav>
         <div :class="['grid', 'form-grid', { 'bilingual-labels': bilingualLabels }]">
           <template v-for="field in visibleFields" :key="section.id + field.name">
-          <div v-if="field.group" class="col-12 flex flex-column gap-2">
+          <div v-if="field.group" :id="groupAnchor(formGroups.indexOf(field.group))" class="col-12 flex flex-column gap-2 form-group">
             <legend class="text-lg font-bold m-0">{{ field.group }}</legend>
             <div v-if="field.type === 'info'" class="surface-100 border-round p-3 flex flex-column md:flex-row justify-content-between gap-2" role="note">
               <div class="flex flex-column gap-1">
@@ -893,9 +946,9 @@ async function submitActionDueDate() {
             </div>
             <div v-else :class="['flex flex-column gap-2', field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
               <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="text-red-500">*</span></label>
-              <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
-              <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
-              <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
+              <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" :pt="{ root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
+              <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" :pt="{ label: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
+              <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" :required="isRequired(field)" />
               <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">
                 <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
                   <Select v-model="item.fee_head_id" class="flex-1" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
@@ -974,9 +1027,9 @@ async function submitActionDueDate() {
                 </div>
                 <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
               </div>
-              <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" />
-              <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :class="{ 'readonly-summary': field.readOnly }" :invalid="Boolean(errors[field.name])" />
-              <small v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small><small v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
+              <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
+              <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :class="{ 'readonly-summary': field.readOnly }" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
+              <small :id="section.id+'-'+field.name+'-error'" v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small><small :id="section.id+'-'+field.name+'-hint'" v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
             </div>
           </div>
           <!-- A note without a section heading (for example the undertaking points) shows as a note, not an input. -->
@@ -994,9 +1047,9 @@ async function submitActionDueDate() {
           </div>
           <div v-else :class="['flex flex-column gap-2', field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
             <label :id="section.id + '-label-' + field.name" :for="section.id + '-' + field.name">{{ field.label }} <span v-if="isRequired(field)" class="text-red-500">*</span></label>
-            <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" />
-            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" />
-            <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" />
+            <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :invalid="Boolean(errors[field.name])" :pt="{ root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
+            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && searchOptionsSoon(field, event.value)" @show="field.optionsFrom?.serverSearch && !optionsFor(field).length && searchOptions(field)" @update:model-value="loadDependentOptionsFor(field)" :pt="{ label: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
+            <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" :required="isRequired(field)" />
             <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2">
               <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
                 <Select v-model="item.fee_head_id" class="flex-1" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
@@ -1073,10 +1126,10 @@ async function submitActionDueDate() {
               </div>
               <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>
-            <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" />
-            <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :class="{ 'readonly-summary': field.readOnly }" :invalid="Boolean(errors[field.name])" />
-            <small v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small>
-            <small v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
+            <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
+            <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :class="{ 'readonly-summary': field.readOnly }" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
+            <small :id="section.id+'-'+field.name+'-error'" v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small>
+            <small :id="section.id+'-'+field.name+'-hint'" v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
           </div>
           </template>
         </div>
@@ -1197,6 +1250,48 @@ async function submitActionDueDate() {
   box-shadow: 0 -8px 16px -16px rgb(15 23 42 / 0.45);
 }
 
+/* Eleven blocks of fields: a sticky bar of section chips jumps to a block instead of scrolling past it. */
+.form-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 0.375rem;
+  overflow-x: auto;
+  padding-block: 0.5rem;
+  background: var(--p-content-background, #ffffff);
+  border-bottom: 1px solid var(--p-content-border-color, #e2e8f0);
+  scrollbar-width: thin;
+}
+
+.form-nav-chip {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--p-content-border-color, #e2e8f0);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--p-text-muted-color, #64748b);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.form-nav-chip:hover {
+  background: var(--p-surface-100, #f1f5f9);
+}
+
+.form-nav-chip.active {
+  border-color: var(--p-primary-color, #10b981);
+  background: var(--p-primary-color, #10b981);
+  color: var(--p-primary-contrast-color, #ffffff);
+}
+
+.form-group {
+  scroll-margin-top: 3.25rem;
+}
+
 /* Values derived from the batch read as text, not as an empty box waiting for typing. */
 .readonly-summary {
   background: var(--p-surface-100, #f1f5f9);
@@ -1227,5 +1322,22 @@ async function submitActionDueDate() {
 
 .error-notice a {
   color: var(--p-red-700, #b91c1c);
+}
+
+/* On a phone the form is the whole task: give it the screen instead of a 95vw modal column. */
+@media (max-width: 640px) {
+  :global(.record-form-dialog) {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  :global(.record-form-dialog .p-dialog-content) {
+    max-height: calc(100dvh - 4.5rem);
+    padding: 1rem 0.75rem;
+  }
 }
 </style>
