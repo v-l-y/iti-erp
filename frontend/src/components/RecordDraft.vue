@@ -534,9 +534,6 @@ function apiValue(value) {
 const errorList = computed(() => Object.entries(errors.value).filter(([name, message]) => !name.endsWith('_cells') && message))
 const errorCount = computed(() => errorList.value.length)
 const listedErrors = computed(() => (showAllErrors.value ? errorList.value : errorList.value.slice(0, 6)))
-// Hindi labels are doubled ("Father Name / पिता का नाम") and wrap to two lines, so only such forms
-// reserve a second label line; an English-only form keeps its tighter spacing.
-const bilingualLabels = computed(() => visibleFields.value.some(field => String(field.label || '').includes(' / ')))
 // The admission form is eleven blocks and many screens long, so the form gets a sticky section bar:
 // a user jumps to a block instead of scrolling past everything above it.
 const formGroups = computed(() => {
@@ -551,18 +548,16 @@ async function jumpToGroup(group) {
   await nextTick()
   const content = document.querySelector('.p-dialog-content')
   const element = document.getElementById(groupAnchor(formGroups.value.indexOf(group)))
-  const nav = content?.querySelector('.form-nav')
   if (!content || !element) return
-  const offset = (nav?.offsetHeight || 0) + 8
   // Jump instantly: a smooth animation here fought with the browser's own focus scroll and landed
   // the block under, or past, the section bar.
-  content.scrollTop = content.scrollTop + element.getBoundingClientRect().top - content.getBoundingClientRect().top - offset
+  content.scrollTop = content.scrollTop + element.getBoundingClientRect().top - content.getBoundingClientRect().top - 8
 }
 // Keep the bar's current block in step with the scroll position of the dialog (scroll does not bubble).
 function onFormScroll(event) {
   const content = event.target
   if (!dialogVisible.value || !content?.classList?.contains('p-dialog-content')) return
-  const limit = content.getBoundingClientRect().top + 72
+  const limit = content.getBoundingClientRect().top + 24
   let current = formGroups.value[0] || ''
   formGroups.value.forEach((group, index) => {
     const element = document.getElementById(groupAnchor(index))
@@ -883,17 +878,17 @@ async function submitActionDueDate() {
       </section>
     </div>
 
-    <Dialog class="record-form-dialog" :visible="dialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }">
+    <Dialog :visible="dialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="section.formTitle || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2 mb-3">
         <i class="pi pi-file-edit" aria-hidden="true"></i><span>{{ section.formDescription || section.description }}</span>
       </div>
       <Message v-if="apiError" severity="error" class="error-notice" :closable="false">{{ apiError }}</Message>
-      <Message v-if="errorCount" severity="error" class="error-notice error-summary" :closable="false">
+      <Message v-if="errorCount" severity="error" class="error-notice" :closable="false">
         <div class="flex flex-column gap-1">
           <span class="flex align-items-center gap-2 font-bold"><i class="pi pi-exclamation-triangle" aria-hidden="true"></i>{{ tr(errorCount === 1 ? '1 field to fix' : `${errorCount} fields to fix`) }}</span>
-          <ul class="m-0 pl-4 error-summary-list">
+          <ul class="m-0 pl-4 overflow-auto max-h-10rem">
             <li v-for="[name, message] in listedErrors" :key="name">
-              <a :href="'#' + section.id + '-' + name" @click.prevent="scrollToField(name)">{{ getFieldLabel(name) }}: {{ message }}</a>
+              <a :href="'#' + section.id + '-' + name" class="text-red-700 underline" @click.prevent="scrollToField(name)">{{ getFieldLabel(name) }}: {{ message }}</a>
             </li>
           </ul>
           <Button
@@ -918,21 +913,25 @@ async function submitActionDueDate() {
           />
         </div>
       </Message>
-      <form class="flex flex-column gap-3" novalidate @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(requestClose)">
+      <form :id="section.id + '-form'" class="flex flex-column gap-3" novalidate @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(requestClose)">
         <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
-        <nav v-if="formGroups.length > 2" class="form-nav" :aria-label="tr('Form sections')">
-          <button
+        <nav v-if="formGroups.length > 2" class="flex flex-nowrap md:flex-wrap gap-2 mb-2 overflow-x-auto" :aria-label="tr('Form sections')">
+          <Button
             v-for="group in formGroups"
             :key="group"
             type="button"
-            class="form-nav-chip"
-            :class="{ active: (activeGroup || formGroups[0]) === group }"
+            class="flex-shrink-0"
+            size="small"
+            rounded
+            :label="groupShortLabel(group)"
+            :severity="(activeGroup || formGroups[0]) === group ? 'primary' : 'secondary'"
+            :variant="(activeGroup || formGroups[0]) === group ? 'filled' : 'text'"
             @click="jumpToGroup(group)"
-          >{{ groupShortLabel(group) }}</button>
+          />
         </nav>
-        <div :class="['grid', 'form-grid', { 'bilingual-labels': bilingualLabels }]">
+        <div class="grid">
           <template v-for="field in visibleFields" :key="section.id + field.name">
-          <div v-if="field.group" :id="groupAnchor(formGroups.indexOf(field.group))" class="col-12 flex flex-column gap-2 form-group">
+          <div v-if="field.group" :id="groupAnchor(formGroups.indexOf(field.group))" class="col-12 flex flex-column gap-2">
             <legend class="text-lg font-bold m-0">{{ field.group }}</legend>
             <div v-if="field.type === 'info'" class="surface-100 border-round p-3 flex flex-column md:flex-row justify-content-between gap-2" role="note">
               <div class="flex flex-column gap-1">
@@ -1028,7 +1027,7 @@ async function submitActionDueDate() {
                 <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
               </div>
               <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
-              <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :class="{ 'readonly-summary': field.readOnly }" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
+              <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
               <small :id="section.id+'-'+field.name+'-error'" v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small><small :id="section.id+'-'+field.name+'-hint'" v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
             </div>
           </div>
@@ -1064,7 +1063,7 @@ async function submitActionDueDate() {
               <fieldset v-for="(item,index) in form[field.name]" :key="index" :class="['border-1 border-round p-3 flex flex-column gap-2 m-0', isRowCardInvalid(field.name, index) ? 'border-red-500' : 'surface-border']">
                 <legend class="font-semibold px-1">{{ field.cardTitle ? field.cardTitle(item, index) : `${field.rowLabel || 'Row'} ${index+1}` }}</legend>
                 <div v-if="form[field.name].length > 1" class="flex justify-content-end"><Button icon="pi pi-trash" :label="tr('Remove')" severity="danger" text size="small" type="button" :aria-label="`Remove ${field.rowLabel || 'row'} ${index+1}`" @click="form[field.name].splice(index,1)" /></div>
-                <div :class="['grid', 'form-grid', { 'bilingual-labels': bilingualLabels }]">
+                <div class="grid">
                   <template v-for="column in field.columns.filter(column => !column.when || column.when(item, form))" :key="column.name">
                     <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="typeof column.required === 'function' ? column.required(item, form) : column.required" class="text-red-500"> *</span></span>
                       <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
@@ -1127,7 +1126,7 @@ async function submitActionDueDate() {
               <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
-            <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :class="{ 'readonly-summary': field.readOnly }" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
+            <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
             <small :id="section.id+'-'+field.name+'-error'" v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small>
             <small :id="section.id+'-'+field.name+'-hint'" v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
           </div>
@@ -1143,11 +1142,19 @@ async function submitActionDueDate() {
             </div>
           </dl>
         </div>
-        <div class="flex flex-wrap justify-content-end gap-2 form-actions">
-          <Button :label="tr('Cancel')" severity="secondary" type="button" @click="requestClose" />
-          <Button :label="endpoint && !previewMode ? (section.saveLabel || 'Save record') : 'Review draft'" :icon="endpoint && !previewMode ? 'pi pi-save' : 'pi pi-check'" type="submit" :loading="saving" />
-        </div>
       </form>
+      <template #footer>
+        <div class="flex flex-wrap justify-content-end gap-2">
+          <Button :label="tr('Cancel')" severity="secondary" type="button" @click="requestClose" />
+          <Button
+            :label="endpoint && !previewMode ? (section.saveLabel || 'Save record') : 'Review draft'"
+            :icon="endpoint && !previewMode ? 'pi pi-save' : 'pi pi-check'"
+            type="submit"
+            :form="section.id + '-form'"
+            :loading="saving"
+          />
+        </div>
+      </template>
     </Dialog>
 
     <Dialog v-model:visible="discardVisible" modal :header="tr('Close without saving?')" :style="{ width: 'min(480px, 95vw)' }">
@@ -1237,107 +1244,3 @@ async function submitActionDueDate() {
     </Dialog>
   </section>
 </template>
-
-<style scoped>
-/* The save row stays visible: a filled admission form is many screens taller than the dialog. */
-.form-actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  padding-block: 0.75rem;
-  background: var(--p-content-background, #ffffff);
-  border-top: 1px solid var(--p-content-border-color, #e2e8f0);
-  box-shadow: 0 -8px 16px -16px rgb(15 23 42 / 0.45);
-}
-
-/* Eleven blocks of fields: a sticky bar of section chips jumps to a block instead of scrolling past it. */
-.form-nav {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  gap: 0.375rem;
-  overflow-x: auto;
-  padding-block: 0.5rem;
-  background: var(--p-content-background, #ffffff);
-  border-bottom: 1px solid var(--p-content-border-color, #e2e8f0);
-  scrollbar-width: thin;
-}
-
-.form-nav-chip {
-  flex: 0 0 auto;
-  padding: 0.25rem 0.75rem;
-  border: 1px solid var(--p-content-border-color, #e2e8f0);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--p-text-muted-color, #64748b);
-  font: inherit;
-  font-size: 0.75rem;
-  line-height: 1.4;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.form-nav-chip:hover {
-  background: var(--p-surface-100, #f1f5f9);
-}
-
-.form-nav-chip.active {
-  border-color: var(--p-primary-color, #10b981);
-  background: var(--p-primary-color, #10b981);
-  color: var(--p-primary-contrast-color, #ffffff);
-}
-
-.form-group {
-  scroll-margin-top: 3.25rem;
-}
-
-/* Values derived from the batch read as text, not as an empty box waiting for typing. */
-.readonly-summary {
-  background: var(--p-surface-100, #f1f5f9);
-  border-color: transparent;
-  color: var(--p-text-muted-color, #64748b);
-}
-
-/* Two-column form: Hindi labels wrap to two lines, so reserve that line and keep the inputs aligned. */
-@media (min-width: 768px) {
-  .form-grid {
-    align-items: start;
-  }
-
-  .form-grid.bilingual-labels label {
-    min-height: 3rem;
-  }
-
-  .form-grid.bilingual-labels > label > span:first-child {
-    min-height: 3rem;
-  }
-}
-
-/* A long form can fail many fields at once; cap the summary list and theme its links. */
-.error-summary-list {
-  max-height: 10rem;
-  overflow: auto;
-}
-
-.error-notice a {
-  color: var(--p-red-700, #b91c1c);
-}
-
-/* On a phone the form is the whole task: give it the screen instead of a 95vw modal column. */
-@media (max-width: 640px) {
-  :global(.record-form-dialog) {
-    width: 100vw !important;
-    max-width: 100vw !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    margin: 0 !important;
-    border-radius: 0 !important;
-  }
-
-  :global(.record-form-dialog .p-dialog-content) {
-    max-height: calc(100dvh - 4.5rem);
-    padding: 1rem 0.75rem;
-  }
-}
-</style>
