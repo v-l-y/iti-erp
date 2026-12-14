@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, computed, watch } from 'vue'
+import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
@@ -17,6 +17,8 @@ const data = ref(null)
 const activeTab = ref('funnel')
 const filters = ref({ batch_id: '', status: '', portal_status: '', date_from: '', date_to: '', q: '' })
 const pagination = ref({ page: 1, limit: 50, total: 0 })
+const tableFirst = computed(() => (pagination.value.page - 1) * pagination.value.limit)
+let requestVersion = 0
 
 const tabs = [
   { id: 'funnel', label: 'Overall Funnel', icon: 'pi pi-filter-slash' },
@@ -30,7 +32,11 @@ const statusOptions = ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED', 'REJECTED',
 const portalOptions = ['NOT_TRACKED', 'SENT_BACK', 'MIGRATED', 'SIDH_VERIFIED'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
 
 async function loadReport() {
-  if (!session.activeInstitute?.id) return
+  if (!session.activeInstitute?.id) {
+    loading.value = false
+    return
+  }
+  const version = ++requestVersion
   try {
     loading.value = true
     error.value = ''
@@ -39,40 +45,20 @@ async function loadReport() {
     params.set('limit', String(pagination.value.limit))
     params.set('offset', String((pagination.value.page - 1) * pagination.value.limit))
     const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/admission-report?${params.toString()}`)
+    if (version !== requestVersion) return
     data.value = res
     pagination.value.total = res.pagination?.total || 0
   } catch (e) {
+    if (version !== requestVersion) return
     error.value = e.message || 'Failed to load admission report'
   } finally {
-    loading.value = false
-  }
-}
-
-async function loadBatchSummary() {
-  if (!session.activeInstitute?.id) return
-  try {
-    const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/admission-report`)
-    if (!data.value) data.value = {}
-    data.value.by_batch = res.by_batch
-    data.value.funnel = res.funnel
-    data.value.monthly = res.monthly
-    data.value.category_breakdown = res.category_breakdown
-    data.value.gender_breakdown = res.gender_breakdown
-    data.value.age_distribution = res.age_distribution
-  } catch (e) {
-    console.error('Failed to load batch summary:', e)
+    if (version === requestVersion) loading.value = false
   }
 }
 
 onMounted(() => {
   loadReport()
-  loadBatchSummary()
 })
-
-watch(() => filters.value, () => {
-  pagination.value.page = 1
-  loadReport()
-}, { deep: true })
 
 const formatNumber = (n) => Number(n ?? 0).toLocaleString()
 const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
@@ -140,8 +126,11 @@ const batchFunnel = computed(() => {
   })
 })
 
-function goToPage(page) {
-  pagination.value.page = page
+function goToPage(event) {
+  const limit = Number(event.rows) > 0 ? Number(event.rows) : pagination.value.limit
+  const first = Number(event.first) > 0 ? Number(event.first) : 0
+  pagination.value.limit = limit
+  pagination.value.page = Math.floor(first / limit) + 1
   loadReport()
 }
 function applyFilters() {
@@ -364,7 +353,7 @@ function openApplication(id) {
             </div>
           </div>
 
-          <DataTable :value="data.applications" responsive-layout="scroll" :loading="loading" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[25, 50, 100]" @page="goToPage($event.page + 1)">
+          <DataTable :value="data.applications" responsive-layout="scroll" :loading="loading" :lazy="true" :first="tableFirst" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[25, 50, 100]" @page="goToPage">
             <Column field="application_number" header="App Number" :sortable="true" style="width: 160px" />
             <Column field="full_name" header="Trainee" :sortable="true" />
             <Column field="mobile_number" header="Mobile" :sortable="true" style="width: 130px" />
@@ -447,5 +436,7 @@ function openApplication(id) {
         </div>
       </div>
     </div>
+
+    <Message v-else severity="info" :closable="false">Select an institute to view the admission pipeline report.</Message>
   </div>
 </template>

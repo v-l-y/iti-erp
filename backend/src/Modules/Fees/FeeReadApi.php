@@ -61,6 +61,7 @@ final class FeeReadApi extends ApiModule
                                COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id AND p.status=\'POSTED\'),0) AS paid_amount,
                                COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id AND w.status=\'APPROVED\'),0) AS waived_amount
                                ,COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted_amount
+                               ,COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra JOIN fee_refunds rf ON rf.id=ra.fee_refund_id AND rf.institute_id=ra.institute_id AND rf.status=\'PAID\' WHERE ra.institute_id=c.institute_id AND ra.student_fee_charge_id=c.id),0) AS refunded_amount
                         FROM student_fee_charges c JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
                         WHERE c.institute_id=? AND c.student_fee_account_id=? ORDER BY c.charged_at,c.id'],
             'payments'=>['SELECT p.id,p.payment_number,p.amount,p.payment_method,p.reference_number,p.payment_date,p.status,r.receipt_number,r.receipt_book_number
@@ -80,9 +81,12 @@ final class FeeReadApi extends ApiModule
               WHERE institute_id=? AND student_fee_account_id=? AND status='APPROVED'
              UNION ALL SELECT 'REFUND',refund_number,amount,reason,refunded_at FROM fee_refunds
               WHERE institute_id=? AND student_fee_account_id=? AND status='PAID'
+             UNION ALL SELECT 'REVERSAL',r.reversal_number,p.amount,r.reason,r.reversed_at FROM fee_payment_reversals r
+              JOIN fee_payments p ON p.id=r.original_payment_id AND p.institute_id=r.institute_id
+              WHERE r.institute_id=? AND p.student_fee_account_id=? AND r.status='EXECUTED'
              ORDER BY decided_at"
         );
-        $corrections->execute([$instituteId,$accountId,$instituteId,$accountId,$instituteId,$accountId]);
+        $corrections->execute([$instituteId,$accountId,$instituteId,$accountId,$instituteId,$accountId,$instituteId,$accountId]);
         $data['corrections']=$corrections->fetchAll();
         ApiResponse::json(['data'=>$data]);
     }
@@ -516,8 +520,9 @@ final class FeeReadApi extends ApiModule
                     COALESCE(SUM(paid.paid), 0) AS paid_total,
                     COALESCE(SUM(waived.waived), 0) AS waived_total,
                     COALESCE(SUM(adj.adjusted), 0) AS adjusted_total,
+                    COALESCE(SUM(refunded.refunded), 0) AS refunded_total,
                     -- Per charge: a paid charge reduced later (caution money returned) is a credit, not a negative due.
-                    COALESCE(SUM(GREATEST(c.amount - COALESCE(paid.paid, 0) - COALESCE(waived.waived, 0) + COALESCE(adj.adjusted, 0), 0)), 0) AS outstanding_total
+                    COALESCE(SUM(GREATEST(c.amount - COALESCE(paid.paid, 0) - COALESCE(waived.waived, 0) + COALESCE(adj.adjusted, 0) + COALESCE(refunded.refunded, 0), 0)), 0) AS outstanding_total
              FROM student_fee_charges c
              JOIN fee_heads h ON h.id = c.fee_head_id AND h.institute_id = c.institute_id
              LEFT JOIN (
@@ -537,10 +542,16 @@ final class FeeReadApi extends ApiModule
                  FROM student_fee_charge_adjustments ad
                  WHERE ad.institute_id = ? AND ad.status = 'APPROVED' GROUP BY ad.student_fee_charge_id
              ) adj ON adj.student_fee_charge_id = c.id
+             LEFT JOIN (
+                 SELECT ra.student_fee_charge_id, SUM(ra.allocated_amount) AS refunded
+                 FROM fee_refund_allocations ra
+                 JOIN fee_refunds rf ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
+                 WHERE ra.institute_id = ? GROUP BY ra.student_fee_charge_id
+             ) refunded ON refunded.student_fee_charge_id = c.id
              WHERE c.institute_id = ?
              GROUP BY h.id ORDER BY h.head_name"
         );
-        $headBreakdown->execute([$instituteId, $instituteId, $instituteId, $instituteId]);
+        $headBreakdown->execute([$instituteId, $instituteId, $instituteId, $instituteId, $instituteId]);
         $headData = $headBreakdown->fetchAll();
 
         // --- Recent receipts (the ERP number and the optional printed-book number are shown together) ---

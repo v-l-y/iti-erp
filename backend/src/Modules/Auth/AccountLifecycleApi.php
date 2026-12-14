@@ -192,6 +192,55 @@ final class AccountLifecycleApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Enter your email, username or mobile number.', 422);
         }
 
+        $hmacKey = ApiConfig::get('AUTH_HMAC_KEY');
+        if ($hmacKey === null || strlen($hmacKey) < 32) {
+            throw new RuntimeException('AUTH_HMAC_KEY must contain at least 32 characters.');
+        }
+        $identifierHash = hash_hmac('sha256', 'password-reset:' . $identifier, $hmacKey, true);
+        $ip = $this->security->ipBinary();
+
+        // Per-identifier and per-IP throttling. Named locks serialize check -> insert so parallel
+        // requests cannot all pass the count check before any attempt is recorded. Throttled
+        // requests get the same generic success response as unknown accounts.
+        $lockNames = [
+            'iti-pwreset-id:' . substr(hash('sha256', $identifierHash), 0, 40),
+            'iti-pwreset-ip:' . ($ip === null ? 'none' : substr(hash('sha256', $ip), 0, 40)),
+        ];
+        $locks = [];
+        $allowed = true;
+        foreach ($lockNames as $lockName) {
+            $lock = $this->db->prepare('SELECT GET_LOCK(?, 5)');
+            $lock->execute([$lockName]);
+            if ((int) $lock->fetchColumn() !== 1) {
+                $allowed = false;
+                break;
+            }
+            $locks[] = $lockName;
+        }
+        if ($allowed) {
+            $counts = $this->db->prepare(
+                "SELECT COALESCE(SUM(normalized_identifier_hash = ?), 0) AS identifier_count,
+                        COALESCE(SUM(? IS NOT NULL AND ip_address = ?), 0) AS ip_count
+                 FROM auth_password_reset_attempts
+                 WHERE attempted_at >= UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE"
+            );
+            $counts->execute([$identifierHash, $ip, $ip]);
+            $attempts = $counts->fetch();
+            if ((int) $attempts['identifier_count'] >= 3 || (int) $attempts['ip_count'] >= 20) {
+                $allowed = false;
+            } else {
+                $this->db->prepare(
+                    'INSERT INTO auth_password_reset_attempts (normalized_identifier_hash, ip_address, attempted_at)
+                     VALUES (?, ?, UTC_TIMESTAMP(6))'
+                )->execute([$identifierHash, $ip]);
+            }
+            $this->releaseNamedLocks($locks);
+        }
+        if (!$allowed) {
+            $this->releaseNamedLocks($locks);
+            ApiResponse::json(['ok' => true, 'message' => 'If an account exists, a reset link has been sent.']);
+        }
+
         $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
         $isMobile = preg_match('/\A[6-9][0-9]{9}\z/', $identifier) === 1;
 
@@ -219,19 +268,28 @@ final class AccountLifecycleApi extends ApiModule
         // But only actually send email if user exists and is ACTIVE
         if ($user && $user['status'] === 'ACTIVE') {
             $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-            $pdo->beginTransaction();
             try {
+                $pdo->beginTransaction();
                 $pdo->prepare("UPDATE password_reset_tokens SET invalidated_at = UTC_TIMESTAMP(6) WHERE user_id = ? AND token_purpose = 'PASSWORD_RESET' AND consumed_at IS NULL AND invalidated_at IS NULL")->execute([$user['id']]);
                 $insert = $pdo->prepare("INSERT INTO password_reset_tokens (user_id, token_purpose, token_hash, created_at, expires_at) VALUES (?, 'PASSWORD_RESET', UNHEX(?), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) + INTERVAL 30 MINUTE)");
                 $insert->execute([$user['id'], hash('sha256', $token)]);
+                // Queue the mail for a CLI worker. Older queued reset mails for this account are
+                // cancelled and their plaintext tokens discarded. The worker clears the token
+                // from this row as soon as the mail is sent, failed or cancelled.
+                $pdo->prepare(
+                    "UPDATE email_outbox SET status = 'CANCELLED', token = NULL,
+                            last_error = 'Superseded by a newer reset request'
+                     WHERE user_id = ? AND kind = 'PASSWORD_RESET' AND status = 'PENDING'"
+                )->execute([$user['id']]);
+                $pdo->prepare(
+                    "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token)
+                     VALUES ('PASSWORD_RESET', ?, ?, ?, ?, ?)"
+                )->execute([
+                    $user['id'], $user['email'], $user['username'],
+                    EmailService::instituteNameForUser($pdo, (int) $user['id']), $token,
+                ]);
                 $this->audit(null, (int) $user['id'], null, 'PASSWORD_RESET_ISSUED', 'SUCCESS');
                 $pdo->commit();
-
-                // Send email asynchronously (fire-and-forget)
-                $emailService = EmailService::getInstance();
-                if ($emailService->isConfigured()) {
-                    $emailService->sendPasswordReset($user['email'], $user['username'], $token, 30, EmailService::instituteNameForUser($pdo, (int) $user['id']));
-                }
             } catch (Throwable $error) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
@@ -272,6 +330,7 @@ final class AccountLifecycleApi extends ApiModule
             $pdo->prepare("UPDATE password_reset_tokens SET consumed_at=UTC_TIMESTAMP(6) WHERE id=? AND consumed_at IS NULL")->execute([$row['token_id']]);
             $pdo->prepare("UPDATE password_reset_tokens SET invalidated_at=UTC_TIMESTAMP(6) WHERE user_id=? AND id<>? AND consumed_at IS NULL AND invalidated_at IS NULL")->execute([$row['user_id'],$row['token_id']]);
             $pdo->prepare("UPDATE auth_sessions SET revoked_at=UTC_TIMESTAMP(6),revoke_reason='PASSWORD_RESET' WHERE user_id=? AND revoked_at IS NULL")->execute([$row['user_id']]);
+            $pdo->prepare("UPDATE email_outbox SET status='CANCELLED', token=NULL, last_error='Password was reset' WHERE user_id=? AND kind='PASSWORD_RESET' AND status='PENDING'")->execute([$row['user_id']]);
             $this->audit(null,(int)$row['user_id'],null,'PASSWORD_RESET','SUCCESS');
             $pdo->commit();
         }catch(Throwable $error){
@@ -280,5 +339,22 @@ final class AccountLifecycleApi extends ApiModule
         }
         $this->security->clearSessionCookie();
         ApiResponse::json(['ok'=>true]);
+    }
+
+    /** @param list<string> $locks */
+    private function releaseNamedLocks(array $locks): void
+    {
+        if ($locks === []) {
+            return;
+        }
+        $release = $this->db->prepare('SELECT RELEASE_LOCK(?)');
+        foreach (array_reverse($locks) as $name) {
+            try {
+                $release->execute([$name]);
+                $release->fetchColumn();
+            } catch (Throwable) {
+                break;
+            }
+        }
     }
 }

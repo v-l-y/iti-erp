@@ -26,7 +26,10 @@ const tabs = [
 ]
 
 async function loadReport() {
-  if (!session.activeInstitute?.id) return
+  if (!session.activeInstitute?.id) {
+    loading.value = false
+    return
+  }
   try {
     loading.value = true
     error.value = ''
@@ -47,8 +50,8 @@ const getStatusColor = (status) => {
   return colors[status] || 'secondary'
 }
 const planningSeverity = status => ['CONFIRMED', 'COMPLETED'].includes(status) ? 'success' : 'info'
-function go(path, batchId) {
-  const target = router.resolve({ path: prefix.value + path, query: { batch_id: batchId } }).href
+function go(path, batchId, extraQuery = {}) {
+  const target = router.resolve({ path: prefix.value + path, query: { ...extraQuery, batch_id: batchId } }).href
   window.open(target, '_blank')
 }
 
@@ -57,9 +60,10 @@ const enrichedBatches = computed(() => {
   const batches = data.value.batches
   const courseYears = data.value.course_years || []
   const examResults = data.value.exam_results || []
-  const certData = data.value.certificate_eligibility || {}
+  // These API collections are lists of rows carrying batch_id; index them by batch for the per-batch lookup.
+  const certData = Object.fromEntries((data.value.certificate_eligibility || []).map(row => [row.batch_id, row]))
   const portalData = data.value.portal_status || []
-  const enrollmentData = data.value.enrollment_progress || {}
+  const enrollmentData = Object.fromEntries((data.value.enrollment_progress || []).map(row => [row.batch_id, row]))
   return batches.map(batch => {
     const batchCy = courseYears.filter(cy => cy.batch_id === batch.id)
     const batchExams = examResults.filter(er => er.batch_id === batch.id)
@@ -162,8 +166,8 @@ const portalStats = computed(() => [
             <Column header="Actions" style="width: 200px">
               <template #body="{ data: row }">
                 <div class="flex flex-wrap gap-2">
-                  <Button label="Admissions" size="small" variant="outlined" @click="go('/admissions?tab=application', row.id)" />
-                  <Button label="Exams" size="small" variant="outlined" @click="go('/examinations?tab=attempts', row.id)" />
+                  <Button label="Admissions" size="small" variant="outlined" @click="go('/admissions', row.id, { tab: 'application' })" />
+                  <Button label="Exams" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'attempts' })" />
                 </div>
               </template>
             </Column>
@@ -370,7 +374,7 @@ const portalStats = computed(() => [
             </Column>
             <Column header="Actions" style="width: 170px">
               <template #body="{ data: row }">
-                <Button v-if="row.certificate && row.certificate.certificates_pending > 0" label="Issue Certificates" size="small" variant="outlined" @click="go('/examinations?tab=certificates', row.id)" />
+                <Button v-if="row.certificate && row.certificate.certificates_pending > 0" label="Issue Certificates" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'certificates' })" />
               </template>
             </Column>
           </DataTable>
@@ -442,5 +446,7 @@ const portalStats = computed(() => [
         </template>
       </Card>
     </div>
+
+    <Message v-else severity="info" :closable="false">Select an institute to view the academic progress report.</Message>
   </div>
 </template>

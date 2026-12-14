@@ -129,6 +129,7 @@ async function readImportFile(event) {
 }
 
 async function processImport() {
+  if (previewMode.value) return
   const id = importResult.value.id
   await processOperation(id)
   importResult.value = null
@@ -151,6 +152,7 @@ async function loadOperationItems(operationId) {
 }
 
 async function submitImport() {
+  if (previewMode.value) return
   if (!importForm.value.csv_content.trim()) {
     error.value = 'CSV content is required'
     return
@@ -180,6 +182,7 @@ async function submitImport() {
 }
 
 async function processOperation(operationId) {
+  if (previewMode.value) return
   try {
     loading.value = true
     error.value = ''
@@ -202,6 +205,7 @@ async function processOperation(operationId) {
 }
 
 async function submitBatchPayments() {
+  if (previewMode.value) return
   if (!paymentForm.value.payments.length) {
     error.value = 'At least one payment is required'
     return
@@ -229,6 +233,7 @@ async function submitBatchPayments() {
 }
 
 async function submitWaiverRefund() {
+  if (previewMode.value) return
   if (!waiverRefundForm.value.requests.length) {
     error.value = 'At least one request is required'
     return
@@ -339,7 +344,7 @@ onMounted(() => {
               <Textarea id="import-text" v-model="importForm.csv_content" rows="6" class="font-mono" />
             </div>
             <div>
-              <Button label="Upload" icon="pi pi-upload" :loading="importLoading" @click="submitImport" />
+              <Button label="Upload" icon="pi pi-upload" :loading="importLoading" :disabled="previewMode" @click="submitImport" />
             </div>
           </div>
         </template>
@@ -349,7 +354,7 @@ onMounted(() => {
         <template #content>
           <strong>{{ importResult.total_records }} trainee(s) ready to be checked and saved</strong>
           <div class="mt-3">
-            <Button label="Save applications" icon="pi pi-check" :loading="loading" @click="processImport" />
+            <Button label="Save applications" icon="pi pi-check" :loading="loading" :disabled="previewMode" @click="processImport" />
           </div>
         </template>
       </Card>
@@ -379,7 +384,7 @@ onMounted(() => {
         </div>
         <div class="flex flex-wrap gap-2">
           <Button label="Add Payment" icon="pi pi-plus" severity="secondary" @click="addPaymentRow" />
-          <Button label="Post Batch Payments" icon="pi pi-money-bill" :loading="paymentLoading" @click="submitBatchPayments" />
+          <Button label="Post Batch Payments" icon="pi pi-money-bill" :loading="paymentLoading" :disabled="previewMode" @click="submitBatchPayments" />
         </div>
       </template>
     </Card>
@@ -401,7 +406,7 @@ onMounted(() => {
         </div>
         <div class="flex flex-wrap gap-2">
           <Button label="Add Waiver" icon="pi pi-plus" severity="secondary" @click="addWaiverRefundRow" />
-          <Button label="Submit Batch Waivers" icon="pi pi-file-edit" :loading="waiverRefundLoading" @click="submitWaiverRefund" />
+          <Button label="Submit Batch Waivers" icon="pi pi-file-edit" :loading="waiverRefundLoading" :disabled="previewMode" @click="submitWaiverRefund" />
         </div>
       </template>
     </Card>
@@ -425,7 +430,7 @@ onMounted(() => {
         </div>
         <div class="flex flex-wrap gap-2">
           <Button label="Add Refund" icon="pi pi-plus" severity="secondary" @click="addWaiverRefundRow" />
-          <Button label="Submit Batch Refunds" icon="pi pi-undo" :loading="waiverRefundLoading" @click="submitWaiverRefund" />
+          <Button label="Submit Batch Refunds" icon="pi pi-undo" :loading="waiverRefundLoading" :disabled="previewMode" @click="submitWaiverRefund" />
         </div>
       </template>
     </Card>
@@ -481,7 +486,7 @@ onMounted(() => {
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
                 <Button v-if="['COMPLETED','PARTIAL','FAILED'].includes(data.status)" label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
-                <Button v-if="data.status === 'PENDING'" label="Process" icon="pi pi-play" size="small" @click="processOperation(data.id)" />
+                <Button v-if="data.status === 'PENDING'" label="Process" icon="pi pi-play" size="small" :disabled="previewMode" @click="processOperation(data.id)" />
               </div>
             </template>
           </Column>

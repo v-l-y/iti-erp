@@ -137,7 +137,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SUBJECT_MARKS_REQUIRED` | The trade needs Science and Mathematics and a 10th record with marks lacks those two marks |
 | `RESULT_AWAITED` | Approval tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
-| `UNDERTAKING_REQUIRED` | An undertaking is not answered Yes or No, or approval / DET upload is tried before both signed undertakings are on file |
+| `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No, or approval / DET upload is tried before both signed undertakings are on file. An omitted answer is saved as No. |
 | `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |
 | `DECLARATION_REQUIRED` | Applicant/guardian declaration is missing |
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |

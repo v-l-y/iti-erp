@@ -48,12 +48,14 @@ final class ExaminationApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'examination.view');
         $stmt = $this->db->prepare(
-            'SELECT a.id, a.enrollment_id, e.status AS enrollment_status, st.full_name, a.course_year, a.attempt_number,
+            'SELECT a.id, a.enrollment_id, e.status AS enrollment_status, st.full_name, ad.batch_id, b.batch_code, a.course_year, a.attempt_number,
                     a.attempt_type, a.result_status, a.exam_date, a.result_declared_on,
                     r.id AS subject_result_id, r.subject_name, r.maximum_marks, r.marks_obtained, r.result_status AS subject_result
              FROM student_exam_attempts a
              JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+             JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
+             JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
              LEFT JOIN student_exam_subject_results r
                ON r.exam_attempt_id = a.id AND r.institute_id = a.institute_id
              WHERE a.institute_id = ?
@@ -67,11 +69,13 @@ final class ExaminationApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'examination.view');
         $stmt = $this->db->prepare(
-            'SELECT c.id, c.enrollment_id, st.full_name, c.certificate_type,
+            'SELECT c.id, c.enrollment_id, st.full_name, ad.batch_id, b.batch_code, c.certificate_type,
                     c.issue_status, c.certificate_number, c.issued_on, c.remarks, c.draft_certificate_number, c.draft_issued_on
              FROM student_certificates c
              JOIN enrollments e ON e.id = c.enrollment_id AND e.institute_id = c.institute_id
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+             JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
+             JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
              WHERE c.institute_id = ? ORDER BY st.full_name, c.id'
         );
         $stmt->execute([$instituteId]);
@@ -389,7 +393,11 @@ final class ExaminationApi extends ApiModule
                 if ($subject['result_status'] === 'FAIL' && $aggregate !== 'PENDING') $aggregate = 'FAIL';
                 if ($subject['result_status'] === 'ABSENT' && $aggregate === 'PASS') $aggregate = 'ABSENT';
             }
-            if (!DateValue::isValid($declared)
+            if ($aggregate === 'PENDING') {
+                // Older rows may still hold PENDING subjects. The schema requires a pending attempt to have
+                // no declaration date; leave it unset until the remaining subject results are corrected.
+                $declared = null;
+            } elseif (!DateValue::isValid($declared)
                 || ($attempt['exam_date'] !== null && $declared < $attempt['exam_date'])
                 || $declared > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
                 $pdo->rollBack();

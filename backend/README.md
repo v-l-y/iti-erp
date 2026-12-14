@@ -226,7 +226,7 @@ $A create 2025 REGULAR - 2025-10-17 2025-09-01 2026-06-16 "$R25" "July 2026"
 $A status 4 ACTIVE "Session 2025 trainees are in training and the AITT 2026 cycle"
 ```
 
-Test scripts are not kept in the repository (see the blueprint's testing rule). Recreate them temporarily from Git history, for example `git show 44527f8:frontend/tests/e2e-api.mjs > frontend/tests/e2e-api.mjs` (the folder is git-ignored), run them with the API on port 8080 (Vite proxies `/api` there) and `npm run dev`: `node frontend/tests/e2e-api.mjs` (set `API_BASE=http://127.0.0.1:8080`) and `node frontend/tests/e2e-ui.mjs`, then delete the folder. The browser test uses Playwright's own Chromium when installed and otherwise the machine's installed Chrome or Edge; no browser download is needed.
+The test suites are tracked in `frontend/tests` (`e2e-api.mjs`, `e2e-ui.spec.mjs`, `permission-policy.mjs`, `student-test.mjs`) and CI runs them. See `frontend/tests/README.md` for the disposable-database setup. They mutate data, so run them only against a dedicated `iti_erp_test` database, with the API started using `APP_ENV=testing`, `DB_NAME` set to that database, and `TEST_DB_NAME`/`TEST_DB_DISPOSABLE=1` set in the test process. With the API on port 8080 (Vite proxies `/api` there) and `npm run dev` in `frontend`, run `npm run test:api`, `npm run test:permissions`, `npm run test:student` and `npm run test:ui` from `frontend`. The browser test uses Playwright's Chromium installed by Playwright, or the machine's installed Chrome or Edge when configured locally.
 
 ## Remaining contract gaps
 

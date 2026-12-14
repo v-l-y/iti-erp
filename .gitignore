@@ -98,6 +98,7 @@ pnpm-lock.yaml
 *.pid
 *.seed
 *.lock
+!backend/composer.lock
 *.tmp
 *.temp
 .htaccess.local

@@ -39,6 +39,70 @@ final class FeeWorkflowApi extends ApiModule
     }
 
     /**
+     * Allocate a paid refund to the account's charge balances. A refund allocation adds back to a
+     * charge's remaining amount (amount - posted paid - approved waived + approved adjusted + refunded),
+     * so a payment reversed after a refund is still collectable against the charge. Paid refunds are
+     * applied to overpaid (negative-remaining) charges oldest-first. Any residual goes to the oldest
+     * charge, keeping the sum of charge remaining equal to the ledger balance.
+     * Call inside the paying transaction after locking the fee-account row.
+     */
+    private function allocateRefundToCharges(int $instituteId, int $accountId, int $refundId, int $amountCents): void
+    {
+        $query = $this->db->prepare(
+            "SELECT c.id, c.amount,
+                COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p
+                    ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
+                    WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) AS paid,
+                COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w
+                    ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
+                    WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived,
+                COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
+                    FROM student_fee_charge_adjustments ad
+                    WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id
+                      AND ad.status = 'APPROVED'), 0) AS adjusted,
+                COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra JOIN fee_refunds rf
+                    ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
+                    WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0) AS refunded
+             FROM student_fee_charges c
+             WHERE c.institute_id = ? AND c.student_fee_account_id = ?
+             ORDER BY c.charged_at, c.id FOR UPDATE"
+        );
+        $query->execute([$instituteId, $accountId]);
+        $charges = $query->fetchAll();
+        if ($charges === []) {
+            throw new FeePostingException('REFUND_NOT_ALLOCATABLE', 'The refund cannot be allocated because the fee account has no charges.', 409);
+        }
+        $rows = [];
+        $left = $amountCents;
+        foreach ($charges as $charge) {
+            if ($left <= 0) break;
+            $remaining = Money::parseCents((string) $charge['amount'])
+                - Money::parseCents((string) $charge['paid'])
+                - Money::parseCents((string) $charge['waived'])
+                + Money::parseSignedCents((string) $charge['adjusted'])
+                + Money::parseCents((string) $charge['refunded']);
+            if ($remaining < 0) {
+                $take = min($left, -$remaining);
+                $chargeId = (int) $charge['id'];
+                $rows[$chargeId] = ($rows[$chargeId] ?? 0) + $take;
+                $left -= $take;
+            }
+        }
+        if ($left > 0) {
+            $chargeId = (int) $charges[0]['id'];
+            $rows[$chargeId] = ($rows[$chargeId] ?? 0) + $left;
+        }
+        $insert = $this->db->prepare(
+            'INSERT INTO fee_refund_allocations
+             (institute_id, fee_refund_id, student_fee_charge_id, student_fee_account_id, allocated_amount)
+             VALUES (?, ?, ?, ?, ?)'
+        );
+        foreach ($rows as $chargeId => $cents) {
+            $insert->execute([$instituteId, $refundId, $chargeId, $accountId, Money::formatCents($cents)]);
+        }
+    }
+
+    /**
      * Call inside the posting transaction, after locking the fee-account row.
      * A new due date is required only when the resulting debit has no existing date.
      */
@@ -191,6 +255,9 @@ final class FeeWorkflowApi extends ApiModule
                 // the charge liability before payments so a correction after collection
                 // can create refundable account credit for any amount already paid above
                 // the corrected liability.
+                // Refund allocations are deliberately not added to this cap: a refund returns
+                // the trainee's own overpayment and must not raise the amount a credit
+                // adjustment may forgive (otherwise repeated credit/refund cycles over-credit).
                 $correctableLiability=Money::parseCents($charge['amount'])-Money::parseCents($charge['waived'])+Money::parseSignedCents((string)$charge['adjusted']);
                 if(Money::parseCents($a['amount'])>$correctableLiability){$pdo->rollBack();ApiResponse::error('ADJUSTMENT_EXCEEDS_BALANCE','Credit adjustment exceeds the remaining assessed charge amount.',409);}
             }
@@ -255,12 +322,13 @@ final class FeeWorkflowApi extends ApiModule
                         'SELECT c.amount,
                          COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id AND p.status=\'POSTED\' WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id),0) AS paid,
                          COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status=\'APPROVED\' WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
-                         COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted
+                         COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted,
+                         COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra JOIN fee_refunds rf ON rf.id=ra.fee_refund_id AND rf.institute_id=ra.institute_id AND rf.status=\'PAID\' WHERE ra.institute_id=c.institute_id AND ra.student_fee_charge_id=c.id),0) AS refunded
                          FROM student_fee_charges c WHERE c.id=? AND c.institute_id=? AND c.student_fee_account_id=? FOR UPDATE'
                     );
                     $c->execute([$cid,$instituteId,$w['student_fee_account_id']]);$charge=$c->fetch();
                     if(!$charge)throw new DomainException('Charge is outside the fee account.');
-                    $available=Money::parseCents($charge['amount'])-Money::parseCents($charge['paid'])-Money::parseCents($charge['waived'])+Money::parseSignedCents((string)$charge['adjusted']);
+                    $available=Money::parseCents($charge['amount'])-Money::parseCents($charge['paid'])-Money::parseCents($charge['waived'])+Money::parseSignedCents((string)$charge['adjusted'])+Money::parseCents((string)$charge['refunded']);
                     if($money>$available)throw new DomainException('Waiver allocation exceeds the unpaid charge balance.');
                     $sum+=$money;$items[]=[$cid,$money];
                 }
@@ -340,11 +408,13 @@ final class FeeWorkflowApi extends ApiModule
                 $pdo->prepare("UPDATE fee_refunds SET status='PAID',paid_by=?,refunded_at=UTC_TIMESTAMP(),cash_drawer_session_id=? WHERE id=? AND institute_id=?")->execute([$session['user_id'],$drawerId,$refundId,$instituteId]);
                 $amountCents=Money::parseCents($r['amount']);
                 $this->feeLedgerWriter->post($instituteId,(int)$r['student_fee_account_id'],'REFUND','REFUND',$refundId,$amountCents,0,(int)$session['user_id']);
+                $this->allocateRefundToCharges($instituteId, (int)$r['student_fee_account_id'], $refundId, $amountCents);
                 if($drawerId){$movement=$pdo->prepare("INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,created_by) VALUES (?,?,'REFUND_OUT','REFUND',?,?,?)");$movement->execute([$instituteId,$drawerId,$refundId,$r['amount'],$session['user_id']]);}
             }
             $this->audit((int) $session['user_id'], null, $instituteId, $action === 'approve' ? "FEE_REFUND_{$decision}" : 'FEE_REFUND_PAID', 'SUCCESS');
             $pdo->commit();
-        }catch(CashDrawerException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);}
+        }catch(FeePostingException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);}
+        catch(CashDrawerException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);}
         catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
         ApiResponse::json(['ok'=>true,'status'=>$action==='approve'?$decision:'PAID']);
     }
@@ -396,15 +466,30 @@ final class FeeWorkflowApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
         }
         if($action==='approve'&&!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
+        // Resolve the immutable account ID before the transaction. A plain SELECT inside it would
+        // establish a repeatable-read snapshot before the account lock, hiding postings committed
+        // while we wait for that lock. Execution then locks the account FIRST, matching payment
+        // posting; locking reversal/payment rows first can deadlock with the duplicate-reference
+        // scan or with a concurrent reversal request that holds the account.
+        $lookup = $pdo->prepare(
+            'SELECT p.student_fee_account_id FROM fee_payment_reversals r
+             JOIN fee_payments p ON p.id = r.original_payment_id AND p.institute_id = r.institute_id
+             WHERE r.id = ? AND r.institute_id = ?'
+        );
+        $lookup->execute([$reversalId, $instituteId]);
+        $knownAccountId = $lookup->fetchColumn();
         $pdo->beginTransaction();
         try{
+            $postingAccount = null;
+            if ($action === 'execute' && $knownAccountId !== false) {
+                $postingAccount = $this->lockPostingAccount($instituteId, (int) $knownAccountId, true);
+            }
             $q=$pdo->prepare('SELECT r.*,p.student_fee_account_id,p.amount,p.payment_method,p.cash_drawer_session_id,p.status AS payment_status FROM fee_payment_reversals r JOIN fee_payments p ON p.id=r.original_payment_id AND p.institute_id=r.institute_id WHERE r.id=? AND r.institute_id=? FOR UPDATE');$q->execute([$reversalId,$instituteId]);$r=$q->fetch();
             $expected=$action==='approve'?'PENDING':'APPROVED';
             if(!$r||$r['status']!==$expected){$pdo->rollBack();ApiResponse::error('REVERSAL_STATE_INVALID','Reversal was not found in the expected state.',409);}
             if($action==='approve'){
                 $pdo->prepare('UPDATE fee_payment_reversals SET status=?,approved_by=?,reversed_at=NULL WHERE id=? AND institute_id=?')->execute([$decision,$session['user_id'],$reversalId,$instituteId]);
             }else{
-                $postingAccount = $this->lockPostingAccount($instituteId, (int)$r['student_fee_account_id'], true);
                 if ($r['payment_status'] !== 'POSTED') {
                     $pdo->rollBack();
                     ApiResponse::error('PAYMENT_NOT_REVERSIBLE', 'The original payment is no longer posted.', 409);

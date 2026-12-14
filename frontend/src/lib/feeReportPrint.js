@@ -95,19 +95,19 @@ export function feeStatementHtml(d, institute, printedBy) {
   <table>${[[['Trainee', account.full_name], ['Application number', account.application_number || '-']], [['Trade', account.trade_name], ['Batch', account.batch_code || '-']],
     [['Mobile', account.mobile_number], ['Next due date', day(account.next_due_date) || 'Not set']]]
     .map(line => `<tr>${line.map(([label, value]) => `<th style="width:20%">${esc(label)}</th><td style="width:30%">${esc(value)}</td>`).join('')}</tr>`).join('')}</table>
-  <h2>Charges</h2>${table(charges, [['Date', row => esc(when(row.charged_at).slice(0, 10)), '', 'Total'], ['Fee head', row => esc(row.head_name)], money('Amount', 'amount', charges)], { empty: 'No charge yet.' })}
+  <h2>Charges</h2>${table(charges, [['Date', row => esc(when(row.charged_at).slice(0, 10)), '', 'Total'], ['Fee head', row => esc(row.head_name)], money('Amount', 'amount', charges), money('Refunded', 'refunded_amount', charges)], { empty: 'No charge yet.' })}
   <h2>Payments</h2>${table(payments, [['Date', row => esc(when(row.payment_date)), '', 'Total without reversed'],
     ['Receipt', row => `${esc(row.receipt_number || '-')}${row.receipt_book_number ? ` / book ${esc(row.receipt_book_number)}` : ''}${row.status === 'POSTED' ? '' : ' <b>VOID</b>'}`],
     plain('Method', 'payment_method'), plain('Reference', 'reference_number'), ['Amount', row => esc(rupee(row.amount)), 'n', rupee(sum(counted, 'amount'))]],
   { empty: 'No payment yet.', rowClass: row => row.status === 'POSTED' ? '' : 'void' })}
-  <h2>Waivers, adjustments and refunds</h2>${table(corrections, [['Date', row => esc(when(row.decided_at).slice(0, 10))], ['Type', row => esc(CORRECTION[row.entry_type])], plain('Number', 'entry_number'),
+  <h2>Waivers, adjustments, refunds and reversals</h2>${table(corrections, [['Date', row => esc(when(row.decided_at).slice(0, 10))], ['Type', row => esc(CORRECTION[row.entry_type])], plain('Number', 'entry_number'),
     ['Reason', row => esc(row.reason)], money('Amount', 'amount')], { empty: 'None.' })}
   <h2>Balance</h2>${pairs([['Charges', rupee(sum(charges, 'amount'))], ['Payments', rupee(sum(counted, 'amount'))],
-    ['Adjustments added', rupee(amountOf('DEBIT') / 100)], ['Adjustments reduced', rupee(amountOf('CREDIT') / 100)], ['Refunds paid', rupee(amountOf('REFUND') / 100)], ['Waivers', rupee(amountOf('WAIVER') / 100)]])}
+    ['Adjustments added', rupee(amountOf('DEBIT') / 100)], ['Adjustments reduced', rupee(amountOf('CREDIT') / 100)], ['Refunds paid', rupee(amountOf('REFUND') / 100)], ['Waivers', rupee(amountOf('WAIVER') / 100)], ['Payments reversed', rupee(amountOf('REVERSAL') / 100)]])}
   <p style="font-size:12pt"><strong>${balance < 0 ? 'Credit to return to the trainee' : 'Balance to pay'}: ${esc(rupee(Math.abs(balance) / 100))}</strong></p>
   <div class="sign"><div>Issued by: ${esc(printedBy || '')}</div><div>Authorised signatory</div></div>`)
 }
-const CORRECTION = { WAIVER: 'Waiver', DEBIT: 'Adjustment: charge added', CREDIT: 'Adjustment: charge reduced', REFUND: 'Refund paid' }
+const CORRECTION = { WAIVER: 'Waiver', DEBIT: 'Adjustment: charge added', CREDIT: 'Adjustment: charge reduced', REFUND: 'Refund paid', REVERSAL: 'Payment reversed' }
 
 export const printFeeReport = (...values) => openPrintTab(feeReportHtml(...values))
 export const printFeeStatement = (...values) => openPrintTab(feeStatementHtml(...values))

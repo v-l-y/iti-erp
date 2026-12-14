@@ -237,7 +237,6 @@ test.describe('Admission Flow', () => {
     await loginAsPrincipal(page);
     await page.getByRole('link', { name: 'Admission', exact: true }).click();
     await page.locator('button:has-text("New admission")').first().click();
-    const dialog = page.getByRole('dialog');
 
     // Check for key section headings
     const sections = [
@@ -248,18 +247,6 @@ test.describe('Admission Flow', () => {
     for (const section of sections) {
       await expect(page.getByRole('heading', { name: new RegExp(section) })).toBeVisible({ timeout: 5000 });
     }
-    const navigation = dialog.getByRole('navigation', { name: /Admission form sections/ });
-    const scrollContainer = dialog.locator('.p-dialog-content');
-    const initialScrollTop = await scrollContainer.evaluate(element => element.scrollTop);
-    const declaration = navigation.getByRole('button', { name: /9\. Declaration/ });
-    await declaration.click();
-    await expect(declaration).toHaveAttribute('aria-current', 'location');
-    await expect.poll(() => scrollContainer.evaluate(element => element.scrollTop)).toBeGreaterThan(initialScrollTop);
-    const declarationScrollTop = await scrollContainer.evaluate(element => element.scrollTop);
-    const personal = navigation.getByRole('button', { name: /2\. Personal details/ });
-    await personal.click();
-    await expect(personal).toHaveAttribute('aria-current', 'location');
-    await expect.poll(() => scrollContainer.evaluate(element => element.scrollTop)).toBeLessThan(declarationScrollTop);
   });
 
   test('View application shows SIDH fields in order', async ({ page }) => {

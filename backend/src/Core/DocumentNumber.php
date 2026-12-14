@@ -72,14 +72,14 @@ final class DocumentNumber
             'SELECT MAX(CAST(SUBSTRING(application_number, ?) AS UNSIGNED)) FROM admissions
              WHERE institute_id = ? AND application_number REGEXP ? FOR UPDATE'
         );
-        $old->execute([strlen($oldPrefix) + 1, $instituteId, '^APP/' . preg_quote($year, '/') . '/[0-9]{5}$']);
+        $old->execute([strlen($oldPrefix) + 1, $instituteId, '^APP/' . preg_quote($year, '/') . '/[0-9]{5,}$']);
         $new = $pdo->prepare(
             'SELECT MAX(CAST(SUBSTRING(application_number, ?) AS UNSIGNED)) FROM admissions
              WHERE institute_id = ? AND application_number REGEXP ? FOR UPDATE'
         );
         $new->execute([
             strlen($newPrefix) + 1, $instituteId,
-            '^APP/' . preg_quote($mis4, '/') . '/' . preg_quote($year, '/') . '/[0-9]{5}$',
+            '^APP/' . preg_quote($mis4, '/') . '/' . preg_quote($year, '/') . '/[0-9]{5,}$',
         ]);
         $serial = max((int) $old->fetchColumn(), (int) $new->fetchColumn()) + 1;
         return $newPrefix . str_pad((string) $serial, 5, '0', STR_PAD_LEFT);
@@ -118,7 +118,7 @@ final class DocumentNumber
         );
         $last->execute([
             strlen($prefix) + 1, $instituteId,
-            '^RCT/' . preg_quote($mis4, '/') . '/' . preg_quote($fy, '/') . '/[0-9]{6}$',
+            '^RCT/' . preg_quote($mis4, '/') . '/' . preg_quote($fy, '/') . '/[0-9]{6,}$',
         ]);
         return $prefix . str_pad((string) (((int) $last->fetchColumn()) + 1), 6, '0', STR_PAD_LEFT);
     }

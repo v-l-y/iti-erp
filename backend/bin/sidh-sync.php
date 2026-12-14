@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../src/Core/bootstrap.php';
+require_once __DIR__ . '/../src/Core/AdmissionPortalPolicy.php';
 require_once __DIR__ . '/../src/Core/SidhApiClient.php';
 require_once __DIR__ . '/../src/Modules/Auth/AccountLifecycleApi.php';
 
@@ -10,6 +11,8 @@ final class SidhSyncCommand
     private PDO $pdo;
     private SidhApiClient $client;
     private int $syncLogId = 0;
+    private bool $dryRun = false;
+    private ?int $instituteId = null;
 
     public function __construct()
     {
@@ -25,7 +28,8 @@ final class SidhSyncCommand
         }
 
         $options = $this->parseOptions($arguments);
-        
+        $this->dryRun = $options['dry-run'];
+
         if (!$this->client->isEnabled()) {
             fwrite(STDERR, "SIDH API not configured. Set SIDH_API_ENABLED=true and provide credentials in .env\n");
             exit(1);
@@ -36,44 +40,59 @@ final class SidhSyncCommand
             return;
         }
 
-        // Create sync log entry
-        $syncType = $options['srn'] ? 'SINGLE_SRN' : 'FULL';
-        $this->createSyncLog($syncType);
-
-        if ($options['test']) {
-            $this->testConnection();
-            $this->completeSyncLog('COMPLETED', 0, 0, 0, 0);
-            return;
+        // A dry run performs reads only: no sync-log row, no audit row and no portal history row.
+        if (!$this->dryRun) {
+            $this->instituteId = $this->resolveInstituteId($options['institute-id']);
+            $syncType = $options['srn'] ? 'SINGLE_SRN' : 'FULL';
+            $this->createSyncLog($syncType);
         }
 
         if ($options['srn']) {
             $this->syncSingleSrn($options['srn']);
-            $this->completeSyncLog('COMPLETED', 1, 0, 0, 0); // Will be updated in process
             return;
         }
 
         $this->syncAll();
     }
 
+    /** Resolve a real institute for the sync log; never write the log against a fallback 0. */
+    private function resolveInstituteId(?int $explicitId): int
+    {
+        if ($explicitId !== null) {
+            $stmt = $this->pdo->prepare('SELECT id FROM institutes WHERE id = ?');
+            $stmt->execute([$explicitId]);
+            $id = $stmt->fetchColumn();
+            if (!$id) throw new RuntimeException("Institute {$explicitId} was not found; cannot write the SIDH sync log.");
+            return (int) $id;
+        }
+
+        $code = $this->client->getConfig()['institute_code'] ?? null;
+        if (!is_string($code) || trim($code) === '') {
+            throw new RuntimeException('SIDH_API_INSTITUTE_CODE is empty. Set it to the institute MIS code, or pass --institute-id=<id>.');
+        }
+        $stmt = $this->pdo->prepare('SELECT id FROM institutes WHERE mis_code = ? LIMIT 1');
+        $stmt->execute([trim($code)]);
+        $id = $stmt->fetchColumn();
+        if (!$id) {
+            throw new RuntimeException("No institute has MIS code '{$code}'. Set SIDH_API_INSTITUTE_CODE to the institute MIS code, or pass --institute-id=<id>; cannot write the SIDH sync log.");
+        }
+        return (int) $id;
+    }
+
     private function createSyncLog(string $syncType): void
     {
-        $instituteId = $this->client->getConfig()['institute_code'] ?? 0;
-        // Get institute ID from code
-        $stmt = $this->pdo->prepare("SELECT id FROM institutes WHERE mis_code = ?");
-        $stmt->execute([$instituteId]);
-        $instituteDbId = $stmt->fetchColumn() ?: 0;
-
+        if ($this->dryRun || $this->instituteId === null) return;
         $stmt = $this->pdo->prepare(
             "INSERT INTO sidh_sync_log (institute_id, sync_type, status, started_at) VALUES (?, ?, 'STARTED', UTC_TIMESTAMP(6))"
         );
-        $stmt->execute([$instituteDbId, $syncType]);
+        $stmt->execute([$this->instituteId, $syncType]);
         $this->syncLogId = (int) $this->pdo->lastInsertId();
     }
 
     private function completeSyncLog(string $status, int $fetched, int $updated, int $skipped, int $failed, string $errorMessage = ''): void
     {
         if ($this->syncLogId === 0) return;
-        
+
         $stmt = $this->pdo->prepare(
             "UPDATE sidh_sync_log SET status = ?, records_fetched = ?, records_updated = ?, records_skipped = ?, records_failed = ?, error_message = ?, completed_at = UTC_TIMESTAMP(6) WHERE id = ?"
         );
@@ -82,15 +101,29 @@ final class SidhSyncCommand
 
     private function parseOptions(array $arguments): array
     {
-        $options = ['test' => false, 'srn' => null, 'dry-run' => false];
-        
+        $options = ['test' => false, 'srn' => null, 'dry-run' => false, 'institute-id' => null];
+
         foreach ($arguments as $arg) {
+            if (!is_string($arg)) continue;
             if ($arg === '--test') {
                 $options['test'] = true;
             } elseif ($arg === '--dry-run') {
                 $options['dry-run'] = true;
             } elseif (str_starts_with($arg, '--srn=')) {
-                $options['srn'] = substr($arg, 6);
+                $srn = trim(substr($arg, 6));
+                if ($srn === '') throw new InvalidArgumentException('--srn needs a State Registration Number.');
+                $options['srn'] = $srn;
+            } elseif (str_starts_with($arg, '--institute-id=')) {
+                $value = substr($arg, 15);
+                if (ctype_digit($value) === false || (int) $value < 1) {
+                    throw new InvalidArgumentException('--institute-id must be a positive integer.');
+                }
+                $options['institute-id'] = (int) $value;
+            } elseif ($arg === '--help' || $arg === '-h') {
+                fwrite(STDOUT, "Usage: php backend/bin/sidh-sync.php [--test] [--dry-run] [--srn=<SRN>] [--institute-id=<id>]\n");
+                exit(0);
+            } else {
+                throw new InvalidArgumentException("Unknown option: {$arg}");
             }
         }
         return $options;
@@ -100,30 +133,34 @@ final class SidhSyncCommand
     {
         fwrite(STDOUT, "Testing SIDH API connection...\n");
         $result = $this->client->testConnection();
-        
+
         if ($result['success']) {
-            fwrite(STDOUT, "✓ Connection successful\n");
+            fwrite(STDOUT, "Connection successful\n");
             if (isset($result['data'])) {
                 fwrite(STDOUT, "Institute info: " . json_encode($result['data']) . "\n");
             }
         } else {
-            fwrite(STDERR, "✗ Connection failed: " . $result['message'] . "\n");
+            fwrite(STDERR, "Connection failed: " . $result['message'] . "\n");
             exit(1);
         }
     }
 
     private function syncSingleSrn(string $srn): void
     {
-        fwrite(STDOUT, "Syncing admission with SRN: {$srn}\n");
-        
-        $admission = $this->client->pullAdmissionStatusBySrn($srn);
-        if (!$admission) {
-            fwrite(STDERR, "Failed to fetch status for SRN: {$srn}\n");
-            $this->completeSyncLog('FAILED', 1, 0, 0, 1, "Failed to fetch status for SRN: {$srn}");
+        fwrite(STDOUT, ($this->dryRun ? 'Checking (dry run) admission with SRN: ' : 'Syncing admission with SRN: ') . "{$srn}\n");
+
+        try {
+            $admission = $this->client->pullAdmissionStatusBySrn($srn);
+            if (!is_array($admission)) {
+                throw new RuntimeException("Failed to fetch status for SRN: {$srn}");
+            }
+            $result = $this->processAdmission($admission, true);
+        } catch (Throwable $e) {
+            fwrite(STDERR, $e->getMessage() . "\n");
+            $this->completeSyncLog('FAILED', 1, 0, 0, 1, $e->getMessage());
             exit(1);
         }
-        
-        $result = $this->processAdmission($admission, true);
+
         if ($result === 'updated') {
             $this->completeSyncLog('COMPLETED', 1, 1, 0, 0);
         } else {
@@ -134,148 +171,197 @@ final class SidhSyncCommand
     private function syncAll(): void
     {
         fwrite(STDOUT, "Starting SIDH sync for all admissions...\n");
-        
+
         $admissions = $this->client->pullAdmissionStatuses();
-        if (!$admissions) {
+        if (!is_array($admissions)) {
             fwrite(STDERR, "Failed to fetch admission statuses from SIDH API\n");
             $this->completeSyncLog('FAILED', 0, 0, 0, 0, 'Failed to fetch admission statuses from SIDH API');
             exit(1);
         }
-        
+
         $fetched = count($admissions);
         fwrite(STDOUT, "Fetched {$fetched} admission records from SIDH\n");
-        
+        if ($fetched >= 500) {
+            // SidhApiClient::pullAdmissionStatuses() asks for limit=500 and has no page parameter.
+            fwrite(STDERR, "Warning: SIDH returned the 500-record page maximum. The client has no pagination method, so later records may be missing.\n");
+        }
+
         $updated = 0;
-        $errors = 0;
         $skipped = 0;
-        
-        foreach ($admissions as $admission) {
+        $errors = 0;
+
+        foreach ($admissions as $index => $admission) {
+            $srnForLog = 'row ' . ((int) $index + 1);
+            if (is_array($admission)) {
+                $rawSrn = $admission['srn'] ?? null;
+                if (is_string($rawSrn) && trim($rawSrn) !== '') $srnForLog = trim($rawSrn);
+            }
             try {
                 $result = $this->processAdmission($admission);
                 if ($result === 'updated') $updated++;
-                elseif ($result === 'skipped') $skipped++;
+                else $skipped++;
             } catch (Throwable $e) {
                 $errors++;
-                error_log("SIDH sync error for SRN {$admission['srn']}: " . $e->getMessage());
+                error_log("SIDH sync error for SRN {$srnForLog}: " . $e->getMessage());
+                fwrite(STDERR, "SIDH sync error for SRN {$srnForLog}: " . $e->getMessage() . "\n");
             }
         }
-        
-        $this->completeSyncLog('COMPLETED', $fetched, $updated, $skipped, $errors);
+
+        $this->completeSyncLog('COMPLETED', $fetched, $updated, $skipped, $errors,
+            $errors > 0 ? "{$errors} record(s) could not be applied; see the server log." : '');
         fwrite(STDOUT, "Sync complete: {$updated} updated, {$skipped} skipped, {$errors} errors\n");
     }
 
-    private function processAdmission(array $admission, bool $verbose = false): string
+    /**
+     * Validate one SIDH observation against the locked local admission and apply it atomically.
+     * Returns 'updated' or 'skipped'; malformed observations and rejected transitions throw.
+     *
+     * @param mixed $admission
+     */
+    private function processAdmission(mixed $admission, bool $verbose = false): string
     {
+        if (!is_array($admission)) {
+            throw new InvalidArgumentException('Malformed SIDH observation: expected an object.');
+        }
+
         $srn = $admission['srn'] ?? null;
+        if (!is_string($srn) || trim($srn) === '' || strlen(trim($srn)) > 30) {
+            throw new InvalidArgumentException('Malformed SIDH observation: srn must be non-empty text of at most 30 characters.');
+        }
+        $srn = trim($srn);
+
         $portalStatus = $admission['portal_status'] ?? null;
+        if (!is_string($portalStatus) || !in_array(trim($portalStatus), AdmissionPortalPolicy::ACCEPTED_STATUSES, true)) {
+            throw new InvalidArgumentException("Invalid SIDH observation for SRN {$srn}: portal_status must be SENT_BACK, MIGRATED or SIDH_VERIFIED.");
+        }
+        $portalStatus = trim($portalStatus);
+
         $portalReference = $admission['portal_reference'] ?? null;
+        if (!is_string($portalReference) || trim($portalReference) === '') {
+            throw new InvalidArgumentException("Malformed SIDH observation for SRN {$srn}: portal_reference is required.");
+        }
+        $portalReference = trim($portalReference);
+        $referenceLength = Text::length($portalReference);
+        if ($referenceLength === false || $referenceLength > 191) {
+            throw new InvalidArgumentException("Malformed SIDH observation for SRN {$srn}: portal_reference must be at most 191 characters.");
+        }
+
         $prn = $admission['prn'] ?? null;
-        
-        if (!$srn || !$portalStatus) {
-            if ($verbose) fwrite(STDERR, "Skipping: missing SRN or portal_status\n");
-            return 'skipped';
+        if ($prn !== null) {
+            if (!is_string($prn)) {
+                throw new InvalidArgumentException("Malformed SIDH observation for SRN {$srn}: prn must be text.");
+            }
+            $prn = trim($prn);
+            if ($prn === '') $prn = null;
+            if ($prn !== null && strlen($prn) > 30) {
+                throw new InvalidArgumentException("Malformed SIDH observation for SRN {$srn}: prn must be at most 30 characters.");
+            }
         }
-        
-        // Validate portal status
-        $validStatuses = ['NOT_TRACKED', 'SENT_BACK', 'MIGRATED', 'SIDH_VERIFIED'];
-        if (!in_array($portalStatus, $validStatuses, true)) {
-            if ($verbose) fwrite(STDERR, "Skipping: invalid portal_status '{$portalStatus}'\n");
-            return 'skipped';
-        }
-        
-        // Find local admission by SRN
-        $stmt = $this->pdo->prepare("SELECT id, institute_id, portal_status, prn, admission_status FROM admissions WHERE state_registration_number = ?");
-        $stmt->execute([$srn]);
-        $local = $stmt->fetch(PDO::FETCH_ASSOC);
-        
+
+        // Locate the institute-scoped admission by SRN; the full locked read follows.
+        $find = $this->pdo->prepare('SELECT id, institute_id FROM admissions WHERE state_registration_number = ? LIMIT 1');
+        $find->execute([$srn]);
+        $local = $find->fetch();
         if (!$local) {
             if ($verbose) fwrite(STDERR, "No local admission found for SRN: {$srn}\n");
             return 'skipped';
         }
-        
-        // Check if update is needed
-        $needsUpdate = false;
-        $changes = [];
-        
-        if ($local['portal_status'] !== $portalStatus) {
-            $needsUpdate = true;
-            $changes[] = "portal_status: {$local['portal_status']} → {$portalStatus}";
+        if ($this->instituteId !== null && (int) $local['institute_id'] !== $this->instituteId) {
+            throw new RuntimeException("SRN {$srn} belongs to a different institute than the configured SIDH institute; observation refused.");
         }
-        
-        if ($portalReference && $local['portal_status'] !== 'SIDH_VERIFIED') {
-            // We don't store portal_reference in admissions table currently
-            // It's stored in admission_portal_history
-        }
-        
-        if ($prn && $local['prn'] !== $prn) {
-            if ($local['prn'] !== null && $local['prn'] !== $prn) {
-                error_log("SIDH sync: PRN mismatch for SRN {$srn} - local: {$local['prn']}, remote: {$prn}");
-            } else {
-                $needsUpdate = true;
-                $changes[] = "prn: {$local['prn']} → {$prn}";
+
+        $select = 'SELECT a.id, a.institute_id, a.admission_status, a.portal_status, a.portal_reference,
+                          a.verification_status, a.prn, a.state_registration_number, a.admission_source,
+                          a.admission_undertaking, a.anti_ragging_undertaking, st.email
+                   FROM admissions a
+                   JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
+                   WHERE a.id = ? AND a.institute_id = ?';
+
+        if ($this->dryRun) {
+            $stmt = $this->pdo->prepare($select);
+            $stmt->execute([(int) $local['id'], (int) $local['institute_id']]);
+            $current = $stmt->fetch();
+            if (!$current) return 'skipped';
+
+            $decision = AdmissionPortalPolicy::decide($current, [
+                'portal_status' => $portalStatus,
+                'prn' => $prn,
+                'state_registration_number' => $srn,
+            ]);
+            if (!$decision['ok']) {
+                throw new RuntimeException("{$decision['code']}: {$decision['message']} (SRN {$srn})");
             }
+            $changes = $this->describeChanges($current, $decision, $portalStatus, $portalReference);
+            if ($changes === []) {
+                if ($verbose) fwrite(STDOUT, "No changes for SRN: {$srn}\n");
+                return 'skipped';
+            }
+            if ($verbose) {
+                fwrite(STDOUT, "(dry run) Would update SRN {$srn}: " . implode(', ', $changes) . "\n");
+            } else {
+                fwrite(STDOUT, ".");
+            }
+            return 'updated';
         }
-        
-        if (!$needsUpdate) {
-            if ($verbose) fwrite(STDOUT, "No changes for SRN: {$srn}\n");
-            return 'skipped';
-        }
-        
-        // Check transition validity
-        if (!$this->isValidTransition($local['portal_status'], $portalStatus, $local['admission_status'])) {
-            error_log("SIDH sync: Invalid transition {$local['portal_status']} → {$portalStatus} for SRN {$srn}");
-            return 'skipped';
-        }
-        
-        // Update local record
+
         $this->pdo->beginTransaction();
         try {
-            $updateFields = ['portal_status = ?', 'portal_updated_at = UTC_TIMESTAMP()', 'portal_updated_by = NULL'];
-            $params = [$portalStatus];
-            
-            if ($portalStatus === 'SIDH_VERIFIED' && $prn) {
-                $updateFields[] = 'prn = ?';
-                $updateFields[] = 'verification_status = ?';
-                $params[] = $prn;
-                $params[] = 'VERIFIED';
-            } elseif ($portalStatus === 'MIGRATED') {
-                $updateFields[] = 'verification_status = ?';
-                $params[] = 'PENDING';
+            // Read + recheck + write under one row lock: another worker cannot change the local state
+            // between the transition check and the update.
+            $lock = $this->pdo->prepare($select . ' FOR UPDATE');
+            $lock->execute([(int) $local['id'], (int) $local['institute_id']]);
+            $current = $lock->fetch();
+            if (!$current) {
+                $this->pdo->rollBack();
+                return 'skipped';
             }
-            
-            $updateFields[] = 'portal_reference = ?';
-            $params[] = $portalReference;
-            
-            $sql = "UPDATE admissions SET " . implode(', ', $updateFields) . " WHERE id = ? AND institute_id = ?";
-            $params[] = $local['id'];
-            $params[] = $local['institute_id'];
-            
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
-            
-            // Record in portal history
+
+            $decision = AdmissionPortalPolicy::decide($current, [
+                'portal_status' => $portalStatus,
+                'prn' => $prn,
+                'state_registration_number' => $srn,
+            ]);
+            if (!$decision['ok']) {
+                throw new RuntimeException("{$decision['code']}: {$decision['message']} (SRN {$srn})");
+            }
+
+            $changes = $this->describeChanges($current, $decision, $portalStatus, $portalReference);
+            if ($changes === []) {
+                $this->pdo->commit();
+                if ($verbose) fwrite(STDOUT, "No changes for SRN: {$srn}\n");
+                return 'skipped';
+            }
+
+            $update = $this->pdo->prepare(
+                'UPDATE admissions SET portal_status = ?, portal_reference = ?, portal_updated_at = UTC_TIMESTAMP(),
+                        portal_updated_by = NULL, verification_status = ?, prn = ?, state_registration_number = ?
+                 WHERE id = ? AND institute_id = ?'
+            );
+            $update->execute([
+                $portalStatus, $portalReference, $decision['verification_status'], $decision['prn'],
+                $decision['state_registration_number'], (int) $current['id'], (int) $current['institute_id'],
+            ]);
+
             $historyStmt = $this->pdo->prepare(
-                "INSERT INTO admission_portal_history 
+                "INSERT INTO admission_portal_history
                  (institute_id, admission_id, event_type, portal_status, portal_reference, prn, recorded_by)
                  VALUES (?, ?, 'OBSERVED', ?, ?, ?, NULL)"
             );
-            $historyStmt->execute([$local['institute_id'], $local['id'], $portalStatus, $portalReference, $prn]);
-            
-            // Audit log
+            $historyStmt->execute([(int) $current['institute_id'], (int) $current['id'], $portalStatus, $portalReference, $decision['prn']]);
+
             $auditStmt = $this->pdo->prepare(
                 "INSERT INTO auth_audit_logs (actor_user_id, target_user_id, institute_id, event_code, outcome, occurred_at, ip_address)
-                 VALUES (NULL, NULL, ?, 'ADMISSION_PORTAL_{$portalStatus}', 'SUCCESS', UTC_TIMESTAMP(6), NULL)"
+                 VALUES (NULL, NULL, ?, ?, 'SUCCESS', UTC_TIMESTAMP(6), NULL)"
             );
-            $auditStmt->execute([$local['institute_id']]);
-            
+            $auditStmt->execute([(int) $current['institute_id'], 'ADMISSION_PORTAL_' . $portalStatus]);
+
             $this->pdo->commit();
-            
+
             if ($verbose) {
                 fwrite(STDOUT, "Updated SRN {$srn}: " . implode(', ', $changes) . "\n");
             } else {
                 fwrite(STDOUT, ".");
             }
-            
             return 'updated';
         } catch (Throwable $e) {
             if ($this->pdo->inTransaction()) {
@@ -285,21 +371,36 @@ final class SidhSyncCommand
         }
     }
 
-    private function isValidTransition(string $current, string $new, string $admissionStatus): bool
+    /**
+     * @param array<string, mixed> $current
+     * @param array{verification_status:string,prn:?string,state_registration_number:?string} $decision
+     * @return list<string>
+     */
+    private function describeChanges(array $current, array $decision, string $portalStatus, string $portalReference): array
     {
-        // Cannot move back from verified
-        if ($current === 'SIDH_VERIFIED' && $new !== 'SIDH_VERIFIED') {
-            return false;
+        $changes = [];
+        if ((string) $current['portal_status'] !== $portalStatus) {
+            $changes[] = "portal_status: {$current['portal_status']} -> {$portalStatus}";
         }
-        
-        // Cannot migrate/verify if admission is not approved
-        if (in_array($new, ['MIGRATED', 'SIDH_VERIFIED'], true) 
-            && !in_array($admissionStatus, ['APPROVED', 'PENDING', 'CORRECTION_REQUIRED'], true)) {
-            return false;
+        if ((string) ($current['portal_reference'] ?? '') !== $portalReference) {
+            $changes[] = 'portal_reference changed';
         }
-        
-        return true;
+        if ((string) ($current['prn'] ?? '') !== (string) ($decision['prn'] ?? '')) {
+            $changes[] = 'prn: ' . ($current['prn'] ?? 'null') . ' -> ' . ($decision['prn'] ?? 'null');
+        }
+        if ((string) ($current['verification_status'] ?? '') !== $decision['verification_status']) {
+            $changes[] = "verification_status: {$current['verification_status']} -> {$decision['verification_status']}";
+        }
+        if ((string) ($current['state_registration_number'] ?? '') !== (string) ($decision['state_registration_number'] ?? '')) {
+            $changes[] = 'state_registration_number changed';
+        }
+        return $changes;
     }
 }
 
-(new SidhSyncCommand())->run($argv);
+try {
+    (new SidhSyncCommand())->run(array_slice($argv, 1));
+} catch (Throwable $error) {
+    fwrite(STDERR, $error->getMessage() . PHP_EOL);
+    exit(1);
+}

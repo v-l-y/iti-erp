@@ -6,6 +6,26 @@ require_once __DIR__ . '/../../Core/bootstrap.php';
 final class InstituteOperationsApi extends ApiModule
 {
 
+    /**
+     * Accept a JSON integer or a digit-only string. FILTER_VALIDATE_INT also accepts booleans and
+     * floats, which would silently turn true into ID 1.
+     */
+    private static function integerValue(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value;
+        }
+        if (!is_string($value) || preg_match('/\A[0-9]+\z/', $value) !== 1) {
+            return null;
+        }
+        $digits = ltrim($value, '0');
+        if ($digits === '') {
+            return 0;
+        }
+        $integer = (int) $digits;
+        return (string) $integer === $digits ? $integer : null;
+    }
+
 
     public function listGlobalMasters(array $session, string $kind): never
     {
@@ -59,8 +79,8 @@ final class InstituteOperationsApi extends ApiModule
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'units.manage');
         $body = $this->validatedBody();
-        $tradeId = filter_var($body['cts_trade_id'] ?? null, FILTER_VALIDATE_INT);
-        $unitNumber = filter_var($body['unit_number'] ?? null, FILTER_VALIDATE_INT);
+        $tradeId = self::integerValue($body['cts_trade_id'] ?? null);
+        $unitNumber = self::integerValue($body['unit_number'] ?? null);
         $orderNumber = isset($body['affiliation_order_number'])
             ? trim((string) $body['affiliation_order_number']) : null;
         if (!$tradeId || !$unitNumber || $unitNumber < 1 || $unitNumber > 40
@@ -117,8 +137,8 @@ final class InstituteOperationsApi extends ApiModule
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'units.manage');
         $body = $this->validatedBody();
-        $unitId = filter_var($body['trade_unit_id'] ?? null, FILTER_VALIDATE_INT);
-        $shiftId = filter_var($body['shift_id'] ?? null, FILTER_VALIDATE_INT);
+        $unitId = self::integerValue($body['trade_unit_id'] ?? null);
+        $shiftId = self::integerValue($body['shift_id'] ?? null);
         $dst = $body['is_dst_affiliated'] ?? null;
         if (!$unitId || !$shiftId || !in_array($dst, [true, false, 0, 1, '0', '1'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'ITSU details do not match the schema.', 422);

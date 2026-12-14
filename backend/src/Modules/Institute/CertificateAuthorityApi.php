@@ -5,24 +5,28 @@ require_once __DIR__ . '/../../Core/bootstrap.php';
 
 final class CertificateAuthorityApi extends ApiModule
 {
+    private const CATEGORIES = ['BC', 'EBC', 'SC', 'ST', 'EWS'];
+    private const DEFAULT_STATE = 'Bihar';
+    private const MAX_NOTES_BYTES = 65535;
+
     public function listAuthorities(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $category = $this->request->query('category');
-        
+
         $where = ['institute_id = ?'];
         $params = [$instituteId];
-        
-        if ($category && in_array($category, ['BC','EBC','SC','ST','EWS'], true)) {
+
+        if ($category && in_array($category, self::CATEGORIES, true)) {
             $where[] = 'category = ?';
             $params[] = $category;
         }
-        
+
         $sql = "SELECT id, category, authority_name, authority_code, designation, district, state, is_active, valid_from, valid_to, notes, created_at
                 FROM certificate_issuing_authorities
                 WHERE " . implode(' AND ', $where) . "
                 ORDER BY category, authority_name";
-        
+
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         ApiResponse::json(['data' => $stmt->fetchAll()]);
@@ -32,35 +36,23 @@ final class CertificateAuthorityApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'institute.manage');
-        
+
         $body = $this->validatedBody();
         $category = $body['category'] ?? null;
-        $authorityName = trim((string) ($body['authority_name'] ?? ''));
-        $authorityCode = $body['authority_code'] ?? null;
-        $authorityCode = $authorityCode !== '' ? trim($authorityCode) : null;
-        $designation = $body['designation'] ?? null;
-        $designation = $designation !== '' ? trim($designation) : null;
-        $district = $body['district'] ?? null;
-        $district = $district !== '' ? trim($district) : null;
-        $state = $body['state'] ?? 'Bihar';
-        $state = $state !== '' ? trim($state) : 'Bihar';
-        $isActive = $body['is_active'] ?? true;
-        $validFrom = $body['valid_from'] ?? null;
-        $validTo = $body['valid_to'] ?? null;
-        $notes = $body['notes'] ?? null;
-        $notes = $notes !== '' ? trim($notes) : null;
-        
-        if (!in_array($category, ['BC','EBC','SC','ST','EWS'], true)
-            || $authorityName === '' || strlen($authorityName) > 200
-            || ($authorityCode !== null && strlen($authorityCode) > 50)
-            || ($designation !== null && strlen($designation) > 100)
-            || ($district !== null && strlen($district) > 100)
-            || !$validFrom || !DateValue::isValid($validFrom)
-            || ($validTo !== null && !DateValue::isValid($validTo))
-            || ($validTo !== null && $validTo < $validFrom)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Certificate authority details are invalid.', 422);
+        if (!is_string($category) || !in_array($category, self::CATEGORIES, true)) {
+            $this->invalid();
         }
-        
+        $authorityName = $this->requiredText($body['authority_name'] ?? null, 200);
+        $authorityCode = $this->nullableText($body['authority_code'] ?? null, 50);
+        $designation = $this->nullableText($body['designation'] ?? null, 100);
+        $district = $this->nullableText($body['district'] ?? null, 100);
+        $state = array_key_exists('state', $body) ? $this->stateValue($body['state']) : self::DEFAULT_STATE;
+        $isActive = array_key_exists('is_active', $body) ? $this->booleanValue($body['is_active']) : true;
+        $validFrom = $this->requiredDate($body['valid_from'] ?? null);
+        $validTo = $this->nullableDate($body['valid_to'] ?? null);
+        $notes = $this->nullableNotes($body['notes'] ?? null);
+        $this->assertDateRange($validFrom, $validTo);
+
         try {
             $stmt = $this->db->prepare(
                 "INSERT INTO certificate_issuing_authorities 
@@ -68,7 +60,7 @@ final class CertificateAuthorityApi extends ApiModule
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
             $stmt->execute([
-                $instituteId, $category, $authorityName, $authorityCode, $designation, $district, $state, 
+                $instituteId, $category, $authorityName, $authorityCode, $designation, $district, $state,
                 $isActive ? 1 : 0, $validFrom, $validTo, $notes, $session['user_id']
             ]);
         } catch (PDOException $error) {
@@ -77,7 +69,7 @@ final class CertificateAuthorityApi extends ApiModule
             }
             throw $error;
         }
-        
+
         $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_CREATED', 'SUCCESS');
         ApiResponse::json(['id' => (int) $this->db->lastInsertId()], 201);
     }
@@ -86,58 +78,89 @@ final class CertificateAuthorityApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'institute.manage');
-        
+
         $body = $this->validatedBody();
-        $authorityName = trim((string) ($body['authority_name'] ?? ''));
-        $authorityCode = $body['authority_code'] ?? null;
-        $authorityCode = $authorityCode !== '' ? trim($authorityCode) : null;
-        $designation = $body['designation'] ?? null;
-        $designation = $designation !== '' ? trim($designation) : null;
-        $district = $body['district'] ?? null;
-        $district = $district !== '' ? trim($district) : null;
-        $state = $body['state'] ?? 'Bihar';
-        $state = $state !== '' ? trim($state) : 'Bihar';
-        $isActive = $body['is_active'] ?? null;
-        $validFrom = $body['valid_from'] ?? null;
-        $validTo = $body['valid_to'] ?? null;
-        $notes = $body['notes'] ?? null;
-        $notes = $notes !== '' ? trim($notes) : null;
-        
+
+        $existingQuery = $this->db->prepare(
+            'SELECT category, authority_name, authority_code, designation, district, state, is_active, valid_from, valid_to, notes
+             FROM certificate_issuing_authorities WHERE id = ? AND institute_id = ?'
+        );
+        $existingQuery->execute([$authorityId, $instituteId]);
+        $existing = $existingQuery->fetch(PDO::FETCH_ASSOC);
+        if (!$existing) {
+            ApiResponse::error('AUTHORITY_NOT_FOUND', 'Certificate authority not found.', 404);
+        }
+
+        // Category is fixed for an existing authority; only the create payload selects it.
         $updates = [];
         $params = [];
-        
-        if ($authorityName !== '') { $updates[] = 'authority_name = ?'; $params[] = $authorityName; }
-        if ($authorityCode !== null) { $updates[] = 'authority_code = ?'; $params[] = $authorityCode; }
-        if ($designation !== null) { $updates[] = 'designation = ?'; $params[] = $designation; }
-        if ($district !== null) { $updates[] = 'district = ?'; $params[] = $district; }
-        if ($state !== 'Bihar' || $state !== '') { $updates[] = 'state = ?'; $params[] = $state; }
-        if ($isActive !== null) { $updates[] = 'is_active = ?'; $params[] = $isActive ? 1 : 0; }
-        if ($validFrom !== null) { $updates[] = 'valid_from = ?'; $params[] = $validFrom; }
-        if ($validTo !== null) { $updates[] = 'valid_to = ?'; $params[] = $validTo; }
-        if ($notes !== null) { $updates[] = 'notes = ?'; $params[] = $notes; }
-        
+
+        if (array_key_exists('authority_name', $body)) {
+            $updates[] = 'authority_name = ?';
+            $params[] = $this->requiredText($body['authority_name'], 200);
+        }
+        if (array_key_exists('authority_code', $body)) {
+            $updates[] = 'authority_code = ?';
+            $params[] = $this->nullableText($body['authority_code'], 50);
+        }
+        if (array_key_exists('designation', $body)) {
+            $updates[] = 'designation = ?';
+            $params[] = $this->nullableText($body['designation'], 100);
+        }
+        if (array_key_exists('district', $body)) {
+            $updates[] = 'district = ?';
+            $params[] = $this->nullableText($body['district'], 100);
+        }
+        if (array_key_exists('state', $body)) {
+            $updates[] = 'state = ?';
+            $params[] = $this->stateValue($body['state']);
+        }
+        if (array_key_exists('is_active', $body)) {
+            $updates[] = 'is_active = ?';
+            $params[] = $this->booleanValue($body['is_active']) ? 1 : 0;
+        }
+        if (array_key_exists('valid_from', $body) || array_key_exists('valid_to', $body)) {
+            $validFrom = array_key_exists('valid_from', $body)
+                ? $this->requiredDate($body['valid_from'])
+                : (string) $existing['valid_from'];
+            $validTo = array_key_exists('valid_to', $body)
+                ? $this->nullableDate($body['valid_to'])
+                : ($existing['valid_to'] === null ? null : (string) $existing['valid_to']);
+            $this->assertDateRange($validFrom, $validTo);
+            if (array_key_exists('valid_from', $body)) {
+                $updates[] = 'valid_from = ?';
+                $params[] = $validFrom;
+            }
+            if (array_key_exists('valid_to', $body)) {
+                $updates[] = 'valid_to = ?';
+                $params[] = $validTo;
+            }
+        }
+        if (array_key_exists('notes', $body)) {
+            $updates[] = 'notes = ?';
+            $params[] = $this->nullableNotes($body['notes']);
+        }
+
         if ($updates === []) {
             ApiResponse::error('VALIDATION_FAILED', 'No fields to update.', 422);
         }
-        
+
         $params[] = $authorityId;
         $params[] = $instituteId;
-        
-        $sql = "UPDATE certificate_issuing_authorities SET " . implode(', ', $updates) . " WHERE id = ? AND institute_id = ?";
-        
+
+        $sql = 'UPDATE certificate_issuing_authorities SET ' . implode(', ', $updates) . ' WHERE id = ? AND institute_id = ?';
+
         try {
             $stmt = $this->db->prepare($sql);
             $stmt->execute($params);
-            if ($stmt->rowCount() === 0) {
-                ApiResponse::error('AUTHORITY_NOT_FOUND', 'Certificate authority not found.', 404);
-            }
+            // A no-op update reports rowCount() 0 on MySQL; existence was checked above, so do not turn it into a 404.
         } catch (PDOException $error) {
             if ((string) $error->getCode() === '23000') {
                 ApiResponse::error('AUTHORITY_EXISTS', 'This authority already exists for this category.', 409);
             }
             throw $error;
         }
-        
+
         $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_UPDATED', 'SUCCESS');
         ApiResponse::json(['ok' => true]);
     }
@@ -146,22 +169,140 @@ final class CertificateAuthorityApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'institute.manage');
-        
+
         // Check if authority is in use
         $check = $this->db->prepare("SELECT 1 FROM admissions WHERE bc_ebc_certificate_authority_id = ? AND institute_id = ? LIMIT 1");
         $check->execute([$authorityId, $instituteId]);
         if ($check->fetchColumn()) {
             ApiResponse::error('AUTHORITY_IN_USE', 'Cannot delete: authority is referenced by admissions.', 409);
         }
-        
+
         $stmt = $this->db->prepare("DELETE FROM certificate_issuing_authorities WHERE id = ? AND institute_id = ?");
         $stmt->execute([$authorityId, $instituteId]);
         if ($stmt->rowCount() === 0) {
             ApiResponse::error('AUTHORITY_NOT_FOUND', 'Certificate authority not found.', 404);
         }
-        
+
         $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_DELETED', 'SUCCESS');
         ApiResponse::json(['ok' => true]);
+    }
+
+    /**
+     * Validation shared by create and update. All methods respond with the same generic 422 on invalid input.
+     */
+    private function invalid(): never
+    {
+        ApiResponse::error('VALIDATION_FAILED', 'Certificate authority details are invalid.', 422);
+    }
+
+    private function assertTextLength(string $value, int $max): void
+    {
+        $length = Text::length($value);
+        if ($length === false || $length > $max) {
+            $this->invalid();
+        }
+    }
+
+    private function requiredText(mixed $value, int $max): string
+    {
+        if (!is_string($value)) {
+            $this->invalid();
+        }
+        $value = trim($value);
+        if ($value === '') {
+            $this->invalid();
+        }
+        $this->assertTextLength($value, $max);
+        return $value;
+    }
+
+    private function nullableText(mixed $value, int $max): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value)) {
+            $this->invalid();
+        }
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+        $this->assertTextLength($value, $max);
+        return $value;
+    }
+
+    private function nullableNotes(mixed $value): ?string
+    {
+        $notes = $this->nullableText($value, 50000);
+        if ($notes !== null && strlen($notes) > self::MAX_NOTES_BYTES) {
+            $this->invalid();
+        }
+        return $notes;
+    }
+
+    private function stateValue(mixed $value): string
+    {
+        if ($value === null) {
+            return self::DEFAULT_STATE;
+        }
+        if (!is_string($value)) {
+            $this->invalid();
+        }
+        $value = trim($value);
+        if ($value === '') {
+            return self::DEFAULT_STATE;
+        }
+        $this->assertTextLength($value, 100);
+        return $value;
+    }
+
+    private function booleanValue(mixed $value): bool
+    {
+        if (is_bool($value)) {
+            return $value;
+        }
+        if (in_array($value, [0, 1, '0', '1'], true)) {
+            return $value === 1 || $value === '1';
+        }
+        $this->invalid();
+    }
+
+    private function requiredDate(mixed $value): string
+    {
+        if (!is_string($value)) {
+            $this->invalid();
+        }
+        $value = trim($value);
+        if (!DateValue::isValid($value)) {
+            $this->invalid();
+        }
+        return $value;
+    }
+
+    private function nullableDate(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value)) {
+            $this->invalid();
+        }
+        $value = trim($value);
+        if ($value === '') {
+            return null;
+        }
+        if (!DateValue::isValid($value)) {
+            $this->invalid();
+        }
+        return $value;
+    }
+
+    private function assertDateRange(string $validFrom, ?string $validTo): void
+    {
+        if ($validTo !== null && $validTo < $validFrom) {
+            $this->invalid();
+        }
     }
 
     public function certificateAuthorityRoutes(string $method, string $path, ?array $session): bool
@@ -173,7 +314,7 @@ final class CertificateAuthorityApi extends ApiModule
             if ($method === 'POST') { $this->createAuthority($session, $instituteId); }
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
-        
+
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/certificate-authorities/([1-9][0-9]*)$#', $path, $matches) === 1) {
             if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
             $instituteId = (int) $matches[1];
@@ -182,7 +323,7 @@ final class CertificateAuthorityApi extends ApiModule
             if ($method === 'DELETE') { $this->deleteAuthority($session, $instituteId, $authorityId); }
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
-        
+
         return false;
     }
 }

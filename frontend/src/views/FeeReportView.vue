@@ -19,7 +19,10 @@ const loadedAt = ref('')
 const activeTab = ref('overview')
 
 async function loadReport() {
-  if (!session.activeInstitute?.id) return
+  if (!session.activeInstitute?.id) {
+    loading.value = false
+    return
+  }
   try {
     loading.value = true
     error.value = ''
@@ -456,5 +459,7 @@ const metrics = computed(() => data.value ? [
         </template>
       </Card>
     </div>
+
+    <Message v-else severity="info" :closable="false">Select an institute to view the fee collection report.</Message>
   </div>
 </template>

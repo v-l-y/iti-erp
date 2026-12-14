@@ -319,4 +319,31 @@ final class EmailService
             $this->supportName()
         );
     }
+
+    /**
+     * Send a student portal activation link. The student chooses their own password on activation;
+     * the institute creator never receives the password or this token.
+     */
+    public function sendStudentActivation(string $toEmail, string $toName, string $username, string $activationToken, int $expiryHours = 24, ?string $instituteName = null): bool
+    {
+        $label = $this->label($instituteName);
+        // The code travels in the URL fragment, which browsers never send to the server.
+        $activationUrl = $this->config['app_url'] . '/login#invite_token=' . rawurlencode($activationToken);
+        $template = $this->renderTemplate('student-activation', [
+            'toName' => $toName,
+            'username' => $username,
+            'activationUrl' => $activationUrl,
+            'expiryHours' => $expiryHours,
+            'appName' => $label,
+            'appUrl' => $this->config['app_url'],
+        ]);
+        return $this->send(
+            [['email' => $toEmail, 'name' => $toName]],
+            $label . ': activate your student account',
+            $template['html'],
+            $template['text'],
+            $this->config['administrator_email'],
+            $this->supportName()
+        );
+    }
 }

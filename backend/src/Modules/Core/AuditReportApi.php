@@ -152,28 +152,21 @@ final class AuditReportApi extends ApiModule
         $feeData = $feeSensitive->fetchAll();
 
         // --- Login History ---
-        // auth_login_attempts doesn't have institute_id; filter by this institute's active users
-        $userIds = $pdo->prepare(
-            "SELECT u.id FROM users u
-             JOIN user_institute_roles m ON m.user_id = u.id
-             WHERE m.institute_id = ? AND m.status = 'ACTIVE'"
+        // Login attempts are attributed to an institute only when the resolved account belongs to
+        // exactly one active institute at sign-in time. Never infer visibility from a user who may
+        // also belong to other institutes: this report returns rows attributed to this institute only.
+        $loginStmt = $pdo->prepare(
+            "SELECT la.id, la.normalized_identifier_hash, la.outcome, la.attempted_at,
+                    INET6_NTOA(la.ip_address) AS ip_address, la.user_agent_summary,
+                    u.username, u.email
+             FROM auth_login_attempts la
+             LEFT JOIN users u ON u.id = la.user_id
+             WHERE la.institute_id = ?
+             ORDER BY la.attempted_at DESC, la.id DESC
+             LIMIT 100"
         );
-        $userIds->execute([$instituteId]);
-        $ids = $userIds->fetchAll(PDO::FETCH_COLUMN);
-        $loginData = [];
-        if ($ids) {
-            $placeholders = implode(',', array_fill(0, count($ids), '?'));
-            $loginStmt = $pdo->prepare(
-                "SELECT la.id, la.normalized_identifier_hash, la.outcome, la.attempted_at, INET6_NTOA(la.ip_address) AS ip_address, la.user_agent_summary,
-                        u.username, u.email
-                     FROM auth_login_attempts la
-                     LEFT JOIN users u ON u.id = la.user_id
-                     WHERE la.user_id IN ({$placeholders})
-                     ORDER BY la.attempted_at DESC LIMIT 100"
-            );
-            $loginStmt->execute($ids);
-            $loginData = $loginStmt->fetchAll();
-        }
+        $loginStmt->execute([$instituteId]);
+        $loginData = $loginStmt->fetchAll();
 
         // --- Event Code Summary ---
         $eventSummary = $pdo->prepare(

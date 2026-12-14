@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/../../Core/AdmissionPortalPolicy.php';
 require_once __DIR__ . '/../Fees/FeeApi.php';
 
 final class AcademicAdmissionApi extends ApiModule
@@ -333,6 +334,13 @@ final class AcademicAdmissionApi extends ApiModule
     public function admissions(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
+        $where = 'a.institute_id = ?';
+        $params = [$instituteId];
+        $batchId = $this->request->integerQuery('batch_id');
+        if ($batchId !== null) {
+            $where .= ' AND a.batch_id = ?';
+            $params[] = $batchId;
+        }
         $this->respondList(
             "SELECT a.id, a.application_number, a.student_id, st.full_name, st.mobile_number,
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
@@ -347,7 +355,7 @@ final class AcademicAdmissionApi extends ApiModule
                             JOIN cts_trades t ON t.id = u.cts_trade_id
                             WHERE q.id = a.eligibility_qualification_id AND (q.qualification_level = 'OTHER'
                               OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis IN ('VOCATIONAL_SAME_SECTOR', 'EQUIVALENT')))) AS eligibility_needs_verification",
-            self::ADMISSION_FROM, 'a.institute_id = ?', [$instituteId], 'a.created_at DESC, a.id DESC',
+            self::ADMISSION_FROM, $where, $params, 'a.created_at DESC, a.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.iticat_roll_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
             ['admission_status' => 'a.admission_status', 'portal_status' => 'a.portal_status'],
         );
@@ -725,9 +733,10 @@ final class AcademicAdmissionApi extends ApiModule
             $qualification = $levels[0] ?? null;
         }
         // The undertakings are printed with the saved application, so "not signed yet" (false) saves; approval needs both.
-        if (!is_bool($body['admission_undertaking'] ?? null)) {
-            ApiResponse::error('UNDERTAKING_REQUIRED', 'Say whether the signed admission undertaking of the trainee is on file.', 422,
-                ['fields' => ['admission_undertaking' => 'Answer Yes or No.']]);
+        $admissionUndertaking = $body['admission_undertaking'] ?? false;
+        if (!is_bool($admissionUndertaking)) {
+            ApiResponse::error('UNDERTAKING_REQUIRED', 'Answer Yes or No when the signed admission undertaking status is provided.', 422,
+                ['fields' => ['admission_undertaking' => 'Answer Yes or No when provided.']]);
         }
         $declaration = $body['declaration'] ?? null;
         $declaredName = is_array($declaration) && is_string($declaration['declared_by_name'] ?? null) ? trim($declaration['declared_by_name']) : '';
@@ -753,7 +762,7 @@ final class AcademicAdmissionApi extends ApiModule
             'eligibility_qualification' => $eligibility,
             'subject_marks_missing' => $subjectMarksMissing,
             'declaration' => ['declared_by' => $declaration['declared_by'], 'declared_by_name' => $declaredName],
-            'admission_undertaking' => $body['admission_undertaking'],
+            'admission_undertaking' => $admissionUndertaking,
             'dgt_session_code' => $sessionCode,
             'admitted_on' => $admittedOn,
             'trainee_type' => $traineeType,
@@ -893,12 +902,13 @@ final class AcademicAdmissionApi extends ApiModule
         if ($bank['bank_account_number'] !== null && !preg_match('/^[0-9]{9,18}$/D', $bank['bank_account_number'])) $fail('bank_account_number', 'Bank account number is 9 to 18 digits.');
 
         // 8-9. Medical fitness, hostel, anti-ragging undertaking and place of declaration.
-        $medical = $body['medical_fitness_certified'] ?? null;
-        if (!is_bool($medical)) $fail('medical_fitness_certified', 'Say whether the medical fitness certificate has been received.');
+        $medical = $body['medical_fitness_certified'] ?? false;
+        if (!is_bool($medical)) $fail('medical_fitness_certified', 'Answer Yes or No when the medical fitness status is provided.');
         $hostel = $body['hostel_required'] ?? null;
         if ($hostel !== null && !is_bool($hostel)) $fail('hostel_required', 'Answer Yes or No.');
-        if (!is_bool($body['anti_ragging_undertaking'] ?? null)) {
-            $fail('anti_ragging_undertaking', 'Say whether the signed anti-ragging undertaking is on file.', 'UNDERTAKING_REQUIRED');
+        $antiRaggingUndertaking = $body['anti_ragging_undertaking'] ?? false;
+        if (!is_bool($antiRaggingUndertaking)) {
+            $fail('anti_ragging_undertaking', 'Answer Yes or No when the signed anti-ragging undertaking status is provided.', 'UNDERTAKING_REQUIRED');
         }
         $place = self::optionalText(is_array($body['declaration'] ?? null) ? ($body['declaration']['place'] ?? null) : null, 100);
         if ($place === null) $fail('declared_place', 'Enter the place where the declaration is signed.', 'DECLARATION_REQUIRED');
@@ -918,7 +928,7 @@ final class AcademicAdmissionApi extends ApiModule
                 'residential_certificate_number' => $domicile ? $residential : null,
                 'other_quota' => $quota, 'other_quota_detail' => $quota === 'NONE' ? null : $quotaDetail,
                 'medical_fitness_certified' => $medical, 'hostel_required' => $hostel,
-                'anti_ragging_undertaking' => $body['anti_ragging_undertaking'], 'declared_place' => $place,
+                'anti_ragging_undertaking' => $antiRaggingUndertaking, 'declared_place' => $place,
             ],
         ];
     }
@@ -1148,6 +1158,14 @@ final class AcademicAdmissionApi extends ApiModule
             ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']}", 422,
                 ['fields' => ['eligibility_qualification' => "Needs {$trade['entry_qualification']}"]]);
         }
+        // 12th and Diploma share a rank for ordering only: a Diploma counts for a 12th-entry trade
+        // only when the trainee's record is the equivalent qualification route.
+        if ($level === 'DIPLOMA' && $trade['entry_qualification_level'] === '12TH'
+            && ($eligibility['subject_basis'] ?? null) !== 'EQUIVALENT') {
+            $text = "A Diploma is accepted for {$trade['trade_name']} (a 12th-entry trade) only as an equivalent qualification.";
+            ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', $text, 422,
+                ['fields' => ['eligibility_qualification' => $text]]);
+        }
         if ($subjectMarksMissing !== [] && $trade['entry_subject_rule'] === 'SCIENCE_MATHEMATICS') {
             ApiResponse::error('SUBJECT_MARKS_REQUIRED', 'Enter the Science and Mathematics marks of the 10th.', 422,
                 ['fields' => ['qualifications' => 'Enter the Science and Mathematics marks of the 10th.']]);
@@ -1274,7 +1292,7 @@ final class AcademicAdmissionApi extends ApiModule
      *
      * @return array{id: int, application_number: string, student_id: int, admission_status: string}
      */
-    public function saveNewAdmission(int $instituteId, int $actorId, array $body): array
+    public function saveNewAdmission(int $instituteId, int $actorId, array $body, ?callable $afterInsert = null): array
     {
         $admission = $this->validateAdmissionPayload($body);
         $batchId = $admission['batch_id'];
@@ -1421,6 +1439,9 @@ final class AcademicAdmissionApi extends ApiModule
                  VALUES (?, NULL, 'PENDING', ?)"
             );
             $history->execute([$admissionId, $actorId]);
+            // The bulk importer uses this hook to mark its item in the same transaction as the admission,
+            // so an interrupted import can recognise the admission it already created.
+            if ($afterInsert !== null) $afterInsert($admissionId, $studentId, $applicationNumber);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -1602,6 +1623,7 @@ final class AcademicAdmissionApi extends ApiModule
             'uq_student_uid' => ['UID_IN_USE', 'uid_number', 'This Aadhaar number is already recorded for a trainee in this institute.'],
             'uq_student_apaar' => ['APAAR_IN_USE', 'apaar_id', 'This APAAR ID is already recorded for another trainee in this institute.'],
             'uq_admission_srn' => ['SRN_IN_USE', 'state_registration_number', 'This State Registration Number is already recorded on another admission.'],
+            'uq_admission_active_iticat_roll' => ['ITICAT_ROLL_IN_USE', 'iticat_roll_number', 'This ITICAT roll number is already on another admission of this institute.'],
         ] as $key => [$code, $field, $text]) {
             if (str_contains($message, $key)) {
                 ApiResponse::error($code, $text, 409, ['fields' => [$field => $text]]);
@@ -1641,45 +1663,19 @@ final class AcademicAdmissionApi extends ApiModule
             if (!$admission) {
                 ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
             }
-            if (!in_array($admission['admission_status'], ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)
-                || ($admission['portal_status'] === 'SIDH_VERIFIED' && $status !== 'SIDH_VERIFIED')) {
+            $decision = AdmissionPortalPolicy::decide($admission, [
+                'portal_status' => $status,
+                'prn' => $prn,
+                'state_registration_number' => $srn,
+            ]);
+            if (!$decision['ok']) {
                 $pdo->rollBack();
-                ApiResponse::error('INVALID_PORTAL_TRANSITION', 'This admission cannot receive the selected portal status.', 409);
+                ApiResponse::error($decision['code'], $decision['message'], $decision['status'],
+                    $decision['fields'] === [] ? [] : ['fields' => $decision['fields']]);
             }
-            if ($status === 'SIDH_VERIFIED' && $admission['prn'] !== null && $admission['prn'] !== $prn) {
-                $pdo->rollBack();
-                ApiResponse::error('OFFICIAL_PRN_LOCKED', 'The recorded PRN is retained. Resolve discrepancies through the official SIDH process.', 409);
-            }
-            if ($srn !== null && $admission['state_registration_number'] !== null && $admission['state_registration_number'] !== $srn) {
-                $pdo->rollBack();
-                ApiResponse::error('OFFICIAL_SRN_LOCKED', 'The recorded State Registration Number is retained. Resolve discrepancies through the state portal.', 409);
-            }
-            // DGT CTS calendar 2026 paras 6.1(b)/6.2(b): the trainee's SIDH account needs a unique mobile number and email,
-            // so an older application saved without an email needs one before the DET upload.
-            if ($admission['email'] === null && in_array($status, ['MIGRATED', 'SIDH_VERIFIED'], true)) {
-                $pdo->rollBack();
-                ApiResponse::error('EMAIL_REQUIRED_FOR_PORTAL', 'Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account.', 422,
-                    ['fields' => ['portal_status' => 'Add the trainee email first.']]);
-            }
-            // An uploaded application can no longer be edited here, so its undertakings are completed first; otherwise
-            // its approval would wait for an edit that is not allowed.
-            if ($admission['admission_status'] !== 'APPROVED' && $admission['admission_source'] !== null && in_array($status, ['MIGRATED', 'SIDH_VERIFIED'], true)
-                && (!(int) $admission['admission_undertaking'] || !(int) $admission['anti_ragging_undertaking'])) {
-                $pdo->rollBack();
-                ApiResponse::error('UNDERTAKING_REQUIRED', 'Record the signed admission undertaking and anti-ragging undertaking (edit the application) before the DET / SIDH upload.', 422,
-                    ['fields' => ['portal_status' => 'Record the signed undertakings first.']]);
-            }
-            $srn ??= $admission['state_registration_number'];
-            if ($srn === null && in_array($status, ['MIGRATED', 'SIDH_VERIFIED'], true)) {
-                $pdo->rollBack();
-                ApiResponse::error('SRN_REQUIRED', 'Enter the State Registration Number issued by the state portal.', 422);
-            }
-            $verification = $status === 'SIDH_VERIFIED' ? 'VERIFIED' : 'PENDING';
-            if ($admission['admission_status'] === 'APPROVED' && $status !== 'SIDH_VERIFIED') {
-                // Local institute approval and official portal verification are separate.
-                $verification = $admission['verification_status'];
-                $prn = $admission['prn'];
-            }
+            $verification = $decision['verification_status'];
+            $prn = $decision['prn'];
+            $srn = $decision['state_registration_number'];
             $save = $pdo->prepare(
                 'UPDATE admissions SET portal_status = ?, portal_reference = ?, portal_updated_at = UTC_TIMESTAMP(),
                         portal_updated_by = ?, verification_status = ?, prn = ?, state_registration_number = ? WHERE institute_id = ? AND id = ?'
@@ -1729,7 +1725,7 @@ final class AcademicAdmissionApi extends ApiModule
         $feeAccount = null;
         try {
             $query = $pdo->prepare(
-                "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on,
+                "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on, a.iticat_roll_number,
                         a.portal_status, a.prn, a.admission_undertaking, a.anti_ragging_undertaking, a.admission_source, a.declaration_accepted, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
                         s.highest_qualification, q.qualification_level, q.subject_basis, q.result_type, q.mathematics_passed, q.science_passed
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
@@ -1770,9 +1766,9 @@ final class AcademicAdmissionApi extends ApiModule
                     $pdo->rollBack();
                     ApiResponse::error('UNDERTAKING_REQUIRED', 'Record the signed admission undertaking and anti-ragging undertaking (edit the application) before approving it.', 422);
                 }
-                // Selected candidates are admitted only after being declared medically fit (owner's field list, 9 December 2026);
-                // applications saved before the question was asked (NULL) are not blocked.
-                if ($admission['medical_fitness_certified'] !== null && !(int) $admission['medical_fitness_certified']) {
+                // Selected candidates are admitted only after being declared medically fit (owner's field list, 9 December 2026).
+                // Unanswered applications, including older NULL rows, are recorded as No and need the certificate before approval.
+                if (!(int) $admission['medical_fitness_certified']) {
                     $pdo->rollBack();
                     ApiResponse::error('MEDICAL_FITNESS_REQUIRED', 'Record the medical fitness certificate (edit the application) before approving it.', 422);
                 }
@@ -1787,6 +1783,9 @@ final class AcademicAdmissionApi extends ApiModule
                     $pdo->rollBack();
                     ApiResponse::error('RESULT_AWAITED', 'The result of the qualification used for trade eligibility is awaited. Record the result (edit the application) before approving it.', 422);
                 }
+                // Re-check the counselling roll inside the approval lock; the generated active-roll key
+                // also guards concurrent insert/update paths at the database level.
+                $this->requireFreeIticatRoll($instituteId, $admission['iticat_roll_number'], $admissionId);
                 // The batch lock ensures concurrent approvals share the same seat limit.
                 if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batch['seat_capacity']) {
                     ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
@@ -2019,10 +2018,10 @@ final class AcademicAdmissionApi extends ApiModule
         $stmt->execute([$admissionId, $instituteId]);
         $portal = $pdo->prepare(
             'SELECT h.id, h.event_type, h.portal_status, h.portal_reference, h.prn,
-                    h.recorded_at, u.username AS actor_name
+                    h.recorded_at, COALESCE(u.username, \'System sync\') AS actor_name
              FROM admission_portal_history h
              JOIN admissions a ON a.id = h.admission_id AND a.institute_id = h.institute_id
-             JOIN users u ON u.id = h.recorded_by
+             LEFT JOIN users u ON u.id = h.recorded_by
              WHERE h.admission_id = ? AND h.institute_id = ?
              ORDER BY h.recorded_at, h.id'
         );

@@ -283,55 +283,44 @@ async function createStudent() {
 
   // Create student membership (Principal only - users.manage)
   const username = `student_${randomBytes(4).toString('hex')}`;
-  const tempPass = 'StudentPass123!';
   const res = await withCsrf(principalSession.cookie, principalSession.csrf,
     `/api/institutes/${instituteId}/student-users`,
     {
-      email: studentEmail,
       username,
-      temporary_password: tempPass,
       permissions: ['student.profile.view', 'student.admission.view', 'student.fee_account.view', 'student.exam_results.view', 'student.certificate.view', 'student.payment_history.view'],
       application_number: applicationNumber
     });
   assertStatus(res, 201, 'Create Student membership');
+  assert(res.data?.status === 'INVITED', 'New student login is INVITED until the trainee activates it');
+  assert(!('temporary_password' in (res.data || {})) && !('token' in (res.data || {})) && !('activation_token' in (res.data || {})),
+    'Student creation response exposes no password or activation token');
   const membershipId = res.data.id;
   const studentUserId = res.data.user_id;
   studentId = res.data.student_id;
   log('Student membership created', true, `membership=${membershipId}, student_id=${studentId}`);
 
-  // Login as student and change temp password
-  const studentLogin = await req('/api/student/login', {
-    method: 'POST',
-    body: JSON.stringify({ identifier: studentEmail, password: tempPass })
-  });
-  if (studentLogin.status !== 200) {
-    const studentLoginMobile = await req('/api/student/login', {
-      method: 'POST',
-      body: JSON.stringify({ identifier: studentMobile, password: tempPass })
-    });
-    assertStatus(studentLoginMobile, 200, 'Student login with mobile');
-    studentSession = {
-      cookie: getSessionCookie(studentLoginMobile),
-      csrf: await getCsrf(getSessionCookie(studentLoginMobile))
-    };
-  } else {
-    studentSession = {
-      cookie: getSessionCookie(studentLogin),
-      csrf: await getCsrf(getSessionCookie(studentLogin))
-    };
-  }
-
-  // Change temporary password
+  // The activation link is emailed to the trainee in production. Tests request a fresh single-use
+  // token through the testing-only fixture instead of having the production API return it.
+  const activation = runPermissionFixture('issue-student-activation', studentUserId);
   const newPass = 'StudentPass456!';
-  const change = await withCsrf(studentSession.cookie, studentSession.csrf, '/api/auth/change-temporary-password', { new_password: newPass });
-  assertStatus(change, 200, 'Student change temporary password');
+  const activate = await req('/api/auth/activate', {
+    method: 'POST',
+    body: JSON.stringify({ token: activation.token, password: newPass })
+  });
+  assertStatus(activate, 200, 'Activate student account from single-use invitation');
 
-  // Re-login with new password
-  const studentRelogin = await req('/api/student/login', {
+  // Sign in with the trainee's registered email and the password chosen at activation.
+  let studentRelogin = await req('/api/student/login', {
     method: 'POST',
     body: JSON.stringify({ identifier: studentEmail, password: newPass })
   });
-  assertStatus(studentRelogin, 200, 'Student re-login with new password');
+  if (studentRelogin.status !== 200) {
+    studentRelogin = await req('/api/student/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier: studentMobile, password: newPass })
+    });
+  }
+  assertStatus(studentRelogin, 200, 'Student login after activation');
   studentSession = {
     cookie: getSessionCookie(studentRelogin),
     csrf: await getCsrf(getSessionCookie(studentRelogin))

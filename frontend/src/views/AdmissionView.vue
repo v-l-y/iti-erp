@@ -8,6 +8,7 @@ import { codeLabel, sessionLabel } from '../lib/labels'
 import { studentPermissionChoices } from '../lib/permissions'
 import { bilingual, bilingualText, dateOfBirthHint } from '../lib/admissionHindi'
 import { ref } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   requiredDocuments,
   resultPercent,
@@ -28,7 +29,17 @@ const SESSION_AGE_CUTOFFS = {
   2025: { date: '2011-09-01', label: '1 September 2025' },
   2026: { date: '2012-08-17', label: '17 August 2026' },
 }
-const admissionEndpoint = id => (id ? `/api/institutes/${id}/admissions` : null)
+const route = useRoute()
+const routeBatchId = () => {
+  const value = Number(route.query.batch_id)
+  return Number.isInteger(value) && value > 0 ? value : null
+}
+// A batch filter in the URL narrows the register (and every server-searched admission picker) to that batch.
+const admissionEndpoint = id => {
+  if (!id) return null
+  const batchId = routeBatchId()
+  return `/api/institutes/${id}/admissions${batchId ? `?batch_id=${batchId}` : ''}`
+}
 const editableAdmission = row =>
   ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status) &&
   ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status) &&
@@ -1101,14 +1112,14 @@ const officialFields = [
     defaultValue: 'REGULAR',
   },
   {
-    ...select('medical_fitness_certified', 'Medical fitness certificate received', yesNoOptions),
+    ...select('medical_fitness_certified', 'Medical fitness certificate received', yesNoOptions, false),
     defaultValue: 'No',
     hint: 'Required = Yes before Principal approval',
   },
   { ...select('hostel_required', 'Hostel required', yesNoOptions, false), defaultValue: 'No' },
   notes('undertaking_points', 'Admission undertaking', UNDERTAKING_POINTS),
   {
-    ...select('admission_undertaking', 'Signed admission undertaking on file', yesNoOptions),
+    ...select('admission_undertaking', 'Signed admission undertaking on file', yesNoOptions, false),
     defaultValue: 'No',
     hint: 'Print form, obtain signature, then set to Yes via Edit before approval',
   },
@@ -1195,7 +1206,7 @@ const officialFields = [
   select('declaration_accepted', 'Declaration accepted', yesNoOptions),
   notes('anti_ragging_points', 'Anti-ragging undertaking / रैगिंग विरोधी वचन', ANTI_RAGGING_POINTS),
   {
-    ...select('anti_ragging_undertaking', 'Signed anti-ragging undertaking on file', yesNoOptions),
+    ...select('anti_ragging_undertaking', 'Signed anti-ragging undertaking on file', yesNoOptions, false),
     defaultValue: 'No',
   },
   {
@@ -1464,7 +1475,6 @@ const application = {
   description: 'Admission applications with their batch, SRN and review status.',
   formDescription:
     'Choose the batch, then fill each section from the original documents. * indicates required fields. / बैच चुनें, फिर मूल दस्तावेज़ देखकर हर भाग भरें। * वाले खाने ज़रूरी हैं।',
-  formSectionNavigation: true,
   translate: bilingualText,
   confirmDiscard: true,
   endpoint: admissionEndpoint,
@@ -1473,7 +1483,7 @@ const application = {
   columns: ['application_number', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
   initialValues: (query, references) => {
     const id = Number(query.batch_id)
-    return id > 0 && references.batch_id?.some(item => Number(item.value) === id) ? { batch_id: id } : null
+    return query.new === '1' && id > 0 && references.batch_id?.some(item => Number(item.value) === id) ? { batch_id: id } : null
   },
   validate: validateApplication,
   toPayload: ({
@@ -1665,14 +1675,8 @@ const studentLoginDialog = ref(false)
 const studentLoginSaving = ref(false)
 const studentLoginError = ref('')
 const studentLoginCreated = ref(false)
-const studentLoginForm = ref({ application_number: '', email: '', username: '', temporary_password: '' })
+const studentLoginForm = ref({ application_number: '', email: '', username: '' })
 
-function temporaryPassword() {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*'
-  const bytes = new Uint8Array(16)
-  crypto.getRandomValues(bytes)
-  return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join('')
-}
 function suggestedUsername(row) {
   const base = String(row.application_number || `student${row.student_id || ''}`)
     .toLowerCase()
@@ -1696,25 +1700,19 @@ async function openStudentLogin(row) {
     application_number: row.application_number || '',
     email: detail.email || '',
     username: suggestedUsername(row),
-    temporary_password: temporaryPassword(),
   }
   studentLoginDialog.value = true
 }
-async function copyStudentPassword() {
-  try {
-    await navigator.clipboard.writeText(studentLoginForm.value.temporary_password)
-  } catch {
-    studentLoginError.value = 'Copy failed; select the password and copy it manually.'
-  }
-}
 async function createStudentLogin() {
   studentLoginError.value = ''
+  if (!studentLoginForm.value.email) {
+    studentLoginError.value = 'This trainee has no email address on record. Add the trainee email to the application before creating a student login.'
+    return
+  }
   studentLoginSaving.value = true
   try {
     await apiMutate(`/api/institutes/${session.activeInstitute?.id}/student-users`, {
-      email: studentLoginForm.value.email.trim(),
       username: studentLoginForm.value.username.trim(),
-      temporary_password: studentLoginForm.value.temporary_password,
       application_number: studentLoginForm.value.application_number,
       permissions: studentPermissionChoices.map(([code]) => code),
     })
@@ -2161,33 +2159,29 @@ const definition = {
 
   <Dialog v-model:visible="studentLoginDialog" modal header="Create student login" :style="{ width: 'min(600px, 96vw)' }">
     <form v-if="!studentLoginCreated" class="flex flex-column gap-3" @submit.prevent="createStudentLogin">
-      <p class="mt-0 text-color-secondary">Application {{ studentLoginForm.application_number }} · the login is created only after the sign-in details are emailed to the trainee.</p>
+      <p class="mt-0 text-color-secondary">An activation link is emailed to the trainee's registered email address. The student login becomes active only after the trainee opens the link and sets a password.</p>
       <div class="flex flex-column gap-2">
-        <label for="student-login-email">Email</label>
-        <InputText id="student-login-email" v-model="studentLoginForm.email" type="email" autocomplete="email" required />
+        <label for="student-login-application">Application number</label>
+        <InputText id="student-login-application" :model-value="studentLoginForm.application_number" readonly />
+      </div>
+      <div class="flex flex-column gap-2">
+        <label for="student-login-email">Trainee email</label>
+        <InputText id="student-login-email" :model-value="studentLoginForm.email" readonly />
+        <small v-if="!studentLoginForm.email" class="text-red-600">No email is recorded for this trainee. Add the trainee email to the application before creating a student login.</small>
       </div>
       <div class="flex flex-column gap-2">
         <label for="student-login-username">Username</label>
         <InputText id="student-login-username" v-model="studentLoginForm.username" autocomplete="off" required minlength="3" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9_]{2,49}" />
         <small class="text-color-secondary">Suggested from the application number; 3–50 letters, numbers or underscore.</small>
       </div>
-      <div class="flex flex-column gap-2">
-        <label for="student-login-password">Temporary password</label>
-        <div class="flex gap-2">
-          <InputText id="student-login-password" :model-value="studentLoginForm.temporary_password" readonly class="flex-1" />
-          <Button type="button" label="Copy" icon="pi pi-copy" severity="secondary" @click="copyStudentPassword" />
-          <Button type="button" label="New" icon="pi pi-refresh" severity="secondary" text @click="studentLoginForm.temporary_password = temporaryPassword()" />
-        </div>
-        <small class="text-color-secondary">At least 12 characters. The trainee must change it at first login.</small>
-      </div>
       <Message v-if="studentLoginError" severity="error" class="error-notice" :closable="false" role="alert">{{ studentLoginError }}</Message>
       <div class="flex justify-content-end gap-2">
         <Button label="Cancel" severity="secondary" type="button" @click="studentLoginDialog = false" />
-        <Button label="Create login" icon="pi pi-user-plus" type="submit" :loading="studentLoginSaving" />
+        <Button label="Create login" icon="pi pi-user-plus" type="submit" :loading="studentLoginSaving" :disabled="!studentLoginForm.email || studentLoginSaving" />
       </div>
     </form>
     <div v-else class="flex flex-column gap-3">
-      <Message severity="success" :closable="false" role="status">Student login created. The sign-in details were emailed to the trainee.</Message>
+      <Message severity="success" :closable="false" role="status">Activation link emailed to the trainee's registered email address. The student login becomes active only after the trainee opens the link and sets a password.</Message>
       <div class="flex justify-content-end">
         <Button label="Done" severity="secondary" @click="studentLoginDialog = false" />
       </div>

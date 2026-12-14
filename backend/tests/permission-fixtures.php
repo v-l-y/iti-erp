@@ -170,6 +170,42 @@ try {
         exit(0);
     }
 
+    if ($action === 'issue-student-activation') {
+        // Testing-only stand-in for the activation link that is emailed in production. The fixture
+        // guard at the top of this file already requires APP_ENV=testing and a dedicated disposable
+        // database. The token is single-use like the emailed one; the API never returns it.
+        $userId = filter_var($argv[2] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($userId === false) {
+            throw new InvalidArgumentException('A valid invited student user ID is required.');
+        }
+        $pdo->beginTransaction();
+        $eligible = $pdo->prepare(
+            "SELECT u.id FROM users u
+             JOIN students s ON s.user_id = u.id
+             JOIN user_institute_roles m ON m.user_id = u.id AND m.status = 'ACTIVE'
+             JOIN roles r ON r.id = m.role_id AND r.code = 'STUDENT'
+             WHERE u.id = ? AND u.status = 'INVITED'
+             FOR UPDATE"
+        );
+        $eligible->execute([$userId]);
+        if (!$eligible->fetchColumn()) {
+            throw new RuntimeException('Fixture can only issue an activation token for an INVITED linked student.');
+        }
+        $pdo->prepare(
+            "UPDATE password_reset_tokens SET invalidated_at = UTC_TIMESTAMP(6)
+             WHERE user_id = ? AND token_purpose = 'INVITATION'
+               AND consumed_at IS NULL AND invalidated_at IS NULL"
+        )->execute([$userId]);
+        $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $pdo->prepare(
+            "INSERT INTO password_reset_tokens (user_id, token_purpose, token_hash, created_at, expires_at)
+             VALUES (?, 'INVITATION', UNHEX(?), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
+        )->execute([$userId, hash('sha256', $token)]);
+        $pdo->commit();
+        echo json_encode(['token' => $token, 'user_id' => $userId], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
     throw new InvalidArgumentException('Unknown permission fixture action.');
 } catch (Throwable $error) {
     if ($pdo->inTransaction()) {

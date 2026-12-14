@@ -29,9 +29,9 @@ jobs:
 
       - name: Lint PHP files
         run: |
-          find backend/src -name '*.php' -exec php -l {} \;
-          find backend/bin -name '*.php' -exec php -l {} \;
-          find backend/routes -name '*.php' -exec php -l {} \;
+          set -euo pipefail
+          # find -exec does not fail the job; xargs propagates php -l's exit code.
+          find backend deploy/hostinger -type f -name '*.php' -print0 | xargs -0 -r -n1 php -l
           php -l backend/public/index.php
           php -l backend/public/router.php
 
@@ -157,8 +157,10 @@ jobs:
           DB_NAME: iti_erp_test
           DB_USER: root
           DB_PASSWORD: root
+          APP_ENV: testing
           APP_ORIGIN: http://127.0.0.1:5173
           AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET || 'test-csrf-secret-minimum-32-characters-long' }}
           JWT_SECRET: ${{ secrets.JWT_SECRET || 'test-jwt-secret-minimum-32-characters-long' }}
         run: |
           # Create test DB and apply schema
@@ -167,7 +169,7 @@ jobs:
           php backend/bin/apply-schema.php --database=iti_erp_test --yes
 
           # Seed minimal test data: roles, CTS trades, shifts, academic sessions/intakes
-          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql 2>/dev/null || true
+          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql
 
           # Start PHP built-in server
           php -S 127.0.0.1:8080 -t backend/public > /tmp/php-server.log 2>&1 &
@@ -192,14 +194,24 @@ jobs:
           DB_NAME: iti_erp_test
           DB_USER: root
           DB_PASSWORD: root
+          APP_ENV: testing
         run: |
-          # Use invite-principal.php or direct SQL to create a test principal
-          php backend/bin/invite-principal.php --email=principal@test.local --username=principal --password=PrincipalPass123! --institute=iti_erp_test || true
+          set -euo pipefail
+          # invite-principal.php now creates an INVITED account and prints its one-time token last.
+          php backend/bin/invite-principal.php principal@test.local principal > /tmp/invite-principal.out
+          ACTIVATION_TOKEN="$(tail -n 1 /tmp/invite-principal.out | tr -d '\r\n')"
+          test -n "$ACTIVATION_TOKEN"
+          curl -fsS -X POST http://127.0.0.1:8080/api/auth/activate \
+            -H 'Content-Type: application/json' \
+            -H 'Origin: http://127.0.0.1:5173' \
+            --data "{\"token\":\"${ACTIVATION_TOKEN}\",\"password\":\"PrincipalPass123!\"}"
 
       - name: Run API tests
         env:
           TEST_PRINCIPAL_EMAIL: principal@test.local
           TEST_PRINCIPAL_PASSWORD: PrincipalPass123!
+          TEST_DB_NAME: iti_erp_test
+          TEST_DB_DISPOSABLE: '1'
           API_BASE: http://127.0.0.1:8080
         working-directory: frontend
         run: npm run test:api
@@ -257,14 +269,16 @@ jobs:
           DB_NAME: iti_erp_test
           DB_USER: root
           DB_PASSWORD: root
+          APP_ENV: testing
           APP_ORIGIN: http://127.0.0.1:5173
           AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET || 'test-csrf-secret-minimum-32-characters-long' }}
           JWT_SECRET: ${{ secrets.JWT_SECRET || 'test-jwt-secret-minimum-32-characters-long' }}
         run: |
           for i in {1..30}; do mysqladmin ping -h 127.0.0.1 -u root -proot && break; sleep 2; done
           php backend/bin/create-db.php --database=iti_erp_test
           php backend/bin/apply-schema.php --database=iti_erp_test --yes
-          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql 2>/dev/null || true
+          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql
           php -S 127.0.0.1:8080 -t backend/public > /tmp/php-server.log 2>&1 &
           PHP_PID=$!
           echo "PHP_PID=$PHP_PID" >> $GITHUB_ENV
@@ -287,13 +301,41 @@ jobs:
           DB_NAME: iti_erp_test
           DB_USER: root
           DB_PASSWORD: root
+          APP_ENV: testing
         run: |
-          php backend/bin/invite-principal.php --email=principal@test.local --username=principal --password=PrincipalPass123! --institute=iti_erp_test || true
+          set -euo pipefail
+          # invite-principal.php now creates an INVITED account and prints its one-time token last.
+          php backend/bin/invite-principal.php principal@test.local principal > /tmp/invite-principal.out
+          ACTIVATION_TOKEN="$(tail -n 1 /tmp/invite-principal.out | tr -d '\r\n')"
+          test -n "$ACTIVATION_TOKEN"
+          curl -fsS -X POST http://127.0.0.1:8080/api/auth/activate \
+            -H 'Content-Type: application/json' \
+            -H 'Origin: http://127.0.0.1:5173' \
+            --data "{\"token\":\"${ACTIVATION_TOKEN}\",\"password\":\"PrincipalPass123!\"}"
+
+      - name: Create test institute for UI tests
+        run: |
+          set -euo pipefail
+          ORIGIN="http://127.0.0.1:5173"
+          curl -fsS -c /tmp/principal-cookies.txt \
+            -H "Origin: $ORIGIN" -H 'Content-Type: application/json' \
+            --data '{"identifier":"principal@test.local","password":"PrincipalPass123!"}' \
+            http://127.0.0.1:8080/api/auth/login > /dev/null
+          curl -fsS -b /tmp/principal-cookies.txt -H "Origin: $ORIGIN" \
+            http://127.0.0.1:8080/api/auth/csrf > /tmp/csrf.json
+          CSRF="$(php -r 'echo json_decode(file_get_contents("/tmp/csrf.json"), true)["csrf_token"];')"
+          test -n "$CSRF"
+          curl -fsS -b /tmp/principal-cookies.txt \
+            -H "Origin: $ORIGIN" -H 'Content-Type: application/json' -H "X-CSRF-Token: $CSRF" \
+            --data '{"official_name":"Test ITI","mis_code":"TEST001","address_line":"123 Test Road","village_city":"Patna","district":"Patna","pin_code":"800001"}' \
+            http://127.0.0.1:8080/api/institutes/initial > /dev/null
 
       - name: Run UI tests
         env:
           TEST_PRINCIPAL_EMAIL: principal@test.local
           TEST_PRINCIPAL_PASSWORD: PrincipalPass123!
+          TEST_DB_NAME: iti_erp_test
+          TEST_DB_DISPOSABLE: '1'
           API_BASE: http://127.0.0.1:8080
           FRONTEND_URL: http://127.0.0.1:5173
         working-directory: frontend
@@ -352,15 +394,32 @@ jobs:
           DB_NAME: iti_erp_test
           DB_USER: root
           DB_PASSWORD: root
+          APP_ENV: testing
+          APP_ORIGIN: http://127.0.0.1:5173
           AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET || 'test-csrf-secret-minimum-32-characters-long' }}
+          TEST_PRINCIPAL_EMAIL: principal@test.local
+          TEST_PRINCIPAL_PASSWORD: PrincipalPass123!
+          TEST_DB_NAME: iti_erp_test
+          TEST_DB_DISPOSABLE: '1'
+          POLICY_RUN: '4590431'
         run: |
           for i in {1..30}; do mysqladmin ping -h 127.0.0.1 -u root -proot && break; sleep 2; done
           php backend/bin/create-db.php --database=iti_erp_test
           php backend/bin/apply-schema.php --database=iti_erp_test --yes
-          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql 2>/dev/null || true
+          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql
           php -S 127.0.0.1:8080 -t backend/public > /tmp/php-server.log 2>&1 &
           PHP_PID=$!
           sleep 3
           curl -f http://127.0.0.1:8080/api/health || (cat /tmp/php-server.log && exit 1)
-          POLICY_RUN=4590431 node frontend/tests/permission-policy.mjs || true
+          set -euo pipefail
+          # invite-principal.php now creates an INVITED account and prints its one-time token last.
+          php backend/bin/invite-principal.php principal@test.local principal > /tmp/invite-principal.out
+          ACTIVATION_TOKEN="$(tail -n 1 /tmp/invite-principal.out | tr -d '\r\n')"
+          test -n "$ACTIVATION_TOKEN"
+          curl -fsS -X POST http://127.0.0.1:8080/api/auth/activate \
+            -H 'Content-Type: application/json' \
+            -H 'Origin: http://127.0.0.1:5173' \
+            --data "{\"token\":\"${ACTIVATION_TOKEN}\",\"password\":\"PrincipalPass123!\"}"
+          node frontend/tests/permission-policy.mjs
           kill $PHP_PID 2>/dev/null || true

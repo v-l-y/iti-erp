@@ -482,7 +482,34 @@ async function testAdmissionFlow() {
   const withForm = await another({}, { ...minor, apaar_id: apaarId(2), apaar_consent_form_reference: 'CF-1', apaar_consent_signed_at: '2026-01-01', apaar_consent_signed_by: 'MOTHER' });
   assertStatus(withForm, 201, 'Minor with consent form saved');
   assertStatus(await another({}, { apaar_consent: true, apaar_id: apaarId(3) }), 201, 'Adult with APAAR needs no consent form');
-  assertStatus(await another({ admission_undertaking: null }), 422, 'Undertaking not answered refused');
+  const unansweredDocuments = await another({
+    admission_undertaking: undefined,
+    anti_ragging_undertaking: undefined,
+    medical_fitness_certified: undefined,
+  });
+  assertStatus(unansweredDocuments, 201, 'Unanswered undertaking and medical fields can be saved');
+  const missingUndertakingDecision = await withCsrf(
+    principalSession.cookie,
+    principalSession.csrf,
+    `/api/institutes/${instituteId}/admissions/${unansweredDocuments.data?.id}/decision`,
+    { decision: 'APPROVED' }
+  );
+  assert(
+    missingUndertakingDecision.status === 422 && missingUndertakingDecision.data?.error?.code === 'UNDERTAKING_REQUIRED',
+    'Approval still requires both signed undertakings'
+  );
+  const missingMedical = await another({ medical_fitness_certified: null });
+  assertStatus(missingMedical, 201, 'Blank medical fitness answer can be saved');
+  const missingMedicalDecision = await withCsrf(
+    principalSession.cookie,
+    principalSession.csrf,
+    `/api/institutes/${instituteId}/admissions/${missingMedical.data?.id}/decision`,
+    { decision: 'APPROVED' }
+  );
+  assert(
+    missingMedicalDecision.status === 422 && missingMedicalDecision.data?.error?.code === 'MEDICAL_FITNESS_REQUIRED',
+    'Approval still requires medical fitness'
+  );
   for (const name of ['admission_undertaking', 'anti_ragging_undertaking']) {
     const unsigned = await another({ [name]: false, residential_certificate_number: null });
     assertStatus(unsigned, 201, `Saved with ${name} No and no residential certificate number`);

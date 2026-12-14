@@ -304,13 +304,45 @@ CREATE TABLE auth_login_attempts (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     normalized_identifier_hash BINARY(32) NOT NULL,
     user_id BIGINT UNSIGNED NULL,
+    institute_id BIGINT UNSIGNED NULL,
     attempted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     outcome ENUM('SUCCESS','BAD_CREDENTIALS','ACCOUNT_BLOCKED','RATE_LIMITED') NOT NULL,
     ip_address VARBINARY(16) NULL,
     user_agent_summary VARCHAR(255) NULL,
     KEY idx_auth_login_identifier_time (normalized_identifier_hash, attempted_at),
     KEY idx_auth_login_ip_time (ip_address, attempted_at),
+    KEY idx_auth_login_institute_time (institute_id, attempted_at),
+    KEY idx_auth_login_user_time (user_id, attempted_at),
+    CONSTRAINT fk_auth_login_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
     CONSTRAINT fk_auth_login_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE auth_password_reset_attempts (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    normalized_identifier_hash BINARY(32) NOT NULL,
+    ip_address VARBINARY(16) NULL,
+    attempted_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    KEY idx_auth_pwreset_hash_time (normalized_identifier_hash, attempted_at),
+    KEY idx_auth_pwreset_ip_time (ip_address, attempted_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE email_outbox (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    kind VARCHAR(32) NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
+    recipient_email VARCHAR(191) NOT NULL,
+    recipient_name VARCHAR(150) NULL,
+    institute_name VARCHAR(200) NULL,
+    token VARCHAR(128) NULL,
+    status ENUM('PENDING','SENT','FAILED','CANCELLED') NOT NULL DEFAULT 'PENDING',
+    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    available_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    last_error VARCHAR(500) NULL,
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    sent_at DATETIME(6) NULL,
+    KEY idx_email_outbox_status (status, available_at, id),
+    KEY idx_email_outbox_user_kind (user_id, kind, status),
+    CONSTRAINT fk_email_outbox_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE auth_audit_logs (
@@ -878,6 +910,12 @@ CREATE TABLE admissions (
     is_dual_mode BOOLEAN NOT NULL,
     admission_status ENUM('PENDING','CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED')
         NOT NULL DEFAULT 'PENDING',
+    -- One active ITICAT roll per institute; NULL for ended/rejected admissions so history stays reusable.
+    iticat_active_roll VARCHAR(30) GENERATED ALWAYS AS (
+        CASE WHEN admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED')
+                  AND iticat_roll_number IS NOT NULL AND TRIM(iticat_roll_number) <> ''
+             THEN iticat_roll_number END
+    ) STORED,
     verification_status ENUM('PENDING','VERIFIED','INELIGIBLE')
         NOT NULL DEFAULT 'PENDING',
     portal_status ENUM('NOT_TRACKED','SENT_BACK','MIGRATED','SIDH_VERIFIED') NOT NULL DEFAULT 'NOT_TRACKED',
@@ -920,6 +958,7 @@ CREATE TABLE admissions (
     UNIQUE KEY uq_admission_application_number (institute_id, application_number),
     UNIQUE KEY uq_admission_prn (prn),
     UNIQUE KEY uq_admission_student (institute_id, id, student_id),
+    UNIQUE KEY uq_admission_active_iticat_roll (institute_id, iticat_active_roll),
     KEY idx_admission_batch (institute_id, batch_id),
     KEY idx_admission_student (institute_id, student_id),
     CONSTRAINT fk_admission_student FOREIGN KEY (institute_id, student_id)
@@ -971,13 +1010,29 @@ CREATE TABLE admission_portal_history (
     portal_status ENUM('NOT_TRACKED','SENT_BACK','MIGRATED','SIDH_VERIFIED') NOT NULL,
     portal_reference VARCHAR(191) NULL,
     prn VARCHAR(30) NULL,
-    recorded_by BIGINT UNSIGNED NOT NULL,
+    recorded_by BIGINT UNSIGNED NULL,
     recorded_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     KEY idx_admission_portal_history_time (institute_id, admission_id, recorded_at, id),
     CONSTRAINT fk_admission_portal_history_admission FOREIGN KEY (institute_id, admission_id)
         REFERENCES admissions(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_admission_portal_history_actor FOREIGN KEY (recorded_by)
         REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE sidh_sync_log (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    sync_type ENUM('FULL', 'SINGLE_SRN', 'TEST') NOT NULL,
+    status ENUM('STARTED', 'COMPLETED', 'FAILED') NOT NULL DEFAULT 'STARTED',
+    records_fetched INT UNSIGNED DEFAULT 0,
+    records_updated INT UNSIGNED DEFAULT 0,
+    records_skipped INT UNSIGNED DEFAULT 0,
+    records_failed INT UNSIGNED DEFAULT 0,
+    error_message TEXT NULL,
+    started_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    completed_at DATETIME(6) NULL,
+    CONSTRAINT fk_sidh_sync_log_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    INDEX idx_sidh_sync_log_institute_time (institute_id, started_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ADMISSION ENROLLMENT
@@ -1306,6 +1361,7 @@ CREATE TABLE fee_payments (
     UNIQUE KEY uq_payment_idempotency (institute_id, idempotency_key),
     UNIQUE KEY uq_fee_payments_tenant (institute_id, id),
     UNIQUE KEY uq_fee_payment_account_tenant (institute_id, id, student_fee_account_id),
+    KEY idx_fee_payment_reference (institute_id, payment_method, reference_number),
     CONSTRAINT fk_payment_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_payment_drawer FOREIGN KEY (institute_id, cash_drawer_session_id) REFERENCES cash_drawer_sessions(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_payment_amount CHECK (amount > 0),
@@ -1423,6 +1479,7 @@ CREATE TABLE fee_refunds (
     cash_drawer_session_id BIGINT UNSIGNED NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_refund_number (institute_id, refund_number),
+    UNIQUE KEY uq_fee_refunds_account_tenant (institute_id, id, student_fee_account_id),
     CONSTRAINT fk_refund_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_refund_drawer FOREIGN KEY (institute_id, cash_drawer_session_id) REFERENCES cash_drawer_sessions(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_refund_amount CHECK (amount > 0),
@@ -1432,6 +1489,24 @@ CREATE TABLE fee_refunds (
     CONSTRAINT fk_fee_refund_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_refund_paid_by FOREIGN KEY (paid_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_refund_cancelled_by FOREIGN KEY (cancelled_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE fee_refund_allocations (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    fee_refund_id BIGINT UNSIGNED NOT NULL,
+    student_fee_charge_id BIGINT UNSIGNED NOT NULL,
+    student_fee_account_id BIGINT UNSIGNED NOT NULL,
+    allocated_amount DECIMAL(12,2) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_refund_allocation (fee_refund_id, student_fee_charge_id),
+    KEY idx_refund_alloc_refund (institute_id, fee_refund_id, student_fee_account_id),
+    KEY idx_refund_alloc_charge (institute_id, student_fee_charge_id, student_fee_account_id),
+    KEY idx_refund_alloc_account (institute_id, student_fee_account_id),
+    CONSTRAINT fk_refund_alloc_refund FOREIGN KEY (institute_id, fee_refund_id, student_fee_account_id) REFERENCES fee_refunds(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_refund_alloc_charge FOREIGN KEY (institute_id, student_fee_charge_id, student_fee_account_id) REFERENCES student_fee_charges(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
+    CONSTRAINT fk_refund_alloc_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT chk_refund_allocation CHECK (allocated_amount > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Refund source is the student fee account's verified net refundable credit.

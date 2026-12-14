@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { formatIst, rupee } from '../lib/datetime'
 import { codeLabel, sessionLabel } from '../lib/labels'
+import { session } from '../lib/session'
 
 const route = useRoute()
 const router = useRouter()
@@ -12,27 +13,29 @@ const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
 const loading = ref(true)
 const error = ref('')
 const profile = ref(null)
-const tabIds = ['dashboard', 'admission', 'fees', 'exams', 'certificates', 'payments']
-const tabFromRoute = () => tabIds.includes(String(route.query.tab)) ? String(route.query.tab) : 'dashboard'
-const activeTab = ref(tabFromRoute())
+const tabErrors = ref({})
 const admission = ref(null)
 const feeAccounts = ref([])
 const examResults = ref([])
 const certificates = ref([])
 const paymentHistory = ref([])
-
-async function loadProfile() {
-  try {
-    loading.value = true
-    error.value = ''
-    const res = await apiGet('/api/student/profile')
-    profile.value = res.data
-  } catch (e) {
-    error.value = e.message || 'Failed to load profile'
-  } finally {
-    loading.value = false
-  }
+const tabIds = ['dashboard', 'admission', 'fees', 'exams', 'certificates', 'payments']
+// Each tab needs its own student permission; a missing grant is hidden rather than requested and refused.
+const readerPermissions = {
+  admission: 'student.admission.view',
+  fees: 'student.fee_account.view',
+  exams: 'student.exam_results.view',
+  certificates: 'student.certificate.view',
+  payments: 'student.payment_history.view',
 }
+const canRead = name => Boolean(readerPermissions[name]) && session.permissions.includes(readerPermissions[name])
+const allowedTabIds = computed(() => tabIds.filter(id => id === 'dashboard' ? session.permissions.includes('student.profile.view') : canRead(id)))
+const tabFromRoute = () => {
+  const requested = String(route.query.tab)
+  if (allowedTabIds.value.includes(requested)) return requested
+  return allowedTabIds.value[0] || 'dashboard'
+}
+const activeTab = ref(tabFromRoute())
 
 // Each portal tab reads one of the trainee's own records; the server resolves the trainee from the session.
 const readers = {
@@ -42,30 +45,68 @@ const readers = {
   certificates: async () => { certificates.value = (await apiGet('/api/student/certificates')).data || [] },
   payments: async () => { paymentHistory.value = (await apiGet('/api/student/payment-history')).data || [] },
 }
+const dashboardErrors = computed(() => Object.entries(tabErrors.value)
+  .filter(([name]) => readers[name] && canRead(name))
+  .map(([tab, message]) => ({ tab, message })))
+
+async function loadProfile() {
+  error.value = ''
+  try {
+    const res = await apiGet('/api/student/profile')
+    profile.value = res.data
+    return true
+  } catch (e) {
+    profile.value = null
+    error.value = e.message || 'Failed to load profile'
+    return false
+  }
+}
 
 async function loadTabData(tab) {
-  if (!profile.value?.id) return
-  // The dashboard summarises every tab, so it reads them all.
-  const wanted = tab === 'dashboard' ? Object.keys(readers) : [tab].filter(name => readers[name])
+  if (!profile.value?.id) {
+    loading.value = false
+    return
+  }
+  // The dashboard summarises the permitted tabs only. Load each section separately so one refusal or
+  // server error leaves the others usable.
+  const wanted = tab === 'dashboard'
+    ? Object.keys(readers).filter(canRead)
+    : [tab].filter(name => readers[name] && canRead(name))
+  loading.value = true
   try {
-    loading.value = true
-    error.value = ''
-    await Promise.all(wanted.map(name => readers[name]()))
-  } catch (e) {
-    error.value = e.message || `Failed to load ${tab} data`
+    await Promise.all(wanted.map(async name => {
+      try {
+        await readers[name]()
+        delete tabErrors.value[name]
+      } catch (e) {
+        tabErrors.value[name] = e.message || 'Failed to load this section.'
+      }
+    }))
   } finally {
     loading.value = false
   }
 }
 
 async function loadDashboard() {
-  await loadProfile()
-  if (profile.value) await loadTabData(activeTab.value)
+  loading.value = true
+  error.value = ''
+  const profileLoaded = await loadProfile()
+  if (!profileLoaded) {
+    loading.value = false
+    return
+  }
+  tabErrors.value = {}
+  await loadTabData(activeTab.value)
+}
+
+function retryCurrent() {
+  if (!profile.value) return loadDashboard()
+  return loadTabData(activeTab.value)
 }
 
 onMounted(() => loadDashboard())
 
-const tabs = [
+const allTabs = [
   { id: 'dashboard', label: 'Dashboard', icon: 'pi pi-home' },
   { id: 'admission', label: 'Admission', icon: 'pi pi-id-card' },
   { id: 'fees', label: 'Fee Account', icon: 'pi pi-wallet' },
@@ -73,6 +114,7 @@ const tabs = [
   { id: 'certificates', label: 'Certificates', icon: 'pi pi-verified' },
   { id: 'payments', label: 'Payment History', icon: 'pi pi-history' },
 ]
+const tabs = computed(() => allTabs.filter(tab => allowedTabIds.value.includes(tab.id)))
 
 function pickTab(tab) {
   if (tab !== activeTab.value) router.replace({ query: { ...route.query, tab: tab === 'dashboard' ? undefined : tab } })
@@ -86,6 +128,9 @@ watch(() => route.query.tab, () => {
 })
 
 const formatDate = (date) => date ? formatIst(date).split(' ')[0] : '—'
+
+// A refunded allocation makes that part of the charge payable again; the backend exposes refunded_amount per charge.
+const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(row.waived) + Number(row.adjusted) + Number(row.refunded_amount || 0)
 
 const getStatusColor = (status) => {
   const colors = {
@@ -109,7 +154,7 @@ const getStatusColor = (status) => {
       <span class="flex align-items-center gap-2">
         <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
         <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" variant="outlined" @click="loadDashboard" />
+        <Button label="Retry" size="small" variant="outlined" @click="retryCurrent" />
       </span>
     </Message>
 
@@ -141,10 +186,24 @@ const getStatusColor = (status) => {
         </TabList>
       </Tabs>
 
+      <Message v-if="activeTab !== 'dashboard' && tabErrors[activeTab]" severity="error" class="error-notice" :closable="false" role="alert">
+        <span class="flex align-items-center gap-2">
+          <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+          <span class="flex-1">{{ tabErrors[activeTab] }}</span>
+          <Button label="Retry" size="small" variant="outlined" @click="retryCurrent" />
+        </span>
+      </Message>
+
       <!-- Dashboard Tab -->
       <div v-if="activeTab === 'dashboard'" class="flex flex-column gap-4">
+        <Message v-if="dashboardErrors.length" severity="warn" class="error-notice" :closable="false" role="alert">
+          <div class="flex flex-column gap-2">
+            <span v-for="item in dashboardErrors" :key="item.tab">{{ item.message }}</span>
+            <Button label="Retry" size="small" variant="outlined" class="align-self-start" @click="loadTabData('dashboard')" />
+          </div>
+        </Message>
         <div class="grid">
-          <div class="col-12 lg:col-6 xl:col-3">
+          <div v-if="canRead('admission')" class="col-12 lg:col-6 xl:col-3">
             <Card class="h-full">
               <template #content>
                 <div class="flex align-items-center gap-3">
@@ -157,7 +216,7 @@ const getStatusColor = (status) => {
               </template>
             </Card>
           </div>
-          <div class="col-12 lg:col-6 xl:col-3">
+          <div v-if="canRead('fees')" class="col-12 lg:col-6 xl:col-3">
             <Card class="h-full">
               <template #content>
                 <div class="flex align-items-center gap-3">
@@ -170,7 +229,7 @@ const getStatusColor = (status) => {
               </template>
             </Card>
           </div>
-          <div class="col-12 lg:col-6 xl:col-3">
+          <div v-if="canRead('exams')" class="col-12 lg:col-6 xl:col-3">
             <Card class="h-full">
               <template #content>
                 <div class="flex align-items-center gap-3">
@@ -183,7 +242,7 @@ const getStatusColor = (status) => {
               </template>
             </Card>
           </div>
-          <div class="col-12 lg:col-6 xl:col-3">
+          <div v-if="canRead('certificates')" class="col-12 lg:col-6 xl:col-3">
             <Card class="h-full">
               <template #content>
                 <div class="flex align-items-center gap-3">
@@ -198,7 +257,7 @@ const getStatusColor = (status) => {
           </div>
         </div>
 
-        <Card>
+        <Card v-if="canRead('payments')">
           <template #title>Recent Activity</template>
           <template #content>
             <div v-if="paymentHistory.length" class="flex flex-column gap-2">
@@ -218,7 +277,7 @@ const getStatusColor = (status) => {
       </div>
 
       <!-- Admission Tab -->
-      <Card v-if="activeTab === 'admission'">
+      <Card v-if="activeTab === 'admission' && !tabErrors.admission">
         <template #title>Admission</template>
         <template #content>
           <div v-if="admission" class="grid">
@@ -250,7 +309,7 @@ const getStatusColor = (status) => {
       </Card>
 
       <!-- Fees Tab -->
-      <div v-if="activeTab === 'fees'" class="flex flex-column gap-3">
+      <div v-if="activeTab === 'fees' && !tabErrors.fees" class="flex flex-column gap-3">
         <template v-if="feeAccounts.length">
           <Card v-for="account in feeAccounts" :key="account.fee_account_id">
             <template #title>
@@ -273,8 +332,8 @@ const getStatusColor = (status) => {
                 <Column header="Adjusted"><template #body="{ data }">{{ rupee(data.adjusted) }}</template></Column>
                 <Column header="Outstanding">
                   <template #body="{ data }">
-                    <span :class="Number(data.amount) - Number(data.paid) - Number(data.waived) + Number(data.adjusted) > 0 ? 'text-red-500 font-semibold' : ''">
-                      {{ rupee(Number(data.amount) - Number(data.paid) - Number(data.waived) + Number(data.adjusted)) }}
+                    <span :class="chargeRemaining(data) > 0 ? 'text-red-500 font-semibold' : ''">
+                      {{ rupee(chargeRemaining(data)) }}
                     </span>
                   </template>
                 </Column>
@@ -289,7 +348,7 @@ const getStatusColor = (status) => {
       </div>
 
       <!-- Exams Tab -->
-      <div v-if="activeTab === 'exams'" class="flex flex-column gap-3">
+      <div v-if="activeTab === 'exams' && !tabErrors.exams" class="flex flex-column gap-3">
         <template v-if="examResults.length">
           <Card v-for="attempt in examResults" :key="attempt.id">
             <template #title>
@@ -332,7 +391,7 @@ const getStatusColor = (status) => {
       </div>
 
       <!-- Certificates Tab -->
-      <div v-if="activeTab === 'certificates'" class="flex flex-column gap-3">
+      <div v-if="activeTab === 'certificates' && !tabErrors.certificates" class="flex flex-column gap-3">
         <template v-if="certificates.length">
           <Card v-for="cert in certificates" :key="cert.id">
             <template #title>
@@ -360,7 +419,7 @@ const getStatusColor = (status) => {
       </div>
 
       <!-- Payments Tab -->
-      <Card v-if="activeTab === 'payments'">
+      <Card v-if="activeTab === 'payments' && !tabErrors.payments">
         <template #title>Payment History</template>
         <template #content>
           <DataTable v-if="paymentHistory.length" :value="paymentHistory" responsive-layout="scroll">

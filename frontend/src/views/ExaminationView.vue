@@ -12,9 +12,6 @@ const attempts = ref([])
 const certificates = ref([])
 // One search box per tab: matches any shown value (trainee, subject, result, NTC number…).
 const search = ref('')
-const matches = row => { const q = search.value.trim().toLocaleLowerCase(); return !q || Object.values(row).some(value => String(value ?? '').toLocaleLowerCase().includes(q)) }
-const filteredAttempts = computed(() => attempts.value.filter(matches))
-const filteredCertificates = computed(() => certificates.value.filter(matches))
 watch(activeTab, () => { search.value = '' })
 // Escape closes the form unless an open dropdown or date panel should close first.
 function escapeDialog(close) { if (!document.querySelector(".p-select-overlay, .p-datepicker-panel")) close() }
@@ -42,6 +39,25 @@ watch(() => route.query.tab, value => {
   activeTab.value = value === 'certificates' ? 'certificates' : 'attempts'
   dialogVisible.value = false
 }, { immediate: true })
+// The academic report opens this screen for one batch. Filter both registers by that batch as well as by search.
+const batchFilter = computed(() => {
+  const value = Number(route.query.batch_id)
+  return Number.isInteger(value) && value > 0 ? value : null
+})
+const matches = row => {
+  if (batchFilter.value !== null && Number(row.batch_id) !== batchFilter.value) return false
+  const q = search.value.trim().toLocaleLowerCase()
+  return !q || Object.values(row).some(value => String(value ?? '').toLocaleLowerCase().includes(q))
+}
+const filteredAttempts = computed(() => attempts.value.filter(matches))
+const filteredCertificates = computed(() => certificates.value.filter(matches))
+const visibleRecordCount = computed(() => activeTab.value === 'attempts' ? filteredAttempts.value.length : filteredCertificates.value.length)
+const totalRecordCount = computed(() => activeTab.value === 'attempts' ? attempts.value.length : certificates.value.length)
+function clearBatchFilter() {
+  const query = { ...route.query }
+  delete query.batch_id
+  router.replace({ query })
+}
 const base = computed(() => !route.path.startsWith('/ui') && session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}` : null)
 const allowedEnrollments = computed(() => enrollments.value.filter(item => dialogMode.value === 'attempt' ? item.status === 'ACTIVE' : ['ACTIVE','COMPLETED'].includes(item.status)))
 const courseYearOptions = computed(() => {
@@ -306,6 +322,13 @@ async function submit() {
       <Button type="button" role="tab" :aria-selected="activeTab === 'certificates'" class="section-button" :class="{ selected: activeTab === 'certificates' }" :severity="activeTab === 'certificates' ? 'primary' : 'secondary'" :variant="activeTab === 'certificates' ? 'filled' : 'text'" label="CTS certificates" @click="router.replace({ query: { ...route.query, tab: 'certificates' } })" />
     </div>
 
+    <Message v-if="batchFilter" severity="info" :closable="false" role="status">
+      <span class="flex flex-wrap align-items-center gap-2">
+        <span>Showing records for batch #{{ batchFilter }}.</span>
+        <Button label="Clear batch filter" size="small" text type="button" @click="clearBatchFilter" />
+      </span>
+    </Message>
+
     <Message v-if="registerError" severity="error" class="error-notice" :closable="false" role="alert">{{ registerError }}</Message>
 
     <Card v-else-if="activeTab === 'attempts'">
@@ -393,7 +416,7 @@ async function submit() {
       </template>
     </Card>
 
-    <div v-if="!registerError" class="text-color-secondary text-sm">{{ activeTab === 'attempts' ? attempts.length : certificates.length }} saved records</div>
+    <div v-if="!registerError" class="text-color-secondary text-sm">{{ visibleRecordCount === totalRecordCount ? `${totalRecordCount} saved records` : `${visibleRecordCount} of ${totalRecordCount} saved records` }}</div>
 
     <Dialog v-model:visible="dialogVisible" modal :header="dialogMode === 'attempt' ? 'Record exam attempt' : dialogMode === 'certificate' ? (draftEditing ? 'Edit draft details' : 'Add certificate record') : 'Record official issue details'" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <form class="flex flex-column gap-3" novalidate @submit.prevent="submit" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">

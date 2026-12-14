@@ -75,7 +75,6 @@ final class SidhApiClient
             return null;
         }
 
-        $tokenUrl = $this->config['base_url'] . '/oauth/token';
         $data = [
             'grant_type' => 'client_credentials',
             'client_id' => $this->config['client_id'],
@@ -83,7 +82,7 @@ final class SidhApiClient
             'scope' => 'admission.read',
         ];
 
-        $response = $this->httpPost($tokenUrl, $data, false);
+        $response = $this->httpPost('/oauth/token', $data, false);
         if (!$response || !isset($response['access_token'])) {
             error_log('SIDH API: Failed to obtain access token');
             return null;
@@ -145,7 +144,20 @@ final class SidhApiClient
 
         $decoded = json_decode($response, true);
         if ($httpCode >= 400) {
-            error_log("SIDH API error {$httpCode}: " . ($decoded['message'] ?? $response));
+            $detail = '';
+            if (is_array($decoded)) {
+                foreach (['code', 'error', 'message'] as $key) {
+                    if (isset($decoded[$key]) && is_string($decoded[$key]) && $decoded[$key] !== '') {
+                        $detail = $decoded[$key];
+                        break;
+                    }
+                }
+            }
+            $detail = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $detail) ?? '';
+            if (strlen($detail) > 200) {
+                $detail = substr($detail, 0, 200) . '...';
+            }
+            error_log("SIDH API error {$httpCode}" . ($detail !== '' ? ': ' . $detail : ''));
             return null;
         }
 

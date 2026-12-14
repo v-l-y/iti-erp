@@ -80,7 +80,10 @@ final class StudentApi extends ApiModule
                            WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) as waived,
                        COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
                            FROM student_fee_charge_adjustments ad
-                           WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id AND ad.status = 'APPROVED'), 0) as adjusted
+                           WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id AND ad.status = 'APPROVED'), 0) as adjusted,
+                       COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra
+                           JOIN fee_refunds rf ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
+                           WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0) as refunded_amount
                 FROM student_fee_charges c
                 JOIN fee_heads h ON h.id = c.fee_head_id AND h.institute_id = c.institute_id
                 WHERE c.student_fee_account_id IN ($placeholders) AND c.institute_id = ?

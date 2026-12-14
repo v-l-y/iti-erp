@@ -91,13 +91,19 @@ final class DashboardApi extends ApiModule
 
         $ledgerSummary = $pdo->prepare(
             "SELECT
-                COALESCE(SUM(debit_amount - credit_amount), 0) AS total_outstanding,
-                COALESCE(SUM(CASE WHEN debit_amount > credit_amount THEN debit_amount - credit_amount ELSE 0 END), 0) AS total_debit_balance,
-                COALESCE(SUM(CASE WHEN credit_amount > debit_amount THEN credit_amount - debit_amount ELSE 0 END), 0) AS total_credit_balance
-             FROM student_fee_ledger_entries
-             WHERE institute_id = ?"
+                COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_outstanding,
+                COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_debit_balance,
+                COALESCE(SUM(GREATEST(-l.balance, 0)), 0) AS total_credit_balance
+             FROM student_fee_accounts a
+             LEFT JOIN (
+                SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance
+                FROM student_fee_ledger_entries
+                WHERE institute_id = ?
+                GROUP BY student_fee_account_id
+             ) l ON l.student_fee_account_id = a.id
+             WHERE a.institute_id = ?"
         );
-        $ledgerSummary->execute([$instituteId]);
+        $ledgerSummary->execute([$instituteId, $instituteId]);
         $fees = array_merge($feeAccounts, $ledgerSummary->fetch(PDO::FETCH_ASSOC) ?: [
             'total_outstanding' => 0, 'total_debit_balance' => 0, 'total_credit_balance' => 0
         ]);

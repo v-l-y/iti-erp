@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, computed, watch } from 'vue'
+import { onMounted, ref, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
@@ -15,6 +15,8 @@ const data = ref(null)
 const activeTab = ref('audit-logs')
 const filters = ref({ event_code: '', outcome: '', actor_id: '', target_id: '', date_from: '', date_to: '' })
 const pagination = ref({ page: 1, limit: 100, total: 0 })
+const tableFirst = computed(() => (pagination.value.page - 1) * pagination.value.limit)
+let requestVersion = 0
 
 const tabs = [
   { id: 'audit-logs', label: 'Audit Logs', icon: 'pi pi-list' },
@@ -73,7 +75,11 @@ const outcomeOptions = [
 ]
 
 async function loadReport() {
-  if (!session.activeInstitute?.id) return
+  if (!session.activeInstitute?.id) {
+    loading.value = false
+    return
+  }
+  const version = ++requestVersion
   try {
     loading.value = true
     error.value = ''
@@ -82,41 +88,20 @@ async function loadReport() {
     params.set('limit', String(pagination.value.limit))
     params.set('offset', String((pagination.value.page - 1) * pagination.value.limit))
     const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/audit-report?${params.toString()}`)
+    if (version !== requestVersion) return
     data.value = res
     pagination.value.total = res.pagination?.total || 0
   } catch (e) {
+    if (version !== requestVersion) return
     error.value = e.message || 'Failed to load audit report'
   } finally {
-    loading.value = false
-  }
-}
-
-async function loadSummary() {
-  if (!session.activeInstitute?.id) return
-  try {
-    const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/audit-report`)
-    if (!data.value) data.value = {}
-    data.value.principal_actions = res.principal_actions
-    data.value.permission_changes = res.permission_changes
-    data.value.exam_corrections = res.exam_corrections
-    data.value.certificate_issues = res.certificate_issues
-    data.value.fee_sensitive_ops = res.fee_sensitive_ops
-    data.value.login_history = res.login_history
-    data.value.event_summary = res.event_summary
-  } catch (e) {
-    console.error('Failed to load audit summary:', e)
+    if (version === requestVersion) loading.value = false
   }
 }
 
 onMounted(() => {
   loadReport()
-  loadSummary()
 })
-
-watch(() => filters.value, () => {
-  pagination.value.page = 1
-  loadReport()
-}, { deep: true })
 
 const formatNumber = (n) => Number(n ?? 0).toLocaleString()
 const getOutcomeColor = (outcome) => {
@@ -135,8 +120,11 @@ function clearFilters() {
   loadReport()
 }
 
-function goToPage(page) {
-  pagination.value.page = page
+function goToPage(event) {
+  const limit = Number(event.rows) > 0 ? Number(event.rows) : pagination.value.limit
+  const first = Number(event.first) > 0 ? Number(event.first) : 0
+  pagination.value.limit = limit
+  pagination.value.page = Math.floor(first / limit) + 1
   loadReport()
 }
 </script>
@@ -206,7 +194,7 @@ function goToPage(page) {
             </div>
           </div>
 
-          <DataTable :value="data.audit_logs" responsive-layout="scroll" :loading="loading" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[50, 100, 200]" @page="goToPage($event.page + 1)">
+          <DataTable :value="data.audit_logs" responsive-layout="scroll" :loading="loading" :lazy="true" :first="tableFirst" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[50, 100, 200]" @page="goToPage">
             <Column field="id" header="ID" :sortable="true" style="width: 80px" />
             <Column field="event_code" header="Event" :sortable="true" style="width: 280px">
               <template #body="{ data }"><span class="font-mono text-sm text-color-secondary">{{ eventCodeLabels[data.event_code] || data.event_code }}</span></template>
@@ -347,5 +335,7 @@ function goToPage(page) {
         </template>
       </Card>
     </div>
+
+    <Message v-else severity="info" :closable="false">Select an institute to view the audit and compliance report.</Message>
   </div>
 </template>

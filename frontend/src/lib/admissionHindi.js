@@ -137,7 +137,7 @@ export const bilingual = fields => fields.map(bilingualField)
 
 // Messages and shared words of the form (errors from the form and from the server), English → Hindi.
 const TEXTS = {
-  'Admission form sections': 'प्रवेश फ़ॉर्म के भाग', 'This batch is not affiliated under DST. Choose Regular (CTS).': 'यह बैच DST में संबद्ध नहीं है। Regular (CTS) चुनें।',
+  'This batch is not affiliated under DST. Choose Regular (CTS).': 'यह बैच DST में संबद्ध नहीं है। Regular (CTS) चुनें।',
   'This batch is affiliated under DST. Choose DST.': 'यह बैच DST में संबद्ध है। DST चुनें।',
   'Select an option': 'चुनें', Select: 'चुनें', 'Type a name, SRN or mobile': 'नाम, SRN या मोबाइल लिखें', Cancel: 'रद्द करें', Remove: 'हटाएँ',
   'Close without saving?': 'बिना सहेजे बंद करें?', 'Close without saving': 'बिना सहेजे बंद करें', 'Keep filling': 'भरना जारी रखें', 'What you filled in this form will be lost.': 'इस फ़ॉर्म में भरी जानकारी मिट जाएगी।',
@@ -179,6 +179,10 @@ const TEXTS = {
   'This UID already belongs to an institute trainee. Select the existing trainee record.': 'यह आधार पहले से दर्ज छात्र का है; "पुराने छात्र का दोबारा प्रवेश" से उसे चुनें।', 'This ITICAT roll number is already on another admission of this institute.': 'यह ITICAT रोल नंबर दूसरे प्रवेश में दर्ज है।', 'Already used on another admission.': 'दूसरे प्रवेश में दर्ज है।',
   'All seats for this batch have been filled.': 'इस बैच की सभी सीटें भर चुकी हैं।', 'Trainee already has an active or pending admission.': 'इस छात्र का एक प्रवेश पहले से चालू या लंबित है।', 'Existing trainee details must match the submitted record.': 'पुराने छात्र का विवरण पहले से दर्ज विवरण से मिलना चाहिए।', 'Only a pending or returned admission can be edited.': 'केवल लंबित या सुधार के लिए लौटाया गया आवेदन बदला जा सकता है।',
   'This trainee profile is linked to another admission. Keep its saved details and resolve profile discrepancies through the official process.': 'इस छात्र का दूसरा प्रवेश भी दर्ज है; दर्ज विवरण न बदलें।', 'Resolve corrections through Bihar DET or SIDH. Migrated and verified details are protected.': 'DET / SIDH पर अपलोड हो चुका है; सुधार वहीं से कराएँ।', 'Select an active batch, intake and affiliated ITSU in this institute.': 'चालू बैच चुनें जिसकी यूनिट संबद्ध हो।', 'Student details are invalid.': 'छात्र का विवरण सही नहीं है; मोबाइल, ईमेल और जन्म तिथि जाँचें।', 'Admission details are invalid.': 'प्रवेश का विवरण सही नहीं है।',
+  'Answer Yes or No when the signed admission undertaking status is provided.': 'हस्ताक्षर किया प्रवेश वचन-पत्र जमा है या नहीं, Yes या No चुनें।',
+  'Answer Yes or No when the signed anti-ragging undertaking status is provided.': 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र जमा है या नहीं, Yes या No चुनें।',
+  'Answer Yes or No when the medical fitness status is provided.': 'मेडिकल फिटनेस प्रमाण-पत्र मिला है या नहीं, Yes या No चुनें।',
+  'Answer Yes or No when provided.': 'Yes या No चुनें।',
 }
 const PATTERNS = [
   [/^(\d+) fields to fix$/, m => `${m[1]} खाने ठीक करें`],

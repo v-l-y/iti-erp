@@ -123,6 +123,9 @@ final class BulkOperationsApi extends ApiModule
 
     private const IMPORT_MAX_ROWS = 500;
 
+    /** A worker that has not touched an operation/item for this long is treated as crashed. */
+    private const BULK_STALE_MINUTES = 30;
+
     /** The column list shown on the screen and used for the downloadable template. */
     public function importColumns(array $session, int $instituteId): never
     {
@@ -238,17 +241,14 @@ final class BulkOperationsApi extends ApiModule
     public function processBulkOperation(array $session, int $instituteId, int $operationId): never
     {
         $this->security->csrfGuard($session);
-        // Permission depends on operation type
-        $opStmt = $this->db->prepare("SELECT * FROM bulk_operations WHERE id = ? AND institute_id = ? FOR UPDATE");
+        // Permission depends on operation type. The conditional claim below is the atomic gate.
+        $opStmt = $this->db->prepare("SELECT * FROM bulk_operations WHERE id = ? AND institute_id = ?");
         $opStmt->execute([$operationId, $instituteId]);
         $operation = $opStmt->fetch();
         if (!$operation) {
             ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
         }
-        if ($operation['status'] !== 'PENDING') {
-            ApiResponse::error('INVALID_OPERATION_STATE', 'Operation already processed.', 409);
-        }
-        
+
         $permission = match ($operation['operation_type']) {
             'ADMISSION_IMPORT' => 'admission.manage',
             'PAYMENT_POSTING' => 'fees.manage',
@@ -257,46 +257,79 @@ final class BulkOperationsApi extends ApiModule
         };
         $this->authorizeInstitute($session, $instituteId, $permission);
         
-        // Update to processing. The institute is part of the predicate so a stale URL cannot move
-        // another institute's operation.
-        $claimOperation = $this->db->prepare("UPDATE bulk_operations SET status = 'PROCESSING', started_at = UTC_TIMESTAMP() WHERE id = ? AND institute_id = ? AND status = 'PENDING'");
+        // One conditional UPDATE claims the operation. A PROCESSING row whose worker died becomes
+        // reclaimable after the stale interval; a fresh PROCESSING claim stays with its live worker.
+        // No SELECT ... FOR UPDATE here: there is no surrounding transaction, so it would not hold a lock.
+        $claimOperation = $this->db->prepare(
+            "UPDATE bulk_operations SET status = 'PROCESSING', started_at = UTC_TIMESTAMP()
+             WHERE id = ? AND institute_id = ? AND (status = 'PENDING'
+               OR (status = 'PROCESSING' AND started_at IS NOT NULL
+                   AND started_at < UTC_TIMESTAMP() - INTERVAL " . self::BULK_STALE_MINUTES . " MINUTE))"
+        );
         $claimOperation->execute([$operationId, $instituteId]);
         if ($claimOperation->rowCount() !== 1) {
-            ApiResponse::error('INVALID_OPERATION_STATE', 'Operation is already being processed.', 409);
+            $stateStmt = $this->db->prepare('SELECT status FROM bulk_operations WHERE id = ? AND institute_id = ?');
+            $stateStmt->execute([$operationId, $instituteId]);
+            $state = (string) $stateStmt->fetchColumn();
+            if ($state === 'PROCESSING') {
+                ApiResponse::error('INVALID_OPERATION_STATE', 'Operation is already being processed. If its worker stopped, retry after ' . self::BULK_STALE_MINUTES . ' minutes.', 409);
+            }
+            ApiResponse::error('INVALID_OPERATION_STATE', 'Operation already processed.', 409);
         }
-        
-        // Get pending items, still constrained to the operation's own institute.
-        $itemsStmt = $this->db->prepare("SELECT i.* FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE i.bulk_operation_id = ? AND i.status = 'PENDING' ORDER BY i.row_number");
+        $claimedAt = $this->db->prepare('SELECT started_at FROM bulk_operations WHERE id = ? AND institute_id = ?');
+        $claimedAt->execute([$operationId, $instituteId]);
+        $claimToken = (string) $claimedAt->fetchColumn();
+
+        // Pending items plus stale PROCESSING items left by an interrupted worker. Fresh PROCESSING
+        // items belong to another live worker and are left alone.
+        $itemsStmt = $this->db->prepare(
+            "SELECT i.* FROM bulk_operation_items i
+             JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ?
+             WHERE i.bulk_operation_id = ?
+               AND (i.status = 'PENDING' OR (i.status = 'PROCESSING'
+                 AND (i.processed_at IS NULL OR i.processed_at < UTC_TIMESTAMP() - INTERVAL " . self::BULK_STALE_MINUTES . " MINUTE)))
+             ORDER BY i.row_number"
+        );
         $itemsStmt->execute([$instituteId, $operationId]);
         $items = $itemsStmt->fetchAll();
         
-        $successful = 0;
-        $failed = 0;
-        $errors = [];
         
         foreach ($items as $item) {
-            // Claim one row atomically: a concurrent process call must not run the same item twice.
-            $claimed = $this->db->prepare("UPDATE bulk_operation_items SET status = 'PROCESSING', processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ? AND status = 'PENDING'");
+            // Claim one row atomically. A stale PROCESSING row can be reclaimed; a live one cannot.
+            $claimed = $this->db->prepare(
+                "UPDATE bulk_operation_items SET status = 'PROCESSING', processed_at = UTC_TIMESTAMP()
+                 WHERE id = ? AND bulk_operation_id = ? AND (status = 'PENDING'
+                   OR (status = 'PROCESSING' AND (processed_at IS NULL
+                       OR processed_at < UTC_TIMESTAMP() - INTERVAL " . self::BULK_STALE_MINUTES . " MINUTE)))"
+            );
             $claimed->execute([$item['id'], $operationId]);
             if ($claimed->rowCount() !== 1) {
                 continue;
             }
+            $interrupted = ($item['status'] ?? '') === 'PROCESSING';
             
             try {
                 $input = json_decode($item['input_data'], true);
+                if (!is_array($input)) throw new InvalidArgumentException('The stored row data is not valid JSON.');
+
+                $createdId = null;
+                if (($item['created_record_type'] ?? null) === 'admission' && !empty($item['created_record_id'])) {
+                    // A previous worker committed this admission and marked the item in the same
+                    // transaction, then stopped before the item status update. Reconcile it below.
+                    $createdId = (int) $item['created_record_id'];
+                }
                 
                 $result = match ($operation['operation_type']) {
-                    'ADMISSION_IMPORT' => $this->createAdmissionFromBulk($instituteId, (int) $session['user_id'], (int) $item['id'], $input),
+                    'ADMISSION_IMPORT' => $this->createAdmissionFromBulk($instituteId, (int) $session['user_id'], (int) $operationId, (int) $item['id'], $input, $createdId),
                     'PAYMENT_POSTING' => $this->processBulkPayment($instituteId, $session['user_id'], (int) $operationId, (int) $item['id'], $input),
-                    'WAIVER_REQUEST' => $this->processBulkWaiver($instituteId, (int) $session['user_id'], $input),
-                    'REFUND_REQUEST' => $this->processBulkRefund($instituteId, (int) $session['user_id'], $input),
+                    'WAIVER_REQUEST' => $this->processBulkWaiver($instituteId, (int) $session['user_id'], $input, (int) $operationId, (int) $item['id'], $interrupted),
+                    'REFUND_REQUEST' => $this->processBulkRefund($instituteId, (int) $session['user_id'], $input, (int) $operationId, (int) $item['id'], $interrupted),
                     default => ['success' => false, 'error' => 'Unknown operation type'],
                 };
                 
                 if ($result['success']) {
-                    $this->db->prepare("UPDATE bulk_operation_items SET status = 'SUCCESS', result_data = ?, created_record_id = ?, created_record_type = ?, processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ?")
+                    $this->db->prepare("UPDATE bulk_operation_items SET status = 'SUCCESS', result_data = ?, created_record_id = ?, created_record_type = ?, processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ? AND status = 'PROCESSING'")
                         ->execute([json_encode($result['data'] ?? []), $result['data']['id'] ?? null, $result['data']['type'] ?? null, $item['id'], $operationId]);
-                    $successful++;
                 } else {
                     throw new Exception($result['error']);
                 }
@@ -307,40 +340,101 @@ final class BulkOperationsApi extends ApiModule
                     error_log("Bulk operation {$operationId} row {$item['row_number']}: " . $message);
                     $message = 'This row could not be saved. Check its details and enter it again.';
                 }
-                $this->db->prepare("UPDATE bulk_operation_items SET status = 'FAILED', error_message = ?, processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ?")
+                $this->db->prepare("UPDATE bulk_operation_items SET status = 'FAILED', error_message = ?, processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ? AND status = 'PROCESSING'")
                     ->execute([$message, $item['id'], $operationId]);
-                $failed++;
-                $errors[] = "Row {$item['row_number']}: " . $message;
             }
         }
         
-        // Update operation
+        // Count from the rows themselves, so a resumed operation includes successes/failures
+        // committed by the worker that crashed.
+        $countStmt = $this->db->prepare('SELECT status, COUNT(*) AS count FROM bulk_operation_items WHERE bulk_operation_id = ? GROUP BY status');
+        $countStmt->execute([$operationId]);
+        $counts = ['PENDING' => 0, 'PROCESSING' => 0, 'SUCCESS' => 0, 'FAILED' => 0, 'SKIPPED' => 0];
+        foreach ($countStmt->fetchAll(PDO::FETCH_KEY_PAIR) as $status => $count) {
+            if (array_key_exists((string) $status, $counts)) $counts[(string) $status] = (int) $count;
+        }
+        $successful = $counts['SUCCESS'];
+        $failed = $counts['FAILED'];
+
+        // Another live worker still owns fresh PROCESSING rows. Do not finalize or steal its rows.
+        if ($counts['PENDING'] + $counts['PROCESSING'] > 0) {
+            ApiResponse::json(['status' => 'PROCESSING', 'successful' => $successful, 'failed' => $failed], 202);
+        }
+
+        $errors = [];
+        $errorStmt = $this->db->prepare("SELECT row_number, error_message FROM bulk_operation_items WHERE bulk_operation_id = ? AND status = 'FAILED' ORDER BY row_number");
+        $errorStmt->execute([$operationId]);
+        foreach ($errorStmt->fetchAll() as $row) {
+            $errors[] = "Row {$row['row_number']}: " . (string) $row['error_message'];
+        }
+        $summary = $errors === [] ? null : substr(implode('; ', $errors), 0, 60000);
+
         $finalStatus = $failed === 0 ? 'COMPLETED' : ($successful > 0 ? 'PARTIAL' : 'FAILED');
-        $this->db->prepare("UPDATE bulk_operations SET status = ?, completed_at = UTC_TIMESTAMP(), processed_records = ?, successful_records = ?, failed_records = ?, error_summary = ? WHERE id = ? AND institute_id = ?")
-            ->execute([$finalStatus, $successful + $failed, $successful, $failed, $errors ? implode('; ', $errors) : null, $operationId, $instituteId]);
+        // Only the worker holding this claim finalizes. A newer claim has a different started_at.
+        $this->db->prepare(
+            "UPDATE bulk_operations SET status = ?, completed_at = UTC_TIMESTAMP(), processed_records = ?,
+                    successful_records = ?, failed_records = ?, error_summary = ?
+             WHERE id = ? AND institute_id = ? AND status = 'PROCESSING' AND started_at = ?"
+        )->execute([
+            $finalStatus, $successful + $failed + $counts['SKIPPED'], $successful, $failed, $summary,
+            $operationId, $instituteId, $claimToken,
+        ]);
         
         $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_OPERATION_PROCESSED', 'SUCCESS');
         ApiResponse::json(['status' => $finalStatus, 'successful' => $successful, 'failed' => $failed]);
     }
     
     /** One CSV row becomes one PENDING application, saved by the same code as the admission form. */
-    private function createAdmissionFromBulk(int $instituteId, int $userId, int $itemId, array $input): array
+    private function createAdmissionFromBulk(int $instituteId, int $userId, int $operationId, int $itemId, array $input, ?int $existingAdmissionId = null): array
     {
-        // The encrypted Aadhaar number is needed only now; the trainee record keeps its own copy.
-        $this->db->prepare("UPDATE bulk_operation_items SET input_data = JSON_REMOVE(input_data, '$.uid_cipher') WHERE id = ?")->execute([$itemId]);
+        // A previous worker may have committed the admission and marked the item in the same transaction.
+        if ($existingAdmissionId !== null && $existingAdmissionId > 0) {
+            $existing = $this->db->prepare('SELECT id, application_number, student_id FROM admissions WHERE id = ? AND institute_id = ?');
+            $existing->execute([$existingAdmissionId, $instituteId]);
+            $row = $existing->fetch();
+            if ($row) {
+                return ['success' => true, 'data' => [
+                    'id' => (int) $row['id'],
+                    'application_number' => $row['application_number'],
+                    'student_id' => (int) $row['student_id'],
+                    'type' => 'admission',
+                ]];
+            }
+        }
+
         try {
             $payload = $this->admissionPayload($instituteId, $input);
+            // Mark the item inside the admission's own transaction. A crash after commit therefore
+            // leaves the created admission id on the PROCESSING item, allowing an exact reconcile.
+            $markItem = function (int $admissionId, int $studentId, string $applicationNumber) use ($operationId, $itemId): void {
+                $result = ['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'type' => 'admission'];
+                $mark = $this->db->prepare(
+                    "UPDATE bulk_operation_items
+                     SET created_record_id = ?, created_record_type = 'admission', result_data = ?,
+                         input_data = JSON_REMOVE(input_data, '$.uid_cipher')
+                     WHERE id = ? AND bulk_operation_id = ? AND status = 'PROCESSING'"
+                );
+                $mark->execute([$admissionId, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $itemId, $operationId]);
+                if ($mark->rowCount() !== 1) {
+                    throw new RuntimeException('The bulk item is no longer owned by this worker.');
+                }
+            };
             $saved = ApiResponse::capture(
-                fn(): array => (new AcademicAdmissionApi($this->db, $this->request))->saveNewAdmission($instituteId, $userId, $payload)
+                fn(): array => (new AcademicAdmissionApi($this->db, $this->request))->saveNewAdmission($instituteId, $userId, $payload, $markItem)
             );
         } catch (ApiResponseException $error) {
+            $this->forgetBulkUid($itemId);
             $details = [];
             foreach ($error->details['fields'] ?? [] as $field => $text) {
                 $details[] = $text === $error->getMessage() ? $field : "{$field}: {$text}";
             }
             return ['success' => false, 'error' => $error->getMessage() . ($details === [] ? '' : ' [' . implode('; ', $details) . ']')];
         } catch (InvalidArgumentException $error) {
+            $this->forgetBulkUid($itemId);
             return ['success' => false, 'error' => $error->getMessage()];
+        } catch (Throwable $error) {
+            $this->forgetBulkUid($itemId);
+            throw $error;
         }
         return ['success' => true, 'data' => [
             'id' => $saved['id'],
@@ -491,60 +585,152 @@ final class BulkOperationsApi extends ApiModule
 
     // --- Bulk Waiver Processor ---
 
-    private function processBulkWaiver(int $instituteId, int $userId, array $input): array
+    private function processBulkWaiver(int $instituteId, int $userId, array $input, int $operationId = 0, int $itemId = 0, bool $interrupted = false): array
     {
         $accountId = (int) ($input['student_fee_account_id'] ?? $input['fee_account_id'] ?? 0);
         if (!$accountId) {
             return ['success' => false, 'error' => 'Missing required field: student_fee_account_id'];
         }
-        try {
-            $result = (new FeePosting($this->db, $this->auditLogger))->requestWaiver(
-                $instituteId,
-                $userId,
-                $accountId,
-                $input['amount'] ?? null,
-                (string) ($input['reason'] ?? ''),
-            );
-        } catch (FeePostingException $error) {
-            return ['success' => false, 'error' => $error->getMessage()];
-        }
-        
-        return ['success' => true, 'data' => [
-            'id' => $result['id'],
-            'waiver_number' => $result['waiver_number'],
-            'type' => 'waiver',
-            'status' => $result['status'],
-        ]];
+        $reason = (string) ($input['reason'] ?? '');
+        $storedReason = $this->bulkStoredReason($reason, $operationId, $itemId);
+        $work = function () use ($instituteId, $userId, $accountId, $input, $reason, $storedReason, $interrupted): array {
+            // The request reason carries a deterministic marker written inside the same transaction
+            // as the waiver, so a retry can find the request a crashed worker already created.
+            if ($storedReason !== '') {
+                $existing = $this->existingBulkRequest('fee_waivers', 'waiver_number', $instituteId, $accountId, $storedReason);
+                if ($existing !== null) {
+                    return ['success' => true, 'data' => [
+                        'id' => $existing['id'],
+                        'waiver_number' => $existing['number'],
+                        'type' => 'waiver',
+                        'status' => $existing['status'],
+                    ]];
+                }
+            }
+            if ($interrupted) {
+                // Older workers had no deterministic marker. Creating another waiver could double-charge
+                // the concession, so make the uncertain row fail clearly for manual review instead.
+                return ['success' => false, 'error' => 'The previous attempt was interrupted and may already have created a waiver request. Check Fees for this account before submitting this row again.'];
+            }
+            try {
+                $result = (new FeePosting($this->db, $this->auditLogger))->requestWaiver(
+                    $instituteId,
+                    $userId,
+                    $accountId,
+                    $input['amount'] ?? null,
+                    $storedReason !== '' ? $storedReason : $reason,
+                );
+            } catch (FeePostingException $error) {
+                return ['success' => false, 'error' => $error->getMessage()];
+            }
+            return ['success' => true, 'data' => [
+                'id' => $result['id'],
+                'waiver_number' => $result['waiver_number'],
+                'type' => 'waiver',
+                'status' => $result['status'],
+            ]];
+        };
+        return ($storedReason !== '' && $operationId > 0 && $itemId > 0)
+            ? $this->underBulkRequestLock($operationId, $itemId, $work)
+            : $work();
     }
 
     // --- Bulk Refund Processor ---
 
-    private function processBulkRefund(int $instituteId, int $userId, array $input): array
+    private function processBulkRefund(int $instituteId, int $userId, array $input, int $operationId = 0, int $itemId = 0, bool $interrupted = false): array
     {
         $accountId = (int) ($input['student_fee_account_id'] ?? $input['fee_account_id'] ?? 0);
         if (!$accountId) {
             return ['success' => false, 'error' => 'Missing required field: student_fee_account_id'];
         }
-        try {
-            $result = (new FeePosting($this->db, $this->auditLogger))->requestRefund(
-                $instituteId,
-                $userId,
-                $accountId,
-                $input['amount'] ?? null,
-                (string) ($input['refund_method'] ?? 'CASH'),
-                isset($input['reference_number']) ? (string) $input['reference_number'] : null,
-                (string) ($input['reason'] ?? ''),
-            );
-        } catch (FeePostingException $error) {
-            return ['success' => false, 'error' => $error->getMessage()];
+        $reason = (string) ($input['reason'] ?? '');
+        $storedReason = $this->bulkStoredReason($reason, $operationId, $itemId);
+        $work = function () use ($instituteId, $userId, $accountId, $input, $reason, $storedReason, $interrupted): array {
+            if ($storedReason !== '') {
+                $existing = $this->existingBulkRequest('fee_refunds', 'refund_number', $instituteId, $accountId, $storedReason);
+                if ($existing !== null) {
+                    return ['success' => true, 'data' => [
+                        'id' => $existing['id'],
+                        'refund_number' => $existing['number'],
+                        'type' => 'refund',
+                        'status' => $existing['status'],
+                    ]];
+                }
+            }
+            if ($interrupted) {
+                return ['success' => false, 'error' => 'The previous attempt was interrupted and may already have created a refund request. Check Fees for this account before submitting this row again.'];
+            }
+            try {
+                $result = (new FeePosting($this->db, $this->auditLogger))->requestRefund(
+                    $instituteId,
+                    $userId,
+                    $accountId,
+                    $input['amount'] ?? null,
+                    (string) ($input['refund_method'] ?? 'CASH'),
+                    isset($input['reference_number']) ? (string) $input['reference_number'] : null,
+                    $storedReason !== '' ? $storedReason : $reason,
+                );
+            } catch (FeePostingException $error) {
+                return ['success' => false, 'error' => $error->getMessage()];
+            }
+            return ['success' => true, 'data' => [
+                'id' => $result['id'],
+                'refund_number' => $result['refund_number'],
+                'type' => 'refund',
+                'status' => $result['status'],
+            ]];
+        };
+        return ($storedReason !== '' && $operationId > 0 && $itemId > 0)
+            ? $this->underBulkRequestLock($operationId, $itemId, $work)
+            : $work();
+    }
+
+    private static function bulkRequestMarker(int $operationId, int $itemId): string
+    {
+        return '[bulk-op:' . $operationId . ';item:' . $itemId . ']';
+    }
+
+    /** Remove an import row's encrypted Aadhaar after a definitive row failure (never after a crash). */
+    private function forgetBulkUid(int $itemId): void
+    {
+        $this->db->prepare("UPDATE bulk_operation_items SET input_data = JSON_REMOVE(input_data, '$.uid_cipher') WHERE id = ?")->execute([$itemId]);
+    }
+
+    private function bulkStoredReason(string $reason, int $operationId, int $itemId): string
+    {
+        $reason = trim($reason);
+        if ($reason === '' || $operationId <= 0 || $itemId <= 0) return $reason;
+        return $reason . "\n\nBulk request " . self::bulkRequestMarker($operationId, $itemId);
+    }
+
+    /** @return array{id:int,number:string,status:string}|null */
+    private function existingBulkRequest(string $table, string $numberColumn, int $instituteId, int $accountId, string $storedReason): ?array
+    {
+        // $table and $numberColumn are fixed literals supplied by the two callers, never request input.
+        $stmt = $this->db->prepare(
+            "SELECT id, {$numberColumn} AS number, status FROM {$table}
+             WHERE institute_id = ? AND student_fee_account_id = ? AND reason = ? ORDER BY id LIMIT 1"
+        );
+        $stmt->execute([$instituteId, $accountId, $storedReason]);
+        $row = $stmt->fetch();
+        return $row ? ['id' => (int) $row['id'], 'number' => (string) $row['number'], 'status' => (string) $row['status']] : null;
+    }
+
+    private function underBulkRequestLock(int $operationId, int $itemId, callable $work): mixed
+    {
+        $name = 'bulk-request-' . $operationId . '-' . $itemId;
+        $lock = $this->db->prepare('SELECT GET_LOCK(?, 15)');
+        $lock->execute([$name]);
+        if ((int) $lock->fetchColumn() !== 1) {
+            throw new RuntimeException('Another process is handling this bulk row. Try again later.');
         }
-        
-        return ['success' => true, 'data' => [
-            'id' => $result['id'],
-            'refund_number' => $result['refund_number'],
-            'type' => 'refund',
-            'status' => $result['status'],
-        ]];
+        try {
+            return $work();
+        } finally {
+            $release = $this->db->prepare('SELECT RELEASE_LOCK(?)');
+            $release->execute([$name]);
+            $release->fetchColumn();
+        }
     }
 
     // --- Batch Payment Posting ---

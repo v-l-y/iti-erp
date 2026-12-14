@@ -146,23 +146,23 @@ final class MembershipApi extends ApiModule
         // The Principal holds this through the users.manage legacy mapping; an Administrator needs the grant.
         $this->authorizeInstitute($session, $instituteId, 'student.accounts.manage');
         $body = $this->validatedBody();
-        $email = strtolower(trim((string) ($body['email'] ?? '')));
+        // Email and temporary_password sent by older clients are deliberately ignored. The login email
+        // is always the trainee's registered email and no caller-chosen password is ever set.
         $username = strtolower(trim((string) ($body['username'] ?? '')));
         $applicationNumber = strtoupper(trim((string) ($body['application_number'] ?? '')));
-        $temporaryPassword = $body['temporary_password'] ?? null;
         $permissions = $body['permissions'] ?? null;
         $validPermissionList = is_array($permissions) && $permissions !== []
             && count(array_filter($permissions, static fn(mixed $permission): bool =>
                 is_string($permission) && in_array($permission, PermissionPolicy::STUDENT, true)
             )) === count($permissions);
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 191
-            || preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $username) !== 1
-            || !PasswordPolicy::isValid($temporaryPassword)
+        if (preg_match('/\A[a-z0-9][a-z0-9_]{2,49}\z/', $username) !== 1
             || !$validPermissionList
             || count($permissions) !== count(array_unique($permissions))
             || !in_array('student.profile.view', $permissions, true)
-            || ($applicationNumber !== '' && (strlen($applicationNumber) > 30 || preg_match('/\A[A-Z0-9\/_-]+\z/', $applicationNumber) !== 1))) {
-            ApiResponse::error('VALIDATION_FAILED', 'Enter a valid email, username, temporary password (at least 12 characters), and student permission list including student.profile.view.', 422);
+            || $applicationNumber === ''
+            || strlen($applicationNumber) > 30
+            || preg_match('/\A[A-Z0-9\/_-]+\z/', $applicationNumber) !== 1) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter a valid username, the admission application number, and a student permission list including student.profile.view.', 422);
         }
 
         $pdo = $this->db;
@@ -177,30 +177,23 @@ final class MembershipApi extends ApiModule
             $role = $pdo->query("SELECT id FROM roles WHERE code = 'STUDENT' AND status = 'ACTIVE' LIMIT 1")->fetchColumn();
             if (!$role) throw new RuntimeException('The STUDENT role is not provisioned.');
 
-            // A student login is usable only when it is linked to an approved admission for this institute.
-            if ($applicationNumber !== '') {
-                $findAdmission = $pdo->prepare(
-                    'SELECT a.student_id, a.admission_status FROM admissions a
-                     WHERE a.institute_id = ? AND a.application_number = ? FOR UPDATE'
-                );
-                $findAdmission->execute([$instituteId, $applicationNumber]);
-            } else {
-                $findAdmission = $pdo->prepare(
-                    'SELECT a.student_id, a.admission_status FROM admissions a
-                     JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
-                     WHERE a.institute_id = ? AND s.user_id IS NULL AND s.email IS NOT NULL AND s.email = ?
-                     FOR UPDATE'
-                );
-                $findAdmission->execute([$instituteId, $email]);
-            }
+            // A student login can only be created from the admission application number. Its email is
+            // taken from the trainee record, never from the request.
+            $findAdmission = $pdo->prepare(
+                'SELECT a.student_id, a.admission_status, s.email AS student_email,
+                        s.full_name AS student_name, s.user_id AS student_user_id
+                 FROM admissions a
+                 JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
+                 WHERE a.institute_id = ? AND a.application_number = ?
+                 ORDER BY a.id LIMIT 1 FOR UPDATE'
+            );
+            $findAdmission->execute([$instituteId, $applicationNumber]);
             $admission = $findAdmission->fetch();
             if (!$admission) {
                 $pdo->rollBack();
                 ApiResponse::error(
                     'STUDENT_NOT_FOUND',
-                    $applicationNumber !== ''
-                        ? 'No admission in this institute matches that application number.'
-                        : 'No unlinked trainee record matches this email. Enter the admission application number.',
+                    'No admission in this institute matches that application number.',
                     404
                 );
             }
@@ -213,6 +206,20 @@ final class MembershipApi extends ApiModule
                 );
             }
             $studentId = (int) $admission['student_id'];
+            if ($admission['student_user_id'] !== null) {
+                $pdo->rollBack();
+                ApiResponse::error('ACCOUNT_CONFLICT', 'That trainee is already linked to another login.', 409);
+            }
+
+            $email = strtolower(trim((string) $admission['student_email']));
+            if ($email === '' || strlen($email) > 191 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                $pdo->rollBack();
+                ApiResponse::error(
+                    'TRAINEE_EMAIL_REQUIRED',
+                    'The trainee record needs a valid registered email before a student login can be created.',
+                    422
+                );
+            }
 
             $existing = $pdo->prepare('SELECT id FROM users WHERE email = ? OR username = ? FOR UPDATE');
             $existing->execute([$email, $username]);
@@ -220,10 +227,10 @@ final class MembershipApi extends ApiModule
                 throw new RuntimeException('Email or username is already registered.');
             }
             $insertUser = $pdo->prepare(
-                "INSERT INTO users (username, email, password_hash, status, must_change_password, email_verified_at, password_changed_at)
-                 VALUES (?, ?, ?, 'ACTIVE', 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))"
+                "INSERT INTO users (username, email, status, must_change_password, password_changed_at)
+                 VALUES (?, ?, 'INVITED', 0, NULL)"
             );
-            $insertUser->execute([$username, $email, password_hash($temporaryPassword, PASSWORD_ARGON2ID)]);
+            $insertUser->execute([$username, $email]);
             $userId = (int) $pdo->lastInsertId();
             $insert = $pdo->prepare("INSERT INTO user_institute_roles (user_id,institute_id,role_id,status,granted_by,granted_at) VALUES (?,?,?,'ACTIVE',?,UTC_TIMESTAMP(6))");
             $insert->execute([$userId,$instituteId,$role,$session['user_id']]);
@@ -244,27 +251,42 @@ final class MembershipApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('ACCOUNT_CONFLICT', 'That trainee is already linked to another login.', 409);
             }
+
+            // Single-use 24-hour activation token. Only its hash is stored; the raw token exists only
+            // long enough to be placed in the trainee's activation email.
+            $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+            $issueToken = $pdo->prepare(
+                "INSERT INTO password_reset_tokens (user_id, token_purpose, token_hash, created_at, expires_at)
+                 VALUES (?, 'INVITATION', UNHEX(?), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
+            );
+            $issueToken->execute([$userId, hash('sha256', $token)]);
             $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'STUDENT_CREATED','SUCCESS');
 
-            // The account exists only when its sign-in details were emailed (owner decision 11 December 2026), so the
-            // email goes out before the commit. The plain password is never stored or logged.
+            // The account exists only when its activation link was emailed to the trainee's registered
+            // address. The creator never receives a password or the token.
             $emailService = EmailService::getInstance();
             $emailConfigured = $emailService->isConfigured();
             $emailSent = false;
             if ($emailConfigured) {
                 try {
-                    $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login';
                     $instituteName = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
                     $instituteName->execute([$instituteId]);
-                    $emailSent = $emailService->sendStudentAccountCreated($email, $username, $temporaryPassword, $loginUrl, $instituteName->fetchColumn() ?: null);
+                    $emailSent = $emailService->sendStudentActivation(
+                        $email,
+                        (string) (($admission['student_name'] ?? '') ?: $username),
+                        $username,
+                        $token,
+                        24,
+                        $instituteName->fetchColumn() ?: null
+                    );
                 } catch (Throwable $error) {
-                    error_log('Student account email failed: ' . $error->getMessage());
+                    error_log('Student activation email failed: ' . $error->getMessage());
                 }
             }
             if (!$emailSent) {
                 $pdo->rollBack();
                 ApiResponse::error('EMAIL_NOT_SENT', $emailConfigured
-                    ? 'The email could not be sent, so no student login was created. Check the email address and try again.'
+                    ? 'The activation email could not be sent, so no student login was created. Check the registered email and try again.'
                     : 'Email sending is not set up on the server, so no student login was created.', 422);
             }
             $pdo->commit();
@@ -287,8 +309,7 @@ final class MembershipApi extends ApiModule
             'user_id' => $userId,
             'student_id' => $studentId,
             'role' => 'STUDENT',
-            'status' => 'ACTIVE',
-            'must_change_password' => true,
+            'status' => 'INVITED',
             'email_sent' => $emailSent,
         ], 201);
     }

@@ -2,7 +2,7 @@
 
 ## Source and scope
 
-`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **50 tables** (17 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6).
+`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **58 tables** (18 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6).
 
 This document is a map, not a replacement for the DDL. Column types, enums, checks and foreign keys are authoritative in `schema.sql`.
 
@@ -18,12 +18,12 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 
 ## Table groups
 
-### Authentication and access (10 tables)
+### Authentication and access (12 tables)
 
 | Table | Purpose |
 |---|---|
 | `users` | Global login identity, password hash, activation, first-institute setup authorization, `must_change_password`, `auth_version` |
-| `roles` | Fixed `PRINCIPAL` and `ADMINISTRATOR` |
+| `roles` | Fixed `PRINCIPAL`, `ADMINISTRATOR` and `STUDENT` |
 | `user_institute_roles` | Membership and role history per institute |
 | `user_institute_permissions` | Per-membership permission grants and revocations |
 | `auth_sessions` | Hashed session token, expiry and revocation |
@@ -31,6 +31,8 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `pending_principal_changes` | Pending Principal handover |
 | `pending_principal_permissions` | Permissions applied atomically at handover |
 | `auth_login_attempts` | Rate-limit history using a privacy-preserving identifier hash |
+| `auth_password_reset_attempts` | Forgot-password request throttling history |
+| `email_outbox` | Queued password-reset emails delivered by the outbox worker |
 | `auth_audit_logs` | Security and sensitive-action audit |
 
 ### Institute and core masters (6 tables)
@@ -55,16 +57,21 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `batch_course_years` | Course-year training plan |
 | `batch_course_year_date_history` | Append-only training-date changes |
 
-### Student, admission and enrollment (7 tables)
+### Student, admission and enrollment (12 tables)
 
 | Table | Purpose |
 |---|---|
 | `students` | Institute-scoped trainee identity, contact, address, Aadhaar (encrypted), APAAR and consent, SIDH category, Bihar reservation category/domicile |
-| `student_qualifications` | Up to five qualification records per trainee |
+| `student_portal_audit_logs` | Student-portal read audit trail |
+| `student_qualifications` | One qualification record per level (six levels) |
 | `student_qualification_history` | Append-only qualification add/correct/remove/restore |
+| `certificate_issuing_authorities` | Institute certificate-issuing authorities |
+| `bulk_operations` | Bulk import/payment/waiver/refund operation headers |
+| `bulk_operation_items` | Per-row status, input, result and error for bulk operations |
 | `admissions` | Admission application, status, portal status, SRN/PRN, undertaking and declaration |
 | `admission_review_history` | Local decisions and resubmission resets |
 | `admission_portal_history` | Append-only DET/SIDH observations |
+| `sidh_sync_log` | Trusted CLI SIDH sync run history |
 | `enrollments` | One enrollment per admission; one active enrollment per student |
 
 ### Examination and certificate (4 tables)
@@ -76,11 +83,11 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `student_exam_result_corrections` | Before/after snapshots for authorised corrections |
 | `student_certificates` | NOT_ISSUED/ISSUED NTC record, official and draft fields |
 
-### Fee management (17 tables)
+### Fee management (18 tables)
 
-`fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
+`fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_refund_allocations`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
 
-The earlier 18-table draft is superseded; `fee_refund_allocations` is intentionally omitted because refunds are checked against verified net refundable account credit and recorded in the ledger.
+Refunds are checked against verified net refundable account credit and recorded in the ledger; `fee_refund_allocations` links each paid refund back to the charges it was paid from so charge-level collectable balances reconcile with the ledger after later payment reversals.
 
 ## Key relationships
 
@@ -126,9 +133,7 @@ php backend/bin/schema-upgrade-check.php
 
 Upgrade scripts (existing databases; always back up and preview first):
 
-`upgrade-auth-schema.php`, `upgrade-admission-schema.php`, `upgrade-batch-schema.php`, `upgrade-fee-schema.php`, `upgrade-itsu-schema.php`, `upgrade-regulatory-schema.php`, `upgrade-affiliation-history-schema.php`, `upgrade-remove-admission-import.php`, `upgrade-remove-role-permissions.php`, `upgrade-administrator-policy.php`, `upgrade-certificate-drafts.php`, `upgrade-academic-sessions.php`, `upgrade-course-year-intakes.php`, `upgrade-trade-entry-text.php`, `upgrade-admission-official-fields.php`, `upgrade-fee-account-recovery.php`, `upgrade-remove-itsu-instructor.php`, `upgrade-admission-srn-optional.php`, `upgrade-admission-form-baseline.php`, `upgrade-admission-review-fixes.php`, `upgrade-bihar-reservation.php`.
-
-The order in which to run them is in [DEPLOYMENT.md](../DEPLOYMENT.md), section 6. `schema-upgrade-check.php` reports what is missing; run only the scripts it names.
+The complete current list and the order in which to run them are maintained in [DEPLOYMENT.md](../DEPLOYMENT.md), section 6. That list includes the newer qualification, admission-form, fee-integrity, authentication-review and academic-hardening scripts. `schema-upgrade-check.php` reports what its checks know is missing; it is a guide, not a complete column-by-column diff.
 
 ## Removed structures
 

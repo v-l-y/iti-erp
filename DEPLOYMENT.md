@@ -103,11 +103,17 @@ Also take a backup immediately before every upgrade.
 
 ## 6. Upgrading an existing database
 
-1. Back up (section 5) and deploy the new code.
-2. Run `php backend/bin/schema-upgrade-check.php`. It lists what is missing and which script adds it.
-3. Run only the scripts it names, in this order (the order they were introduced). Each previews first and changes
-   nothing without `--apply`; most also need `--database=<name>` matching the configured database, and some ask
-   for a backup directory or a typed confirmation. The first lines of each script show its exact arguments.
+1. Back up (section 5). Run previews and apply the missing upgrades below, then deploy the new code (or put the
+   site in maintenance mode while doing both). New code expects the new columns and tables, so do not leave a
+   migrated database serving old code or new code serving an unmigrated database for long.
+2. Run `php backend/bin/schema-upgrade-check.php`. It lists the missing definitions it checks and, for most of
+   them, the script that adds them. It is not a complete column-by-column diff, so an existing database that was
+   not built from the latest schema may still need a script it does not mention.
+3. Run the applicable scripts below, in this order (the order they were introduced). The preflight is a guide, not
+   the only input: every script that adds something your database lacks must be run, even when the preflight does
+   not name it. Each previews first and changes nothing without `--apply`; most also need `--database=<name>`
+   matching the configured database, and some ask for a backup directory or a typed confirmation. The first
+   lines of each script show its exact arguments.
 
    1. `upgrade-auth-schema.php`
    2. `upgrade-admission-schema.php`
@@ -130,18 +136,47 @@ Also take a backup immediately before every upgrade.
    19. `upgrade-admission-form-baseline.php`
    20. `upgrade-admission-review-fixes.php` (encrypts stored Aadhaar numbers and drops the clear column: back up first)
    21. `upgrade-bihar-reservation.php` (adds the Bihar reservation category and domicile; additive)
+   22. `upgrade-admission-qualification-evidence.php` (Mathematics/Science result and roll-number exception)
+   23. `upgrade-qualification-institution.php` (school / college on qualification records)
+   24. `upgrade-qualification-subject-marks.php` (optional subject-wise marks)
+   25. `upgrade-qualification-cgpa-certificate.php` (CGPA and certificate number; widens the roll-number check)
+   26. `upgrade-qualification-card.php` (OTHER qualification, roll code, result type, grade; backfills result type)
+   27. `upgrade-apaar-consent-form.php` (parent/guardian consent form for a minor's APAAR ID)
+   28. `upgrade-admission-form-v2.php` (admission source/counselling, Hindi name, guardian, personal, bank and certificate details)
+   29. `upgrade-certificate-authority.php` (certificate issuing authorities and the admissions references; idempotent)
+   30. `upgrade-bulk-operations.php` (queued bulk operation tables)
+   31. `upgrade-student-user.php` (STUDENT role, student login link and portal audit table)
+   32. `upgrade-sidh-sync-log.php` (SIDH sync log table used by `php bin/sidh-sync.php`)
+   33. `upgrade-fee-cancelled-state.php` (CANCELLED state and cancellation details for fee refunds and reversals)
+   34. `upgrade-fee-receipt-book.php` (optional printed receipt-book cross-reference)
+   35. `upgrade-auth-review-fixes.php` (newest authentication hardening)
+   36. `upgrade-fee-integrity.php` (newest fee integrity changes)
+   37. `upgrade-academic-hardening.php` (newest academic-data hardening)
 
 4. Run `schema-upgrade-check.php` again; it must report all definitions present.
 
 ## 7. Sign-in protection and proxies
 
-Failed sign-ins are limited per 15 minutes: 5 for one account from one address, 20 for one account from any
-address, and 30 from one address for all accounts. Refused attempts do not extend a block.
+Failed sign-ins are limited per 15 minutes: 5 for one identifier from one address, 20 for one resolved account
+from any address (email, username and mobile share the bucket), and 30 from one address for all accounts.
+Refused attempts do not extend a block.
 
 The address is the one the PHP server sees. If the ERP runs behind a reverse proxy or load balancer, every user
 appears to come from the proxy, so all staff share the per-address limit of 30. In that setup either serve PHP
 directly, or have the proxy pass the real client address to PHP as `REMOTE_ADDR` (for Apache, `mod_remoteip`
 with only your proxy listed as trusted). Never trust a client-supplied `X-Forwarded-For` header directly.
+
+Password-reset emails are queued in the database and delivered outside the HTTP request. Run the outbox worker
+every minute from cron (it is safe to overlap):
+
+```sh
+* * * * * cd /path/to/backend && php bin/send-email-outbox.php >> /var/log/iti-email-outbox.log 2>&1
+```
+
+Without this worker, password-reset links are not emailed. Forgot-password requests are limited to 3 per
+identifier and 20 per IP address per 15 minutes. The worker needs the same `.env` (database and SMTP settings)
+as the API. Student activation mail during login creation is sent immediately and creation is rolled back if
+SMTP fails.
 
 ## 8. Hostinger shared hosting (hPanel)
 
@@ -154,8 +189,8 @@ across these two hosts with credentials. The API answers only `APP_ORIGIN`, and 
 Status: the package and the `.htaccess` files were tested under Apache 2.4 + PHP 8.3 with the same two-host
 layout and production cookie settings. The ERP runs on Hostinger at `iti-erp.in` (deployed 4 December 2026; health,
 page, unauthenticated-API and `.env` protection checks passed). The regression suites (API 271 checks, permission
-policy 115, browser 27, on 4 December 2026) run only against a local test database; their scripts are kept outside
-this repository and are never run against the live site.
+policy 115, browser 27, on 4 December 2026) run only against a local disposable test database; the tracked suites
+are in `frontend/tests` and CI runs them on every push, never against the live site.
 
 **1. Build the package (on your computer, from the repository root):**
 
@@ -270,4 +305,4 @@ Leave this first institute in place only if its data is real.
      `internal/.env` or anything outside `public_html`, so the database, `~/.my.cnf`, `~/backups` and
      cron jobs are safe.
    - Run the report once more. It must show `differ: 0`, `missing: 0` and `extra: 0`.
-5. Run `php bin/schema-upgrade-check.php` and only the upgrade scripts it names (section 6).
+5. Run `php bin/schema-upgrade-check.php` and then the applicable upgrade scripts in section 6, in that order.

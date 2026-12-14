@@ -20,7 +20,10 @@ const formatNumber = (n) => n?.toLocaleString?.() ?? '0'
 const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
 
 async function loadDashboard() {
-  if (!session.activeInstitute?.id) return
+  if (!session.activeInstitute?.id) {
+    loading.value = false
+    return
+  }
   try {
     loading.value = true
     error.value = ''
@@ -333,6 +336,10 @@ function go(path) {
         </template>
       </Card>
     </div>
+
+    <Message v-else-if="!previewMode" severity="info" :closable="false" class="mt-4">
+      <span><i class="pi pi-info-circle mr-2" aria-hidden="true"></i>Select an institute to see its dashboard.</span>
+    </Message>
 
     <Message v-if="previewMode" severity="info" :closable="false" class="mt-4">
       <span><i class="pi pi-info-circle mr-2" aria-hidden="true"></i>Preview screens use local drafts only. Sign in to work with saved records.</span>

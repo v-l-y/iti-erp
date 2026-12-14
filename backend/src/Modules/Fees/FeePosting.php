@@ -231,7 +231,10 @@ final class FeePosting
                         COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
                             FROM student_fee_charge_adjustments ad
                             WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id
-                              AND ad.status = 'APPROVED'), 0) AS adjusted
+                              AND ad.status = 'APPROVED'), 0) AS adjusted,
+                        COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra JOIN fee_refunds rf
+                            ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
+                            WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0) AS refunded
                      FROM student_fee_charges c
                      WHERE c.institute_id = ? AND c.student_fee_account_id = ?
                      ORDER BY c.charged_at, c.id FOR UPDATE"
@@ -244,7 +247,8 @@ final class FeePosting
                     }
                     $outstanding = Money::parseCents((string) $charge['amount'])
                         - Money::parseCents((string) $charge['paid'])
-                        - Money::parseCents((string) $charge['waived']) + Money::parseSignedCents((string) $charge['adjusted']);
+                        - Money::parseCents((string) $charge['waived']) + Money::parseSignedCents((string) $charge['adjusted'])
+                        + Money::parseCents((string) $charge['refunded']);
                     if ($outstanding <= 0) {
                         continue;
                     }
@@ -271,7 +275,10 @@ final class FeePosting
                         COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
                             FROM student_fee_charge_adjustments ad
                             WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id
-                              AND ad.status = 'APPROVED'), 0) AS adjusted
+                              AND ad.status = 'APPROVED'), 0) AS adjusted,
+                        COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra JOIN fee_refunds rf
+                            ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
+                            WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0) AS refunded
                      FROM student_fee_charges c
                      WHERE c.id = ? AND c.institute_id = ? AND c.student_fee_account_id = ? FOR UPDATE"
                 );
@@ -282,7 +289,8 @@ final class FeePosting
                 }
                 $outstanding = Money::parseCents((string) $charge['amount'])
                     - Money::parseCents((string) $charge['paid'])
-                    - Money::parseCents((string) $charge['waived']) + Money::parseSignedCents((string) $charge['adjusted']);
+                    - Money::parseCents((string) $charge['waived']) + Money::parseSignedCents((string) $charge['adjusted'])
+                    + Money::parseCents((string) $charge['refunded']);
                 if ($cents > $outstanding) {
                     throw new FeePostingException('PAYMENT_VALIDATION_FAILED', 'Allocation exceeds the unpaid charge balance.', 422);
                 }

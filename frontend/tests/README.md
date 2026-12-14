@@ -36,7 +36,7 @@ The API health response includes `test_database` only when `APP_ENV=testing`. Ea
 | File | Description | Checks |
 |------|-------------|--------|
 | `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 138+ |
-| `e2e-ui.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 22+ |
+| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 22+ |
 | `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, cross-institute reads/writes | 97+ |
 
 ## CI (GitHub Actions)
@@ -47,8 +47,12 @@ The workflow `.github/workflows/ci.yml` runs on every push/PR:
 2. **Backend Schema Check** — Fresh MySQL 8.0, apply `schema.sql` + `seed-test-data.sql`
 3. **Frontend Build** — `npm run build`
 4. **API Tests** — Start PHP + Vite servers, run `e2e-api.mjs`
-5. **UI Tests** — Start PHP + Vite preview, run Playwright `e2e-ui.mjs`
+5. **UI Tests** — Start PHP + Vite preview, run Playwright `e2e-ui.spec.mjs`
 6. **Permission Policy** — Run `permission-policy.mjs` with seeded data
+
+Each test job invites the test Principal with `backend/bin/invite-principal.php` (positional email and username),
+captures the printed one-time token and activates the account with `POST /api/auth/activate` before running its suite.
+All three suites run against the disposable `iti_erp_test` database with `APP_ENV=testing`.
 
 ### Required GitHub Secrets
 
@@ -60,8 +64,8 @@ The workflow `.github/workflows/ci.yml` runs on every push/PR:
 ## Test Data
 
 - `backend/database/seed-test-data.sql` — Minimal CTS trades, shifts, academic sessions/intakes, roles
-- Tests create their own Principal/Administrator via `invite-principal.php` CLI
-- Test institute is created via first-institute bootstrap flow
+- CI activates the invited Principal through the API; the test creates its own Administrator
+- Test institute is created via the first-institute bootstrap flow
 
 ## Writing New Tests
 
@@ -70,7 +74,7 @@ The workflow `.github/workflows/ci.yml` runs on every push/PR:
 - Follow pattern: `assertStatus(res, 200, 'label')`, `assertErrorCode(res, 'CODE', 'label')`
 - Each test function: `testXxx()` → called from `run()`
 
-### UI Tests (`e2e-ui.mjs`)
+### UI Tests (`e2e-ui.spec.mjs`)
 - Playwright test syntax with `test.describe` / `test`
 - `page.on('console')` / `page.on('response')` auto-fails on errors/5xx
 - Use `await expect(page.locator(...)).toBeVisible()`

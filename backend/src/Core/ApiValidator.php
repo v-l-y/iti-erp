@@ -50,7 +50,7 @@ final class ApiValidator
             $type = $rule['type'] ?? 'string';
             $validType = match ($type) {
                 'string' => is_string($value),
-                'integer' => filter_var($value, FILTER_VALIDATE_INT) !== false,
+                'integer' => is_int($value) || (is_string($value) && filter_var($value, FILTER_VALIDATE_INT) !== false),
                 'number' => is_numeric($value),
                 'boolean' => is_bool($value) || in_array($value, [0, 1, '0', '1'], true),
                 'array' => is_array($value) && array_is_list($value),
