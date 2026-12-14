@@ -17,8 +17,7 @@ final class InstituteAuthorizer
 
         $access = $this->access((int) $session['user_id'], $instituteId, $permission);
         if (!$access) {
-            $this->auditLogger->record((int) $session['user_id'], (int) $session['user_id'], $instituteId, 'INSTITUTE_ACCESS', 'DENIED');
-            ApiResponse::error('FORBIDDEN', 'You do not have permission for this institute action.', 403);
+            $this->deny((int) $session['user_id'], $instituteId);
         }
         return $access;
     }
@@ -38,8 +37,7 @@ final class InstituteAuthorizer
             $access = $this->access((int) $session['user_id'], $instituteId, $permission);
             if ($access) return $access;
         }
-        $this->auditLogger->record((int) $session['user_id'], (int) $session['user_id'], $instituteId, 'INSTITUTE_ACCESS', 'DENIED');
-        ApiResponse::error('FORBIDDEN', 'You do not have permission for this institute action.', 403);
+        $this->deny((int) $session['user_id'], $instituteId);
     }
 
     /** Whether the user holds an effective institute permission, without responding or auditing. */
@@ -69,5 +67,11 @@ final class InstituteAuthorizer
             return null;
         }
         return $access;
+    }
+
+    private function deny(int $userId, int $instituteId): never
+    {
+        $this->auditLogger->record($userId, $userId, $instituteId, 'INSTITUTE_ACCESS', 'DENIED');
+        ApiResponse::error('INSTITUTE_ACCESS_DENIED', 'You do not have access to this institute action.', 403);
     }
 }

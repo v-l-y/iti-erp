@@ -38,7 +38,7 @@ const HINTS = {
   principal_note: 'Principal ने जो कहा है उसे सुधारें, फिर सहेजें।', batch_id: 'खाली सीट वाला चालू बैच चुनें; नीचे का विवरण अपने आप भर जाएगा।', dgt_session_code: 'मूल प्रवेश बैच से', is_dual_mode: 'मूल प्रवेश बैच से',
   admission_source: 'मैनेजमेंट सीट केवल जहाँ राज्य के नियम अनुमति दें', iticat_roll_number: 'ITICAT एडमिट कार्ड के अनुसार; एक रोल नंबर पर एक ही प्रवेश', iticat_rank: 'रैंक कार्ड से देखें',
   reuse_student_id: 'केवल तब चुनें जब छात्र इसी संस्थान में पहले पढ़ चुका हो; उसका पुराना विवरण भर जाएगा। नए छात्र के लिए खाली रखें।',
-  full_name: '10वीं के सर्टिफिकेट जैसा ही, केवल अंग्रेज़ी अक्षर', father_guardian_name: '10वीं के सर्टिफिकेट के अनुसार', guardian_name: 'केवल जब माता-पिता के अलावा कोई और अभिभावक हो', date_of_birth: '10वीं के सर्टिफिकेट के अनुसार',
+  full_name: '10वीं के सर्टिफिकेट जैसा ही, केवल अंग्रेज़ी अक्षर', father_guardian_name: '10वीं के सर्टिफिकेट के अनुसार', guardian_name: 'केवल जब माता-पिता के अलावा कोई और अभिभावक हो',
   mobile_number: '10 अंक, +91 या 0 न लगाएँ; हर छात्र का अलग नंबर', alternate_mobile: 'वैकल्पिक; अलग नंबर, जैसे माता-पिता का', email: 'छात्र का लॉगिन इसी ईमेल पर जाएगा; हर छात्र का अलग ईमेल',
   economically_weaker_section: 'Yes केवल General वर्ग में', state_reservation_category: 'बिहार के जाति / EWS प्रमाण-पत्र से; कोई न हो तो UR', bihar_domicile: 'बिहार के स्थायी निवासी के लिए Yes', residential_certificate_number: 'अभी न हो तो खाली छोड़कर सहेजें; बाद में Edit से भरें',
   bc_ebc_certificate_number: 'जैसा जाति प्रमाण-पत्र पर छपा है', caste_certificate_authority: 'जैसे अंचल अधिकारी (CO) / SDO, जगह के साथ', ews_certificate_number: 'आय एवं संपत्ति प्रमाण-पत्र',
@@ -81,6 +81,36 @@ const LINES = {
 }
 
 const both = (english, hindi) => hindi ? `${english} / ${hindi}` : english
+const ENGLISH_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const HINDI_MONTHS = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर']
+function formatAgeDate(value, months) {
+  const [year, month, day] = String(value || '').slice(0, 10).split('-').map(Number)
+  return year && month >= 1 && month <= 12 && day
+    ? `${day} ${months[month - 1]} ${year}`
+    : ''
+}
+export function dateOfBirthHint(ageCutoffDate, sessionStartDate) {
+  const cutoffEnglish = formatAgeDate(ageCutoffDate, ENGLISH_MONTHS)
+  const cutoffHindi = formatAgeDate(ageCutoffDate, HINDI_MONTHS)
+  if (cutoffEnglish) {
+    return both(
+      `As on certificate — the candidate must be older than 14 on ${cutoffEnglish}. No general upper age limit; trade-specific maximum-age rules may apply.`,
+      `प्रमाण-पत्र के अनुसार — ${cutoffHindi} को उम्र 14 वर्ष से अधिक होना ज़रूरी है। सामान्य अधिकतम आयु सीमा नहीं; ट्रेड-विशिष्ट अधिकतम आयु नियम लागू हो सकते हैं।`,
+    )
+  }
+  const startEnglish = formatAgeDate(sessionStartDate, ENGLISH_MONTHS)
+  const startHindi = formatAgeDate(sessionStartDate, HINDI_MONTHS)
+  if (startEnglish) {
+    return both(
+      `As on certificate — no separate session age cutoff is configured; the trade's minimum age is checked on the session start date (${startEnglish}). No general upper age limit; trade-specific maximum-age rules may apply.`,
+      `प्रमाण-पत्र के अनुसार — इस सत्र की अलग आयु सीमा निर्धारित नहीं है; ट्रेड की न्यूनतम आयु सत्र शुरू होने की तारीख (${startHindi}) पर जाँची जाएगी। सामान्य अधिकतम आयु सीमा नहीं; ट्रेड-विशिष्ट अधिकतम आयु नियम लागू हो सकते हैं।`,
+    )
+  }
+  return both(
+    'As on certificate — select a batch to see the applicable age rule.',
+    'प्रमाण-पत्र के अनुसार — लागू आयु नियम देखने के लिए बैच चुनें।',
+  )
+}
 const tradeSubject = s => s === 'This trade' ? 'इस ट्रेड' : s
 // A label made of parts ("10th · Science & Maths") is translated part by part.
 const hindiOption = label => OPTIONS[label] || (label.split(' · ').some(piece => OPTIONS[piece]) ? label.split(' · ').map(piece => OPTIONS[piece] || piece).join(' · ') : '')
@@ -94,7 +124,7 @@ function bilingualField(item) {
   const lines = LINES[item.name]
   return { ...item,
     label: both(item.label, correspondence ? `पत्राचार: ${hindi}` : hindi),
-    ...(item.hint ? { hint: both(item.hint, hint) } : {}),
+    ...(item.hint ? { hint: typeof item.hint === 'function' ? item.hint : both(item.hint, hint) } : {}),
     ...(item.group ? { group: both(item.group, GROUPS[item.group]) } : {}),
     ...(Array.isArray(item.options) ? { options: item.options.map(option) } : {}),
     ...(item.dependentOptions ? { dependentOptions: (...args) => item.dependentOptions(...args).map(option) } : {}),
@@ -107,7 +137,7 @@ export const bilingual = fields => fields.map(bilingualField)
 
 // Messages and shared words of the form (errors from the form and from the server), English → Hindi.
 const TEXTS = {
-  'This batch is not affiliated under DST. Choose Regular (CTS).': 'यह बैच DST में संबद्ध नहीं है। Regular (CTS) चुनें।',
+  'Admission form sections': 'प्रवेश फ़ॉर्म के भाग', 'This batch is not affiliated under DST. Choose Regular (CTS).': 'यह बैच DST में संबद्ध नहीं है। Regular (CTS) चुनें।',
   'This batch is affiliated under DST. Choose DST.': 'यह बैच DST में संबद्ध है। DST चुनें।',
   'Select an option': 'चुनें', Select: 'चुनें', 'Type a name, SRN or mobile': 'नाम, SRN या मोबाइल लिखें', Cancel: 'रद्द करें', Remove: 'हटाएँ',
   'Close without saving?': 'बिना सहेजे बंद करें?', 'Close without saving': 'बिना सहेजे बंद करें', 'Keep filling': 'भरना जारी रखें', 'What you filled in this form will be lost.': 'इस फ़ॉर्म में भरी जानकारी मिट जाएगी।',

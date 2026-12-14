@@ -66,7 +66,7 @@ export function requiredDocuments(a) {
   }
   if (a.category && a.category !== 'GENERAL') docs.push({ hindi: 'वर्ग प्रमाण-पत्र', name: `Category certificate (${a.category})`, rule: 'Required: category is not General' })
   // Bihar reservation category (5 December 2026): the State caste certificate backs BC, EBC, RCG, SC and ST.
-  if (['BC', 'EBC', 'RCG'].includes(a.state_reservation_category)) docs.push({ hindi: 'बिहार जाति प्रमाण-पत्र', name: `Bihar caste certificate (${a.state_reservation_category})`, rule: 'Required: Bihar reservation category claimed' })
+  if (['SC', 'ST', 'BC', 'EBC', 'RCG'].includes(a.state_reservation_category)) docs.push({ hindi: 'बिहार जाति प्रमाण-पत्र', name: `Bihar caste certificate (${a.state_reservation_category})`, rule: 'Required: Bihar reservation category claimed' })
   if (yes(a.bihar_domicile)) docs.push({ hindi: 'बिहार आवासीय प्रमाण-पत्र', name: 'Bihar residential (domicile) certificate', rule: 'Required: Bihar permanent resident is Yes' })
   if (yes(a.economically_weaker_section) || a.state_reservation_category === 'EWS') docs.push({ hindi: 'EWS (आय एवं संपत्ति) प्रमाण-पत्र', name: 'EWS (income and asset) certificate', rule: 'Required: EWS claimed' })
   if (yes(a.has_disability)) docs.push({ hindi: 'दिव्यांगता प्रमाण-पत्र / UDID कार्ड', name: 'PwD certificate / UDID card', rule: 'Required: Person With Disability is Yes' })

@@ -1,0 +1,180 @@
+<?php
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    fwrite(STDERR, "CLI only.\n");
+    exit(2);
+}
+
+require_once __DIR__ . '/../src/Core/bootstrap.php';
+
+$databaseName = ApiConfig::get('DB_NAME');
+$expectedDatabase = getenv('TEST_DB_NAME');
+if (ApiConfig::get('APP_ENV') !== 'testing'
+    || getenv('TEST_DB_DISPOSABLE') !== '1'
+    || !is_string($databaseName)
+    || !is_string($expectedDatabase)
+    || $databaseName !== $expectedDatabase
+    || preg_match('/\Aiti_erp_test(?:_[a-z0-9]+)?\z/i', $databaseName) !== 1) {
+    fwrite(STDERR, "Permission fixtures require APP_ENV=testing and the matching dedicated TEST_DB_NAME.\n");
+    exit(2);
+}
+
+$action = $argv[1] ?? '';
+$pdo = Database::connection();
+
+try {
+    if ($action === 'create-institute') {
+        $misCode = 'POLICYTEST' . strtoupper(bin2hex(random_bytes(5)));
+        $insert = $pdo->prepare(
+            'INSERT INTO institutes (official_name, mis_code, address_line, village_city, district, pin_code)
+             VALUES (?, ?, ?, ?, ?, ?)'
+        );
+        $insert->execute(['Permission policy test institute', $misCode, 'Test address', 'Patna', 'Patna', '800001']);
+        echo json_encode(['institute_id' => (int) $pdo->lastInsertId()], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'delete-institute') {
+        $instituteId = filter_var($argv[2] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($instituteId === false) {
+            throw new InvalidArgumentException('A valid fixture institute ID is required.');
+        }
+        $pdo->beginTransaction();
+        $check = $pdo->prepare('SELECT mis_code FROM institutes WHERE id = ? FOR UPDATE');
+        $check->execute([$instituteId]);
+        $misCode = $check->fetchColumn();
+        if (!is_string($misCode) || !str_starts_with($misCode, 'POLICYTEST')) {
+            throw new RuntimeException('Refusing to delete an institute not created by this fixture.');
+        }
+        $logs = $pdo->prepare('DELETE FROM auth_audit_logs WHERE institute_id = ?');
+        $logs->execute([$instituteId]);
+        $delete = $pdo->prepare('DELETE FROM institutes WHERE id = ?');
+        $delete->execute([$instituteId]);
+        $pdo->commit();
+        echo json_encode(['deleted' => true], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'inject-admin-grants') {
+        $instituteId = filter_var($argv[2] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $adminUserId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $granterUserId = filter_var($argv[4] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($instituteId === false || $adminUserId === false || $granterUserId === false) {
+            throw new InvalidArgumentException('Valid institute, Administrator, and granter IDs are required.');
+        }
+        $membership = $pdo->prepare(
+            "SELECT m.id FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id AND r.code = 'ADMINISTRATOR'
+             WHERE m.institute_id = ? AND m.user_id = ? AND m.status = 'ACTIVE'"
+        );
+        $membership->execute([$instituteId, $adminUserId]);
+        $membershipId = $membership->fetchColumn();
+        if (!$membershipId) {
+            throw new RuntimeException('No active Administrator membership exists for the test account.');
+        }
+        $permissions = [
+            'masters.manage', 'users.manage', 'units.manage', 'batch.status', 'admission.review',
+            'examination.correct', 'certificate.issue', 'fees.approve', 'fees.sensitive',
+        ];
+        $pdo->beginTransaction();
+        $exists = $pdo->prepare(
+            'SELECT 1 FROM user_institute_permissions WHERE membership_id = ? AND permission_code = ? AND revoked_at IS NULL'
+        );
+        $insert = $pdo->prepare(
+            'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
+             VALUES (?, ?, ?, UTC_TIMESTAMP(6))'
+        );
+        $ids = [];
+        foreach ($permissions as $permission) {
+            $exists->execute([$membershipId, $permission]);
+            if ($exists->fetchColumn()) {
+                throw new RuntimeException("The test Administrator already has active {$permission}; use a fresh test database.");
+            }
+            $insert->execute([$membershipId, $permission, $granterUserId]);
+            $ids[] = (int) $pdo->lastInsertId();
+        }
+        $pdo->commit();
+        echo json_encode(['grant_ids' => $ids, 'membership_id' => (int) $membershipId], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'revoke-grants') {
+        $ids = json_decode($argv[2] ?? '', true, 512, JSON_THROW_ON_ERROR);
+        $revokerId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if (!is_array($ids) || $ids === [] || $revokerId === false
+            || array_filter($ids, static fn($id): bool => !is_int($id) || $id < 1) !== []) {
+            throw new InvalidArgumentException('Valid inserted permission IDs and revoker ID are required.');
+        }
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $revoke = $pdo->prepare(
+            "UPDATE user_institute_permissions
+             SET revoked_at = UTC_TIMESTAMP(6), revoked_by = ?
+             WHERE id IN ({$marks}) AND revoked_at IS NULL"
+        );
+        $revoke->execute([$revokerId, ...$ids]);
+        echo json_encode(['revoked' => $revoke->rowCount()], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'revoke-student-permission' || $action === 'restore-student-permission') {
+        $userId = filter_var($argv[2] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $instituteId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $permission = $argv[4] ?? '';
+        $allowed = [
+            'student.profile.view', 'student.admission.view', 'student.fee_account.view',
+            'student.exam_results.view', 'student.certificate.view', 'student.payment_history.view',
+        ];
+        if ($userId === false || $instituteId === false || !in_array($permission, $allowed, true)) {
+            throw new InvalidArgumentException('A valid student, institute, and student permission are required.');
+        }
+        $membership = $pdo->prepare(
+            "SELECT m.id FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id AND r.code = 'STUDENT'
+             WHERE m.user_id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'"
+        );
+        $membership->execute([$userId, $instituteId]);
+        $membershipId = $membership->fetchColumn();
+        if (!$membershipId) {
+            throw new RuntimeException('No active Student membership exists for the test account.');
+        }
+        if ($action === 'revoke-student-permission') {
+            $revoke = $pdo->prepare(
+                'UPDATE user_institute_permissions
+                 SET revoked_at = UTC_TIMESTAMP(6), revoked_by = ?
+                 WHERE membership_id = ? AND permission_code = ? AND revoked_at IS NULL'
+            );
+            $revoke->execute([$userId, $membershipId, $permission]);
+            if ($revoke->rowCount() !== 1) {
+                throw new RuntimeException("Expected one active grant for {$permission}.");
+            }
+            echo json_encode(['revoked' => true], JSON_THROW_ON_ERROR);
+            exit(0);
+        }
+        $granter = $pdo->prepare(
+            "SELECT m.user_id FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id AND r.code = 'PRINCIPAL'
+             WHERE m.institute_id = ? AND m.status = 'ACTIVE' LIMIT 1"
+        );
+        $granter->execute([$instituteId]);
+        $granterId = $granter->fetchColumn();
+        if (!$granterId) {
+            throw new RuntimeException('No active Principal is available to restore the student grant.');
+        }
+        $insert = $pdo->prepare(
+            'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
+             VALUES (?, ?, ?, UTC_TIMESTAMP(6))'
+        );
+        $insert->execute([$membershipId, $permission, $granterId]);
+        echo json_encode(['restored' => true], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    throw new InvalidArgumentException('Unknown permission fixture action.');
+} catch (Throwable $error) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    fwrite(STDERR, $error->getMessage() . PHP_EOL);
+    exit(1);
+}

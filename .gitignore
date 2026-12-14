@@ -52,8 +52,15 @@ composer.lock
 **/tests/_output/
 /backend/tests/*
 !/backend/tests/seed-4year-test-data.php
+!/backend/tests/permission-fixtures.php
 /frontend/tests/*
 !/frontend/tests/e2e-browser.test.js
+!/frontend/tests/e2e-ui.spec.mjs
+!/frontend/tests/e2e-api.mjs
+!/frontend/tests/student-test.mjs
+!/frontend/tests/permission-policy.mjs
+!/frontend/tests/test-environment.mjs
+!/frontend/tests/README.md
 
 # Logs
 *.log

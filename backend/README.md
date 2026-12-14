@@ -48,6 +48,12 @@ backend/
 
 Local HTTP requires `APP_ENV=development`. Production uses a Secure, host-only `__Host-iti_session` cookie and HTTPS. `APP_ORIGIN` must exactly match the frontend origin.
 
+## Mutating API test suites
+
+The API, student, and permission-policy suites modify application data. Run them only against a dedicated disposable database such as `iti_erp_test`, with the backend started using `APP_ENV=testing` and `DB_NAME` set to that database. Set `TEST_DB_NAME` to the same value and `TEST_DB_DISPOSABLE=1` in the test process. The test scripts verify the backend health response reports the exact name before making requests; otherwise they stop. The permission test fixture CLI independently checks those settings before touching the database. Discard/recreate the disposable database after a test run.
+
+The permission-policy suite also creates then removes its second institute, and revokes the exact injected Administrator grants. The student test temporarily revokes each Student read grant and restores it after checking the matching endpoint returns `403 FORBIDDEN`.
+
 ## Schema installation and safe upgrades
 
 **Fresh, empty database:** apply `database/schema.sql` once. The consolidated schema includes the definitions previously introduced by the dated migration files.

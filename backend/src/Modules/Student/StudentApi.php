@@ -211,26 +211,56 @@ final class StudentApi extends ApiModule
         }
 
         if (preg_match('#^/api/student/admission$#', $path, $m) === 1 && $method === 'GET') {
+            $this->requireStudentPermission(
+                $this->db,
+                (int) $session['user_id'],
+                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                'student.admission.view'
+            );
             $this->getAdmission($session);
             return true;
         }
 
         if (preg_match('#^/api/student/fee-account$#', $path, $m) === 1 && $method === 'GET') {
+            $this->requireStudentPermission(
+                $this->db,
+                (int) $session['user_id'],
+                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                'student.fee_account.view'
+            );
             $this->getFeeAccount($session);
             return true;
         }
 
         if (preg_match('#^/api/student/exam-results$#', $path, $m) === 1 && $method === 'GET') {
+            $this->requireStudentPermission(
+                $this->db,
+                (int) $session['user_id'],
+                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                'student.exam_results.view'
+            );
             $this->getExamResults($session);
             return true;
         }
 
         if (preg_match('#^/api/student/certificates$#', $path, $m) === 1 && $method === 'GET') {
+            $this->requireStudentPermission(
+                $this->db,
+                (int) $session['user_id'],
+                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                'student.certificate.view'
+            );
             $this->getCertificates($session);
             return true;
         }
 
         if (preg_match('#^/api/student/payment-history$#', $path, $m) === 1 && $method === 'GET') {
+            $this->requireStudentPermission(
+                $this->db,
+                (int) $session['user_id'],
+                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                'student.payment_history.view'
+            );
             $this->getPaymentHistory($session);
             return true;
         }

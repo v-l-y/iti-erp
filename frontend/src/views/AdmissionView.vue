@@ -6,7 +6,7 @@ import { admissionBatchAvailable } from '../lib/seats'
 import { field, text, select } from '../lib/fields'
 import { codeLabel, sessionLabel } from '../lib/labels'
 import { studentPermissionChoices } from '../lib/permissions'
-import { bilingual, bilingualText } from '../lib/admissionHindi'
+import { bilingual, bilingualText, dateOfBirthHint } from '../lib/admissionHindi'
 import { ref } from 'vue'
 import {
   requiredDocuments,
@@ -24,6 +24,10 @@ import {
 } from '../lib/admissionPrint'
 
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
+const SESSION_AGE_CUTOFFS = {
+  2025: { date: '2011-09-01', label: '1 September 2025' },
+  2026: { date: '2012-08-17', label: '17 August 2026' },
+}
 const admissionEndpoint = id => (id ? `/api/institutes/${id}/admissions` : null)
 const editableAdmission = row =>
   ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status) &&
@@ -76,6 +80,11 @@ const blank = value => !String(value ?? '').trim()
 const given = value => value !== null && value !== undefined && value !== ''
 const info = (name, label, hint = '') => ({ ...field(name, label, 'text', false, [], hint, true), batchInfo: true })
 const notes = (name, label, lines) => ({ name, label, type: 'info', lines })
+const dateOfBirthHintFor = (values, references) => {
+  const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
+  const cutoff = SESSION_AGE_CUTOFFS[Number(batch?.dgt_session)]
+  return dateOfBirthHint(cutoff?.date, batch?.training_start_date)
+}
 
 // --- REGULATORY CONDITIONS ---
 const casteCertificateNeeded = values => ['SC', 'ST', 'BC', 'EBC', 'RCG'].includes(values.state_reservation_category)
@@ -500,8 +509,7 @@ function validateApplication(values, references) {
   const sessionCode = String(values.dgt_session_code || '')
   const admittedOn = asIsoDate(values.admitted_on)
   const birthDate = asIsoDate(values.date_of_birth)
-  const ageCutoff =
-    Number(batch?.dgt_session) === 2025 ? '2011-09-01' : Number(batch?.dgt_session) === 2026 ? '2012-08-17' : null
+  const ageCutoff = SESSION_AGE_CUTOFFS[Number(batch?.dgt_session)]
 
   return {
     dgt_session_code:
@@ -511,10 +519,8 @@ function validateApplication(values, references) {
           ? `CTS Session ${sessionLabel(batch.dgt_session)} uses session code ${batch.dgt_session_code}.`
           : '',
     date_of_birth:
-      ageCutoff && birthDate && birthDate >= ageCutoff
-        ? Number(batch?.dgt_session) === 2025
-          ? 'Trainee must be older than 14 on 1 September 2025.'
-          : 'Trainee must be older than 14 on 17 August 2026.'
+      ageCutoff && birthDate && birthDate >= ageCutoff.date
+        ? `Trainee must be older than 14 on ${ageCutoff.label}.`
         : '',
     email: String(values.email || '').length > 254 ? 'Use 254 characters or fewer.' : '',
     admitted_on:
@@ -849,7 +855,7 @@ const officialFields = [
   field('father_guardian_name', 'Father Name', 'text', true, [], 'As on certificate (SIDH: Father / Guardian)'),
   field('mother_name', 'Mother Name', 'text', true),
   field('guardian_name', 'Guardian Name (if any)', 'text', false, [], 'Only when a guardian other than parents is responsible'),
-  field('date_of_birth', 'Date of Birth', 'date', true, [], 'As on certificate (min 14 years on session cutoff)'),
+  field('date_of_birth', 'Date of Birth', 'date', true, [], dateOfBirthHintFor),
   select('gender', 'Gender', [
     { label: 'Male', value: 'MALE' },
     { label: 'Female', value: 'FEMALE' },
@@ -1458,6 +1464,7 @@ const application = {
   description: 'Admission applications with their batch, SRN and review status.',
   formDescription:
     'Choose the batch, then fill each section from the original documents. * indicates required fields. / बैच चुनें, फिर मूल दस्तावेज़ देखकर हर भाग भरें। * वाले खाने ज़रूरी हैं।',
+  formSectionNavigation: true,
   translate: bilingualText,
   confirmDiscard: true,
   endpoint: admissionEndpoint,

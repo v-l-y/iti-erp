@@ -1,6 +1,6 @@
 <script setup>
 import { permissionLabel } from '../lib/permissions'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
@@ -61,6 +61,87 @@ const actionSaving = ref(false)
 const detailSections = computed(() => Object.entries(detailRecord.value || {}).filter(([, rows]) => Array.isArray(rows)))
 const previewMode = computed(() => route.path.startsWith('/ui'))
 const section = computed(() => module.value.sections.find(item => item.id === selected.value) || module.value.sections[0])
+const formSections = computed(() => {
+  if (!section.value.formSectionNavigation) return []
+  const found = new Map()
+  for (const field of section.value.fields) {
+    const number = String(field.group || '').match(/^(\d+)\./)?.[1]
+    if (number && !found.has(number)) {
+      found.set(number, {
+        id: `${section.value.id}-form-section-${number}`,
+        label: field.group,
+      })
+    }
+  }
+  return [...found.values()]
+})
+const activeFormSectionId = ref('')
+const formScrollContent = ref(null)
+const formNavigation = ref(null)
+let formScrollRoot = null
+function formSectionId(group) {
+  const number = String(group || '').match(/^(\d+)\./)?.[1]
+  return number ? `${section.value.id}-form-section-${number}` : ''
+}
+function findFormScrollRoot() {
+  let element = formScrollContent.value?.parentElement
+  while (element && element !== document.body) {
+    const overflowY = getComputedStyle(element).overflowY
+    if (['auto', 'scroll'].includes(overflowY) && element.scrollHeight > element.clientHeight) return element
+    element = element.parentElement
+  }
+  return formScrollContent.value?.closest('.p-dialog-content') || document.scrollingElement
+}
+function setActiveFormSection(id) {
+  if (!id || activeFormSectionId.value === id) return
+  activeFormSectionId.value = id
+  const button = [...(formNavigation.value?.querySelectorAll('[data-form-section-id]') || [])]
+    .find(item => item.dataset.formSectionId === id)
+  button?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+}
+function updateActiveFormSection() {
+  if (!formScrollRoot || !formSections.value.length) return
+  const rootRect = formScrollRoot.getBoundingClientRect()
+  const threshold = rootRect.top + (formNavigation.value?.getBoundingClientRect().height || 0) + 8
+  let active = formSections.value[0].id
+  for (const item of formSections.value) {
+    const heading = document.getElementById(item.id)
+    if (heading && heading.getBoundingClientRect().top <= threshold) active = item.id
+  }
+  if (formScrollRoot.scrollTop + formScrollRoot.clientHeight >= formScrollRoot.scrollHeight - 2) {
+    active = formSections.value[formSections.value.length - 1].id
+  }
+  setActiveFormSection(active)
+}
+function detachFormScroll() {
+  formScrollRoot?.removeEventListener('scroll', updateActiveFormSection)
+  formScrollRoot = null
+}
+function jumpToFormSection(item) {
+  const heading = document.getElementById(item.id)
+  if (!heading) return
+  setActiveFormSection(item.id)
+  const root = formScrollRoot || findFormScrollRoot()
+  if (!root) {
+    heading.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return
+  }
+  const rootTop = root === document.scrollingElement ? 0 : root.getBoundingClientRect().top
+  const navHeight = formNavigation.value?.getBoundingClientRect().height || 0
+  const top = root.scrollTop + heading.getBoundingClientRect().top - rootTop - navHeight - 8
+  root.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+}
+watch([dialogVisible, formSections], async ([open]) => {
+  detachFormScroll()
+  if (!open || !formSections.value.length) return
+  activeFormSectionId.value = formSections.value[0].id
+  await nextTick()
+  if (!dialogVisible.value) return
+  formScrollRoot = findFormScrollRoot()
+  formScrollRoot?.addEventListener('scroll', updateActiveFormSection, { passive: true })
+  updateActiveFormSection()
+}, { flush: 'post' })
+onBeforeUnmount(detachFormScroll)
 const canCreate = computed(() => {
   if (section.value.readOnly) return false
   if (previewMode.value) return true
@@ -547,7 +628,10 @@ const cellId = (field, item, column) => `${section.value.id}-${field.name}-${row
 // A failed field is announced with its message, and a required field says so before the asterisk is read.
 const describedBy = field => {
   if (errors.value[field.name]) return `${section.value.id}-${field.name}-error`
-  return field.hint ? `${section.value.id}-${field.name}-hint` : undefined
+  return hintFor(field) ? `${section.value.id}-${field.name}-hint` : undefined
+}
+function hintFor(field) {
+  return typeof field.hint === 'function' ? field.hint(form.value, referenceOptions.value) : field.hint
 }
 function getFieldLabel(name) {
   const field = section.value.fields.find(f => f.name === name)
@@ -890,12 +974,42 @@ async function submitActionDueDate() {
           />
         </div>
       </Message>
-      <form :id="section.id + '-form'" class="flex flex-column gap-3" novalidate @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(requestClose)">
+      <nav
+        v-if="formSections.length"
+        ref="formNavigation"
+        :aria-label="tr('Admission form sections')"
+        class="surface-overlay border-bottom-1 surface-border py-2 mb-2"
+        style="position: sticky; top: 0; z-index: 3"
+      >
+        <div class="flex gap-2 overflow-x-auto pb-1">
+          <Button
+            v-for="item in formSections"
+            :key="item.id"
+            :label="item.label"
+            :data-form-section-id="item.id"
+            :severity="activeFormSectionId === item.id ? undefined : 'secondary'"
+            :outlined="activeFormSectionId !== item.id"
+            size="small"
+            type="button"
+            style="flex: 0 0 auto; white-space: nowrap"
+            :aria-current="activeFormSectionId === item.id ? 'location' : undefined"
+            @click="jumpToFormSection(item)"
+          />
+        </div>
+      </nav>
+      <form ref="formScrollContent" :id="section.id + '-form'" class="flex flex-column gap-3" novalidate @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @submit.prevent="submitForm" @keydown.esc.capture="escapeDialog(requestClose)">
         <slot name="form-context" :section="section" :form="form" :references="referenceOptions" :loading="loading" />
         <div class="grid">
           <template v-for="field in visibleFields" :key="section.id + field.name">
           <div v-if="field.group" class="col-12 flex flex-column gap-2">
-            <legend class="text-lg font-bold m-0">{{ field.group }}</legend>
+            <h2
+              v-if="formSectionId(field.group)"
+              :id="formSectionId(field.group)"
+              class="text-lg font-bold m-0"
+              tabindex="-1"
+              style="scroll-margin-top: 5.5rem"
+            >{{ field.group }}</h2>
+            <h3 v-else class="text-lg font-bold m-0">{{ field.group }}</h3>
             <div v-if="field.type === 'info'" class="surface-100 border-round p-3 flex flex-column md:flex-row justify-content-between gap-2" role="note">
               <div class="flex flex-column gap-1">
                 <strong>{{ field.label }}</strong>
@@ -991,7 +1105,7 @@ async function submitActionDueDate() {
               </div>
               <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
               <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
-              <small :id="section.id+'-'+field.name+'-error'" v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small><small :id="section.id+'-'+field.name+'-hint'" v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
+              <small :id="section.id+'-'+field.name+'-error'" v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small><small :id="section.id+'-'+field.name+'-hint'" v-else-if="hintFor(field)" class="text-color-secondary text-xs">{{ hintFor(field) }}</small>
             </div>
           </div>
           <!-- A note without a section heading (for example the undertaking points) shows as a note, not an input. -->
@@ -1091,7 +1205,7 @@ async function submitActionDueDate() {
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
             <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
             <small :id="section.id+'-'+field.name+'-error'" v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small>
-            <small :id="section.id+'-'+field.name+'-hint'" v-else-if="field.hint" class="text-color-secondary text-xs">{{ field.hint }}</small>
+            <small :id="section.id+'-'+field.name+'-hint'" v-else-if="hintFor(field)" class="text-color-secondary text-xs">{{ hintFor(field) }}</small>
           </div>
           </template>
         </div>

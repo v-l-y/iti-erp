@@ -9,6 +9,10 @@ final class HealthController
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
 
-        ApiResponse::json(['status' => 'ok']);
+        $health = ['status' => 'ok'];
+        if (ApiConfig::get('APP_ENV') === 'testing') {
+            $health['test_database'] = ApiConfig::get('DB_NAME');
+        }
+        ApiResponse::json($health);
     }
 }

@@ -27,6 +27,8 @@ Every permission is stored per institute membership in `user_institute_permissio
 | `fees.manage` | Draft fee structures, collect payments, open/close drawers, request waivers/refunds/reversals, execute an approved refund/reversal |
 | `student.accounts.manage` | Create a student portal login for an approved admission |
 
+Student portal reads each require their matching membership grant: `student.profile.view`, `student.admission.view`, `student.fee_account.view`, `student.exam_results.view`, `student.certificate.view`, or `student.payment_history.view`. A `STUDENT` role alone does not grant these reads.
+
 ## Principal-only permissions
 
 | Permission | Allows |

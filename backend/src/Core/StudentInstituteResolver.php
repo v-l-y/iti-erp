@@ -3,6 +3,26 @@ declare(strict_types=1);
 
 trait StudentInstituteResolver
 {
+    protected function requireStudentPermission(PDO $db, int $userId, int $instituteId, string $permission): void
+    {
+        $stmt = $db->prepare(
+            "SELECT 1
+             FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id AND r.code = 'STUDENT' AND r.status = 'ACTIVE'
+             JOIN institutes i ON i.id = m.institute_id AND i.status = 'ACTIVE'
+             WHERE m.user_id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'
+               AND EXISTS (
+                   SELECT 1 FROM user_institute_permissions p
+                   WHERE p.membership_id = m.id AND p.permission_code = ? AND p.revoked_at IS NULL
+               )
+             LIMIT 1"
+        );
+        $stmt->execute([$userId, $instituteId, $permission]);
+        if (!$stmt->fetchColumn()) {
+            ApiResponse::error('FORBIDDEN', 'You do not have permission for this student action.', 403);
+        }
+    }
+
     /**
      * Get the institute ID for the current student session.
      * Assumes the session has an active STUDENT role membership.

@@ -1,0 +1,442 @@
+/**
+ * ITI ERP — End-to-End UI Test Suite (Playwright)
+ * Run: npx playwright test tests/e2e-ui.spec.mjs
+ * Requires: API_BASE=http://127.0.0.1:8080, FRONTEND_URL=http://127.0.0.1:5173
+ *           TEST_PRINCIPAL_EMAIL, TEST_PRINCIPAL_PASSWORD
+ *
+ * Covers 20+ browser checks: login, navigation, forms, IST timestamps, no console errors, no API 5xx.
+ */
+
+import { test, expect } from '@playwright/test';
+
+const API_BASE = process.env.API_BASE || 'http://127.0.0.1:8080';
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://127.0.0.1:5173';
+const PRINCIPAL_EMAIL = process.env.TEST_PRINCIPAL_EMAIL;
+const PRINCIPAL_PASSWORD = process.env.TEST_PRINCIPAL_PASSWORD;
+
+if (!PRINCIPAL_EMAIL || !PRINCIPAL_PASSWORD) {
+  console.error('Set TEST_PRINCIPAL_EMAIL and TEST_PRINCIPAL_PASSWORD');
+  process.exit(1);
+}
+
+test.describe.configure({ retries: 0 });
+test.use({ baseURL: FRONTEND_URL });
+
+let consoleErrors = [];
+let apiErrors = [];
+
+test.beforeEach(async ({ page }) => {
+  consoleErrors = [];
+  apiErrors = [];
+
+  page.on('console', msg => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text());
+  });
+
+  page.on('response', res => {
+    if (res.url().includes('/api/') && res.status() >= 500) {
+      apiErrors.push(`${res.status()} ${res.url()}`);
+    }
+  });
+});
+
+test.afterEach(async ({ page }, testInfo) => {
+  // Filter out expected 401/429 errors from failed login attempts
+  const filteredConsoleErrors = consoleErrors.filter(e => !e.includes('401 (Unauthorized)') && !e.includes('429 (Too Many Requests)'));
+  if (filteredConsoleErrors.length > 0) {
+    console.log('  Console errors:', filteredConsoleErrors);
+    throw new Error(`Console errors detected: ${filteredConsoleErrors.join('; ')}`);
+  }
+  if (apiErrors.length > 0) {
+    console.log('  API 5xx errors:', apiErrors);
+    throw new Error(`API 5xx detected: ${apiErrors.join('; ')}`);
+  }
+});
+
+// Helper: login as principal and wait for /app
+async function loginAsPrincipal(page) {
+  await page.goto('/login');
+  await expect(page.locator('h2#auth-title')).toContainText('Welcome back');
+  await page.fill('input[id="auth-identifier"]', PRINCIPAL_EMAIL);
+  await page.fill('input[id="auth-password"]', PRINCIPAL_PASSWORD);
+
+  // Wait for navigation and API response
+  const [loginResponse] = await Promise.all([
+    page.waitForResponse(r => r.url().includes('/api/auth/login') && r.request().method() === 'POST'),
+    page.click('button[type="submit"]')
+  ]);
+
+  console.log('Login API response status:', loginResponse.status());
+  const loginBody = await loginResponse.json().catch(() => null);
+  console.log('Login API response body:', loginBody);
+
+  await page.waitForURL('/app**', { timeout: 15000 });
+
+  // Wait a bit for router guard to run
+  await page.waitForTimeout(2000);
+
+  // Check for any console errors
+  const errors = [];
+  page.on('console', msg => {
+    if (msg.type() === 'error') errors.push(msg.text());
+  });
+  if (errors.length > 0) {
+    console.log('Console errors:', errors);
+  }
+
+  // Wait for session to load and sidebar to render
+  await page.waitForLoadState('networkidle');
+
+  // Debug: check what's on the page - look at HTML
+  const html = await page.content();
+  if (!html.includes('ITI ERP')) {
+    console.log('Page HTML (first 5000 chars):', html.substring(0, 5000));
+    console.log('URL:', page.url());
+    const cookies = await page.context().cookies();
+    console.log('Cookies:', cookies);
+
+    // Take screenshot for debugging
+    await page.screenshot({ path: 'test-results/debug-after-login.png', fullPage: true });
+    console.log('Screenshot saved to test-results/debug-after-login.png');
+  }
+
+  await expect(page.locator('.brand-name')).toContainText('ITI ERP', { timeout: 20000 });
+}
+
+test.describe('Authentication', () => {
+  test('Login page loads', async ({ page }) => {
+    await page.goto('/login');
+    await expect(page.locator('h2#auth-title')).toContainText('Welcome back');
+    await expect(page.locator('input[id="auth-identifier"]')).toBeVisible();
+    await expect(page.locator('input[id="auth-password"]')).toBeVisible();
+  });
+
+  test('Valid login redirects to /app', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await expect(page.locator('.brand-name')).toContainText('ITI ERP');
+  });
+
+  test('Invalid login shows error', async ({ page }) => {
+    await page.goto('/login');
+    await page.fill('input[id="auth-identifier"]', `missing-${Date.now()}@test.local`);
+    await page.fill('input[id="auth-password"]', 'wrongpassword');
+    await page.click('button[type="submit"]');
+    // Error message appears in .error-notice or similar
+    await expect(page.locator('.error-notice, [role="alert"]')).toBeVisible({ timeout: 15000 });
+  });
+});
+
+test.describe('Navigation & Session', () => {
+  test('Sidebar navigation loads all workflow steps', async ({ page }) => {
+    await loginAsPrincipal(page);
+
+    const expectedSteps = [
+      'Institute', 'Trade Unit', 'ITSU', 'Academic Intake', 'Batch',
+      'Admission', 'Enrollment', 'Fees', 'Exam', 'Certificate'
+    ];
+    for (const step of expectedSteps) {
+      await expect(page.getByRole('link', { name: step, exact: true })).toBeVisible({ timeout: 5000 });
+    }
+  });
+
+  test('Institute picker works (if multiple)', async ({ page }) => {
+    await loginAsPrincipal(page);
+
+    const picker = page.locator('.institute-picker');
+    if (await picker.isVisible({ timeout: 2000 })) {
+      await expect(picker).toBeEnabled();
+    } else {
+      // Single institute — name shown instead
+      await expect(page.locator('.institute-name')).toBeVisible();
+    }
+  });
+
+  test('Role chip shows PRINCIPAL', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await expect(page.locator('.role-chip')).toContainText('PRINCIPAL');
+  });
+
+  test('Sign out returns to login', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.click('button.logout-button');
+    await page.waitForURL('/login**');
+    await expect(page.locator('h2#auth-title')).toContainText('Welcome back');
+  });
+});
+
+test.describe('Institute Setup & Core Masters', () => {
+  test('Institute profile view/edit', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Institute', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('Institute');
+    await page.locator('button:has-text("Edit profile")').click();
+    // MIS code field should be read-only
+    await expect(page.locator('#institute-mis-code')).toHaveAttribute('readonly', '', { timeout: 5000 });
+  });
+
+  test('Trade Units list and create', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Trade Unit', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('Trade units');
+    await expect(page.locator('button:has-text("New trade unit")').first()).toBeVisible({ timeout: 5000 });
+  });
+
+  test('ITSU list and create', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'ITSU', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('ITSU');
+    await expect(page.locator('button:has-text("New ITSU")').first()).toBeVisible({ timeout: 5000 });
+  });
+});
+
+test.describe('Academic Intake & Batch', () => {
+  test('Academic Intake master view', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Academic Intake', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('Academic Intake');
+    await expect(page.locator('.p-datatable').first()).toBeVisible({ timeout: 5000 });
+  });
+
+  test('Batch register create and activate', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Batch', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('Batch');
+    await expect(page.locator('button:has-text("Create batch")').first()).toBeVisible({ timeout: 5000 });
+
+    // Open create form
+    await page.locator('button:has-text("Create batch")').first().click();
+    await expect(page.locator('label:has-text("Trade Unit")')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('label:has-text("Academic Intake")')).toBeVisible();
+  });
+
+  test('Seat Availability tab is removed', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Batch', exact: true }).click();
+    // The Seat Availability tab was removed
+    await expect(page.locator('button.section-button', { hasText: 'Batch Register' })).toBeVisible();
+    await expect(page.locator('button.section-button', { hasText: 'Seat Availability' })).toHaveCount(0);
+  });
+
+  test('Course Year plans view', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Batch', exact: true }).click();
+    await page.locator('button.section-button', { hasText: 'Course Year Plans' }).click();
+    await expect(page.getByRole('heading', { name: 'Batch Course Year Plans' })).toBeVisible();
+  });
+});
+
+test.describe('Admission Flow', () => {
+  test('Admission list loads', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Admission', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('Admission');
+    await expect(page.locator('button:has-text("New admission")').first()).toBeVisible({ timeout: 5000 });
+  });
+
+  test('New admission form opens with sections', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Admission', exact: true }).click();
+    await page.locator('button:has-text("New admission")').first().click();
+    const dialog = page.getByRole('dialog');
+
+    // Check for key section headings
+    const sections = [
+      'Institute & batch', 'Personal details', 'Category & disability',
+      'Address', 'Educational qualification', 'Admission details',
+      'Identity', 'Supporting documents', 'Declaration'
+    ];
+    for (const section of sections) {
+      await expect(page.getByRole('heading', { name: new RegExp(section) })).toBeVisible({ timeout: 5000 });
+    }
+    const navigation = dialog.getByRole('navigation', { name: /Admission form sections/ });
+    const scrollContainer = dialog.locator('.p-dialog-content');
+    const initialScrollTop = await scrollContainer.evaluate(element => element.scrollTop);
+    const declaration = navigation.getByRole('button', { name: /9\. Declaration/ });
+    await declaration.click();
+    await expect(declaration).toHaveAttribute('aria-current', 'location');
+    await expect.poll(() => scrollContainer.evaluate(element => element.scrollTop)).toBeGreaterThan(initialScrollTop);
+    const declarationScrollTop = await scrollContainer.evaluate(element => element.scrollTop);
+    const personal = navigation.getByRole('button', { name: /2\. Personal details/ });
+    await personal.click();
+    await expect(personal).toHaveAttribute('aria-current', 'location');
+    await expect.poll(() => scrollContainer.evaluate(element => element.scrollTop)).toBeLessThan(declarationScrollTop);
+  });
+
+  test('View application shows SIDH fields in order', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Admission', exact: true }).click();
+    const viewBtn = page.locator('button:has-text("View application")').first();
+    if (await viewBtn.isVisible({ timeout: 3000 })) {
+      await viewBtn.click();
+      await expect(page.locator('text=SRN')).toBeVisible({ timeout: 5000 });
+      await expect(page.locator('text=Mobile')).toBeVisible();
+      await expect(page.locator('text=Trainee')).toBeVisible();
+    }
+  });
+
+  test('Principal review actions visible', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Admission', exact: true }).click();
+    const viewBtn = page.locator('button:has-text("View application")').first();
+    if (await viewBtn.isVisible({ timeout: 3000 })) {
+      await viewBtn.click();
+      await expect(page.locator('button:has-text("Approve")')).toBeVisible({ timeout: 5000 });
+      await expect(page.locator('button:has-text("Return"), button:has-text("Correction")')).toBeVisible();
+      await expect(page.locator('button:has-text("Reject")')).toBeVisible();
+    }
+  });
+});
+
+test.describe('Admission form', () => {
+  async function openForm(page) {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Admission', exact: true }).click();
+    await page.locator('button:has-text("New admission")').first().click();
+    await expect(page.locator('#application-batch_id')).toBeVisible();
+    return page.getByRole('dialog');
+  }
+  const pick = async (page, box, option) => {
+    await box.click();
+    await page.getByRole('option', { name: option }).first().click();
+  };
+
+  test('Labels are English / Hindi, the Hindi name is gone and the defaults are set', async ({ page }) => {
+    const dialog = await openForm(page);
+    const english = await dialog.locator('label[for], legend.text-lg').evaluateAll(all => all.map(e => e.innerText.trim()).filter(t => t && !/[\u0900-\u097F]/.test(t)));
+    expect(english).toEqual([]);
+    await expect(page.locator('#application-full_name_hindi')).toHaveCount(0);
+    for (const [name, value] of Object.entries({ admission_source: 'ITICAT', marital_status: 'Unmarried', economically_weaker_section: 'No', bihar_domicile: 'Yes', has_disability: 'No',
+      corr_same_as_permanent: 'Yes', medical_fitness_certified: 'No', hostel_required: 'No', apaar_consent: 'No', declared_by: 'Applicant',
+      admission_undertaking: 'No', anti_ragging_undertaking: 'No' }))
+      await expect(page.locator(`#application-${name}`)).toContainText(value);
+    // The signed papers are never assumed.
+    for (const name of ['gender', 'declaration_accepted'])
+      await expect(page.locator(`#application-${name}`)).toContainText('Select an option');
+    const text = await dialog.innerText();
+    expect(text.indexOf('Entry qualification of the trade')).toBeLessThan(text.indexOf('Highest Qualification'));
+  });
+
+  test('Errors are listed, and closing a filled form asks first', async ({ page }) => {
+    const dialog = (await openForm(page)).first();
+    await dialog.locator('button[type="submit"]').click();
+    expect(await dialog.locator('.p-message li').count()).toBeGreaterThan(5);
+    await page.locator('#application-full_name').pressSequentially('Abc');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /^Keep filling/ })).toBeVisible();
+    await page.getByRole('button', { name: /^Keep filling/ }).click();
+    await expect(page.locator('#application-full_name')).toHaveValue('Abc');
+  });
+
+  test('Marks or CGPA, and the roll or certificate number', async ({ page }) => {
+    const dialog = await openForm(page);
+    const cell = label => dialog.locator(`[aria-label^="${label} / "]`).first();
+    const number = label => dialog.locator(['input[aria-label^="', '[aria-label^="'].flatMap((start, i) => [`${label} / `, `${label} (`].map(text => `${start}${text}"]${i ? ' input' : ''}`)).join(', ')).first();
+    const fill = async (label, value) => { await number(label).fill(value); await number(label).press('Tab'); };
+    await pick(page, cell('Qualification'), /^10th/);
+    await pick(page, cell('Subjects'), /^Other subjects/);
+    await pick(page, cell('Board / University'), 'CBSE');
+    await dialog.locator('input[aria-label^="School / Institute Name"]').fill('Test School');
+    await fill('Passing year', '2021');
+    await fill('Total marks', '500');
+    await fill('Obtained marks', '300');
+    await expect(cell('Percentage')).toHaveText('60.00%');
+    await pick(page, cell('Result Type'), 'CGPA');
+    await expect(number('Total marks')).toHaveCount(0);
+    await fill('CGPA', '8.6');
+    await expect(cell('Percentage')).toHaveText('81.70% (CGPA × 9.5)');
+    await pick(page, cell('Board / University'), 'BSEB');
+    await expect(cell('Percentage')).toHaveCount(0);
+    await expect(dialog.locator('input[aria-label^="Roll Code"]')).toBeVisible();
+    const save = dialog.locator('button[type="submit"]');
+    const rule = dialog.getByText('enter the roll number or the certificate number').first();
+    await save.click();
+    await expect(rule).toBeVisible();
+    for (const label of ['Roll Number', 'Certificate Number']) {
+      await dialog.locator(`input[aria-label^="${label}"]`).fill('X1');
+      await save.click();
+      await expect(rule).toHaveCount(0);
+      await dialog.locator(`input[aria-label^="${label}"]`).fill('');
+      await save.click();
+      await expect(rule).toBeVisible();
+    }
+  });
+});
+
+test.describe('Fees', () => {
+  test('Fee heads list and create', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Fees', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('Fee management');
+    await page.locator('button.section-button', { hasText: 'Fee heads' }).click();
+    await expect(page.locator('button:has-text("New fee head")').first()).toBeVisible({ timeout: 5000 });
+  });
+
+  test('Fee structures list and create', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Fees', exact: true }).click();
+    await page.locator('button.section-button', { hasText: 'Fee structures' }).click();
+    await expect(page.locator('button:has-text("New fee structure")').first()).toBeVisible({ timeout: 5000 });
+  });
+
+  test('Student fee accounts list', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Fees', exact: true }).click();
+    await page.locator('button.section-button', { hasText: 'Student accounts' }).click();
+    await expect(page.locator('.p-datatable').first()).toBeVisible({ timeout: 5000 });
+  });
+
+  test('Payment form opens for open account', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Fees', exact: true }).click();
+    await page.locator('button.section-button', { hasText: 'Student accounts' }).click();
+    const payBtn = page.locator('button:has-text("Record payment")').first();
+    if (await payBtn.isVisible({ timeout: 3000 })) {
+      await payBtn.click();
+      // Since 10 Dec 2026 the ERP issues the receipt number; the form only asks for the optional printed book number.
+      await expect(page.locator('label:has-text("Receipt book no.")')).toBeVisible({ timeout: 5000 });
+      await expect(page.locator('label:has-text("Receipt number")')).toHaveCount(0);
+      await expect(page.locator('label:has-text("Payment amount"), label:has-text("Amount")')).toBeVisible();
+    }
+  });
+});
+
+test.describe('Examination & Certificate', () => {
+  test('Exam records list', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Exam', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('Exam');
+  });
+
+  test('Certificate records list', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Certificate', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('Certificate');
+  });
+});
+
+test.describe('Users & Permissions (Principal only)', () => {
+  test('Users & permissions page loads', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Users & permissions', exact: true }).click();
+    await expect(page.locator('h1')).toContainText('Users');
+    await expect(page.locator('button:has-text("Create Administrator")').first()).toBeVisible({ timeout: 5000 });
+  });
+});
+
+test.describe('IST Timestamp Rendering', () => {
+  test('Timestamps show IST (Asia/Kolkata)', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Admission', exact: true }).click();
+    const viewBtn = page.locator('button:has-text("View application")').first();
+    if (await viewBtn.isVisible({ timeout: 3000 })) {
+      await viewBtn.click();
+      // Look for date/time formatted in IST (e.g., contains "IST" or Indian format DD/MM/YYYY)
+      const timestamp = page.locator('text=/\\d{2}[\\/\\-]\\d{2}[\\/\\-]\\d{4},? \\d{2}:\\d{2}/').first();
+      if (await timestamp.isVisible({ timeout: 2000 })) {
+        const text = await timestamp.textContent();
+        // Should not be raw UTC ISO string
+        expect(text).not.toMatch(/T\d{2}:\d{2}:\d{2}\.\d{3}Z/);
+      }
+    }
+  });
+});

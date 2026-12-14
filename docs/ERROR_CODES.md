@@ -23,7 +23,7 @@ Use a stable code in the client, not the message text. Messages may change.
 |---|---|---|
 | `INVALID_JSON` | 400 | Body is malformed JSON or not a JSON object |
 | `UNAUTHENTICATED` | 401 | Protected request has no valid session |
-| `FORBIDDEN` | 403 | Authenticated but lacks the required membership or grant |
+| `FORBIDDEN` | 403 | Authenticated but lacks the required student-portal permission |
 | `ORIGIN_DENIED` | 403 | Origin is not configured/allowed |
 | `CSRF_FAILED` | 403 | CSRF token is missing or invalid |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | Administrator must replace the temporary password first |
@@ -37,7 +37,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SERVICE_UNAVAILABLE` | 503 | Database temporarily unavailable |
 | `INSTITUTE_REQUIRED` | 400 | Request is missing a valid institute context |
 | `INSTITUTE_NOT_FOUND` | 404 | Institute does not exist or is outside the membership |
-| `INSTITUTE_ACCESS_DENIED` | 403 | Selecting an active institute (`/api/me`) the user has no membership in. Institute-scoped endpoints (`/api/institutes/{id}/...`) answer a non-member with `FORBIDDEN`, the same as a member without the grant, so the response does not reveal whether the institute exists |
+| `INSTITUTE_ACCESS_DENIED` | 403 | Institute selection (`/api/me`) or institute-scoped access was denied because the user lacks an active authorized membership or required institute permission. The same response is used for both cases so it does not reveal whether the institute exists |
 | `CORE_RECORD_NOT_FOUND` | 404 | Generic core master record not found |
 | `CTS_TRADE_NOT_FOUND` | 404 | CTS trade not found |
 | `SHIFT_NOT_FOUND` | 404 | Shift not found |
