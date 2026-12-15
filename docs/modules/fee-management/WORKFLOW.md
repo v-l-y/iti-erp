@@ -33,11 +33,12 @@ Schema source: `backend/database/schema.sql`, Fee Management section (17 tables)
 ## Business workflows
 
 ### A. Fee configuration and activation
-1. The Principal (`fees.sensitive`, Principal-only) defines institute fee heads. An Administrator cannot create fee heads.
-2. Draft one fee structure for a selected CTS trade and enter fee-head amounts.
-3. Validate heads belong to the same institute, nonnegative amounts, correct version, and effective dates.
-4. Activate structure after approval; there must be at most one ACTIVE structure per institute+trade.
-5. On a revision, retain historical version and existing student-account bindings; activate a successor version only after retiring the old ACTIVE version. Do not rewrite posted historical charges.
+1. The Principal (`fees.sensitive`, Principal-only) defines institute fee heads. An Administrator cannot create fee heads. The Principal can edit a fee head's code, name, description and `ACTIVE`/`INACTIVE` status. An inactive head cannot be used in new or edited drafts; activation refuses a draft that uses one (`FEE_STRUCTURE_HEAD_INACTIVE`). An already activated structure keeps posting the head even if it is deactivated later.
+2. Draft one fee structure for a selected CTS trade and enter fee-head amounts. A draft (`fees.manage`) can be edited or deleted until it is activated; the CTS trade cannot be changed after saving.
+3. Validate heads belong to the same institute and are ACTIVE, nonnegative amounts, correct version, and effective dates.
+4. Activate structure after approval; there must be at most one ACTIVE structure per institute+trade. **A future `effective_from` may be activated now** — no cron or scheduler is needed: the admission-date rule applies it from its effective date, while earlier admission dates keep the earlier structure. Only a draft whose `effective_to` has already passed is refused (`FEE_STRUCTURE_NOT_EFFECTIVE`).
+5. An ACTIVE structure whose `effective_to` has passed is retired to INACTIVE when the fee-structure register is next read or on the next activation. An ACTIVE structure whose start date is still ahead (`not_yet_effective`) can be withdrawn back to DRAFT by the Principal while no fee account uses it; it then stops being scheduled.
+6. On a revision, retain historical version and existing student-account bindings; activate a successor version only after retiring the old ACTIVE version. Do not rewrite posted historical charges.
 
 ### B. Student fee account and charges
 1. On eligible enrollment, validate that its institute and CTS trade match a structure **in force on the trainee's admission date** (current or since superseded: the latest `effective_from` on or before that date, then the higher version); create exactly one fee account per institute+enrollment.

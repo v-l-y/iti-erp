@@ -2,6 +2,15 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 15 December 2026 — Fee structure scheduling, draft edit/delete and fee-head edit (owner's instruction)
+
+- **Future-dated fee structures can be activated now.** Activation no longer refuses a future `effective_from`. The structure applies from that date under the existing admission-date rule; earlier admission dates keep the earlier structure and existing accounts stay pinned. No scheduler is needed. Only an already-ended draft is refused.
+- **Fee structure drafts can be edited or deleted** (`POST .../fee-structures/{id}/update`, `.../delete`, both `fees.manage`). The CTS trade of a saved draft cannot change; delete and create a new draft for another trade. Items are replaced as a set by the edit.
+- **A future activation can be withdrawn back to DRAFT** (`POST .../fee-structures/{id}/withdraw`, `fees.approve`) while its `effective_from` is still ahead and no fee account uses it. A structure that has started is kept as history.
+- **Fee heads can be edited and deactivated/reactivated** (`POST .../fee-heads/{id}/update`, `fees.sensitive`). An inactive head cannot be used in new or edited drafts, or in a draft that is being activated (`FEE_STRUCTURE_HEAD_INACTIVE`); already activated structures keep posting it.
+- **Expired ACTIVE structures are retired to INACTIVE** on the next fee-structure read or activation, so the register no longer shows an ended structure as ACTIVE. `GET .../fee-structures` also returns `not_yet_effective` per row and `fee_head_id` in each `fee_items` line (used by the edit form).
+- No database change is needed for this release.
+
 ## 15 December 2026 — Medical fitness is not an approval gate (owner's instruction)
 
 - The Principal can approve a pending admission even when `medical_fitness_certified` is No or unanswered. The `MEDICAL_FITNESS_REQUIRED` approval refusal is removed; the field is still saved and printed as recorded.

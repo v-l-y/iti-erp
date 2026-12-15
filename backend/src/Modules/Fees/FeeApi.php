@@ -48,6 +48,7 @@ final class FeeApi extends ApiModule
     public function feeStructures(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'fees.view');
+        $this->expireEndedFeeStructures($this->db, $instituteId);
         $stmt = $this->db->prepare(
             'SELECT f.id, f.cts_trade_id, t.trade_name, f.structure_code, f.structure_name,
                     f.version_no, f.effective_from, f.effective_to, f.status
@@ -69,7 +70,10 @@ final class FeeApi extends ApiModule
         foreach ($structures as &$structure) {
             $lines = $byStructure[$structure['id']] ?? [];
             $structure['total_amount'] = Money::formatCents(array_sum(array_map(fn ($line) => Money::parseCents($line['amount']), $lines)));
-            $structure['fee_items'] = array_map(fn ($line) => ['head_code' => $line['head_code'], 'head_name' => $line['head_name'], 'amount' => $line['amount']], $lines);
+            $structure['fee_items'] = array_map(fn ($line) => ['fee_head_id' => (int) $line['fee_head_id'], 'head_code' => $line['head_code'], 'head_name' => $line['head_name'], 'amount' => $line['amount']], $lines);
+            // An activated structure whose start date is still ahead is a scheduled activation:
+            // it can be withdrawn back to DRAFT while it has not started (see withdrawFeeStructure).
+            $structure['not_yet_effective'] = $structure['status'] === 'ACTIVE' && $structure['effective_from'] > self::todayIst();
         }
         unset($structure);
         ApiResponse::json(['data' => $structures, 'items' => $items]);
@@ -119,20 +123,7 @@ final class FeeApi extends ApiModule
             );
             $insert->execute([$instituteId, $tradeId, $code, $name, $version, $from, $to, $session['user_id']]);
             $structureId = (int) $pdo->lastInsertId();
-            $itemInsert = $pdo->prepare('INSERT INTO fee_structure_items (institute_id, fee_structure_id, fee_head_id, amount) VALUES (?, ?, ?, ?)');
-            $usedHeads = [];
-            foreach ($items as $item) {
-                if (!is_array($item)) throw new DomainException('Invalid fee structure item.');
-                $headId = filter_var($item['fee_head_id'] ?? null, FILTER_VALIDATE_INT);
-                $amount = Money::parseCents($item['amount'] ?? null);
-                if (!$headId || $amount === false) throw new DomainException('Invalid fee structure item.');
-                if (isset($usedHeads[$headId])) throw new DomainException('The same fee head is entered twice. Enter each fee head once.');
-                $usedHeads[$headId] = true;
-                $head = $pdo->prepare("SELECT id FROM fee_heads WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'");
-                $head->execute([$headId, $instituteId]);
-                if (!$head->fetchColumn()) throw new DomainException('Fee head is not active in this institute.');
-                $itemInsert->execute([$instituteId, $structureId, $headId, Money::formatCents($amount)]);
-            }
+            $this->insertFeeStructureItems($pdo, $instituteId, $structureId, $items);
             $pdo->commit();
         } catch (DomainException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -149,6 +140,45 @@ final class FeeApi extends ApiModule
             'message' => "Fee structure saved as draft version {$version}."], 201);
     }
 
+    /** Today's date in India, the reference used for fee structure effective dates. */
+    private static function todayIst(): string
+    {
+        return (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+    }
+
+    /**
+     * Retire ACTIVE structures whose end date has passed. Idempotent, called before a fee-structure read or
+     * activation so the register does not keep showing an expired structure as ACTIVE. Superseded structures
+     * remain usable for the admission-date rule.
+     */
+    private function expireEndedFeeStructures(PDO $pdo, int $instituteId): void
+    {
+        $stmt = $pdo->prepare(
+            "UPDATE fee_structures SET status = 'INACTIVE'
+             WHERE institute_id = ? AND status = 'ACTIVE' AND effective_to IS NOT NULL AND effective_to < ?"
+        );
+        $stmt->execute([$instituteId, self::todayIst()]);
+    }
+
+    /** Validate and insert the fee-head lines of a structure draft. Call inside the caller's transaction. */
+    private function insertFeeStructureItems(PDO $pdo, int $instituteId, int $structureId, mixed $items): void
+    {
+        $itemInsert = $pdo->prepare('INSERT INTO fee_structure_items (institute_id, fee_structure_id, fee_head_id, amount) VALUES (?, ?, ?, ?)');
+        $head = $pdo->prepare("SELECT id FROM fee_heads WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'");
+        $usedHeads = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) throw new DomainException('Invalid fee structure item.');
+            $headId = filter_var($item['fee_head_id'] ?? null, FILTER_VALIDATE_INT);
+            $amount = Money::parseCents($item['amount'] ?? null);
+            if (!$headId || $amount === false) throw new DomainException('Invalid fee structure item.');
+            if (isset($usedHeads[$headId])) throw new DomainException('The same fee head is entered twice. Enter each fee head once.');
+            $usedHeads[$headId] = true;
+            $head->execute([$headId, $instituteId]);
+            if (!$head->fetchColumn()) throw new DomainException('Fee head is not active in this institute.');
+            $itemInsert->execute([$instituteId, $structureId, $headId, Money::formatCents($amount)]);
+        }
+    }
+
     public function activateFeeStructure(array $session, int $instituteId, int $structureId): never
     {
         $this->security->csrfGuard($session);
@@ -163,9 +193,10 @@ final class FeeApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('INVALID_FEE_STRUCTURE_STATE', 'Only a draft fee structure can be activated.', 409);
             }
-            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
-            if ($structure['effective_from'] > $today || ($structure['effective_to'] !== null && $structure['effective_to'] < $today)) {
-                ApiResponse::error('FEE_STRUCTURE_NOT_EFFECTIVE','Activate this draft only during its effective date range. The current structure is retained.',422);
+            $today = self::todayIst();
+            if ($structure['effective_to'] !== null && $structure['effective_to'] < $today) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_STRUCTURE_NOT_EFFECTIVE','This draft has already expired. Edit its Effective to date before activating.',422);
             }
             $count = $pdo->prepare('SELECT COUNT(*) FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?');
             $count->execute([$instituteId, $structureId]);
@@ -173,6 +204,18 @@ final class FeeApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('FEE_STRUCTURE_EMPTY', 'A fee structure needs at least one item.', 422);
             }
+            $inactiveHead = $pdo->prepare(
+                "SELECT COUNT(*) FROM fee_structure_items i
+                 JOIN fee_heads h ON h.id = i.fee_head_id AND h.institute_id = i.institute_id
+                 WHERE i.institute_id = ? AND i.fee_structure_id = ? AND h.status <> 'ACTIVE'"
+            );
+            $inactiveHead->execute([$instituteId, $structureId]);
+            if ((int) $inactiveHead->fetchColumn() > 0) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_STRUCTURE_HEAD_INACTIVE', 'This draft uses an inactive fee head. Edit the draft to replace it before activating.', 422);
+            }
+            // An ENDED ACTIVE structure must not hold the trade's single ACTIVE slot.
+            $this->expireEndedFeeStructures($pdo, $instituteId);
             $retire = $pdo->prepare(
                 "UPDATE fee_structures SET status = 'INACTIVE'
                  WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE'"
@@ -189,7 +232,176 @@ final class FeeApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['ok' => true, 'status' => 'ACTIVE']);
+        ApiResponse::json(['ok' => true, 'status' => 'ACTIVE', 'effective_from' => $structure['effective_from'],
+            'message' => $structure['effective_from'] > $today
+                ? "Fee structure activated. It applies to admissions from {$structure['effective_from']}; earlier admission dates keep the earlier structure."
+                : 'Fee structure activated.']);
+    }
+
+    public function updateFeeStructure(array $session, int $instituteId, int $structureId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'fees.manage');
+        $body = $this->validatedBody();
+        $tradeId = filter_var($body['cts_trade_id'] ?? null, FILTER_VALIDATE_INT);
+        $code = trim((string) ($body['structure_code'] ?? ''));
+        $name = trim((string) ($body['structure_name'] ?? ''));
+        $from = $body['effective_from'] ?? '';
+        $to = $body['effective_to'] ?? null;
+        $items = $body['items'] ?? null;
+        if (!$tradeId || $code === '' || strlen($code) > 50 || $name === '' || strlen($name) > 150
+            || !DateValue::isValid($from) || ($to !== null && !DateValue::isValid($to)) || ($to !== null && $to < $from)
+            || !is_array($items) || count($items) < 1) {
+            ApiResponse::error('VALIDATION_FAILED', 'Fee structure details are invalid.', 422);
+        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT id, cts_trade_id, status FROM fee_structures WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $stmt->execute([$structureId, $instituteId]);
+            $structure = $stmt->fetch();
+            if (!$structure) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_STRUCTURE_NOT_FOUND', 'Fee structure was not found.', 404);
+            }
+            if ($structure['status'] !== 'DRAFT') {
+                $pdo->rollBack();
+                ApiResponse::error('INVALID_FEE_STRUCTURE_STATE', 'Only a draft fee structure can be edited. Activated structures are kept as history.', 409);
+            }
+            if ((int) $tradeId !== (int) $structure['cts_trade_id']) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_STRUCTURE_TRADE_IMMUTABLE', 'The CTS trade of a saved draft cannot be changed. Delete the draft and create a new one for another trade.', 422);
+            }
+            $pdo->prepare('UPDATE fee_structures SET structure_code = ?, structure_name = ?, effective_from = ?, effective_to = ? WHERE id = ? AND institute_id = ? AND status = ?')
+                ->execute([$code, $name, $from, $to, $structureId, $instituteId, 'DRAFT']);
+            $pdo->prepare('DELETE FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?')
+                ->execute([$instituteId, $structureId]);
+            $this->insertFeeStructureItems($pdo, $instituteId, $structureId, $items);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_UPDATED', 'SUCCESS');
+            $pdo->commit();
+        } catch (DomainException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            ApiResponse::error('VALIDATION_FAILED', $error->getMessage(), 422);
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000') ApiResponse::error('FEE_STRUCTURE_EXISTS', 'Structure code or version already exists.', 409);
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        ApiResponse::json(['id' => $structureId, 'status' => 'DRAFT', 'message' => 'Fee structure draft updated.']);
+    }
+
+    public function withdrawFeeStructure(array $session, int $instituteId, int $structureId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'fees.approve');
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT id, status, effective_from FROM fee_structures WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $stmt->execute([$structureId, $instituteId]);
+            $structure = $stmt->fetch();
+            if (!$structure) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_STRUCTURE_NOT_FOUND', 'Fee structure was not found.', 404);
+            }
+            if ($structure['status'] !== 'ACTIVE' || $structure['effective_from'] <= self::todayIst()) {
+                $pdo->rollBack();
+                ApiResponse::error('INVALID_FEE_STRUCTURE_STATE', 'Only an activated structure whose Effective from date is still ahead can be withdrawn back to draft.', 409);
+            }
+            $used = $pdo->prepare('SELECT COUNT(*) FROM student_fee_accounts WHERE institute_id = ? AND fee_structure_id = ?');
+            $used->execute([$instituteId, $structureId]);
+            if ((int) $used->fetchColumn() > 0) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_STRUCTURE_IN_USE', 'A fee account already uses this structure, so its activation cannot be withdrawn.', 409);
+            }
+            $pdo->prepare("UPDATE fee_structures SET status = 'DRAFT', activated_by = NULL, activated_at = NULL WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'")
+                ->execute([$structureId, $instituteId]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_WITHDRAWN', 'SUCCESS');
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        ApiResponse::json(['ok' => true, 'status' => 'DRAFT', 'message' => 'Activation withdrawn. The structure is a draft again and can be edited or deleted.']);
+    }
+
+    public function deleteFeeStructure(array $session, int $instituteId, int $structureId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'fees.manage');
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT id, status FROM fee_structures WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $stmt->execute([$structureId, $instituteId]);
+            $structure = $stmt->fetch();
+            if (!$structure) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_STRUCTURE_NOT_FOUND', 'Fee structure was not found.', 404);
+            }
+            if ($structure['status'] !== 'DRAFT') {
+                $pdo->rollBack();
+                ApiResponse::error('INVALID_FEE_STRUCTURE_STATE', 'Only a draft fee structure can be deleted. Activated structures are kept as history.', 409);
+            }
+            $pdo->prepare('DELETE FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?')
+                ->execute([$instituteId, $structureId]);
+            $pdo->prepare('DELETE FROM fee_structures WHERE id = ? AND institute_id = ? AND status = ?')
+                ->execute([$structureId, $instituteId, 'DRAFT']);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_DELETED', 'SUCCESS');
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000') ApiResponse::error('FEE_STRUCTURE_IN_USE', 'This draft is referenced by other fee records and cannot be deleted.', 409);
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        ApiResponse::json(['ok' => true, 'message' => 'Fee structure draft deleted.']);
+    }
+
+    public function updateFeeHead(array $session, int $instituteId, int $headId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'fees.sensitive');
+        $body = $this->validatedBody();
+        $code = strtoupper(trim((string) ($body['head_code'] ?? '')));
+        $name = trim((string) ($body['head_name'] ?? ''));
+        $description = isset($body['description']) && $body['description'] !== null ? trim((string) $body['description']) : null;
+        $status = (string) ($body['status'] ?? 'ACTIVE');
+        if ($code === '' || strlen($code) > 40 || $name === '' || strlen($name) > 150
+            || ($description !== null && strlen($description) > 500)
+            || !in_array($status, ['ACTIVE', 'INACTIVE'], true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Fee head details are invalid.', 422);
+        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $stmt = $pdo->prepare('SELECT id FROM fee_heads WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $stmt->execute([$headId, $instituteId]);
+            if (!$stmt->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_HEAD_NOT_FOUND', 'Fee head was not found.', 404);
+            }
+            $pdo->prepare('UPDATE fee_heads SET head_code = ?, head_name = ?, description = ?, status = ? WHERE id = ? AND institute_id = ?')
+                ->execute([$code, $name, $description, $status, $headId, $instituteId]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_HEAD_UPDATED', 'SUCCESS');
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000') ApiResponse::error('FEE_HEAD_EXISTS', 'Fee head code already exists.', 409);
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        ApiResponse::json(['id' => $headId, 'status' => $status, 'message' => 'Fee head updated.']);
     }
 
     public function feeAccount(array $session, int $instituteId, int $enrollmentId): never
@@ -458,6 +670,16 @@ final class FeeApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/fee-structures/([1-9][0-9]*)/activate$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $this->activateFeeStructure($session, (int) $m[1], (int) $m[2]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/fee-structures/([1-9][0-9]*)/(update|delete|withdraw)$#', $path, $m) === 1 && $method === 'POST') {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($m[3] === 'update') $this->updateFeeStructure($session, (int) $m[1], (int) $m[2]);
+            if ($m[3] === 'withdraw') $this->withdrawFeeStructure($session, (int) $m[1], (int) $m[2]);
+            $this->deleteFeeStructure($session, (int) $m[1], (int) $m[2]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/fee-heads/([1-9][0-9]*)/update$#', $path, $m) === 1 && $method === 'POST') {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            $this->updateFeeHead($session, (int) $m[1], (int) $m[2]);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/fee-account$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
