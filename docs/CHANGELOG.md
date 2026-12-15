@@ -2,6 +2,11 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 15 December 2026 — Medical fitness is not an approval gate (owner's instruction)
+
+- The Principal can approve a pending admission even when `medical_fitness_certified` is No or unanswered. The `MEDICAL_FITNESS_REQUIRED` approval refusal is removed; the field is still saved and printed as recorded.
+- The signed admission undertaking and anti-ragging undertaking, declaration, trade eligibility, seat capacity and other approval checks remain unchanged.
+
 ## 12 December 2026 — Qualification card (owner's instruction)
 
 - Each card has the qualification (8th, 10th / Matriculation, 12th / Intermediate, Diploma, Graduation, Other), subjects, board (BSEB, CBSE, ICSE, NIOS or Other with its name), school (optional), roll code (BSEB), roll number, certificate number, passing year and result type. At least one of roll and certificate number is needed.

@@ -1114,7 +1114,7 @@ const officialFields = [
   {
     ...select('medical_fitness_certified', 'Medical fitness certificate received', yesNoOptions, false),
     defaultValue: 'No',
-    hint: 'Required = Yes before Principal approval',
+    hint: 'Recorded on the form; not required for Principal approval',
   },
   { ...select('hostel_required', 'Hostel required', yesNoOptions, false), defaultValue: 'No' },
   notes('undertaking_points', 'Admission undertaking', UNDERTAKING_POINTS),

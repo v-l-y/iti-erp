@@ -1766,12 +1766,6 @@ final class AcademicAdmissionApi extends ApiModule
                     $pdo->rollBack();
                     ApiResponse::error('UNDERTAKING_REQUIRED', 'Record the signed admission undertaking and anti-ragging undertaking (edit the application) before approving it.', 422);
                 }
-                // Selected candidates are admitted only after being declared medically fit (owner's field list, 9 December 2026).
-                // Unanswered applications, including older NULL rows, are recorded as No and need the certificate before approval.
-                if (!(int) $admission['medical_fitness_certified']) {
-                    $pdo->rollBack();
-                    ApiResponse::error('MEDICAL_FITNESS_REQUIRED', 'Record the medical fitness certificate (edit the application) before approving it.', 422);
-                }
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->lockAdmissionBatch($instituteId, $batchId);
                 $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');

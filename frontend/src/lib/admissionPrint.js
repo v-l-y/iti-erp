@@ -45,7 +45,7 @@ const RULE_HINDI = {
   'Required: Bihar reservation category claimed': 'ज़रूरी: बिहार आरक्षण वर्ग लिया है', 'Required: Bihar permanent resident is Yes': 'ज़रूरी: बिहार का स्थायी निवासी है',
   'Required: EWS claimed': 'ज़रूरी: EWS लिया है', 'Required: Person With Disability is Yes': 'ज़रूरी: दिव्यांग है', 'Required: other quota claimed': 'ज़रूरी: अन्य कोटा लिया है',
   'Required: ITICAT / spot admission': 'ज़रूरी: ITICAT / स्पॉट प्रवेश', 'Required: ITICAT counselling admission': 'ज़रूरी: ITICAT काउंसलिंग से प्रवेश',
-  'Not applicable (no Aadhaar: SIDH non-Aadhaar route)': 'लागू नहीं (आधार नहीं है)', 'Required: admission only after being declared medically fit': 'ज़रूरी: मेडिकल फिट होने पर ही प्रवेश',
+  'Not applicable (no Aadhaar: SIDH non-Aadhaar route)': 'लागू नहीं (आधार नहीं है)', 'If received (not required for approval)': 'मिला हो तो लगाएँ (मंज़ूरी के लिए ज़रूरी नहीं)',
 }
 
 /**
@@ -77,7 +77,7 @@ export function requiredDocuments(a) {
     if (a.admission_source === 'ITICAT_COUNSELLING') docs.push({ hindi: 'आवंटन पत्र', name: 'Allotment letter', rule: 'Required: ITICAT counselling admission' })
   }
   docs.push({ hindi: 'आधार की प्रति', name: 'Aadhaar copy', rule: yes(a.aadhaar_not_available) ? 'Not applicable (no Aadhaar: SIDH non-Aadhaar route)' : 'Required' })
-  docs.push({ hindi: 'मेडिकल फिटनेस प्रमाण-पत्र', name: 'Medical fitness certificate', rule: 'Required: admission only after being declared medically fit' })
+  docs.push({ hindi: 'मेडिकल फिटनेस प्रमाण-पत्र', name: 'Medical fitness certificate', rule: 'If received (not required for approval)' })
   docs.push({ hindi: 'चरित्र प्रमाण-पत्र / स्थानांतरण (TC)', name: 'Character certificate / Transfer (school leaving) certificate', rule: 'Required' })
   docs.push({ hindi: 'हस्ताक्षर किया प्रवेश वचन-पत्र', name: 'Signed admission undertaking', rule: 'Required' })
   docs.push({ hindi: 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र', name: 'Signed anti-ragging undertaking', rule: 'Required' })

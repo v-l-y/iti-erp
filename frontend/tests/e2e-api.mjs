@@ -507,8 +507,8 @@ async function testAdmissionFlow() {
     { decision: 'APPROVED' }
   );
   assert(
-    missingMedicalDecision.status === 422 && missingMedicalDecision.data?.error?.code === 'MEDICAL_FITNESS_REQUIRED',
-    'Approval still requires medical fitness'
+    missingMedicalDecision.status === 200 && missingMedicalDecision.data?.admission_status === 'APPROVED',
+    'Approval does not require medical fitness'
   );
   for (const name of ['admission_undertaking', 'anti_ragging_undertaking']) {
     const unsigned = await another({ [name]: false, residential_certificate_number: null });
