@@ -1,5 +1,11 @@
 # ITI ERP — End-to-End Tests
 
+## State-separation verification (16 December 2026)
+
+The API suite covers the separated admission/enrollment flow: institute approval creates `PROVISIONAL`; direct SIDH verification before DET upload is refused; provisional exam recording and completion are refused; `DET_UPLOADED` with SRN leaves enrollment provisional; `SENT_BACK` requires DET/SIDH source; PRN activation sets `confirmed_at`/`confirmed_by`; and dashboard/admission-report counts remain separate. Rehearse migration separately on a copied legacy database before applying it to any real data.
+
+Latest local verification: API 336/336, permission policy 106/106, Playwright UI 29/29, fresh-schema preflight all expected definitions present. The legacy student portal suite reached the new DET-upload → PRN → exam/certificate → fee path, but its later student-login section needs a configured SMTP server and an elevated PHP fixture-spawn permission; it is not part of the tracked CI jobs.
+
 ## Quick Start (Disposable Test Database)
 
 ```powershell

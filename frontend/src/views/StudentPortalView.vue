@@ -134,11 +134,12 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
 
 const getStatusColor = (status) => {
   const colors = {
-    APPROVED: 'success', PENDING: 'info', CORRECTION_REQUIRED: 'warn',
+    APPROVED: 'success', PROVISIONAL: 'warn', PENDING: 'info', CORRECTION_REQUIRED: 'warn',
     REJECTED: 'danger', WITHDRAWN: 'secondary', CANCELLED: 'secondary',
     ACTIVE: 'success', COMPLETED: 'success', WITHDRAWN: 'warn', CANCELLED: 'danger',
     OPEN: 'success', CLOSED: 'secondary', PENDING_STRUCTURE: 'warn',
     PASS: 'success', FAIL: 'danger', ABSENT: 'warn', ISSUED: 'success', NOT_ISSUED: 'warn',
+    DET_UPLOADED: 'info', SIDH_VERIFIED: 'success', SENT_BACK: 'warn', NOT_TRACKED: 'secondary',
   }
   return colors[status] || 'secondary'
 }

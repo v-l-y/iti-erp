@@ -151,7 +151,8 @@ Also take a backup immediately before every upgrade.
    34. `upgrade-fee-receipt-book.php` (optional printed receipt-book cross-reference)
    35. `upgrade-auth-review-fixes.php` (newest authentication hardening)
    36. `upgrade-fee-integrity.php` (newest fee integrity changes)
-   37. `upgrade-academic-hardening.php` (newest academic-data hardening)
+   37. `upgrade-academic-hardening.php` (academic-data hardening)
+   38. `upgrade-admission-enrollment-states.php` (provisional enrollment and official DET-uploaded/return-source states; converts unverified legacy ACTIVE enrollments to PROVISIONAL and preserves ended records)
 
 4. Run `schema-upgrade-check.php` again; it must report all definitions present.
 

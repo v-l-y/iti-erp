@@ -918,7 +918,9 @@ CREATE TABLE admissions (
     ) STORED,
     verification_status ENUM('PENDING','VERIFIED','INELIGIBLE')
         NOT NULL DEFAULT 'PENDING',
-    portal_status ENUM('NOT_TRACKED','SENT_BACK','MIGRATED','SIDH_VERIFIED') NOT NULL DEFAULT 'NOT_TRACKED',
+    portal_status ENUM('NOT_TRACKED','SENT_BACK','DET_UPLOADED','SIDH_VERIFIED') NOT NULL DEFAULT 'NOT_TRACKED',
+    -- Stage that returned a SENT_BACK record. UNKNOWN is only for rows that predate this column.
+    portal_return_stage ENUM('DET','SIDH','UNKNOWN') NULL,
     portal_reference VARCHAR(191) NULL,
     portal_updated_at DATETIME NULL,
     portal_updated_by BIGINT UNSIGNED NULL,
@@ -975,7 +977,10 @@ CREATE TABLE admissions (
     CONSTRAINT chk_admission_declaration CHECK
         (declaration_accepted = FALSE OR (declared_by IS NOT NULL AND declared_by_name IS NOT NULL AND declared_on IS NOT NULL)),
     CONSTRAINT chk_admission_portal_srn CHECK
-        (portal_status NOT IN ('MIGRATED','SIDH_VERIFIED') OR state_registration_number IS NOT NULL),
+        (portal_status NOT IN ('DET_UPLOADED','SIDH_VERIFIED') OR state_registration_number IS NOT NULL),
+    CONSTRAINT chk_admission_portal_return CHECK
+        ((portal_status = 'SENT_BACK' AND portal_return_stage IS NOT NULL)
+         OR (portal_status <> 'SENT_BACK' AND portal_return_stage IS NULL)),
     CONSTRAINT chk_admission_verified_prn CHECK
         (verification_status <> 'VERIFIED' OR prn IS NOT NULL),
     CONSTRAINT chk_admission_decision_date CHECK
@@ -1007,7 +1012,8 @@ CREATE TABLE admission_portal_history (
     institute_id BIGINT UNSIGNED NOT NULL,
     admission_id BIGINT UNSIGNED NOT NULL,
     event_type ENUM('OBSERVED','RESET_FOR_RESUBMISSION') NOT NULL,
-    portal_status ENUM('NOT_TRACKED','SENT_BACK','MIGRATED','SIDH_VERIFIED') NOT NULL,
+    portal_status ENUM('NOT_TRACKED','SENT_BACK','DET_UPLOADED','SIDH_VERIFIED') NOT NULL,
+    return_stage ENUM('DET','SIDH','UNKNOWN') NULL,
     portal_reference VARCHAR(191) NULL,
     prn VARCHAR(30) NULL,
     recorded_by BIGINT UNSIGNED NULL,
@@ -1042,8 +1048,11 @@ CREATE TABLE enrollments (
     institute_id BIGINT UNSIGNED NOT NULL,
     admission_id BIGINT UNSIGNED NOT NULL,
     student_id BIGINT UNSIGNED NOT NULL,
-    status ENUM('ACTIVE','COMPLETED','WITHDRAWN','CANCELLED') NOT NULL DEFAULT 'ACTIVE',
+    status ENUM('PROVISIONAL','ACTIVE','COMPLETED','WITHDRAWN','CANCELLED') NOT NULL DEFAULT 'PROVISIONAL',
     enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- ACTIVE/COMPLETED need confirmation; the application writes these when SIDH verification supplies a PRN.
+    confirmed_at DATETIME NULL,
+    confirmed_by BIGINT UNSIGNED NULL,
     ended_at DATETIME NULL,
     ended_by BIGINT UNSIGNED NULL,
     ended_reason VARCHAR(255) NULL,
@@ -1052,14 +1061,21 @@ CREATE TABLE enrollments (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     active_student_id BIGINT UNSIGNED GENERATED ALWAYS AS
         (CASE WHEN status = 'ACTIVE' THEN student_id ELSE NULL END) STORED,
+    live_student_id BIGINT UNSIGNED GENERATED ALWAYS AS
+        (CASE WHEN status IN ('PROVISIONAL','ACTIVE') THEN student_id ELSE NULL END) STORED,
     UNIQUE KEY uq_enrollment_admission (institute_id, admission_id),
     UNIQUE KEY uq_enrollment_tenant (institute_id, id),
     UNIQUE KEY uq_enrollment_active_student (active_student_id),
+    UNIQUE KEY uq_enrollment_live_student (live_student_id),
     CONSTRAINT fk_enrollment_admission FOREIGN KEY (institute_id, admission_id, student_id)
         REFERENCES admissions(institute_id, id, student_id) ON DELETE RESTRICT,
     CONSTRAINT chk_enrollment_end CHECK
-        ((status = 'ACTIVE' AND ended_at IS NULL AND ended_by IS NULL AND ended_reason IS NULL)
-         OR (status <> 'ACTIVE' AND ended_at IS NOT NULL AND ended_by IS NOT NULL AND ended_reason IS NOT NULL)),
+        ((status IN ('PROVISIONAL','ACTIVE') AND ended_at IS NULL AND ended_by IS NULL AND ended_reason IS NULL)
+         OR (status IN ('COMPLETED','WITHDRAWN','CANCELLED') AND ended_at IS NOT NULL AND ended_by IS NOT NULL AND ended_reason IS NOT NULL)),
+    CONSTRAINT chk_enrollment_confirmation CHECK
+        ((status <> 'PROVISIONAL' OR (confirmed_at IS NULL AND confirmed_by IS NULL))
+         AND (status NOT IN ('ACTIVE','COMPLETED') OR confirmed_at IS NOT NULL)),
+    CONSTRAINT fk_enrollment_confirmed_by FOREIGN KEY (confirmed_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_enrollment_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT fk_enrollment_ended_by FOREIGN KEY (ended_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

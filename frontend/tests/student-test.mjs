@@ -204,8 +204,8 @@ async function runFullFlow() {
   const uniquePrn = 'PRN' + Date.now().toString().slice(-10);
 
   const portal = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/portal-status`, {
-    portal_status: 'MIGRATED', portal_reference: 'DET-REF-' + uniqueSrns.slice(-4), state_registration_number: uniqueSrns });
-  assertStatus(portal, 200, 'Portal status MIGRATED');
+    portal_status: 'DET_UPLOADED', portal_reference: 'DET-REF-' + uniqueSrns.slice(-4), state_registration_number: uniqueSrns });
+  assertStatus(portal, 200, 'Portal status DET_UPLOADED');
   const verified = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/portal-status`, {
     portal_status: 'SIDH_VERIFIED', portal_reference: 'SIDH-REF-' + uniquePrn.slice(-4), prn: uniquePrn, state_registration_number: uniqueSrns });
   assertStatus(verified, 200, 'Portal status SIDH_VERIFIED');
@@ -238,6 +238,23 @@ async function runFullFlow() {
   const issue = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate/issue`, {
     certificate_number: uniqueNtc, issued_on: '2026-09-15', remarks: 'Issued' });
   assertStatus(issue, 201, 'Issue certificate');
+
+  // This suite can run on its own fresh disposable database; set up a trade fee structure before the late account opening.
+  const feeHead = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, {
+    head_code: 'TUITION', head_name: 'Tuition Fee', description: 'Tuition for student portal test'
+  });
+  if (![201, 409].includes(feeHead.status)) log('Create fee head for student test', false, `got ${feeHead.status} ${JSON.stringify(feeHead.data)}`);
+  const feeHeads = (await req(`/api/institutes/${instituteId}/fee-heads`, { headers: { Cookie: principalSession.cookie } })).data?.data || [];
+  const feeHeadId = feeHead.data?.id || feeHeads.find(h => h.head_code === 'TUITION')?.id;
+  const studentFeeStructure = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures`, {
+    cts_trade_id: enr.cts_trade_id, structure_code: 'FS-STUDENT-' + Date.now(), structure_name: 'Student test fee structure',
+    effective_from: '2026-01-01', items: [{ fee_head_id: feeHeadId, amount: '1000.00' }]
+  });
+  assertStatus(studentFeeStructure, 201, 'Create fee structure for student test');
+  if (studentFeeStructure.status === 201) {
+    const activation = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-structures/${studentFeeStructure.data.id}/activate`, {});
+    assertStatus(activation, 200, 'Activate fee structure for student test');
+  }
 
   // Fees — reuse the active fee structure's generated charges rather than assuming seeded head/structure IDs.
   const openAcct = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/fee-account`, {

@@ -68,11 +68,11 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `certificate_issuing_authorities` | Institute certificate-issuing authorities |
 | `bulk_operations` | Bulk import/payment/waiver/refund operation headers |
 | `bulk_operation_items` | Per-row status, input, result and error for bulk operations |
-| `admissions` | Admission application, status, portal status, SRN/PRN, undertaking and declaration |
+| `admissions` | Admission application, local status, official registration stage/return source, SRN/PRN, undertaking and declaration |
 | `admission_review_history` | Local decisions and resubmission resets |
 | `admission_portal_history` | Append-only DET/SIDH observations |
 | `sidh_sync_log` | Trusted CLI SIDH sync run history |
-| `enrollments` | One enrollment per admission; one active enrollment per student |
+| `enrollments` | One provisional/active enrollment per student; confirmation timestamp and actor; completion/withdrawal/cancellation |
 
 ### Examination and certificate (4 tables)
 
@@ -108,7 +108,7 @@ student_fee_accounts 1---* student_fee_charges / fee_payments / fee_waivers / fe
 student_fee_accounts 1---* student_fee_ledger_entries
 ```
 
-A trainee may have historical admissions, but only one active enrollment. A fee account is created once per enrollment and is never reopened; a later recovery uses the same account.
+A trainee may have historical admissions, but only one live enrollment (`PROVISIONAL` or `ACTIVE`). Both states count as live for duplicate/re-admission checks; completed, withdrawn and cancelled are historical. A fee account is created once per enrollment and is never reopened; a later recovery uses the same account.
 
 ## Important constraints
 

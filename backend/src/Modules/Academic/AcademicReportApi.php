@@ -64,6 +64,7 @@ final class AcademicReportApi extends ApiModule
             "SELECT
                 b.id AS batch_id,
                 COUNT(e.id) AS total_enrollments,
+                SUM(CASE WHEN e.status = 'PROVISIONAL' THEN 1 ELSE 0 END) AS provisional_enrollments,
                 SUM(CASE WHEN e.status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_enrollments,
                 SUM(CASE WHEN e.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_enrollments,
                 SUM(CASE WHEN e.status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn_enrollments,

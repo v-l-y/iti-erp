@@ -46,7 +46,7 @@ onMounted(() => loadReport())
 
 const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
 const getStatusColor = (status) => {
-  const colors = { ACTIVE: 'success', PLANNED: 'info', COMPLETED: 'success', CANCELLED: 'danger', PENDING: 'warn', CORRECTION_REQUIRED: 'warn', APPROVED: 'success', REJECTED: 'danger', WITHDRAWN: 'secondary', MIGRATED: 'info', SIDH_VERIFIED: 'success', NOT_TRACKED: 'secondary', SENT_BACK: 'warn' }
+  const colors = { PROVISIONAL: 'warn', ACTIVE: 'success', PLANNED: 'info', COMPLETED: 'success', CANCELLED: 'danger', PENDING: 'warn', CORRECTION_REQUIRED: 'warn', APPROVED: 'success', REJECTED: 'danger', WITHDRAWN: 'secondary', DET_UPLOADED: 'info', SIDH_VERIFIED: 'success', NOT_TRACKED: 'secondary', SENT_BACK: 'warn' }
   return colors[status] || 'secondary'
 }
 const planningSeverity = status => ['CONFIRMED', 'COMPLETED'].includes(status) ? 'success' : 'info'
@@ -78,6 +78,7 @@ const enrichedBatches = computed(() => {
       portal_status: batchPortal,
       enrollment: {
         total: batchEnroll.total_enrollments || 0,
+        provisional: batchEnroll.provisional_enrollments || 0,
         active: batchEnroll.active_enrollments || 0,
         completed: batchEnroll.completed_enrollments || 0,
         withdrawn: batchEnroll.withdrawn_enrollments || 0,
@@ -107,7 +108,7 @@ const itsuUtilization = computed(() => {
 const portalStats = computed(() => [
   { key: 'NOT_TRACKED', label: 'Not Tracked', css: 'border-top-3 border-gray-400' },
   { key: 'SENT_BACK', label: 'Sent Back', css: 'border-top-3 border-orange-500' },
-  { key: 'MIGRATED', label: 'Migrated', css: 'border-top-3 border-cyan-500' },
+  { key: 'DET_UPLOADED', label: 'DET Uploaded', css: 'border-top-3 border-cyan-500' },
   { key: 'SIDH_VERIFIED', label: 'SIDH Verified', css: 'border-top-3 border-green-500' },
 ])
 </script>
@@ -245,6 +246,9 @@ const portalStats = computed(() => [
             <Column field="enrollment.total" header="Total Enrolled" :sortable="true" style="width: 120px" />
             <Column field="enrollment.active" header="Active" :sortable="true" style="width: 100px">
               <template #body="{ data: row }"><Tag :value="row.enrollment.active" severity="success" /></template>
+            </Column>
+            <Column field="enrollment.provisional" header="Provisional" :sortable="true" style="width: 120px">
+              <template #body="{ data: row }"><Tag :value="row.enrollment.provisional" severity="warn" /></template>
             </Column>
             <Column field="enrollment.completed" header="Completed" :sortable="true" style="width: 120px">
               <template #body="{ data: row }"><Tag :value="row.enrollment.completed" severity="success" /></template>

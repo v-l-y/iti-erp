@@ -386,7 +386,7 @@ final class FeeReadApi extends ApiModule
         // shown as "Pending Structure" even though no empty account row exists to count.
         $pending = $pdo->prepare(
             "SELECT COUNT(*) FROM enrollments e
-             WHERE e.institute_id = ? AND e.status = 'ACTIVE'
+             WHERE e.institute_id = ? AND e.status IN ('PROVISIONAL','ACTIVE')
                AND NOT EXISTS (SELECT 1 FROM student_fee_accounts a
                                WHERE a.institute_id = e.institute_id AND a.enrollment_id = e.id)"
         );

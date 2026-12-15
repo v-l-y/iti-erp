@@ -29,7 +29,7 @@ const tabs = [
 ]
 
 const statusOptions = ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
-const portalOptions = ['NOT_TRACKED', 'SENT_BACK', 'MIGRATED', 'SIDH_VERIFIED'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
+const portalOptions = ['NOT_TRACKED', 'SENT_BACK', 'DET_UPLOADED', 'SIDH_VERIFIED'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
 
 async function loadReport() {
   if (!session.activeInstitute?.id) {
@@ -63,7 +63,7 @@ onMounted(() => {
 const formatNumber = (n) => Number(n ?? 0).toLocaleString()
 const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
 const getStatusColor = (status) => {
-  const colors = { PENDING: 'info', CORRECTION_REQUIRED: 'warn', APPROVED: 'success', REJECTED: 'danger', WITHDRAWN: 'secondary', CANCELLED: 'secondary', NOT_TRACKED: 'secondary', SENT_BACK: 'warn', MIGRATED: 'info', SIDH_VERIFIED: 'success' }
+  const colors = { PENDING: 'info', CORRECTION_REQUIRED: 'warn', APPROVED: 'success', REJECTED: 'danger', WITHDRAWN: 'secondary', CANCELLED: 'secondary', NOT_TRACKED: 'secondary', SENT_BACK: 'warn', DET_UPLOADED: 'info', SIDH_VERIFIED: 'success', PROVISIONAL: 'warn', ACTIVE: 'success', COMPLETED: 'success' }
   return colors[status] || 'secondary'
 }
 
@@ -75,8 +75,9 @@ const funnelStages = computed(() => {
     { label: 'Total Applications', key: 'total_applications', value: f.total_applications, pct: 100 },
     { label: 'Pending Review', key: 'pending', value: f.pending, pct: (f.pending / total * 100).toFixed(1) },
     { label: 'Correction Required', key: 'correction_required', value: f.correction_required, pct: (f.correction_required / total * 100).toFixed(1) },
-    { label: 'Approved', key: 'approved', value: f.approved, pct: (f.approved / total * 100).toFixed(1) },
-    { label: 'Enrolled', key: 'enrolled', value: f.enrolled, pct: (f.enrolled / total * 100).toFixed(1) },
+    { label: 'Institute Approved', key: 'approved', value: f.approved, pct: (f.approved / total * 100).toFixed(1) },
+    { label: 'Provisional Enrollment', key: 'provisional', value: f.provisional, pct: (f.provisional / total * 100).toFixed(1) },
+    { label: 'Confirmed Active Enrollment', key: 'enrolled', value: f.enrolled, pct: (f.enrolled / total * 100).toFixed(1) },
     { label: 'Fee Account Opened', key: 'fee_account_opened', value: f.fee_account_opened, pct: (f.fee_account_opened / total * 100).toFixed(1) },
     { label: 'Rejected', key: 'rejected', value: f.rejected, pct: (f.rejected / total * 100).toFixed(1) },
     { label: 'Withdrawn', key: 'withdrawn', value: f.withdrawn, pct: (f.withdrawn / total * 100).toFixed(1) },
@@ -92,7 +93,7 @@ const portalStages = computed(() => {
   return [
     { label: 'Not Tracked', key: 'portal_not_tracked', value: f.portal_not_tracked, pct: (f.portal_not_tracked / total * 100).toFixed(1) },
     { label: 'Sent Back', key: 'portal_sent_back', value: f.portal_sent_back, pct: (f.portal_sent_back / total * 100).toFixed(1) },
-    { label: 'Migrated (DET)', key: 'portal_migrated', value: f.portal_migrated, pct: (f.portal_migrated / total * 100).toFixed(1) },
+    { label: 'DET Uploaded (SRN)', key: 'portal_det_uploaded', value: f.portal_det_uploaded, pct: (f.portal_det_uploaded / total * 100).toFixed(1) },
     { label: 'SIDH Verified', key: 'portal_verified', value: f.portal_verified, pct: (f.portal_verified / total * 100).toFixed(1) },
   ]
 })
@@ -102,7 +103,8 @@ const conversionRates = computed(() => {
   if (!f) return []
   return [
     { label: 'Approval Rate', value: formatPercent(f.approved, f.total_applications), tone: 'text-green-500' },
-    { label: 'Enrollment Rate', value: formatPercent(f.enrolled, f.approved), tone: 'text-primary' },
+    { label: 'Provisional Rate', value: formatPercent(f.provisional, f.approved), tone: 'text-orange-500' },
+    { label: 'Confirmed Active Rate', value: formatPercent(f.enrolled, f.approved), tone: 'text-primary' },
     { label: 'Fee Account Rate', value: formatPercent(f.fee_account_opened, f.approved), tone: 'text-cyan-500' },
     { label: 'SIDH Verification Rate', value: formatPercent(f.portal_verified, f.approved), tone: 'text-green-500' },
     { label: 'Rejection Rate', value: formatPercent(f.rejected, f.total_applications), tone: 'text-red-500' },
@@ -153,7 +155,7 @@ function openApplication(id) {
     <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
       <div>
         <h1 class="m-0 text-3xl font-bold">Admission Pipeline Report</h1>
-        <p class="mt-1 mb-0 text-color-secondary">Funnel analysis: applications → review → approval → enrollment → fee account → SIDH verification</p>
+        <p class="mt-1 mb-0 text-color-secondary">Funnel analysis: applications → institute approval → provisional enrollment → DET uploaded (SRN) → SIDH verified (PRN) → confirmed active enrollment</p>
       </div>
       <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
     </div>
@@ -250,13 +252,16 @@ function openApplication(id) {
             <Column field="correction_required" header="Correction" :sortable="true" style="width: 100px">
               <template #body="{ data: row }"><Tag :value="row.correction_required" severity="warn" /></template>
             </Column>
-            <Column field="approved" header="Approved" :sortable="true" style="width: 100px">
+            <Column field="approved" header="Institute Approved" :sortable="true" style="width: 130px">
               <template #body="{ data: row }"><Tag :value="row.approved" severity="success" /></template>
             </Column>
             <Column header="Approval %" style="width: 120px">
               <template #body="{ data: row }"><span :class="row.approved_pct >= 80 ? 'text-green-500 font-semibold' : 'text-orange-500'">{{ row.approved_pct }}%</span></template>
             </Column>
-            <Column field="enrolled" header="Enrolled" :sortable="true" style="width: 100px">
+            <Column field="provisional" header="Provisional" :sortable="true" style="width: 110px">
+              <template #body="{ data: row }"><Tag :value="row.provisional" severity="warn" /></template>
+            </Column>
+            <Column field="enrolled" header="Confirmed Active" :sortable="true" style="width: 140px">
               <template #body="{ data: row }"><Tag :value="row.enrolled" severity="success" /></template>
             </Column>
             <Column header="Enrollment %" style="width: 130px">

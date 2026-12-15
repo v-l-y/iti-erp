@@ -22,10 +22,11 @@ final class AdmissionReportApi extends ApiModule
                 SUM(CASE WHEN a.admission_status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled,
                 SUM(CASE WHEN a.portal_status = 'NOT_TRACKED' THEN 1 ELSE 0 END) AS portal_not_tracked,
                 SUM(CASE WHEN a.portal_status = 'SENT_BACK' THEN 1 ELSE 0 END) AS portal_sent_back,
-                SUM(CASE WHEN a.portal_status = 'MIGRATED' THEN 1 ELSE 0 END) AS portal_migrated,
+                SUM(CASE WHEN a.portal_status = 'DET_UPLOADED' THEN 1 ELSE 0 END) AS portal_det_uploaded,
                 SUM(CASE WHEN a.portal_status = 'SIDH_VERIFIED' THEN 1 ELSE 0 END) AS portal_verified,
                 SUM(CASE WHEN a.prn IS NOT NULL AND a.prn <> '' THEN 1 ELSE 0 END) AS with_prn,
-                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.id IS NOT NULL THEN 1 ELSE 0 END) AS enrolled,
+                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'PROVISIONAL' THEN 1 ELSE 0 END) AS provisional,
+                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'ACTIVE' THEN 1 ELSE 0 END) AS enrolled,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' AND f.id IS NOT NULL THEN 1 ELSE 0 END) AS fee_account_opened
              FROM admissions a
              LEFT JOIN enrollments e ON e.admission_id = a.id AND e.institute_id = a.institute_id
@@ -50,10 +51,11 @@ final class AdmissionReportApi extends ApiModule
                 SUM(CASE WHEN a.admission_status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled,
                 SUM(CASE WHEN a.portal_status = 'NOT_TRACKED' THEN 1 ELSE 0 END) AS portal_not_tracked,
                 SUM(CASE WHEN a.portal_status = 'SENT_BACK' THEN 1 ELSE 0 END) AS portal_sent_back,
-                SUM(CASE WHEN a.portal_status = 'MIGRATED' THEN 1 ELSE 0 END) AS portal_migrated,
+                SUM(CASE WHEN a.portal_status = 'DET_UPLOADED' THEN 1 ELSE 0 END) AS portal_det_uploaded,
                 SUM(CASE WHEN a.portal_status = 'SIDH_VERIFIED' THEN 1 ELSE 0 END) AS portal_verified,
                 SUM(CASE WHEN a.prn IS NOT NULL AND a.prn <> '' THEN 1 ELSE 0 END) AS with_prn,
-                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.id IS NOT NULL THEN 1 ELSE 0 END) AS enrolled,
+                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'PROVISIONAL' THEN 1 ELSE 0 END) AS provisional,
+                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'ACTIVE' THEN 1 ELSE 0 END) AS enrolled,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' AND f.id IS NOT NULL THEN 1 ELSE 0 END) AS fee_account_opened,
                 t.unit_strength AS seat_capacity
              FROM batches b
@@ -101,7 +103,7 @@ final class AdmissionReportApi extends ApiModule
         }
 
         $portalStatus = $this->request->query('portal_status');
-        if ($portalStatus && in_array($portalStatus, ['NOT_TRACKED','SENT_BACK','MIGRATED','SIDH_VERIFIED'], true)) {
+        if ($portalStatus && in_array($portalStatus, ['NOT_TRACKED','SENT_BACK','DET_UPLOADED','SIDH_VERIFIED'], true)) {
             $where[] = 'a.portal_status = ?'; $params[] = $portalStatus;
         }
 
@@ -126,7 +128,7 @@ final class AdmissionReportApi extends ApiModule
         $limit = (int) ($this->request->query('limit') ?? '50');
         $offset = (int) ($this->request->query('offset') ?? '0');
 
-        $listSql = "SELECT a.id, a.application_number, a.admission_status, a.portal_status, a.prn,
+        $listSql = "SELECT a.id, a.application_number, a.admission_status, a.portal_status, a.portal_return_stage, a.prn,
                            a.state_registration_number, a.admitted_on, a.created_at,
                            st.full_name, st.mobile_number, st.email,
                            b.batch_code, t.trade_name, u.unit_number, s.shift_name,

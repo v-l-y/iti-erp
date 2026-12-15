@@ -172,7 +172,7 @@ final class ExaminationApi extends ApiModule
             $row = $context->fetch();
             if (!$row || ($courseYear === 2 && (int) $row['duration_months'] <= 12)) {
                 $pdo->rollBack();
-                ApiResponse::error('ENROLLMENT_OR_YEAR_INVALID', 'Approved enrollment or Course Year was not found.', 422);
+                ApiResponse::error('ENROLLMENT_OR_YEAR_INVALID', 'A SIDH-confirmed active enrollment or the Course Year was not found.', 422);
             }
             // NCVET/DGT AITT: only SIDH-verified trainees with a PRN are registered for the exam.
             if (trim((string) ($row['prn'] ?? '')) === '') {

@@ -35,7 +35,7 @@ final class StudentAuthApi extends ApiModule
                    t.trade_name, t.duration_months
             FROM students s
             JOIN institutes i ON i.id = s.institute_id
-            LEFT JOIN enrollments e ON e.student_id = s.id AND e.institute_id = s.institute_id AND e.status = 'ACTIVE'
+            LEFT JOIN enrollments e ON e.student_id = s.id AND e.institute_id = s.institute_id AND e.status IN ('PROVISIONAL','ACTIVE')
             LEFT JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
             LEFT JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
             LEFT JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id

@@ -1819,13 +1819,13 @@ const definition = {
     {
       title: 'Admission',
       subtitle:
-        "Record a trainee's application for a batch, track Bihar DET/SIDH status and approve it. Approval creates the enrollment.",
+        "Record a trainee's application, make the institute decision and track official DET/SIDH registration separately. Approval creates a provisional enrollment.",
       ids: ['application', 'resubmit', 'email', 'portal', 'verification'],
     },
     {
       title: 'Enrollment',
       subtitle:
-        'One enrollment per approved admission, kept for the whole course (no new admission for Second Year). Complete, withdraw or cancel it here; its fee account stays in Fees.',
+        'One enrollment per approved admission: provisional until SIDH verification and PRN confirm it, then active for the whole course. Withdraw or cancel it here; its fee account stays in Fees.',
       ids: ['enrollment', 'enrollmentStatus'],
     },
   ],
@@ -1933,8 +1933,8 @@ const definition = {
       serverPaging: true,
       writePermission: 'admission.portal',
       label: 'Bihar DET / SIDH',
-      title: 'Bihar DET and SIDH status',
-      description: 'Record the status shown in Bihar DET or SIDH. Enter the official PRN when SIDH verification is confirmed.',
+      title: 'Official registration — Bihar DET / SIDH',
+      description: 'Record the observed official stage after institute approval: DET uploaded with SRN, then SIDH verified with PRN. A sent-back record keeps its source.',
       endpoint: admissionEndpoint,
       createLabel: 'Update portal status',
       formTitle: 'Update official portal status',
@@ -1944,6 +1944,7 @@ const definition = {
         'state_registration_number',
         'admission_status',
         'portal_status',
+        'portal_return_stage',
         'portal_reference',
         'prn',
         'portal_updated_by',
@@ -1952,15 +1953,23 @@ const definition = {
       fields: [
         field('admission_id', 'Admission', 'select', true, [], '', false, {
           serverSearch: true,
-          serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED,APPROVED',
+          serverQuery: 'admission_status=APPROVED',
           endpoint: admissionEndpoint,
-          filter: row => ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'].includes(row.admission_status),
+          filter: row => row.admission_status === 'APPROVED',
           label: row =>
             `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code} · ${
               row.state_registration_number ? `SRN ${row.state_registration_number}` : 'SRN not issued'
             }`,
         }),
-        select('portal_status', 'Official status', ['SENT_BACK', 'MIGRATED', 'SIDH_VERIFIED']),
+        select('portal_status', 'Official registration stage', ['SENT_BACK', 'DET_UPLOADED', 'SIDH_VERIFIED']),
+        {
+          ...select('portal_return_stage', 'Returned from', [
+            { label: 'DET portal', value: 'DET' },
+            { label: 'SIDH', value: 'SIDH' },
+          ]),
+          required: values => values.portal_status === 'SENT_BACK',
+          hidden: values => values.portal_status !== 'SENT_BACK',
+        },
         text('portal_reference', 'Official portal reference', true),
         {
           ...text('state_registration_number', 'State Registration Number (SRN)'),
@@ -1973,22 +1982,27 @@ const definition = {
         const srn = String(values.state_registration_number || '').trim()
         return {
           portal_status:
-            ['MIGRATED', 'SIDH_VERIFIED'].includes(values.portal_status) && admission && !Number(admission.has_email)
-              ? 'Record the trainee’s email first: DET migration and SIDH registration need it.'
+            ['DET_UPLOADED', 'SIDH_VERIFIED'].includes(values.portal_status) && admission && !Number(admission.has_email)
+              ? 'Record the trainee’s email first: DET upload and SIDH registration need it.'
+              : '',
+          portal_return_stage:
+            values.portal_status === 'SENT_BACK' && !['DET', 'SIDH'].includes(values.portal_return_stage)
+              ? 'Choose whether DET or SIDH sent the record back.'
               : '',
           prn: values.portal_status === 'SIDH_VERIFIED' && !values.prn?.trim() ? 'Enter the official PRN.' : '',
           state_registration_number:
             srn && !/^[A-Za-z0-9]{1,30}$/.test(srn)
               ? 'Use letters and numbers only, up to 30 characters.'
-              : ['MIGRATED', 'SIDH_VERIFIED'].includes(values.portal_status) && !srn && !admission?.state_registration_number
+              : ['DET_UPLOADED', 'SIDH_VERIFIED'].includes(values.portal_status) && !srn && !admission?.state_registration_number
                 ? 'Enter the SRN issued by the DET portal.'
                 : '',
         }
       },
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${values.admission_id}/portal-status`,
-      toPayload: ({ portal_status, portal_reference, prn, state_registration_number }) => ({
+      toPayload: ({ portal_status, portal_return_stage, portal_reference, prn, state_registration_number }) => ({
         portal_status,
         portal_reference,
+        ...(portal_status === 'SENT_BACK' ? { portal_return_stage } : {}),
         ...(portal_status === 'SIDH_VERIFIED' ? { prn } : {}),
         ...(String(state_registration_number || '').trim()
           ? { state_registration_number: String(state_registration_number).trim().toUpperCase() }
@@ -2005,7 +2019,7 @@ const definition = {
       writePermission: 'admission.review',
       label: 'Admission review',
       title: 'Admission review',
-      description: 'Request corrections, approve, or end an application. Approval creates one enrollment and occupies one seat.',
+      description: 'Approval records the institute decision and creates one PROVISIONAL enrollment holding a seat. SIDH verification with the official PRN is still required to confirm it.',
       endpoint: id => (id ? `/api/institutes/${id}/admissions?admission_status=PENDING,CORRECTION_REQUIRED` : null),
       columns: [
         'application_number',
@@ -2093,10 +2107,13 @@ const definition = {
         'trade_name',
         'shift_name',
         'portal_status',
+        'portal_return_stage',
         'status',
+        'confirmed_at',
+        'confirmed_by_username',
         'fee_account_status',
       ],
-      columnLabels: { fee_account_status: 'Fee account' },
+      columnLabels: { fee_account_status: 'Fee account', confirmed_by_username: 'Confirmed by' },
       cellValue: (row, column) =>
         column === 'fee_account_status'
           ? { OPEN: 'Open', CLOSED: 'Closed', PENDING_STRUCTURE: 'Pending: fee structure required' }[
@@ -2104,8 +2121,8 @@ const definition = {
             ] || row.fee_account_status
           : row[column],
       label: 'Enrollments',
-      title: 'Approved enrollment register',
-      description: 'Created automatically when an admission is approved.',
+      title: 'Provisional and confirmed enrollments',
+      description: 'Institute approval creates a PROVISIONAL enrollment. Recording SIDH verification and its official PRN changes it to confirmed ACTIVE; only confirmed trainees may take exams or complete the course.',
       endpoint: id => (id ? `/api/institutes/${id}/enrollments` : null),
       readOnly: true,
       rowActions: [
@@ -2119,7 +2136,7 @@ const definition = {
           icon: 'pi pi-flag',
           permission: 'admission.review',
           section: 'enrollmentStatus',
-          when: row => row.status === 'ACTIVE',
+          when: row => ['PROVISIONAL', 'ACTIVE'].includes(row.status),
           openForm: row => ({ enrollment_id: row.id }),
         },
       ],
@@ -2134,17 +2151,26 @@ const definition = {
       writePermission: 'admission.review',
       label: 'Enrollment status',
       title: 'Complete or end enrollment',
-      description: 'Complete an enrollment after Course Years pass, or record a withdrawal or cancellation.',
+      description: 'A provisional enrollment may be withdrawn or cancelled. Completion needs SIDH-confirmed ACTIVE status and passing results for every Course Year.',
       endpoint: id => (id ? `/api/institutes/${id}/enrollments` : null),
       submitEndpoint: (values, id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`,
       toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }),
+      validate: (values, options) => {
+        const row = options.enrollment_id?.find(item => Number(item.value) === Number(values.enrollment_id))?.source
+        return {
+          status:
+            values.status === 'COMPLETED' && row?.status === 'PROVISIONAL'
+              ? 'SIDH verification and the official PRN are required before this provisional enrollment can be completed.'
+              : '',
+        }
+      },
       fields: [
-        field('enrollment_id', 'Active enrollment', 'select', true, [], 'Choose the enrollment to update', false, {
+        field('enrollment_id', 'Provisional or active enrollment', 'select', true, [], 'Choose the enrollment to update', false, {
           serverSearch: true,
-          serverQuery: 'status=ACTIVE',
+          serverQuery: 'status=PROVISIONAL,ACTIVE',
           endpoint: id => (id ? `/api/institutes/${id}/enrollments` : null),
-          filter: row => row.status === 'ACTIVE',
-          label: row => `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code}`,
+          filter: row => ['PROVISIONAL', 'ACTIVE'].includes(row.status),
+          label: row => `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code} · ${codeLabel(row.status)}`,
         }),
         select('status', 'Final status', ['COMPLETED', 'WITHDRAWN', 'CANCELLED']),
         field('reason', 'Reason', 'textarea', true),

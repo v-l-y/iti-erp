@@ -232,9 +232,16 @@ final class SidhSyncCommand
 
         $portalStatus = $admission['portal_status'] ?? null;
         if (!is_string($portalStatus) || !in_array(trim($portalStatus), AdmissionPortalPolicy::ACCEPTED_STATUSES, true)) {
-            throw new InvalidArgumentException("Invalid SIDH observation for SRN {$srn}: portal_status must be SENT_BACK, MIGRATED or SIDH_VERIFIED.");
+            throw new InvalidArgumentException("Invalid SIDH observation for SRN {$srn}: portal_status must be SENT_BACK, DET_UPLOADED or SIDH_VERIFIED.");
         }
         $portalStatus = trim($portalStatus);
+        $returnStage = $admission['return_stage'] ?? null;
+        if ($returnStage !== null) {
+            if (!is_string($returnStage) || !in_array(trim($returnStage), ['DET', 'SIDH'], true)) {
+                throw new InvalidArgumentException("Invalid SIDH observation for SRN {$srn}: return_stage must be DET or SIDH when supplied.");
+            }
+            $returnStage = trim($returnStage);
+        }
 
         $portalReference = $admission['portal_reference'] ?? null;
         if (!is_string($portalReference) || trim($portalReference) === '') {
@@ -270,7 +277,7 @@ final class SidhSyncCommand
             throw new RuntimeException("SRN {$srn} belongs to a different institute than the configured SIDH institute; observation refused.");
         }
 
-        $select = 'SELECT a.id, a.institute_id, a.admission_status, a.portal_status, a.portal_reference,
+        $select = 'SELECT a.id, a.institute_id, a.admission_status, a.portal_status, a.portal_return_stage, a.portal_reference,
                           a.verification_status, a.prn, a.state_registration_number, a.admission_source,
                           a.admission_undertaking, a.anti_ragging_undertaking, st.email
                    FROM admissions a
@@ -287,6 +294,7 @@ final class SidhSyncCommand
                 'portal_status' => $portalStatus,
                 'prn' => $prn,
                 'state_registration_number' => $srn,
+                'return_stage' => $returnStage,
             ]);
             if (!$decision['ok']) {
                 throw new RuntimeException("{$decision['code']}: {$decision['message']} (SRN {$srn})");
@@ -320,6 +328,7 @@ final class SidhSyncCommand
                 'portal_status' => $portalStatus,
                 'prn' => $prn,
                 'state_registration_number' => $srn,
+                'return_stage' => $returnStage,
             ]);
             if (!$decision['ok']) {
                 throw new RuntimeException("{$decision['code']}: {$decision['message']} (SRN {$srn})");
@@ -332,22 +341,28 @@ final class SidhSyncCommand
                 return 'skipped';
             }
 
+            if ($portalStatus === 'SIDH_VERIFIED') {
+                $this->pdo->prepare(
+                    "UPDATE enrollments SET status = 'ACTIVE', confirmed_at = UTC_TIMESTAMP()
+                     WHERE institute_id = ? AND admission_id = ? AND status = 'PROVISIONAL'"
+                )->execute([(int) $current['institute_id'], (int) $current['id']]);
+            }
             $update = $this->pdo->prepare(
                 'UPDATE admissions SET portal_status = ?, portal_reference = ?, portal_updated_at = UTC_TIMESTAMP(),
-                        portal_updated_by = NULL, verification_status = ?, prn = ?, state_registration_number = ?
+                        portal_updated_by = NULL, portal_return_stage = ?, verification_status = ?, prn = ?, state_registration_number = ?
                  WHERE id = ? AND institute_id = ?'
             );
             $update->execute([
-                $portalStatus, $portalReference, $decision['verification_status'], $decision['prn'],
+                $portalStatus, $portalReference, $decision['return_stage'], $decision['verification_status'], $decision['prn'],
                 $decision['state_registration_number'], (int) $current['id'], (int) $current['institute_id'],
             ]);
 
             $historyStmt = $this->pdo->prepare(
                 "INSERT INTO admission_portal_history
-                 (institute_id, admission_id, event_type, portal_status, portal_reference, prn, recorded_by)
-                 VALUES (?, ?, 'OBSERVED', ?, ?, ?, NULL)"
+                 (institute_id, admission_id, event_type, portal_status, return_stage, portal_reference, prn, recorded_by)
+                 VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?, NULL)"
             );
-            $historyStmt->execute([(int) $current['institute_id'], (int) $current['id'], $portalStatus, $portalReference, $decision['prn']]);
+            $historyStmt->execute([(int) $current['institute_id'], (int) $current['id'], $portalStatus, $decision['return_stage'], $portalReference, $decision['prn']]);
 
             $auditStmt = $this->pdo->prepare(
                 "INSERT INTO auth_audit_logs (actor_user_id, target_user_id, institute_id, event_code, outcome, occurred_at, ip_address)
@@ -373,7 +388,7 @@ final class SidhSyncCommand
 
     /**
      * @param array<string, mixed> $current
-     * @param array{verification_status:string,prn:?string,state_registration_number:?string} $decision
+     * @param array{verification_status:string,prn:?string,state_registration_number:?string,return_stage:?string} $decision
      * @return list<string>
      */
     private function describeChanges(array $current, array $decision, string $portalStatus, string $portalReference): array
@@ -393,6 +408,9 @@ final class SidhSyncCommand
         }
         if ((string) ($current['state_registration_number'] ?? '') !== (string) ($decision['state_registration_number'] ?? '')) {
             $changes[] = 'state_registration_number changed';
+        }
+        if ((string) ($current['portal_return_stage'] ?? '') !== (string) ($decision['return_stage'] ?? '')) {
+            $changes[] = 'portal_return_stage changed';
         }
         return $changes;
     }

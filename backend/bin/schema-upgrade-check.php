@@ -240,6 +240,24 @@ try {
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'fee refund and reversal cancellation state' . ($good ? '' : ' (bin/upgrade-fee-cancelled-state.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    // Admission / enrollment state separation (16 December 2026): provisional enrollment and official stages.
+    $portalType = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND COLUMN_NAME='portal_status'")->fetchColumn();
+    $historyPortalType = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admission_portal_history' AND COLUMN_NAME='portal_status'")->fetchColumn();
+    $returnCols = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='admissions' AND COLUMN_NAME='portal_return_stage') OR (TABLE_NAME='admission_portal_history' AND COLUMN_NAME='return_stage'))")->fetchColumn();
+    $good = $returnCols === 2
+        && str_contains($portalType, "'DET_UPLOADED'") && !str_contains($portalType, "'MIGRATED'")
+        && str_contains($historyPortalType, "'DET_UPLOADED'") && !str_contains($historyPortalType, "'MIGRATED'")
+        && (int) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME IN ('chk_admission_portal_return','chk_admission_portal_srn') AND TABLE_NAME='admissions'")->fetchColumn() === 2;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission official stages DET uploaded and return source' . ($good ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+    $enrollmentType = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND COLUMN_NAME='status'")->fetchColumn();
+    $enrollmentCols = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND COLUMN_NAME IN ('confirmed_at','confirmed_by','live_student_id')")->fetchColumn();
+    $enrollmentConstraints = (int) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND CONSTRAINT_NAME IN ('chk_enrollment_confirmation','fk_enrollment_confirmed_by','uq_enrollment_live_student')")->fetchColumn();
+    $endClause = (string) $db->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND CONSTRAINT_NAME='chk_enrollment_end'")->fetchColumn();
+    $good = str_contains($enrollmentType, "'PROVISIONAL'") && $enrollmentCols === 3 && $enrollmentConstraints === 3 && str_contains($endClause, 'PROVISIONAL');
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'provisional enrollment, confirmation evidence and live-trainee guard' . ($good ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     // Read-only data check: an intake whose admission closing date is after its training period end
     // is a calendar entry error (for example 2027-10-15 for 2026-10-15) and keeps admissions open.
     $badIntakes = $db->query('SELECT id, admission_end_date, training_period_end_date FROM academic_intakes WHERE admission_end_date > training_period_end_date ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);

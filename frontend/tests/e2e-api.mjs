@@ -566,20 +566,72 @@ async function testAdmissionFlow() {
   const enrollments = await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } });
   assertStatus(enrollments, 200, 'Enrollments list');
   const enr = enrollments.data.data.find(e => e.admission_id === admissionId);
-  assert(enr, 'Enrollment created');
-  assert(enr.status === 'ACTIVE', 'Enrollment ACTIVE');
+  assert(enr, 'Provisional enrollment created');
+  assert(enr.status === 'PROVISIONAL', 'Enrollment PROVISIONAL after institute approval');
+  assert(enr.confirmed_at === null, 'Provisional enrollment is not confirmed yet');
   flowEnrollmentId = enr.id;
 
   // Generate unique SRN and PRN
   const uniqueSrns = 'SRN' + Date.now().toString().slice(-8);
   const uniquePrn = 'PRN' + Date.now().toString().slice(-10);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const portalPath = `/api/institutes/${instituteId}/admissions/${admissionId}/portal-status`;
 
-  // Portal status: MIGRATED (admission.portal)
-  const portal = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/portal-status`, {
-    portal_status: 'MIGRATED', portal_reference: 'DET-REF-' + uniqueSrns.slice(-4), state_registration_number: uniqueSrns
+  // SIDH verification cannot skip the DET upload/SRN stage.
+  const skipDet = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
+    portal_status: 'SIDH_VERIFIED', portal_reference: 'SKIP-' + uniquePrn.slice(-4), prn: uniquePrn, state_registration_number: uniqueSrns
   });
-  assertStatus(portal, 200, 'Portal status MIGRATED');
-  assert(portal.data.portal_status === 'MIGRATED', 'Portal MIGRATED');
+  assertStatus(skipDet, 409, 'SIDH verification before DET upload refused');
+  assertErrorCode(skipDet, 'INVALID_PORTAL_TRANSITION', 'DET upload must come before SIDH verification');
+
+  // A provisional enrollment cannot be completed before official confirmation.
+  const prematureComplete = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/status`, {
+    status: 'COMPLETED', ended_reason: 'Attempted before PRN'
+  });
+  assertStatus(prematureComplete, 409, 'Provisional completion refused');
+  assertErrorCode(prematureComplete, 'ENROLLMENT_NOT_CONFIRMED', 'Completion needs official PRN confirmation');
+  const provisionalExam = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, {
+    course_year: 1, exam_date: today, result_declared_on: today, result_status: 'PASS', attendance_percentage: 85,
+    subjects: [
+      { subject_name: 'Trade Practical', maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' },
+      { subject_name: 'Formative Assessment', maximum_marks: 100, marks_obtained: 65, result_status: 'PASS' },
+      { subject_name: 'Trade Theory', maximum_marks: 100, marks_obtained: 40, result_status: 'PASS' },
+    ]
+  });
+  assertStatus(provisionalExam, 422, 'Exam on provisional enrollment refused');
+  assertErrorCode(provisionalExam, 'ENROLLMENT_OR_YEAR_INVALID', 'Only confirmed active enrollment can record an exam');
+  const dashboardProvisional = await req(`/api/institutes/${instituteId}/dashboard`, { headers: { Cookie: principalSession.cookie } });
+  assertStatus(dashboardProvisional, 200, 'Dashboard with provisional enrollment');
+  assert(Number(dashboardProvisional.data?.enrollments?.provisional_enrollments) >= 1, 'Dashboard counts provisional enrollment separately');
+
+  // Official stage 1: DET uploaded with SRN (admission.portal).
+  const portal = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/portal-status`, {
+    portal_status: 'DET_UPLOADED', portal_reference: 'DET-REF-' + uniqueSrns.slice(-4), state_registration_number: uniqueSrns
+  });
+  assertStatus(portal, 200, 'Portal status DET_UPLOADED');
+  assert(portal.data.portal_status === 'DET_UPLOADED', 'Portal DET_UPLOADED');
+  const afterDet = (await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } })).data.data.find(e => e.id === enr.id);
+  assert(afterDet?.status === 'PROVISIONAL', 'DET upload/SRN keeps enrollment PROVISIONAL');
+
+  // Returned records need a correction branch and leave the provisional enrollment in place.
+  const noReturnStage = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
+    portal_status: 'SENT_BACK', portal_reference: 'RETURN-NO-SOURCE'
+  });
+  assertStatus(noReturnStage, 422, 'SENT_BACK without source refused');
+  assertErrorCode(noReturnStage, 'RETURN_STAGE_REQUIRED', 'SENT_BACK requires DET or SIDH source');
+  const returned = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
+    portal_status: 'SENT_BACK', portal_return_stage: 'SIDH', portal_reference: 'SIDH-RETURN-' + uniquePrn.slice(-4)
+  });
+  assertStatus(returned, 200, 'SENT_BACK with SIDH source recorded');
+  assert(returned.data.portal_return_stage === 'SIDH', 'Return source SIDH stored');
+  const afterReturn = (await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } })).data.data.find(e => e.id === enr.id);
+  assert(afterReturn?.status === 'PROVISIONAL', 'SENT_BACK leaves enrollment PROVISIONAL');
+
+  // Retry after correction: re-record the existing DET stage, then SIDH verification with the PRN.
+  const portalRetry = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
+    portal_status: 'DET_UPLOADED', portal_reference: 'DET-REF-' + uniqueSrns.slice(-4), state_registration_number: uniqueSrns
+  });
+  assertStatus(portalRetry, 200, 'DET upload retried after correction');
 
   // Portal status: SIDH_VERIFIED with PRN
   const verified = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/portal-status`, {
@@ -594,6 +646,18 @@ async function testAdmissionFlow() {
   const admissionDataAfter = detailAfter.data.data;
   const verifiedStatus = admissionDataAfter.verification_status === 'VERIFIED';
   assert(verifiedStatus, 'Verification VERIFIED');
+  const confirmedResponse = await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } });
+  assertStatus(confirmedResponse, 200, 'Enrollment list after SIDH verification');
+  const confirmedRow = confirmedResponse.data.data.find(e => e.id === enr.id);
+  assert(confirmedRow?.status === 'ACTIVE', 'PRN confirmation activates enrollment');
+  assert(Boolean(confirmedRow?.confirmed_at), 'Confirmation timestamp recorded');
+  assert(Number(confirmedRow?.confirmed_by) > 0 && Boolean(confirmedRow?.confirmed_by_username), 'Confirmation actor recorded');
+  assert(confirmedRow?.portal_status === 'SIDH_VERIFIED' && confirmedRow?.portal_return_stage === null, 'Official stage is SIDH_VERIFIED');
+  const reportAfter = await req(`/api/institutes/${instituteId}/admission-report`, { headers: { Cookie: principalSession.cookie } });
+  assertStatus(reportAfter, 200, 'Admission report after confirmed enrollment');
+  assert(Number(reportAfter.data?.funnel?.enrolled) >= 1, 'Report counts confirmed active enrollment');
+  assert(Number(reportAfter.data?.funnel?.provisional) >= 1, 'Report keeps provisional counts separate');
+  assert(Number(reportAfter.data?.funnel?.portal_det_uploaded) >= 1 || Number(reportAfter.data?.funnel?.portal_verified) >= 1, 'Report exposes the DET/SIDH official stages');
 }
 
 async function testExamCertificate() {
@@ -604,23 +668,29 @@ async function testExamCertificate() {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const dayAfter = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
   const current = enrollments.data.data.find(e => e.prn && e.status === 'ACTIVE' && e.id === flowEnrollmentId);
+  const courseYears = (await req(`/api/institutes/${instituteId}/course-years`, { headers: { Cookie: principalSession.cookie } })).data.data;
   if (assert(Boolean(current), 'Trainee admitted in this run has a PRN')) {
-    for (const [name, declared, code] of [
-      ['Exam before training ends', today, 'EXAM_BEFORE_TRAINING_END'],
-      ['Result declared in the future', dayAfter(today, 1), 'RESULT_NOT_DECLARED'],
-    ]) {
-      const early = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${current.id}/exams`, {
-        course_year: 1, exam_date: today, result_declared_on: declared, result_status: 'PASS', attendance_percentage: 85,
-        subjects: ['Trade Practical', 'Formative Assessment', 'Trade Theory'].map(subject_name => ({ subject_name, maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' }))
-      });
-      assertStatus(early, 422, `${name} refused`);
-      assertErrorCode(early, code, code);
+    const currentYear = courseYears.find(c => c.batch_id === current.batch_id && c.course_year === 1);
+    const trainingStillRunning = Boolean(currentYear?.expected_end_date) && today <= currentYear.expected_end_date;
+    if (trainingStillRunning) {
+      for (const [name, declared, code] of [
+        ['Exam before training ends', today, 'EXAM_BEFORE_TRAINING_END'],
+        ['Result declared in the future', dayAfter(today, 1), 'RESULT_NOT_DECLARED'],
+      ]) {
+        const early = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${current.id}/exams`, {
+          course_year: 1, exam_date: today, result_declared_on: declared, result_status: 'PASS', attendance_percentage: 85,
+          subjects: ['Trade Practical', 'Formative Assessment', 'Trade Theory'].map(subject_name => ({ subject_name, maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' }))
+        });
+        assertStatus(early, 422, `${name} refused`);
+        assertErrorCode(early, code, code);
+      }
+    } else {
+      log('Early exam date checks', true, 'Training already ended for this run; before-training-end refusal is date-dependent');
     }
   }
 
   // Result and certificate need a trainee whose training ended long enough ago for every date below to be past:
   // result 40 days after the end of training, certificate 10 days later.
-  const courseYears = (await req(`/api/institutes/${instituteId}/course-years`, { headers: { Cookie: principalSession.cookie } })).data.data;
   const enr = enrollments.data.data.find(e => e.prn && e.status === 'ACTIVE' && Number(e.duration_months) <= 12
     && courseYears.some(c => c.batch_id === e.batch_id && c.course_year === 1 && c.expected_end_date && dayAfter(c.expected_end_date, 50) <= today));
   if (!enr) { log('Trainee with finished training', false, 'None: run php backend/tests/seed-finished-trainee.php --database=<name>'); return; }
@@ -945,7 +1015,7 @@ async function testRegulatoryGates() {
     'AFFILIATION_REQUIRED', 'CORE_RECORD_NOT_FOUND', 'INTAKE_NOT_ACTIVE',
     'DUPLICATE_SUBJECT_RESULT', 'ADMISSION_CONFLICT', 'ADMISSION_DUPLICATE',
     'ADMISSION_NOT_FOUND', 'OFFICIAL_ADMISSION_LOCKED', 'INVALID_ADMISSION_TRANSITION',
-    'INVALID_PORTAL_TRANSITION', 'STUDENT_NOT_FOUND', 'STUDENT_DETAILS_MISMATCH',
+    'INVALID_PORTAL_TRANSITION', 'RETURN_STAGE_REQUIRED', 'PORTAL_APPROVAL_REQUIRED', 'ENROLLMENT_NOT_CONFIRMED', 'STUDENT_NOT_FOUND', 'STUDENT_DETAILS_MISMATCH',
     'STUDENT_ADMISSION_EXISTS', 'STUDENT_REUSE_REQUIRED', 'ENROLLMENT_EXISTS',
     'ENROLLMENT_NOT_FOUND', 'ENROLLMENT_OR_YEAR_INVALID'
   ];

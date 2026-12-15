@@ -57,6 +57,7 @@ const metricCards = computed(() => {
   const seatsFree = Math.max(capacity - approved, 0)
   return [
     { label: 'Total Trainees', value: formatNumber(d.students?.total_students), icon: 'pi pi-id-card', color: 'primary', link: '/admissions?tab=enrollment' },
+    { label: 'Provisional Admissions', value: formatNumber(d.enrollments?.provisional_enrollments), icon: 'pi pi-hourglass', color: 'warn', link: '/admissions?tab=enrollment' },
     { label: 'Active Enrollments', value: formatNumber(d.enrollments?.active_enrollments), icon: 'pi pi-users', color: 'primary', link: '/admissions?tab=enrollment' },
     { label: 'Available Seats', value: formatNumber(seatsFree) + ' / ' + formatNumber(capacity), icon: 'pi pi-th-large', color: 'info', link: '/batches?tab=batches' },
     { label: 'Active Batches', value: formatNumber(d.batches?.active_batches), icon: 'pi pi-calendar', color: 'info', link: '/batches?tab=batches' },
@@ -82,7 +83,7 @@ const admissionFunnel = computed(() => {
     { label: 'Total Applications', value: a.total_admissions, pct: 100 },
     { label: 'Pending Review', value: a.pending_admissions, pct: (a.pending_admissions / total * 100).toFixed(1) },
     { label: 'Correction Required', value: a.correction_admissions, pct: (a.correction_admissions / total * 100).toFixed(1) },
-    { label: 'Approved', value: a.approved_admissions, pct: (a.approved_admissions / total * 100).toFixed(1) },
+    { label: 'Institute Approved', value: a.approved_admissions, pct: (a.approved_admissions / total * 100).toFixed(1) },
     { label: 'Rejected', value: a.rejected_admissions, pct: (a.rejected_admissions / total * 100).toFixed(1) },
     { label: 'With PRN', value: a.with_prn, pct: (a.with_prn / total * 100).toFixed(1) },
   ]
@@ -95,17 +96,17 @@ const portalStatus = computed(() => {
   return [
     { label: 'Not Tracked', value: a.portal_not_tracked, color: 'secondary' },
     { label: 'Sent Back', value: a.portal_sent_back, color: 'warn' },
-    { label: 'Migrated', value: a.portal_migrated, color: 'info' },
+    { label: 'DET Uploaded', value: a.portal_det_uploaded, color: 'info' },
     { label: 'SIDH Verified', value: a.portal_verified, color: 'success' },
   ]
 })
 
 function getStatusSeverity(status) {
-  const map = { APPROVED: 'success', PENDING: 'info', CORRECTION_REQUIRED: 'warn', REJECTED: 'danger', WITHDRAWN: 'secondary', CANCELLED: 'secondary' }
+  const map = { APPROVED: 'success', PROVISIONAL: 'warn', PENDING: 'info', CORRECTION_REQUIRED: 'warn', REJECTED: 'danger', WITHDRAWN: 'secondary', CANCELLED: 'secondary' }
   return map[status] || 'secondary'
 }
 function getPortalSeverity(status) {
-  const map = { SIDH_VERIFIED: 'success', MIGRATED: 'info', SENT_BACK: 'warn', NOT_TRACKED: 'secondary' }
+  const map = { SIDH_VERIFIED: 'success', DET_UPLOADED: 'info', SENT_BACK: 'warn', NOT_TRACKED: 'secondary' }
   return map[status] || 'secondary'
 }
 function getResultSeverity(status) {

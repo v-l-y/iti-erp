@@ -4,7 +4,7 @@
 
 The ERP records the institute's **CTS final certificate (NTC) tracking**. It does not issue the official NTC and does not replace DGT/NCVET certification. The official award remains with DGT after the AITT; the ERP records the official number, date and actors.
 
-The certificate belongs to one approved enrollment and is institute-scoped.
+The certificate belongs to one institute-approved, SIDH-confirmed enrollment and is institute-scoped. A provisional enrollment cannot be completed or carry a certificate record.
 
 ## States
 

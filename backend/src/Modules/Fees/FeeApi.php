@@ -527,7 +527,7 @@ final class FeeApi extends ApiModule
             $structureId = $eligible->fetchColumn() ? self::structureForEnrollment($pdo, $instituteId, $enrollmentId) : null;
             if ($structureId === null) {
                 $pdo->rollBack();
-                ApiResponse::error('FEE_ACCOUNT_NOT_ELIGIBLE', 'Approved enrollment and an activated fee structure of its trade in force on the admission date are required.', 422);
+                ApiResponse::error('FEE_ACCOUNT_NOT_ELIGIBLE', 'An institute-approved provisional or active enrollment and an activated fee structure of its trade in force on the admission date are required.', 422);
             }
             if ($requestedStructure !== null && $requestedStructure !== $structureId) {
                 $pdo->rollBack();
@@ -535,7 +535,7 @@ final class FeeApi extends ApiModule
             }
             $status = $pdo->prepare('SELECT status FROM enrollments WHERE id = ? AND institute_id = ? FOR UPDATE');
             $status->execute([$enrollmentId, $instituteId]);
-            $ended = $status->fetchColumn() !== 'ACTIVE';
+            $ended = !in_array($status->fetchColumn(), ['PROVISIONAL', 'ACTIVE'], true);
             // Recovery: an enrollment that ended before its account was opened (no fee structure at approval) can
             // still get one, so its dues are recorded and settled. Principal-only (fees.sensitive), reason required.
             if ($ended && ($reason === null || $reason === '')) {

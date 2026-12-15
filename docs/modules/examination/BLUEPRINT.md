@@ -4,7 +4,7 @@
 Institute-scoped recording of student CTS exam outcomes, supplementary attempts, and final certificate issue status. The schema defines exam-attempt, subject-result and certificate tables; their presence in the schema is not evidence that every database is upgraded. The APIs are implemented against these definitions and need local runtime verification before release.
 
 ## Core policy
-- Attach exam records to the approved `enrollments` row. This preserves institute scope and the admission identity without duplicating student, batch, or trade data.
+- Attach exam records only to a SIDH-confirmed `ACTIVE` enrollment (PRN present) with an institute-approved admission. This preserves institute scope and the admission identity without duplicating student, batch, or trade data; provisional, withdrawn and cancelled enrollments cannot take exams.
 - Store each main or supplementary attempt as a new record. Never replace a failed or absent result with a later attempt's result.
 - Record paper/subject outcomes so failed papers can be identified for supplementary attempts. Store the subject name as it appeared for that attempt.
 - Record only declared outcomes: `PASS`, `FAIL` or `ABSENT`, with the result declaration date. `PENDING` remains in the schema for older rows only; new attempts and corrections cannot use it. `SUPPLEMENTARY` describes the attempt type, not an outcome.
@@ -31,4 +31,3 @@ Correct only the latest attempt for an active enrollment and only before a CTS c
 
 ## Dependencies and status
 Depends on admissions/enrollments, the batch Course Year plan (with training dates), and CTS trade duration. Pass marks (60% Trade Practical and Formative Assessment, 33% others), the 80% attendance rule and the AITT timing are enforced from the sources listed in the master blueprint. Official exam identifiers and certificate authority-specific fields are **OPEN** and need an approved source before adding them (`docs/OPEN_DECISIONS.md`).
-

@@ -11,23 +11,23 @@ The ERP tracks the institute's **Bihar DET / SIDH** portal work. It does not upl
 | Status | Meaning | What the ERP records |
 |---|---|---|
 | `NOT_TRACKED` | No portal observation yet (default) | Nothing |
-| `SENT_BACK` | The portal returned the application for correction | Portal reference, optional note |
-| `MIGRATED` | The admission has been uploaded / migrated to the State portal | State Registration Number (SRN), portal reference |
+| `SENT_BACK` | DET or SIDH returned the application for correction | Portal reference and the return source (`DET` or `SIDH`) |
+| `DET_UPLOADED` | The admission has been uploaded to the State portal | State Registration Number (SRN), portal reference |
 | `SIDH_VERIFIED` | SIDH verification is complete and a PRN exists | PRN, portal reference |
 
-The local `admission_status` (`PENDING`, `CORRECTION_REQUIRED`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `CANCELLED`) is separate from the portal status. Local approval does **not** imply portal verification, and the ERP never generates a PRN or SRN.
+The local `admission_status` (`PENDING`, `CORRECTION_REQUIRED`, `APPROVED`, `REJECTED`, `WITHDRAWN`, `CANCELLED`) is separate from the portal status. Local approval does **not** imply portal verification, and the ERP never generates a PRN or SRN. The enrollment lifecycle is a third, separate fact: approval creates `PROVISIONAL`; only `SIDH_VERIFIED` with an official PRN changes it to confirmed `ACTIVE`.
 
 ## SRN and PRN rules
 
-- **SRN** (State Registration Number) is issued by the State portal after the admission is uploaded. It is optional during admission capture, required from `MIGRATED` onward (`SRN_REQUIRED`), unique (`SRN_IN_USE`), and locked once recorded (`OFFICIAL_SRN_LOCKED`).
+- **SRN** (State Registration Number) is issued by the State portal after the admission is uploaded. It is optional during admission capture, required from `DET_UPLOADED` onward (`SRN_REQUIRED`), unique (`SRN_IN_USE`), and locked once recorded (`OFFICIAL_SRN_LOCKED`).
 - **PRN** is recorded only with `SIDH_VERIFIED` (`PRN_REQUIRED`) and is locked once recorded (`OFFICIAL_PRN_LOCKED`, `PRN_CONFLICT`).
-- Neither SIDH verification nor a PRN is a prerequisite for internal admission approval. Approval creates the enrollment locally; portal verification is recorded later.
+- Neither SIDH verification nor a PRN is a prerequisite for internal admission approval. Approval creates a provisional enrollment and occupies a seat locally; official DET/SIDH progress is recorded separately.
 - Exam results require a recorded PRN (`PRN_REQUIRED`), because only PRN holders sit the NCVET/DGT exam.
-- Portal transitions are restricted: a verified admission cannot be moved back, and records with a PRN or a migrated/verified state are protected from local edits (`INVALID_PORTAL_TRANSITION`, `OFFICIAL_ADMISSION_LOCKED`).
+- Portal transitions are restricted: only an institute-approved record can advance; `DET_UPLOADED` with SRN must precede `SIDH_VERIFIED` with PRN; a verified admission cannot be moved back. `SENT_BACK` needs its `DET`/`SIDH` source (`RETURN_STAGE_REQUIRED`) and leaves the enrollment provisional. Records with a PRN or a DET-uploaded/verified state are protected from local edits (`INVALID_PORTAL_TRANSITION`, `OFFICIAL_ADMISSION_LOCKED`). Existing sent-back rows without a recorded source show `UNKNOWN` and are never guessed.
 
 ## Email and contact uniqueness
 
-Email is required at admission (owner decision 11 December 2026); older applications may lack one. SIDH needs a unique trainee email for the portal account, so `MIGRATED` and `SIDH_VERIFIED` are refused when no email is on record (`EMAIL_REQUIRED_FOR_PORTAL`). The register's **Add email** action (`POST /api/institutes/{id}/admissions/{id}/email`, `admission.manage`) records a missing email.
+Email is required at admission (owner decision 11 December 2026); older applications may lack one. SIDH needs a unique trainee email for the portal account, so `DET_UPLOADED` and `SIDH_VERIFIED` are refused when no email is on record (`EMAIL_REQUIRED_FOR_PORTAL`). The register's **Add email** action (`POST /api/institutes/{id}/admissions/{id}/email`, `admission.manage`) records a missing email.
 
 Mobile, email and SRN are unique across the shared ERP database when recorded; Aadhaar is unique within an institute (`uid_hash`), and a cross-institute block is not enforced because no DGT rule was found. A future check is a logged soft check at the multi-institute/DET level, never a hard block at one ITI (project decision 6 December 2026, `docs/OPEN_DECISIONS.md`):
 
@@ -38,7 +38,7 @@ Mobile, email and SRN are unique across the shared ERP database when recorded; A
 
 ## History and audit
 
-- `admission_portal_history` stores append-only portal observations: status, reference, PRN, actor and timestamp.
+- `admission_portal_history` stores append-only portal observations: status, return stage (when sent back), reference, PRN, actor and timestamp.
 - `admission_review_history` stores local decisions, correction requests and resubmission resets.
 - Full Aadhaar is never stored in clear. It is encrypted with AES-256-GCM (`AadhaarVault`), with a keyed hash for duplicate checks and the last four digits for display. Only the Principal (`admission.review`) can read the full number (`GET .../admissions/{id}/aadhaar`), and every view is audited as `AADHAAR_VIEWED`.
 - The encryption and lookup keys are derived from `AUTH_HMAC_KEY`. Do not rotate that key without first re-encrypting the stored Aadhaar numbers.

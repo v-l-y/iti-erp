@@ -134,13 +134,16 @@ function seedEdgeCaseStudent(
 
     $enrollmentId = null;
     if ($admStatus === 'APPROVED') {
+        $verified = $portalStatus === 'SIDH_VERIFIED' && $prn !== null && trim((string) $prn) !== '';
+        $enrollmentStatus = $verified ? 'ACTIVE' : 'PROVISIONAL';
         $enrollmentId = getOrInsertId(
             $db,
             "SELECT id FROM enrollments WHERE institute_id = ? AND admission_id = ?",
             [$instituteId, $admissionId],
-            "INSERT IGNORE INTO enrollments (institute_id, admission_id, student_id, status, enrolled_at, created_by)
-             VALUES (?, ?, ?, 'ACTIVE', NOW(), 1)",
-            [$instituteId, $admissionId, $studentId]
+            "INSERT IGNORE INTO enrollments (institute_id, admission_id, student_id, status, enrolled_at, confirmed_at, confirmed_by, created_by)
+             VALUES (?, ?, ?, ?, NOW(), " . ($verified ? 'NOW()' : 'NULL') . ", " . ($verified ? '?' : 'NULL') . ", 1)",
+            $verified ? [$instituteId, $admissionId, $studentId, $enrollmentStatus, $principalUserId]
+                : [$instituteId, $admissionId, $studentId, $enrollmentStatus]
         );
     }
 
@@ -153,6 +156,8 @@ function seedEdgeCaseStudent(
         'trade_id' => $tradeId,
         'duration' => $duration,
         'admission_date' => $admDate,
+        'portal_status' => $portalStatus,
+        'prn' => $prn,
     ];
 }
 
@@ -750,13 +755,14 @@ try {
             continue;
         }
 
+        $verified = $ainfo['portal_status'] === 'SIDH_VERIFIED' && $ainfo['prn'] !== null && trim((string) $ainfo['prn']) !== '';
         $enrollmentId = getOrInsertId(
             $db,
             "SELECT id FROM enrollments WHERE institute_id = ? AND admission_id = ?",
             [$instituteId, $admId],
-            "INSERT IGNORE INTO enrollments (institute_id, admission_id, student_id, status, enrolled_at, created_by)
-             VALUES (?, ?, ?, 'ACTIVE', NOW(), 1)",
-            [$instituteId, $admId, $ainfo['student_id']]
+            "INSERT IGNORE INTO enrollments (institute_id, admission_id, student_id, status, enrolled_at, confirmed_at, confirmed_by, created_by)
+             VALUES (?, ?, ?, ?, NOW(), " . ($verified ? 'NOW()' : 'NULL') . ", " . ($verified ? '1' : 'NULL') . ", 1)",
+            [$instituteId, $admId, $ainfo['student_id'], $verified ? 'ACTIVE' : 'PROVISIONAL']
         );
 
         if ($enrollmentId) {

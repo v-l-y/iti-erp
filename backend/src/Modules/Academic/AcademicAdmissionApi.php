@@ -260,7 +260,7 @@ final class AcademicAdmissionApi extends ApiModule
                            AND a.admission_status IN ('PENDING','CORRECTION_REQUIRED')) AS pending_admissions,
                         (SELECT COUNT(*) FROM enrollments e
                          JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
-                         WHERE e.institute_id = ? AND a.batch_id = ? AND e.status = 'ACTIVE') AS active_enrollments"
+                         WHERE e.institute_id = ? AND a.batch_id = ? AND e.status IN ('PROVISIONAL','ACTIVE')) AS active_enrollments"
                 );
                 $open->execute([$instituteId, $batchId, $instituteId, $batchId]);
                 $counts = $open->fetch(PDO::FETCH_ASSOC);
@@ -269,7 +269,7 @@ final class AcademicAdmissionApi extends ApiModule
                 if ($pending > 0 || $active > 0) {
                     $pdo->rollBack();
                     ApiResponse::error('BATCH_HAS_OPEN_TRAINEES', sprintf(
-                        'Resolve the %d pending admission(s) and %d active enrollment(s) in this batch before marking it %s.',
+                        'Resolve the %d pending admission(s) and %d provisional or active enrollment(s) in this batch before marking it %s.',
                         $pending, $active, $status
                     ), 409);
                 }
@@ -345,7 +345,7 @@ final class AcademicAdmissionApi extends ApiModule
             "SELECT a.id, a.application_number, a.student_id, st.full_name, st.mobile_number,
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on, a.trainee_type, a.admission_status,
-                    a.portal_status, a.portal_reference, a.portal_updated_at,
+                    a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
                     (st.user_id IS NOT NULL) AS has_user_login,
@@ -380,7 +380,7 @@ final class AcademicAdmissionApi extends ApiModule
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,
-                    a.portal_status, a.portal_reference, a.portal_updated_at,
+                    a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note,
                     a.application_number, a.admission_undertaking, a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_on,
@@ -435,9 +435,11 @@ final class AcademicAdmissionApi extends ApiModule
         $this->authorizeInstituteAny($session, $instituteId, ['admission.view', 'examination.view', 'fees.view']);
         $this->respondList(
             "SELECT e.id, e.admission_id, e.student_id, st.full_name, st.mobile_number,
-                    e.status, e.enrolled_at, e.ended_at, e.ended_reason,
+                    e.status, e.enrolled_at, e.confirmed_at, e.confirmed_by,
+                    confirmed_user.username AS confirmed_by_username,
+                    e.ended_at, e.ended_reason,
                     ended_user.username AS ended_by,
-                    a.state_registration_number, a.prn, a.portal_status,
+                    a.state_registration_number, a.prn, a.portal_status, a.portal_return_stage,
                     b.id AS batch_id, b.batch_code, acs.session_year AS year_code, t.trade_name, t.duration_months,
                     u.cts_trade_id, u.unit_number, s.shift_name,
                     f.id AS fee_account_id, COALESCE(f.account_status, 'PENDING_STRUCTURE') AS fee_account_status",
@@ -451,6 +453,7 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
+             LEFT JOIN users confirmed_user ON confirmed_user.id = e.confirmed_by
              LEFT JOIN users ended_user ON ended_user.id = e.ended_by
              LEFT JOIN student_fee_accounts f ON f.institute_id = e.institute_id AND f.enrollment_id = e.id",
             'e.institute_id = ?', [$instituteId], 'e.enrolled_at DESC, e.id DESC',
@@ -490,12 +493,17 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_NOT_FOUND', 'Enrollment was not found in this institute.', 404);
             }
-            if ($enrollment['status'] !== 'ACTIVE') {
+            if (!in_array($enrollment['status'], ['PROVISIONAL', 'ACTIVE'], true)) {
                 $pdo->rollBack();
-                ApiResponse::error('ENROLLMENT_ALREADY_ENDED', 'Only an active enrollment can be completed, withdrawn or cancelled.', 409);
+                ApiResponse::error('ENROLLMENT_ALREADY_ENDED', 'Only a provisional or active enrollment can be completed, withdrawn or cancelled.', 409);
             }
 
             if ($status === 'COMPLETED') {
+                if ($enrollment['status'] === 'PROVISIONAL') {
+                    $pdo->rollBack();
+                    ApiResponse::error('ENROLLMENT_NOT_CONFIRMED',
+                        'SIDH verification and the official PRN are required before this provisional enrollment can be completed.', 409);
+                }
                 $requiredYears = (int) $enrollment['duration_months'] > 12 ? 2 : 1;
                 $latest = $pdo->prepare(
                     'SELECT a.course_year, a.result_status
@@ -519,9 +527,9 @@ final class AcademicAdmissionApi extends ApiModule
 
             $update = $pdo->prepare(
                 "UPDATE enrollments SET status = ?, ended_at = UTC_TIMESTAMP(), ended_by = ?, ended_reason = ?
-                 WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'"
+                 WHERE id = ? AND institute_id = ? AND status = ?"
             );
-            $update->execute([$status, $session['user_id'], $reason, $enrollmentId, $instituteId]);
+            $update->execute([$status, $session['user_id'], $reason, $enrollmentId, $instituteId, $enrollment['status']]);
             if ($update->rowCount() !== 1) {
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_TRANSITION_CONFLICT', 'Enrollment changed before this status was saved.', 409);
@@ -581,7 +589,7 @@ final class AcademicAdmissionApi extends ApiModule
         }
 
         // The State Registration Number is issued when the institute uploads the admission to the state portal,
-        // so it is recorded with the portal status (MIGRATED), not on the application.
+        // so it is recorded with the portal status (DET_UPLOADED), not on the application.
         $sessionCode = trim($sessionCodeValue);
         $sessionCodeLength = Text::length($sessionCode);
         if ($sessionCode === '' || $sessionCodeLength === false || $sessionCodeLength > 20
@@ -1368,7 +1376,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $open = $pdo->prepare(
                     "SELECT 1 FROM admissions a
                      LEFT JOIN enrollments e ON e.institute_id = a.institute_id
-                       AND e.admission_id = a.id AND e.status = 'ACTIVE'
+                       AND e.admission_id = a.id AND e.status IN ('PROVISIONAL','ACTIVE')
                      WHERE a.institute_id = ? AND a.student_id = ?
                        AND (a.admission_status IN ('PENDING','CORRECTION_REQUIRED')
                             OR (a.admission_status = 'APPROVED' AND e.id IS NOT NULL))
@@ -1638,15 +1646,25 @@ final class AcademicAdmissionApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'admission.portal');
         $body = $this->validatedBody();
         ApiValidator::requireValid($body, [
-            'portal_status' => ['required' => true, 'values' => ['SENT_BACK', 'MIGRATED', 'SIDH_VERIFIED']],
+            'portal_status' => ['required' => true, 'values' => ['SENT_BACK', 'DET_UPLOADED', 'SIDH_VERIFIED']],
             'portal_reference' => ['required' => true, 'max' => 191],
             'prn' => ['required' => ($body['portal_status'] ?? null) === 'SIDH_VERIFIED', 'max' => 30],
             'state_registration_number' => ['max' => 30],
         ]);
         $status = $body['portal_status'];
+        $returnStageValue = $body['portal_return_stage'] ?? null;
+        if ($returnStageValue !== null && !in_array($returnStageValue, ['DET', 'SIDH'], true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Returned records must say whether DET or SIDH sent them back.', 422,
+                ['fields' => ['portal_return_stage' => 'Choose DET or SIDH.']]);
+        }
+        if ($status === 'SENT_BACK' && $returnStageValue === null) {
+            ApiResponse::error('RETURN_STAGE_REQUIRED', 'Choose whether DET or SIDH sent the record back.', 422,
+                ['fields' => ['portal_return_stage' => 'Choose DET or SIDH.']]);
+        }
+        $returnStage = $status === 'SENT_BACK' ? $returnStageValue : null;
         $reference = trim($body['portal_reference']);
         $prn = $status === 'SIDH_VERIFIED' ? trim($body['prn']) : null;
-        // The state portal issues the State Registration Number when the admission is uploaded (MIGRATED).
+        // The state portal issues the State Registration Number when the admission is uploaded (DET_UPLOADED).
         $srnValue = $body['state_registration_number'] ?? null;
         $srn = is_string($srnValue) && trim($srnValue) !== '' ? strtoupper(trim($srnValue)) : null;
         if ($srn !== null && preg_match('/^[A-Z0-9]{1,30}$/D', $srn) !== 1) {
@@ -1667,6 +1685,7 @@ final class AcademicAdmissionApi extends ApiModule
                 'portal_status' => $status,
                 'prn' => $prn,
                 'state_registration_number' => $srn,
+                'return_stage' => $returnStage,
             ]);
             if (!$decision['ok']) {
                 $pdo->rollBack();
@@ -1676,17 +1695,35 @@ final class AcademicAdmissionApi extends ApiModule
             $verification = $decision['verification_status'];
             $prn = $decision['prn'];
             $srn = $decision['state_registration_number'];
+            $returnStage = $decision['return_stage'];
+            if ($status === 'SIDH_VERIFIED') {
+                // The official PRN is the only event that confirms a provisional enrollment. Lock the row
+                // so a concurrent withdrawal cannot leave an ended enrollment claiming to be confirmed.
+                $enrollment = $pdo->prepare(
+                    'SELECT id, status FROM enrollments WHERE institute_id = ? AND admission_id = ? FOR UPDATE'
+                );
+                $enrollment->execute([$instituteId, $admissionId]);
+                $currentEnrollment = $enrollment->fetch();
+                if ($currentEnrollment && $currentEnrollment['status'] === 'PROVISIONAL') {
+                    $confirm = $pdo->prepare(
+                        "UPDATE enrollments SET status = 'ACTIVE', confirmed_at = UTC_TIMESTAMP(), confirmed_by = ?
+                         WHERE institute_id = ? AND admission_id = ? AND status = 'PROVISIONAL'"
+                    );
+                    $confirm->execute([(int) $session['user_id'], $instituteId, $admissionId]);
+                }
+            }
             $save = $pdo->prepare(
                 'UPDATE admissions SET portal_status = ?, portal_reference = ?, portal_updated_at = UTC_TIMESTAMP(),
-                        portal_updated_by = ?, verification_status = ?, prn = ?, state_registration_number = ? WHERE institute_id = ? AND id = ?'
+                        portal_updated_by = ?, portal_return_stage = ?, verification_status = ?, prn = ?, state_registration_number = ?
+                 WHERE institute_id = ? AND id = ?'
             );
-            $save->execute([$status, $reference, $session['user_id'], $verification, $prn, $srn, $instituteId, $admissionId]);
+            $save->execute([$status, $reference, $session['user_id'], $returnStage, $verification, $prn, $srn, $instituteId, $admissionId]);
             $history = $pdo->prepare(
                 "INSERT INTO admission_portal_history
-                 (institute_id, admission_id, event_type, portal_status, portal_reference, prn, recorded_by)
-                 VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?)"
+                 (institute_id, admission_id, event_type, portal_status, return_stage, portal_reference, prn, recorded_by)
+                 VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?, ?)"
             );
-            $history->execute([$instituteId, $admissionId, $status, $reference, $prn, $session['user_id']]);
+            $history->execute([$instituteId, $admissionId, $status, $returnStage, $reference, $prn, $session['user_id']]);
             $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_PORTAL_' . $status, 'SUCCESS');
             $pdo->commit();
         } catch (Throwable $error) {
@@ -1699,7 +1736,7 @@ final class AcademicAdmissionApi extends ApiModule
             }
             throw $error;
         }
-        ApiResponse::json(['ok' => true, 'portal_status' => $status, 'prn' => $prn]);
+        ApiResponse::json(['ok' => true, 'portal_status' => $status, 'portal_return_stage' => $returnStage, 'prn' => $prn]);
     }
 
     public function admissionDecision(array $session, int $instituteId, int $admissionId): never
@@ -1747,7 +1784,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('INVALID_ADMISSION_TRANSITION', 'This admission cannot receive the requested decision from its current status.', 409);
             }
             if ($decision === 'CORRECTION_REQUIRED'
-                && (!empty($admission['prn']) || in_array($admission['portal_status'], ['MIGRATED', 'SIDH_VERIFIED'], true))) {
+                && (!empty($admission['prn']) || in_array($admission['portal_status'], ['DET_UPLOADED', 'SIDH_VERIFIED'], true))) {
                 $pdo->rollBack();
                 ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'Resolve corrections in Bihar DET or SIDH before editing the local admission.', 409);
             }
@@ -1800,7 +1837,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $update->execute([$note, $verifyEligibility ? $session['user_id'] : null, $verifyEligibility ? $today : null, $admissionId, $instituteId]);
                 $enrollment = $pdo->prepare(
                     "INSERT INTO enrollments (institute_id, admission_id, student_id, status, enrolled_at, created_by)
-                     VALUES (?, ?, ?, 'ACTIVE', UTC_TIMESTAMP(), ?)"
+                     VALUES (?, ?, ?, 'PROVISIONAL', UTC_TIMESTAMP(), ?)"
                 );
                 $enrollment->execute([$instituteId, $admissionId, $admission['student_id'], $session['user_id']]);
                 $enrollmentId = (int) $pdo->lastInsertId();
@@ -1844,8 +1881,8 @@ final class AcademicAdmissionApi extends ApiModule
             throw $error;
         }
         $message = match ($feeAccount['status'] ?? null) {
-            'OPENED' => "Admission approved. Enrollment #{$feeAccount['enrollment_id']} created and fee account #{$feeAccount['id']} opened.",
-            'PENDING_STRUCTURE' => "Admission approved. Enrollment #{$feeAccount['enrollment_id']} created. Fee account pending: fee structure required for this trade.",
+            'OPENED' => "Admission approved. Provisional enrollment #{$feeAccount['enrollment_id']} created and fee account #{$feeAccount['id']} opened. SIDH verification and PRN are still required to confirm enrollment.",
+            'PENDING_STRUCTURE' => "Admission approved. Provisional enrollment #{$feeAccount['enrollment_id']} created. Fee account pending: fee structure required for this trade. SIDH verification and PRN are still required.",
             default => null,
         };
         ApiResponse::json(['ok' => true, 'admission_status' => $decision]
@@ -1896,7 +1933,7 @@ final class AcademicAdmissionApi extends ApiModule
             }
             if ($current['prn'] !== null || !in_array($current['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true)) {
                 $pdo->rollBack();
-                ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'Resolve corrections through Bihar DET or SIDH. Migrated and verified details are protected.', 409);
+                ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'Resolve corrections through Bihar DET or SIDH. DET-uploaded and verified details are protected.', 409);
             }
             if ((int) $current['batch_id'] !== $admission['batch_id']) {
                 $pdo->rollBack();

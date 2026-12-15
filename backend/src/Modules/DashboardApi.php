@@ -14,6 +14,7 @@ final class DashboardApi extends ApiModule
         $enrollmentSummary = $pdo->prepare(
             "SELECT
                 COUNT(*) AS total_enrollments,
+                SUM(CASE WHEN e.status = 'PROVISIONAL' THEN 1 ELSE 0 END) AS provisional_enrollments,
                 SUM(CASE WHEN e.status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_enrollments,
                 SUM(CASE WHEN e.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_enrollments,
                 SUM(CASE WHEN e.status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn_enrollments,
@@ -42,7 +43,7 @@ final class DashboardApi extends ApiModule
                 SUM(CASE WHEN a.admission_status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_admissions,
                 SUM(CASE WHEN a.portal_status = 'NOT_TRACKED' THEN 1 ELSE 0 END) AS portal_not_tracked,
                 SUM(CASE WHEN a.portal_status = 'SENT_BACK' THEN 1 ELSE 0 END) AS portal_sent_back,
-                SUM(CASE WHEN a.portal_status = 'MIGRATED' THEN 1 ELSE 0 END) AS portal_migrated,
+                SUM(CASE WHEN a.portal_status = 'DET_UPLOADED' THEN 1 ELSE 0 END) AS portal_det_uploaded,
                 SUM(CASE WHEN a.portal_status = 'SIDH_VERIFIED' THEN 1 ELSE 0 END) AS portal_verified,
                 SUM(CASE WHEN a.prn IS NOT NULL AND a.prn <> '' THEN 1 ELSE 0 END) AS with_prn
              FROM admissions a WHERE a.institute_id = ?"

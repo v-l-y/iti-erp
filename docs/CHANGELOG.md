@@ -2,6 +2,15 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 16 December 2026 — Admission approval, provisional enrollment and official SIDH confirmation separated
+
+- **Institute approval no longer claims a confirmed enrollment.** Approval creates a `PROVISIONAL` enrollment, holds the seat and opens the fee account from the applicable trade structure. Only `SIDH_VERIFIED` with an official PRN changes it to confirmed `ACTIVE` and records `confirmed_at`/`confirmed_by`. A provisional record cannot take exams or be completed.
+- **Official stage names follow the DET/SIDH process.** `DET_UPLOADED` (with SRN) replaces the old `MIGRATED` code. `SIDH_VERIFIED` requires a prior DET upload and an official PRN. Only an institute-approved admission can advance officially; local approval/SIDH verification/PRN remain separate facts.
+- **Sent-back records carry their source.** `SENT_BACK` requires `portal_return_stage` `DET` or `SIDH`; it leaves the enrollment provisional. Legacy sent-back rows without a source are backfilled as `UNKNOWN`, never guessed. Portal observations retain the return stage in history.
+- **Counts and UI are separated.** Dashboards and reports show provisional admissions separately from confirmed active enrollments and DET-uploaded from SIDH-verified records. Fee handling treats provisional as open, not ended/recovery; completion transition and exam recording keep the confirmed-active gate.
+- **Existing databases:** after a verified backup, preview then apply `php backend/bin/upgrade-admission-enrollment-states.php --database=<configured-name>` (add `--apply`). Existing `ACTIVE` rows without `SIDH_VERIFIED` + non-empty PRN become `PROVISIONAL`; ended statuses remain. The migration is additive/idempotent and does not invent an SRN, PRN or verification.
+- **Main verification:** migration rehearsed on a copy of the legacy local database (preview, apply, rerun `Nothing to do`, schema preflight); fresh-schema API regression covers provisional creation, DET upload, sent-back source, PRN activation, confirmation evidence, provisional exam/completion refusal and separated report counts.
+
 ## 15 December 2026 — Fee structure scheduling, draft edit/delete and fee-head edit (owner's instruction)
 
 - **Future-dated fee structures can be activated now.** Activation no longer refuses a future `effective_from`. The structure applies from that date under the existing admission-date rule; earlier admission dates keep the earlier structure and existing accounts stay pinned. No scheduler is needed. Only an already-ended draft is refused.

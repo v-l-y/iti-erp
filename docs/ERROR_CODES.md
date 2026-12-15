@@ -143,18 +143,21 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |
 | `STATE_CATEGORY_MISMATCH` | Bihar category conflicts with SIDH category, gender or EWS rules |
 | `AADHAAR_NOT_RECORDED` | Full Aadhaar requested but none is on record |
-| `INVALID_PORTAL_TRANSITION` | Portal status transition is not allowed |
-| `SRN_REQUIRED` | SRN is required from `MIGRATED` onward |
+| `INVALID_PORTAL_TRANSITION` | Official registration stage transition is not allowed (SIDH verification needs prior DET upload; verified status cannot be downgraded) |
+| `PORTAL_APPROVAL_REQUIRED` | DET upload, return or SIDH verification was attempted before the institute approved the admission |
+| `RETURN_STAGE_REQUIRED` | A `SENT_BACK` observation must say whether DET or SIDH returned it |
+| `SRN_REQUIRED` | SRN is required from `DET_UPLOADED` onward |
 | `PRN_REQUIRED` | PRN is required for `SIDH_VERIFIED` or exam entry |
 | `PRN_CONFLICT` | PRN conflicts with an existing value |
-| `EMAIL_REQUIRED_FOR_PORTAL` | Email is required for `MIGRATED`/`SIDH_VERIFIED` |
+| `EMAIL_REQUIRED_FOR_PORTAL` | Email is required for `DET_UPLOADED`/`SIDH_VERIFIED` |
 | `EMAIL_ALREADY_RECORDED` | Add-email action found an email already on record |
 | `OFFICIAL_SRN_LOCKED` | Recorded SRN cannot be changed locally |
 | `OFFICIAL_PRN_LOCKED` | Recorded PRN cannot be changed locally |
-| `OFFICIAL_ADMISSION_LOCKED` | Migrated/verified admission is protected from local edits |
+| `OFFICIAL_ADMISSION_LOCKED` | DET-uploaded/verified admission is protected from local edits |
 | `ENROLLMENT_EXISTS` | Enrollment already exists for the admission/student |
 | `ENROLLMENT_NOT_FOUND` | Enrollment not found |
-| `ENROLLMENT_ALREADY_ENDED` | Only an active enrollment can be ended |
+| `ENROLLMENT_ALREADY_ENDED` | Only a provisional or active enrollment can be completed, withdrawn or cancelled |
+| `ENROLLMENT_NOT_CONFIRMED` | A provisional enrollment cannot be completed until SIDH verification and the official PRN confirm it |
 | `ENROLLMENT_TRANSITION_CONFLICT` | Enrollment changed before the status save |
 
 ## Examination and certificate

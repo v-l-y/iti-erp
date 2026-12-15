@@ -185,7 +185,8 @@ final class SidhApiClient
      *   "admissions": [
      *     {
      *       "srn": "SRN123456",
-     *       "portal_status": "MIGRATED|SIDH_VERIFIED|SENT_BACK",
+     *       "portal_status": "DET_UPLOADED|SIDH_VERIFIED|SENT_BACK",
+     *       "return_stage": "DET|SIDH (required when portal_status is SENT_BACK)",
      *       "portal_reference": "DET-REF-001",
      *       "prn": "PRN1234567890",
      *       "updated_at": "2026-01-15T10:30:00Z"
