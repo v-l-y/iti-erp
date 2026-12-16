@@ -355,94 +355,6 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN academic_sessions acs ON acs.id = ai.academic_session_id
              LEFT JOIN users portal_user ON portal_user.id = a.portal_updated_by";
 
-    /** SQL condition: the application is live, so its missing details are still awaited. */
-    private static function pendingDetailsLiveSql(): string
-    {
-        return "a.admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED')
-            AND NOT EXISTS (SELECT 1 FROM enrollments live_e WHERE live_e.institute_id = a.institute_id
-                            AND live_e.admission_id = a.id AND live_e.status IN ('WITHDRAWN','CANCELLED'))";
-    }
-
-    /**
-     * SQL expression counting the groups of optional admission details still awaited, for the list aliases
-     * a (admissions) and st (students). Keep in sync with pendingDetailLabels() used by the detail endpoint.
-     */
-    private static function pendingDetailsSql(): string
-    {
-        $part = static fn(string $condition): string => "(CASE WHEN {$condition} THEN 1 ELSE 0 END)";
-        return implode(' + ', [
-            $part("st.email IS NULL OR TRIM(st.email) = ''"),
-            $part('st.uid_hash IS NULL AND COALESCE(st.aadhaar_not_available, 0) = 0'),
-            $part("st.nationality IS NULL OR TRIM(st.nationality) = ''"),
-            $part('a.admission_source IS NULL'),
-            $part('st.state_reservation_category IS NULL'),
-            $part("st.state_reservation_category IN ('SC','ST','BC','EBC','RCG') AND (a.bc_ebc_certificate_number IS NULL OR a.bc_ebc_certificate_issue_date IS NULL OR a.caste_certificate_authority IS NULL)"),
-            $part("(st.economically_weaker_section = 1 OR st.state_reservation_category = 'EWS') AND (a.ews_certificate_number IS NULL OR a.ews_certificate_issue_date IS NULL OR a.ews_certificate_authority IS NULL)"),
-            $part('st.bihar_domicile = 1 AND (a.residential_certificate_number IS NULL OR a.residential_certificate_issue_date IS NULL OR a.residential_certificate_authority IS NULL)'),
-            $part('st.perm_address_line IS NULL OR st.perm_village_city IS NULL OR st.perm_post_office IS NULL OR st.perm_police_station IS NULL OR st.perm_district IS NULL OR st.perm_state IS NULL OR st.perm_pin_code IS NULL'),
-            $part('a.declaration_accepted = 0'),
-            $part('a.admission_undertaking = 0'),
-            $part('a.anti_ragging_undertaking = 0'),
-            $part('st.has_disability = 1 AND (st.pwd_category IS NULL OR st.pwd_percentage IS NULL OR st.udid_number IS NULL)'),
-            $part("a.other_quota IS NOT NULL AND a.other_quota <> 'NONE' AND a.other_quota_detail IS NULL"),
-            $part('a.previous_iti_training IS NULL'),
-            $part('a.previous_iti_training = 1 AND (a.previous_iti_name IS NULL OR a.previous_iti_trade IS NULL OR a.previous_iti_session IS NULL OR a.previous_iti_enrolment_number IS NULL)'),
-            $part("a.admission_source = 'ITICAT_COUNSELLING' AND (a.iticat_roll_number IS NULL OR a.allotment_letter_number IS NULL OR a.allotment_round IS NULL)"),
-        ]);
-    }
-
-    /** Readable labels for the awaited optional details shown by the detail endpoint; mirrors pendingDetailsSql(). */
-    private static function pendingDetailLabels(array $row): array
-    {
-        if (!in_array($row['admission_status'] ?? null, ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)
-            || in_array($row['enrollment_status'] ?? null, self::ENDED_WITHOUT_COMPLETION, true)) return [];
-        $missing = static fn(mixed $value): bool => $value === null || (is_string($value) && trim($value) === '');
-        $complete = static fn(mixed ...$values): bool => array_filter($values, $missing) === [];
-        $labels = [];
-        if ($missing($row['email'] ?? null)) $labels[] = 'Email';
-        if (($row['uid_last4'] ?? null) === null && !($row['aadhaar_not_available'] ?? false)) $labels[] = 'Aadhaar';
-        if ($missing($row['nationality'] ?? null)) $labels[] = 'Nationality';
-        if (($row['admission_source'] ?? null) === null) $labels[] = 'Admission source';
-        $state = $row['state_reservation_category'] ?? null;
-        if ($state === null) $labels[] = 'Bihar category / domicile';
-        if (in_array($state, ['SC', 'ST', 'BC', 'EBC', 'RCG'], true)
-            && !$complete($row['bc_ebc_certificate_number'] ?? null, $row['bc_ebc_certificate_issue_date'] ?? null, $row['caste_certificate_authority'] ?? null)) {
-            $labels[] = 'Caste certificate details';
-        }
-        if (((int) ($row['economically_weaker_section'] ?? 0) === 1 || $state === 'EWS')
-            && !$complete($row['ews_certificate_number'] ?? null, $row['ews_certificate_issue_date'] ?? null, $row['ews_certificate_authority'] ?? null)) {
-            $labels[] = 'EWS certificate details';
-        }
-        if (($row['bihar_domicile'] ?? false)
-            && !$complete($row['residential_certificate_number'] ?? null, $row['residential_certificate_issue_date'] ?? null, $row['residential_certificate_authority'] ?? null)) {
-            $labels[] = 'Residential certificate details';
-        }
-        if (!$complete($row['perm_address_line'] ?? null, $row['perm_village_city'] ?? null, $row['perm_post_office'] ?? null,
-            $row['perm_police_station'] ?? null, $row['perm_district'] ?? null, $row['perm_state'] ?? null, $row['perm_pin_code'] ?? null)) {
-            $labels[] = 'Permanent address';
-        }
-        if (!(int) ($row['declaration_accepted'] ?? 0)) $labels[] = 'Declaration';
-        if (!(int) ($row['admission_undertaking'] ?? 0)) $labels[] = 'Admission undertaking';
-        if (!(int) ($row['anti_ragging_undertaking'] ?? 0)) $labels[] = 'Anti-ragging undertaking';
-        if ((int) ($row['has_disability'] ?? 0) === 1
-            && !$complete($row['pwd_category'] ?? null, $row['pwd_percentage'] ?? null, $row['udid_number'] ?? null)) {
-            $labels[] = 'PwD details';
-        }
-        $quota = $row['other_quota'] ?? null;
-        if ($quota !== null && $quota !== '' && $quota !== 'NONE' && $missing($row['other_quota_detail'] ?? null)) $labels[] = 'Other quota details';
-        $previous = $row['previous_iti_training'] ?? null;
-        if ($previous === null) $labels[] = 'Previous ITI training answer';
-        if ((int) $previous === 1
-            && !$complete($row['previous_iti_name'] ?? null, $row['previous_iti_trade'] ?? null, $row['previous_iti_session'] ?? null, $row['previous_iti_enrolment_number'] ?? null)) {
-            $labels[] = 'Previous ITI training details';
-        }
-        if (($row['admission_source'] ?? null) === 'ITICAT_COUNSELLING'
-            && !$complete($row['iticat_roll_number'] ?? null, $row['allotment_letter_number'] ?? null, $row['allotment_round'] ?? null)) {
-            $labels[] = 'ITICAT details';
-        }
-        return $labels;
-    }
-
     public function admissions(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'admission.view');
@@ -468,9 +380,7 @@ final class AcademicAdmissionApi extends ApiModule
                             WHERE q.id = a.eligibility_qualification_id AND (q.qualification_level = 'OTHER'
                               OR q.subject_basis = 'EQUIVALENT'
                               OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis = 'VOCATIONAL_SAME_SECTOR'))) AS eligibility_needs_verification,
-                    (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
-                    (CASE WHEN " . self::pendingDetailsLiveSql() . "
-                          THEN (" . self::pendingDetailsSql() . ") ELSE 0 END) AS pending_details_count",
+                    (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status",
             self::ADMISSION_FROM, $where, $params, 'a.created_at DESC, a.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.iticat_roll_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
             ['admission_status' => 'a.admission_status', 'portal_status' => 'a.portal_status'],
@@ -547,8 +457,6 @@ final class AcademicAdmissionApi extends ApiModule
         );
         $changes->execute([$instituteId, $row['student_id']]);
         $row['qualification_changes'] = $changes->fetchAll();
-        $row['pending_details'] = self::pendingDetailLabels($row);
-        $row['pending_details_count'] = count($row['pending_details']);
         ApiResponse::json(['data' => $row]);
     }
 

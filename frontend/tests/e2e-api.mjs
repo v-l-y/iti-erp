@@ -537,9 +537,7 @@ async function testAdmissionFlow() {
   assertStatus(pwdPending, 201, 'Disability Yes can be saved while the PwD category is awaited');
   if (pwdPending.data?.id) {
     const pwdDetail = await req(`/api/institutes/${instituteId}/admissions/${pwdPending.data.id}`, { headers: { Cookie: adminSession.cookie } });
-    assert(pwdDetail.data?.data?.pending_details?.includes('PwD details'), 'Pending details list the awaited PwD category');
-    const pendingList = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers: { Cookie: adminSession.cookie } });
-    assert(pendingList.data?.data?.some(row => row.id === pwdPending.data.id && Number(row.pending_details_count) > 0), 'Admission list counts the pending details of the row');
+    assert(pwdDetail.status === 200 && pwdDetail.data?.data?.has_disability && pwdDetail.data.data.pwd_category === null, 'The awaited PwD category is stored blank');
   }
   // uid_masked is 'Not given' when no Aadhaar provided
   const aadhaarMasked = admissionData.uid_masked === 'Not given';
@@ -793,9 +791,6 @@ async function testAdmissionReviewFixes() {
   assert(endedDet.status === 409 && endedDet.data?.error?.code === 'ENROLLMENT_ENDED', 'DET upload is refused after withdrawal');
   const endedEdit = await editApproved(adminSession, {});
   assert(endedEdit.status === 409 && endedEdit.data?.error?.code === 'ENROLLMENT_ENDED', 'Edit is refused after withdrawal');
-  const endedPending = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers });
-  assert(endedPending.status === 200 && (endedPending.data?.data || []).some(item => item.id === newId && Number(item.pending_details_count) === 0),
-    'A withdrawn admission shows no pending details');
 
   // A correction is a non-approval review decision. It must record today's IST decision date and
   // its history row, rather than failing because the approval branch is the only one defining the date.
