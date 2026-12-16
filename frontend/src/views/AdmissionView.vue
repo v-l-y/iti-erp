@@ -41,9 +41,11 @@ const admissionEndpoint = id => {
   return `/api/institutes/${id}/admissions${batchId ? `?batch_id=${batchId}` : ''}`
 }
 const editableAdmission = row =>
-  ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status) &&
-  ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status) &&
-  !row.prn
+  !row.prn &&
+  (row.admission_status === 'APPROVED'
+    ? row.portal_status === 'NOT_TRACKED'
+    : ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status) &&
+      ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status))
 
 // --- VERHOEFF AADHAAR CHECKSUM ---
 const VD = [
@@ -127,6 +129,8 @@ const stateCategoryOptions = [
 
 function stateCategoryError(values) {
   const state = values.state_reservation_category
+  if (state && !values.bihar_domicile) return 'Answer whether the trainee is a Bihar permanent resident.'
+  if (!state && values.bihar_domicile) return 'Choose the Bihar reservation category, or clear the Bihar permanent resident answer.'
   if (!state || !values.category) return ''
   if (state === 'RCG' && values.gender && values.gender !== 'FEMALE')
     return 'RCG applies only to female trainees.'
@@ -146,6 +150,10 @@ function formV2Errors(values) {
   const limitedFields = {
     allotment_letter_number: 50, guardian_name: 99, bc_ebc_certificate_number: 100, caste_certificate_authority: 150,
     ews_certificate_number: 50, residential_certificate_number: 50, other_quota_detail: 150, udid_number: 30,
+    ews_certificate_authority: 150, residential_certificate_authority: 150,
+    medical_certificate_number: 50, medical_certificate_issuer: 150,
+    tc_certificate_number: 50, tc_certificate_issuing_school: 150,
+    previous_iti_name: 200, previous_iti_trade: 150, previous_iti_session: 50, previous_iti_enrolment_number: 50,
     bank_account_holder: 99, bank_name: 100, apaar_consent_form_reference: 100, declared_by_name: 99, declared_place: 100,
   }
   const lengthErrors = {}
@@ -200,6 +208,33 @@ function formV2Errors(values) {
       values.bc_ebc_certificate_issue_date &&
       values.admitted_on &&
       new Date(values.bc_ebc_certificate_issue_date) > new Date(values.admitted_on)
+        ? 'Certificate issue date cannot be after admission date.'
+        : '',
+    ews_certificate_issue_date:
+      ewsCertificateNeeded(values) &&
+      values.ews_certificate_issue_date &&
+      values.admitted_on &&
+      new Date(values.ews_certificate_issue_date) > new Date(values.admitted_on)
+        ? 'Certificate issue date cannot be after admission date.'
+        : '',
+    residential_certificate_issue_date:
+      values.bihar_domicile === 'Yes' &&
+      values.residential_certificate_issue_date &&
+      values.admitted_on &&
+      new Date(values.residential_certificate_issue_date) > new Date(values.admitted_on)
+        ? 'Certificate issue date cannot be after admission date.'
+        : '',
+    medical_certificate_issue_date:
+      values.medical_fitness_certified === 'Yes' &&
+      values.medical_certificate_issue_date &&
+      values.admitted_on &&
+      new Date(values.medical_certificate_issue_date) > new Date(values.admitted_on)
+        ? 'Certificate issue date cannot be after admission date.'
+        : '',
+    tc_certificate_issue_date:
+      values.tc_certificate_issue_date &&
+      values.admitted_on &&
+      new Date(values.tc_certificate_issue_date) > new Date(values.admitted_on)
         ? 'Certificate issue date cannot be after admission date.'
         : '',
     pwd_percentage:
@@ -651,10 +686,7 @@ function validateApplication(values, references) {
         : '',
     qualifications: qualificationError(values, birthDate),
     eligibility_qualification: eligibilityError(values, batch),
-    declaration_accepted:
-      values.declaration_accepted && values.declaration_accepted !== 'Yes'
-        ? 'The applicant or guardian must accept the declaration.'
-        : '',
+    declaration_accepted: '',
     ...formV2Errors(values),
     apaar_consent_form_attached:
       apaarFormNeeded(values) && values.apaar_consent_form_attached === 'No'
@@ -787,7 +819,7 @@ const savedTraineeValues = row => ({
   uid_number: '',
   // The API reports a masked Aadhaar or the placeholder "Not given"; only a real masked number means one is on record.
   uid_on_record: row.uid_masked && row.uid_masked !== 'Not given' ? row.uid_masked : '',
-  aadhaar_not_available: yesNoText(row.aadhaar_not_available) || 'No',
+  aadhaar_not_available: yesNoText(row.aadhaar_not_available),
   pwd_percentage: row.pwd_percentage === null || row.pwd_percentage === undefined ? null : Number(row.pwd_percentage),
   bank_account_confirm: row.bank_account_number || '',
   nationality: row.nationality || 'Indian',
@@ -832,7 +864,7 @@ function applicationValues(values, references) {
           date_of_birth: null,
           has_disability: 'No',
           economically_weaker_section: 'No',
-          bihar_domicile: 'Yes',
+          bihar_domicile: '',
           corr_same_as_permanent: 'Yes',
           apaar_consent: 'No',
           marital_status: 'UNMARRIED',
@@ -840,7 +872,7 @@ function applicationValues(values, references) {
           apaar_consent_form_reference: '',
           apaar_consent_signed_at: '',
           apaar_consent_signed_by: '',
-          aadhaar_not_available: 'No',
+          aadhaar_not_available: '',
           pwd_percentage: null,
           bank_account_confirm: '',
           nationality: 'Indian',
@@ -881,7 +913,7 @@ const addressGroup = (prefix, hidden) =>
         pin_code: 'PIN Code',
       }[part],
       'text',
-      part !== 'block_locality',
+      false,
       [],
       part === 'block_locality' ? 'Optional' : ''
     ),
@@ -894,11 +926,11 @@ const sourceFields = [
     ...select(
       'admission_source',
       'Admission source',
-      Object.entries(SOURCE_LABELS).map(([value, label]) => ({ label, value }))
+      Object.entries(SOURCE_LABELS).map(([value, label]) => ({ label, value })),
+      false
     ),
-    defaultValue: 'ITICAT_COUNSELLING',
     group: 'Admission source · ITICAT',
-    hint: 'BCECEB ITICAT counselling; management seat only where State rules allow',
+    hint: 'BCECEB ITICAT counselling; management seat only where State rules allow. Leave blank if not known yet.',
   },
   {
     ...field('iticat_roll_number', 'ITICAT Roll Number', 'text', false, [], 'As on ITICAT admit card'),
@@ -972,7 +1004,7 @@ const officialFields = [
     ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(value => ({ label: value, value })),
     false
   ),
-  { ...field('nationality', 'Nationality', 'text', true), defaultValue: 'Indian' },
+  { ...field('nationality', 'Nationality', 'text', false), defaultValue: 'Indian' },
   select(
     'religion',
     'Religion (optional)',
@@ -989,7 +1021,7 @@ const officialFields = [
   ),
   field('mobile_number', 'Mobile Number', 'tel', true, [], '10 digits; unique per trainee'),
   field('alternate_mobile', 'Alternate Mobile', 'tel', false, [], 'Optional parent/guardian mobile'),
-  field('email', 'Email ID', 'email', true, [], 'Mandatory for SIDH registration & student login'),
+  field('email', 'Email ID', 'email', false, [], 'Required for student login and SIDH / DET upload; can be added before DET upload'),
 
   // SECTION 3: CATEGORY & DISABILITY (SIDH Fields 10, 19, 20, 22 + Bihar Reservation)
   {
@@ -1007,33 +1039,45 @@ const officialFields = [
     dependentOptions: values => (values.category && values.category !== 'GENERAL' ? [yesNoOptions[0]] : yesNoOptions),
   },
   {
-    ...select('state_reservation_category', 'Bihar reservation category', stateCategoryOptions),
+    ...select('state_reservation_category', 'Bihar reservation category', stateCategoryOptions, false),
     hint: 'From Bihar caste/EWS certificate (UR if none)',
   },
-  { ...select('bihar_domicile', 'Bihar permanent resident', yesNoOptions), defaultValue: 'Yes' },
+  select('bihar_domicile', 'Bihar permanent resident', yesNoOptions, false),
   {
     ...field('bc_ebc_certificate_number', 'Caste Certificate Number', 'text', false),
-    required: casteCertificateNeeded,
     hidden: values => !casteCertificateNeeded(values),
   },
   {
     ...field('bc_ebc_certificate_issue_date', 'Caste Certificate Issue Date', 'date', false),
-    required: casteCertificateNeeded,
     hidden: values => !casteCertificateNeeded(values),
   },
   {
     ...field('caste_certificate_authority', 'Issued by (authority)', 'text', false, [], 'e.g. Circle Officer / SDO'),
-    required: casteCertificateNeeded,
     hidden: values => !casteCertificateNeeded(values),
   },
   {
     ...field('ews_certificate_number', 'EWS Certificate Number', 'text', false),
-    required: ewsCertificateNeeded,
+    hidden: values => !ewsCertificateNeeded(values),
+  },
+  {
+    ...field('ews_certificate_issue_date', 'EWS Certificate Issue Date', 'date', false),
+    hidden: values => !ewsCertificateNeeded(values),
+  },
+  {
+    ...field('ews_certificate_authority', 'EWS Certificate Issuing Authority', 'text', false, [], 'e.g. Circle Officer / SDO'),
     hidden: values => !ewsCertificateNeeded(values),
   },
   {
     ...field('residential_certificate_number', 'Residential (Domicile) Certificate Number', 'text', false),
     hint: 'Can be added later via Edit if awaited',
+    hidden: values => values.bihar_domicile !== 'Yes',
+  },
+  {
+    ...field('residential_certificate_issue_date', 'Residential Certificate Issue Date', 'date', false),
+    hidden: values => values.bihar_domicile !== 'Yes',
+  },
+  {
+    ...field('residential_certificate_authority', 'Residential Certificate Issuing Authority', 'text', false, [], 'e.g. Circle Officer / SDO'),
     hidden: values => values.bihar_domicile !== 'Yes',
   },
   { ...select('has_disability', 'Person With Disability (PwD)', yesNoOptions), defaultValue: 'No' },
@@ -1043,19 +1087,18 @@ const officialFields = [
       { label: 'Deaf', value: 'DEAF' },
       { label: 'Motor Disability', value: 'MOTOR_DISABILITY' },
       { label: 'Mental Disability', value: 'MENTAL_DISABILITY' },
-    ]),
+    ], false),
+    hint: 'Optional if not known yet; can be added before DET upload',
     hidden: v => v.has_disability !== 'Yes',
   },
   {
     ...field('pwd_percentage', 'Disability Percentage', 'number', false),
     min: 1,
     max: 100,
-    required: v => v.has_disability === 'Yes',
     hidden: v => v.has_disability !== 'Yes',
   },
   {
     ...field('udid_number', 'UDID / Disability Certificate Number', 'text', false),
-    required: v => v.has_disability === 'Yes',
     hidden: v => v.has_disability !== 'Yes',
   },
   {
@@ -1075,7 +1118,6 @@ const officialFields = [
   },
   {
     ...field('other_quota_detail', 'Quota certificate number / details', 'text', false),
-    required: v => v.other_quota && v.other_quota !== 'NONE',
     hidden: v => !v.other_quota || v.other_quota === 'NONE',
   },
 
@@ -1196,26 +1238,69 @@ const officialFields = [
     defaultValue: 'No',
     hint: 'Recorded on the form; not required for Principal approval',
   },
+  {
+    ...field('medical_certificate_number', 'Medical Certificate Number', 'text', false),
+    hidden: values => values.medical_fitness_certified !== 'Yes',
+  },
+  {
+    ...field('medical_certificate_issue_date', 'Medical Certificate Issue Date', 'date', false),
+    hidden: values => values.medical_fitness_certified !== 'Yes',
+  },
+  {
+    ...field('medical_certificate_issuer', 'Medical Certificate Issuer / Doctor', 'text', false, [], 'Name and designation as on the certificate'),
+    hidden: values => values.medical_fitness_certified !== 'Yes',
+  },
+  {
+    ...field('tc_certificate_number', 'TC / Character Certificate Number', 'text', false),
+  },
+  {
+    ...field('tc_certificate_issue_date', 'TC / Character Certificate Issue Date', 'date', false),
+  },
+  {
+    ...field('tc_certificate_issuing_school', 'TC / Character Certificate Issuing School', 'text', false),
+  },
+  {
+    ...select('previous_iti_training', 'Previous ITI / CTS training taken?', yesNoOptions, false),
+    hint: 'Yes if the trainee has previously taken ITI / CTS training; fill the details below',
+  },
+  {
+    ...field('previous_iti_name', 'Previous ITI Name', 'text', false),
+    hidden: values => values.previous_iti_training !== 'Yes',
+  },
+  {
+    ...field('previous_iti_trade', 'Previous Trade', 'text', false),
+    hidden: values => values.previous_iti_training !== 'Yes',
+  },
+  {
+    ...field('previous_iti_session', 'Previous Session / Year', 'text', false),
+    hidden: values => values.previous_iti_training !== 'Yes',
+  },
+  {
+    ...field('previous_iti_enrolment_number', 'Previous Enrolment / Roll / Certificate Number', 'text', false),
+    hidden: values => values.previous_iti_training !== 'Yes',
+  },
   { ...select('hostel_required', 'Hostel required', yesNoOptions, false), defaultValue: 'No' },
   notes('undertaking_points', 'Admission undertaking', UNDERTAKING_POINTS),
   {
     ...select('admission_undertaking', 'Signed admission undertaking on file', yesNoOptions, false),
     defaultValue: 'No',
-    hint: 'Print form, obtain signature, then set to Yes via Edit before approval',
+    hint: 'Print form, obtain signature, then set to Yes via Edit. Can be recorded after admission until DET upload.',
   },
 
   // SECTION 7: IDENTITY & DIGITAL VERIFICATION (SIDH Aadhaar & APAAR)
   {
     ...select('aadhaar_not_available', 'Aadhaar', [
+      { label: 'Aadhaar awaited / not recorded yet', value: '' },
       { label: 'Trainee has Aadhaar', value: 'No' },
       { label: 'No Aadhaar (SIDH non-Aadhaar verification)', value: 'Yes' },
-    ]),
-    defaultValue: 'No',
+    ], false),
+    defaultValue: '',
+    hint: 'Leave blank if the Aadhaar number is awaited; it can be recorded before the DET upload.',
     group: '7. Identity & digital verification',
   },
   {
     ...field('uid_number', 'UID / Aadhaar Number', 'text', false, [], '12 digits (stored encrypted, shown masked)'),
-    required: values => values.aadhaar_not_available !== 'Yes' && !values.uid_on_record,
+    required: values => values.aadhaar_not_available === 'No' && !values.uid_on_record,
     hidden: values => values.aadhaar_not_available === 'Yes',
   },
   {
@@ -1283,7 +1368,7 @@ const officialFields = [
 
   // SECTION 9: DECLARATION & ANTI-RAGGING
   { ...notes('declaration_points', 'Applicant Declaration / घोषणा', DECLARATION_POINTS), group: '9. Declaration' },
-  select('declaration_accepted', 'Declaration accepted', yesNoOptions),
+  select('declaration_accepted', 'Declaration accepted', yesNoOptions, false),
   notes('anti_ragging_points', 'Anti-ragging undertaking / रैगिंग विरोधी वचन', ANTI_RAGGING_POINTS),
   {
     ...select('anti_ragging_undertaking', 'Signed anti-ragging undertaking on file', yesNoOptions, false),
@@ -1296,8 +1381,14 @@ const officialFields = [
     ]),
     defaultValue: 'APPLICANT',
   },
-  field('declared_by_name', 'Applicant / guardian name', 'text', true),
-  field('declared_place', 'Place', 'text', true),
+  {
+    ...field('declared_by_name', 'Applicant / guardian name', 'text', false),
+    required: values => values.declaration_accepted === 'Yes',
+  },
+  {
+    ...field('declared_place', 'Place', 'text', false),
+    required: values => values.declaration_accepted === 'Yes',
+  },
 ]
 
 const applicationFields = () => [
@@ -1358,12 +1449,12 @@ const addressText = (d, prefix) =>
     .filter(Boolean)
     .join(', ')
 
-const applicationViewV2 = d =>
-  d.admission_source === null || d.admission_source === undefined
-    ? { 'Admission form details': 'Saved prior to v2 update; edit application to complete' }
-    : {
-        'Admission source': SOURCE_LABELS[d.admission_source] || d.admission_source,
-        ...(d.admission_source === 'MANAGEMENT'
+const certificateViewText = (number, issuedOn, authority) =>
+  [number, issuedOn && `issued ${dateText(issuedOn)}`, authority && `by ${authority}`].filter(Boolean).join(' · ')
+
+const applicationViewV2 = d => ({
+        'Admission source': d.admission_source ? (SOURCE_LABELS[d.admission_source] || d.admission_source) : 'Not recorded',
+        ...(!d.admission_source || d.admission_source === 'MANAGEMENT'
           ? {}
           : {
               'ITICAT roll / rank / registration':
@@ -1385,20 +1476,45 @@ const applicationViewV2 = d =>
               'Caste certificate': `${d.bc_ebc_certificate_number}, issued ${dateText(d.bc_ebc_certificate_issue_date)} by ${d.caste_certificate_authority || '-'}`,
             }
           : {}),
-        ...(d.ews_certificate_number ? { 'EWS certificate': d.ews_certificate_number } : {}),
-        ...(d.residential_certificate_number ? { 'Residential certificate': d.residential_certificate_number } : {}),
+        ...(d.ews_certificate_number || d.ews_certificate_issue_date || d.ews_certificate_authority
+          ? { 'EWS certificate': certificateViewText(d.ews_certificate_number, d.ews_certificate_issue_date, d.ews_certificate_authority) }
+          : {}),
+        ...(d.residential_certificate_number || d.residential_certificate_issue_date || d.residential_certificate_authority
+          ? {
+              'Residential certificate': certificateViewText(
+                d.residential_certificate_number, d.residential_certificate_issue_date, d.residential_certificate_authority
+              ),
+            }
+          : {}),
         ...(Number(d.has_disability) ? { 'Disability % / UDID': `${d.pwd_percentage ?? '-'}% · ${d.udid_number || '-'}` } : {}),
         'Other quota':
           d.other_quota && d.other_quota !== 'NONE' ? `${codeLabel(d.other_quota)}: ${d.other_quota_detail || ''}` : 'None',
         'Bank (DBT)': d.bank_account_number
           ? `${d.bank_account_holder} · ${d.bank_name} · ${d.bank_ifsc} · A/c ${d.bank_account_number}`
           : 'Not given',
-        'Medical fitness certificate': yesNoText(d.medical_fitness_certified) || '-',
+        'Medical fitness certificate': `${yesNoText(d.medical_fitness_certified) || '-'}${
+          certificateViewText(d.medical_certificate_number, d.medical_certificate_issue_date, d.medical_certificate_issuer)
+            ? ` · ${certificateViewText(d.medical_certificate_number, d.medical_certificate_issue_date, d.medical_certificate_issuer)}`
+            : ''
+        }`,
+        'TC / character certificate': [
+          d.tc_certificate_number || (d.tc_certificate_issue_date || d.tc_certificate_issuing_school ? 'Number not recorded' : 'Not recorded'),
+          d.tc_certificate_issue_date && `issued ${dateText(d.tc_certificate_issue_date)}`,
+          d.tc_certificate_issuing_school && `by ${d.tc_certificate_issuing_school}`,
+        ].filter(Boolean).join(' · '),
+        'Previous ITI / CTS training':
+          d.previous_iti_training === null || d.previous_iti_training === undefined
+            ? 'Not recorded'
+            : Number(d.previous_iti_training)
+              ? ['Yes', d.previous_iti_name, d.previous_iti_trade, d.previous_iti_session, d.previous_iti_enrolment_number]
+                  .filter(Boolean)
+                  .join(' · ')
+              : 'No',
         'Hostel required': yesNoText(d.hostel_required) || '-',
         'Anti-ragging undertaking': Number(d.anti_ragging_undertaking)
           ? 'Signed undertaking on file'
-          : 'Not signed yet: needed before approval',
-      }
+          : 'Not signed yet',
+})
 
 const applicationView = d => ({
   account: {
@@ -1431,6 +1547,7 @@ const applicationView = d => ({
     'Application number': d.application_number || '-',
     Batch: d.batch_code,
     'Application status': d.admission_status,
+    'Pending details': (d.pending_details || []).length ? d.pending_details.join(', ') : 'None',
     PRN: d.prn || 'After SIDH verification',
     'Permanent address': addressText(d, 'perm') || 'Not recorded',
     'Correspondence address':
@@ -1463,7 +1580,7 @@ const applicationView = d => ({
       : 'Not given',
     'Admission undertaking': Number(d.admission_undertaking)
       ? 'Signed undertaking on file'
-      : 'Not signed yet: needed before approval',
+      : 'Not signed yet',
     Declaration: Number(d.declaration_accepted)
       ? `Accepted by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}${d.declared_place ? ` at ${d.declared_place}` : ''}`
       : 'Not recorded',
@@ -1561,6 +1678,7 @@ const application = {
   savedMessage: result =>
     `Application ${result.application_number || '#' + result.id} recorded · Principal review pending. आवेदन दर्ज हुआ · Principal review बाकी है।`,
   columns: ['application_number', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
+  columnLabels: { pending_details_count: 'Pending details' },
   initialValues: (query, references) => {
     const id = Number(query.batch_id)
     return query.new === '1' && id > 0 && references.batch_id?.some(item => Number(item.value) === id) ? { batch_id: id } : null
@@ -1584,6 +1702,11 @@ const application = {
           apaar_consent_signed_by: data.apaar_consent_signed_by || null,
         }
       : {}
+    const ewsApplies = ewsCertificateNeeded({ ...data, economically_weaker_section })
+    const domicileApplies = bihar_domicile === 'Yes'
+    const medicalApplies = data.medical_fitness_certified === 'Yes'
+    const previousTraining = data.previous_iti_training === 'Yes' ? true : data.previous_iti_training === 'No' ? false : null
+    const trimmedOrNull = name => String(data[name] || '').trim() || null
     return {
       ...(reuse_student_id ? { reuse_student_id: Number(reuse_student_id) } : {}),
       batch_id: data.batch_id,
@@ -1608,16 +1731,28 @@ const application = {
             caste_certificate_authority: String(data.caste_certificate_authority || '').trim() || null,
           }
         : {}),
-      ews_certificate_number: ewsCertificateNeeded({ ...data, economically_weaker_section })
-        ? String(data.ews_certificate_number || '').trim() || null
-        : null,
-      residential_certificate_number:
-        bihar_domicile === 'Yes' ? String(data.residential_certificate_number || '').trim() || null : null,
+      ews_certificate_number: ewsApplies ? trimmedOrNull('ews_certificate_number') : null,
+      ews_certificate_issue_date: ewsApplies ? data.ews_certificate_issue_date || null : null,
+      ews_certificate_authority: ewsApplies ? trimmedOrNull('ews_certificate_authority') : null,
+      residential_certificate_number: domicileApplies ? trimmedOrNull('residential_certificate_number') : null,
+      residential_certificate_issue_date: domicileApplies ? data.residential_certificate_issue_date || null : null,
+      residential_certificate_authority: domicileApplies ? trimmedOrNull('residential_certificate_authority') : null,
       other_quota: data.other_quota || 'NONE',
       other_quota_detail:
         data.other_quota && data.other_quota !== 'NONE' ? String(data.other_quota_detail || '').trim() || null : null,
       medical_fitness_certified:
         data.medical_fitness_certified === 'Yes' ? true : data.medical_fitness_certified === 'No' ? false : null,
+      medical_certificate_number: medicalApplies ? trimmedOrNull('medical_certificate_number') : null,
+      medical_certificate_issue_date: medicalApplies ? data.medical_certificate_issue_date || null : null,
+      medical_certificate_issuer: medicalApplies ? trimmedOrNull('medical_certificate_issuer') : null,
+      tc_certificate_number: trimmedOrNull('tc_certificate_number'),
+      tc_certificate_issue_date: data.tc_certificate_issue_date || null,
+      tc_certificate_issuing_school: trimmedOrNull('tc_certificate_issuing_school'),
+      previous_iti_training: previousTraining,
+      previous_iti_name: previousTraining === true ? trimmedOrNull('previous_iti_name') : null,
+      previous_iti_trade: previousTraining === true ? trimmedOrNull('previous_iti_trade') : null,
+      previous_iti_session: previousTraining === true ? trimmedOrNull('previous_iti_session') : null,
+      previous_iti_enrolment_number: previousTraining === true ? trimmedOrNull('previous_iti_enrolment_number') : null,
       hostel_required: data.hostel_required === 'Yes' ? true : data.hostel_required === 'No' ? false : null,
       anti_ragging_undertaking: data.anti_ragging_undertaking === 'Yes',
       student: {
@@ -1627,7 +1762,8 @@ const application = {
           ? { uid_number: String(uid_number).trim() }
           : {}),
         gender: data.gender,
-        aadhaar_not_available: data.aadhaar_not_available === 'Yes',
+        aadhaar_not_available:
+          data.aadhaar_not_available === 'Yes' ? true : data.aadhaar_not_available === 'No' ? false : null,
         ...Object.fromEntries(
           [
             'guardian_name',
@@ -1655,7 +1791,7 @@ const application = {
         ...(has_disability === 'Yes' ? {} : { udid_number: null }),
         economically_weaker_section: economically_weaker_section === 'Yes',
         state_reservation_category: data.state_reservation_category || null,
-        bihar_domicile: bihar_domicile === 'Yes',
+        bihar_domicile: bihar_domicile === 'Yes' ? true : bihar_domicile === 'No' ? false : null,
         ...Object.fromEntries(addressFields.map(part => [`perm_${part}`, String(data[`perm_${part}`] || '').trim() || null])),
         corr_same_as_permanent: same,
         ...Object.fromEntries(
@@ -1719,7 +1855,7 @@ async function prefillResubmission(values) {
     entry_subject_rule: row.entry_subject_rule || '',
     info_entry: [row.entry_qualification, row.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
     admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : 'No',
-    declaration_accepted: '',
+    declaration_accepted: row.admission_status === 'APPROVED' && Number(row.declaration_accepted) ? 'Yes' : '',
     declared_by: row.declared_by || '',
     declared_by_name: row.declared_by_name || '',
     date_of_birth: asDate(row.date_of_birth),
@@ -1729,6 +1865,10 @@ async function prefillResubmission(values) {
     principal_note: row.admission_status === 'CORRECTION_REQUIRED' ? row.decision_note || '' : '',
     bc_ebc_certificate_number: row.bc_ebc_certificate_number || '',
     bc_ebc_certificate_issue_date: asDate(row.bc_ebc_certificate_issue_date),
+    ews_certificate_issue_date: asDate(row.ews_certificate_issue_date),
+    residential_certificate_issue_date: asDate(row.residential_certificate_issue_date),
+    medical_certificate_issue_date: asDate(row.medical_certificate_issue_date),
+    tc_certificate_issue_date: asDate(row.tc_certificate_issue_date),
     ...Object.fromEntries(
       [
         'admission_source',
@@ -1738,7 +1878,17 @@ async function prefillResubmission(values) {
         'allotment_round',
         'caste_certificate_authority',
         'ews_certificate_number',
+        'ews_certificate_authority',
         'residential_certificate_number',
+        'residential_certificate_authority',
+        'medical_certificate_number',
+        'medical_certificate_issuer',
+        'tc_certificate_number',
+        'tc_certificate_issuing_school',
+        'previous_iti_name',
+        'previous_iti_trade',
+        'previous_iti_session',
+        'previous_iti_enrolment_number',
         'other_quota_detail',
         'declared_place',
       ].map(name => [name, row[name] ?? ''])
@@ -1746,6 +1896,7 @@ async function prefillResubmission(values) {
     iticat_rank: row.iticat_rank === null || row.iticat_rank === undefined ? null : Number(row.iticat_rank),
     other_quota: row.other_quota || 'NONE',
     medical_fitness_certified: yesNo(row.medical_fitness_certified),
+    previous_iti_training: yesNo(row.previous_iti_training),
     hostel_required: yesNo(row.hostel_required),
     anti_ragging_undertaking: Number(row.anti_ragging_undertaking) ? 'Yes' : 'No',
   }
@@ -1894,6 +2045,14 @@ const registerActions = [
   },
 ]
 
+const admissionListCell = (row, column) => {
+  if (column === 'pending_details_count') {
+    const count = Number(row.pending_details_count || 0)
+    return count > 0 ? `${count} pending` : 'Complete'
+  }
+  return row[column] ?? '-'
+}
+
 const definition = {
   // A report's View button links to ?tab=application&admission_id=<id>; open that admission's details.
   detailLink: { query: 'admission_id', action: 'View application', section: 'application' },
@@ -1903,7 +2062,7 @@ const definition = {
       title: 'Admission',
       subtitle:
         "Record a trainee's application, make the institute decision and track official DET/SIDH registration separately. Approval creates a provisional enrollment.",
-      ids: ['application', 'resubmit', 'email', 'portal', 'verification'],
+      ids: ['application', 'pendingDetails', 'resubmit', 'email', 'portal', 'verification'],
     },
     {
       title: 'Enrollment',
@@ -1916,25 +2075,42 @@ const definition = {
   subtitle: 'Capture trainee information, review the application and link approved enrollment',
   readiness: 'Applications & decisions connected',
   sections: [
-    { ...application, columns: [...application.columns, 'prn'], rowActions: registerActions },
+    { ...application, columns: [...application.columns, 'prn', 'pending_details_count'], rowActions: registerActions, cellValue: admissionListCell },
+    {
+      ...application,
+      id: 'pendingDetails',
+      label: 'Details pending',
+      title: 'Admissions with details pending',
+      description:
+        'Open applications and approved admissions that still await optional details. Open View application for the missing list, or Edit application to complete them before DET upload.',
+      endpoint: id => (id ? `/api/institutes/${id}/admissions?pending_details=1&admission_status=PENDING,CORRECTION_REQUIRED,APPROVED` : null),
+      noCreate: true,
+      emptyHint: 'No open admission has pending details.',
+      columns: ['application_number', 'full_name', 'batch_code', 'admission_status', 'portal_status', 'pending_details_count'],
+      rowActions: registerActions,
+      cellValue: admissionListCell,
+    },
     {
       ...application,
       id: 'resubmit',
       menuHidden: true,
-      savedMessage: () => 'Application saved · Principal review pending. आवेदन सहेजा गया · Principal review बाकी है।',
+      savedMessage: result =>
+        result?.admission_status === 'APPROVED'
+          ? 'Approved admission details saved before DET upload. स्वीकृत प्रवेश का विवरण DET अपलोड से पहले सहेजा गया।'
+          : 'Application saved · Principal review pending. आवेदन सहेजा गया · Principal review बाकी है।',
       formDescription:
         'The saved details fill in; change only what needs correcting. / दर्ज विवरण अपने आप भर जाता है; केवल जो सुधारना हो वही बदलें।',
       createLabel: 'Edit admission',
       formTitle: 'Edit admission · प्रवेश में सुधार',
       deriveValues: prefillResubmission,
       label: 'Edit application',
-      title: 'Edit pending or returned application',
+      title: 'Edit admission details',
       description:
-        'Choosing an application fills in its saved details; change only what needs correcting.',
+        'Pending or returned applications go back to Principal review. An approved application stays approved and can be corrected until DET upload (portal NOT_TRACKED); after DET upload only the official DET / SIDH process applies.',
       fields: bilingual([
         field('admission_id', 'Application', 'select', true, [], '', false, {
           serverSearch: true,
-          serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED&portal_status=NOT_TRACKED,SENT_BACK',
+          serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED,APPROVED&portal_status=NOT_TRACKED,SENT_BACK',
           endpoint: application.endpoint,
           filter: editableAdmission,
           label: row => `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code}`,

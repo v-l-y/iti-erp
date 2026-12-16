@@ -512,8 +512,8 @@ async function testAdmissionFlow() {
     { decision: 'APPROVED' }
   );
   assert(
-    missingUndertakingDecision.status === 422 && missingUndertakingDecision.data?.error?.code === 'UNDERTAKING_REQUIRED',
-    'Approval still requires both signed undertakings'
+    missingUndertakingDecision.status === 200 && missingUndertakingDecision.data?.admission_status === 'APPROVED',
+    'Approval does not wait for signed undertakings; they can be recorded later'
   );
   const missingMedical = await another({ medical_fitness_certified: null });
   assertStatus(missingMedical, 201, 'Blank medical fitness answer can be saved');
@@ -530,8 +530,16 @@ async function testAdmissionFlow() {
   for (const name of ['admission_undertaking', 'anti_ragging_undertaking']) {
     const unsigned = await another({ [name]: false, residential_certificate_number: null });
     assertStatus(unsigned, 201, `Saved with ${name} No and no residential certificate number`);
-    const refused = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${unsigned.data?.id}/decision`, { decision: 'APPROVED', eligibility_verified: false });
-    assert(refused.status === 422 && refused.data?.error?.code === 'UNDERTAKING_REQUIRED', `Approval refused with ${name} No`);
+    const decided = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${unsigned.data?.id}/decision`, { decision: 'APPROVED', eligibility_verified: false });
+    assert(decided.status === 200 && decided.data?.admission_status === 'APPROVED', `Approval succeeds with ${name} No; it can be recorded later`);
+  }
+  const pwdPending = await another({}, { has_disability: true });
+  assertStatus(pwdPending, 201, 'Disability Yes can be saved while the PwD category is awaited');
+  if (pwdPending.data?.id) {
+    const pwdDetail = await req(`/api/institutes/${instituteId}/admissions/${pwdPending.data.id}`, { headers: { Cookie: adminSession.cookie } });
+    assert(pwdDetail.data?.data?.pending_details?.includes('PwD details'), 'Pending details list the awaited PwD category');
+    const pendingList = await req(`/api/institutes/${instituteId}/admissions?pending_details=1&limit=100`, { headers: { Cookie: adminSession.cookie } });
+    assert(pendingList.data?.data?.some(row => row.id === pwdPending.data.id && Number(row.pending_details_count) > 0), 'Pending-details filter returns the row');
   }
   // uid_masked is 'Not given' when no Aadhaar provided
   const aadhaarMasked = admissionData.uid_masked === 'Not given';

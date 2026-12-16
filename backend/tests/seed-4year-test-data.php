@@ -1663,6 +1663,41 @@ try {
                  a.other_quota = 'NONE', a.hostel_required = 0, a.anti_ragging_undertaking = 1, a.declared_place = 'Patna',
                  a.medical_fitness_certified = IF(a.admission_status = 'APPROVED' OR a.id % 4, 1, 0)
                WHERE {$seeded} AND a.admission_source IS NULL");
+    // Document details and previous ITI / CTS training (17 December 2026): deterministic samples for the new
+    // optional fields. Details stay NULL where their answer does not apply.
+    $db->exec("UPDATE admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id SET
+                 a.ews_certificate_issue_date = COALESCE(a.ews_certificate_issue_date, DATE_SUB(a.admitted_on, INTERVAL 45 DAY)),
+                 a.ews_certificate_authority = COALESCE(a.ews_certificate_authority, 'Circle Officer, Patna')
+               WHERE {$seeded} AND a.ews_certificate_number IS NOT NULL");
+    $db->exec("UPDATE admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id SET
+                 a.residential_certificate_issue_date = COALESCE(a.residential_certificate_issue_date, DATE_SUB(a.admitted_on, INTERVAL 30 DAY)),
+                 a.residential_certificate_authority = COALESCE(a.residential_certificate_authority, 'Circle Officer, Patna')
+               WHERE {$seeded} AND a.residential_certificate_number IS NOT NULL");
+    $db->exec("UPDATE admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id SET
+                 a.medical_certificate_number = COALESCE(a.medical_certificate_number, CONCAT('MED/', a.id)),
+                 a.medical_certificate_issue_date = COALESCE(a.medical_certificate_issue_date, DATE_SUB(a.admitted_on, INTERVAL 7 DAY)),
+                 a.medical_certificate_issuer = COALESCE(a.medical_certificate_issuer,
+                   ELT(1 + (a.id % 3), 'Dr. A. K. Sharma, MBBS', 'Dr. S. Kumari, MBBS', 'Dr. M. Alam, MBBS'))
+               WHERE {$seeded} AND a.medical_fitness_certified = 1");
+    $db->exec("UPDATE admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id SET
+                 a.tc_certificate_number = COALESCE(a.tc_certificate_number, CONCAT('TC/', a.id)),
+                 a.tc_certificate_issue_date = COALESCE(a.tc_certificate_issue_date, DATE_SUB(a.admitted_on, INTERVAL 20 DAY)),
+                 a.tc_certificate_issuing_school = COALESCE(a.tc_certificate_issuing_school,
+                   (SELECT q.institution_name FROM student_qualifications q
+                     WHERE q.institute_id = a.institute_id AND q.student_id = a.student_id AND q.removed_at IS NULL
+                       AND q.institution_name IS NOT NULL ORDER BY q.id LIMIT 1))
+               WHERE {$seeded}");
+    $db->exec("UPDATE admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id SET
+                 a.previous_iti_training = IF(a.id % 7 = 0, 1, 0)
+               WHERE {$seeded} AND a.previous_iti_training IS NULL");
+    $db->exec("UPDATE admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id SET
+                 a.previous_iti_name = COALESCE(a.previous_iti_name,
+                   ELT(1 + (a.id % 4), 'Government ITI, Patna', 'Government ITI, Muzaffarpur', 'Government ITI, Gaya', 'Government ITI, Bhagalpur')),
+                 a.previous_iti_trade = COALESCE(a.previous_iti_trade, ELT(1 + (a.id % 3), 'Electrician', 'Fitter', 'Mechanic Diesel')),
+                 a.previous_iti_session = COALESCE(a.previous_iti_session, CONCAT(YEAR(a.admitted_on) - 3, '-', RIGHT(YEAR(a.admitted_on) - 2, 2))),
+                 a.previous_iti_enrolment_number = COALESCE(a.previous_iti_enrolment_number, CONCAT('OLD/', a.id))
+               WHERE {$seeded} AND a.previous_iti_training = 1");
+    echo "Document details and previous ITI training samples filled.\n";
     // Result samples among the 10th records: of every ten, one CBSE CGPA and one with a certificate number only.
     // The rest keep their marks and roll number.
     $db->exec("UPDATE student_qualifications q JOIN students s ON s.id = q.student_id AND s.institute_id = q.institute_id SET

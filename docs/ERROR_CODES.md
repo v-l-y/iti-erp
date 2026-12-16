@@ -113,7 +113,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `INVALID_ADMISSION_DATE` | Date is future, before a known opening, or after the closing date |
 | `INVALID_ADMISSION_TRANSITION` | Admission status transition is not allowed |
 | `CSV_COLUMNS_INVALID` | Admission CSV: a required column is missing, a column is unknown or repeated, or a row has more values than the header |
-| `APPLICATION_INCOMPLETE` | Undertaking, declaration, Bihar category or another required item is missing |
+| `APPLICATION_INCOMPLETE` | No longer returned: optional details and signatures are not an approval gate (17 December 2026) |
 | `SEAT_CAPACITY_REACHED` | All seats for the batch are filled |
 | `TRADE_ENTRY_RULES_MISSING` | Trade entry rules are not recorded |
 | `TRADE_QUALIFICATION_NOT_MET` | Qualification level is below the trade requirement |
@@ -137,9 +137,9 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SUBJECT_MARKS_REQUIRED` | The trade needs Science and Mathematics and a 10th record with marks lacks those two marks |
 | `RESULT_AWAITED` | Approval tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
-| `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No, or approval / DET upload is tried before both signed undertakings are on file. An omitted answer is saved as No. |
+| `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No. An omitted answer is saved as No; approval does not require it (17 December 2026). |
 | `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |
-| `DECLARATION_REQUIRED` | Applicant/guardian declaration is missing |
+| `DECLARATION_REQUIRED` | The declaration was marked accepted but the applicant / guardian name or place is missing |
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |
 | `STATE_CATEGORY_MISMATCH` | Bihar category conflicts with SIDH category, gender or EWS rules |
 | `AADHAAR_NOT_RECORDED` | Full Aadhaar requested but none is on record |

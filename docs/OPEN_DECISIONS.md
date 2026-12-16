@@ -8,7 +8,8 @@ These are settled and recorded here only so they are not reopened by mistake:
 
 - Only the **Principal** can invite or replace an institute Principal (`users.manage` is Principal-only).
 - The **4 December 2026 nine-section admission form** is the approved baseline.
-- Email is required at admission (owner decision 11 December 2026).
+- Email may be left blank at admission entry and completed before DET upload (owner decision 17 December 2026, replacing 11 December); the DET / SIDH upload still requires it.
+- Optional admission details may be blank at save and approval and completed later until DET upload; approval checks legal eligibility only, and an approved admission stays approved while its details are corrected before DET upload (owner decision 17 December 2026).
 - SIDH verification and PRN are not prerequisites for internal admission approval. Approval creates a PROVISIONAL enrollment; PRN confirmation is required before it becomes confirmed ACTIVE for exams/completion (owner instruction, 16 December 2026).
 - Exam pass marks are 60% Trade Practical/Formative and 33% other applicable subjects.
 - Fee structure selection uses the structure in force on the trainee's admission date.

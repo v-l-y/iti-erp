@@ -2,6 +2,35 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 17 December 2026 — Pending-details indicator and optional PwD category
+
+- **Pending details:** the admission list now returns `pending_details_count`, the detail endpoint returns `pending_details` (readable labels) and its count, and `GET /api/institutes/{id}/admissions?pending_details=1` filters live (`PENDING`, `CORRECTION_REQUIRED`, `APPROVED`) applications still awaiting optional details (`0` gives complete ones; ended admissions always read as complete). The counts cover email, Aadhaar, nationality, admission source / ITICAT details, Bihar category + domicile, conditional caste / EWS / residential / PwD / quota certificate details, permanent address, declaration, signed undertakings and previous ITI training answer / details. Medical fitness and TC / character certificate details are not required and never count as pending; they may stay NULL.
+- **Admission → Details pending** is a new register section listing open (`PENDING`, `CORRECTION_REQUIRED`, `APPROVED`) admissions with pending details and the count. The main admission register shows a **Pending details** column, and View application lists the missing labels.
+- **PwD category optional:** `pwd_category` may be NULL when `has_disability` is TRUE; the category, percentage and UDID can be completed later. `pwd_category` is still refused when the trainee is marked as not disabled. **Existing databases:** after a verified backup, preview then apply `php backend/bin/upgrade-pwd-category-optional.php --database=<name>` (add `--apply`). Fresh `schema.sql` has the updated check. No other schema change.
+
+## 17 December 2026 — Missing admission details can be filled later
+
+- Admission save and Principal approval now allow optional details to be awaited: email, nationality, admission source / ITICAT details (only when a source is chosen), the Aadhaar answer or number, the Bihar category + domicile pair, caste / EWS / PwD certificate details, address, declaration, signed undertakings and other optional certificate fields. Missing values are stored as NULL (false for an absent undertaking answer), never fabricated.
+- Principal approval now checks admission legality only: batch and admission-date window, session age, trade entry qualification and result, seat capacity, ITICAT roll uniqueness and equivalent / vocational qualification verification. The state-category / declaration `APPLICATION_INCOMPLETE` gate and the signed-undertaking approval gate are removed. No schema change.
+- Still required to save: batch, admission date, trainee type and dual mode, the trainee's core identity (full name, parents' names, date of birth, gender, mobile, category, disability and EWS Yes/No answers) and at least one complete qualification record with the one used for eligibility. Those legal and identity fields are still re-checked at approval.
+- Email is no longer required at admission entry (replacing the 11 December decision). Student login and the DET / SIDH upload still need it (`EMAIL_REQUIRED_FOR_PORTAL`); **Add email** or **Edit application** records it before the upload. A pending / awaited Aadhaar answer and address parts may be left blank; certificate details can be completed later.
+- Approved applications can be corrected with these details until DET upload under the edit-window rule above; pending / returned applications return to Principal review.
+
+## 17 December 2026 — Approved admission editable until DET upload
+
+- An **`APPROVED` admission stays editable** while `portal_status` is `NOT_TRACKED` and no PRN is recorded — i.e. until the first DET upload (owner decision). Editing keeps it `APPROVED`; its provisional enrollment and fee account are neither recreated nor closed. The change is audited as `ADMISSION_UPDATED_AFTER_APPROVAL`.
+- Pending / `CORRECTION_REQUIRED` edits keep the existing flow: the application returns to `PENDING` for Principal review. `APPROVED` edits re-run the same validation and cannot change the batch.
+- After `DET_UPLOADED` (including an official `SENT_BACK`) or `SIDH_VERIFIED` the local edit is refused with `OFFICIAL_ADMISSION_LOCKED`; corrections then follow the official process. No database change.
+- UI: **Edit application** is offered for approved applications before DET upload and the application picker includes them; its saved message distinguishes an approved edit from a resubmission.
+
+## 17 December 2026 — Admission certificate details and previous ITI / CTS training
+
+- **Admission form fields added:** EWS certificate issue date and issuing authority, and residential (domicile) certificate issue date and issuing authority (section 3); medical certificate number, issue date and issuer/doctor; TC / character certificate number, issue date and issuing school; and previous ITI / CTS training (Yes / No) with previous ITI name, trade, session / year and enrolment / roll / certificate number (section 6).
+- All new fields are optional and never block saving or Principal approval. Details are cleared when their answer does not apply (EWS not claimed, not a Bihar resident, medical certificate not received, previous training not Yes). A certificate date cannot be after the admission date. Existing admissions keep NULL until edited.
+- The fields are available in New admission / Edit application (English / हिंदी), admission detail and View application, the printed admission form, and the admission CSV import (new optional columns; its stale medical-fitness "approval only with Yes" note is corrected).
+- The four-year dummy seed (`backend/tests/seed-4year-test-data.php`) fills deterministic samples of the new fields for local testing (medical and TC details, EWS / residential certificate dates and authorities, previous ITI training for one in seven).
+- **Existing databases:** after a verified backup, preview then apply `php backend/bin/upgrade-admission-document-details.php --database=<name>` (add `--apply`). `schema-upgrade-check.php` reports the 15 expected columns.
+
 ## 16 December 2026 — Admission approval, provisional enrollment and official SIDH confirmation separated
 
 - **Institute approval no longer claims a confirmed enrollment.** Approval creates a `PROVISIONAL` enrollment, holds the seat and opens the fee account from the applicable trade structure. Only `SIDH_VERIFIED` with an official PRN changes it to confirmed `ACTIVE` and records `confirmed_at`/`confirmed_by`. A provisional record cannot take exams or be completed.

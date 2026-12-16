@@ -16,7 +16,13 @@ const apiProxy = {
 };
 
 export default defineConfig({
-  server: { proxy: { '/api': apiProxy } },
+  server: {
+    proxy: { '/api': apiProxy },
+    // Windows can briefly lock a temp file while another process (for example a live-smoke script in
+    // this folder) is being terminated. Watching that path makes Node's watcher emit EBUSY and exit;
+    // these scratch paths are never application source.
+    watch: { ignored: ['**/.tmp-*', '**/.*.tmpdir/**', '**/.*.tmpdir'] },
+  },
   plugins: [vue()],
   build: {
     rollupOptions: {

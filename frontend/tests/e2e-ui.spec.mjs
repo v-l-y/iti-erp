@@ -292,12 +292,12 @@ test.describe('Admission form', () => {
     const english = await dialog.locator('label[for], legend.text-lg').evaluateAll(all => all.map(e => e.innerText.trim()).filter(t => t && !/[\u0900-\u097F]/.test(t)));
     expect(english).toEqual([]);
     await expect(page.locator('#application-full_name_hindi')).toHaveCount(0);
-    for (const [name, value] of Object.entries({ admission_source: 'ITICAT', marital_status: 'Unmarried', economically_weaker_section: 'No', bihar_domicile: 'Yes', has_disability: 'No',
+    for (const [name, value] of Object.entries({ marital_status: 'Unmarried', economically_weaker_section: 'No', has_disability: 'No',
       corr_same_as_permanent: 'Yes', medical_fitness_certified: 'No', hostel_required: 'No', apaar_consent: 'No', declared_by: 'Applicant',
       admission_undertaking: 'No', anti_ragging_undertaking: 'No' }))
       await expect(page.locator(`#application-${name}`)).toContainText(value);
     // The signed papers are never assumed.
-    for (const name of ['gender', 'declaration_accepted'])
+    for (const name of ['gender', 'declaration_accepted', 'admission_source', 'bihar_domicile'])
       await expect(page.locator(`#application-${name}`)).toContainText('Select an option');
     const text = await dialog.innerText();
     expect(text.indexOf('Entry qualification of the trade')).toBeLessThan(text.indexOf('Highest Qualification'));

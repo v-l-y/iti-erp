@@ -238,6 +238,19 @@ try {
         . ($good ? '' : ': missing ' . implode(', ', $v2Missing) . ' (bin/upgrade-admission-form-v2.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    // Admission document details and previous ITI / CTS training history (17 December 2026).
+    $documentColumns = ['ews_certificate_issue_date', 'ews_certificate_authority',
+        'residential_certificate_issue_date', 'residential_certificate_authority',
+        'medical_certificate_number', 'medical_certificate_issue_date', 'medical_certificate_issuer',
+        'tc_certificate_number', 'tc_certificate_issue_date', 'tc_certificate_issuing_school',
+        'previous_iti_training', 'previous_iti_name', 'previous_iti_trade', 'previous_iti_session', 'previous_iti_enrolment_number'];
+    $columnQuery->execute(['admissions']);
+    $documentMissing = array_values(array_diff($documentColumns, $columnQuery->fetchAll(PDO::FETCH_COLUMN)));
+    $good = $documentMissing === [];
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission document details and previous ITI / CTS training columns (' . count($documentColumns) . ')'
+        . ($good ? '' : ': missing ' . implode(', ', $documentMissing) . ' (bin/upgrade-admission-document-details.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     // Admissions quota columns written by every create/resubmit (Bihar reservation upgrade).
     $columnQuery->execute(['admissions']);
     $quotaColumns = array_values(array_intersect(['quota_type_applied', 'non_domicile_quota_flag'], $columnQuery->fetchAll(PDO::FETCH_COLUMN)));
@@ -307,6 +320,12 @@ try {
     echo ($strictClauses ? '[OK] ' : '[UPGRADE NEEDED] ') . 'student Aadhaar, APAAR and qualification-marks checks reject half-filled rows'
         . ($strictClauses ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
     $allGood = $allGood && $strictClauses;
+    $pwdCategoryClause = $clause('students', 'chk_student_pwd_category');
+    $good = $pwdCategoryClause !== ''
+        && preg_match('/pwd_category`?\s+is\s+not\s+null/i', $pwdCategoryClause) !== 1;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'PwD category may be awaited when disability is Yes'
+        . ($good ? '' : ' (bin/upgrade-pwd-category-optional.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
     $portalApprovedClause = $clause('admissions', 'chk_admission_portal_approved');
     $portalVerifiedClause = $clause('admissions', 'chk_admission_portal_verified_state');
     $portalHistoryReturnClause = $clause('admission_portal_history', 'chk_admission_portal_history_return');

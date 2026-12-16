@@ -45,6 +45,7 @@ const eventCodeLabels = {
   'ADMISSION_CREATED': 'Admission Created', 'ADMISSION_APPROVED': 'Admission Approved',
   'ADMISSION_REJECTED': 'Admission Rejected', 'ADMISSION_WITHDRAWN': 'Admission Withdrawn',
   'ADMISSION_CANCELLED': 'Admission Cancelled', 'ADMISSION_CORRECTION_REQUIRED': 'Correction Required',
+  'ADMISSION_RESUBMITTED': 'Admission Resubmitted', 'ADMISSION_UPDATED_AFTER_APPROVAL': 'Admission Updated After Approval',
   'ADMISSION_PORTAL_SENT_BACK': 'Portal Sent Back', 'ADMISSION_PORTAL_DET_UPLOADED': 'Portal DET Uploaded (SRN)',
   'ADMISSION_PORTAL_MIGRATED': 'Portal Migrated (legacy)',
   'ADMISSION_PORTAL_SIDH_VERIFIED': 'Portal SIDH Verified',

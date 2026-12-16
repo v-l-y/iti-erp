@@ -711,7 +711,7 @@ CREATE TABLE students (
         ((perm_pin_code IS NULL OR perm_pin_code REGEXP '^[1-9][0-9]{5}$') AND (corr_pin_code IS NULL OR corr_pin_code REGEXP '^[1-9][0-9]{5}$')),
     CONSTRAINT chk_student_pwd_category CHECK
         ((has_disability = FALSE AND pwd_category IS NULL)
-         OR (has_disability = TRUE AND pwd_category IS NOT NULL)),
+         OR has_disability = TRUE),
     CONSTRAINT chk_student_state_category CHECK
         ((state_reservation_category IS NULL AND bihar_domicile IS NULL)
          OR (state_reservation_category IS NOT NULL AND bihar_domicile IS NOT NULL
@@ -947,10 +947,27 @@ CREATE TABLE admissions (
     -- Caste certificate (SC, ST, BC, EBC, RCG): number and issue date in the two columns above, issuing authority here.
     caste_certificate_authority VARCHAR(150) NULL,
     ews_certificate_number VARCHAR(50) NULL,
+    ews_certificate_issue_date DATE NULL,
+    ews_certificate_authority VARCHAR(150) NULL,
     residential_certificate_number VARCHAR(50) NULL,
+    residential_certificate_issue_date DATE NULL,
+    residential_certificate_authority VARCHAR(150) NULL,
     other_quota ENUM('NONE','EX_SERVICEMAN_WARD','FREEDOM_FIGHTER_WARD','SPORTS','OTHER') NULL,
     other_quota_detail VARCHAR(150) NULL,
     medical_fitness_certified BOOLEAN NULL,
+    -- Certificate details are optional: they can be filled after the certificate is received.
+    medical_certificate_number VARCHAR(50) NULL,
+    medical_certificate_issue_date DATE NULL,
+    medical_certificate_issuer VARCHAR(150) NULL,
+    tc_certificate_number VARCHAR(50) NULL,
+    tc_certificate_issue_date DATE NULL,
+    tc_certificate_issuing_school VARCHAR(150) NULL,
+    -- Previous ITI / CTS training declared by the trainee (not a current active admission).
+    previous_iti_training BOOLEAN NULL,
+    previous_iti_name VARCHAR(200) NULL,
+    previous_iti_trade VARCHAR(150) NULL,
+    previous_iti_session VARCHAR(50) NULL,
+    previous_iti_enrolment_number VARCHAR(50) NULL,
     hostel_required BOOLEAN NULL,
     -- Bihar quota: the quota category applied for (UR/EWS/BC/EBC/RCG/SC/ST) and whether the
     -- non-domicile (all-India) sub-quota was selected. Filled at submission; used in seat allocation.
