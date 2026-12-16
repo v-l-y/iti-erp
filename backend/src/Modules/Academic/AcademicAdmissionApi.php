@@ -56,6 +56,7 @@ final class AcademicAdmissionApi extends ApiModule
                     g.status AS itsu_status, u.status AS unit_status,
                     (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id
                         AND a.admission_status = 'APPROVED') AS approved_admissions,
+                    " . SeatRule::batchColumns('b') . ",
                     t.trade_name, t.dgt_trade_code, t.duration_months, t.status AS trade_status, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule,
                     u.affiliation_status, g.shift_id, s.shift_name, s.shift_number, s.status AS shift_status,
                     b.academic_intake_id, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern, CASE ai.training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
@@ -298,13 +299,36 @@ final class AcademicAdmissionApi extends ApiModule
         }
     }
 
-    private function approvedAdmissionCount(int $instituteId, int $batchId): int
+    private const ENDED_WITHOUT_COMPLETION = ['WITHDRAWN', 'CANCELLED'];
+
+    private function occupiedSeatCount(int $instituteId, int $batchId): int
     {
         $count = $this->db->prepare(
-            "SELECT COUNT(*) FROM admissions WHERE institute_id = ? AND batch_id = ? AND admission_status = 'APPROVED'"
+            'SELECT COUNT(*) FROM admissions a WHERE a.institute_id = ? AND a.batch_id = ? AND ' . SeatRule::occupiedSql('a')
         );
         $count->execute([$instituteId, $batchId]);
         return (int) $count->fetchColumn();
+    }
+
+    /** Refuses a full batch; says when seats are still held by trainees who left after the closing date. */
+    private function requireVacantSeat(int $instituteId, int $batchId, array $batch): void
+    {
+        if ($this->occupiedSeatCount($instituteId, $batchId) < (int) $batch['seat_capacity']) return;
+        $held = $this->db->prepare(
+            "SELECT COUNT(*) FROM admissions a
+             JOIN enrollments e ON e.institute_id = a.institute_id AND e.admission_id = a.id
+             WHERE a.institute_id = ? AND a.batch_id = ? AND e.status IN ('WITHDRAWN','CANCELLED') AND " . SeatRule::occupiedSql('a')
+        );
+        $held->execute([$instituteId, $batchId]);
+        $heldCount = (int) $held->fetchColumn();
+        ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.' . ($heldCount === 0 ? ''
+            : " Seats kept by trainees withdrawn or cancelled after admissions closed on "
+                . self::displayDate($batch['admission_end_date']) . ": {$heldCount}."), 409);
+    }
+
+    private static function displayDate(string $date): string
+    {
+        return implode('/', array_reverse(explode('-', substr($date, 0, 10))));
     }
 
     private function traineeDetailsMatch(array $submitted, array $stored): bool
@@ -330,6 +354,14 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN academic_intakes ai ON ai.id = b.academic_intake_id
              JOIN academic_sessions acs ON acs.id = ai.academic_session_id
              LEFT JOIN users portal_user ON portal_user.id = a.portal_updated_by";
+
+    /** SQL condition: the application is live, so its missing details are still awaited. */
+    private static function pendingDetailsLiveSql(): string
+    {
+        return "a.admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED')
+            AND NOT EXISTS (SELECT 1 FROM enrollments live_e WHERE live_e.institute_id = a.institute_id
+                            AND live_e.admission_id = a.id AND live_e.status IN ('WITHDRAWN','CANCELLED'))";
+    }
 
     /**
      * SQL expression counting the groups of optional admission details still awaited, for the list aliases
@@ -362,7 +394,8 @@ final class AcademicAdmissionApi extends ApiModule
     /** Readable labels for the awaited optional details shown by the detail endpoint; mirrors pendingDetailsSql(). */
     private static function pendingDetailLabels(array $row): array
     {
-        if (!in_array($row['admission_status'] ?? null, ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)) return [];
+        if (!in_array($row['admission_status'] ?? null, ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)
+            || in_array($row['enrollment_status'] ?? null, self::ENDED_WITHOUT_COMPLETION, true)) return [];
         $missing = static fn(mixed $value): bool => $value === null || (is_string($value) && trim($value) === '');
         $complete = static fn(mixed ...$values): bool => array_filter($values, $missing) === [];
         $labels = [];
@@ -427,7 +460,7 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $pendingSql = '(' . self::pendingDetailsSql() . ')';
             // Only live applications have pending details; ended admissions always read as complete.
-            $where .= " AND a.admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED')";
+            $where .= ' AND ' . self::pendingDetailsLiveSql();
             $where .= $pendingDetails === '1' ? " AND {$pendingSql} > 0" : " AND {$pendingSql} = 0";
         }
         $this->respondList(
@@ -445,7 +478,8 @@ final class AcademicAdmissionApi extends ApiModule
                             WHERE q.id = a.eligibility_qualification_id AND (q.qualification_level = 'OTHER'
                               OR q.subject_basis = 'EQUIVALENT'
                               OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis = 'VOCATIONAL_SAME_SECTOR'))) AS eligibility_needs_verification,
-                    (CASE WHEN a.admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED')
+                    (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
+                    (CASE WHEN " . self::pendingDetailsLiveSql() . "
                           THEN (" . self::pendingDetailsSql() . ") ELSE 0 END) AS pending_details_count",
             self::ADMISSION_FROM, $where, $params, 'a.created_at DESC, a.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.iticat_roll_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
@@ -477,6 +511,7 @@ final class AcademicAdmissionApi extends ApiModule
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,
+                    (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                     a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note,
@@ -577,13 +612,14 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $query = $pdo->prepare(
-                "SELECT e.status, t.duration_months
+                "SELECT e.status, t.duration_months, t.unit_strength AS seat_capacity, a.batch_id, ai.admission_end_date
                  FROM enrollments e
                  JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
                  JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
                  JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
                  JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
                  JOIN cts_trades t ON t.id = u.cts_trade_id
+                 JOIN academic_intakes ai ON ai.id = b.academic_intake_id
                  WHERE e.id = ? AND e.institute_id = ? FOR UPDATE"
             );
             $query->execute([$enrollmentId, $instituteId]);
@@ -624,11 +660,12 @@ final class AcademicAdmissionApi extends ApiModule
                 }
             }
 
+            $released = in_array($status, self::ENDED_WITHOUT_COMPLETION, true) && DateValue::todayIst() <= $enrollment['admission_end_date'];
             $update = $pdo->prepare(
-                "UPDATE enrollments SET status = ?, ended_at = UTC_TIMESTAMP(), ended_by = ?, ended_reason = ?
+                "UPDATE enrollments SET status = ?, ended_at = UTC_TIMESTAMP(), ended_by = ?, ended_reason = ?, seat_released = ?
                  WHERE id = ? AND institute_id = ? AND status = ?"
             );
-            $update->execute([$status, $session['user_id'], $reason, $enrollmentId, $instituteId, $enrollment['status']]);
+            $update->execute([$status, $session['user_id'], $reason, (int) $released, $enrollmentId, $instituteId, $enrollment['status']]);
             if ($update->rowCount() !== 1) {
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_TRANSITION_CONFLICT', 'Enrollment changed before this status was saved.', 409);
@@ -641,6 +678,16 @@ final class AcademicAdmissionApi extends ApiModule
                 )->execute([$instituteId, $enrollmentId, $session['user_id']]);
             }
             $this->audit((int) $session['user_id'], null, $instituteId, 'ENROLLMENT_' . $status, 'SUCCESS');
+            $seat = null;
+            if (in_array($status, self::ENDED_WITHOUT_COMPLETION, true)) {
+                $this->audit((int) $session['user_id'], null, $instituteId, $released ? 'SEAT_RELEASED' : 'SEAT_KEPT_OCCUPIED', 'SUCCESS');
+                $seat = [
+                    'released' => $released,
+                    'admission_end_date' => $enrollment['admission_end_date'],
+                    'vacant' => max(0, (int) $enrollment['seat_capacity'] - $this->occupiedSeatCount($instituteId, (int) $enrollment['batch_id'])),
+                    'capacity' => (int) $enrollment['seat_capacity'],
+                ];
+            }
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -656,12 +703,18 @@ final class AcademicAdmissionApi extends ApiModule
         $account->execute([$instituteId, $enrollmentId]);
         $fee = $account->fetch() ?: null;
         $message = "Enrollment {$status}.";
+        if ($seat !== null) {
+            $closing = self::displayDate($seat['admission_end_date']);
+            $message .= $seat['released']
+                ? " Seat freed: admissions are open until {$closing}; {$seat['vacant']} of {$seat['capacity']} seats vacant."
+                : " Seat stays occupied: admissions closed on {$closing}.";
+        }
         if ($fee && $fee['account_status'] === 'OPEN') {
             $message .= " Fee account #{$fee['id']} stays open with balance Rs. {$fee['balance']}; settle dues or refund any credit in Fees.";
         }
         ApiResponse::json(['ok' => true, 'status' => $status, 'fee_account' => $fee ? [
             'id' => (int) $fee['id'], 'account_status' => $fee['account_status'], 'balance' => $fee['balance'],
-        ] : null, 'message' => $message]);
+        ] : null, 'seat' => $seat, 'message' => $message]);
     }
 
     public function validateAdmissionPayload(array $body): array
@@ -1478,9 +1531,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('ADMISSION_CLOSED', 'Admissions for this batch closed on ' . $batchRow['admission_end_date'] . '.', 409);
             }
             $this->requireAdmissionDate($batchRow, $admittedOn, $today);
-            if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batchRow['seat_capacity']) {
-                ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
-            }
+            $this->requireVacantSeat($instituteId, $batchId, $batchRow);
             $this->requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date'], $batchRow['dgt_session_code']);
             $this->requireTradeEntry($batchRow, $student, $this->eligibilityRecord($admission), true, $admission['subject_marks_missing']);
             $courseYearPlan = $pdo->prepare(
@@ -1822,7 +1873,9 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, st.email
+            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, st.email,
+                    (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
+                    (SELECT q.result_type FROM student_qualifications q WHERE q.id = a.eligibility_qualification_id) AS eligibility_result_type
                 FROM admissions a JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
             $lock->execute([$instituteId, $admissionId]);
             $admission = $lock->fetch();
@@ -1955,9 +2008,7 @@ final class AcademicAdmissionApi extends ApiModule
                 // also guards concurrent insert/update paths at the database level.
                 $this->requireFreeIticatRoll($instituteId, $admission['iticat_roll_number'], $admissionId);
                 // The batch lock ensures concurrent approvals share the same seat limit.
-                if ($this->approvedAdmissionCount($instituteId, $batchId) >= (int) $batch['seat_capacity']) {
-                    ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.', 409);
-                }
+                $this->requireVacantSeat($instituteId, $batchId, $batch);
                 // A same-sector vocational subject or an equivalent qualification is accepted only after the Principal
                 // has checked it against the original certificate (and, for equivalence, the official order).
                 $verifyEligibility = $admission['qualification_level'] === 'OTHER'
@@ -2052,6 +2103,8 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $query = $pdo->prepare(
                 'SELECT a.admission_status, a.application_number, a.student_id, a.batch_id, a.admitted_on, a.portal_status, a.prn, g.is_dst_affiliated,
+                        a.eligibility_qualification_id, a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_place, a.declared_on,
+                        (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                         acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
                         t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
                  FROM admissions a
@@ -2077,6 +2130,10 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('INVALID_ADMISSION_TRANSITION', 'Only a pending, returned or approved-before-DET-upload admission can be edited.', 409);
             }
+            if (in_array($current['enrollment_status'], self::ENDED_WITHOUT_COMPLETION, true)) {
+                $pdo->rollBack();
+                ApiResponse::error('ENROLLMENT_ENDED', 'The enrollment of this admission is withdrawn or cancelled; its admission can no longer be edited.', 409);
+            }
             if ($current['prn'] !== null
                 || !in_array($current['portal_status'], $isApprovedEdit ? ['NOT_TRACKED'] : ['NOT_TRACKED', 'SENT_BACK'], true)) {
                 $pdo->rollBack();
@@ -2093,6 +2150,10 @@ final class AcademicAdmissionApi extends ApiModule
             if ((int) $current['is_dst_affiliated'] !== (int) $admission['is_dual_mode']) {
                 $pdo->rollBack();
                 ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);
+            }
+            if ($isApprovedEdit) {
+                $this->requireUnchangedEligibility($instituteId, $current, $this->eligibilityRecord($admission));
+                $this->requireSameFeeStructure($instituteId, $admissionId, $current['admitted_on'], $admission['admitted_on']);
             }
 
             $student = $admission['student'];
@@ -2153,7 +2214,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $admission['admitted_on'],
                 $admission['trainee_type'], (int) $admission['is_dual_mode'], $qualificationIds[$admission['eligibility_qualification']], (int) $admission['admission_undertaking'],
                 (int) $admission['declaration']['accepted'], $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'],
-                $admission['declaration']['accepted'] ? $today : null,
+                $this->declarationDate($current, $admission, $today),
                 // Only an older application without a number gets one; the institute lock is not needed otherwise.
                 $current['application_number'] ?? $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),
                 $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false),
@@ -2183,6 +2244,75 @@ final class AcademicAdmissionApi extends ApiModule
         }
 
         ApiResponse::json(['ok' => true, 'admission_status' => $isApprovedEdit ? 'APPROVED' : 'PENDING']);
+    }
+
+    /** The declaration keeps its date while the answer, declarant and place stay the same. */
+    private function declarationDate(array $current, array $admission, string $today): ?string
+    {
+        if (!$admission['declaration']['accepted']) return null;
+        $same = (int) $current['declaration_accepted'] === 1
+            && $current['declared_by'] === $admission['declaration']['declared_by']
+            && $current['declared_by_name'] === $admission['declaration']['declared_by_name']
+            && $current['declared_place'] === $admission['admission_extra']['declared_place'];
+        return $same && $current['declared_on'] !== null ? $current['declared_on'] : $today;
+    }
+
+    /**
+     * The Principal approved the admission on this eligibility record, so an edit after approval (by any role) cannot
+     * change what was checked. Roll number, marks, school and the other qualification records stay editable, and a
+     * detail that an older record never had may be filled in.
+     */
+    private function requireUnchangedEligibility(int $instituteId, array $current, array $record): void
+    {
+        $query = $this->db->prepare('SELECT * FROM student_qualifications WHERE id = ? AND institute_id = ?');
+        $query->execute([$current['eligibility_qualification_id'], $instituteId]);
+        $stored = $query->fetch() ?: [];
+        $needsCheck = $record['qualification_level'] === 'OTHER'
+            || in_array($record['subject_basis'], ['EQUIVALENT', 'VOCATIONAL_SAME_SECTOR'], true);
+        $fields = ['qualification_level', 'subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
+            'result_type', 'mathematics_passed', 'science_passed',
+            ...($needsCheck ? ['qualification_name', 'board_university', 'certificate_number'] : [])];
+        $recorded = array_filter(array_intersect_key($record, array_flip($fields)),
+            static fn(string $name): bool => ($stored[$name] ?? null) !== null, ARRAY_FILTER_USE_KEY);
+        if ($this->traineeDetailsMatch($recorded, $stored) && $record['result_type'] !== 'APPEARING'
+            && !($needsCheck && ($stored['subject_basis'] ?? null) === null)) return;
+        $this->db->rollBack();
+        $text = 'This admission is approved: the qualification used for trade eligibility, its subjects and its result were checked by the Principal and cannot be changed by an edit.';
+        ApiResponse::error('APPROVED_ELIGIBILITY_LOCKED', $text, 409, ['fields' => ['qualifications' => $text]]);
+    }
+
+    /**
+     * The fee account was posted from the structure in force on the admission date. A date under another structure is
+     * refused, naming both, so posted (perhaps paid) charges are neither rewritten nor silently left wrong.
+     */
+    private function requireSameFeeStructure(int $instituteId, int $admissionId, string $currentDate, string $newDate): void
+    {
+        if ($currentDate === $newDate) return;
+        $query = $this->db->prepare(
+            'SELECT f.enrollment_id, f.fee_structure_id FROM student_fee_accounts f
+             JOIN enrollments e ON e.id = f.enrollment_id AND e.institute_id = f.institute_id
+             WHERE f.institute_id = ? AND e.admission_id = ? FOR UPDATE'
+        );
+        $query->execute([$instituteId, $admissionId]);
+        $account = $query->fetch();
+        if (!$account) return;
+        $applicable = FeeApi::structureForEnrollment($this->db, $instituteId, (int) $account['enrollment_id'], $newDate);
+        if ($applicable === (int) $account['fee_structure_id']) return;
+        $describe = function (int $structureId) use ($instituteId): string {
+            $structure = $this->db->prepare(
+                'SELECT s.structure_code, COALESCE(SUM(i.amount), 0) AS total FROM fee_structures s
+                 LEFT JOIN fee_structure_items i ON i.fee_structure_id = s.id AND i.institute_id = s.institute_id
+                 WHERE s.id = ? AND s.institute_id = ? GROUP BY s.id, s.structure_code'
+            );
+            $structure->execute([$structureId, $instituteId]);
+            $row = $structure->fetch();
+            return "{$row['structure_code']} (Rs. {$row['total']})";
+        };
+        $text = 'Admission date cannot be changed to ' . self::displayDate($newDate) . ': the fee account uses structure '
+            . $describe((int) $account['fee_structure_id']) . ', but on that date '
+            . ($applicable === null ? 'no fee structure was in force.' : 'structure ' . $describe($applicable) . ' applies.');
+        $this->db->rollBack();
+        ApiResponse::error('ADMISSION_DATE_FEE_STRUCTURE_MISMATCH', $text, 409, ['fields' => ['admitted_on' => $text]]);
     }
 
     public function admissionReviewHistory(array $session, int $instituteId, int $admissionId): never

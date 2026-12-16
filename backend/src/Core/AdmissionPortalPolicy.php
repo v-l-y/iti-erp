@@ -20,6 +20,7 @@ final class AdmissionPortalPolicy
      *
      * @param array{admission_status:string,portal_status:string,verification_status?:string,prn?:?string,
      *     state_registration_number?:?string,email?:?string,admission_source?:?string,
+     *     enrollment_status?:?string,eligibility_result_type?:?string,
      *     admission_undertaking?:int|bool|string,anti_ragging_undertaking?:int|bool|string} $current
      * @param array{portal_status:string,prn?:?string,state_registration_number?:?string,return_stage?:?string} $incoming
      * @return array{ok:true,verification_status:string,prn:?string,state_registration_number:?string,return_stage:?string}
@@ -38,6 +39,15 @@ final class AdmissionPortalPolicy
         if (!in_array($admissionStatus, self::OPEN_ADMISSION_STATUSES, true)
             || ($portalStatus === 'SIDH_VERIFIED' && $status !== 'SIDH_VERIFIED')) {
             return self::error('INVALID_PORTAL_TRANSITION', 'This admission cannot receive the selected portal status.', 409);
+        }
+
+        if (in_array($current['enrollment_status'] ?? null, ['WITHDRAWN', 'CANCELLED'], true)) {
+            return self::error('ENROLLMENT_ENDED', 'The enrollment of this admission is withdrawn or cancelled; no DET / SIDH stage can be recorded.', 409);
+        }
+        // An awaited result does not yet meet the trade entry rule, so it cannot go to DET / SIDH.
+        if (($current['eligibility_result_type'] ?? null) === 'APPEARING' && in_array($status, self::REQUIRES_SRN, true)) {
+            return self::error('RESULT_AWAITED', 'The result of the qualification used for trade eligibility is awaited; DET / SIDH upload needs the passed result.', 422,
+                ['portal_status' => 'The eligibility qualification result is awaited.']);
         }
 
         $incomingStage = $incoming['return_stage'] ?? null;

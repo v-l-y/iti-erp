@@ -49,6 +49,7 @@ const eventCodeLabels = {
   'ADMISSION_PORTAL_SENT_BACK': 'Portal Sent Back', 'ADMISSION_PORTAL_DET_UPLOADED': 'Portal DET Uploaded (SRN)',
   'ADMISSION_PORTAL_MIGRATED': 'Portal Migrated (legacy)',
   'ADMISSION_PORTAL_SIDH_VERIFIED': 'Portal SIDH Verified',
+  'SEAT_RELEASED': 'Seat Freed (admissions open)', 'SEAT_KEPT_OCCUPIED': 'Seat Kept Occupied (admissions closed)',
   'ENROLLMENT_COMPLETED': 'Enrollment Completed', 'ENROLLMENT_WITHDRAWN': 'Enrollment Withdrawn',
   'ENROLLMENT_CANCELLED': 'Enrollment Cancelled',
   'EXAM_ATTEMPT_RECORDED': 'Exam Recorded', 'EXAM_RESULT_CORRECTED': 'Exam Corrected',

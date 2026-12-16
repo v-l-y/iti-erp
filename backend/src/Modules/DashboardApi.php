@@ -60,10 +60,12 @@ final class DashboardApi extends ApiModule
                 SUM(CASE WHEN b.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_batches,
                 SUM(CASE WHEN b.status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_batches,
                 SUM(b.approved_admissions) AS total_approved_admissions,
+                SUM(b.occupied_seats) AS total_occupied_seats,
                 SUM(b.seat_capacity) AS total_capacity
              FROM (
                 SELECT b.*,
                     (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id AND a.admission_status = 'APPROVED') AS approved_admissions,
+                    " . SeatRule::batchColumns('b') . ",
                     t.unit_strength AS seat_capacity
                 FROM batches b
                 JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id

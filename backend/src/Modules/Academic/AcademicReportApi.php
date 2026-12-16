@@ -22,6 +22,7 @@ final class AcademicReportApi extends ApiModule
                 ai.admission_start_date, ai.admission_end_date,
                 ai.training_start_date, ai.training_period_end_date,
                 (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id AND a.admission_status = 'APPROVED') AS approved_admissions,
+                " . SeatRule::batchColumns('b') . ",
                 (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id AND a.admission_status IN ('PENDING','CORRECTION_REQUIRED')) AS pending_admissions,
                 (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id AND a.admission_status = 'APPROVED' AND a.prn IS NOT NULL) AS with_prn,
                 t.unit_strength AS seat_capacity

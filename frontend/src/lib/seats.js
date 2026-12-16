@@ -1,6 +1,6 @@
 export const todayInIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 
-export const vacantSeats = row => Math.max(0, Number(row.seat_capacity || 0) - Number(row.approved_admissions || 0))
+export const vacantSeats = row => Math.max(0, Number(row.seat_capacity || 0) - Number(row.occupied_seats || 0))
 
 export function admissionBlockReason(row, today = todayInIndia()) {
   if (row.affiliation_status !== 'AFFILIATED' || !row.affiliation_order_number?.trim()) return 'Affiliation required'

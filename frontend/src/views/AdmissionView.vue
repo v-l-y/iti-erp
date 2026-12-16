@@ -2,7 +2,7 @@
 import { can, session } from '../lib/session'
 import { apiGet, apiMutate } from '../lib/api'
 import RecordDraft from '../components/RecordDraft.vue'
-import { admissionBatchAvailable } from '../lib/seats'
+import { admissionBatchAvailable, vacantSeats } from '../lib/seats'
 import { field, text, select } from '../lib/fields'
 import { codeLabel, sessionLabel } from '../lib/labels'
 import { studentPermissionChoices } from '../lib/permissions'
@@ -40,8 +40,10 @@ const admissionEndpoint = id => {
   const batchId = routeBatchId()
   return `/api/institutes/${id}/admissions${batchId ? `?batch_id=${batchId}` : ''}`
 }
+const enrollmentEnded = row => ['WITHDRAWN', 'CANCELLED'].includes(row.enrollment_status)
 const editableAdmission = row =>
   !row.prn &&
+  !enrollmentEnded(row) &&
   (row.admission_status === 'APPROVED'
     ? row.portal_status === 'NOT_TRACKED'
     : ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status) &&
@@ -753,7 +755,7 @@ function batchValues(values, references) {
       entry_subject_rule: '',
     }
   }
-  const vacant = Math.max(0, Number(batch.seat_capacity) - Number(batch.approved_admissions))
+  const vacant = vacantSeats(batch)
   return {
     ...base,
     info_trade: batch.trade_name,
@@ -1378,7 +1380,8 @@ const officialFields = [
     ...select('declared_by', 'Declared by', [
       { label: 'Applicant', value: 'APPLICANT' },
       { label: 'Guardian', value: 'GUARDIAN' },
-    ]),
+    ], false),
+    required: values => values.declaration_accepted === 'Yes',
     defaultValue: 'APPLICANT',
   },
   {
@@ -1405,7 +1408,7 @@ const applicationFields = () => [
         endpoint: id => (id ? `/api/institutes/${id}/batches` : null),
         filter: admissionBatchAvailable,
         label: row =>
-          `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${Math.max(0, Number(row.seat_capacity) - Number(row.approved_admissions))} vacant`,
+          `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${vacantSeats(row)} vacant`,
       }
     ),
     group: '1. Institute & batch',
@@ -1855,8 +1858,9 @@ async function prefillResubmission(values) {
     entry_subject_rule: row.entry_subject_rule || '',
     info_entry: [row.entry_qualification, row.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
     admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : 'No',
-    declaration_accepted: row.admission_status === 'APPROVED' && Number(row.declaration_accepted) ? 'Yes' : '',
-    declared_by: row.declared_by || '',
+    declaration_accepted: Number(row.declaration_accepted) ? 'Yes' : '',
+    declared_by: row.declared_by || 'APPLICANT',
+    approved_edit: row.admission_status === 'APPROVED',
     declared_by_name: row.declared_by_name || '',
     date_of_birth: asDate(row.date_of_birth),
     admitted_on: asDate(row.admitted_on),
@@ -2004,7 +2008,7 @@ const registerActions = [
     icon: 'pi pi-check-square',
     permission: 'admission.review',
     section: 'verification',
-    when: editableAdmission,
+    when: row => editableAdmission(row) && row.admission_status !== 'APPROVED',
     openForm: row => ({ admission_id: row.id }),
   },
   {
@@ -2035,7 +2039,7 @@ const registerActions = [
     icon: 'pi pi-send',
     permission: 'admission.portal',
     section: 'portal',
-    when: row => ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'].includes(row.admission_status),
+    when: row => ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'].includes(row.admission_status) && !enrollmentEnded(row),
     openForm: row => ({ admission_id: row.id }),
   },
   {
@@ -2138,6 +2142,13 @@ const definition = {
           wide: true,
           hidden: values => !values.principal_note,
         },
+        {
+          ...notes('approved_edit_note', 'Approved admission', [
+            'The qualification used for trade eligibility, its subjects and its result were checked by the Principal and stay as approved.',
+            'The admission date can be changed only while the same fee structure applies.',
+          ]),
+          hidden: values => !values.approved_edit,
+        },
         ...sourceFields,
         ...applicationFields()
           .filter(
@@ -2224,7 +2235,7 @@ const definition = {
           serverSearch: true,
           serverQuery: 'admission_status=APPROVED',
           endpoint: admissionEndpoint,
-          filter: row => row.admission_status === 'APPROVED',
+          filter: row => row.admission_status === 'APPROVED' && !enrollmentEnded(row),
           label: row =>
             `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code} · ${
               row.state_registration_number ? `SRN ${row.state_registration_number}` : 'SRN not issued'
@@ -2366,6 +2377,10 @@ const definition = {
         const target = String(values.admission_id || '')
         // A decision and its note belong to the application they were typed for. When the reviewer picks a
         // different application, clear them instead of carrying one applicant's answer on to the next.
+        // The Approve / Return / Reject buttons open the form with their decision: keep it on the first run.
+        if (values.review_target === undefined && target) {
+          return { review_target: target, eligibility_check_needed: Number(row?.eligibility_needs_verification) ? 'Yes' : '' }
+        }
         if (values.review_target !== target) {
           return {
             review_target: target,
@@ -2463,7 +2478,7 @@ const definition = {
       writePermission: 'admission.review',
       label: 'Enrollment status',
       title: 'Complete or end enrollment',
-      description: 'A provisional enrollment may be withdrawn or cancelled. Completion needs SIDH-confirmed ACTIVE status and passing results for every Course Year.',
+      description: 'A provisional enrollment may be withdrawn or cancelled. Its seat is freed while admissions of the batch are open; after the closing date it stays occupied. Completion needs SIDH-confirmed ACTIVE status and passing results for every Course Year.',
       endpoint: id => (id ? `/api/institutes/${id}/enrollments` : null),
       submitEndpoint: (values, id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`,
       toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }),

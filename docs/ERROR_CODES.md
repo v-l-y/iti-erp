@@ -114,7 +114,10 @@ Use a stable code in the client, not the message text. Messages may change.
 | `INVALID_ADMISSION_TRANSITION` | Admission status transition is not allowed |
 | `CSV_COLUMNS_INVALID` | Admission CSV: a required column is missing, a column is unknown or repeated, or a row has more values than the header |
 | `APPLICATION_INCOMPLETE` | No longer returned: optional details and signatures are not an approval gate (17 December 2026) |
-| `SEAT_CAPACITY_REACHED` | All seats for the batch are filled |
+| `SEAT_CAPACITY_REACHED` | All seats for the batch are occupied; trainees who left after the closing date still count |
+| `APPROVED_ELIGIBILITY_LOCKED` | An edit after approval tried to change the eligibility record the Principal approved |
+| `ADMISSION_DATE_FEE_STRUCTURE_MISMATCH` | The new admission date falls under another fee structure than the opened fee account |
+| `ENROLLMENT_ENDED` | The enrollment is withdrawn or cancelled; no edit or DET / SIDH stage |
 | `TRADE_ENTRY_RULES_MISSING` | Trade entry rules are not recorded |
 | `TRADE_QUALIFICATION_NOT_MET` | Qualification level is below the trade requirement |
 | `TRADE_SUBJECTS_NOT_MET` | Required subject condition is not met |
@@ -135,7 +138,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `QUALIFICATION_ABOVE_HIGHEST` | Qualification record is above the declared highest level |
 | `HIGHEST_QUALIFICATION_NOT_RECORDED` | No longer returned: the highest qualification is optional (12 December 2026) |
 | `SUBJECT_MARKS_REQUIRED` | The trade needs Science and Mathematics and a 10th record with marks lacks those two marks |
-| `RESULT_AWAITED` | Approval tried while the eligibility qualification is recorded as Appearing |
+| `RESULT_AWAITED` | Approval or DET / SIDH upload tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
 | `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No. An omitted answer is saved as No; approval does not require it (17 December 2026). |
 | `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |

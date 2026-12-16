@@ -258,6 +258,11 @@ const TEXTS = {
   'SIDH verification and the official PRN are required before this provisional enrollment can be completed.': 'इस अस्थायी नामांकन को पूरा करने से पहले SIDH सत्यापन और आधिकारिक PRN ज़रूरी हैं।',
   'Clear the PWD category when disability is No': 'दिव्यांगता No होने पर PWD श्रेणी खाली करें।',
   'Show fewer': 'कम दिखाएँ',
+  'This admission is approved: the qualification used for trade eligibility, its subjects and its result were checked by the Principal and cannot be changed by an edit.': 'यह प्रवेश स्वीकृत है: ट्रेड पात्रता वाली योग्यता, उसके विषय और परिणाम Principal जाँच चुके हैं; सुधार से नहीं बदले जा सकते।',
+  'The enrollment of this admission is withdrawn or cancelled; its admission can no longer be edited.': 'इस प्रवेश का नामांकन वापस लिया या रद्द किया जा चुका है; अब इसे बदला नहीं जा सकता।',
+  'Approved admission': 'स्वीकृत प्रवेश',
+  'The qualification used for trade eligibility, its subjects and its result were checked by the Principal and stay as approved.': 'ट्रेड पात्रता वाली योग्यता, उसके विषय और परिणाम Principal जाँच चुके हैं; ये वैसे ही रहेंगे।',
+  'The admission date can be changed only while the same fee structure applies.': 'प्रवेश की तारीख तभी बदलेगी जब उस तारीख पर भी वही फीस लागू हो।',
   'Date of birth cannot be after the admission date.': 'जन्म तिथि प्रवेश की तारीख के बाद की नहीं हो सकती।',
 }
 const PATTERNS = [
@@ -276,6 +281,9 @@ const PATTERNS = [
   [/^(.+) needs (.+)\.$/, m => `${tradeSubject(m[1])} के लिए ज़रूरी योग्यता: ${m[2]}`],
   [/^"(.*)" is invalid\. Enter a date/, m => `"${m[1]}" सही तारीख नहीं है; DD/MM/YYYY में लिखें।`],
   [/^CTS Session (.+) uses session code (.+)\.$/, m => `सत्र ${m[1]} का कोड ${m[2]} है।`],
+  [/^Admission date cannot be changed to (\S+): the fee account uses structure (.+), but on that date no fee structure was in force\.$/, m => `प्रवेश की तारीख ${m[1]} नहीं हो सकती: फीस खाता ${m[2]} पर है, पर उस तारीख पर कोई फीस लागू नहीं थी।`],
+  [/^Admission date cannot be changed to (\S+): the fee account uses structure (.+), but on that date structure (.+) applies\.$/, m => `प्रवेश की तारीख ${m[1]} नहीं हो सकती: फीस खाता ${m[2]} पर है, पर उस तारीख पर ${m[3]} लागू है।`],
+  [/^All seats for this batch have been filled\. Seats kept by trainees .+ closed on (\S+): (\d+)\.$/, m => `इस बैच की सभी सीटें भर चुकी हैं। ${m[1]} को प्रवेश बंद होने के बाद निकले छात्रों की ${m[2]} सीट भरी ही मानी जाती हैं।`],
   [/^Admissions for this batch closed on (.+)\.$/, m => `इस बैच में प्रवेश ${m[1]} को बंद हो गया।`],
   [/^(.+) requires a minimum age of (\d+) years/, m => `${tradeSubject(m[1])} के लिए सत्र शुरू होने पर कम से कम ${m[2]} वर्ष उम्र चाहिए।`],
   [/use (\d+) characters or fewer\.$/i, m => `${m[1]} अक्षर तक लिखें।`],

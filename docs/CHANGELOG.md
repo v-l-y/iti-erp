@@ -2,6 +2,15 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 17 December 2026 — Admission flow fixes and seats after withdrawal
+
+- **Seats (owner decision):** withdrawing or cancelling an enrollment frees its batch seat while admissions are open; after the intake's closing date the seat stays occupied. The freed seat is recorded in `enrollments.seat_released`, so shortening the closing date later does not take it back; an extension frees seats ended within the new date. Batch lists, the admission form, dashboard and reports count `occupied_seats`; `approved_admissions` still counts every approved admission. Audit: `SEAT_RELEASED` / `SEAT_KEPT_OCCUPIED`.
+- **Edit after approval:** the qualification record the Principal approved (level, subject basis, vocational / equivalence details, result type, Mathematics / Science passed; for Other, equivalent or vocational also its name, board and certificate number) cannot be changed by any role (`APPROVED_ELIGIBILITY_LOCKED`). Marks, roll number, school and other details stay editable. DET / SIDH upload is refused while that result is recorded as Appearing.
+- **Admission date after approval:** a date on which another fee structure applies is refused, naming both structures and amounts (`ADMISSION_DATE_FEE_STRUCTURE_MISMATCH`); posted charges are never rewritten.
+- **Ended enrollment:** a withdrawn or cancelled admission takes no DET / SIDH stage (screen or sync) and no edit (`ENROLLMENT_ENDED`), and leaves the pending-details list.
+- **Form:** Edit keeps the saved declaration, declarant, place and date; "Declared by" is required only when the declaration is accepted; Approve / Return / Reject in View application open the review with that decision chosen; Review is not offered on an approved admission.
+- **Existing databases:** after a verified backup, preview then apply `php backend/bin/upgrade-enrollment-seat-release.php --database=<name>` (add `--apply`) **before** deploying this version. `schema-upgrade-check.php` reports it.
+
 ## 17 December 2026 — Pending-details indicator and optional PwD category
 
 - **Pending details:** the admission list now returns `pending_details_count`, the detail endpoint returns `pending_details` (readable labels) and its count, and `GET /api/institutes/{id}/admissions?pending_details=1` filters live (`PENDING`, `CORRECTION_REQUIRED`, `APPROVED`) applications still awaiting optional details (`0` gives complete ones; ended admissions always read as complete). The counts cover email, Aadhaar, nationality, admission source / ITICAT details, Bihar category + domicile, conditional caste / EWS / residential / PwD / quota certificate details, permanent address, declaration, signed undertakings and previous ITI training answer / details. Medical fitness and TC / character certificate details are not required and never count as pending; they may stay NULL.

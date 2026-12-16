@@ -279,7 +279,9 @@ final class SidhSyncCommand
 
         $select = 'SELECT a.id, a.institute_id, a.admission_status, a.portal_status, a.portal_return_stage, a.portal_reference,
                           a.verification_status, a.prn, a.state_registration_number, a.admission_source,
-                          a.admission_undertaking, a.anti_ragging_undertaking, a.portal_updated_by, a.created_by, st.email
+                          a.admission_undertaking, a.anti_ragging_undertaking, a.portal_updated_by, a.created_by, st.email,
+                          (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
+                          (SELECT q.result_type FROM student_qualifications q WHERE q.id = a.eligibility_qualification_id) AS eligibility_result_type
                    FROM admissions a
                    JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
                    WHERE a.id = ? AND a.institute_id = ?';
@@ -288,7 +290,7 @@ final class SidhSyncCommand
             $stmt = $this->pdo->prepare($select);
             $stmt->execute([(int) $local['id'], (int) $local['institute_id']]);
             $current = $stmt->fetch();
-            if (!$current) return 'skipped';
+            if (!$current || $this->enrollmentEnded($current, $srn, $verbose)) return 'skipped';
 
             $decision = AdmissionPortalPolicy::decide($current, [
                 'portal_status' => $portalStatus,
@@ -324,7 +326,7 @@ final class SidhSyncCommand
             $lock = $this->pdo->prepare($select . ' FOR UPDATE');
             $lock->execute([(int) $local['id'], (int) $local['institute_id']]);
             $current = $lock->fetch();
-            if (!$current) {
+            if (!$current || $this->enrollmentEnded($current, $srn, $verbose)) {
                 $this->pdo->rollBack();
                 return 'skipped';
             }
@@ -400,6 +402,14 @@ final class SidhSyncCommand
             }
             throw $e;
         }
+    }
+
+    /** A withdrawn or cancelled enrollment is no longer followed here, so its official stage is left as recorded. */
+    private function enrollmentEnded(array $current, string $srn, bool $verbose): bool
+    {
+        $ended = in_array($current['enrollment_status'], ['WITHDRAWN', 'CANCELLED'], true);
+        if ($ended && $verbose) fwrite(STDOUT, "Enrollment ended for SRN: {$srn}; not updated\n");
+        return $ended;
     }
 
     /**

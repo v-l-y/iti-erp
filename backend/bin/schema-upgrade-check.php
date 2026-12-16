@@ -251,6 +251,13 @@ try {
         . ($good ? '' : ': missing ' . implode(', ', $documentMissing) . ' (bin/upgrade-admission-document-details.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    // Seat freed by a withdrawal or cancellation while admissions were open (17 December 2026).
+    $columnQuery->execute(['enrollments']);
+    $good = in_array('seat_released', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'enrollments.seat_released'
+        . ($good ? '' : ' (bin/upgrade-enrollment-seat-release.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     // Admissions quota columns written by every create/resubmit (Bihar reservation upgrade).
     $columnQuery->execute(['admissions']);
     $quotaColumns = array_values(array_intersect(['quota_type_applied', 'non_domicile_quota_flag'], $columnQuery->fetchAll(PDO::FETCH_COLUMN)));

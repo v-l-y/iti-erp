@@ -57,6 +57,7 @@ final class AdmissionReportApi extends ApiModule
                 SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'PROVISIONAL' THEN 1 ELSE 0 END) AS provisional,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'ACTIVE' THEN 1 ELSE 0 END) AS enrolled,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' AND f.id IS NOT NULL THEN 1 ELSE 0 END) AS fee_account_opened,
+                SUM(CASE WHEN " . SeatRule::occupiedSql('a') . " THEN 1 ELSE 0 END) AS occupied_seats,
                 t.unit_strength AS seat_capacity
              FROM batches b
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id

@@ -1083,6 +1083,8 @@ CREATE TABLE enrollments (
     ended_at DATETIME NULL,
     ended_by BIGINT UNSIGNED NULL,
     ended_reason VARCHAR(255) NULL,
+    -- Withdrawn/cancelled while the intake's admissions were open: the batch seat is free (see SeatRule).
+    seat_released BOOLEAN NOT NULL DEFAULT FALSE,
     created_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

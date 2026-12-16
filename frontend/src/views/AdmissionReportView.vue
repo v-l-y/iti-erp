@@ -128,7 +128,7 @@ const batchFunnel = computed(() => {
       enrolled_pct: ((b.enrolled || 0) / total * 100).toFixed(1),
       fee_pct: ((b.fee_account_opened || 0) / total * 100).toFixed(1),
       prn_pct: ((b.with_prn || 0) / total * 100).toFixed(1),
-      capacity_pct: b.seat_capacity > 0 ? ((b.approved / b.seat_capacity) * 100).toFixed(1) : '0.0',
+      capacity_pct: b.seat_capacity > 0 ? ((b.occupied_seats / b.seat_capacity) * 100).toFixed(1) : '0.0',
     }
   })
 })

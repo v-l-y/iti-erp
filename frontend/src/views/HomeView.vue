@@ -53,8 +53,7 @@ const metricCards = computed(() => {
   if (!data.value) return []
   const d = data.value
   const capacity = Number(d.batches?.total_capacity ?? 0)
-  const approved = Number(d.batches?.total_approved_admissions ?? 0)
-  const seatsFree = Math.max(capacity - approved, 0)
+  const seatsFree = Math.max(capacity - Number(d.batches?.total_occupied_seats ?? 0), 0)
   return [
     { label: 'Total Trainees', value: formatNumber(d.students?.total_students), icon: 'pi pi-id-card', color: 'primary', link: '/admissions?tab=enrollment' },
     { label: 'Provisional Admissions', value: formatNumber(d.enrollments?.provisional_enrollments), icon: 'pi pi-hourglass', color: 'warn', link: '/admissions?tab=enrollment' },

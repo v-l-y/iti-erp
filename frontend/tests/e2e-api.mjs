@@ -744,6 +744,29 @@ async function testAdmissionReviewFixes() {
   const enrollmentId = approved.data?.fee_account?.enrollment_id;
   if (!assert(Boolean(enrollmentId), 'Review-fix fixture has a provisional enrollment')) return;
 
+  // The Principal approved this eligibility record: an edit after approval (by any role) may correct marks only.
+  const editApproved = (session, changes) => withCsrf(session.cookie, session.csrf,
+    `/api/institutes/${instituteId}/admissions/${newId}/resubmit`, { ...body, ...changes });
+  const record = body.qualifications[0];
+  for (const [name, session] of [['Principal', principalSession], ['Administrator', adminSession]]) {
+    for (const [label, qualification] of [
+      ['Equivalent', { ...record, subject_basis: 'EQUIVALENT', equivalence_basis: 'Order 1', mathematics_passed: null, science_passed: null }],
+      ['Appearing', { ...record, result_type: 'APPEARING', total_marks: null, obtained_marks: null, mathematics_passed: null, science_passed: null }],
+    ]) {
+      const refused = await editApproved(session, { qualifications: [qualification] });
+      assert(refused.status === 409 && refused.data?.error?.code === 'APPROVED_ELIGIBILITY_LOCKED',
+        `${name} cannot change the approved eligibility record to ${label}`, JSON.stringify(refused.data));
+    }
+  }
+  assertStatus(await editApproved(adminSession, { qualifications: [{ ...record, obtained_marks: 310 }] }), 200,
+    'Marks of an approved admission can be corrected');
+  const keptDeclaration = (await req(`/api/institutes/${instituteId}/admissions/${newId}`, { headers })).data?.data;
+  assert(Number(keptDeclaration?.declaration_accepted) === 1 && keptDeclaration?.declared_by_name === 'Review Fix Trainee'
+    && keptDeclaration?.declared_place === 'Patna' && keptDeclaration?.enrollment_status === 'PROVISIONAL',
+    'An edit keeps the declaration, declarant and place');
+
+  const seatsOf = async () => ((await req(`/api/institutes/${instituteId}/batches`, { headers })).data?.data || []).find(item => item.id === batch.id);
+  const seatsBefore = await seatsOf();
   const beforeWithdrawal = await req(`${reportPath}?limit=1`, { headers });
   const beforeWithdrawn = Number(beforeWithdrawal.data?.funnel?.withdrawn || 0);
   const beforeBatchWithdrawn = Number((beforeWithdrawal.data?.by_batch || []).find(item => item.batch_id === batch.id)?.withdrawn || 0);
@@ -757,6 +780,22 @@ async function testAdmissionReviewFixes() {
     'Funnel withdrawn count includes a post-approval enrollment withdrawal');
   assert(Number((afterWithdrawal.data?.by_batch || []).find(item => item.batch_id === batch.id)?.withdrawn) === beforeBatchWithdrawn + 1,
     'Batch funnel withdrawn count includes a post-approval enrollment withdrawal');
+
+  // Withdrawn while admissions are open: the seat is free, and the ended admission takes no DET stage, edit or pending list.
+  const seatsAfter = await seatsOf();
+  assert(withdrawal.data?.seat?.released === true && Number(seatsAfter?.occupied_seats) === Number(seatsBefore?.occupied_seats) - 1
+    && Number(seatsAfter?.released_seats) === Number(seatsBefore?.released_seats) + 1
+    && Number(seatsAfter?.approved_admissions) === Number(seatsBefore?.approved_admissions),
+    'Withdrawal before the closing date frees the seat');
+  const endedDet = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${newId}/portal-status`, {
+    portal_status: 'DET_UPLOADED', portal_reference: 'ENDED', state_registration_number: 'ENDED' + suffix,
+  });
+  assert(endedDet.status === 409 && endedDet.data?.error?.code === 'ENROLLMENT_ENDED', 'DET upload is refused after withdrawal');
+  const endedEdit = await editApproved(adminSession, {});
+  assert(endedEdit.status === 409 && endedEdit.data?.error?.code === 'ENROLLMENT_ENDED', 'Edit is refused after withdrawal');
+  const endedPending = await req(`/api/institutes/${instituteId}/admissions?pending_details=1`, { headers });
+  assert(endedPending.status === 200 && !(endedPending.data?.data || []).some(item => item.id === newId),
+    'A withdrawn admission leaves the pending-details list');
 
   // A correction is a non-approval review decision. It must record today's IST decision date and
   // its history row, rather than failing because the approval branch is the only one defining the date.

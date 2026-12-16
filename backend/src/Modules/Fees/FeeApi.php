@@ -483,7 +483,7 @@ final class FeeApi extends ApiModule
      * the admission date, so an account opened late still charges the rate that applied when the trainee joined.
      * The latest effective_from wins, then the higher version. Null when none covers the admission date.
      */
-    public static function structureForEnrollment(PDO $pdo, int $instituteId, int $enrollmentId): ?int
+    public static function structureForEnrollment(PDO $pdo, int $instituteId, int $enrollmentId, ?string $admissionDate = null): ?int
     {
         $stmt = $pdo->prepare(
             "SELECT f.id FROM enrollments e
@@ -493,10 +493,11 @@ final class FeeApi extends ApiModule
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN fee_structures f ON f.institute_id = e.institute_id AND f.cts_trade_id = u.cts_trade_id
              WHERE e.id = ? AND e.institute_id = ? AND f.status IN ('ACTIVE', 'INACTIVE') AND f.activated_at IS NOT NULL
-               AND f.effective_from <= a.admitted_on AND (f.effective_to IS NULL OR f.effective_to >= a.admitted_on)
+               AND f.effective_from <= COALESCE(CAST(? AS DATE), a.admitted_on)
+               AND (f.effective_to IS NULL OR f.effective_to >= COALESCE(CAST(? AS DATE), a.admitted_on))
              ORDER BY f.effective_from DESC, f.version_no DESC, f.id DESC LIMIT 1"
         );
-        $stmt->execute([$enrollmentId, $instituteId]);
+        $stmt->execute([$enrollmentId, $instituteId, $admissionDate, $admissionDate]);
         $id = $stmt->fetchColumn();
         return $id === false ? null : (int) $id;
     }

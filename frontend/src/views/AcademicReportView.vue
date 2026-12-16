@@ -161,6 +161,7 @@ const portalStats = computed(() => [
             <Column field="approved_admissions" header="Approved" :sortable="true" />
             <Column field="pending_admissions" header="Pending" :sortable="true" />
             <Column field="with_prn" header="With PRN" :sortable="true" />
+            <Column field="occupied_seats" header="Seats Occupied" :sortable="true" />
             <Column field="seat_capacity" header="Capacity" :sortable="true" />
             <Column field="training_start_date" header="Training Start" :sortable="true" />
             <Column field="training_period_end_date" header="Training End" :sortable="true" />
