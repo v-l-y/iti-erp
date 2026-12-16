@@ -65,14 +65,16 @@ try {
     )->fetchColumn();
     if ($apaarWithoutConsent > 0) throw new RuntimeException("{$apaarWithoutConsent} trainee(s) have an APAAR ID without recorded consent; resolve them first.");
     $apaarCheck = $db->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'students' AND CONSTRAINT_NAME = 'chk_student_apaar'")->fetchColumn();
-    if ($apaarCheck === false || !str_contains((string) $apaarCheck, 'apaar_consent')) {
+    if ($apaarCheck === false || !str_contains((string) $apaarCheck, 'apaar_consent')
+        || preg_match('/apaar_consent`?\s+is\s+not\s+null/i', (string) $apaarCheck) !== 1) {
         if ($apaarCheck !== false) $statements[] = 'ALTER TABLE students DROP CONSTRAINT chk_student_apaar';
-        $statements[] = "ALTER TABLE students ADD CONSTRAINT chk_student_apaar CHECK (apaar_id IS NULL OR (CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]' AND apaar_consent = TRUE))";
+        $statements[] = "ALTER TABLE students ADD CONSTRAINT chk_student_apaar CHECK (apaar_id IS NULL OR (apaar_consent IS NOT NULL AND apaar_consent = TRUE AND CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]'))";
     }
     if (!$constraint('students', 'chk_student_pin')) {
         $statements[] = "ALTER TABLE students ADD CONSTRAINT chk_student_pin CHECK ((perm_pin_code IS NULL OR perm_pin_code REGEXP '^[1-9][0-9]{5}\$') AND (corr_pin_code IS NULL OR corr_pin_code REGEXP '^[1-9][0-9]{5}\$'))";
     }
-    if (!$tableExists('student_qualifications')) {
+    $qualificationsExisted = $tableExists('student_qualifications');
+    if (!$qualificationsExisted) {
         $statements[] = "CREATE TABLE student_qualifications (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
@@ -91,8 +93,17 @@ try {
         REFERENCES students(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_student_qualification_marks CHECK
         ((total_marks IS NULL AND obtained_marks IS NULL)
-         OR (total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks))
+         OR (total_marks IS NOT NULL AND obtained_marks IS NOT NULL
+             AND total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
+    } else {
+        $marksCheck = $db->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'student_qualifications' AND CONSTRAINT_NAME = 'chk_student_qualification_marks'")->fetchColumn();
+        if ($marksCheck === false) {
+            $statements[] = 'ALTER TABLE student_qualifications ADD CONSTRAINT chk_student_qualification_marks CHECK ((total_marks IS NULL AND obtained_marks IS NULL) OR (total_marks IS NOT NULL AND obtained_marks IS NOT NULL AND total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks))';
+        } elseif (preg_match('/obtained_marks`?\s+is\s+not\s+null/i', (string) $marksCheck) !== 1) {
+            $statements[] = 'ALTER TABLE student_qualifications DROP CONSTRAINT chk_student_qualification_marks';
+            $statements[] = 'ALTER TABLE student_qualifications ADD CONSTRAINT chk_student_qualification_marks CHECK ((total_marks IS NULL AND obtained_marks IS NULL) OR (total_marks IS NOT NULL AND obtained_marks IS NOT NULL AND total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks))';
+        }
     }
     if ($column('admissions', 'application_number') === null) $statements[] = 'ALTER TABLE admissions ADD COLUMN application_number VARCHAR(30) NULL AFTER batch_id';
     $previous = 'prn';
@@ -112,6 +123,40 @@ try {
     }
     if (!$constraint('admissions', 'chk_admission_declaration')) {
         $statements[] = 'ALTER TABLE admissions ADD CONSTRAINT chk_admission_declaration CHECK (declaration_accepted = FALSE OR (declared_by IS NOT NULL AND declared_by_name IS NOT NULL AND declared_on IS NOT NULL))';
+    }
+
+    // upgrade-admission-official-fields.php staged the legacy address and 10th/SSC values before dropping
+    // those columns. Move them into the final structures rather than losing them (the staging table is
+    // written only when the old columns exist, so an upgraded database with nothing staged is a no-op).
+    $legacyExists = (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'legacy_student_admission_data'")->fetchColumn();
+    if ($legacyExists) {
+        $statements[] = "UPDATE students s
+            JOIN legacy_student_admission_data l ON l.student_id = s.id AND l.institute_id = s.institute_id
+            SET s.perm_address_line = COALESCE(s.perm_address_line, NULLIF(TRIM(l.address_line), '')),
+                s.perm_district = COALESCE(s.perm_district, NULLIF(TRIM(l.address_district), '')),
+                s.perm_state = COALESCE(s.perm_state, NULLIF(TRIM(l.address_state), '')),
+                s.perm_pin_code = COALESCE(s.perm_pin_code, NULLIF(TRIM(l.address_pin_code), ''))
+            WHERE l.address_line IS NOT NULL OR l.address_district IS NOT NULL OR l.address_state IS NOT NULL OR l.address_pin_code IS NOT NULL";
+        $statements[] = "INSERT IGNORE INTO student_qualifications
+            (institute_id, student_id, qualification_level, subject_basis, board_university, roll_number, passing_year, total_marks, obtained_marks)
+            SELECT l.institute_id, l.student_id, '10TH',
+                CASE l.tenth_subject_basis
+                    WHEN 'SCIENCE_MATHEMATICS' THEN 'SCIENCE_MATHEMATICS'
+                    WHEN 'SAME_SECTOR_VOCATIONAL' THEN 'VOCATIONAL_SAME_SECTOR'
+                    WHEN 'NEITHER' THEN 'OTHER'
+                    ELSE CASE WHEN l.tenth_science_mathematics = 1 THEN 'SCIENCE_MATHEMATICS' ELSE 'OTHER' END
+                END,
+                l.tenth_board, l.tenth_roll_number, l.tenth_passing_year,
+                CASE WHEN l.tenth_marks_percentage IS NOT NULL AND l.tenth_marks_percentage BETWEEN 0 AND 100 THEN 100.00 ELSE NULL END,
+                CASE WHEN l.tenth_marks_percentage IS NOT NULL AND l.tenth_marks_percentage BETWEEN 0 AND 100 THEN l.tenth_marks_percentage ELSE NULL END
+            FROM legacy_student_admission_data l
+            WHERE l.tenth_board IS NOT NULL AND TRIM(l.tenth_board) <> ''
+              AND l.tenth_roll_number IS NOT NULL AND TRIM(l.tenth_roll_number) <> ''
+              AND l.tenth_passing_year IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM student_qualifications q
+                  WHERE q.institute_id = l.institute_id AND q.student_id = l.student_id AND q.qualification_level = '10TH')";
+        $statements[] = 'DROP TABLE legacy_student_admission_data';
+        echo "Legacy student address and 10th/SSC data will be moved into the final columns and student_qualifications.\n";
     }
 
     foreach ($statements as $sql) {

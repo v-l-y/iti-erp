@@ -77,6 +77,8 @@ export function requiredDocuments(a) {
     if (a.admission_source === 'ITICAT_COUNSELLING') docs.push({ hindi: 'आवंटन पत्र', name: 'Allotment letter', rule: 'Required: ITICAT counselling admission' })
   }
   docs.push({ hindi: 'आधार की प्रति', name: 'Aadhaar copy', rule: yes(a.aadhaar_not_available) ? 'Not applicable (no Aadhaar: SIDH non-Aadhaar route)' : 'Required' })
+  // D2 (4 December 2026): whenever an APAAR ID is given, the signed consent form is part of the printed checklist.
+  if (a.apaar_id) docs.push({ hindi: 'हस्ताक्षरित APAAR सहमति फ़ॉर्म', name: 'Signed APAAR consent form', rule: 'Required' })
   docs.push({ hindi: 'मेडिकल फिटनेस प्रमाण-पत्र', name: 'Medical fitness certificate', rule: 'If received (not required for approval)' })
   docs.push({ hindi: 'चरित्र प्रमाण-पत्र / स्थानांतरण (TC)', name: 'Character certificate / Transfer (school leaving) certificate', rule: 'Required' })
   docs.push({ hindi: 'हस्ताक्षर किया प्रवेश वचन-पत्र', name: 'Signed admission undertaking', rule: 'Required' })
@@ -180,7 +182,7 @@ export function admissionFormHtml(d) {
     ['Hostel required / छात्रावास चाहिए', d.hostel_required === null || d.hostel_required === undefined ? '-' : yes(d.hostel_required) ? 'Yes' : 'No'], ['Admission undertaking / प्रवेश वचन-पत्र', Number(d.admission_undertaking) ? 'Signed undertaking on file (text below) / हस्ताक्षर किया जमा है' : 'To be signed below / नीचे हस्ताक्षर करें'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
   <div class="keep"><p><strong>Undertaking / वचन-पत्र.</strong> I undertake that / मैं वचन देता/देती हूँ कि:</p><ol>${UNDERTAKING_POINTS.map((point, i) => `<li>${esc(point)} <span class="hi">· ${esc(UNDERTAKING_HINDI[i])}</span></li>`).join('')}</ol></div>
   ${section('7. Identity, bank & digital verification / पहचान, बैंक और डिजिटल सत्यापन', [['Aadhaar number / आधार नंबर', yes(d.aadhaar_not_available) ? 'No Aadhaar (SIDH non-Aadhaar route)' : d.uid_masked || 'Not given'],
-    ['Bank account (DBT) / बैंक खाता', d.bank_account_number ? `${d.bank_account_holder} · ${d.bank_name} · IFSC ${d.bank_ifsc} · A/c ${d.bank_account_number}` : 'Not given'], ['APAAR ID / अपार आईडी', d.apaar_id ? `${d.apaar_id} (consent recorded)` : 'Not given'], ['SIDH status / SIDH की स्थिति', codeLabel(d.portal_status)]])}
+    ['Bank account (DBT) / बैंक खाता', d.bank_account_number ? `${d.bank_account_holder} · ${d.bank_name} · IFSC ${d.bank_ifsc} · A/c ${d.bank_account_number}` : 'Not given'], ['APAAR ID / अपार आईडी', d.apaar_id ? `${d.apaar_id} (consent recorded${d.apaar_consent_form_reference ? `; form ${d.apaar_consent_form_reference} signed by ${codeLabel(d.apaar_consent_signed_by) || '-'} on ${date(d.apaar_consent_signed_at)}` : ''})` : 'Not given'], ['SIDH status / SIDH की स्थिति', codeLabel(d.portal_status)]])}
   <h2>${bi('8. Documents to attach with this form / साथ लगाने वाले दस्तावेज़')}</h2><table class="docs">${docs}</table>
   <div class="keep"><h2>${bi('9. Declaration · घोषणा')}</h2><p>I confirm that / मैं पुष्टि करता/करती हूँ कि:</p><ol>${DECLARATION_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>
   <p><strong>Anti-ragging undertaking · रैगिंग विरोधी वचन-पत्र.</strong></p><ol>${ANTI_RAGGING_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>

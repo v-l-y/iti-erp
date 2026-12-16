@@ -8,6 +8,9 @@ declare(strict_types=1);
 //   php backend/bin/upgrade-admission-official-fields.php --database=<name>                       preview
 //   php backend/bin/upgrade-admission-official-fields.php --database=<name> --apply --backup-dir=<dir>
 // --apply first writes every value it will drop to <dir>/admission-official-fields-<time>.json (outside the web root).
+// The same apply also copies the legacy address and 10th/SSC values to legacy_student_admission_data before
+// dropping them; upgrade-admission-form-baseline.php moves them into the final address columns and
+// student_qualifications and removes the staging table. A preview creates nothing.
 // It refuses, before any change, while trainees still have the Bihar categories EBC or BC: their SIDH category must be
 // recorded from the trainee's documents under the applicable State instructions; no mapping is guessed.
 if (PHP_SAPI !== 'cli') exit(2);
@@ -16,6 +19,7 @@ require_once __DIR__ . '/../src/Core/bootstrap.php';
 const STUDENT_COLUMNS = ['address_line', 'address_district', 'address_state', 'address_pin_code', 'tenth_board', 'tenth_roll_number',
     'tenth_passing_year', 'tenth_marks_percentage', 'tenth_science_mathematics', 'tenth_subject_basis'];
 const ADMISSION_COLUMNS = ['recorded_admission_reference', 'active_admission_undertaking_received'];
+const LEGACY_TABLE = 'legacy_student_admission_data';
 
 try {
     $apply = false;
@@ -83,6 +87,30 @@ try {
         echo $sql, ";\n";
         if ($apply) $db->exec($sql);
     };
+    // Preserve the legacy address and 10th/SSC values until upgrade-admission-form-baseline.php has created
+    // the final students address columns and student_qualifications table (step 19 in DEPLOYMENT.md).
+    if ($studentColumns !== []) {
+        $legacyExists = (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='" . LEGACY_TABLE . "'")->fetchColumn();
+        if (!$legacyExists) {
+            $run('CREATE TABLE ' . LEGACY_TABLE . " (
+                student_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+                institute_id BIGINT UNSIGNED NOT NULL,
+                address_line VARCHAR(255) NULL,
+                address_district VARCHAR(100) NULL,
+                address_state VARCHAR(100) NULL,
+                address_pin_code CHAR(6) NULL,
+                tenth_board VARCHAR(150) NULL,
+                tenth_roll_number VARCHAR(50) NULL,
+                tenth_passing_year SMALLINT UNSIGNED NULL,
+                tenth_marks_percentage DECIMAL(5,2) NULL,
+                tenth_science_mathematics BOOLEAN NULL,
+                tenth_subject_basis ENUM('SCIENCE_MATHEMATICS','SAME_SECTOR_VOCATIONAL','NEITHER') NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        }
+        $select = array_map(static fn(string $column): string => in_array($column, $studentColumns, true) ? "`{$column}`" : 'NULL', STUDENT_COLUMNS);
+        $run('INSERT IGNORE INTO ' . LEGACY_TABLE . ' (student_id, institute_id, ' . implode(', ', STUDENT_COLUMNS) . ')
+            SELECT id, institute_id, ' . implode(', ', $select) . ' FROM students ORDER BY id');
+    }
     if ($studentColumns) {
         $run('ALTER TABLE students ' . implode(', ', array_map(static fn(string $c) => "DROP COLUMN {$c}", $studentColumns)));
     }

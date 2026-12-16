@@ -18,7 +18,7 @@ backend eligibility checks they feed. The nine-section form structure is kept.
 
 | ID | Change | Priority | Status | Where |
 |----|--------|----------|--------|-------|
-| ADM-01 | Highest qualification equals the highest recorded qualification | P1 | Done: `HIGHEST_QUALIFICATION_NOT_RECORDED` (with the existing `QUALIFICATION_ABOVE_HIGHEST`) | API `validateQualifications()`; form `qualificationError()` |
+| ADM-01 | Highest qualification equals the highest recorded qualification | P1 | Superseded 12 December 2026: highest qualification is optional; left blank, the highest recorded qualification is saved. `HIGHEST_QUALIFICATION_NOT_RECORDED` is retired; only `QUALIFICATION_ABOVE_HIGHEST` remains. | API `validateQualifications()`; form `qualificationError()` |
 | ADM-02 | Mathematics result per qualification record | P1 | Done: `student_qualifications.mathematics_passed` | schema, API, form, view, print |
 | ADM-03 | Science result per qualification record | P1 | Done: `student_qualifications.science_passed` | as ADM-02 |
 | ADM-04 | Subject requirement from the CTS Trade Master | P1 | Done: fields shown and enforced only for `SCIENCE_MATHEMATICS` trades; `SUBJECT_RESULT_REQUIRED` / `TRADE_SUBJECTS_NOT_MET` on capture, correction and approval | API `requireTradeEntry()` |

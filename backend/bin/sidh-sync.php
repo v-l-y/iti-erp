@@ -279,7 +279,7 @@ final class SidhSyncCommand
 
         $select = 'SELECT a.id, a.institute_id, a.admission_status, a.portal_status, a.portal_return_stage, a.portal_reference,
                           a.verification_status, a.prn, a.state_registration_number, a.admission_source,
-                          a.admission_undertaking, a.anti_ragging_undertaking, st.email
+                          a.admission_undertaking, a.anti_ragging_undertaking, a.portal_updated_by, a.created_by, st.email
                    FROM admissions a
                    JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
                    WHERE a.id = ? AND a.institute_id = ?';
@@ -299,7 +299,12 @@ final class SidhSyncCommand
             if (!$decision['ok']) {
                 throw new RuntimeException("{$decision['code']}: {$decision['message']} (SRN {$srn})");
             }
+            $enrollmentStmt = $this->pdo->prepare('SELECT id, status FROM enrollments WHERE institute_id = ? AND admission_id = ?');
+            $enrollmentStmt->execute([(int) $current['institute_id'], (int) $current['id']]);
+            $enrollment = $enrollmentStmt->fetch();
+            $needsConfirmation = $portalStatus === 'SIDH_VERIFIED' && $enrollment && $enrollment['status'] === 'PROVISIONAL';
             $changes = $this->describeChanges($current, $decision, $portalStatus, $portalReference);
+            if ($needsConfirmation) $changes[] = 'enrollment confirmed';
             if ($changes === []) {
                 if ($verbose) fwrite(STDOUT, "No changes for SRN: {$srn}\n");
                 return 'skipped';
@@ -334,18 +339,29 @@ final class SidhSyncCommand
                 throw new RuntimeException("{$decision['code']}: {$decision['message']} (SRN {$srn})");
             }
 
+            $enrollmentStmt = $this->pdo->prepare(
+                'SELECT id, status FROM enrollments WHERE institute_id = ? AND admission_id = ? FOR UPDATE'
+            );
+            $enrollmentStmt->execute([(int) $current['institute_id'], (int) $current['id']]);
+            $enrollment = $enrollmentStmt->fetch();
+            $needsConfirmation = $portalStatus === 'SIDH_VERIFIED' && $enrollment && $enrollment['status'] === 'PROVISIONAL';
+
             $changes = $this->describeChanges($current, $decision, $portalStatus, $portalReference);
-            if ($changes === []) {
+            if ($changes === [] && !$needsConfirmation) {
                 $this->pdo->commit();
                 if ($verbose) fwrite(STDOUT, "No changes for SRN: {$srn}\n");
                 return 'skipped';
             }
+            if ($needsConfirmation) $changes[] = 'enrollment confirmed';
 
-            if ($portalStatus === 'SIDH_VERIFIED') {
+            if ($needsConfirmation) {
+                // The trusted sync has no signed-in user. Attribute the confirmation to the staff user who
+                // last recorded a portal stage for this admission, or to the staff member who created it.
+                $confirmedBy = (int) (($current['portal_updated_by'] ?? null) ?: $current['created_by']);
                 $this->pdo->prepare(
-                    "UPDATE enrollments SET status = 'ACTIVE', confirmed_at = UTC_TIMESTAMP()
+                    "UPDATE enrollments SET status = 'ACTIVE', confirmed_at = UTC_TIMESTAMP(), confirmed_by = ?
                      WHERE institute_id = ? AND admission_id = ? AND status = 'PROVISIONAL'"
-                )->execute([(int) $current['institute_id'], (int) $current['id']]);
+                )->execute([$confirmedBy, (int) $current['institute_id'], (int) $current['id']]);
             }
             $update = $this->pdo->prepare(
                 'UPDATE admissions SET portal_status = ?, portal_reference = ?, portal_updated_at = UTC_TIMESTAMP(),
@@ -416,9 +432,11 @@ final class SidhSyncCommand
     }
 }
 
-try {
-    (new SidhSyncCommand())->run(array_slice($argv, 1));
-} catch (Throwable $error) {
-    fwrite(STDERR, $error->getMessage() . PHP_EOL);
-    exit(1);
+if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
+    try {
+        (new SidhSyncCommand())->run(array_slice($argv, 1));
+    } catch (Throwable $error) {
+        fwrite(STDERR, $error->getMessage() . PHP_EOL);
+        exit(1);
+    }
 }

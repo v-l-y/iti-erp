@@ -17,6 +17,7 @@ const data = ref(null)
 const activeTab = ref('funnel')
 const filters = ref({ batch_id: '', status: '', portal_status: '', date_from: '', date_to: '', q: '' })
 const pagination = ref({ page: 1, limit: 50, total: 0 })
+const sorting = ref({ field: '', order: null })
 const tableFirst = computed(() => (pagination.value.page - 1) * pagination.value.limit)
 let requestVersion = 0
 
@@ -42,6 +43,10 @@ async function loadReport() {
     error.value = ''
     const params = new URLSearchParams()
     Object.entries(filters.value).forEach(([k, v]) => { if (v) params.set(k, v) })
+    if (sorting.value.field && sorting.value.order) {
+      params.set('sort_field', sorting.value.field)
+      params.set('sort_order', sorting.value.order === 1 ? 'asc' : 'desc')
+    }
     params.set('limit', String(pagination.value.limit))
     params.set('offset', String((pagination.value.page - 1) * pagination.value.limit))
     const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/admission-report?${params.toString()}`)
@@ -108,7 +113,7 @@ const conversionRates = computed(() => {
     { label: 'Fee Account Rate', value: formatPercent(f.fee_account_opened, f.approved), tone: 'text-cyan-500' },
     { label: 'SIDH Verification Rate', value: formatPercent(f.portal_verified, f.approved), tone: 'text-green-500' },
     { label: 'Rejection Rate', value: formatPercent(f.rejected, f.total_applications), tone: 'text-red-500' },
-    { label: 'Withdrawal Rate', value: formatPercent(f.withdrawn + f.cancelled, f.total_applications), tone: 'text-color-secondary' },
+    { label: 'Withdrawal Rate', value: formatPercent(Number(f.withdrawn) + Number(f.cancelled), f.total_applications), tone: 'text-color-secondary' },
   ]
 })
 
@@ -136,6 +141,11 @@ function goToPage(event) {
   loadReport()
 }
 function applyFilters() {
+  pagination.value.page = 1
+  loadReport()
+}
+function sortApplications(event) {
+  sorting.value = { field: event.sortField || '', order: event.sortOrder || null }
   pagination.value.page = 1
   loadReport()
 }
@@ -358,7 +368,7 @@ function openApplication(id) {
             </div>
           </div>
 
-          <DataTable :value="data.applications" responsive-layout="scroll" :loading="loading" :lazy="true" :first="tableFirst" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[25, 50, 100]" @page="goToPage">
+          <DataTable :value="data.applications" responsive-layout="scroll" :loading="loading" :lazy="true" :first="tableFirst" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[25, 50, 100]" :sort-field="sorting.field || null" :sort-order="sorting.order" @sort="sortApplications" @page="goToPage">
             <Column field="application_number" header="App Number" :sortable="true" style="width: 160px" />
             <Column field="full_name" header="Trainee" :sortable="true" />
             <Column field="mobile_number" header="Mobile" :sortable="true" style="width: 130px" />

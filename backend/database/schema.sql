@@ -702,9 +702,11 @@ CREATE TABLE students (
         (CHAR_LENGTH(mobile_number) = 10 AND mobile_number NOT REGEXP '[^0-9]'),
     CONSTRAINT chk_student_uid CHECK
         ((uid_cipher IS NULL AND uid_hash IS NULL AND uid_last4 IS NULL)
-         OR (uid_cipher IS NOT NULL AND CHAR_LENGTH(uid_hash) = 64 AND uid_last4 REGEXP '^[0-9]{4}$')),
+         OR (uid_cipher IS NOT NULL AND uid_hash IS NOT NULL AND CHAR_LENGTH(uid_hash) = 64
+             AND uid_last4 IS NOT NULL AND uid_last4 REGEXP '^[0-9]{4}$')),
     CONSTRAINT chk_student_apaar CHECK
-        (apaar_id IS NULL OR (CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]' AND apaar_consent = TRUE)),
+        (apaar_id IS NULL OR (apaar_consent IS NOT NULL AND apaar_consent = TRUE
+            AND CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]')),
     CONSTRAINT chk_student_pin CHECK
         ((perm_pin_code IS NULL OR perm_pin_code REGEXP '^[1-9][0-9]{5}$') AND (corr_pin_code IS NULL OR corr_pin_code REGEXP '^[1-9][0-9]{5}$')),
     CONSTRAINT chk_student_pwd_category CHECK
@@ -784,7 +786,8 @@ CREATE TABLE student_qualifications (
         REFERENCES students(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_student_qualification_marks CHECK
         ((total_marks IS NULL AND obtained_marks IS NULL)
-         OR (total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks)),
+         OR (total_marks IS NOT NULL AND obtained_marks IS NOT NULL
+             AND total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks)),
     CONSTRAINT chk_student_qualification_basis CHECK
         ((subject_basis = 'VOCATIONAL_SAME_SECTOR') = (vocational_subject IS NOT NULL AND vocational_sector IS NOT NULL)
          AND (subject_basis = 'EQUIVALENT') = (equivalence_basis IS NOT NULL)),
@@ -983,6 +986,10 @@ CREATE TABLE admissions (
          OR (portal_status <> 'SENT_BACK' AND portal_return_stage IS NULL)),
     CONSTRAINT chk_admission_verified_prn CHECK
         (verification_status <> 'VERIFIED' OR prn IS NOT NULL),
+    CONSTRAINT chk_admission_portal_approved CHECK
+        (portal_status = 'NOT_TRACKED' OR admission_status = 'APPROVED'),
+    CONSTRAINT chk_admission_portal_verified_state CHECK
+        (portal_status <> 'SIDH_VERIFIED' OR (verification_status = 'VERIFIED' AND prn IS NOT NULL AND TRIM(prn) <> '')),
     CONSTRAINT chk_admission_decision_date CHECK
         ((admission_status = 'PENDING' AND decision_on IS NULL)
          OR (admission_status <> 'PENDING' AND decision_on IS NOT NULL)),
@@ -1022,7 +1029,10 @@ CREATE TABLE admission_portal_history (
     CONSTRAINT fk_admission_portal_history_admission FOREIGN KEY (institute_id, admission_id)
         REFERENCES admissions(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_admission_portal_history_actor FOREIGN KEY (recorded_by)
-        REFERENCES users(id) ON DELETE RESTRICT
+        REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_admission_portal_history_return CHECK
+        ((portal_status = 'SENT_BACK' AND return_stage IS NOT NULL)
+         OR (portal_status <> 'SENT_BACK' AND return_stage IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE sidh_sync_log (

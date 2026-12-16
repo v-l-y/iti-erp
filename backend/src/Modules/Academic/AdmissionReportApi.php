@@ -18,8 +18,8 @@ final class AdmissionReportApi extends ApiModule
                 SUM(CASE WHEN a.admission_status = 'CORRECTION_REQUIRED' THEN 1 ELSE 0 END) AS correction_required,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
                 SUM(CASE WHEN a.admission_status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
-                SUM(CASE WHEN a.admission_status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn,
-                SUM(CASE WHEN a.admission_status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled,
+                SUM(CASE WHEN a.admission_status = 'WITHDRAWN' OR e.status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn,
+                SUM(CASE WHEN a.admission_status = 'CANCELLED' OR e.status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled,
                 SUM(CASE WHEN a.portal_status = 'NOT_TRACKED' THEN 1 ELSE 0 END) AS portal_not_tracked,
                 SUM(CASE WHEN a.portal_status = 'SENT_BACK' THEN 1 ELSE 0 END) AS portal_sent_back,
                 SUM(CASE WHEN a.portal_status = 'DET_UPLOADED' THEN 1 ELSE 0 END) AS portal_det_uploaded,
@@ -47,8 +47,8 @@ final class AdmissionReportApi extends ApiModule
                 SUM(CASE WHEN a.admission_status = 'CORRECTION_REQUIRED' THEN 1 ELSE 0 END) AS correction_required,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
                 SUM(CASE WHEN a.admission_status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
-                SUM(CASE WHEN a.admission_status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn,
-                SUM(CASE WHEN a.admission_status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled,
+                SUM(CASE WHEN a.admission_status = 'WITHDRAWN' OR e.status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn,
+                SUM(CASE WHEN a.admission_status = 'CANCELLED' OR e.status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled,
                 SUM(CASE WHEN a.portal_status = 'NOT_TRACKED' THEN 1 ELSE 0 END) AS portal_not_tracked,
                 SUM(CASE WHEN a.portal_status = 'SENT_BACK' THEN 1 ELSE 0 END) AS portal_sent_back,
                 SUM(CASE WHEN a.portal_status = 'DET_UPLOADED' THEN 1 ELSE 0 END) AS portal_det_uploaded,
@@ -77,7 +77,7 @@ final class AdmissionReportApi extends ApiModule
 
         // --- Funnel by Month (application created_at) ---
         $byMonth = $pdo->prepare(
-            "SELECT DATE_FORMAT(a.created_at, '%Y-%m') AS month,
+            "SELECT DATE_FORMAT(CONVERT_TZ(a.created_at, '+00:00', '+05:30'), '%Y-%m') AS month,
                     COUNT(*) AS total,
                     SUM(CASE WHEN a.admission_status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
                     SUM(CASE WHEN a.admission_status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
@@ -109,12 +109,13 @@ final class AdmissionReportApi extends ApiModule
 
         $dateFrom = $this->request->query('date_from');
         if ($dateFrom && DateValue::isValid($dateFrom)) {
-            $where[] = 'DATE(a.created_at) >= ?'; $params[] = $dateFrom;
+            // Dates are the IST calendar dates shown in the report; stored timestamps are UTC.
+            $where[] = "DATE(CONVERT_TZ(a.created_at, '+00:00', '+05:30')) >= ?"; $params[] = $dateFrom;
         }
 
         $dateTo = $this->request->query('date_to');
         if ($dateTo && DateValue::isValid($dateTo)) {
-            $where[] = 'DATE(a.created_at) <= ?'; $params[] = $dateTo;
+            $where[] = "DATE(CONVERT_TZ(a.created_at, '+00:00', '+05:30')) <= ?"; $params[] = $dateTo;
         }
 
         $search = $this->request->query('q');
@@ -127,6 +128,22 @@ final class AdmissionReportApi extends ApiModule
         $whereSql = implode(' AND ', $where);
         $limit = (int) ($this->request->query('limit') ?? '50');
         $offset = (int) ($this->request->query('offset') ?? '0');
+        // Lazy tables sort on the server. Only these columns may appear in ORDER BY; everything else
+        // (including unknown or missing parameters) keeps the newest-applications-first default.
+        $sortFields = [
+            'application_number' => 'a.application_number', 'full_name' => 'st.full_name',
+            'mobile_number' => 'st.mobile_number', 'email' => 'st.email', 'batch_code' => 'b.batch_code',
+            'trade_name' => 't.trade_name', 'admission_status' => 'a.admission_status',
+            'portal_status' => 'a.portal_status', 'prn' => 'a.prn',
+            'state_registration_number' => 'a.state_registration_number', 'admitted_on' => 'a.admitted_on',
+            'created_at' => 'a.created_at', 'enrollment_status' => 'e.status', 'fee_account_status' => 'f.account_status',
+        ];
+        $sortField = $this->request->query('sort_field');
+        $sortOrder = strtolower((string) ($this->request->query('sort_order') ?? 'desc'));
+        $direction = $sortOrder === 'asc' ? 'ASC' : 'DESC';
+        $orderBy = is_string($sortField) && isset($sortFields[$sortField])
+            ? "{$sortFields[$sortField]} {$direction}, a.id {$direction}"
+            : 'a.created_at DESC, a.id DESC';
 
         $listSql = "SELECT a.id, a.application_number, a.admission_status, a.portal_status, a.portal_return_stage, a.prn,
                            a.state_registration_number, a.admitted_on, a.created_at,
@@ -144,7 +161,7 @@ final class AdmissionReportApi extends ApiModule
                     LEFT JOIN enrollments e ON e.admission_id = a.id AND e.institute_id = a.institute_id
                     LEFT JOIN student_fee_accounts f ON f.enrollment_id = e.id AND f.institute_id = e.institute_id
                     WHERE {$whereSql}
-                    ORDER BY a.created_at DESC LIMIT ? OFFSET ?";
+                    ORDER BY {$orderBy} LIMIT ? OFFSET ?";
 
         $params[] = $limit; $params[] = $offset;
         $listStmt = $pdo->prepare($listSql);

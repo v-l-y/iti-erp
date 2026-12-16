@@ -1,0 +1,112 @@
+// Pure Node checks for the admission form's client-side review fixes (no browser or database needed).
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { bilingual, bilingualText } from '../src/lib/admissionHindi.js'
+
+let checks = 0
+const ok = (condition, label) => {
+  assert.ok(condition, label)
+  checks++
+}
+
+// Every active validation message (including the new parity and portal messages) must carry a Hindi half.
+const messages = [
+  'Use letters, digits, / and - only.', 'ITICAT rank is a whole number.', '10 digits (6-9 first), different from primary mobile.',
+  'Use English letters only (e.g. Indian).', 'Certificate issue date cannot be after admission date.', 'Enter 1 to 100.',
+  'Enter the date the consent form was signed (not in the future).', 'IFSC must be 11 characters (e.g. SBIN0001234).',
+  'Account number must be 9 to 18 digits.', 'Provide all four bank details or leave all blank.', 'Account numbers do not match.',
+  'RCG applies only to female trainees.', 'SC must match in both SIDH and Bihar reservation categories.',
+  'ST must match in both SIDH and Bihar reservation categories.', 'Bihar EWS requires SIDH category General with EWS = Yes.',
+  'Enter a valid email address.', 'The applicant or guardian must accept the declaration.',
+  'A trainee under 18 needs the signed consent form to give an APAAR ID; leave APAAR ID blank until then.',
+  'APAAR ID must be 12 digits.', 'APAAR ID can be saved only with the trainee’s separate consent.',
+  'Use 20 characters or fewer.', 'Use 30 characters or fewer.', 'Use 50 characters or fewer.', 'Use 99 characters or fewer.',
+  'Use 100 characters or fewer.', 'Use 150 characters or fewer.', 'Use 191 characters or fewer.', 'Use 254 characters or fewer.',
+  'Trainee must be older than 14 on 17 August 2026.', 'Passing year must be between 2008 and 2026.',
+  'Data Entry Operator requires a minimum age of 14 years on the session start date 2026-08-17.',
+  'Data Entry Operator allows a maximum age of 25 years on the session start date 2026-08-17.',
+  'Data Entry Operator requires Science and Mathematics passed; Mathematics not passed.',
+  'Data Entry Operator requires 10th class examination passed.',
+  'Data Entry Operator requires Science and Mathematics, a vocational subject in the same sector, or an equivalent qualification.',
+  'An Other qualification counts for trade eligibility only as an equivalent qualification.',
+  'A Diploma is accepted for a 12th-entry trade only as an equivalent qualification.',
+  'Enter the vocational subject.', 'Enter the sector of the vocational subject.', 'Enter the basis of equivalence.',
+  'Choose whether Mathematics was passed.', 'Choose whether Science was passed.',
+  'Enter the name of the Other qualification.', 'Enter the name of the board / university.',
+  'Enter the roll number or the certificate number.', 'Enter both total and obtained marks, or neither.', 'Obtained marks cannot exceed total marks.',
+  'Qualification name: 100 characters or fewer.', 'Board / University: 150 characters or fewer.', 'School / institute: 150 characters or fewer.',
+  'Roll code: 20 characters or fewer.', 'Roll number: 50 characters or fewer.', 'Certificate number: 50 characters or fewer.', 'Grade: 20 characters or fewer.',
+  'Vocational subject: 150 characters or fewer.', 'Sector of the vocational subject: 100 characters or fewer.', 'Basis of equivalence: 200 characters or fewer.',
+  'CGPA must be greater than 0 and at most 10.', 'This level is already recorded in another card.',
+  'Enter the Science marks of the 10th, obtained and total.', 'Enter the Mathematics marks of the 10th, obtained and total.',
+  'Science marks: obtained marks cannot exceed total marks.', 'Mathematics marks: obtained marks cannot exceed total marks.',
+  'Science marks: total marks must be at most 999.99.', 'Mathematics marks: total marks must be at most 999.99.',
+  'Science: marks below 30% cannot be marked Passed.', 'Mathematics: marks below 30% cannot be marked Passed.',
+  'Total marks must be between 0.01 and 99999.99.',
+  'Choose whether DET or SIDH sent the record back.', 'Record the trainee’s email first: DET upload and SIDH registration need it.',
+  'Enter the official PRN.', 'Use letters and numbers only, up to 30 characters.', 'Enter the SRN issued by the DET portal.',
+  'The recorded PRN is retained. Resolve discrepancies through the official SIDH process.',
+  'The recorded State Registration Number is retained. Resolve discrepancies through the state portal.',
+  'SIDH verification is final: its PRN is retained and the stage cannot leave SIDH_VERIFIED.',
+  'A return can be recorded only after the DET upload.', 'Record the DET upload and SRN before SIDH verification.',
+  'DET upload can follow local approval or a returned record, not SIDH verification.',
+  'Resubmit the returned application before making this decision.', 'Resolve this correction through Bihar DET or SIDH.',
+  'Check the vocational or equivalent qualification against the certificate, then choose Yes.', 'Describe the correction required.', 'Give the reason for this decision.',
+  'SIDH verification and the official PRN are required before this provisional enrollment can be completed.',
+  'Clear the PWD category when disability is No', 'Show the other 2 fields', 'Show fewer', 'This field is required',
+  'Enter a valid number', 'Must not be negative', 'Enter a 6-digit PIN code.', 'Enter a 10-digit mobile number',
+  'Enter a 12-digit Aadhaar number starting with 2-9', 'Use letters and numbers only', 'Enter a valid email address',
+  'Use 99 characters or fewer', 'Select a PWD category', 'Date of birth cannot be after the admission date.',
+  'Enter a 6-digit PIN code.', '1 field to fix', '3 fields to fix',
+  'This batch is not affiliated under DST. Choose Regular (CTS).', 'This batch is affiliated under DST. Choose DST.',
+  'EWS applies only to the General (unreserved) category.',
+  'Enter a date within the intake admission window and no later than today.',
+  'Enter a valid 12-digit Aadhaar number (first digit 2-9, valid check digit).',
+  'The result of the qualification used for trade eligibility is awaited. Record the result (edit the application) before approving it.',
+  'Qualification #1 (10th): Board / University: 150 characters or fewer.',
+  'Qualification #1 (10th): Level, subjects, board / university and passing year are required.',
+  'Qualification #1 (10th): Choose whether Mathematics was passed.',
+  'Qualification #1 (10th): Enter the vocational subject.',
+  'Qualification #1 (10th): Vocational subject: 150 characters or fewer.',
+  'Qualification #1 (10th): Passing year must be between 2008 and 2026.',
+  'Qualification #1 (10th): Total marks must be between 0.01 and 99999.99.',
+  'Qualification #1 (10th): Science: marks below 30% cannot be marked Passed.',
+  'Qualification #1 (Other): Enter the name of the Other qualification.',
+  'CTS Session 2026 uses session code 82026.', '"31/02/2026" is invalid. Enter a date in DD/MM/YYYY format.',
+]
+for (const message of messages) ok(/[\u0900-\u097F]/.test(bilingualText(message)), `Hindi translation: ${message}`)
+
+// The qualification translator must not split an inner message that itself contains " / ".
+const slashMessage = bilingualText('Qualification #1 (10th): Board / University: 150 characters or fewer.')
+ok(slashMessage.includes('बोर्ड / विश्वविद्यालय: 150 अक्षर या कम।'), 'qualification inner slash message keeps its Hindi label')
+ok(slashMessage.endsWith(' / 10वीं (कार्ड #1): बोर्ड / विश्वविद्यालय: 150 अक्षर या कम।'), 'qualification inner slash message is not mis-split')
+ok(bilingualText('2 fields to fix').includes('2 खाने ठीक करें'), 'dynamic error count uses Hindi')
+ok(bilingualText('Show the other 3 fields').includes('बाकी 3 खाने दिखाएँ'), 'dynamic show-other-fields uses Hindi')
+
+// Option labels that were missing from OPTIONS in the review.
+const [optionField] = bilingual([{
+  name: 'state_reservation_category', label: 'Label', options: [
+    'RCG (Reserved Category Girls)', 'Other (as notified by State)', '10th / Matriculation', '12th / Intermediate', 'DET portal',
+  ].map(label => ({ label, value: label })),
+}])
+for (const value of optionField.options) ok(/[\u0900-\u097F]/.test(value.label), `Hindi option: ${value.label}`)
+
+// Lightweight source guards for the validation-parity rules. Behaviour is also exercised in the browser.
+const source = readFileSync(fileURLToPath(new URL('../src/views/AdmissionView.vue', import.meta.url)), 'utf8')
+ok(source.includes('birthDate > admittedOn') && source.includes('Date of birth cannot be after the admission date.'),
+  'admission validation rejects DOB after the admission date')
+ok(source.includes('isoYearsBefore(trainingStart, Number(minimumAge))') && source.includes('isoYearsBefore(trainingStart, Number(maximumAge) + 1)'),
+  'admission validation checks trade minimum and maximum age on the session start date')
+ok(source.includes('birthYear + 8') && !source.includes('minAgeOffset'), 'passing-year minimum matches the API (birth year + 8)')
+ok(source.includes('allowedFrom[status]') && source.includes('SENT_BACK: [\'DET_UPLOADED\', \'SENT_BACK\']'),
+  'portal validation carries the server transition matrix')
+const draft = readFileSync(fileURLToPath(new URL('../src/components/RecordDraft.vue', import.meta.url)), 'utf8')
+ok(draft.includes('f.name === \'mobile_number\' && value && !/^[6-9]\\d{9}$/.test(value)'), 'mobile validation matches the API')
+const studentApi = readFileSync(fileURLToPath(new URL('../../backend/src/Modules/Student/StudentApi.php', import.meta.url)), 'utf8')
+ok(studentApi.includes('ORDER BY a.created_at DESC, a.id DESC') && studentApi.includes('LIMIT 1'),
+  'student admission lookup returns the latest admission deterministically')
+ok(!studentApi.includes('SELECT a.*, s.uid_last4') && studentApi.includes('a.application_number')
+  && !/SELECT[^;]*a\.decision_note/.test(studentApi), 'student admission lookup uses an explicit column whitelist')
+
+console.log(`admission client review checks: ${checks} passed`)

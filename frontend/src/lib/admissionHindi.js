@@ -62,15 +62,19 @@ const OPTIONS = {
   Yes: 'हाँ', No: 'नहीं', Male: 'पुरुष', Female: 'महिला', Others: 'अन्य', Unmarried: 'अविवाहित', Married: 'विवाहित', Widowed: 'विधवा / विधुर', Divorced: 'तलाकशुदा',
   Hindu: 'हिंदू', Muslim: 'मुस्लिम', Christian: 'ईसाई', Sikh: 'सिख', Buddhist: 'बौद्ध', Jain: 'जैन', Other: 'अन्य', General: 'सामान्य',
   'UR (Unreserved)': 'अनारक्षित', BC: 'पिछड़ा वर्ग', EBC: 'अति पिछड़ा वर्ग', 'RCG (reserved category girls)': 'आरक्षित वर्ग की छात्रा',
+  'RCG (Reserved Category Girls)': 'आरक्षित वर्ग की छात्रा',
   Blind: 'दृष्टिबाधित', Deaf: 'श्रवण बाधित', 'Motor Disability': 'चलन दिव्यांगता', 'Mental Disability': 'मानसिक दिव्यांगता',
   None: 'कोई नहीं', 'Ward of ex-serviceman': 'भूतपूर्व सैनिक की संतान', 'Ward of freedom fighter': 'स्वतंत्रता सेनानी के आश्रित', Sports: 'खेल', 'Other (as notified by the State)': 'अन्य (राज्य की अधिसूचना अनुसार)',
+  'Other (as notified by State)': 'अन्य (राज्य की अधिसूचना अनुसार)',
   '8th': '8वीं', '10th': '10वीं', '12th': '12वीं', Diploma: 'डिप्लोमा', 'Graduate and Above': 'स्नातक या अधिक', Graduation: 'स्नातक', Other: 'अन्य', Grade: 'ग्रेड', Appearing: 'परिणाम बाकी',
+  '10th / Matriculation': '10वीं / मैट्रिक', '12th / Intermediate': '12वीं / इंटरमीडिएट',
   'Science & Maths': 'विज्ञान और गणित', 'Vocational (same sector)': 'व्यावसायिक (उसी सेक्टर का)', 'Equivalent qualification': 'समकक्ष योग्यता', 'Other subjects': 'अन्य विषय', 'Regular (CTS)': 'नियमित', 'DST (Dual System of Training)': 'दोहरी प्रशिक्षण प्रणाली', 'Private Candidate': 'प्राइवेट उम्मीदवार',
   'subjects not chosen': 'विषय नहीं चुना',
   Passed: 'पास', 'Not passed': 'पास नहीं', Marks: 'अंक', Trainee: 'प्रशिक्षु', Private: 'प्राइवेट',
   'Trainee has Aadhaar': 'आधार है', 'No Aadhaar (SIDH non-Aadhaar verification)': 'आधार नहीं है', Applicant: 'आवेदक', Guardian: 'अभिभावक', Father: 'पिता', Mother: 'माता', 'Self (18+)': 'स्वयं (18+)',
   'ITICAT counselling (BCECEB)': 'ITICAT काउंसलिंग', 'Spot / Mop-up round': 'स्पॉट / मॉप-अप राउंड', 'Management seat (where State rules allow)': 'मैनेजमेंट सीट (राज्य के नियम अनुसार)',
   '1st round': 'पहला राउंड', '2nd round': 'दूसरा राउंड', '3rd round': 'तीसरा राउंड', 'Mop-up round': 'मॉप-अप राउंड', 'Spot round': 'स्पॉट राउंड',
+  'DET portal': 'DET पोर्टल',
 }
 // Guidance lines shown in the form only, in the order of the English lines they follow.
 const LINES = {
@@ -183,12 +187,71 @@ const TEXTS = {
   'Answer Yes or No when the signed anti-ragging undertaking status is provided.': 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र जमा है या नहीं, Yes या No चुनें।',
   'Answer Yes or No when the medical fitness status is provided.': 'मेडिकल फिटनेस प्रमाण-पत्र मिला है या नहीं, Yes या No चुनें।',
   'Answer Yes or No when provided.': 'Yes या No चुनें।',
+  // Validation messages currently emitted by AdmissionView.vue and RecordDraft.vue.
+  'Use letters, digits, / and - only.': 'केवल अक्षर, अंक, / और - लिखें।',
+  'ITICAT rank is a whole number.': 'ITICAT रैंक एक पूर्ण संख्या होनी चाहिए।',
+  '10 digits (6-9 first), different from primary mobile.': '10 अंक (पहले अंक 6-9), मुख्य मोबाइल नंबर से अलग।',
+  'Use English letters only (e.g. Indian).': 'केवल अंग्रेज़ी अक्षर लिखें (जैसे Indian)।',
+  'Certificate issue date cannot be after admission date.': 'प्रमाण-पत्र जारी होने की तारीख प्रवेश की तारीख के बाद की नहीं हो सकती।',
+  'IFSC must be 11 characters (e.g. SBIN0001234).': 'IFSC 11 अक्षरों का होना चाहिए (जैसे SBIN0001234)।',
+  'Account number must be 9 to 18 digits.': 'खाता संख्या 9 से 18 अंकों की होनी चाहिए।',
+  'Provide all four bank details or leave all blank.': 'बैंक की चारों जानकारी भरें या चारों खाली छोड़ें।',
+  'Account numbers do not match.': 'खाता संख्याएँ मेल नहीं खा रहीं।',
+  'RCG applies only to female trainees.': 'RCG केवल छात्राओं पर लागू है।',
+  'SC must match in both SIDH and Bihar reservation categories.': 'SC दोनों जगह (SIDH और बिहार आरक्षण वर्ग) समान होना चाहिए।',
+  'ST must match in both SIDH and Bihar reservation categories.': 'ST दोनों जगह (SIDH और बिहार आरक्षण वर्ग) समान होना चाहिए।',
+  'Bihar EWS requires SIDH category General with EWS = Yes.': 'बिहार EWS के लिए SIDH वर्ग General और EWS = Yes होना चाहिए।',
+  'Enter a valid email address.': 'सही ईमेल पता लिखें।',
+  'APAAR ID must be 12 digits.': 'अपार आईडी 12 अंकों की होनी चाहिए।',
+  'APAAR ID can be saved only with the trainee’s separate consent.': 'अपार आईडी केवल प्रशिक्षु की अलग सहमति से ही सहेजी जा सकती है।',
+  'An Other qualification counts for trade eligibility only as an equivalent qualification.': '"अन्य" योग्यता ट्रेड की पात्रता में केवल समकक्ष योग्यता के रूप में मान्य है।',
+  'A Diploma is accepted for a 12th-entry trade only as an equivalent qualification.': '12वीं वाले ट्रेड में डिप्लोमा केवल समकक्ष योग्यता के रूप में मान्य है।',
+  'Enter the vocational subject.': 'व्यावसायिक विषय लिखें।',
+  'Enter the sector of the vocational subject.': 'व्यावसायिक विषय का सेक्टर लिखें।',
+  'Enter the basis of equivalence.': 'समकक्षता का आधार लिखें।',
+  'Choose whether Mathematics was passed.': 'गणित में पास है या नहीं, चुनें।',
+  'Choose whether Science was passed.': 'विज्ञान में पास है या नहीं, चुनें।',
+  'Qualification name: 100 characters or fewer.': 'योग्यता का नाम: 100 अक्षर या कम।',
+  'Board / University: 150 characters or fewer.': 'बोर्ड / विश्वविद्यालय: 150 अक्षर या कम।',
+  'School / institute: 150 characters or fewer.': 'स्कूल / संस्थान: 150 अक्षर या कम।',
+  'Roll code: 20 characters or fewer.': 'रोल कोड: 20 अक्षर या कम।',
+  'Roll number: 50 characters or fewer.': 'रोल नंबर: 50 अक्षर या कम।',
+  'Certificate number: 50 characters or fewer.': 'प्रमाण-पत्र संख्या: 50 अक्षर या कम।',
+  'Grade: 20 characters or fewer.': 'ग्रेड: 20 अक्षर या कम।',
+  'Vocational subject: 150 characters or fewer.': 'व्यावसायिक विषय: 150 अक्षर या कम।',
+  'Sector of the vocational subject: 100 characters or fewer.': 'व्यावसायिक विषय का सेक्टर: 100 अक्षर या कम।',
+  'Basis of equivalence: 200 characters or fewer.': 'समकक्षता का आधार: 200 अक्षर या कम।',
+  'Science marks: total marks must be at most 999.99.': 'विज्ञान के अंक: कुल अंक 999.99 से ज़्यादा नहीं हो सकते।',
+  'Mathematics marks: total marks must be at most 999.99.': 'गणित के अंक: कुल अंक 999.99 से ज़्यादा नहीं हो सकते।',
+  'Science: marks below 30% cannot be marked Passed.': 'विज्ञान: 30% से कम अंकों को पास नहीं चुना जा सकता।',
+  'Mathematics: marks below 30% cannot be marked Passed.': 'गणित: 30% से कम अंकों को पास नहीं चुना जा सकता।',
+  'Total marks must be between 0.01 and 99999.99.': 'कुल अंक 0.01 से 99999.99 के बीच होने चाहिए।',
+  'Choose whether DET or SIDH sent the record back.': 'चुनें कि DET ने या SIDH ने रिकॉर्ड वापस भेजा।',
+  'Record the trainee’s email first: DET upload and SIDH registration need it.': 'पहले प्रशिक्षु का ईमेल दर्ज करें: DET अपलोड और SIDH रजिस्ट्रेशन के लिए ज़रूरी है।',
+  'Enter the official PRN.': 'आधिकारिक PRN लिखें।',
+  'Use letters and numbers only, up to 30 characters.': 'केवल अक्षर और अंक, 30 अक्षरों तक।',
+  'Enter the SRN issued by the DET portal.': 'DET पोर्टल से मिला SRN लिखें।',
+  'The recorded PRN is retained. Resolve discrepancies through the official SIDH process.': 'दर्ज PRN ही मान्य रहेगा। अंतर SIDH की आधिकारिक प्रक्रिया से सुधारें।',
+  'The recorded State Registration Number is retained. Resolve discrepancies through the state portal.': 'दर्ज SRN ही मान्य रहेगा। अंतर राज्य पोर्टल से सुधारें।',
+  'SIDH verification is final: its PRN is retained and the stage cannot leave SIDH_VERIFIED.': 'SIDH सत्यापन अंतिम है: उसका PRN बना रहता है और स्थिति SIDH_VERIFIED से नहीं बदलती।',
+  'A return can be recorded only after the DET upload.': 'वापसी केवल DET अपलोड के बाद दर्ज हो सकती है।',
+  'Record the DET upload and SRN before SIDH verification.': 'SIDH सत्यापन से पहले DET अपलोड और SRN दर्ज करें।',
+  'DET upload can follow local approval or a returned record, not SIDH verification.': 'DET अपलोड संस्थान की मंज़ूरी या लौटाए गए रिकॉर्ड के बाद हो सकता है, SIDH सत्यापन के बाद नहीं।',
+  'Resubmit the returned application before making this decision.': 'यह निर्णय लेने से पहले लौटाया गया आवेदन दोबारा जमा करें।',
+  'Resolve this correction through Bihar DET or SIDH.': 'यह सुधार बिहार DET या SIDH से कराएँ।',
+  'Check the vocational or equivalent qualification against the certificate, then choose Yes.': 'प्रमाण-पत्र से व्यावसायिक या समकक्ष योग्यता मिलाकर Yes चुनें।',
+  'Describe the correction required.': 'क्या सुधार चाहिए, लिखें।',
+  'Give the reason for this decision.': 'इस निर्णय का कारण लिखें।',
+  'SIDH verification and the official PRN are required before this provisional enrollment can be completed.': 'इस अस्थायी नामांकन को पूरा करने से पहले SIDH सत्यापन और आधिकारिक PRN ज़रूरी हैं।',
+  'Clear the PWD category when disability is No': 'दिव्यांगता No होने पर PWD श्रेणी खाली करें।',
+  'Show fewer': 'कम दिखाएँ',
+  'Date of birth cannot be after the admission date.': 'जन्म तिथि प्रवेश की तारीख के बाद की नहीं हो सकती।',
 }
 const PATTERNS = [
   [/^(\d+) fields to fix$/, m => `${m[1]} खाने ठीक करें`],
   [/^Qualification #(\d+)(?: \(([^)]+)\))?: (.+)$/, m => {
     const label = m[2] ? `${OPTIONS[m[2]] || m[2]} (कार्ड #${m[1]})` : `योग्यता कार्ड #${m[1]}`
-    const translated = TEXTS[m[3]] || bilingualText(m[3]).split(' / ')[1]
+    const translated = TEXTS[m[3]] || patternHindi(m[3])
     return translated ? `${label}: ${translated}` : null
   }],
   [/^(8th|10th|12th|Diploma|Graduate and Above|Other): (.+)$/, m => TEXTS[m[2]] && `${OPTIONS[m[1]] || m[1]}: ${TEXTS[m[2]]}`],
@@ -203,13 +266,27 @@ const PATTERNS = [
   [/^Admissions for this batch closed on (.+)\.$/, m => `इस बैच में प्रवेश ${m[1]} को बंद हो गया।`],
   [/^(.+) requires a minimum age of (\d+) years/, m => `${tradeSubject(m[1])} के लिए सत्र शुरू होने पर कम से कम ${m[2]} वर्ष उम्र चाहिए।`],
   [/use (\d+) characters or fewer\.$/i, m => `${m[1]} अक्षर तक लिखें।`],
+  [/^Show the other (\d+) fields$/, m => `बाकी ${m[1]} खाने दिखाएँ`],
+  [/^(.+) allows a maximum age of (\d+) years on the session start date (.+)\.$/, m => `${tradeSubject(m[1])} के लिए सत्र शुरू होने की तारीख ${m[3]} को अधिकतम आयु ${m[2]} वर्ष है।`],
+  [/^(.+) requires Science and Mathematics passed; (.+) not passed\.$/, m => `${tradeSubject(m[1])} के लिए गणित और विज्ञान दोनों में पास होना ज़रूरी है (${m[2]} पास नहीं)।`],
+  [/^(.+) requires Science and Mathematics, a vocational/, m => `${tradeSubject(m[1])} के लिए विज्ञान और गणित, उसी सेक्टर का व्यावसायिक विषय या समकक्ष योग्यता चाहिए।`],
+  [/^(.+) requires (.+)\.$/, m => `${tradeSubject(m[1])} के लिए ज़रूरी योग्यता: ${m[2]}`],
 ]
+/** Return only the Hindi half for a message, or null when no translation applies. */
+function patternHindi(text) {
+  for (const [pattern, hindi] of PATTERNS) {
+    const match = String(text).match(pattern)
+    if (match) {
+      const translated = hindi(match)
+      if (translated) return translated
+    }
+  }
+  return null
+}
 /** A message of the form as "English / हिंदी"; one that is not listed stays in English. */
 export function bilingualText(text) {
   if (TEXTS[text]) return both(text, TEXTS[text])
-  for (const [pattern, hindi] of PATTERNS) {
-    const match = String(text).match(pattern)
-    if (match) return both(text, hindi(match))
-  }
+  const translated = patternHindi(text)
+  if (translated) return both(text, translated)
   return text
 }

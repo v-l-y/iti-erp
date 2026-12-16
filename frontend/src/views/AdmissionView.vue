@@ -141,10 +141,47 @@ function stateCategoryError(values) {
 
 function formV2Errors(values) {
   const bankGiven = bankFields.filter(name => !blank(values[name])).length
+  const tooLong = (value, max) => String(value ?? '').trim().length > max
+  const tooLongMessage = max => `Use ${max} characters or fewer.`
+  const limitedFields = {
+    allotment_letter_number: 50, guardian_name: 99, bc_ebc_certificate_number: 100, caste_certificate_authority: 150,
+    ews_certificate_number: 50, residential_certificate_number: 50, other_quota_detail: 150, udid_number: 30,
+    bank_account_holder: 99, bank_name: 100, apaar_consent_form_reference: 100, declared_by_name: 99, declared_place: 100,
+  }
+  const lengthErrors = {}
+  for (const [name, max] of Object.entries(limitedFields)) {
+    if (tooLong(values[name], max)) lengthErrors[name] = tooLongMessage(max)
+  }
+  for (const prefix of ['perm', 'corr']) {
+    for (const [part, max] of Object.entries({
+      address_line: 255, village_city: 150, post_office: 100, police_station: 100,
+      block_locality: 150, district: 100, state: 100, pin_code: 6,
+    })) {
+      const name = `${prefix}_${part}`
+      if (tooLong(values[name], max)) lengthErrors[name] = tooLongMessage(max)
+    }
+  }
+  const signedAt = asIsoDate(values.apaar_consent_signed_at)
+  const dateOfBirth = asIsoDate(values.date_of_birth)
+  const today = indiaDate.format(new Date())
   return {
+    ...lengthErrors,
     iticat_roll_number:
-      values.iticat_roll_number && !/^[A-Za-z0-9/-]+$/.test(String(values.iticat_roll_number).trim())
-        ? 'Use letters, digits, / and - only.'
+      values.iticat_roll_number && tooLong(values.iticat_roll_number, 30)
+        ? tooLongMessage(30)
+        : values.iticat_roll_number && !/^[A-Za-z0-9/-]+$/.test(String(values.iticat_roll_number).trim())
+          ? 'Use letters, digits, / and - only.'
+          : '',
+    iticat_registration_number:
+      values.iticat_registration_number && tooLong(values.iticat_registration_number, 30)
+        ? tooLongMessage(30)
+        : values.iticat_registration_number && !/^[A-Za-z0-9/-]+$/.test(String(values.iticat_registration_number).trim())
+          ? 'Use letters, digits, / and - only.'
+          : '',
+    iticat_rank:
+      given(values.iticat_rank) &&
+      (!Number.isInteger(Number(values.iticat_rank)) || Number(values.iticat_rank) < 1 || Number(values.iticat_rank) > 4294967295)
+        ? 'ITICAT rank is a whole number.'
         : '',
     alternate_mobile:
       values.alternate_mobile &&
@@ -153,9 +190,11 @@ function formV2Errors(values) {
         ? '10 digits (6-9 first), different from primary mobile.'
         : '',
     nationality:
-      values.nationality && !/^[A-Za-z ]+$/.test(String(values.nationality).trim())
-        ? 'Use English letters only (e.g. Indian).'
-        : '',
+      values.nationality && tooLong(values.nationality, 50)
+        ? tooLongMessage(50)
+        : values.nationality && !/^[A-Za-z ]+$/.test(String(values.nationality).trim())
+          ? 'Use English letters only (e.g. Indian).'
+          : '',
     bc_ebc_certificate_issue_date:
       casteCertificateNeeded(values) &&
       values.bc_ebc_certificate_issue_date &&
@@ -168,6 +207,11 @@ function formV2Errors(values) {
       given(values.pwd_percentage) &&
       (Number(values.pwd_percentage) < 1 || Number(values.pwd_percentage) > 100)
         ? 'Enter 1 to 100.'
+        : '',
+    apaar_consent_signed_at:
+      apaarFormNeeded(values) && values.apaar_consent_form_attached === 'Yes' && signedAt &&
+      (signedAt > today || (dateOfBirth && signedAt < dateOfBirth))
+        ? 'Enter the date the consent form was signed (not in the future).'
         : '',
     bank_ifsc:
       values.bank_ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(String(values.bank_ifsc).trim().toUpperCase())
@@ -204,7 +248,6 @@ const cardLevelOptions = [
   { label: 'Other', value: 'OTHER' },
 ]
 const levelRank = { '8TH': 1, '10TH': 2, '12TH': 3, DIPLOMA: 3, GRADUATE_AND_ABOVE: 4 }
-const minAgeOffset = { '8TH': 11, '10TH': 13, '12TH': 15, DIPLOMA: 15, GRADUATE_AND_ABOVE: 18 }
 const levelLabel = (value, name = '') =>
   value === 'OTHER' ? (name ? `Other (${name})` : 'Other') : levelOptions.find(item => item.value === value)?.label || value
 
@@ -402,8 +445,6 @@ function qualificationError(values, birthDate) {
   for (const [index, row] of rows.entries()) {
     const marksGiven = byMarks(row) ? [row.total_marks, row.obtained_marks].filter(given).length : 0
     const lastYear = year + (row.result_type === 'APPEARING' ? 1 : 0)
-    const offset = minAgeOffset[row.qualification_level] || 11
-
     if (values.highest_qualification && levelRank[row.qualification_level] > levelRank[values.highest_qualification]) {
       values.highest_qualification = row.qualification_level
     }
@@ -423,8 +464,9 @@ function qualificationError(values, birthDate) {
     }
     if (String(row.roll_code || '').trim().length > 20) return qualificationErrorFor(index, row, 'Roll code: 20 characters or fewer.')
     if (String(row.roll_number || '').trim().length > 50) return qualificationErrorFor(index, row, 'Roll number: 50 characters or fewer.')
-    if (row.passing_year < birthYear + offset || row.passing_year > lastYear) {
-      return qualificationErrorFor(index, row, `Passing year must be between ${birthYear + offset} and ${lastYear}.`)
+    // The API accepts any passing year from the birth year + 8; it does not apply a per-level minimum.
+    if (row.passing_year < birthYear + 8 || row.passing_year > lastYear) {
+      return qualificationErrorFor(index, row, `Passing year must be between ${birthYear + 8} and ${lastYear}.`)
     }
     if (String(row.certificate_number || '').trim().length > 50) {
       return qualificationErrorFor(index, row, 'Certificate number: 50 characters or fewer.')
@@ -452,17 +494,32 @@ function qualificationError(values, birthDate) {
     }
 
     if (marksGiven === 1) return qualificationErrorFor(index, row, 'Enter both total and obtained marks, or neither.')
-    if (marksGiven === 2 && (Number(row.total_marks) <= 0 || Number(row.obtained_marks) > Number(row.total_marks))) {
-      return qualificationErrorFor(index, row, 'Obtained marks cannot exceed total marks.')
+    if (marksGiven === 2) {
+      const totalMarks = Number(row.total_marks)
+      if (!(totalMarks >= 0.01 && totalMarks <= 99999.99)) {
+        return qualificationErrorFor(index, row, 'Total marks must be between 0.01 and 99999.99.')
+      }
+      if (Number(row.obtained_marks) > totalMarks) {
+        return qualificationErrorFor(index, row, 'Obtained marks cannot exceed total marks.')
+      }
     }
 
-    if (subjectMarksShown(row, values)) {
+    // Marks entered for the 10th are still sent after the batch changes to a trade that does not ask for them.
+    // Validate them whenever they are present, not only while the fields are on screen.
+    const subjectMarksEntered = MARKED_SUBJECTS.some(
+      ([, key]) => given(row[`${key}_obtained`]) || given(row[`${key}_total`])
+    )
+    if (row.qualification_level === '10TH' && row.result_type !== 'APPEARING'
+      && (subjectMarksShown(row, values) || subjectMarksEntered)) {
       for (const [name, key] of MARKED_SUBJECTS) {
         const marks = [row[`${key}_obtained`], row[`${key}_total`]]
         if (marks.filter(given).length === 1 || (subjectMarksNeeded(row, values) && !marks.every(given))) {
           return qualificationErrorFor(index, row, `Enter the ${name} marks of the 10th, obtained and total.`)
         }
         if (marks.every(given)) {
+          if (Number(marks[1]) > 999.99) {
+            return qualificationErrorFor(index, row, `${name} marks: total marks must be at most 999.99.`)
+          }
           if (Number(marks[1]) <= 0 || Number(marks[0]) > Number(marks[1])) {
             return qualificationErrorFor(index, row, `${name} marks: obtained marks cannot exceed total marks.`)
           }
@@ -513,6 +570,12 @@ function eligibilityError(values, batch) {
   return ''
 }
 
+// The trade's minimum/maximum age is checked on the session start date, exactly as the API does.
+const isoYearsBefore = (iso, years) => {
+  const [year, month, day] = String(iso).slice(0, 10).split('-').map(Number)
+  return new Date(Date.UTC(year - years, month - 1, day)).toISOString().slice(0, 10)
+}
+
 // --- MASTER FORM VALIDATION ---
 function validateApplication(values, references) {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
@@ -521,6 +584,19 @@ function validateApplication(values, references) {
   const admittedOn = asIsoDate(values.admitted_on)
   const birthDate = asIsoDate(values.date_of_birth)
   const ageCutoff = SESSION_AGE_CUTOFFS[Number(batch?.dgt_session)]
+  const trainingStart = batch?.training_start_date ? String(batch.training_start_date).slice(0, 10) : ''
+  let tradeAgeError = ''
+  if (trainingStart && birthDate) {
+    const minimumAge = batch.minimum_age_years
+    const maximumAge = batch.maximum_age_years
+    if (minimumAge !== null && minimumAge !== undefined && minimumAge !== ''
+      && birthDate > isoYearsBefore(trainingStart, Number(minimumAge))) {
+      tradeAgeError = `${batch.trade_name} requires a minimum age of ${minimumAge} years on the session start date ${trainingStart}.`
+    } else if (maximumAge !== null && maximumAge !== undefined && maximumAge !== ''
+      && birthDate <= isoYearsBefore(trainingStart, Number(maximumAge) + 1)) {
+      tradeAgeError = `${batch.trade_name} allows a maximum age of ${maximumAge} years on the session start date ${trainingStart}.`
+    }
+  }
 
   return {
     dgt_session_code:
@@ -530,9 +606,11 @@ function validateApplication(values, references) {
           ? `CTS Session ${sessionLabel(batch.dgt_session)} uses session code ${batch.dgt_session_code}.`
           : '',
     date_of_birth:
-      ageCutoff && birthDate && birthDate >= ageCutoff.date
-        ? `Trainee must be older than 14 on ${ageCutoff.label}.`
-        : '',
+      birthDate && admittedOn && birthDate > admittedOn
+        ? 'Date of birth cannot be after the admission date.'
+        : ageCutoff && birthDate && birthDate >= ageCutoff.date
+          ? `Trainee must be older than 14 on ${ageCutoff.label}.`
+          : tradeAgeError,
     email: String(values.email || '').length > 254 ? 'Use 254 characters or fewer.' : '',
     admitted_on:
       admittedOn &&
@@ -584,7 +662,8 @@ function validateApplication(values, references) {
         : '',
     ...Object.fromEntries(
       ['full_name', 'father_guardian_name', 'mother_name', 'guardian_name']
-        .filter(name => values[name] && !/^[A-Za-z \u2013'.-]+$/.test(String(values[name]).trim()))
+        .filter(name => values[name] && (String(values[name]).trim().length > 99
+          || !/^[A-Za-z \u2013'.-]+$/.test(String(values[name]).trim())))
         .map(name => [name, 'Names must use English letters and DGT-allowed punctuation, within 99 characters.'])
     ),
   }
@@ -706,7 +785,8 @@ const savedTraineeValues = row => ({
   apaar_consent_signed_at: asDate(row.apaar_consent_signed_at),
   apaar_consent_signed_by: row.apaar_consent_signed_by || '',
   uid_number: '',
-  uid_on_record: row.uid_masked || '',
+  // The API reports a masked Aadhaar or the placeholder "Not given"; only a real masked number means one is on record.
+  uid_on_record: row.uid_masked && row.uid_masked !== 'Not given' ? row.uid_masked : '',
   aadhaar_not_available: yesNoText(row.aadhaar_not_available) || 'No',
   pwd_percentage: row.pwd_percentage === null || row.pwd_percentage === undefined ? null : Number(row.pwd_percentage),
   bank_account_confirm: row.bank_account_number || '',
@@ -1631,6 +1711,7 @@ async function prefillResubmission(values) {
   const yesNo = value => (value === null || value === undefined ? '' : Number(value) ? 'Yes' : 'No')
   return {
     ...savedTraineeValues(row),
+    batch_id: row.batch_id,
     dgt_session_code: row.dgt_session_code ?? '',
     trainee_type: row.trainee_type ? traineeType(row.trainee_type, row.is_dual_mode) : '',
     corr_same_as_permanent: yesNo(row.corr_same_as_permanent) || 'Yes',
@@ -1814,6 +1895,8 @@ const registerActions = [
 ]
 
 const definition = {
+  // A report's View button links to ?tab=application&admission_id=<id>; open that admission's details.
+  detailLink: { query: 'admission_id', action: 'View application', section: 'application' },
   writePermission: 'admission.manage',
   sectionGroups: [
     {
@@ -1856,6 +1939,16 @@ const definition = {
           filter: editableAdmission,
           label: row => `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code}`,
         }),
+        {
+          // Loads the original batch for the form's client-side rules (eligibility, dates, session,
+          // Dual Mode). The batch is never shown or submitted from this section; the server keeps
+          // the original batch and re-checks everything.
+          ...field('batch_id', 'Batch', 'select', false, [], '', false, {
+            endpoint: id => (id ? `/api/institutes/${id}/batches` : null),
+            label: row => row.batch_code,
+          }),
+          hidden: true,
+        },
         {
           ...field(
             'principal_note',
@@ -1979,23 +2072,57 @@ const definition = {
       ],
       validate: (values, options) => {
         const admission = options.admission_id?.find(item => Number(item.value) === Number(values.admission_id))?.source
+        const status = values.portal_status
         const srn = String(values.state_registration_number || '').trim()
+        const prn = String(values.prn || '').trim()
+        const reference = String(values.portal_reference || '').trim()
+        // The same transition matrix as AdmissionPortalPolicy::decide().
+        const allowedFrom = {
+          SENT_BACK: ['DET_UPLOADED', 'SENT_BACK'],
+          DET_UPLOADED: ['NOT_TRACKED', 'SENT_BACK', 'DET_UPLOADED'],
+          SIDH_VERIFIED: ['DET_UPLOADED', 'SENT_BACK', 'SIDH_VERIFIED'],
+        }
+        let transitionError = ''
+        if (admission && status) {
+          const current = admission.portal_status || 'NOT_TRACKED'
+          if (current === 'SIDH_VERIFIED' && status !== 'SIDH_VERIFIED') {
+            transitionError = 'SIDH verification is final: its PRN is retained and the stage cannot leave SIDH_VERIFIED.'
+          } else if (!(allowedFrom[status] || []).includes(current)) {
+            transitionError = status === 'SENT_BACK'
+              ? 'A return can be recorded only after the DET upload.'
+              : status === 'SIDH_VERIFIED'
+                ? 'Record the DET upload and SRN before SIDH verification.'
+                : 'DET upload can follow local approval or a returned record, not SIDH verification.'
+          }
+        }
+        const srnLocked = Boolean(admission?.state_registration_number && srn
+          && srn.toUpperCase() !== String(admission.state_registration_number).toUpperCase())
+        const prnLocked = Boolean(status === 'SIDH_VERIFIED' && admission?.prn && prn && prn !== String(admission.prn))
         return {
           portal_status:
-            ['DET_UPLOADED', 'SIDH_VERIFIED'].includes(values.portal_status) && admission && !Number(admission.has_email)
-              ? 'Record the trainee’s email first: DET upload and SIDH registration need it.'
-              : '',
+            transitionError
+              ? transitionError
+              : ['DET_UPLOADED', 'SIDH_VERIFIED'].includes(status) && admission && !Number(admission.has_email)
+                ? 'Record the trainee’s email first: DET upload and SIDH registration need it.'
+                : '',
           portal_return_stage:
-            values.portal_status === 'SENT_BACK' && !['DET', 'SIDH'].includes(values.portal_return_stage)
+            status === 'SENT_BACK' && !['DET', 'SIDH'].includes(values.portal_return_stage)
               ? 'Choose whether DET or SIDH sent the record back.'
               : '',
-          prn: values.portal_status === 'SIDH_VERIFIED' && !values.prn?.trim() ? 'Enter the official PRN.' : '',
+          portal_reference: reference.length > 191 ? 'Use 191 characters or fewer.' : '',
+          prn: status === 'SIDH_VERIFIED' && !prn
+            ? 'Enter the official PRN.'
+            : prn.length > 30
+              ? 'Use 30 characters or fewer.'
+              : prnLocked ? 'The recorded PRN is retained. Resolve discrepancies through the official SIDH process.' : '',
           state_registration_number:
             srn && !/^[A-Za-z0-9]{1,30}$/.test(srn)
               ? 'Use letters and numbers only, up to 30 characters.'
-              : ['DET_UPLOADED', 'SIDH_VERIFIED'].includes(values.portal_status) && !srn && !admission?.state_registration_number
-                ? 'Enter the SRN issued by the DET portal.'
-                : '',
+              : srnLocked
+                ? 'The recorded State Registration Number is retained. Resolve discrepancies through the state portal.'
+                : ['DET_UPLOADED', 'SIDH_VERIFIED'].includes(status) && !srn && !admission?.state_registration_number
+                  ? 'Enter the SRN issued by the DET portal.'
+                  : '',
         }
       },
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${values.admission_id}/portal-status`,
@@ -2058,13 +2185,22 @@ const definition = {
               : '',
         }
       },
-      deriveValues: (values, references) => ({
-        eligibility_check_needed: Number(
-          references.admission_id?.find(item => item.value === values.admission_id)?.source?.eligibility_needs_verification
-        )
-          ? 'Yes'
-          : '',
-      }),
+      deriveValues: (values, references) => {
+        const row = references.admission_id?.find(item => item.value === values.admission_id)?.source
+        const target = String(values.admission_id || '')
+        // A decision and its note belong to the application they were typed for. When the reviewer picks a
+        // different application, clear them instead of carrying one applicant's answer on to the next.
+        if (values.review_target !== target) {
+          return {
+            review_target: target,
+            admission_status: '',
+            eligibility_verified: '',
+            decision_note: '',
+            eligibility_check_needed: Number(row?.eligibility_needs_verification) ? 'Yes' : '',
+          }
+        }
+        return { eligibility_check_needed: Number(row?.eligibility_needs_verification) ? 'Yes' : '' }
+      },
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${Number(values.admission_id)}/decision`,
       toPayload: ({ admission_status, decision_note, eligibility_verified }) => ({
         decision: admission_status,

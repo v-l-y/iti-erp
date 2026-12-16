@@ -8,6 +8,8 @@
  */
 
 import { createHash, randomBytes } from 'crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { assertDisposableTestApi } from './test-environment.mjs';
 
 const API_BASE = process.env.API_BASE || 'http://127.0.0.1:8080';
@@ -27,6 +29,21 @@ function log(label, ok, detail = '') {
   const mark = ok ? '✓' : '✗';
   console.log(`  ${mark} ${label}${detail ? ' — ' + detail : ''}`);
   if (ok) testResults.passed++; else { testResults.failed++; testResults.errors.push(`${label}: ${detail}`); }
+}
+
+const reviewFixturePath = fileURLToPath(new URL('../../backend/tests/admission-review-fixtures.php', import.meta.url));
+function runReviewFixture(action, ...args) {
+  const result = spawnSync(process.env.PHP_BINARY || 'php', [reviewFixturePath, action, ...args.map(String)], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      APP_ENV: 'testing',
+      DB_NAME: process.env.TEST_DB_NAME,
+    },
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(result.stderr.trim() || 'Admission review fixture failed.');
+  return JSON.parse(result.stdout);
 }
 
 async function req(path, opts = {}) {
@@ -660,6 +677,89 @@ async function testAdmissionFlow() {
   assert(Number(reportAfter.data?.funnel?.portal_det_uploaded) >= 1 || Number(reportAfter.data?.funnel?.portal_verified) >= 1, 'Report exposes the DET/SIDH official stages');
 }
 
+async function testAdmissionReviewFixes() {
+  console.log('\n=== ADMISSION REVIEW FIXES (report sorting, IST filters, funnel) ===');
+  const reportPath = `/api/institutes/${instituteId}/admission-report`;
+  const headers = { Cookie: principalSession.cookie };
+
+  const ascending = await req(`${reportPath}?limit=100&sort_field=application_number&sort_order=asc`, { headers });
+  assertStatus(ascending, 200, 'Report sorted ascending request');
+  const ascendingNumbers = (ascending.data?.applications || []).map(row => row.application_number).filter(value => typeof value === 'string');
+  assert(ascendingNumbers.length > 1 && ascendingNumbers.every((value, index) => index === 0 || ascendingNumbers[index - 1] <= value),
+    'Report sorts application_number ascending on the server');
+  const descending = await req(`${reportPath}?limit=100&sort_field=application_number&sort_order=desc`, { headers });
+  assertStatus(descending, 200, 'Report sorted descending request');
+  const descendingNumbers = (descending.data?.applications || []).map(row => row.application_number).filter(value => typeof value === 'string');
+  assert(descendingNumbers.length > 1 && descendingNumbers.every((value, index) => index === 0 || descendingNumbers[index - 1] >= value),
+    'Report sorts application_number descending on the server');
+  assertStatus(await req(`${reportPath}?limit=5&sort_field=not_a_column&sort_order=sideways`, { headers }), 200,
+    'Unknown report sort fields fall back safely');
+
+  const batches = await req(`/api/institutes/${instituteId}/batches`, { headers });
+  const batch = (batches.data?.data || []).find(item => item.status === 'ACTIVE' && item.admission_status === 'Open'
+    && item.entry_qualification_level === '10TH' && item.entry_subject_rule === 'ANY'
+    && Number(item.approved_admissions) < Number(item.seat_capacity));
+  if (!assert(Boolean(batch), 'Open 10th-entry batch for the review-fix fixture')) return;
+
+  const suffix = String(Math.floor(100000000 + Math.random() * 900000000));
+  const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const body = {
+    batch_id: batch.id, dgt_session_code: batch.dgt_session_code, admitted_on: todayIst,
+    trainee_type: 'TRAINEE', is_dual_mode: Number(batch.is_dst_affiliated) === 1,
+    admission_source: 'MANAGEMENT', medical_fitness_certified: true, anti_ragging_undertaking: true,
+    student: {
+      full_name: 'Review Fix Trainee', nationality: 'Indian', aadhaar_not_available: true,
+      mobile_number: '9' + suffix, gender: 'MALE', date_of_birth: '2005-01-01',
+      father_guardian_name: 'Father Name', mother_name: 'Mother Name', category: 'GENERAL',
+      highest_qualification: '10TH', has_disability: false, economically_weaker_section: false,
+      state_reservation_category: 'UR', bihar_domicile: true,
+      perm_address_line: '123 Test St', perm_village_city: 'Patna', perm_post_office: 'Patna GPO',
+      perm_police_station: 'Kotwali', perm_district: 'Patna', perm_state: 'Bihar', perm_pin_code: '800001',
+      corr_same_as_permanent: true, email: `reviewfix${Date.now()}@test.local`,
+    },
+    qualifications: [{
+      qualification_level: '10TH', subject_basis: 'SCIENCE_MATHEMATICS', board_university: 'BSEB',
+      institution_name: 'Test School', roll_number: 'RF-' + suffix, passing_year: 2020,
+      total_marks: 500, obtained_marks: 300, mathematics_passed: true, science_passed: true,
+    }],
+    eligibility_qualification: '10TH', admission_undertaking: true,
+    declaration: { accepted: true, declared_by: 'APPLICANT', declared_by_name: 'Review Fix Trainee', place: 'Patna' },
+  };
+  const created = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, body);
+  assertStatus(created, 201, 'Review-fix fixture admission created');
+  if (created.status !== 201) return;
+  const newId = created.data.id;
+  const approved = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${newId}/decision`, {
+    decision: 'APPROVED', decision_note: 'Admission review regression fixture',
+  });
+  assertStatus(approved, 200, 'Review-fix fixture admission approved');
+  const enrollmentId = approved.data?.fee_account?.enrollment_id;
+  if (!assert(Boolean(enrollmentId), 'Review-fix fixture has a provisional enrollment')) return;
+
+  const beforeWithdrawal = await req(`${reportPath}?limit=1`, { headers });
+  const beforeWithdrawn = Number(beforeWithdrawal.data?.funnel?.withdrawn || 0);
+  const beforeBatchWithdrawn = Number((beforeWithdrawal.data?.by_batch || []).find(item => item.batch_id === batch.id)?.withdrawn || 0);
+  const withdrawal = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enrollmentId}/status`, {
+    status: 'WITHDRAWN', ended_reason: 'Admission report funnel regression test',
+  });
+  assertStatus(withdrawal, 200, 'Post-approval enrollment withdrawal recorded');
+  const afterWithdrawal = await req(`${reportPath}?limit=1`, { headers });
+  assertStatus(afterWithdrawal, 200, 'Report after post-approval enrollment withdrawal');
+  assert(Number(afterWithdrawal.data?.funnel?.withdrawn) === beforeWithdrawn + 1,
+    'Funnel withdrawn count includes a post-approval enrollment withdrawal');
+  assert(Number((afterWithdrawal.data?.by_batch || []).find(item => item.batch_id === batch.id)?.withdrawn) === beforeBatchWithdrawn + 1,
+    'Batch funnel withdrawn count includes a post-approval enrollment withdrawal');
+
+  // 2026-03-01 20:00 UTC is 2026-03-02 01:30 IST. A filter on the shown IST date must find the application,
+  // while the UTC calendar date must not.
+  runReviewFixture('set-created-at', newId, '2026-03-01 20:00:00');
+  const istFiltered = await req(`${reportPath}?limit=100&date_from=2026-03-02&date_to=2026-03-02`, { headers });
+  assertStatus(istFiltered, 200, 'Report date filter request');
+  assert((istFiltered.data?.applications || []).some(row => row.id === newId), 'Report date filter matches the displayed IST calendar date');
+  const utcFiltered = await req(`${reportPath}?limit=100&date_from=2026-03-01&date_to=2026-03-01`, { headers });
+  assert(!(utcFiltered.data?.applications || []).some(row => row.id === newId), 'Report date filter does not use the UTC calendar date');
+}
+
 async function testExamCertificate() {
   console.log('\n=== EXAM & CERTIFICATE ===');
   // Find enrollment with PRN
@@ -1055,6 +1155,7 @@ async function run() {
     await testFees();
     await testPermissions();
     await testRegulatoryGates();
+    await testAdmissionReviewFixes();
 
   } catch (e) {
     console.error('\n✗ FATAL:', e.message);

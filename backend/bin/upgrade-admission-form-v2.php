@@ -37,8 +37,7 @@ const ADMISSION_COLUMNS = [
     'iticat_registration_number' => 'VARCHAR(30) NULL AFTER iticat_rank',
     'allotment_letter_number' => 'VARCHAR(50) NULL AFTER iticat_registration_number',
     'allotment_round' => "ENUM('ROUND_1','ROUND_2','ROUND_3','MOP_UP','SPOT') NULL AFTER allotment_letter_number",
-    'caste_certificate_authority' => 'VARCHAR(150) NULL AFTER bc_ebc_certificate_issue_date',
-    'ews_certificate_number' => 'VARCHAR(50) NULL AFTER caste_certificate_authority',
+    'ews_certificate_number' => 'VARCHAR(50) NULL',
     'residential_certificate_number' => 'VARCHAR(50) NULL AFTER ews_certificate_number',
     'other_quota' => "ENUM('NONE','EX_SERVICEMAN_WARD','FREEDOM_FIGHTER_WARD','SPORTS','OTHER') NULL AFTER residential_certificate_number",
     'other_quota_detail' => 'VARCHAR(150) NULL AFTER other_quota',
@@ -46,6 +45,9 @@ const ADMISSION_COLUMNS = [
     'hostel_required' => 'BOOLEAN NULL AFTER medical_fitness_certified',
     'anti_ragging_undertaking' => 'BOOLEAN NOT NULL DEFAULT FALSE AFTER admission_undertaking',
     'declared_place' => 'VARCHAR(100) NULL AFTER declared_on',
+    // Added at the end because upgrade-certificate-authority.php (step 29) supplies the bc_ebc_* columns
+    // on databases that did not have them yet; relying on that column here broke the documented order.
+    'caste_certificate_authority' => 'VARCHAR(150) NULL AFTER declared_place',
 ];
 
 try {

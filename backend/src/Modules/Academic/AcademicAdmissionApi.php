@@ -354,7 +354,8 @@ final class AcademicAdmissionApi extends ApiModule
                             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
                             JOIN cts_trades t ON t.id = u.cts_trade_id
                             WHERE q.id = a.eligibility_qualification_id AND (q.qualification_level = 'OTHER'
-                              OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis IN ('VOCATIONAL_SAME_SECTOR', 'EQUIVALENT')))) AS eligibility_needs_verification",
+                              OR q.subject_basis = 'EQUIVALENT'
+                              OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis = 'VOCATIONAL_SAME_SECTOR'))) AS eligibility_needs_verification",
             self::ADMISSION_FROM, $where, $params, 'a.created_at DESC, a.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.iticat_roll_number', 'a.state_registration_number', 'b.batch_code', 'a.prn', 'a.admission_status', 'a.portal_status', 'CAST(a.id AS CHAR)'],
             ['admission_status' => 'a.admission_status', 'portal_status' => 'a.portal_status'],
@@ -839,7 +840,7 @@ final class AcademicAdmissionApi extends ApiModule
         $round = $body['allotment_round'] ?? null;
         $round = $round === '' ? null : $round;
         $rank = $body['iticat_rank'] ?? null;
-        $rank = $rank === '' || $rank === null ? null : filter_var($rank, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $rank = $rank === '' || $rank === null ? null : filter_var($rank, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 4294967295]]);
         foreach (['iticat_roll_number' => $roll, 'iticat_registration_number' => $registration] as $field => $value) {
             if ($value !== null && !preg_match('/^[A-Za-z0-9\/-]+$/D', $value)) $fail($field, 'Use letters, digits, / and - only, as printed on the ITICAT admit card.');
         }
@@ -1000,11 +1001,10 @@ final class AcademicAdmissionApi extends ApiModule
             $total = is_array($record) ? ($record['total_marks'] ?? null) : null;
             $obtained = is_array($record) ? ($record['obtained_marks'] ?? null) : null;
             $marksValid = ($total === null && $obtained === null)
-                || (is_numeric($total) && is_numeric($obtained) && (float) $total > 0 && (float) $total <= 99999.99
+                || (is_numeric($total) && is_numeric($obtained) && (float) $total >= 0.01 && (float) $total <= 99999.99
                     && (float) $obtained >= 0 && (float) $obtained <= (float) $total);
             // A request without a result type (older clients and files) gets it from its marks or CGPA.
             $resultType = is_array($record) ? ($record['result_type'] ?? null) : null;
-            $resultTypeGiven = $resultType !== null;
             $resultType ??= $cgpa !== null ? 'CGPA' : ($total !== null ? 'MARKS' : null);
             $resultValid = $marksValid && ($cgpa === null
                 || (is_numeric($cgpa) && (float) $cgpa >= 0.01 && (float) $cgpa <= 10 && $total === null && $obtained === null))
@@ -1067,7 +1067,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $passed[$name] = $answer === null ? null : (int) $answer;
             }
             // A 10th marksheet shows the Science and Mathematics marks; a trade that needs both subjects asks for them.
-            if ($resultTypeGiven && $resultType === 'MARKS' && $level === '10TH' && $basis === 'SCIENCE_MATHEMATICS'
+            if ($resultType === 'MARKS' && $level === '10TH' && $basis === 'SCIENCE_MATHEMATICS'
                 && array_diff(['science', 'mathematics'], array_map(static fn(array $subject): string => mb_strtolower($subject['subject']), $subjects === null ? [] : json_decode($subjects, true))) !== []) {
                 $subjectMarksMissing[] = $level;
             }
@@ -1380,7 +1380,7 @@ final class AcademicAdmissionApi extends ApiModule
                      WHERE a.institute_id = ? AND a.student_id = ?
                        AND (a.admission_status IN ('PENDING','CORRECTION_REQUIRED')
                             OR (a.admission_status = 'APPROVED' AND e.id IS NOT NULL))
-                     LIMIT 1"
+                     LIMIT 1 FOR UPDATE"
                 );
                 $open->execute([$instituteId, $reuseId]);
                 if ($open->fetchColumn()) {
@@ -1823,18 +1823,19 @@ final class AcademicAdmissionApi extends ApiModule
                 }
                 // A same-sector vocational subject or an equivalent qualification is accepted only after the Principal
                 // has checked it against the original certificate (and, for equivalence, the official order).
-                $verifyEligibility = $admission['qualification_level'] === 'OTHER' || ($batch['entry_subject_rule'] === 'SCIENCE_MATHEMATICS'
-                    && in_array($admission['subject_basis'], ['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'], true));
+                $verifyEligibility = $admission['qualification_level'] === 'OTHER'
+                    || $admission['subject_basis'] === 'EQUIVALENT'
+                    || ($batch['entry_subject_rule'] === 'SCIENCE_MATHEMATICS' && $admission['subject_basis'] === 'VOCATIONAL_SAME_SECTOR');
                 if ($verifyEligibility && ($body['eligibility_verified'] ?? null) !== true) {
                     $pdo->rollBack();
                     ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED', 'Confirm that the vocational subject or equivalent qualification was checked against the original certificate.', 422,
                         ['fields' => ['eligibility_verified' => 'Confirm the certificate check before approving.']]);
                 }
                 $update = $pdo->prepare(
-                    "UPDATE admissions SET admission_status = 'APPROVED', decision_on = UTC_DATE(), decision_note = ?,
+                    "UPDATE admissions SET admission_status = 'APPROVED', decision_on = ?, decision_note = ?,
                         eligibility_verified_by = ?, eligibility_verified_on = ? WHERE id = ? AND institute_id = ?"
                 );
-                $update->execute([$note, $verifyEligibility ? $session['user_id'] : null, $verifyEligibility ? $today : null, $admissionId, $instituteId]);
+                $update->execute([$today, $note, $verifyEligibility ? $session['user_id'] : null, $verifyEligibility ? $today : null, $admissionId, $instituteId]);
                 $enrollment = $pdo->prepare(
                     "INSERT INTO enrollments (institute_id, admission_id, student_id, status, enrolled_at, created_by)
                      VALUES (?, ?, ?, 'PROVISIONAL', UTC_TIMESTAMP(), ?)"
@@ -1855,10 +1856,10 @@ final class AcademicAdmissionApi extends ApiModule
             } else {
                 $verificationStatus = $decision === 'REJECTED' ? 'INELIGIBLE' : $admission['verification_status'];
                 $update = $pdo->prepare(
-                    'UPDATE admissions SET admission_status = ?, verification_status = ?, decision_on = UTC_DATE(), decision_note = ?
+                    'UPDATE admissions SET admission_status = ?, verification_status = ?, decision_on = ?, decision_note = ?
                      WHERE id = ? AND institute_id = ?'
                 );
-                $update->execute([$decision, $verificationStatus, $note, $admissionId, $instituteId]);
+                $update->execute([$decision, $verificationStatus, $today, $note, $admissionId, $instituteId]);
             }
             $history = $pdo->prepare(
                 'INSERT INTO admission_review_history (admission_id, from_status, to_status, decision_note, actor_user_id)
@@ -1870,6 +1871,10 @@ final class AcademicAdmissionApi extends ApiModule
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
+                if (str_contains($error->getMessage(), 'uq_admission_active_iticat_roll')) {
+                    $text = 'This ITICAT roll number is already on another admission of this institute.';
+                    ApiResponse::error('ITICAT_ROLL_IN_USE', $text, 409, ['fields' => ['iticat_roll_number' => $text]]);
+                }
                 if ($decision === 'APPROVED') {
                     ApiResponse::error('ENROLLMENT_EXISTS', 'This student already has an active enrollment or the admission has already been enrolled.', 409);
                 }
@@ -1954,6 +1959,7 @@ final class AcademicAdmissionApi extends ApiModule
             $storedRow = $storedStudent->fetch();
             // A trainee recorded before the Bihar reservation fields gets them filled in; that is not a profile change.
             $stateFill = [
+                ...($storedRow['perm_address_line'] === null ? array_intersect_key($student, array_flip(self::BASELINE_STUDENT_FIELDS)) : []),
                 ...($storedRow['state_reservation_category'] === null ? array_intersect_key($student, array_flip(self::STATE_STUDENT_FIELDS)) : []),
                 ...($storedRow['nationality'] === null ? array_intersect_key($student, array_flip(self::FORM_V2_STUDENT_FIELDS)) : []),
                 ...($storedRow['apaar_consent_form_reference'] === null ? array_intersect_key($student, array_flip(self::APAAR_FORM_FIELDS)) : []),
@@ -2048,7 +2054,7 @@ final class AcademicAdmissionApi extends ApiModule
         );
         $stmt->execute([$admissionId, $instituteId]);
         $portal = $pdo->prepare(
-            'SELECT h.id, h.event_type, h.portal_status, h.portal_reference, h.prn,
+            'SELECT h.id, h.event_type, h.portal_status, h.return_stage, h.portal_reference, h.prn,
                     h.recorded_at, COALESCE(u.username, \'System sync\') AS actor_name
              FROM admission_portal_history h
              JOIN admissions a ON a.id = h.admission_id AND a.institute_id = h.institute_id

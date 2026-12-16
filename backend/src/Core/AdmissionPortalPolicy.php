@@ -41,7 +41,10 @@ final class AdmissionPortalPolicy
         }
 
         $incomingStage = $incoming['return_stage'] ?? null;
-        $returnStage = in_array($incomingStage, ['DET', 'SIDH'], true) ? $incomingStage : null;
+        // The return stage belongs to a SENT_BACK observation only. A caller may pass it with any
+        // observation (the SIDH payload is external), so normalise it here rather than rely on every
+        // caller: the schema requires the column to be NULL for every other status.
+        $returnStage = $status === 'SENT_BACK' && in_array($incomingStage, ['DET', 'SIDH'], true) ? $incomingStage : null;
         if ($status === 'SENT_BACK') {
             if ($returnStage === null) {
                 return self::error('RETURN_STAGE_REQUIRED', 'Choose whether DET or SIDH sent the record back.', 422,

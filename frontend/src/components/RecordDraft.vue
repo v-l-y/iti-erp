@@ -492,7 +492,7 @@ function validate() {
     if (value && f.type === 'number' && !Number.isFinite(Number(raw))) found[f.name] = 'Enter a valid number'
     if (value && f.type === 'number' && Number(raw) < 0) found[f.name] = 'Must not be negative'
     if (f.name === 'pin_code' && value && !/^\d{6}$/.test(value)) found[f.name] = 'Enter a six-digit PIN code'
-    if (f.name === 'mobile_number' && value && !/^\d{10}$/.test(value)) found[f.name] = 'Enter a 10-digit mobile number'
+    if (f.name === 'mobile_number' && value && !/^[6-9]\d{9}$/.test(value)) found[f.name] = 'Enter a 10-digit mobile number'
     if (f.name === 'uid_number' && value && !/^[2-9]\d{11}$/.test(value)) found[f.name] = 'Enter a 12-digit Aadhaar number starting with 2-9'
     if (f.name === 'state_registration_number' && value && !/^[A-Za-z0-9]+$/.test(value)) found[f.name] = 'Use letters and numbers only'
     if (f.type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) found[f.name] = 'Enter a valid email address'
@@ -531,7 +531,12 @@ function apiValue(value) {
   return value
 }
 // After a failed save, scroll to the top error summary banner so the user sees every message clearly and can click to jump.
-const errorList = computed(() => Object.entries(errors.value).filter(([name, message]) => !name.endsWith('_cells') && message))
+// An answer that hides a field also hides its error: the control is no longer there to correct or focus.
+const errorList = computed(() => Object.entries(errors.value).filter(([name, message]) => {
+  if (name.endsWith('_cells') || !message) return false
+  const affected = section.value.fields.find(item => item.name === name)
+  return !(affected && isHidden(affected))
+}))
 const errorCount = computed(() => errorList.value.length)
 const listedErrors = computed(() => (showAllErrors.value ? errorList.value : errorList.value.slice(0, 6)))
 // A label's for attribute may only point at a native control: PrimeVue renders a Select as a span and
@@ -661,6 +666,26 @@ async function runAction(row, action) {
   }
   await continueRowAction(row, action)
 }
+
+// A report or register can link straight to one record's read-only details, for example
+// /app/admissions?tab=application&admission_id=12. The definition names the query parameter and the
+// details action to use; the record is fetched directly, without waiting for or filtering the list.
+let deepLinkOpened = ''
+function openLinkedDetail() {
+  const link = module.value.detailLink
+  if (!link?.query) return
+  const raw = route.query[link.query]
+  const id = Number(Array.isArray(raw) ? raw[0] : raw)
+  if (!Number.isInteger(id) || id < 1) return
+  if (link.section && selected.value !== link.section) return
+  const key = `${section.value.id}:${id}`
+  if (deepLinkOpened === key) return
+  const action = (section.value.rowActions || []).find(item => item.label === link.action)
+  if (!action?.detailsEndpoint) return
+  deepLinkOpened = key
+  runAction({ id }, action)
+}
+watch(() => [selected.value, route.query[module.value.detailLink?.query]], openLinkedDetail, { immediate: true })
 
 async function continueRowAction(row, action, confirmed = false) {
   let promptedValue
@@ -998,6 +1023,7 @@ async function submitActionDueDate() {
               </div>
               <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
               <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
+              <Button v-if="field.action" :label="tr(field.action.label)" :icon="field.action.icon" severity="secondary" text size="small" type="button" class="align-self-start" @click="field.action.handler(form, field)" />
               <small :id="section.id+'-'+field.name+'-error'" v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small><small :id="section.id+'-'+field.name+'-hint'" v-else-if="hintFor(field)" class="text-color-secondary text-xs">{{ hintFor(field) }}</small>
             </div>
           </div>
@@ -1097,6 +1123,7 @@ async function submitActionDueDate() {
             </div>
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
             <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
+            <Button v-if="field.action" :label="tr(field.action.label)" :icon="field.action.icon" severity="secondary" text size="small" type="button" class="align-self-start" @click="field.action.handler(form, field)" />
             <small :id="section.id+'-'+field.name+'-error'" v-if="errors[field.name]" class="text-red-700 text-xs">{{ errors[field.name] }}</small>
             <small :id="section.id+'-'+field.name+'-hint'" v-else-if="hintFor(field)" class="text-color-secondary text-xs">{{ hintFor(field) }}</small>
           </div>

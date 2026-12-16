@@ -58,6 +58,7 @@ try {
         if ($column('students', $name) === null) $steps[] = "ALTER TABLE students ADD COLUMN {$name} {$type} NULL AFTER {$previous}";
         $previous = $name;
     }
+    $uidCheckDropped = false;
     if ($column('students', 'uid_number') !== null) {
         $count = (int) $db->query('SELECT COUNT(*) FROM students WHERE uid_number IS NOT NULL')->fetchColumn();
         $steps[] = ["-- encrypt {$count} stored Aadhaar number(s) and verify each one decrypts back", function () use ($db): void {
@@ -80,14 +81,21 @@ try {
             $db->commit();
             echo '-- ', count($rows), " encrypted and verified\n";
         }];
-        if ($check('students', 'chk_student_uid') !== null) $steps[] = 'ALTER TABLE students DROP CONSTRAINT chk_student_uid';
+        if ($check('students', 'chk_student_uid') !== null) {
+            $steps[] = 'ALTER TABLE students DROP CONSTRAINT chk_student_uid';
+            $uidCheckDropped = true;
+        }
         if ($constraint('students', 'uq_student_uid')) $steps[] = 'ALTER TABLE students DROP INDEX uq_student_uid';
         $steps[] = 'ALTER TABLE students DROP COLUMN uid_number';
     }
     $uidCheck = $check('students', 'chk_student_uid');
-    if ($uidCheck === null || !str_contains($uidCheck, 'uid_cipher')) {
-        if ($uidCheck !== null && $column('students', 'uid_number') === null) $steps[] = 'ALTER TABLE students DROP CONSTRAINT chk_student_uid';
-        $steps[] = "ALTER TABLE students ADD CONSTRAINT chk_student_uid CHECK ((uid_cipher IS NULL AND uid_hash IS NULL AND uid_last4 IS NULL) OR (uid_cipher IS NOT NULL AND CHAR_LENGTH(uid_hash) = 64 AND uid_last4 REGEXP '^[0-9]{4}\$'))";
+    $uidCheckIncomplete = $uidCheck !== null && (
+        preg_match('/uid_hash`?\s+is\s+not\s+null/i', $uidCheck) !== 1
+        || preg_match('/uid_last4`?\s+is\s+not\s+null/i', $uidCheck) !== 1
+    );
+    if ($uidCheck === null || !str_contains($uidCheck, 'uid_cipher') || $uidCheckIncomplete) {
+        if ($uidCheck !== null && !$uidCheckDropped && $column('students', 'uid_number') === null) $steps[] = 'ALTER TABLE students DROP CONSTRAINT chk_student_uid';
+        $steps[] = "ALTER TABLE students ADD CONSTRAINT chk_student_uid CHECK ((uid_cipher IS NULL AND uid_hash IS NULL AND uid_last4 IS NULL) OR (uid_cipher IS NOT NULL AND uid_hash IS NOT NULL AND CHAR_LENGTH(uid_hash) = 64 AND uid_last4 IS NOT NULL AND uid_last4 REGEXP '^[0-9]{4}\$'))";
     }
     if ($column('students', 'uid_number') !== null || !$constraint('students', 'uq_student_uid')) {
         $steps[] = 'ALTER TABLE students ADD UNIQUE KEY uq_student_uid (institute_id, uid_hash)';

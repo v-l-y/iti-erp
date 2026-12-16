@@ -14,7 +14,10 @@ final class StudentApi extends ApiModule
         $studentId = $this->getStudentId($this->db, $session['user_id']);
 
         $stmt = $this->db->prepare("
-            SELECT a.*, s.uid_last4, b.batch_code, b.status as batch_status,
+            SELECT a.id, a.application_number, a.state_registration_number, a.prn, a.admitted_on,
+                   a.trainee_type, a.is_dual_mode, a.admission_status, a.portal_status, a.portal_return_stage,
+                   a.verification_status,
+                   s.uid_last4, b.batch_code, b.status as batch_status,
                    t.trade_name, t.duration_months, t.dgt_trade_code,
                    u.unit_number, s2.shift_name,
                    acs.session_year, acs.session_code,
@@ -27,9 +30,11 @@ final class StudentApi extends ApiModule
             JOIN academic_sessions acs ON acs.id = ai.academic_session_id
             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
-            JOIN cts_trades t ON t.id = u.cts_trade_id
-            JOIN shifts s2 ON s2.id = g.shift_id
-            WHERE a.student_id = ? AND a.institute_id = ?
+             JOIN cts_trades t ON t.id = u.cts_trade_id
+             JOIN shifts s2 ON s2.id = g.shift_id
+             WHERE a.student_id = ? AND a.institute_id = ?
+             ORDER BY a.created_at DESC, a.id DESC
+             LIMIT 1
         ");
         $stmt->execute([$studentId, $instituteId]);
         $admission = $stmt->fetch();
@@ -39,6 +44,7 @@ final class StudentApi extends ApiModule
 
         // Add computed fields
         $admission['uid_masked'] = $admission['uid_last4'] ? 'XXXX XXXX ' . $admission['uid_last4'] : 'Not given';
+        unset($admission['uid_last4']);
         
         $this->audit($session['user_id'], null, $instituteId, 'STUDENT_ADMISSION_VIEW', 'SUCCESS');
         ApiResponse::json(['data' => $admission]);

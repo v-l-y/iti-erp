@@ -135,7 +135,7 @@ Also take a backup immediately before every upgrade.
    18. `upgrade-admission-srn-optional.php`
    19. `upgrade-admission-form-baseline.php`
    20. `upgrade-admission-review-fixes.php` (encrypts stored Aadhaar numbers and drops the clear column: back up first)
-   21. `upgrade-bihar-reservation.php` (adds the Bihar reservation category and domicile; additive)
+   21. `upgrade-bihar-reservation.php` (adds the Bihar reservation category and domicile, and the admissions `quota_type_applied` / `non_domicile_quota_flag` columns; additive)
    22. `upgrade-admission-qualification-evidence.php` (Mathematics/Science result and roll-number exception)
    23. `upgrade-qualification-institution.php` (school / college on qualification records)
    24. `upgrade-qualification-subject-marks.php` (optional subject-wise marks)
@@ -152,7 +152,7 @@ Also take a backup immediately before every upgrade.
    35. `upgrade-auth-review-fixes.php` (newest authentication hardening)
    36. `upgrade-fee-integrity.php` (newest fee integrity changes)
    37. `upgrade-academic-hardening.php` (academic-data hardening)
-   38. `upgrade-admission-enrollment-states.php` (provisional enrollment and official DET-uploaded/return-source states; converts unverified legacy ACTIVE enrollments to PROVISIONAL and preserves ended records)
+   38. `upgrade-admission-enrollment-states.php` (provisional enrollment and official DET-uploaded/return-source states; converts unverified legacy ACTIVE enrollments to PROVISIONAL and preserves ended records; also refreshes the NULL-safe student checks and adds the portal-state/history CHECK constraints)
 
 4. Run `schema-upgrade-check.php` again; it must report all definitions present.
 

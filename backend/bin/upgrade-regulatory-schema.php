@@ -11,6 +11,13 @@ require_once __DIR__ . '/../src/Core/bootstrap.php';
 try {
     $db = Database::connection();
     $name = (string) $db->query('SELECT DATABASE()')->fetchColumn();
+    // The final admission form replaced the old address/tenth columns and narrowed category to the four
+    // SIDH values. On such a database this legacy script must be a no-op for students; without this guard a
+    // re-run re-adds the retired columns and widens category again (only the later official-fields script
+    // would clean that up).
+    $finalForm = (bool) $db->query(
+        "SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'students' AND COLUMN_NAME = 'perm_address_line'"
+    )->fetchColumn();
     $plan = [
         'cts_trades' => ['unit_strength', [
             'entry_qualification' => "ENUM('8TH','10TH') NULL",
@@ -34,6 +41,7 @@ try {
             'attendance_relaxation_reason' => 'VARCHAR(255) NULL',
         ]],
     ];
+    if ($finalForm) unset($plan['students']);
     $statements = [];
     foreach ($plan as $table => [$after, $wanted]) {
         $existing = array_column($db->query("SHOW COLUMNS FROM `{$table}`")->fetchAll(), 'Field');
@@ -45,7 +53,7 @@ try {
         if ($changes) $statements[] = "ALTER TABLE `{$table}` " . implode(', ', $changes);
     }
     $category = $db->query("SHOW COLUMNS FROM students LIKE 'category'")->fetch();
-    if ($category && !str_contains((string) $category['Type'], "'EBC'")) {
+    if (!$finalForm && $category && !str_contains((string) $category['Type'], "'EBC'")) {
         $statements[] = "ALTER TABLE students MODIFY category ENUM('GENERAL','OBC','SC','ST','EBC','BC') NOT NULL";
     }
     $check = $db->prepare("SELECT 1 FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'cts_trades' AND CONSTRAINT_NAME = 'chk_cts_minimum_age'");

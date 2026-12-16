@@ -215,6 +215,37 @@ try {
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission form holds only the 22 official fields' . ($good ? '' : ' (bin/upgrade-admission-official-fields.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    // Admission form v2 (9 December 2026): all 33 columns added by upgrade-admission-form-v2.php.
+    $v2Columns = [
+        'students' => ['full_name_hindi', 'guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
+            'aadhaar_not_available', 'alternate_mobile', 'perm_post_office', 'perm_police_station', 'corr_post_office',
+            'corr_police_station', 'pwd_percentage', 'udid_number', 'bank_account_holder', 'bank_name', 'bank_ifsc', 'bank_account_number'],
+        'admissions' => ['admission_source', 'iticat_roll_number', 'iticat_rank', 'iticat_registration_number',
+            'allotment_letter_number', 'allotment_round', 'caste_certificate_authority', 'ews_certificate_number',
+            'residential_certificate_number', 'other_quota', 'other_quota_detail', 'medical_fitness_certified',
+            'hostel_required', 'anti_ragging_undertaking', 'declared_place'],
+    ];
+    $v2Expected = 0;
+    $v2Missing = [];
+    foreach ($v2Columns as $table => $names) {
+        $v2Expected += count($names);
+        $columnQuery->execute([$table]);
+        $presentColumns = $columnQuery->fetchAll(PDO::FETCH_COLUMN);
+        foreach (array_diff($names, $presentColumns) as $missingName) $v2Missing[] = "{$table}.{$missingName}";
+    }
+    $good = $v2Expected === 33 && $v2Missing === [];
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission form v2 columns (' . $v2Expected . ')'
+        . ($good ? '' : ': missing ' . implode(', ', $v2Missing) . ' (bin/upgrade-admission-form-v2.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
+    // Admissions quota columns written by every create/resubmit (Bihar reservation upgrade).
+    $columnQuery->execute(['admissions']);
+    $quotaColumns = array_values(array_intersect(['quota_type_applied', 'non_domicile_quota_flag'], $columnQuery->fetchAll(PDO::FETCH_COLUMN)));
+    $good = count($quotaColumns) === 2;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admissions quota category and non-domicile flag'
+        . ($good ? '' : ' (bin/upgrade-bihar-reservation.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     $columnQuery->execute(['users']);
     $userCols = [];
     foreach ($columnQuery->fetchAll() as $row) {
@@ -256,6 +287,34 @@ try {
     $endClause = (string) $db->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND CONSTRAINT_NAME='chk_enrollment_end'")->fetchColumn();
     $good = str_contains($enrollmentType, "'PROVISIONAL'") && $enrollmentCols === 3 && $enrollmentConstraints === 3 && str_contains($endClause, 'PROVISIONAL');
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'provisional enrollment, confirmation evidence and live-trainee guard' . ($good ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
+    // Review hardening: NULL-safe student checks and the portal state invariants AdmissionPortalPolicy assumes.
+    $clause = static function (string $table, string $name) use ($db): string {
+        $stmt = $db->prepare('SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ?');
+        $stmt->execute([$table, $name]);
+        $value = $stmt->fetchColumn();
+        return $value === false ? '' : (string) $value;
+    };
+    $uidClause = $clause('students', 'chk_student_uid');
+    $apaarClause = $clause('students', 'chk_student_apaar');
+    $marksClause = $clause('student_qualifications', 'chk_student_qualification_marks');
+    $strictClauses = preg_match('/uid_hash`?\s+is\s+not\s+null/i', $uidClause) === 1
+        && preg_match('/uid_last4`?\s+is\s+not\s+null/i', $uidClause) === 1
+        && preg_match('/apaar_consent`?\s+is\s+not\s+null/i', $apaarClause) === 1
+        && preg_match('/total_marks`?\s+is\s+not\s+null/i', $marksClause) === 1
+        && preg_match('/obtained_marks`?\s+is\s+not\s+null/i', $marksClause) === 1;
+    echo ($strictClauses ? '[OK] ' : '[UPGRADE NEEDED] ') . 'student Aadhaar, APAAR and qualification-marks checks reject half-filled rows'
+        . ($strictClauses ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
+    $allGood = $allGood && $strictClauses;
+    $portalApprovedClause = $clause('admissions', 'chk_admission_portal_approved');
+    $portalVerifiedClause = $clause('admissions', 'chk_admission_portal_verified_state');
+    $portalHistoryReturnClause = $clause('admission_portal_history', 'chk_admission_portal_history_return');
+    $good = str_contains($portalApprovedClause, "'APPROVED'") && str_contains($portalApprovedClause, "'NOT_TRACKED'")
+        && str_contains($portalVerifiedClause, 'SIDH_VERIFIED') && str_contains(strtoupper($portalVerifiedClause), 'VERIFIED')
+        && str_contains($portalHistoryReturnClause, 'SENT_BACK');
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'portal status, verified PRN and history return-stage checks'
+        . ($good ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Read-only data check: an intake whose admission closing date is after its training period end

@@ -144,6 +144,44 @@ try {
     if ($returnClause === null) {
         $steps[] = "ALTER TABLE admissions ADD CONSTRAINT chk_admission_portal_return CHECK ((portal_status = 'SENT_BACK' AND portal_return_stage IS NOT NULL) OR (portal_status <> 'SENT_BACK' AND portal_return_stage IS NULL))";
     }
+    // Portal state invariants AdmissionPortalPolicy already relies on: only an institute-approved admission
+    // advances officially, and SIDH verification always carries the verified status and a non-empty PRN.
+    if ($checkClause('admissions', 'chk_admission_portal_approved') === null) {
+        $badPortalApproval = $count("SELECT COUNT(*) FROM admissions WHERE portal_status <> 'NOT_TRACKED' AND admission_status <> 'APPROVED'");
+        if ($badPortalApproval > 0) {
+            throw new RuntimeException("{$badPortalApproval} admission(s) have a portal status but are not APPROVED. Correct those records before adding chk_admission_portal_approved.");
+        }
+        $steps[] = "ALTER TABLE admissions ADD CONSTRAINT chk_admission_portal_approved CHECK (portal_status = 'NOT_TRACKED' OR admission_status = 'APPROVED')";
+    }
+    if ($checkClause('admissions', 'chk_admission_portal_verified_state') === null) {
+        $badPortalVerified = $count("SELECT COUNT(*) FROM admissions WHERE portal_status = 'SIDH_VERIFIED' AND (verification_status <> 'VERIFIED' OR prn IS NULL OR TRIM(prn) = '')");
+        if ($badPortalVerified > 0) {
+            throw new RuntimeException("{$badPortalVerified} SIDH-verified admission(s) lack VERIFIED status or a PRN. Correct those records before adding chk_admission_portal_verified_state.");
+        }
+        $steps[] = "ALTER TABLE admissions ADD CONSTRAINT chk_admission_portal_verified_state CHECK (portal_status <> 'SIDH_VERIFIED' OR (verification_status = 'VERIFIED' AND prn IS NOT NULL AND TRIM(prn) <> ''))";
+    }
+    if ($checkClause('admission_portal_history', 'chk_admission_portal_history_return') === null) {
+        // The UPDATE steps above put legacy SENT_BACK/null and non-SENT_BACK/stage rows into the required shape.
+        $steps[] = "ALTER TABLE admission_portal_history ADD CONSTRAINT chk_admission_portal_history_return CHECK ((portal_status = 'SENT_BACK' AND return_stage IS NOT NULL) OR (portal_status <> 'SENT_BACK' AND return_stage IS NULL))";
+    }
+
+    // Review hardening: the original NULL-safe holes let half-populated rows pass a CHECK (NULL is not FALSE).
+    // Refresh an older definition in place so an already-upgraded database also gets the strict checks.
+    $refreshCheck = static function (string $table, string $name, string $fixedSql, callable $isFixed) use (&$steps, $checkClause): void {
+        $clause = $checkClause($table, $name);
+        if ($clause !== null && $isFixed($clause)) return;
+        if ($clause !== null) $steps[] = "ALTER TABLE {$table} DROP CONSTRAINT {$name}";
+        $steps[] = $fixedSql;
+    };
+    $refreshCheck('students', 'chk_student_uid',
+        "ALTER TABLE students ADD CONSTRAINT chk_student_uid CHECK ((uid_cipher IS NULL AND uid_hash IS NULL AND uid_last4 IS NULL) OR (uid_cipher IS NOT NULL AND uid_hash IS NOT NULL AND CHAR_LENGTH(uid_hash) = 64 AND uid_last4 IS NOT NULL AND uid_last4 REGEXP '^[0-9]{4}\$'))",
+        static fn(string $clause): bool => (bool) preg_match('/uid_hash`?\s+is\s+not\s+null/i', $clause) && (bool) preg_match('/uid_last4`?\s+is\s+not\s+null/i', $clause));
+    $refreshCheck('students', 'chk_student_apaar',
+        "ALTER TABLE students ADD CONSTRAINT chk_student_apaar CHECK (apaar_id IS NULL OR (apaar_consent IS NOT NULL AND apaar_consent = TRUE AND CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]'))",
+        static fn(string $clause): bool => (bool) preg_match('/apaar_consent`?\s+is\s+not\s+null/i', $clause));
+    $refreshCheck('student_qualifications', 'chk_student_qualification_marks',
+        'ALTER TABLE student_qualifications ADD CONSTRAINT chk_student_qualification_marks CHECK ((total_marks IS NULL AND obtained_marks IS NULL) OR (total_marks IS NOT NULL AND obtained_marks IS NOT NULL AND total_marks > 0 AND obtained_marks >= 0 AND obtained_marks <= total_marks))',
+        static fn(string $clause): bool => (bool) preg_match('/total_marks`?\s+is\s+not\s+null/i', $clause) && (bool) preg_match('/obtained_marks`?\s+is\s+not\s+null/i', $clause));
 
     // ---- Enrollment lifecycle ----
     $status = $column('enrollments', 'status');
