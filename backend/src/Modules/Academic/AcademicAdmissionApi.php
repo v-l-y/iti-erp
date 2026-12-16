@@ -453,16 +453,6 @@ final class AcademicAdmissionApi extends ApiModule
             $where .= ' AND a.batch_id = ?';
             $params[] = $batchId;
         }
-        $pendingDetails = $this->request->query('pending_details');
-        if ($pendingDetails !== null && $pendingDetails !== '') {
-            if (!in_array((string) $pendingDetails, ['0', '1'], true)) {
-                ApiResponse::error('VALIDATION_FAILED', 'pending_details must be 1 or 0.', 422);
-            }
-            $pendingSql = '(' . self::pendingDetailsSql() . ')';
-            // Only live applications have pending details; ended admissions always read as complete.
-            $where .= ' AND ' . self::pendingDetailsLiveSql();
-            $where .= $pendingDetails === '1' ? " AND {$pendingSql} > 0" : " AND {$pendingSql} = 0";
-        }
         $this->respondList(
             "SELECT a.id, a.application_number, a.student_id, st.full_name, st.mobile_number,
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,

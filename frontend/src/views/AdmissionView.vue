@@ -2066,7 +2066,7 @@ const definition = {
       title: 'Admission',
       subtitle:
         "Record a trainee's application, make the institute decision and track official DET/SIDH registration separately. Approval creates a provisional enrollment.",
-      ids: ['application', 'pendingDetails', 'resubmit', 'email', 'portal', 'verification'],
+      ids: ['application', 'resubmit', 'email', 'portal', 'verification'],
     },
     {
       title: 'Enrollment',
@@ -2080,20 +2080,6 @@ const definition = {
   readiness: 'Applications & decisions connected',
   sections: [
     { ...application, columns: [...application.columns, 'prn', 'pending_details_count'], rowActions: registerActions, cellValue: admissionListCell },
-    {
-      ...application,
-      id: 'pendingDetails',
-      label: 'Details pending',
-      title: 'Admissions with details pending',
-      description:
-        'Open applications and approved admissions that still await optional details. Open View application for the missing list, or Edit application to complete them before DET upload.',
-      endpoint: id => (id ? `/api/institutes/${id}/admissions?pending_details=1&admission_status=PENDING,CORRECTION_REQUIRED,APPROVED` : null),
-      noCreate: true,
-      emptyHint: 'No open admission has pending details.',
-      columns: ['application_number', 'full_name', 'batch_code', 'admission_status', 'portal_status', 'pending_details_count'],
-      rowActions: registerActions,
-      cellValue: admissionListCell,
-    },
     {
       ...application,
       id: 'resubmit',

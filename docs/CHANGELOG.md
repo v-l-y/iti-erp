@@ -2,6 +2,11 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 17 December 2026 — Details pending screen removed
+
+- **Admission → Details pending** and its list filter (`?pending_details=`) are removed (owner decision). Admission keeps Admission applications and Admission review; an old `?tab=pendingDetails` link opens Admission applications.
+- Unchanged: the **Pending details** column of the register, the missing list in View application, and the DET / SIDH upload checks (for example `EMAIL_REQUIRED_FOR_PORTAL`). No schema change.
+
 ## 17 December 2026 — Admission flow fixes and seats after withdrawal
 
 - **Seats (owner decision):** withdrawing or cancelling an enrollment frees its batch seat while admissions are open; after the intake's closing date the seat stays occupied. The freed seat is recorded in `enrollments.seat_released`, so shortening the closing date later does not take it back; an extension frees seats ended within the new date. Batch lists, the admission form, dashboard and reports count `occupied_seats`; `approved_admissions` still counts every approved admission. Audit: `SEAT_RELEASED` / `SEAT_KEPT_OCCUPIED`.
