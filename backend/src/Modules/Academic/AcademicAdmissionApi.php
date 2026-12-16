@@ -1788,6 +1788,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'Resolve corrections in Bihar DET or SIDH before editing the local admission.', 409);
             }
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             if ($decision === 'APPROVED') {
                 // An application recorded without the signed undertaking and declaration (for example one loaded from a
                 // paper list with placeholder details) has to be completed through Edit before it can be approved.
@@ -1805,7 +1806,6 @@ final class AcademicAdmissionApi extends ApiModule
                 }
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->lockAdmissionBatch($instituteId, $batchId);
-                $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
                 $this->requireAdmissionDate($batch, $admission['admitted_on'], $today);
                 $this->requireSessionEligibility((int) $batch['dgt_session'], $batch['dgt_session_code'], $admission['date_of_birth'], $batch['training_start_date'], $batch['dgt_session_code']);
                 $this->requireTradeEntry($batch, $admission, $admission['qualification_level'] === null ? null : $admission);

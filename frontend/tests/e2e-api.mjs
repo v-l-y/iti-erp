@@ -750,6 +750,41 @@ async function testAdmissionReviewFixes() {
   assert(Number((afterWithdrawal.data?.by_batch || []).find(item => item.batch_id === batch.id)?.withdrawn) === beforeBatchWithdrawn + 1,
     'Batch funnel withdrawn count includes a post-approval enrollment withdrawal');
 
+  // A correction is a non-approval review decision. It must record today's IST decision date and
+  // its history row, rather than failing because the approval branch is the only one defining the date.
+  const correctionBody = {
+    ...body,
+    student: {
+      ...body.student,
+      full_name: 'Correction Review Trainee',
+      mobile_number: '8' + suffix,
+      email: `correction${Date.now()}@test.local`,
+    },
+    qualifications: [{ ...body.qualifications[0], roll_number: 'CR-' + suffix }],
+  };
+  const correctionCreated = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, correctionBody);
+  assertStatus(correctionCreated, 201, 'Correction-review fixture admission created');
+  if (correctionCreated.status === 201) {
+    const correctionId = correctionCreated.data.id;
+    const correctionNote = 'DATE OF BIRTH WRONG';
+    const correction = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${correctionId}/decision`, {
+      decision: 'CORRECTION_REQUIRED', decision_note: correctionNote,
+    });
+    assertStatus(correction, 200, 'Correction-required decision succeeds');
+    assert(correction.data?.admission_status === 'CORRECTION_REQUIRED', 'Correction-required decision returns its status');
+    const correctionDetail = await req(`/api/institutes/${instituteId}/admissions/${correctionId}`, { headers });
+    assertStatus(correctionDetail, 200, 'Correction-required admission detail');
+    assert(correctionDetail.data?.data?.admission_status === 'CORRECTION_REQUIRED'
+      && correctionDetail.data?.data?.decision_note === correctionNote
+      && correctionDetail.data?.data?.decision_on === todayIst,
+      'Correction-required decision stores its note and IST decision date');
+    const correctionHistory = await req(`/api/institutes/${instituteId}/admissions/${correctionId}/history`, { headers });
+    assertStatus(correctionHistory, 200, 'Correction-required review history');
+    assert((correctionHistory.data?.data?.review_history || []).some(entry =>
+      entry.from_status === 'PENDING' && entry.to_status === 'CORRECTION_REQUIRED' && entry.decision_note === correctionNote),
+      'Correction-required decision is recorded in review history');
+  }
+
   // 2026-03-01 20:00 UTC is 2026-03-02 01:30 IST. A filter on the shown IST date must find the application,
   // while the UTC calendar date must not.
   runReviewFixture('set-created-at', newId, '2026-03-01 20:00:00');
