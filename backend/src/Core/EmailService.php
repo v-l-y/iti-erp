@@ -297,30 +297,6 @@ final class EmailService
     }
 
     /**
-     * Send a student portal account email (created by the Principal or an Administrator).
-     */
-    public function sendStudentAccountCreated(string $toEmail, string $username, string $temporaryPassword, string $loginUrl, ?string $instituteName = null): bool
-    {
-        $label = $this->label($instituteName);
-        $template = $this->renderTemplate('student-account', [
-            'toName' => $username,
-            'username' => $username,
-            'temporaryPassword' => $temporaryPassword,
-            'loginUrl' => $loginUrl,
-            'appName' => $label,
-            'appUrl' => $this->config['app_url'],
-        ]);
-        return $this->send(
-            [['email' => $toEmail, 'name' => $username]],
-            $label . ': your ITI ERP student login',
-            $template['html'],
-            $template['text'],
-            $this->config['administrator_email'],
-            $this->supportName()
-        );
-    }
-
-    /**
      * Send a student portal activation link. The student chooses their own password on activation;
      * the institute creator never receives the password or this token.
      */
