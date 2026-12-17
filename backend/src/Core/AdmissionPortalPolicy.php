@@ -100,7 +100,7 @@ final class AdmissionPortalPolicy
                 'EMAIL_REQUIRED_FOR_PORTAL',
                 'Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account.',
                 422,
-                ['portal_status' => 'Add the trainee email first.']
+                ['portal_status' => 'Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account.']
             );
         }
         // DET / SIDH upload needs the signed admission and anti-ragging undertakings on file. Approval may be
@@ -109,9 +109,9 @@ final class AdmissionPortalPolicy
             && (!(int) ($current['admission_undertaking'] ?? 0) || !(int) ($current['anti_ragging_undertaking'] ?? 0))) {
             return self::error(
                 'UNDERTAKING_REQUIRED',
-                'Record the signed admission undertaking and anti-ragging undertaking (edit the application) before the DET / SIDH upload.',
+                'Record the signed admission and anti-ragging undertakings (edit the application) before the DET / SIDH upload.',
                 422,
-                ['portal_status' => 'Record the signed undertakings first.']
+                ['portal_status' => 'Record the signed admission and anti-ragging undertakings (edit the application) before the DET / SIDH upload.']
             );
         }
         // The accepted declaration is part of the admission record uploaded to DET / SIDH.
@@ -120,7 +120,7 @@ final class AdmissionPortalPolicy
                 'DECLARATION_REQUIRED',
                 'Record the accepted declaration (edit the application) before the DET / SIDH upload.',
                 422,
-                ['portal_status' => 'Record the accepted declaration first.']
+                ['portal_status' => 'Record the accepted declaration (edit the application) before the DET / SIDH upload.']
             );
         }
         if ($resolvedSrn === null && in_array($status, self::REQUIRES_SRN, true)) {

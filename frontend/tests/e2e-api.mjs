@@ -406,6 +406,8 @@ async function testAdmissionFlow() {
     admission_undertaking: true,
     declaration: { accepted: true, declared_by: 'APPLICANT', declared_by_name: 'Test Trainee', place: 'Patna' }
   };
+  // The details left pending by admissionBody (residential certificate issue date and authority, previous ITI answer).
+  const completeDetails = { residential_certificate_issue_date: '2020-01-01', residential_certificate_authority: 'Circle Officer, Patna', previous_iti_training: false };
   const saveAdmission = body => withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, body);
   const adm = await saveAdmission(admissionBody);
   if (adm.status === 422 && adm.data?.error?.code === 'TRADE_ENTRY_RULES_MISSING') {
@@ -560,7 +562,14 @@ async function testAdmissionFlow() {
     assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, {
       ...withUndertakings, declaration: admissionBody.declaration,
     }), 200, 'Approved admission can record the accepted declaration');
-    assertStatus(await docDet(), 200, 'DET upload succeeds after undertakings and declaration are recorded');
+    const blockedDetails = await docDet();
+    assert(blockedDetails.status === 422 && blockedDetails.data?.error?.code === 'DETAILS_PENDING'
+      && blockedDetails.data?.error?.message?.includes('Residential certificate details'),
+      'DET upload waits for the pending details and names them', JSON.stringify(blockedDetails.data));
+    assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, {
+      ...withUndertakings, declaration: admissionBody.declaration, ...completeDetails,
+    }), 200, 'Approved admission can complete its pending details');
+    assertStatus(await docDet(), 200, 'DET upload succeeds after undertakings, declaration and pending details are recorded');
   }
   const pwdPending = await another({}, { has_disability: true });
   assertStatus(pwdPending, 201, 'Disability Yes can be saved while the PwD category is awaited');
@@ -661,7 +670,13 @@ async function testAdmissionFlow() {
   const pendingBeforeDetRow = (pendingBeforeDet.data?.data || []).find(row => row.id === admissionId);
   assert(Number(pendingBeforeDetRow?.pending_details_count) > 0, 'Editable admission shows its awaited details');
 
-  // Official stage 1: DET uploaded with SRN (admission.portal).
+  // Official stage 1: DET uploaded with SRN (admission.portal). Pending details are completed first.
+  const detWithPending = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
+    portal_status: 'DET_UPLOADED', portal_reference: 'DET-REF-' + uniqueSrns.slice(-4), state_registration_number: uniqueSrns
+  });
+  assertErrorCode(detWithPending, 'DETAILS_PENDING', 'DET upload refused while admission details are pending');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/resubmit`,
+    { ...admissionBody, ...completeDetails }), 200, 'Approved admission completes its pending details before DET upload');
   const portal = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/portal-status`, {
     portal_status: 'DET_UPLOADED', portal_reference: 'DET-REF-' + uniqueSrns.slice(-4), state_registration_number: uniqueSrns
   });
@@ -686,13 +701,19 @@ async function testAdmissionFlow() {
   assert(returned.data.portal_return_stage === 'SIDH', 'Return source SIDH stored');
   const afterReturn = (await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } })).data.data.find(e => e.id === enr.id);
   assert(afterReturn?.status === 'PROVISIONAL', 'SENT_BACK leaves enrollment PROVISIONAL');
-  const pendingAfterReturn = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers: { Cookie: adminSession.cookie } });
-  const pendingAfterReturnRow = (pendingAfterReturn.data?.data || []).find(row => row.id === admissionId);
-  assert(Number(pendingAfterReturnRow?.pending_details_count) > 0, 'SENT_BACK reopens pending details for correction');
   const returnedEdit = await withCsrf(adminSession.cookie, adminSession.csrf,
     `/api/institutes/${instituteId}/admissions/${admissionId}/resubmit`, admissionBody);
   assert(returnedEdit.status === 200 && returnedEdit.data?.admission_status === 'APPROVED',
     'An officially returned admission can be corrected locally', JSON.stringify(returnedEdit.data));
+  const pendingAfterReturn = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers: { Cookie: adminSession.cookie } });
+  const pendingAfterReturnRow = (pendingAfterReturn.data?.data || []).find(row => row.id === admissionId);
+  assert(Number(pendingAfterReturnRow?.pending_details_count) > 0, 'SENT_BACK reopens pending details for correction');
+  const retryWithPending = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
+    portal_status: 'DET_UPLOADED', portal_reference: 'DET-REF-' + uniqueSrns.slice(-4), state_registration_number: uniqueSrns
+  });
+  assertErrorCode(retryWithPending, 'DETAILS_PENDING', 'DET re-upload refused while the returned record has pending details');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/resubmit`,
+    { ...admissionBody, ...completeDetails }), 200, 'Returned admission completes its pending details');
 
   // Retry after correction: re-record the existing DET stage, then SIDH verification with the PRN.
   const portalRetry = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
@@ -919,9 +940,10 @@ async function testExamCertificate() {
   }
 
   // Result and certificate need a trainee whose training ended long enough ago for every date below to be past:
-  // result 40 days after the end of training, certificate 10 days later.
+  // result 40 days after the end of training, certificate 10 days later. The exam cannot precede the admission.
   const enr = enrollments.data.data.find(e => e.prn && e.status === 'ACTIVE' && Number(e.duration_months) <= 12
-    && courseYears.some(c => c.batch_id === e.batch_id && c.course_year === 1 && c.expected_end_date && dayAfter(c.expected_end_date, 50) <= today));
+    && courseYears.some(c => c.batch_id === e.batch_id && c.course_year === 1 && c.expected_end_date && dayAfter(c.expected_end_date, 50) <= today
+      && e.admitted_on && e.admitted_on <= c.expected_end_date));
   if (!enr) { log('Trainee with finished training', false, 'None: run php backend/tests/seed-finished-trainee.php --database=<name>'); return; }
 
   // Get course year plan to find expected_end_date
@@ -949,6 +971,18 @@ async function testExamCertificate() {
   });
   assertStatus(incompleteAttempt, 422, 'Main attempt without all CTS subjects refused');
   assertErrorCode(incompleteAttempt, 'CTS_SUBJECTS_REQUIRED', 'Every CTS subject is required on a main attempt');
+  const engineering = enr.entry_subject_rule === 'SCIENCE_MATHEMATICS';
+  assert(engineering || !/Workshop|Drawing/.test(incompleteAttempt.data?.error?.message || ''),
+    'A non-engineering trade is not asked for Workshop Calculation and Science or Engineering Drawing', incompleteAttempt.data?.error?.message);
+
+  // The exam cannot be dated before the trainee's admission.
+  if (assert(Boolean(enr.admitted_on), 'Enrollment list carries the admission date')) {
+    const beforeAdmission = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, {
+      course_year: 1, exam_date: dayAfter(enr.admitted_on, -1), result_declared_on: enr.admitted_on, result_status: 'PASS', attendance_percentage: 85,
+      subjects: ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills'].map(subject_name => ({ subject_name, result_status: 'PASS' })),
+    });
+    assertErrorCode(beforeAdmission, 'EXAM_BEFORE_ADMISSION', 'Exam dated before the admission date refused');
+  }
 
   // Create exam attempt (examination.manage)
   const exam = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, {
@@ -959,11 +993,14 @@ async function testExamCertificate() {
       { subject_name: 'Formative Assessment', maximum_marks: 100, marks_obtained: 65, result_status: 'PASS' },
       { subject_name: 'Trade Theory', maximum_marks: 100, marks_obtained: 40, result_status: 'PASS' },
       { subject_name: 'Employability Skills', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
-      { subject_name: 'Workshop Calculation and Science', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
-      { subject_name: 'Engineering Drawing', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
+      // Engineering trades add Workshop Calculation and Science and Engineering Drawing; e.g. Data Entry Operator does not.
+      ...(engineering ? [
+        { subject_name: 'Workshop Calculation and Science', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
+        { subject_name: 'Engineering Drawing', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
+      ] : []),
     ]
   });
-  assertStatus(exam, 201, 'Create exam attempt MAIN PASS');
+  assertStatus(exam, 201, engineering ? 'Create exam attempt MAIN PASS (six engineering-trade subjects)' : 'Create exam attempt MAIN PASS (four subjects of a non-engineering trade)');
   const attemptId = exam.data.id;
 
   // Exam list
@@ -1040,6 +1077,11 @@ async function testExamCertificate() {
   const issueDate = new Date(resultDeclaredStr);
   issueDate.setDate(issueDate.getDate() + 10);
   const issueDateStr = issueDate.toISOString().split('T')[0];
+  const futureIssue = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate/issue`, {
+    certificate_number: uniqueNtc, issued_on: dayAfter(today, 30), remarks: 'Future'
+  });
+  assert(futureIssue.status === 422 && /cannot be in the future/.test(futureIssue.data?.error?.message || ''),
+    'A future certificate issue date is refused with a specific message', JSON.stringify(futureIssue.data));
   const issue = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate/issue`, {
     certificate_number: uniqueNtc, issued_on: issueDateStr, remarks: 'Issued'
   });
@@ -1245,7 +1287,7 @@ async function testRegulatoryGates() {
     'ADMISSION_CLOSED', 'SEAT_CAPACITY_REACHED', 'DGT_SESSION_ELIGIBILITY_FAILED',
     'ITSU_OCCUPIED', 'INVALID_TRAINING_PATTERN', 'INVALID_INTAKE_SHIFT',
     'PRN_REQUIRED', 'ATTENDANCE_REQUIRED', 'ATTENDANCE_BELOW_80',
-    'EXAM_BEFORE_TRAINING_END', 'COURSE_YEAR_DATES_REQUIRED', 'SUPPLEMENTARY_BEFORE_RESULT',
+    'EXAM_BEFORE_TRAINING_END', 'EXAM_BEFORE_ADMISSION', 'DETAILS_PENDING', 'COURSE_YEAR_DATES_REQUIRED', 'SUPPLEMENTARY_BEFORE_RESULT',
     'SUPPLEMENTARY_LIMIT_REACHED', 'SUPPLEMENTARY_SUBJECT_INVALID',
     'CTS_SUBJECTS_REQUIRED', 'SUBJECT_NOT_IN_CTS_SCHEME', 'SUBJECT_PASS_MARK_MISMATCH',
     'RESULT_NOT_DECLARED', 'RESULT_MISMATCH', 'CERTIFICATE_NOT_ELIGIBLE', 'ENROLLMENT_NOT_COMPLETED',

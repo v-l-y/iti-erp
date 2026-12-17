@@ -110,8 +110,8 @@ export function dateOfBirthHint(ageCutoffDate, sessionStartDate) {
   const cutoffHindi = formatAgeDate(ageCutoffDate, HINDI_MONTHS)
   if (cutoffEnglish) {
     return both(
-      `As on certificate — the candidate must be older than 14 on ${cutoffEnglish}. No general upper age limit; trade-specific maximum-age rules may apply.`,
-      `प्रमाण-पत्र के अनुसार — ${cutoffHindi} को उम्र 14 वर्ष से अधिक होना ज़रूरी है। सामान्य अधिकतम आयु सीमा नहीं; ट्रेड-विशिष्ट अधिकतम आयु नियम लागू हो सकते हैं।`,
+      `As on certificate — the date of birth must be before ${cutoffEnglish}. No general upper age limit; trade-specific maximum-age rules may apply.`,
+      `प्रमाण-पत्र के अनुसार — जन्म तिथि ${cutoffHindi} से पहले की होनी चाहिए। सामान्य अधिकतम आयु सीमा नहीं; ट्रेड-विशिष्ट अधिकतम आयु नियम लागू हो सकते हैं।`,
     )
   }
   const startEnglish = formatAgeDate(sessionStartDate, ENGLISH_MONTHS)
@@ -261,7 +261,7 @@ const TEXTS = {
   'This admission is approved: the qualification used for trade eligibility, its subjects and its result were checked by the Principal and cannot be changed by an edit.': 'यह प्रवेश स्वीकृत है: ट्रेड पात्रता वाली योग्यता, उसके विषय और परिणाम Principal जाँच चुके हैं; सुधार से नहीं बदले जा सकते।',
   'The enrollment of this admission is withdrawn or cancelled; its admission can no longer be edited.': 'इस प्रवेश का नामांकन वापस लिया या रद्द किया जा चुका है; अब इसे बदला नहीं जा सकता।',
   'Approved admission': 'स्वीकृत प्रवेश',
-  'The qualification used for trade eligibility, its subjects and its result were checked by the Principal and stay as approved.': 'ट्रेड पात्रता वाली योग्यता, उसके विषय और परिणाम Principal जाँच चुके हैं; ये वैसे ही रहेंगे।',
+  "The qualification used for trade eligibility can still be corrected; a correction is checked again against the trade's entry rules, and its result must be passed.": 'ट्रेड पात्रता वाली योग्यता अब भी ठीक की जा सकती है; सुधार को ट्रेड की प्रवेश शर्तों पर फिर से जाँचा जाता है, और उसका परिणाम उत्तीर्ण होना चाहिए।',
   'The admission date can be changed only while the same fee structure applies.': 'प्रवेश की तारीख तभी बदलेगी जब उस तारीख पर भी वही फीस लागू हो।',
   'Date of birth cannot be after the admission date.': 'जन्म तिथि प्रवेश की तारीख के बाद की नहीं हो सकती।',
 }

@@ -32,6 +32,12 @@ const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_res
 const form = reactive({ enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
 // CTS assessment subjects (DGT curriculum): Trade Practical and Formative Assessment pass at 60%, the others at 33%.
 const ctsSubjects = ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills', 'Workshop Calculation and Science', 'Engineering Drawing']
+// Workshop Calculation and Science and Engineering Drawing are papers of the engineering trades (Science-and-Mathematics
+// entry); other trades start with the four common papers and may still add these two from the list.
+function mainPapers(enrollmentId) {
+  const selected = enrollments.value.find(item => Number(item.id) === Number(enrollmentId))
+  return selected?.entry_subject_rule === 'SCIENCE_MATHEMATICS' ? ctsSubjects : ctsSubjects.slice(0, 4)
+}
 
 const route = useRoute()
 const router = useRouter()
@@ -115,7 +121,7 @@ const supplementaryPapers = computed(() => priorPapers.value.filter(row => ['FAI
 watch(() => [form.enrollment_id, form.course_year], () => {
   if (dialogMode.value !== 'attempt' || !form.enrollment_id) return
   form.subjects = []
-  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : ctsSubjects) addSubject(name)
+  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : mainPapers(form.enrollment_id)) addSubject(name)
 })
 
 const latestResults = computed(() => {
@@ -142,6 +148,15 @@ function eligibility(record) {
   return enrollment.status === 'COMPLETED' ? 'Eligible' : 'Complete enrollment first'
 }
 function enrollmentLabel(row) { return `#${row.id} · ${row.full_name} · ${row.trade_name} · ${row.batch_code}` }
+// The date pickers show DD/MM/YYYY like the admission form; the API takes YYYY-MM-DD.
+function pickerDate(value) {
+  const [year, month, day] = String(value || '').split('-').map(Number)
+  return year && month && day ? new Date(year, month - 1, day) : null
+}
+function isoDate(value) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return ''
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
+}
 function addSubject(name = '') { form.subjects.push({ subject_name: name, maximum_marks: null, marks_obtained: null, result_status: '' }) }
 function openAttempt() {
   Object.assign(form, { enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
@@ -432,8 +447,8 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="exam-date">AITT exam date <span class="text-red-500">*</span></label>
-            <InputText id="exam-date" v-model="form.exam_date" type="date" required />
-            <small class="text-color-secondary">After the Course Year training end date; a supplementary exam after the previous result.</small>
+            <DatePicker input-id="exam-date" :model-value="pickerDate(form.exam_date)" @update:model-value="value => form.exam_date = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon required />
+            <small class="text-color-secondary">Not before the admission date; after the Course Year training end date; a supplementary exam after the previous result.</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="exam-attendance">Attendance (%)</label>
@@ -451,7 +466,7 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="result-date">Result declaration date</label>
-            <InputText id="result-date" v-model="form.result_declared_on" type="date" required />
+            <DatePicker input-id="result-date" :model-value="pickerDate(form.result_declared_on)" @update:model-value="value => form.result_declared_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon required />
             <small class="text-color-secondary">Record only declared AITT results.</small>
           </div>
           <div class="col-12 flex flex-column gap-2">
@@ -499,7 +514,7 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="issued-on">Issue date <span v-if="dialogMode === 'issue'" class="text-red-500">*</span></label>
-            <InputText id="issued-on" v-model="form.issued_on" type="date" :required="dialogMode === 'issue'" />
+            <DatePicker input-id="issued-on" :model-value="pickerDate(form.issued_on)" @update:model-value="value => form.issued_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon :max-date="new Date()" :required="dialogMode === 'issue'" />
           </div>
           <div class="col-12 flex flex-column gap-2">
             <label for="certificate-remarks">Remarks</label>
@@ -541,7 +556,7 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-date">Result declaration date</label>
-            <InputText id="correction-date" v-model="correctionForm.result_declared_on" type="date" />
+            <DatePicker input-id="correction-date" :model-value="pickerDate(correctionForm.result_declared_on)" @update:model-value="value => correctionForm.result_declared_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon />
           </div>
           <div v-if="!resultReadOnly" class="col-12 flex flex-column gap-2">
             <label for="correction-reason">Correction reason <span class="text-red-500">*</span></label>

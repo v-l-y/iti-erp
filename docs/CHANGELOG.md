@@ -2,6 +2,14 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 17 December 2026 — Hands-on review fixes
+
+- **Exam subjects by trade:** Workshop Calculation and Science and Engineering Drawing are required on a main attempt only for trades with the Science-and-Mathematics entry rule (engineering trades). Other trades (e.g. Data Entry Operator, CTS 2.0: Trade Practical, Trade Theory, Employability Skills, with Formative Assessment) need the four common subjects and may still record the two papers. The exam form fills four or six subjects to match. Caveat: an 8th-pass engineering trade with the ANY entry rule (e.g. Welder) is not forced to record the two papers.
+- **Exam date:** an attempt dated before the admission date is refused (`EXAM_BEFORE_ADMISSION`).
+- **DET / SIDH upload:** refused while admission details are still pending (`DETAILS_PENDING`, naming them), since the application cannot be edited after the upload.
+- **Certificate issue:** specific messages for a missing number, invalid date and future issue date. Exam and certificate dates use the DD/MM/YYYY date picker.
+- Wording: date-of-birth hint, approved-edit notice, payment due-date hint, fee-account dialog note, undertaking message; plain `*_date` register columns show DD/MM/YYYY.
+
 ## 17 December 2026 — Admission-to-certificate follow-up review fixes
 
 - **DET / SIDH gates:** the upload now really requires both signed undertakings and the accepted declaration (`UNDERTAKING_REQUIRED`, `DECLARATION_REQUIRED`), after approval as well. Approval may still await them. The declaration is included in the portal check.

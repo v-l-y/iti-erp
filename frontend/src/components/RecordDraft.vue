@@ -211,6 +211,8 @@ function formatDetail(key, value) {
     // A negative balance is money paid beyond the charges: shown as the trainee's credit.
     return /balance$/.test(key) && Number(value) < 0 ? `Credit ${rupees.format(-Number(value))}` : rupees.format(Number(value))
   }
+  // A plain date column (e.g. next_due_date) reads as DD/MM/YYYY, the format of the date pickers.
+  if (/_date$/.test(key) && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value.split('-').reverse().join('/')
   return codeLabel(formatIst(value), key) ?? '-'
 }
 function createDisabledReason() {

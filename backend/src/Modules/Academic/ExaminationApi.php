@@ -90,6 +90,13 @@ final class ExaminationApi extends ApiModule
         'employability skills' => 33, 'workshop calculation and science' => 33, 'engineering drawing' => 33];
     public const AITT_REQUIRED_SUBJECTS = ['trade practical', 'formative assessment', 'trade theory',
         'employability skills', 'workshop calculation and science', 'engineering drawing'];
+    /**
+     * Workshop Calculation and Science and Engineering Drawing belong to the engineering-trade curricula. A non-engineering
+     * curriculum (e.g. Data Entry Operator CTS 2.0) assesses Trade Practical, Formative, Trade Theory and Employability Skills.
+     * The trade's Science-and-Mathematics entry rule marks an engineering trade; for other trades the two papers are
+     * accepted when recorded but not required, because some 8th-pass engineering trades also carry them.
+     */
+    public const ENGINEERING_ONLY_SUBJECTS = ['workshop calculation and science', 'engineering drawing'];
 
     /** One spelling for a CTS subject name: case, spacing and "&" / "and" do not change the subject. */
     private static function subjectKey(string $name): string
@@ -166,7 +173,7 @@ final class ExaminationApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $context = $pdo->prepare(
-                "SELECT e.id, b.id AS batch_id, t.duration_months, ad.prn, ad.trainee_type FROM enrollments e
+                "SELECT e.id, b.id AS batch_id, t.duration_months, t.entry_subject_rule, ad.prn, ad.trainee_type, ad.admitted_on FROM enrollments e
                  JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
                  JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
                  JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
@@ -180,6 +187,11 @@ final class ExaminationApi extends ApiModule
             if (!$row || ($courseYear === 2 && (int) $row['duration_months'] <= 12)) {
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_OR_YEAR_INVALID', 'A SIDH-confirmed active enrollment or the Course Year was not found.', 422);
+            }
+            if ($examDate < $row['admitted_on']) {
+                $pdo->rollBack();
+                ApiResponse::error('EXAM_BEFORE_ADMISSION',
+                    'The exam date cannot be before the admission date ' . date('d/m/Y', strtotime($row['admitted_on'])) . '.', 422);
             }
             // NCVET/DGT AITT: only SIDH-verified trainees with a PRN are registered for the exam.
             if (trim((string) ($row['prn'] ?? '')) === '') {
@@ -249,7 +261,9 @@ final class ExaminationApi extends ApiModule
             }
             $type = $attemptNumber === 1 ? 'MAIN' : 'SUPPLEMENTARY';
             if ($type === 'MAIN') {
-                $missing = array_diff(self::AITT_REQUIRED_SUBJECTS, array_keys($subjectNames));
+                $required = $row['entry_subject_rule'] === 'SCIENCE_MATHEMATICS'
+                    ? self::AITT_REQUIRED_SUBJECTS : array_diff(self::AITT_REQUIRED_SUBJECTS, self::ENGINEERING_ONLY_SUBJECTS);
+                $missing = array_diff($required, array_keys($subjectNames));
                 if ($missing) {
                     $pdo->rollBack();
                     ApiResponse::error('CTS_SUBJECTS_REQUIRED', 'A main attempt must record ' . implode(', ', array_map('ucwords', $missing)) . '.', 422);
@@ -465,8 +479,12 @@ final class ExaminationApi extends ApiModule
         if ($remarks !== null && strlen($remarks) > 500) ApiResponse::error('VALIDATION_FAILED', 'Certificate remarks are too long.', 422);
         $number = trim((string) ($body['certificate_number'] ?? ''));
         $date = $body['issued_on'] ?? null;
-        if (strlen($number) > 100 || ($date !== null && (!DateValue::isValid($date)
-            || $date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')))) {
+        if ($date !== null && DateValue::isValid($date)
+            && $date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
+            ApiResponse::error('VALIDATION_FAILED', 'The certificate issue date cannot be in the future.', 422,
+                ['fields' => ['issued_on' => 'The certificate issue date cannot be in the future.']]);
+        }
+        if (strlen($number) > 100 || ($date !== null && !DateValue::isValid($date))) {
             ApiResponse::error('VALIDATION_FAILED', 'Draft certificate details are invalid.', 422);
         }
         $pdo = $this->db;
@@ -503,10 +521,19 @@ final class ExaminationApi extends ApiModule
         $number = trim((string) ($body['certificate_number'] ?? ''));
         $date = $body['issued_on'] ?? '';
         $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
-        if ($number === '' || strlen($number) > 100 || !DateValue::isValid($date)
-            || $date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')
-            || ($remarks !== null && strlen($remarks) > 500)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Certificate issue details are invalid.', 422);
+        if ($number === '' || strlen($number) > 100) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter the certificate number (up to 100 characters).', 422,
+                ['fields' => ['certificate_number' => 'Enter the certificate number (up to 100 characters).']]);
+        }
+        if (!DateValue::isValid($date)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter a valid certificate issue date.', 422, ['fields' => ['issued_on' => 'Enter a valid certificate issue date.']]);
+        }
+        if ($date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
+            ApiResponse::error('VALIDATION_FAILED', 'The certificate issue date cannot be in the future.', 422,
+                ['fields' => ['issued_on' => 'The certificate issue date cannot be in the future.']]);
+        }
+        if ($remarks !== null && strlen($remarks) > 500) {
+            ApiResponse::error('VALIDATION_FAILED', 'Certificate remarks are too long (500 characters at most).', 422);
         }
 
         $pdo = $this->db;

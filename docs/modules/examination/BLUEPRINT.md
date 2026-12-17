@@ -21,7 +21,7 @@ These tables are present in the consolidated `schema.sql` (the schema section st
 
 ## Validation rules
 - Attempt numbers are unique within an enrollment and course year. Attempt 1 must be MAIN; later attempts must be SUPPLEMENTARY. Enforce prior-attempt eligibility in the workflow.
-- A main attempt must record every CTS assessment subject: Trade Practical, Formative Assessment, Trade Theory, Employability Skills, Workshop Calculation and Science, Engineering Drawing. Subject names are compared without case, spacing or `&` / `and` differences.
+- A main attempt must record the CTS assessment subjects: Trade Practical, Formative Assessment, Trade Theory, Employability Skills, and for trades with the Science-and-Mathematics entry rule (engineering trades) also Workshop Calculation and Science and Engineering Drawing. The exam date cannot be before the admission date. Subject names are compared without case, spacing or `&` / `and` differences.
 - Overall attempt status must agree with the recorded subject outcomes. Enforce this in the workflow because a SQL row constraint cannot validate an aggregate across child rows.
 - Course Year 2 is valid only for a two-year trade. Course-year eligibility is checked against the linked ITSU trade duration.
 - Certificate issuance requires all required course-year outcomes to be passed and authorized review. The DDL requires a non-blank number, issue date and `issued_by`; workflow/API checks eligibility.

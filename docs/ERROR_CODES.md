@@ -141,6 +141,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `RESULT_AWAITED` | Approval or DET / SIDH upload tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
 | `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No; or DET / SIDH upload was attempted while either signed undertaking is not Yes. Approval may wait for it (17 December 2026). |
+| `DETAILS_PENDING` | DET / SIDH upload was attempted while admission details are still pending (the message names them); the application cannot be edited after the upload. |
 | `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |
 | `DECLARATION_REQUIRED` | The declaration was marked accepted but the applicant / guardian name or place is missing, or DET / SIDH upload was attempted without an accepted declaration |
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |
@@ -182,6 +183,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ATTENDANCE_REQUIRED` | Attendance percentage is required for a main attempt |
 | `ATTENDANCE_BELOW_80` | Attendance is below 80% without Principal relaxation |
 | `EXAM_BEFORE_TRAINING_END` | Exam date is before the course year's training end |
+| `EXAM_BEFORE_ADMISSION` | Exam date is before the trainee's admission date |
 | `SUPPLEMENTARY_BEFORE_RESULT` | Supplementary exam precedes the previous result declaration |
 | `SUPPLEMENTARY_LIMIT_REACHED` | More than three supplementary attempts |
 | `SUPPLEMENTARY_NOT_ALLOWED` | Supplementary attempt not allowed for the state |

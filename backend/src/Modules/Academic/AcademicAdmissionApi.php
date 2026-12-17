@@ -569,7 +569,7 @@ final class AcademicAdmissionApi extends ApiModule
                     ended_user.username AS ended_by,
                     a.state_registration_number, a.prn, a.portal_status, a.portal_return_stage,
                     b.id AS batch_id, b.batch_code, acs.session_year AS year_code, t.trade_name, t.duration_months,
-                    u.cts_trade_id, u.unit_number, s.shift_name,
+                    t.entry_subject_rule, a.admitted_on, u.cts_trade_id, u.unit_number, s.shift_name,
                     f.id AS fee_account_id, COALESCE(f.account_status, 'PENDING_STRUCTURE') AS fee_account_status",
             "FROM enrollments e
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
@@ -1868,6 +1868,14 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, st.email,
+                    st.uid_last4, st.aadhaar_not_available, st.nationality, st.state_reservation_category, st.economically_weaker_section, st.bihar_domicile,
+                    st.perm_address_line, st.perm_village_city, st.perm_post_office, st.perm_police_station, st.perm_district, st.perm_state, st.perm_pin_code,
+                    st.has_disability, st.pwd_category, st.pwd_percentage, st.udid_number,
+                    a.bc_ebc_certificate_number, a.bc_ebc_certificate_issue_date, a.caste_certificate_authority,
+                    a.ews_certificate_number, a.ews_certificate_issue_date, a.ews_certificate_authority,
+                    a.residential_certificate_number, a.residential_certificate_issue_date, a.residential_certificate_authority,
+                    a.other_quota, a.other_quota_detail, a.previous_iti_training, a.previous_iti_name, a.previous_iti_trade, a.previous_iti_session,
+                    a.previous_iti_enrolment_number, a.iticat_roll_number, a.allotment_letter_number, a.allotment_round,
                     (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                     (SELECT q.result_type FROM student_qualifications q WHERE q.id = a.eligibility_qualification_id) AS eligibility_result_type
                 FROM admissions a JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
@@ -1886,6 +1894,15 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error($decision['code'], $decision['message'], $decision['status'],
                     $decision['fields'] === [] ? [] : ['fields' => $decision['fields']]);
+            }
+            // The application cannot be edited after the DET / SIDH upload, so every awaited detail is completed first.
+            if (in_array($status, AdmissionPortalPolicy::REQUIRES_UNDERTAKINGS, true)) {
+                $pending = self::pendingDetailLabels($admission);
+                if ($pending !== []) {
+                    $pdo->rollBack();
+                    $text = 'Complete these details (edit the application) before the DET / SIDH upload: ' . implode(', ', $pending) . '.';
+                    ApiResponse::error('DETAILS_PENDING', $text, 422, ['fields' => ['portal_status' => $text]]);
+                }
             }
             $verification = $decision['verification_status'];
             $prn = $decision['prn'];

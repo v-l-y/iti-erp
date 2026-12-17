@@ -2130,7 +2130,7 @@ const definition = {
         },
         {
           ...notes('approved_edit_note', 'Approved admission', [
-            'The qualification used for trade eligibility, its subjects and its result were checked by the Principal and stay as approved.',
+            "The qualification used for trade eligibility can still be corrected; a correction is checked again against the trade's entry rules, and its result must be passed.",
             'The admission date can be changed only while the same fee structure applies.',
           ]),
           hidden: values => !values.approved_edit,
