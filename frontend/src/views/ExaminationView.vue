@@ -115,7 +115,7 @@ const supplementaryPapers = computed(() => priorPapers.value.filter(row => ['FAI
 watch(() => [form.enrollment_id, form.course_year], () => {
   if (dialogMode.value !== 'attempt' || !form.enrollment_id) return
   form.subjects = []
-  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : ctsSubjects.slice(0, 4)) addSubject(name)
+  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : ctsSubjects) addSubject(name)
 })
 
 const latestResults = computed(() => {
@@ -129,7 +129,7 @@ const latestResults = computed(() => {
 const issuedEnrollments = computed(() => new Set(certificates.value
   .filter(row => row.issue_status === 'ISSUED').map(row => row.enrollment_id)))
 function correctionLocked(row) {
-  return !session.permissions.includes('examination.correct') || row.enrollment_status !== 'ACTIVE' || issuedEnrollments.value.has(row.enrollment_id)
+  return !session.permissions.includes('examination.correct') || !['ACTIVE', 'COMPLETED'].includes(row.enrollment_status) || issuedEnrollments.value.has(row.enrollment_id)
     || latestResults.value.get(`${row.enrollment_id}/${row.course_year}`)?.id !== row.id
 }
 function eligibility(record) {
@@ -517,7 +517,7 @@ async function submit() {
 
     <Dialog v-model:visible="correctionDialogVisible" modal :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <form class="flex flex-column gap-3" @submit.prevent="submitCorrection" @keydown.esc.capture="escapeDialog(() => correctionDialogVisible = false)">
-        <Message severity="info" :closable="false" role="note">Correct only the latest attempt for an active enrollment. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</Message>
+        <Message severity="info" :closable="false" role="note">Correct only the latest attempt for an active or completed enrollment before the certificate is issued. If a correction makes a completed enrollment fail, it reopens as ACTIVE. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</Message>
         <fieldset class="grid border-1 surface-border border-round p-3 m-0" :disabled="resultReadOnly">
           <div class="col-12 flex flex-column gap-2">
             <label for="correction-subject">Subject / paper</label>

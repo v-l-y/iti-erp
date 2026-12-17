@@ -88,7 +88,14 @@ final class ExaminationApi extends ApiModule
      */
     public const AITT_PASS_PERCENT = ['trade practical' => 60, 'formative assessment' => 60, 'trade theory' => 33,
         'employability skills' => 33, 'workshop calculation and science' => 33, 'engineering drawing' => 33];
-    public const AITT_REQUIRED_SUBJECTS = ['trade practical', 'formative assessment', 'trade theory'];
+    public const AITT_REQUIRED_SUBJECTS = ['trade practical', 'formative assessment', 'trade theory',
+        'employability skills', 'workshop calculation and science', 'engineering drawing'];
+
+    /** One spelling for a CTS subject name: case, spacing and "&" / "and" do not change the subject. */
+    private static function subjectKey(string $name): string
+    {
+        return preg_replace('/\s+/', ' ', str_replace('&', ' and ', strtolower(trim($name)))) ?? '';
+    }
 
     public function createExamAttempt(array $session, int $instituteId, int $enrollmentId): never
     {
@@ -127,7 +134,7 @@ final class ExaminationApi extends ApiModule
                 || !in_array($subject['result_status'] ?? null, ['PASS','FAIL','ABSENT'], true)) {
                 ApiResponse::error('VALIDATION_FAILED', 'Each subject needs a declared result: PASS, FAIL or ABSENT.', 422);
             }
-            $subjectKey = strtolower(trim($subject['subject_name']));
+            $subjectKey = self::subjectKey($subject['subject_name']);
             if (isset($subjectNames[$subjectKey])) {
                 ApiResponse::error('DUPLICATE_SUBJECT_RESULT', 'A subject can be recorded only once per attempt.', 422);
             }
@@ -229,7 +236,7 @@ final class ExaminationApi extends ApiModule
                 $failedQuery = $pdo->prepare("SELECT subject_name FROM student_exam_subject_results WHERE institute_id=? AND exam_attempt_id=? AND result_status IN ('FAIL','ABSENT')");
                 $failedQuery->execute([$instituteId,$prior['id']]);
                 $eligibleSubjects = array_map(
-                    static fn(array $subject): string => strtolower(trim($subject['subject_name'])),
+                    static fn(array $subject): string => self::subjectKey($subject['subject_name']),
                     $failedQuery->fetchAll()
                 );
                 $requestedSubjects = array_keys($subjectNames);
@@ -326,9 +333,10 @@ final class ExaminationApi extends ApiModule
                 'SELECT status FROM enrollments WHERE id = ? AND institute_id = ? FOR UPDATE'
             );
             $enrollmentQuery->execute([$enrollmentId, $instituteId]);
-            if ($enrollmentQuery->fetchColumn() !== 'ACTIVE') {
+            $enrollmentStatus = $enrollmentQuery->fetchColumn();
+            if (!in_array($enrollmentStatus, ['ACTIVE', 'COMPLETED'], true)) {
                 $pdo->rollBack();
-                ApiResponse::error('EXAM_CORRECTION_UNAVAILABLE', 'Only an active enrollment can be corrected.', 409);
+                ApiResponse::error('EXAM_CORRECTION_UNAVAILABLE', 'Only an active or completed enrollment can be corrected.', 409);
             }
             $attemptQuery = $pdo->prepare(
                 'SELECT id, course_year, result_status, result_declared_on, exam_date
@@ -417,6 +425,18 @@ final class ExaminationApi extends ApiModule
                 'UPDATE student_exam_attempts SET result_status = ?, result_declared_on = ?
                  WHERE id = ? AND institute_id = ? AND enrollment_id = ?'
             )->execute([$aggregate, $declared, $attemptId, $instituteId, $enrollmentId]);
+            // A completed enrollment is complete because every year passed. If a correction makes this latest
+            // attempt fail or absent, completion is no longer valid: reopen the enrollment so the result can be
+            // corrected or a supplementary recorded. Nothing is reopened after the certificate is issued (checked
+            // above). Correcting a still-passing result leaves the enrollment COMPLETED.
+            if ($enrollmentStatus === 'COMPLETED' && $aggregate !== 'PASS') {
+                $pdo->prepare(
+                    "UPDATE enrollments SET status = 'ACTIVE', ended_at = NULL, ended_by = NULL, ended_reason = NULL,
+                            seat_released = FALSE
+                     WHERE id = ? AND institute_id = ? AND status = 'COMPLETED'"
+                )->execute([$enrollmentId, $instituteId]);
+                $this->audit((int) $session['user_id'], null, $instituteId, 'ENROLLMENT_REOPENED_AFTER_RESULT_CORRECTION', 'SUCCESS');
+            }
             $pdo->prepare(
                 'INSERT INTO student_exam_result_corrections
                  (institute_id, exam_attempt_id, before_snapshot, after_snapshot, reason, corrected_by)
@@ -572,7 +592,7 @@ final class ExaminationApi extends ApiModule
     /** A PASS/FAIL with marks must agree with the subject's CTS pass percentage. */
     private function requirePassMark(string $name, string $status, mixed $maximum, mixed $marks): void
     {
-        $pass = self::AITT_PASS_PERCENT[strtolower(trim($name))] ?? null;
+        $pass = self::AITT_PASS_PERCENT[self::subjectKey($name)] ?? null;
         if ($pass === null || !in_array($status, ['PASS', 'FAIL'], true) || $maximum === null || $marks === null || (float) $maximum <= 0) return;
         $expected = (float) $marks * 100 / (float) $maximum + 1e-9 >= $pass ? 'PASS' : 'FAIL';
         if ($status !== $expected) {

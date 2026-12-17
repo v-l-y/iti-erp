@@ -355,10 +355,12 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN academic_sessions acs ON acs.id = ai.academic_session_id
              LEFT JOIN users portal_user ON portal_user.id = a.portal_updated_by";
 
-    /** SQL condition: the application is live, so its missing details are still awaited. */
+    /** SQL condition: the application can still be edited, so its missing details are actionable. */
     private static function pendingDetailsLiveSql(): string
     {
-        return "a.admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED')
+        return "a.prn IS NULL
+            AND a.portal_status IN ('NOT_TRACKED','SENT_BACK')
+            AND a.admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED')
             AND NOT EXISTS (SELECT 1 FROM enrollments live_e WHERE live_e.institute_id = a.institute_id
                             AND live_e.admission_id = a.id AND live_e.status IN ('WITHDRAWN','CANCELLED'))";
     }
@@ -395,6 +397,8 @@ final class AcademicAdmissionApi extends ApiModule
     private static function pendingDetailLabels(array $row): array
     {
         if (!in_array($row['admission_status'] ?? null, ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)
+            || ($row['prn'] ?? null) !== null
+            || !in_array($row['portal_status'] ?? null, ['NOT_TRACKED', 'SENT_BACK'], true)
             || in_array($row['enrollment_status'] ?? null, self::ENDED_WITHOUT_COMPLETION, true)) return [];
         $missing = static fn(mixed $value): bool => $value === null || (is_string($value) && trim($value) === '');
         $complete = static fn(mixed ...$values): bool => array_filter($values, $missing) === [];
@@ -1863,7 +1867,7 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, st.email,
+            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, st.email,
                     (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                     (SELECT q.result_type FROM student_qualifications q WHERE q.id = a.eligibility_qualification_id) AS eligibility_result_type
                 FROM admissions a JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
@@ -2112,9 +2116,10 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
             }
-            // An approved admission stays editable until the DET upload starts the official record.
-            // Before that (portal NOT_TRACKED) missing / corrected details can be completed; once DET has
-            // uploaded (DET_UPLOADED, SIDH_VERIFIED, or an official SENT_BACK) only the official process applies.
+            // An approved admission stays editable until the DET upload starts the official record. Before that
+            // (NOT_TRACKED) missing / corrected details can be completed; an official SENT_BACK reopens the local
+            // correction path until the corrected record is uploaded again. After DET / SIDH verification only the
+            // official process applies.
             $isApprovedEdit = $current['admission_status'] === 'APPROVED';
             if (!$isApprovedEdit && !in_array($current['admission_status'], ['PENDING', 'CORRECTION_REQUIRED'], true)) {
                 $pdo->rollBack();
@@ -2125,9 +2130,9 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('ENROLLMENT_ENDED', 'The enrollment of this admission is withdrawn or cancelled; its admission can no longer be edited.', 409);
             }
             if ($current['prn'] !== null
-                || !in_array($current['portal_status'], $isApprovedEdit ? ['NOT_TRACKED'] : ['NOT_TRACKED', 'SENT_BACK'], true)) {
+                || !in_array($current['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true)) {
                 $pdo->rollBack();
-                ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'Resolve corrections through Bihar DET or SIDH. DET-uploaded and verified details are protected.', 409);
+                ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'This admission is locked after the DET upload. Resolve corrections through Bihar DET or SIDH; only an official SENT_BACK reopens local editing.', 409);
             }
             if ((int) $current['batch_id'] !== $admission['batch_id']) {
                 $pdo->rollBack();
@@ -2137,12 +2142,16 @@ final class AcademicAdmissionApi extends ApiModule
             $this->requireAdmissionDate($current, $admission['admitted_on'], $today);
             $this->requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
             $this->requireTradeEntry($current, $admission['student'], $this->eligibilityRecord($admission), true, $admission['subject_marks_missing']);
+            if ($isApprovedEdit && $this->eligibilityRecord($admission)['result_type'] === 'APPEARING') {
+                $pdo->rollBack();
+                ApiResponse::error('RESULT_AWAITED', 'The result of the eligibility qualification is awaited. Record the passed result before saving an approved admission.', 422,
+                    ['fields' => ['qualifications' => 'Record the passed result of the eligibility qualification.']]);
+            }
             if ((int) $current['is_dst_affiliated'] !== (int) $admission['is_dual_mode']) {
                 $pdo->rollBack();
                 ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);
             }
             if ($isApprovedEdit) {
-                $this->requireUnchangedEligibility($instituteId, $current, $this->eligibilityRecord($admission));
                 $this->requireSameFeeStructure($instituteId, $admissionId, $current['admitted_on'], $admission['admitted_on']);
             }
 
@@ -2245,30 +2254,6 @@ final class AcademicAdmissionApi extends ApiModule
             && $current['declared_by_name'] === $admission['declaration']['declared_by_name']
             && $current['declared_place'] === $admission['admission_extra']['declared_place'];
         return $same && $current['declared_on'] !== null ? $current['declared_on'] : $today;
-    }
-
-    /**
-     * The Principal approved the admission on this eligibility record, so an edit after approval (by any role) cannot
-     * change what was checked. Roll number, marks, school and the other qualification records stay editable, and a
-     * detail that an older record never had may be filled in.
-     */
-    private function requireUnchangedEligibility(int $instituteId, array $current, array $record): void
-    {
-        $query = $this->db->prepare('SELECT * FROM student_qualifications WHERE id = ? AND institute_id = ?');
-        $query->execute([$current['eligibility_qualification_id'], $instituteId]);
-        $stored = $query->fetch() ?: [];
-        $needsCheck = $record['qualification_level'] === 'OTHER'
-            || in_array($record['subject_basis'], ['EQUIVALENT', 'VOCATIONAL_SAME_SECTOR'], true);
-        $fields = ['qualification_level', 'subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
-            'result_type', 'mathematics_passed', 'science_passed',
-            ...($needsCheck ? ['qualification_name', 'board_university', 'certificate_number'] : [])];
-        $recorded = array_filter(array_intersect_key($record, array_flip($fields)),
-            static fn(string $name): bool => ($stored[$name] ?? null) !== null, ARRAY_FILTER_USE_KEY);
-        if ($this->traineeDetailsMatch($recorded, $stored) && $record['result_type'] !== 'APPEARING'
-            && !($needsCheck && ($stored['subject_basis'] ?? null) === null)) return;
-        $this->db->rollBack();
-        $text = 'This admission is approved: the qualification used for trade eligibility, its subjects and its result were checked by the Principal and cannot be changed by an edit.';
-        ApiResponse::error('APPROVED_ELIGIBILITY_LOCKED', $text, 409, ['fields' => ['qualifications' => $text]]);
     }
 
     /**

@@ -21,7 +21,8 @@ final class AdmissionPortalPolicy
      * @param array{admission_status:string,portal_status:string,verification_status?:string,prn?:?string,
      *     state_registration_number?:?string,email?:?string,admission_source?:?string,
      *     enrollment_status?:?string,eligibility_result_type?:?string,
-     *     admission_undertaking?:int|bool|string,anti_ragging_undertaking?:int|bool|string} $current
+     *     admission_undertaking?:int|bool|string,anti_ragging_undertaking?:int|bool|string,
+     *     declaration_accepted?:int|bool|string} $current
      * @param array{portal_status:string,prn?:?string,state_registration_number?:?string,return_stage?:?string} $incoming
      * @return array{ok:true,verification_status:string,prn:?string,state_registration_number:?string,return_stage:?string}
      *     |array{ok:false,code:string,message:string,status:int,fields:array<string,string>}
@@ -102,15 +103,24 @@ final class AdmissionPortalPolicy
                 ['portal_status' => 'Add the trainee email first.']
             );
         }
-        // An application not yet locally approved cannot be uploaded until the signed undertakings are on file.
-        if ($admissionStatus !== 'APPROVED' && ($current['admission_source'] ?? null) !== null
-            && in_array($status, self::REQUIRES_UNDERTAKINGS, true)
+        // DET / SIDH upload needs the signed admission and anti-ragging undertakings on file. Approval may be
+        // taken first, so this gate belongs here and must not depend on the admission still being unapproved.
+        if (in_array($status, self::REQUIRES_UNDERTAKINGS, true)
             && (!(int) ($current['admission_undertaking'] ?? 0) || !(int) ($current['anti_ragging_undertaking'] ?? 0))) {
             return self::error(
                 'UNDERTAKING_REQUIRED',
                 'Record the signed admission undertaking and anti-ragging undertaking (edit the application) before the DET / SIDH upload.',
                 422,
                 ['portal_status' => 'Record the signed undertakings first.']
+            );
+        }
+        // The accepted declaration is part of the admission record uploaded to DET / SIDH.
+        if (in_array($status, self::REQUIRES_UNDERTAKINGS, true) && !(int) ($current['declaration_accepted'] ?? 0)) {
+            return self::error(
+                'DECLARATION_REQUIRED',
+                'Record the accepted declaration (edit the application) before the DET / SIDH upload.',
+                422,
+                ['portal_status' => 'Record the accepted declaration first.']
             );
         }
         if ($resolvedSrn === null && in_array($status, self::REQUIRES_SRN, true)) {

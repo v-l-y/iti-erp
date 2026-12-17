@@ -279,7 +279,7 @@ final class SidhSyncCommand
 
         $select = 'SELECT a.id, a.institute_id, a.admission_status, a.portal_status, a.portal_return_stage, a.portal_reference,
                           a.verification_status, a.prn, a.state_registration_number, a.admission_source,
-                          a.admission_undertaking, a.anti_ragging_undertaking, a.portal_updated_by, a.created_by, st.email,
+                          a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, a.portal_updated_by, a.created_by, st.email,
                           (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                           (SELECT q.result_type FROM student_qualifications q WHERE q.id = a.eligibility_qualification_id) AS eligibility_result_type
                    FROM admissions a

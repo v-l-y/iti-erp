@@ -2,6 +2,17 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 17 December 2026 — Admission-to-certificate follow-up review fixes
+
+- **DET / SIDH gates:** the upload now really requires both signed undertakings and the accepted declaration (`UNDERTAKING_REQUIRED`, `DECLARATION_REQUIRED`), after approval as well. Approval may still await them. The declaration is included in the portal check.
+- **Edit window after approval:** an approved admission can be corrected while `portal_status` is `NOT_TRACKED` (before the first DET upload) or `SENT_BACK` (after an official return), with no PRN and an active or provisional enrollment. Editing keeps `APPROVED`, the provisional enrollment and the fee account. After DET upload without a return, or after SIDH verification, the official process applies.
+- **Eligibility corrections:** an approved edit may correct the qualification used for trade eligibility; the trade-entry checks run again. `APPROVED_ELIGIBILITY_LOCKED` is no longer returned. An approved admission still cannot be saved with an awaited (`APPEARING`) result (`RESULT_AWAITED`).
+- **Pending details:** the count and detail labels cover only admissions that can still be edited. A `DET_UPLOADED`, `SIDH_VERIFIED` or ended admission reads Complete; an official `SENT_BACK` reopens the pending list. Medical and TC details stay excluded.
+- **Examination:** a main attempt must record all six CTS subjects (Trade Practical, Formative Assessment, Trade Theory, Employability Skills, Workshop Calculation and Science, Engineering Drawing); `&` and `and` are treated alike. The default exam form fills all six.
+- **Completed result correction:** before the certificate is issued the latest result of a COMPLETED enrollment can be corrected. If the correction makes the attempt fail or absent, the enrollment reopens automatically as ACTIVE for the next attempt; a passing correction leaves it COMPLETED. Certificate issue is still refused after a certificate exists.
+- **Seat release decision:** whether a withdrawal/cancellation frees the seat is stored in `enrollments.seat_released` at that moment. Changing the intake closing date later, extending or shortening, does not recalculate it. `upgrade-enrollment-seat-release.php` now only adds the column and does not backfill old withdrawals. Fix a temporary live closing-date value as data before this is relied on.
+- **Fee policy unchanged:** fee dues do not block exam entry, course completion or NTC issue (no DGT/NCVET rule ties them to institute fees); the fee account and its balance remain visible under Fees.
+
 ## 17 December 2026 — Details pending screen removed
 
 - **Admission → Details pending** and its list filter (`?pending_details=`) are removed (owner decision). Admission keeps Admission applications and Admission review; an old `?tab=pendingDetails` link opens Admission applications.
@@ -9,8 +20,8 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 ## 17 December 2026 — Admission flow fixes and seats after withdrawal
 
-- **Seats (owner decision):** withdrawing or cancelling an enrollment frees its batch seat while admissions are open; after the intake's closing date the seat stays occupied. The freed seat is recorded in `enrollments.seat_released`, so shortening the closing date later does not take it back; an extension frees seats ended within the new date. Batch lists, the admission form, dashboard and reports count `occupied_seats`; `approved_admissions` still counts every approved admission. Audit: `SEAT_RELEASED` / `SEAT_KEPT_OCCUPIED`.
-- **Edit after approval:** the qualification record the Principal approved (level, subject basis, vocational / equivalence details, result type, Mathematics / Science passed; for Other, equivalent or vocational also its name, board and certificate number) cannot be changed by any role (`APPROVED_ELIGIBILITY_LOCKED`). Marks, roll number, school and other details stay editable. DET / SIDH upload is refused while that result is recorded as Appearing.
+- **Seats (owner decision):** withdrawing or cancelling an enrollment frees its batch seat while admissions are open; after the intake's closing date the seat stays occupied. The decision is recorded then in `enrollments.seat_released`; a later closing-date change (shortening or extension) does not recalculate it (follow-up, 17 December 2026). Batch lists, the admission form, dashboard and reports count `occupied_seats`; `approved_admissions` still counts every approved admission. Audit: `SEAT_RELEASED` / `SEAT_KEPT_OCCUPIED`.
+- **Edit after approval (updated):** the approved eligibility qualification can be corrected through Edit while the admission is editable; the trade-entry checks run again. `APPROVED_ELIGIBILITY_LOCKED` is no longer returned. DET / SIDH upload is still refused while that result is recorded as Appearing, and an approved admission cannot be saved with an awaited result.
 - **Admission date after approval:** a date on which another fee structure applies is refused, naming both structures and amounts (`ADMISSION_DATE_FEE_STRUCTURE_MISMATCH`); posted charges are never rewritten.
 - **Ended enrollment:** a withdrawn or cancelled admission takes no DET / SIDH stage (screen or sync) and no edit (`ENROLLMENT_ENDED`), and leaves the pending-details list.
 - **Form:** Edit keeps the saved declaration, declarant, place and date; "Declared by" is required only when the declaration is accepted; Approve / Return / Reject in View application open the review with that decision chosen; Review is not offered on an approved admission.

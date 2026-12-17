@@ -115,7 +115,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `CSV_COLUMNS_INVALID` | Admission CSV: a required column is missing, a column is unknown or repeated, or a row has more values than the header |
 | `APPLICATION_INCOMPLETE` | No longer returned: optional details and signatures are not an approval gate (17 December 2026) |
 | `SEAT_CAPACITY_REACHED` | All seats for the batch are occupied; trainees who left after the closing date still count |
-| `APPROVED_ELIGIBILITY_LOCKED` | An edit after approval tried to change the eligibility record the Principal approved |
+| `APPROVED_ELIGIBILITY_LOCKED` | No longer returned (17 December 2026): an approved qualification can be corrected through Edit while the admission is editable; the trade-entry checks run again |
 | `ADMISSION_DATE_FEE_STRUCTURE_MISMATCH` | The new admission date falls under another fee structure than the opened fee account |
 | `ENROLLMENT_ENDED` | The enrollment is withdrawn or cancelled; no edit or DET / SIDH stage |
 | `TRADE_ENTRY_RULES_MISSING` | Trade entry rules are not recorded |
@@ -140,9 +140,9 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SUBJECT_MARKS_REQUIRED` | The trade needs Science and Mathematics and a 10th record with marks lacks those two marks |
 | `RESULT_AWAITED` | Approval or DET / SIDH upload tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
-| `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No. An omitted answer is saved as No; approval does not require it (17 December 2026). |
+| `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No; or DET / SIDH upload was attempted while either signed undertaking is not Yes. Approval may wait for it (17 December 2026). |
 | `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |
-| `DECLARATION_REQUIRED` | The declaration was marked accepted but the applicant / guardian name or place is missing |
+| `DECLARATION_REQUIRED` | The declaration was marked accepted but the applicant / guardian name or place is missing, or DET / SIDH upload was attempted without an accepted declaration |
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |
 | `STATE_CATEGORY_MISMATCH` | Bihar category conflicts with SIDH category, gender or EWS rules |
 | `AADHAAR_NOT_RECORDED` | Full Aadhaar requested but none is on record |
@@ -187,8 +187,8 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SUPPLEMENTARY_NOT_ALLOWED` | Supplementary attempt not allowed for the state |
 | `SUPPLEMENTARY_SUBJECT_INVALID` | Supplementary subject was not failed/absent earlier |
 | `EXAM_CORRECTION_NOT_LATEST` | Only the latest attempt can be corrected |
-| `EXAM_CORRECTION_UNAVAILABLE` | Correction is not available for this enrollment state |
-| `EXAM_CORRECTION_CERTIFICATE_ISSUED` | Results cannot change after certificate issue (defensive: a certificate needs a COMPLETED enrollment and corrections an ACTIVE one, so the API normally answers `EXAM_CORRECTION_UNAVAILABLE` first) |
+| `EXAM_CORRECTION_UNAVAILABLE` | Correction is not available for this enrollment state: only an ACTIVE or COMPLETED enrollment can be corrected (before certificate issue) |
+| `EXAM_CORRECTION_CERTIFICATE_ISSUED` | Results cannot change after certificate issue. A correction that makes a COMPLETED enrollment fail reopens it as ACTIVE for the next attempt |
 | `CERTIFICATE_EXISTS` | Issued certificate cannot be edited as a draft |
 | `CERTIFICATE_NOT_ELIGIBLE` | A required course year has not passed |
 | `CERTIFICATE_DATE_INVALID` | Issue date precedes results or is in the future |

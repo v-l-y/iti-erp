@@ -21,13 +21,14 @@ These tables are present in the consolidated `schema.sql` (the schema section st
 
 ## Validation rules
 - Attempt numbers are unique within an enrollment and course year. Attempt 1 must be MAIN; later attempts must be SUPPLEMENTARY. Enforce prior-attempt eligibility in the workflow.
+- A main attempt must record every CTS assessment subject: Trade Practical, Formative Assessment, Trade Theory, Employability Skills, Workshop Calculation and Science, Engineering Drawing. Subject names are compared without case, spacing or `&` / `and` differences.
 - Overall attempt status must agree with the recorded subject outcomes. Enforce this in the workflow because a SQL row constraint cannot validate an aggregate across child rows.
 - Course Year 2 is valid only for a two-year trade. Course-year eligibility is checked against the linked ITSU trade duration.
 - Certificate issuance requires all required course-year outcomes to be passed and authorized review. The DDL requires a non-blank number, issue date and `issued_by`; workflow/API checks eligibility.
 - Do not add a separate student-result status field to `students` or `enrollments`; it would duplicate attempt history and become stale.
 
 ## Result correction
-Correct only the latest attempt for an active enrollment and only before a CTS certificate is issued. A correction requires a reason, recalculates the overall outcome from all subject results, and stores before/after snapshots with the actor. Earlier attempts and subject names remain unchanged.
+Correct only the latest attempt for an active or completed enrollment, and only before a CTS certificate is issued. A correction requires a reason, recalculates the overall outcome from all subject results, and stores before/after snapshots with the actor. Earlier attempts and subject names remain unchanged. If a correction makes a completed enrollment's latest attempt fail or absent, the enrollment is reopened as ACTIVE so the corrected outcome can be resolved or a supplementary recorded; a passing correction leaves it COMPLETED.
 
 ## Dependencies and status
 Depends on admissions/enrollments, the batch Course Year plan (with training dates), and CTS trade duration. Pass marks (60% Trade Practical and Formative Assessment, 33% others), the 80% attendance rule and the AITT timing are enforced from the sources listed in the master blueprint. Official exam identifiers and certificate authority-specific fields are **OPEN** and need an approved source before adding them (`docs/OPEN_DECISIONS.md`).

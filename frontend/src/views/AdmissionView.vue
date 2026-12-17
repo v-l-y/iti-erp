@@ -45,7 +45,7 @@ const editableAdmission = row =>
   !row.prn &&
   !enrollmentEnded(row) &&
   (row.admission_status === 'APPROVED'
-    ? row.portal_status === 'NOT_TRACKED'
+    ? ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status)
     : ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status) &&
       ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status))
 
@@ -2086,7 +2086,7 @@ const definition = {
       menuHidden: true,
       savedMessage: result =>
         result?.admission_status === 'APPROVED'
-          ? 'Approved admission details saved before DET upload. स्वीकृत प्रवेश का विवरण DET अपलोड से पहले सहेजा गया।'
+          ? 'Approved admission details saved. स्वीकृत प्रवेश का विवरण सहेजा गया।'
           : 'Application saved · Principal review pending. आवेदन सहेजा गया · Principal review बाकी है।',
       formDescription:
         'The saved details fill in; change only what needs correcting. / दर्ज विवरण अपने आप भर जाता है; केवल जो सुधारना हो वही बदलें।',
@@ -2096,7 +2096,7 @@ const definition = {
       label: 'Edit application',
       title: 'Edit admission details',
       description:
-        'Pending or returned applications go back to Principal review. An approved application stays approved and can be corrected until DET upload (portal NOT_TRACKED); after DET upload only the official DET / SIDH process applies.',
+        'Pending or returned applications go back to Principal review. An approved application stays approved and can be corrected before the first DET upload (portal NOT_TRACKED) or after an official SENT_BACK; once uploaded or SIDH verified only the official process applies.',
       fields: bilingual([
         field('admission_id', 'Application', 'select', true, [], '', false, {
           serverSearch: true,

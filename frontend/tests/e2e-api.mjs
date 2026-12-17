@@ -533,6 +533,35 @@ async function testAdmissionFlow() {
     const decided = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${unsigned.data?.id}/decision`, { decision: 'APPROVED', eligibility_verified: false });
     assert(decided.status === 200 && decided.data?.admission_status === 'APPROVED', `Approval succeeds with ${name} No; it can be recorded later`);
   }
+  // Approval does not wait for the undertakings or declaration, but DET / SIDH upload does. Edit must be able
+  // to fill them in on the approved application before the upload.
+  const docBody = { ...admissionBody, admission_undertaking: false, anti_ragging_undertaking: false,
+    declaration: { accepted: false },
+    student: { ...admissionBody.student, mobile_number: '8' + uniqueSuffix.toString().slice(0, 9), email: `documents${uniqueSuffix}@test.local` } };
+  const docCreated = await saveAdmission(docBody);
+  assertStatus(docCreated, 201, 'Admission with awaited undertakings and declaration saved');
+  const docId = docCreated.data?.id;
+  if (docId) {
+    const docApproved = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${docId}/decision`, { decision: 'APPROVED' });
+    assert(docApproved.status === 200 && docApproved.data?.admission_status === 'APPROVED', 'Approval still allows awaited undertakings and declaration');
+    const docPath = `/api/institutes/${instituteId}/admissions/${docId}`;
+    const docDet = () => withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/portal-status`, {
+      portal_status: 'DET_UPLOADED', portal_reference: 'DOC-REF-' + uniqueSuffix.toString().slice(-4), state_registration_number: 'DOC' + uniqueSuffix,
+    });
+    const blockedUndertaking = await docDet();
+    assert(blockedUndertaking.status === 422 && blockedUndertaking.data?.error?.code === 'UNDERTAKING_REQUIRED',
+      'DET upload waits for both signed undertakings even after approval', JSON.stringify(blockedUndertaking.data));
+    const withUndertakings = { ...docBody, admission_undertaking: true, anti_ragging_undertaking: true };
+    assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, withUndertakings), 200,
+      'Approved admission can record the signed undertakings');
+    const blockedDeclaration = await docDet();
+    assert(blockedDeclaration.status === 422 && blockedDeclaration.data?.error?.code === 'DECLARATION_REQUIRED',
+      'DET upload waits for the accepted declaration even after approval', JSON.stringify(blockedDeclaration.data));
+    assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, {
+      ...withUndertakings, declaration: admissionBody.declaration,
+    }), 200, 'Approved admission can record the accepted declaration');
+    assertStatus(await docDet(), 200, 'DET upload succeeds after undertakings and declaration are recorded');
+  }
   const pwdPending = await another({}, { has_disability: true });
   assertStatus(pwdPending, 201, 'Disability Yes can be saved while the PwD category is awaited');
   if (pwdPending.data?.id) {
@@ -628,6 +657,9 @@ async function testAdmissionFlow() {
   const dashboardProvisional = await req(`/api/institutes/${instituteId}/dashboard`, { headers: { Cookie: principalSession.cookie } });
   assertStatus(dashboardProvisional, 200, 'Dashboard with provisional enrollment');
   assert(Number(dashboardProvisional.data?.enrollments?.provisional_enrollments) >= 1, 'Dashboard counts provisional enrollment separately');
+  const pendingBeforeDet = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers: { Cookie: adminSession.cookie } });
+  const pendingBeforeDetRow = (pendingBeforeDet.data?.data || []).find(row => row.id === admissionId);
+  assert(Number(pendingBeforeDetRow?.pending_details_count) > 0, 'Editable admission shows its awaited details');
 
   // Official stage 1: DET uploaded with SRN (admission.portal).
   const portal = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/portal-status`, {
@@ -637,6 +669,9 @@ async function testAdmissionFlow() {
   assert(portal.data.portal_status === 'DET_UPLOADED', 'Portal DET_UPLOADED');
   const afterDet = (await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } })).data.data.find(e => e.id === enr.id);
   assert(afterDet?.status === 'PROVISIONAL', 'DET upload/SRN keeps enrollment PROVISIONAL');
+  const pendingAfterDet = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers: { Cookie: adminSession.cookie } });
+  const pendingAfterDetRow = (pendingAfterDet.data?.data || []).find(row => row.id === admissionId);
+  assert(Number(pendingAfterDetRow?.pending_details_count) === 0, 'Pending details close when DET upload locks the admission');
 
   // Returned records need a correction branch and leave the provisional enrollment in place.
   const noReturnStage = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
@@ -651,6 +686,13 @@ async function testAdmissionFlow() {
   assert(returned.data.portal_return_stage === 'SIDH', 'Return source SIDH stored');
   const afterReturn = (await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } })).data.data.find(e => e.id === enr.id);
   assert(afterReturn?.status === 'PROVISIONAL', 'SENT_BACK leaves enrollment PROVISIONAL');
+  const pendingAfterReturn = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers: { Cookie: adminSession.cookie } });
+  const pendingAfterReturnRow = (pendingAfterReturn.data?.data || []).find(row => row.id === admissionId);
+  assert(Number(pendingAfterReturnRow?.pending_details_count) > 0, 'SENT_BACK reopens pending details for correction');
+  const returnedEdit = await withCsrf(adminSession.cookie, adminSession.csrf,
+    `/api/institutes/${instituteId}/admissions/${admissionId}/resubmit`, admissionBody);
+  assert(returnedEdit.status === 200 && returnedEdit.data?.admission_status === 'APPROVED',
+    'An officially returned admission can be corrected locally', JSON.stringify(returnedEdit.data));
 
   // Retry after correction: re-record the existing DET stage, then SIDH verification with the PRN.
   const portalRetry = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
@@ -744,19 +786,24 @@ async function testAdmissionReviewFixes() {
   const enrollmentId = approved.data?.fee_account?.enrollment_id;
   if (!assert(Boolean(enrollmentId), 'Review-fix fixture has a provisional enrollment')) return;
 
-  // The Principal approved this eligibility record: an edit after approval (by any role) may correct marks only.
+  // After approval the qualification can still be corrected through Edit while the admission is editable.
+  // The trade-entry rules run again; an awaited result is still not allowed on an approved admission.
   const editApproved = (session, changes) => withCsrf(session.cookie, session.csrf,
     `/api/institutes/${instituteId}/admissions/${newId}/resubmit`, { ...body, ...changes });
   const record = body.qualifications[0];
   for (const [name, session] of [['Principal', principalSession], ['Administrator', adminSession]]) {
-    for (const [label, qualification] of [
-      ['Equivalent', { ...record, subject_basis: 'EQUIVALENT', equivalence_basis: 'Order 1', mathematics_passed: null, science_passed: null }],
-      ['Appearing', { ...record, result_type: 'APPEARING', total_marks: null, obtained_marks: null, mathematics_passed: null, science_passed: null }],
-    ]) {
-      const refused = await editApproved(session, { qualifications: [qualification] });
-      assert(refused.status === 409 && refused.data?.error?.code === 'APPROVED_ELIGIBILITY_LOCKED',
-        `${name} cannot change the approved eligibility record to ${label}`, JSON.stringify(refused.data));
-    }
+    const equivalent = await editApproved(session, { qualifications: [
+      { ...record, subject_basis: 'EQUIVALENT', equivalence_basis: 'Order 1', mathematics_passed: null, science_passed: null },
+    ] });
+    assert(equivalent.status === 200 && equivalent.data?.admission_status === 'APPROVED',
+      `${name} can correct the approved qualification`, JSON.stringify(equivalent.data));
+    assertStatus(await editApproved(session, { qualifications: [record] }), 200,
+      `${name} can restore the qualification record`);
+    const appearing = await editApproved(session, { qualifications: [
+      { ...record, result_type: 'APPEARING', total_marks: null, obtained_marks: null, mathematics_passed: null, science_passed: null },
+    ] });
+    assert(appearing.status === 422 && appearing.data?.error?.code === 'RESULT_AWAITED',
+      `${name} cannot save an awaited result on an approved admission`, JSON.stringify(appearing.data));
   }
   assertStatus(await editApproved(adminSession, { qualifications: [{ ...record, obtained_marks: 310 }] }), 200,
     'Marks of an approved admission can be corrected');
@@ -891,6 +938,18 @@ async function testExamCertificate() {
   resultDeclared.setDate(resultDeclared.getDate() + 25);
   const resultDeclaredStr = resultDeclared.toISOString().split('T')[0];
 
+  const incompleteAttempt = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, {
+    course_year: 1, exam_date: examDateStr, result_declared_on: resultDeclaredStr, result_status: 'PASS',
+    attendance_percentage: 85,
+    subjects: ['Trade Practical', 'Formative Assessment', 'Trade Theory'].map(subject_name => ({
+      subject_name, maximum_marks: 100,
+      marks_obtained: subject_name === 'Trade Practical' ? 70 : subject_name === 'Formative Assessment' ? 65 : 40,
+      result_status: 'PASS',
+    }))
+  });
+  assertStatus(incompleteAttempt, 422, 'Main attempt without all CTS subjects refused');
+  assertErrorCode(incompleteAttempt, 'CTS_SUBJECTS_REQUIRED', 'Every CTS subject is required on a main attempt');
+
   // Create exam attempt (examination.manage)
   const exam = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, {
     course_year: 1, exam_date: examDateStr, result_declared_on: resultDeclaredStr, result_status: 'PASS',
@@ -901,6 +960,7 @@ async function testExamCertificate() {
       { subject_name: 'Trade Theory', maximum_marks: 100, marks_obtained: 40, result_status: 'PASS' },
       { subject_name: 'Employability Skills', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
       { subject_name: 'Workshop Calculation and Science', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
+      { subject_name: 'Engineering Drawing', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
     ]
   });
   assertStatus(exam, 201, 'Create exam attempt MAIN PASS');
@@ -949,6 +1009,31 @@ async function testExamCertificate() {
   });
   assertStatus(complete, 200, 'Complete enrollment');
   assert(complete.data.status === 'COMPLETED', 'Enrollment COMPLETED');
+
+  // A completed enrollment can still have its latest result corrected before the certificate is issued. If the
+  // correction makes it fail, completion is undone and the enrollment reopens as ACTIVE for the next attempt.
+  const theory = (list.data.subjects || []).find(subject =>
+    Number(subject.exam_attempt_id) === Number(attemptId) && subject.subject_name === 'Trade Theory');
+  if (assert(Boolean(theory), 'Completed result has its Trade Theory subject row')) {
+    const correctionPath = `/api/institutes/${instituteId}/enrollments/${enr.id}/exams/${attemptId}/subjects/${theory.id}/correction`;
+    const toFail = await withCsrf(principalSession.cookie, principalSession.csrf, correctionPath, {
+      reason: 'Completed result correction regression check', result_status: 'FAIL', result_declared_on: resultDeclaredStr,
+      maximum_marks: 100, marks_obtained: 20,
+    });
+    assert(toFail.status === 200 && toFail.data?.result_status === 'FAIL', 'Completed enrollment result can be corrected');
+    const reopened = (await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } })).data.data
+      .find(e => e.id === enr.id);
+    assert(reopened?.status === 'ACTIVE', 'A failing correction reopens the completed enrollment');
+    const toPass = await withCsrf(principalSession.cookie, principalSession.csrf, correctionPath, {
+      reason: 'Restore the passing result after correction check', result_status: 'PASS', result_declared_on: resultDeclaredStr,
+      maximum_marks: 100, marks_obtained: 40,
+    });
+    assertStatus(toPass, 200, 'Correct the reopened result back to PASS');
+    const completeAgain = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/status`, {
+      status: 'COMPLETED', ended_reason: 'Course completed after result correction'
+    });
+    assertStatus(completeAgain, 200, 'Complete the enrollment again after the corrected result');
+  }
 
   // Issue certificate (certificate.issue — Principal only) - issued_on must be on or after the latest exam result_declared_on
   const uniqueNtc = 'NTC' + Date.now().toString().slice(-10);
