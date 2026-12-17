@@ -1176,7 +1176,8 @@ const officialFields = [
         : 'Qualification for trade eligibility / ट्रेड पात्रता की योग्यता',
     addLabel: 'Add higher qualification (optional) / ऊँची योग्यता जोड़ें (वैकल्पिक)',
     maxRows: 5,
-    newRow: emptyQualification,
+    // A higher card does not count for the trade, so its subjects are not asked: recorded as Other subjects.
+    newRow: () => ({ ...emptyQualification(), subject_basis: 'OTHER' }),
     layout: 'cards',
     hint: 'First card: the qualification that meets the trade requirement above. Add higher qualifications after it only if the trainee has them. Roll number or certificate number is required.',
     columns: [
@@ -1187,7 +1188,14 @@ const officialFields = [
         required: true,
         when: row => row.qualification_level === 'OTHER',
       },
-      { name: 'subject_basis', label: 'Subjects', type: 'select', options: basisOptions, required: true },
+      {
+        name: 'subject_basis',
+        label: 'Subjects',
+        type: 'select',
+        options: basisOptions,
+        required: true,
+        when: (row, values) => (values?.qualifications || []).indexOf(row) <= 0,
+      },
       { name: 'board_choice', label: 'Board / University', type: 'select', options: boardOptions, required: true },
       {
         name: 'board_university',
