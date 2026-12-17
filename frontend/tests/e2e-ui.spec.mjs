@@ -300,7 +300,7 @@ test.describe('Admission form', () => {
     for (const name of ['gender', 'declaration_accepted', 'admission_source', 'bihar_domicile'])
       await expect(page.locator(`#application-${name}`)).toContainText('Select an option');
     const text = await dialog.innerText();
-    expect(text.indexOf('Required for this trade')).toBeLessThan(text.indexOf('Card that meets the trade requirement'));
+    expect(text.indexOf('Required for this trade')).toBeLessThan(text.indexOf('Qualification for trade eligibility'));
     expect(text).not.toContain('Highest Qualification');
   });
 

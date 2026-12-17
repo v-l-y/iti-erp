@@ -688,8 +688,8 @@ function validateApplication(values, references) {
       !/^[1-9][0-9]{5}$/.test(String(values.corr_pin_code))
         ? 'Enter a 6-digit PIN code.'
         : '',
-    qualifications: qualificationError(values, birthDate),
-    eligibility_qualification: eligibilityError(values, batch),
+    // The first card is the one counted for the trade, so its trade check is shown on the cards.
+    qualifications: qualificationError(values, birthDate) || eligibilityError(values, batch),
     declaration_accepted: '',
     ...formV2Errors(values),
     apaar_consent_form_attached:
@@ -734,20 +734,9 @@ function autoFillQualificationFromBatch(values, batch) {
     return { qualifications: rows, eligibility_qualification: level, auto_qualification: JSON.stringify(rows[0]) }
   }
 
-  // The card counted for the trade is picked for staff: kept while it is still one of the cards, otherwise the
-  // lowest card that meets the trade (level and subjects), or else the highest card so the form shows why not.
-  const filled = rows.filter(r => r.qualification_level)
-  if (!filled.length || filled.some(r => r.qualification_level === values.eligibility_qualification)) return {}
-  const meets = row =>
-    level &&
-    (row.qualification_level === 'OTHER'
-      ? row.subject_basis === 'EQUIVALENT'
-      : levelRank[row.qualification_level] >= levelRank[level]) &&
-    (batch.entry_subject_rule !== 'SCIENCE_MATHEMATICS' || row.subject_basis !== 'OTHER')
-  const rank = row => levelRank[row.qualification_level] ?? 0
-  const pick =
-    filled.filter(meets).sort((a, b) => rank(a) - rank(b))[0] || [...filled].sort((a, b) => rank(b) - rank(a))[0]
-  return { eligibility_qualification: pick.qualification_level }
+  // The first card is the qualification counted for the trade; the cards after it are optional higher ones.
+  const first = rows[0].qualification_level || ''
+  return first === values.eligibility_qualification ? {} : { eligibility_qualification: first }
 }
 
 function batchValues(values, references) {
@@ -839,8 +828,11 @@ const savedTraineeValues = row => ({
   pwd_percentage: row.pwd_percentage === null || row.pwd_percentage === undefined ? null : Number(row.pwd_percentage),
   bank_account_confirm: row.bank_account_number || '',
   nationality: row.nationality || 'Indian',
+  // The card used for trade eligibility comes first: the form counts the first card for the trade.
   qualifications: row.qualifications?.length
-    ? row.qualifications.map(item => ({
+    ? [...row.qualifications]
+      .sort((a, b) => (b.qualification_level === row.eligibility_qualification) - (a.qualification_level === row.eligibility_qualification))
+      .map(item => ({
         ...emptyQualification(),
         ...item,
         ...subjectValues(item),
@@ -1178,11 +1170,15 @@ const officialFields = [
     type: 'rows',
     required: true,
     rowLabel: 'Qualification / योग्यता',
-    addLabel: 'Add qualification / योग्यता जोड़ें',
+    cardTitle: (row, index) =>
+      index
+        ? `Higher qualification ${index} (optional) / ऊँची योग्यता ${index} (वैकल्पिक)`
+        : 'Qualification for trade eligibility / ट्रेड पात्रता की योग्यता',
+    addLabel: 'Add higher qualification (optional) / ऊँची योग्यता जोड़ें (वैकल्पिक)',
     maxRows: 5,
     newRow: emptyQualification,
     layout: 'cards',
-    hint: 'One card per qualification. Roll number or certificate number is required. Science & Maths marks appear only for Engineering trades.',
+    hint: 'First card: the qualification that meets the trade requirement above. Add higher qualifications after it only if the trainee has them. Roll number or certificate number is required.',
     columns: [
       { name: 'qualification_level', label: 'Qualification', type: 'select', options: cardLevelOptions, required: true },
       {
@@ -1234,19 +1230,8 @@ const officialFields = [
     ],
     rowDetails: qualificationDetails,
   },
-  {
-    ...select('eligibility_qualification', 'Card that meets the trade requirement', []),
-    hint: 'Chosen automatically; change it only if another card should count',
-    dependentOptions: values =>
-      (values.qualifications || [])
-        .filter(row => row.qualification_level)
-        .map(row => ({
-          label: `${levelLabel(row.qualification_level, String(row.qualification_name || '').trim())} · ${
-            basisOptions.find(item => item.value === row.subject_basis)?.label || 'subjects not chosen'
-          }`,
-          value: row.qualification_level,
-        })),
-  },
+  // Kept as a value (sent to the API) without a field: it is always the first card.
+  { name: 'eligibility_qualification', label: 'Qualification for trade eligibility', type: 'text', hidden: () => true },
   {
     ...notes('eligibility_check', 'Principal’s check', [
       'Equivalent qualification or same-sector vocational subject is verified by the Principal against the certificate before approval.',
