@@ -136,6 +136,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SHARED_TRAINEE_PROFILE_LOCKED` | Trainee profile is linked to another institute/admission and locked |
 | `DUPLICATE_QUALIFICATION` | Same qualification level recorded twice |
 | `QUALIFICATION_ABOVE_HIGHEST` | Qualification record is above the declared highest level |
+| `HIGHEST_QUALIFICATION_MISMATCH` | The supplied highest qualification is not the highest qualification on the recorded cards (it may be omitted and derived) |
 | `HIGHEST_QUALIFICATION_NOT_RECORDED` | No longer returned: the highest qualification is optional (12 December 2026) |
 | `SUBJECT_MARKS_REQUIRED` | The trade needs Science and Mathematics and a 10th record with marks lacks those two marks |
 | `RESULT_AWAITED` | Approval or DET / SIDH upload tried while the eligibility qualification is recorded as Appearing |

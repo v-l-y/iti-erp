@@ -79,7 +79,7 @@ const definition={
     // Collections, due dates and reopening work on this same account list; their forms open for the chosen row.
     {label:'Record payment',icon:'pi pi-wallet',permission:'fees.manage',section:'payments',when:row=>row.account_status==='OPEN'&&Number(row.balance)>0,openForm:row=>({student_fee_account_id:Number(row.id)})},
     {label:'Change due date',icon:'pi pi-calendar',permission:'fees.sensitive',section:'dueDates',when:row=>row.account_status==='OPEN',openForm:row=>({student_fee_account_id:Number(row.id)})},
-    {label:'Reopen account',icon:'pi pi-replay',permission:'fees.sensitive',section:'reopen',when:row=>row.account_status==='CLOSED'&&Number(row.balance)>0,openForm:row=>({account_id:Number(row.id)})},
+    {label:'Reopen account',icon:'pi pi-replay',permission:'fees.sensitive',section:'reopen',when:row=>row.account_status==='CLOSED',openForm:row=>({account_id:Number(row.id)})},
     {label:'Account receipts',detailsEndpoint:(row,id)=>`/api/institutes/${id}/fee-accounts/${row.id}/receipts`},{
     label:'Close account',when:row=>can('fees.sensitive') && row.account_status==='OPEN' && Number(row.balance)===0 && !row.next_due_date,
     confirm:row=>`Close the settled fee account for ${row.full_name}?`,
@@ -87,17 +87,35 @@ const definition={
   },{label:'Account history',icon:'pi pi-history',detailsEndpoint:(row,id)=>`/api/institutes/${id}/fee-accounts/${row.id}`,detailActions:[{label:'Print statement',icon:'pi pi-print',run:data=>printFeeStatement(data,session.activeInstitute,session.user?.username)||window.alert('Allow pop-ups for this site to print the statement.')}]}],submitEndpoint:(values,id)=>`/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/fee-account`,deriveValues:(values,refs)=>({enrollment_ended:(()=>{const row=refs.enrollment_id?.find(item=>Number(item.value)===Number(values.enrollment_id))?.source;return Boolean(row&&!['PROVISIONAL','ACTIVE'].includes(row.status))})()}),toPayload:({recovery_reason})=>(recovery_reason?.trim()?{recovery_reason:recovery_reason.trim()}:{}),validate:(values,options)=>{const enrollment=options.enrollment_id?.find(item=>Number(item.value)===Number(values.enrollment_id))?.source;return{recovery_reason:enrollment&&!['PROVISIONAL','ACTIVE'].includes(enrollment.status)&&!values.recovery_reason?.trim()?'Give the reason for opening this account after the enrollment ended.':''}},fields:[field('enrollment_id','Enrollment without a fee account','select',true,[],'Approved provisional or active enrollments whose fee account is pending. An ended enrollment can be opened only to record its missed fees, with a reason.',false,{serverSearch: true, serverQuery: 'fee_account=PENDING_STRUCTURE', endpoint:id=>id?`/api/institutes/${id}/enrollments`:null,filter:row=>row.fee_account_status==='PENDING_STRUCTURE',label:row=>`#${row.id} · ${row.full_name} · ${row.batch_code}${['PROVISIONAL','ACTIVE'].includes(row.status)?'':` · ${row.status} (recovery)`}`}),{...note('recovery_reason','Reason for opening after the enrollment ended'),hidden:(values)=>!values.enrollment_ended,hint:'Required for a withdrawn, cancelled or completed enrollment; kept with the account and audited.'}]},
   {
     id:'reopen',menuHidden:true,serverPaging:true, writePermission:'fees.sensitive', label:'Reopen account', title:'Reopen fee account',
-    description:'Select a closed account with an outstanding debit balance.',
+    description:'Select a closed account to make it OPEN again. Enter a next due date only if the closed account still has an outstanding balance; a settled account reopens without one.',
     endpoint:id=>id ? `/api/institutes/${id}/fee-accounts` : null,
     submitEndpoint:(values,id)=>`/api/institutes/${id}/fee-accounts/${values.account_id}/reopen`,
-    toPayload:({next_due_date,reason})=>({next_due_date,reason}),
+    deriveValues:(values,options)=>{
+      const account=options.account_id?.find(item=>Number(item.value)===Number(values.account_id))?.source
+      return { reopen_has_balance: Boolean(account&&Number(account.balance)>0) }
+    },
+    toPayload:(values,options)=>{
+      const account=options.account_id?.find(item=>Number(item.value)===Number(values.account_id))?.source
+      const hasBalance=Boolean(account&&Number(account.balance)>0)
+      return { next_due_date: hasBalance ? (values.next_due_date||null) : null, reason: values.reason }
+    },
+    validate:(values,options)=>{
+      const account=options.account_id?.find(item=>Number(item.value)===Number(values.account_id))?.source
+      return { next_due_date: account&&Number(account.balance)>0&&!values.next_due_date ? 'Enter a next due date for the outstanding balance.' : '' }
+    },
     fields:[
       field('account_id','Closed account','select',true,[],'',false,{
         serverSearch: true, serverQuery: 'account_status=CLOSED', endpoint:id=>`/api/institutes/${id}/fee-accounts`,
-        filter:row=>row.account_status==='CLOSED' && Number(row.balance)>0,
-        label:row=>`#${row.id} - ${row.full_name} - ${row.balance}`,
+        filter:row=>row.account_status==='CLOSED',
+        label:row=>`#${row.id} · ${row.full_name} · balance ₹${row.balance}`,
       }),
-      date('next_due_date','Next due date',true),field('reason','Reason','textarea',true),
+      {
+        ...date('next_due_date','Next due date'),
+        required:values=>Boolean(values.reopen_has_balance),
+        hidden:values=>!values.reopen_has_balance,
+        hint:'Required only when the closed account still has an outstanding balance.',
+      },
+      field('reason','Reason','textarea',true),
     ],
   },
   {id:'adjustments',serverPaging:true,writePermission:'fees.manage',createLabel:'New adjustment',formTitle:'Charge adjustment',label:'Charge adjustments',title:'Charge adjustment requests',columns:['adjustment_number','full_name','adjustment_type','amount','reason','status','requested_by_name','decided_by_name','decision_reason','created_at'],columnLabels:{full_name:'Trainee',requested_by_name:'Requested by',decided_by_name:'Decided by',decision_reason:'Decision reason'},description:'Request a debit or credit adjustment, then approve or reject pending requests. Credit corrections are checked against the assessed charge amount and can create refundable credit when prior payments exceed the corrected amount.',endpoint:id=>id?`/api/institutes/${id}/fee-adjustments`:null,savedMessage:r=>`Adjustment ${r.adjustment_number} requested for approval.`,toPayload:({fee_account_id,charge_id,adjustment_type,amount,reason})=>({fee_account_id,charge_id,adjustment_type,amount:Number(amount||0).toFixed(2),reason}),rowActions:[{label:'Approve',permission:'fees.approve',icon:'pi pi-check',collectDueDate:true,when:row=>row.status==='PENDING',endpoint:(row,id)=>`/api/institutes/${id}/fee-adjustments/${row.id}/decision`,payload:()=>({decision:'APPROVED'}),confirm:row=>`Approve adjustment ${row.adjustment_number}?`},{label:'Reject',permission:'fees.approve',icon:'pi pi-times',when:row=>row.status==='PENDING',endpoint:(row,id)=>`/api/institutes/${id}/fee-adjustments/${row.id}/decision`,payload:()=>({decision:'REJECTED'}),prompt:{field:'decision_reason',label:'Reason for rejecting',title:'Reject request',message:'The request stays in the list as rejected, with this reason.',context:row=>`${row.adjustment_number} · ${row.full_name}`}}],fields:[field('fee_account_id','Fee account','select',true,[],'Choose the account with the charge',false,{serverSearch: true, endpoint:id=>id?`/api/institutes/${id}/fee-accounts`:null,label:row=>`#${row.id} · ${row.full_name} · ₹${row.balance}`}),{...field('charge_id','Charge','select',true,[],'Choose the charge after selecting the fee account.'),loadOptionsFrom:{accountField:'fee_account_id',includeSettled:true,endpoint:accountId=>`/api/institutes/${session.activeInstitute?.id}/fee-accounts/${accountId}`}},select('adjustment_type','Adjustment type',['DEBIT','CREDIT']),money('amount','Amount (₹)'),field('reason','Reason','textarea',true)]},

@@ -471,7 +471,7 @@ final class FeePosting
         $split = [];
         $given = 0;
         foreach ($unpaid as $chargeId => $left) {
-            $split[$chargeId] = intdiv($amount * $left, $total);
+            $split[$chargeId] = self::proportionalShare($amount, $left, $total);
             $given += $split[$chargeId];
         }
         foreach ($unpaid as $chargeId => $left) {
@@ -484,6 +484,30 @@ final class FeePosting
             }
         }
         return array_filter($split, static fn (int $cents): bool => $cents > 0);
+    }
+
+    /**
+     * floor($amount * $weight / $total) for nonnegative, schema-sized money integers, without the
+     * intermediate product overflowing 64-bit PHP. The per-charge multiplication at the end of a
+     * DECIMAL(12,2) column would exceed PHP_INT_MAX, so the division is done as a binary long division:
+     * after each bit of $amount the remainder stays below $total, so the double and the bit*weight
+     * term remain small. $amount <= $total for a proportional waiver split.
+     */
+    private static function proportionalShare(int $amount, int $weight, int $total): int
+    {
+        if ($amount <= 0 || $weight <= 0 || $total <= 0) return 0;
+        if ($amount === $total) return $weight;
+        $quotient = 0;
+        $remainder = 0;
+        foreach (str_split(decbin($amount)) as $bit) {
+            $quotient *= 2;
+            $remainder = $remainder * 2 + ((int) $bit) * $weight;
+            if ($remainder >= $total) {
+                $quotient += intdiv($remainder, $total);
+                $remainder %= $total;
+            }
+        }
+        return $quotient;
     }
 
     /** Creates a pending waiver request on the whole fee structure; approval stays in the workflow API. */

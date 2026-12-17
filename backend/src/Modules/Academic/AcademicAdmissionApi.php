@@ -897,11 +897,15 @@ final class AcademicAdmissionApi extends ApiModule
             $apaarForm = ['apaar_consent_form_reference' => $reference, 'apaar_consent_signed_at' => $signedAt, 'apaar_consent_signed_by' => $signedBy];
         }
         [$qualifications, $eligibility, $subjectMarksMissing] = $this->validateQualifications($body, $qualification, $dob);
-        if ($qualification === null) {
-            $levels = array_intersect(array_column($qualifications, 'qualification_level'), array_keys(self::QUALIFICATION_RANK));
-            usort($levels, static fn(string $a, string $b): int => self::QUALIFICATION_RANK[$b] <=> self::QUALIFICATION_RANK[$a]);
-            $qualification = $levels[0] ?? null;
+        // The qualification cards are the source of truth for the highest qualification. A client may omit
+        // the field (it is derived) or send the value shown by the form, but it may not declare a higher
+        // qualification than every recorded card.
+        $recordedHighest = self::highestRecordedQualification($qualifications);
+        if ($qualification !== null && $qualification !== $recordedHighest) {
+            $text = 'The highest qualification must be the highest qualification recorded on the cards.';
+            ApiResponse::error('HIGHEST_QUALIFICATION_MISMATCH', $text, 422, ['fields' => ['highest_qualification' => $text]]);
         }
+        $qualification = $recordedHighest;
         // The undertakings are printed with the saved application, so "not signed yet" (false) saves; approval needs both.
         $admissionUndertaking = $body['admission_undertaking'] ?? false;
         if (!is_bool($admissionUndertaking)) {
@@ -1319,6 +1323,28 @@ final class AcademicAdmissionApi extends ApiModule
                 ['fields' => ['eligibility_qualification' => 'Choose the qualification used for trade eligibility.']]);
         }
         return [$out, $eligibility, $subjectMarksMissing];
+    }
+
+    /**
+     * The highest recorded qualification, worked out from the cards: highest level rank first, then (for
+     * the equal 12th / Diploma rank) the later passing year, keeping the first card on a tie. This mirrors
+     * the admission form's highestValues(); an Other qualification has no known level and does not count.
+     */
+    private static function highestRecordedQualification(array $qualifications): ?string
+    {
+        $topLevel = null;
+        $topYear = 0;
+        foreach ($qualifications as $record) {
+            $level = $record['qualification_level'] ?? null;
+            if (!is_string($level) || !isset(self::QUALIFICATION_RANK[$level])) continue;
+            $year = (int) ($record['passing_year'] ?? 0);
+            if ($topLevel === null || self::QUALIFICATION_RANK[$level] > self::QUALIFICATION_RANK[$topLevel]
+                || (self::QUALIFICATION_RANK[$level] === self::QUALIFICATION_RANK[$topLevel] && $year > $topYear)) {
+                $topLevel = $level;
+                $topYear = $year;
+            }
+        }
+        return $topLevel;
     }
 
     private const SUBJECT_LIMIT = 12;

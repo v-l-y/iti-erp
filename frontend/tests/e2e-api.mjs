@@ -492,6 +492,9 @@ async function testAdmissionFlow() {
   // Admission form review (11 Dec 2026): maths/science result, minor's APAAR consent form, undertakings, residential certificate.
   const another = (change = {}, student = {}) => saveAdmission({ ...admissionBody, ...change,
     student: { ...admissionBody.student, mobile_number: '7' + String(uniqueSuffix + ++trainee).slice(-9), email: `q${trainee}.${email}`, ...student } });
+  const inflatedHighest = await another({}, { highest_qualification: 'GRADUATE_AND_ABOVE' });
+  assertStatus(inflatedHighest, 422, 'Highest qualification above every recorded card is refused');
+  assertErrorCode(inflatedHighest, 'HIGHEST_QUALIFICATION_MISMATCH', 'Highest qualification mismatch is named');
   const minor = { date_of_birth: '2010-01-01', apaar_consent: true };
   // A trainee born in 2010 passes the 10th at 14 or later (per-level minimum age, 17 Dec 2026).
   const minorQualification = { qualifications: [{ ...admissionBody.qualifications[0], passing_year: 2025 }] };
@@ -1311,7 +1314,7 @@ async function testRegulatoryGates() {
     'CERTIFICATE_NUMBER_IN_USE', 'OFFICIAL_PRN_LOCKED', 'OFFICIAL_SRN_LOCKED',
     'APPLICATION_INCOMPLETE', 'ELIGIBILITY_VERIFICATION_REQUIRED',
     'STATE_CATEGORY_MISMATCH', 'EMAIL_REQUIRED_FOR_PORTAL', 'SRN_REQUIRED',
-    'DUPLICATE_QUALIFICATION', 'QUALIFICATION_ABOVE_HIGHEST', 'HIGHEST_QUALIFICATION_NOT_RECORDED',
+    'DUPLICATE_QUALIFICATION', 'QUALIFICATION_ABOVE_HIGHEST', 'HIGHEST_QUALIFICATION_MISMATCH', 'HIGHEST_QUALIFICATION_NOT_RECORDED',
     'SUBJECT_RESULT_REQUIRED', 'APAAR_IN_USE', 'UID_IN_USE', 'MOBILE_IN_USE', 'EMAIL_IN_USE',
     'VALIDATION_FAILED', 'PASSWORD_POLICY_FAILED', 'PASSWORD_REUSE', 'PASSWORD_CHANGE_REQUIRED',
     'LOGIN_RATE_LIMITED', 'CSRF_FAILED', 'UNAUTHENTICATED', 'INSTITUTE_ACCESS_DENIED',

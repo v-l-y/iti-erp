@@ -121,25 +121,40 @@ final class FeeReadApi extends ApiModule
     {
         $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,'fees.sensitive');
         $body=$action==='reopen'?$this->validatedBody():[];$date=$body['next_due_date']??null;$reason=trim((string)($body['reason']??''));
-        if($action==='reopen'&&(!DateValue::isValid($date)||$reason===''||strlen($reason)>500))ApiResponse::error('VALIDATION_FAILED','Reopening requires a due date and reason.',422);
+        if ($date === '') $date = null;
+        if($action==='reopen'&&(($date!==null&&(!is_string($date)||!DateValue::isValid($date)))||$reason===''||strlen($reason)>500))
+            ApiResponse::error('VALIDATION_FAILED','Reopening needs a reason of up to 500 characters; a next due date is needed only when an outstanding balance remains.',422);
         $pdo=$this->db;$pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT account_status,next_due_date FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');
             $q->execute([$accountId,$instituteId]);$row=$q->fetch();
             $expected=$action==='close'?'OPEN':'CLOSED';
             if(!$row||$row['account_status']!==$expected){$pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_STATE_INVALID','Fee account is not in the expected state.',409);}
-            if($action==='reopen')FeePosting::assertDueDateAllowed($pdo,$instituteId,$accountId,$date,null);
             $balance=$pdo->prepare('SELECT COALESCE(SUM(debit_amount-credit_amount),0) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');
             $balance->execute([$instituteId,$accountId]);$net=Money::parseSignedCents((string)$balance->fetchColumn());
-            if(($action==='close'&&($net!==0||$row['next_due_date']!==null))||($action==='reopen'&&$net<=0)){
-                $pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_BALANCE_INVALID','Only a settled account can close; reopening requires an outstanding debit balance.',409);
+            if($action==='close'&&($net!==0||$row['next_due_date']!==null)){
+                $pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_BALANCE_INVALID','Only a settled account can close.',409);
             }
+            // A normal close is only allowed on a settled account, so its reopen needs no due date: the
+            // account goes back to OPEN and remains settled until a later charge creates a balance. A
+            // legacy closed account that still carries a debit needs a due date when it is reopened.
+            if($action==='reopen'&&$net>0&&$date===null){
+                $pdo->rollBack();ApiResponse::error('NEXT_DUE_DATE_REQUIRED','Set a next due date for the outstanding balance.',422);
+            }
+            if($action==='reopen'&&$net<=0&&$date!==null){
+                $pdo->rollBack();ApiResponse::error('DUE_DATE_BALANCE_MISMATCH','A settled account is reopened without a due date; a due date is needed only when an outstanding balance remains.',409);
+            }
+            if($action==='reopen'&&$date!==null)FeePosting::assertDueDateAllowed($pdo,$instituteId,$accountId,$date,null);
             $status=$action==='close'?'CLOSED':'OPEN';
-            $pdo->prepare('UPDATE student_fee_accounts SET account_status=? WHERE id=? AND institute_id=?')->execute([$status,$accountId,$instituteId]);
-            if($action==='reopen'){
-                $pdo->prepare('UPDATE student_fee_accounts SET next_due_date=? WHERE id=? AND institute_id=?')->execute([$date,$accountId,$instituteId]);
-                $pdo->prepare("INSERT INTO fee_due_updates (institute_id,student_fee_account_id,previous_due_date,next_due_date,change_source,reason,updated_by) VALUES (?,?,NULL,?,'MANUAL',?,?)")
-                    ->execute([$instituteId,$accountId,$date,$reason,$session['user_id']]);
+            if($action==='close'){
+                $pdo->prepare('UPDATE student_fee_accounts SET account_status=? WHERE id=? AND institute_id=?')->execute([$status,$accountId,$instituteId]);
+            }else{
+                $pdo->prepare('UPDATE student_fee_accounts SET account_status=?, next_due_date=? WHERE id=? AND institute_id=?')
+                    ->execute([$status,$date,$accountId,$instituteId]);
+                // fee_due_updates is also the account's dated note trail. A settled reopen has no due date
+                // change but still keeps the required reason here (both dates NULL, MANUAL).
+                $pdo->prepare("INSERT INTO fee_due_updates (institute_id,student_fee_account_id,previous_due_date,next_due_date,change_source,reason,updated_by) VALUES (?,?,?,?,'MANUAL',?,?)")
+                    ->execute([$instituteId,$accountId,$row['next_due_date'],$date,$reason,$session['user_id']]);
             }
             // Who closed or reopened the account, and when (audit log; the account row keeps only its status).
             $this->audit((int)$session['user_id'],null,$instituteId,$action==='close'?'FEE_ACCOUNT_CLOSED':'FEE_ACCOUNT_REOPENED','SUCCESS');
