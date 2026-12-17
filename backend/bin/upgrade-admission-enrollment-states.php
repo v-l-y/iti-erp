@@ -234,6 +234,28 @@ try {
         $steps[] = "UPDATE enrollments e SET e.confirmed_at = COALESCE(e.ended_at, e.updated_at, e.enrolled_at), e.confirmed_by = COALESCE(e.confirmed_by, e.ended_by)
         WHERE e.status = 'COMPLETED' AND e.confirmed_at IS NULL";
     }
+    // An enrollment with an exam result or a certificate must already be SIDH-confirmed: exams need the PRN.
+    // Turning such a record PROVISIONAL would leave a provisional trainee with results or an issued NTC, so the
+    // upgrade lists them and stops until the PRN is recorded (or the record is corrected).
+    $contradictory = $db->query(
+        "SELECT e.id, e.status, a.application_number,
+                (SELECT COUNT(*) FROM student_exam_attempts x WHERE x.institute_id = e.institute_id AND x.enrollment_id = e.id) AS attempts,
+                (SELECT MAX(c.issue_status) FROM student_certificates c WHERE c.institute_id = e.institute_id AND c.enrollment_id = e.id) AS certificate
+         FROM enrollments e JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+         WHERE e.status IN ('ACTIVE','PROVISIONAL') AND NOT ({$verified})
+           AND (EXISTS (SELECT 1 FROM student_exam_attempts x WHERE x.institute_id = e.institute_id AND x.enrollment_id = e.id)
+                OR EXISTS (SELECT 1 FROM student_certificates c WHERE c.institute_id = e.institute_id AND c.enrollment_id = e.id))
+         ORDER BY e.id"
+    )->fetchAll();
+    if ($contradictory !== []) {
+        echo "Enrollments without SIDH_VERIFIED + PRN that already have exam results or a certificate: " . count($contradictory) . "\n";
+        foreach (array_slice($contradictory, 0, 50) as $row) {
+            echo "  enrollment #{$row['id']} ({$row['status']}, {$row['application_number']}): {$row['attempts']} exam attempt(s), certificate "
+                . ($row['certificate'] ?? 'none') . "\n";
+        }
+        if (count($contradictory) > 50) echo '  ... and ' . (count($contradictory) - 50) . " more.\n";
+        throw new RuntimeException('Record the SIDH verification and PRN for these admissions (or correct the records) before this upgrade.');
+    }
     $unverifiedActive = $count(
         "SELECT COUNT(*) FROM enrollments e JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
          WHERE e.status = 'ACTIVE' AND NOT ({$verified})"

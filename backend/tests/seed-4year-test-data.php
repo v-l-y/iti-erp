@@ -107,16 +107,17 @@ function seedEdgeCaseStudent(
         [$instituteId, $appNumber],
         "INSERT IGNORE INTO admissions
          (institute_id, student_id, batch_id, application_number, state_registration_number, admitted_on,
-          trainee_type, is_dual_mode, admission_status, verification_status, portal_status, portal_reference,
+          trainee_type, is_dual_mode, admission_status, verification_status, portal_status, portal_return_stage, portal_reference,
           portal_updated_at, portal_updated_by, prn, eligibility_qualification_id,
           eligibility_verified_by, eligibility_verified_on, admission_undertaking, declaration_accepted,
           declared_by, declared_by_name, declared_on, decision_on, decision_note,
           bc_ebc_certificate_authority_id, bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
           quota_type_applied, non_domicile_quota_flag, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, 'TRAINEE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, NULL, 'BC', 0, 1)",
+         VALUES (?, ?, ?, ?, ?, ?, 'TRAINEE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, NULL, 'BC', 0, 1)",
         [
             $instituteId, $studentId, $batchId, $appNumber, $srn, $admDate,
-            $isDst, $admStatus, $verificationStatus, $portalStatus, $portalRef,
+            $isDst, $admStatus, $verificationStatus, $portalStatus,
+            $portalStatus === 'SENT_BACK' ? 'DET' : null, $portalRef,
             $portalRef ? date('Y-m-d H:i:s') : null,
             $portalRef ? $principalUserId : null,
             $prn, $eligQualId, $eligVerifiedBy, $eligVerifiedOn,
@@ -158,6 +159,7 @@ function seedEdgeCaseStudent(
         'admission_date' => $admDate,
         'portal_status' => $portalStatus,
         'prn' => $prn,
+        'confirmed' => $admStatus === 'APPROVED' && $portalStatus === 'SIDH_VERIFIED' && $prn !== null && trim((string) $prn) !== '',
     ];
 }
 
@@ -648,11 +650,13 @@ try {
                 $eligVerifiedBy = $principalUserId;
                 $eligVerifiedOn = $admDate;
             } elseif ($portalRoll <= 80) {
-                $portalStatus = 'MIGRATED';
+                $portalStatus = 'DET_UPLOADED';
                 $srn = 'SRN' . sprintf('%08d', rand(10000000, 99999999));
                 $portalRef = 'DET-REF-' . sprintf('%04d', rand(1000, 9999));
             } elseif ($portalRoll <= 90) {
+                // A record is sent back only after its DET upload, so it already has the SRN.
                 $portalStatus = 'SENT_BACK';
+                $srn = 'SRN' . sprintf('%08d', rand(10000000, 99999999));
                 $portalRef = 'OBS-' . sprintf('%04d', rand(1000, 9999));
             }
         }
@@ -663,16 +667,17 @@ try {
             [$instituteId, $appNumber],
             "INSERT IGNORE INTO admissions
              (institute_id, student_id, batch_id, application_number, state_registration_number, admitted_on,
-              trainee_type, is_dual_mode, admission_status, verification_status, portal_status, portal_reference,
+              trainee_type, is_dual_mode, admission_status, verification_status, portal_status, portal_return_stage, portal_reference,
               portal_updated_at, portal_updated_by, prn, eligibility_qualification_id,
               eligibility_verified_by, eligibility_verified_on, admission_undertaking, declaration_accepted,
               declared_by, declared_by_name, declared_on, decision_on, decision_note,
               bc_ebc_certificate_authority_id, bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
               quota_type_applied, non_domicile_quota_flag, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, 1)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, 1)",
             [
                 $instituteId, $studentId, $batchId, $appNumber, $srn, $admDate,
-                $traineeType, $isDst, $admStatus, $verificationStatus, $portalStatus, $portalRef,
+                $traineeType, $isDst, $admStatus, $verificationStatus, $portalStatus,
+                $portalStatus === 'SENT_BACK' ? 'DET' : null, $portalRef,
                 $portalRef ? date('Y-m-d H:i:s') : null,
                 $portalRef ? $principalUserId : null,
                 $prn, $eligQualId,
@@ -704,10 +709,10 @@ try {
 
             if ($portalStatus !== 'NOT_TRACKED') {
                 $stmt = $db->prepare("
-                    INSERT INTO admission_portal_history (institute_id, admission_id, event_type, portal_status, portal_reference, prn, recorded_by)
-                    VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?)
+                    INSERT INTO admission_portal_history (institute_id, admission_id, event_type, portal_status, return_stage, portal_reference, prn, recorded_by)
+                    VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?, ?)
                 ");
-                $stmt->execute([$instituteId, $admissionId, $portalStatus, $portalRef, $prn, $principalUserId]);
+                $stmt->execute([$instituteId, $admissionId, $portalStatus, $portalStatus === 'SENT_BACK' ? 'DET' : null, $portalRef, $prn, $principalUserId]);
             }
         }
     }
@@ -773,6 +778,8 @@ try {
                 'trade_id' => $ainfo['trade_id'],
                 'duration' => $ainfo['duration'],
                 'admission_date' => $ainfo['admission_date'],
+                // Exams need a SIDH-confirmed (ACTIVE) enrollment with its PRN.
+                'confirmed' => $verified,
             ];
         }
     }
@@ -1201,10 +1208,15 @@ try {
     ];
 
     $attemptCount = 0;
+    $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
 
     foreach ($enrollmentIds as $enrollId => $einfo) {
         // Explicit Supplementary Pass Edge Case is seeded deterministically below
         if ($edgeSuppPassEnrollmentId && (int)$enrollId === (int)$edgeSuppPassEnrollmentId) {
+            continue;
+        }
+        // AITT results are recorded only for SIDH-confirmed (ACTIVE) enrollments with a PRN.
+        if (empty($einfo['confirmed'])) {
             continue;
         }
 
@@ -1230,6 +1242,11 @@ try {
 
             $examDate = date('Y-m-d', strtotime('+30 days', strtotime($cyEndDate)));
             $declDate = date('Y-m-d', strtotime('+60 days', strtotime($cyEndDate)));
+
+            // A result cannot be declared in the future.
+            if ($declDate > $today) {
+                continue;
+            }
 
             $overallResult = (rand(1, 100) <= 80) ? 'PASS' : 'FAIL';
 
@@ -1281,6 +1298,9 @@ try {
                     for ($suppNum = 2; $suppNum <= $numSupp + 1; $suppNum++) {
                         $suppExamDate = date('Y-m-d', strtotime('+30 days', strtotime($prevDeclDate)));
                         $suppDeclDate = date('Y-m-d', strtotime('+30 days', strtotime($suppExamDate)));
+                        if ($suppDeclDate > $today) {
+                            break;
+                        }
                         $suppOverall = (rand(1, 100) <= 50) ? 'PASS' : 'FAIL';
 
                         $suppAttemptId = getOrInsertId(
@@ -1432,11 +1452,14 @@ try {
     $ntcCounter = 1;
 
     foreach ($enrollmentIds as $enrollId => $einfo) {
+        // The latest attempt of each course year decides the result (an earlier PASS does not count).
         $stmt = $db->prepare("
-            SELECT course_year, MAX(CASE WHEN result_status = 'PASS' THEN 1 ELSE 0 END) AS has_pass
-            FROM student_exam_attempts
-            WHERE institute_id = ? AND enrollment_id = ?
-            GROUP BY course_year
+            SELECT a.course_year, CASE WHEN a.result_status = 'PASS' THEN 1 ELSE 0 END AS has_pass
+            FROM student_exam_attempts a
+            WHERE a.institute_id = ? AND a.enrollment_id = ?
+              AND a.attempt_number = (SELECT MAX(b.attempt_number) FROM student_exam_attempts b
+                                      WHERE b.institute_id = a.institute_id AND b.enrollment_id = a.enrollment_id
+                                        AND b.course_year = a.course_year)
         ");
         $stmt->execute([$instituteId, $enrollId]);
         $results = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
@@ -1450,9 +1473,16 @@ try {
             }
         }
 
-        if (!$allPass) {
+        if (!$allPass || empty($einfo['confirmed'])) {
             continue;
         }
+
+        // Completion comes first: it needs a confirmed ACTIVE enrollment, and creates the certificate record.
+        $db->prepare("
+            UPDATE enrollments SET status = 'COMPLETED', ended_at = NOW(), ended_by = 1,
+                   ended_reason = 'Every required course year passed (test data)'
+            WHERE institute_id = ? AND id = ? AND status = 'ACTIVE'
+        ")->execute([$instituteId, $enrollId]);
 
         $certId = getOrInsertId(
             $db,
@@ -1519,6 +1549,8 @@ try {
 
                 if ($charge) {
                     $allocAmt = min($waiverAmt, (float)$charge['amount']);
+                    // The waiver amount must equal its allocations and its ledger credit.
+                    $db->prepare("UPDATE fee_waivers SET amount = ? WHERE id = ?")->execute([$allocAmt, $wvId]);
                     $stmt = $db->prepare("
                         INSERT IGNORE INTO fee_waiver_allocations
                         (institute_id, fee_waiver_id, student_fee_charge_id, student_fee_account_id, allocated_amount)

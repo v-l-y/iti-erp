@@ -453,13 +453,18 @@ final class FeePosting
             }
         }
         $total = array_sum($unpaid);
-        if ($amount < 1 || $amount > $total - $reserved) {
+        // A credit on one head (for example after a credit adjustment) lowers what the trainee really owes.
+        // The waiver is also capped at the account's ledger balance, so it never turns into refundable credit.
+        $balance = $pdo->prepare('SELECT COALESCE(SUM(debit_amount - credit_amount), 0) FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?');
+        $balance->execute([$instituteId, $accountId]);
+        $limit = min($total, max(0, Money::parseSignedCents((string) $balance->fetchColumn())));
+        if ($amount < 1 || $amount > $limit - $reserved) {
             throw new FeePostingException(
                 'WAIVER_VALIDATION_FAILED',
                 $reserved > 0
-                    ? 'Waiver amount cannot be more than the unpaid fee of the whole structure (₹' . Money::formatCents($total)
+                    ? 'Waiver amount cannot be more than the unpaid fee of the account (₹' . Money::formatCents($limit)
                         . ') less the waivers already waiting for approval (₹' . Money::formatCents($reserved) . ').'
-                    : 'Waiver amount cannot be more than the unpaid fee of the whole structure (₹' . Money::formatCents($total) . ').',
+                    : 'Waiver amount cannot be more than the unpaid fee of the account (₹' . Money::formatCents($limit) . ').',
                 422
             );
         }

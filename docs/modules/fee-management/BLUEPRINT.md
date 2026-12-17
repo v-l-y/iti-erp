@@ -12,7 +12,7 @@ A refund is checked against verified net refundable account credit and recorded 
 - **Partial payments are allowed. No fixed installment schedule.** After a partial payment, next due date is set manually or by an approved policy, repeated until outstanding is zero.
 - Fees have heads and structure items; posted student charges, adjustments, allocations and ledger postings preserve a financial audit trail.
 - Receipt numbers are traceable and institute-scoped. Money values use fixed-precision DECIMAL rather than floating point.
-- Waivers, refunds and reversals must be authorized, bounded by valid available amounts and reflected in the ledger. A waiver applies to the whole fee structure (never one chosen head) and is split over every unpaid head in proportion. Rejecting any fee request (adjustment, waiver, refund, reversal) requires the Principal's reason, kept on the request.
+- Waivers, refunds and reversals must be authorized, bounded by valid available amounts and reflected in the ledger. A waiver applies to the whole fee structure (never one chosen head) and is split over every unpaid head in proportion; it never exceeds the account's ledger balance (less pending waivers). Rejecting any fee request (adjustment, waiver, refund, reversal) requires the Principal's reason, kept on the request.
 - Cash operations require drawer open/close and balanced movements where appropriate.
 - Manual cash drawer adjustments require a reason retained with the institute movement history.
 - Tenant-aware FK and authorization must prevent cross-institute charges, allocations, receipts or refunds.
