@@ -264,6 +264,9 @@ const TEXTS = {
   "The qualification used for trade eligibility can still be corrected; a correction is checked again against the trade's entry rules, and its result must be passed.": 'ट्रेड पात्रता वाली योग्यता अब भी ठीक की जा सकती है; सुधार को ट्रेड की प्रवेश शर्तों पर फिर से जाँचा जाता है, और उसका परिणाम उत्तीर्ण होना चाहिए।',
   'The admission date can be changed only while the same fee structure applies.': 'प्रवेश की तारीख तभी बदलेगी जब उस तारीख पर भी वही फीस लागू हो।',
   'Date of birth cannot be after the admission date.': 'जन्म तिथि प्रवेश की तारीख के बाद की नहीं हो सकती।',
+  'Enter the total and obtained marks, or choose another result type.': 'कुल और प्राप्त अंक दोनों लिखें, या दूसरा परिणाम प्रकार चुनें।',
+  'Add a qualification card below': 'नीचे योग्यता का कार्ड जोड़ें',
+  '8th': '8वीं', '10th': '10वीं', '12th': '12वीं', Diploma: 'डिप्लोमा', 'Graduate and Above': 'स्नातक या अधिक',
 }
 const PATTERNS = [
   [/^(\d+) fields to fix$/, m => `${m[1]} खाने ठीक करें`],
@@ -272,7 +275,7 @@ const PATTERNS = [
     const translated = TEXTS[m[3]] || patternHindi(m[3])
     return translated ? `${label}: ${translated}` : null
   }],
-  [/^(8th|10th|12th|Diploma|Graduate and Above|Other): (.+)$/, m => TEXTS[m[2]] && `${OPTIONS[m[1]] || m[1]}: ${TEXTS[m[2]]}`],
+  [/^(8th|10th|12th|Diploma|Graduate and Above|Other): (.+)$/, m => (TEXTS[m[2]] || patternHindi(m[2])) && `${OPTIONS[m[1]] || m[1]}: ${TEXTS[m[2]] || patternHindi(m[2])}`],
   [/^Trainee must be older than 14 on (.+)\.$/, m => `${m[1]} को उम्र 14 वर्ष से ज़्यादा होनी चाहिए।`],
   [/^Passing year must be between (\d+) and (\d+)\.$/, m => `पास होने का वर्ष ${m[1]} से ${m[2]} के बीच होना चाहिए।`],
   [/^(.+) is above the highest qualification; correct either\.$/, m => `${OPTIONS[m[1]] || m[1]} सबसे ऊँची योग्यता से ऊपर है; किसी एक को सुधारें।`],

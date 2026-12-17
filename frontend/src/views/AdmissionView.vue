@@ -286,6 +286,8 @@ const cardLevelOptions = [
   { label: 'Other', value: 'OTHER' },
 ]
 const levelRank = { '8TH': 1, '10TH': 2, '12TH': 3, DIPLOMA: 3, GRADUATE_AND_ABOVE: 4 }
+// Youngest plausible age at passing, by level (same table as the API). Other: level unknown, only birth year + 8.
+const levelMinimumAge = { '8TH': 12, '10TH': 14, '12TH': 16, DIPLOMA: 17, GRADUATE_AND_ABOVE: 19 }
 const levelLabel = (value, name = '') =>
   value === 'OTHER' ? (name ? `Other (${name})` : 'Other') : levelOptions.find(item => item.value === value)?.label || value
 
@@ -499,9 +501,9 @@ function qualificationError(values, birthDate) {
     }
     if (String(row.roll_code || '').trim().length > 20) return qualificationErrorFor(index, row, 'Roll code: 20 characters or fewer.')
     if (String(row.roll_number || '').trim().length > 50) return qualificationErrorFor(index, row, 'Roll number: 50 characters or fewer.')
-    // The API accepts any passing year from the birth year + 8; it does not apply a per-level minimum.
-    if (row.passing_year < birthYear + 8 || row.passing_year > lastYear) {
-      return qualificationErrorFor(index, row, `Passing year must be between ${birthYear + 8} and ${lastYear}.`)
+    const firstYear = birthYear + (levelMinimumAge[row.qualification_level] ?? 8)
+    if (row.passing_year < firstYear || row.passing_year > lastYear) {
+      return qualificationErrorFor(index, row, `Passing year must be between ${firstYear} and ${lastYear}.`)
     }
     if (String(row.certificate_number || '').trim().length > 50) {
       return qualificationErrorFor(index, row, 'Certificate number: 50 characters or fewer.')
@@ -528,7 +530,9 @@ function qualificationError(values, birthDate) {
       if (answer.length > detail.max) return qualificationErrorFor(index, row, `${detail.label}: ${detail.max} characters or fewer.`)
     }
 
-    if (marksGiven === 1) return qualificationErrorFor(index, row, 'Enter both total and obtained marks, or neither.')
+    if (byMarks(row) && marksGiven < 2) {
+      return qualificationErrorFor(index, row, 'Enter the total and obtained marks, or choose another result type.')
+    }
     if (marksGiven === 2) {
       const totalMarks = Number(row.total_marks)
       if (!(totalMarks >= 0.01 && totalMarks <= 99999.99)) {
@@ -716,15 +720,18 @@ function autoFillQualificationFromBatch(values, batch) {
   const rows = [...(values.qualifications || [])]
   if (!rows.length) return {}
 
-  if (batch?.entry_qualification_level && !rows[0].qualification_level) {
-    const level = batch.entry_qualification_level
+  // The first card is filled from the trade's entry qualification. If the batch changes while that card is still
+  // exactly as it was filled (nothing typed into it), it follows the new trade; once staff edit it, it is theirs.
+  const level = batch?.entry_qualification_level
+  const untouched = values.auto_qualification && values.auto_qualification === JSON.stringify(rows[0])
+  if (level && (!rows[0].qualification_level || (untouched && rows[0].qualification_level !== level))) {
     rows[0] = {
-      ...rows[0],
+      ...(untouched ? emptyQualification() : rows[0]),
       qualification_level: level,
       subject_basis:
         level === '10TH' && batch.entry_subject_rule === 'SCIENCE_MATHEMATICS' ? 'SCIENCE_MATHEMATICS' : 'OTHER',
     }
-    return { qualifications: rows, eligibility_qualification: level }
+    return { qualifications: rows, eligibility_qualification: level, auto_qualification: JSON.stringify(rows[0]) }
   }
 
   const filledLevels = rows.map(r => r.qualification_level).filter(Boolean)
@@ -860,7 +867,10 @@ function highestValues(values) {
       || (levelRank[row.qualification_level] === levelRank[top.qualification_level] && Number(row.passing_year) > Number(top.passing_year))
       ? row : top), null)
   const level = best?.qualification_level || ''
-  return { highest_qualification: level, highest_qualification_text: level ? levelLabel(level) : 'Add a qualification card below' }
+  return {
+    highest_qualification: level,
+    highest_qualification_text: bilingualText(level ? levelLabel(level) : 'Add a qualification card below'),
+  }
 }
 const withHighest = derive => (values, references) => {
   const derived = derive(values, references)
@@ -1544,7 +1554,7 @@ const applicationView = d => ({
     '8. Mother Name': d.mother_name,
     '9. Email ID': d.email || 'Not given',
     '10. Category': d.category,
-    '11. Highest Qualification': d.highest_qualification || 'Not recorded',
+    '11. Highest Qualification': d.highest_qualification ? levelLabel(d.highest_qualification) : 'Not recorded',
     '12. ITI MIS Code': d.mis_code,
     '13. Trade': d.trade_name,
     '14. Shift': d.shift_name,
@@ -1573,7 +1583,10 @@ const applicationView = d => ({
           ? 'Same as permanent'
           : addressText(d, 'corr'),
     'Qualification used for trade eligibility': d.eligibility_qualification
-      ? levelLabel(d.eligibility_qualification)
+      ? levelLabel(
+          d.eligibility_qualification,
+          (d.qualifications || []).find(row => row.qualification_level === d.eligibility_qualification)?.qualification_name || ''
+        )
       : 'Not recorded',
     ...(['VOCATIONAL_SAME_SECTOR', 'EQUIVALENT'].includes(d.eligibility_subject_basis)
       ? {

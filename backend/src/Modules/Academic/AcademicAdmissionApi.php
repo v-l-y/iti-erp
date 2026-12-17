@@ -1236,6 +1236,16 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('VALIDATION_FAILED', 'Give the vocational subject and its sector, or the basis of the equivalent qualification.', 422,
                     ['fields' => ['qualifications' => 'Vocational subject and sector, or the equivalence basis, are required.']]);
             }
+            if (is_string($level) && isset(self::QUALIFICATION_MIN_AGE[$level]) && $passing !== false
+                && $passing < (int) substr($dob, 0, 4) + self::QUALIFICATION_MIN_AGE[$level]) {
+                $text = self::QUALIFICATION_LABEL[$level] . ': Passing year must be between ' . ((int) substr($dob, 0, 4) + self::QUALIFICATION_MIN_AGE[$level])
+                    . ' and ' . ($year + (int) ($resultType === 'APPEARING')) . '.';
+                ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['qualifications' => $text]]);
+            }
+            if ($resultType === 'MARKS' && $total === null) {
+                $text = 'Enter the total and obtained marks, or choose another result type.';
+                ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['qualifications' => $text]]);
+            }
             if ((!isset(self::QUALIFICATION_RANK[$level]) && $level !== 'OTHER') || !in_array($basis, ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'], true)
                 || $board === '' || Text::length($board) > 150 || Text::length($institution) > 150 || Text::length($roll) > 50 || Text::length($certificate) > 50
                 || $passing === false || $passing < (int) substr($dob, 0, 4) + 8 || $passing > $year + (int) $appearing || !$resultValid) {
@@ -1334,6 +1344,9 @@ final class AcademicAdmissionApi extends ApiModule
     }
 
     private const QUALIFICATION_RANK = ['8TH' => 1, '10TH' => 2, '12TH' => 3, 'DIPLOMA' => 3, 'GRADUATE_AND_ABOVE' => 4];
+    /** Youngest plausible age at passing, by level (the form uses the same table). Other: only birth year + 8. */
+    private const QUALIFICATION_MIN_AGE = ['8TH' => 12, '10TH' => 14, '12TH' => 16, 'DIPLOMA' => 17, 'GRADUATE_AND_ABOVE' => 19];
+    private const QUALIFICATION_LABEL = ['8TH' => '8th', '10TH' => '10th', '12TH' => '12th', 'DIPLOMA' => 'Diploma', 'GRADUATE_AND_ABOVE' => 'Graduate and Above'];
 
     /**
      * DGT trade curriculum: "Entry Qualification" (8th or 10th pass, some trades with Science and Mathematics)

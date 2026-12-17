@@ -34,7 +34,7 @@ const messages = [
   'Enter the vocational subject.', 'Enter the sector of the vocational subject.', 'Enter the basis of equivalence.',
   'Choose whether Mathematics was passed.', 'Choose whether Science was passed.',
   'Enter the name of the Other qualification.', 'Enter the name of the board / university.',
-  'Enter the roll number or the certificate number.', 'Enter both total and obtained marks, or neither.', 'Obtained marks cannot exceed total marks.',
+  'Enter the roll number or the certificate number.', 'Enter the total and obtained marks, or choose another result type.', '10th: Passing year must be between 2019 and 2026.', 'Obtained marks cannot exceed total marks.',
   'Qualification name: 100 characters or fewer.', 'Board / University: 150 characters or fewer.', 'School / institute: 150 characters or fewer.',
   'Roll code: 20 characters or fewer.', 'Roll number: 50 characters or fewer.', 'Certificate number: 50 characters or fewer.', 'Grade: 20 characters or fewer.',
   'Vocational subject: 150 characters or fewer.', 'Sector of the vocational subject: 100 characters or fewer.', 'Basis of equivalence: 200 characters or fewer.',
@@ -98,7 +98,8 @@ ok(source.includes('birthDate > admittedOn') && source.includes('Date of birth c
   'admission validation rejects DOB after the admission date')
 ok(source.includes('isoYearsBefore(trainingStart, Number(minimumAge))') && source.includes('isoYearsBefore(trainingStart, Number(maximumAge) + 1)'),
   'admission validation checks trade minimum and maximum age on the session start date')
-ok(source.includes('birthYear + 8') && !source.includes('minAgeOffset'), 'passing-year minimum matches the API (birth year + 8)')
+ok(source.includes("const levelMinimumAge = { '8TH': 12, '10TH': 14, '12TH': 16, DIPLOMA: 17, GRADUATE_AND_ABOVE: 19 }") && source.includes('levelMinimumAge[row.qualification_level] ?? 8'),
+  'passing-year minimum by level matches the API (QUALIFICATION_MIN_AGE)')
 ok(source.includes('allowedFrom[status]') && source.includes('SENT_BACK: [\'DET_UPLOADED\', \'SENT_BACK\']'),
   'portal validation carries the server transition matrix')
 const draft = readFileSync(fileURLToPath(new URL('../src/components/RecordDraft.vue', import.meta.url)), 'utf8')

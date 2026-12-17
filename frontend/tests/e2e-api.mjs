@@ -493,12 +493,14 @@ async function testAdmissionFlow() {
   const another = (change = {}, student = {}) => saveAdmission({ ...admissionBody, ...change,
     student: { ...admissionBody.student, mobile_number: '7' + String(uniqueSuffix + ++trainee).slice(-9), email: `q${trainee}.${email}`, ...student } });
   const minor = { date_of_birth: '2010-01-01', apaar_consent: true };
+  // A trainee born in 2010 passes the 10th at 14 or later (per-level minimum age, 17 Dec 2026).
+  const minorQualification = { qualifications: [{ ...admissionBody.qualifications[0], passing_year: 2025 }] };
   const apaarId = n => String(uniqueSuffix) + String(100 + n);
   assert(Number(admissionData.qualifications[0].mathematics_passed) === 1 && Number(admissionData.qualifications[0].science_passed) === 1, 'Mathematics / Science result stored');
   assertStatus(await withQualification({ science_passed: 'yes' }), 422, 'Science result not Yes/No refused');
-  const noForm = await another({}, { ...minor, apaar_id: apaarId(1) });
+  const noForm = await another(minorQualification, { ...minor, apaar_id: apaarId(1) });
   assert(noForm.status === 422 && noForm.data?.error?.code === 'APAAR_CONSENT_FORM_REQUIRED', 'Minor with APAAR and no consent form refused');
-  const withForm = await another({}, { ...minor, apaar_id: apaarId(2), apaar_consent_form_reference: 'CF-1', apaar_consent_signed_at: '2026-01-01', apaar_consent_signed_by: 'MOTHER' });
+  const withForm = await another(minorQualification, { ...minor, apaar_id: apaarId(2), apaar_consent_form_reference: 'CF-1', apaar_consent_signed_at: '2026-01-01', apaar_consent_signed_by: 'MOTHER' });
   assertStatus(withForm, 201, 'Minor with consent form saved');
   assertStatus(await another({}, { apaar_consent: true, apaar_id: apaarId(3) }), 201, 'Adult with APAAR needs no consent form');
   const unansweredDocuments = await another({
