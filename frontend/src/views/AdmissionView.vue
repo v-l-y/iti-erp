@@ -734,11 +734,20 @@ function autoFillQualificationFromBatch(values, batch) {
     return { qualifications: rows, eligibility_qualification: level, auto_qualification: JSON.stringify(rows[0]) }
   }
 
-  const filledLevels = rows.map(r => r.qualification_level).filter(Boolean)
-  if (filledLevels.length === 1 && !values.eligibility_qualification) {
-    return { eligibility_qualification: filledLevels[0] }
-  }
-  return {}
+  // The card counted for the trade is picked for staff: kept while it is still one of the cards, otherwise the
+  // lowest card that meets the trade (level and subjects), or else the highest card so the form shows why not.
+  const filled = rows.filter(r => r.qualification_level)
+  if (!filled.length || filled.some(r => r.qualification_level === values.eligibility_qualification)) return {}
+  const meets = row =>
+    level &&
+    (row.qualification_level === 'OTHER'
+      ? row.subject_basis === 'EQUIVALENT'
+      : levelRank[row.qualification_level] >= levelRank[level]) &&
+    (batch.entry_subject_rule !== 'SCIENCE_MATHEMATICS' || row.subject_basis !== 'OTHER')
+  const rank = row => levelRank[row.qualification_level] ?? 0
+  const pick =
+    filled.filter(meets).sort((a, b) => rank(a) - rank(b))[0] || [...filled].sort((a, b) => rank(b) - rank(a))[0]
+  return { eligibility_qualification: pick.qualification_level }
 }
 
 function batchValues(values, references) {
@@ -1156,15 +1165,12 @@ const officialFields = [
   ...addressGroup('corr', correspondenceHidden).map(item => ({ ...item, label: `Correspondence: ${item.label}` })),
 
   // SECTION 5: EDUCATIONAL QUALIFICATION (DGT CTS & SIDH Compliant)
+  // The trade's requirement, then the cards. The highest qualification is worked out from the cards and saved
+  // without a field of its own (owner, 17 December 2026: three qualification summaries side by side confused staff).
   {
-    ...info('info_entry', 'Entry qualification of the trade (CTS trade master)', 'Check first that the applicant meets it'),
+    ...info('info_entry', 'Required for this trade'),
     wide: true,
     group: '5. Educational qualification',
-  },
-  {
-    ...info('highest_qualification_text', 'Highest Qualification'),
-    batchInfo: false,
-    hint: 'Filled in from the highest qualification card below',
   },
   {
     name: 'qualifications',
@@ -1229,8 +1235,8 @@ const officialFields = [
     rowDetails: qualificationDetails,
   },
   {
-    ...select('eligibility_qualification', 'Trade eligibility qualification', []),
-    hint: 'Checked against the trade’s CTS entry qualification above',
+    ...select('eligibility_qualification', 'Card that meets the trade requirement', []),
+    hint: 'Chosen automatically; change it only if another card should count',
     dependentOptions: values =>
       (values.qualifications || [])
         .filter(row => row.qualification_level)
