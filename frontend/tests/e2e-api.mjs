@@ -810,18 +810,33 @@ async function testAdmissionReviewFixes() {
   if (!assert(Boolean(enrollmentId), 'Review-fix fixture has a provisional enrollment')) return;
 
   // After approval the qualification can still be corrected through Edit while the admission is editable.
-  // The trade-entry rules run again; an awaited result is still not allowed on an approved admission.
+  // The trade-entry rules run again; switching an approved admission to an equivalent / vocational basis
+  // needs the Principal's certificate check again, and an awaited result is still not allowed.
   const editApproved = (session, changes) => withCsrf(session.cookie, session.csrf,
     `/api/institutes/${instituteId}/admissions/${newId}/resubmit`, { ...body, ...changes });
   const record = body.qualifications[0];
+  const equivalentRecord = { ...record, subject_basis: 'EQUIVALENT', equivalence_basis: 'Order 1', mathematics_passed: null, science_passed: null };
+  const unconfirmed = await editApproved(principalSession, { qualifications: [equivalentRecord] });
+  assert(unconfirmed.status === 422 && unconfirmed.data?.error?.code === 'ELIGIBILITY_VERIFICATION_REQUIRED',
+    'An approved switch to an equivalent qualification needs the Principal certificate check', JSON.stringify(unconfirmed.data));
+  const confirmed = await editApproved(principalSession, { qualifications: [equivalentRecord], eligibility_verified: true });
+  assert(confirmed.status === 200 && confirmed.data?.admission_status === 'APPROVED',
+    'The Principal can confirm the equivalent qualification and keep the approval', JSON.stringify(confirmed.data));
+  const confirmedDetail = (await req(`/api/institutes/${instituteId}/admissions/${newId}`, { headers })).data?.data;
+  assert(confirmedDetail?.eligibility_subject_basis === 'EQUIVALENT' && Boolean(confirmedDetail?.eligibility_verified_by),
+    'The confirmed approved edit records the Principal certificate check');
+  assertStatus(await editApproved(principalSession, { qualifications: [record] }), 200,
+    'The Principal can restore the qualification record');
+  const restoredDetail = (await req(`/api/institutes/${instituteId}/admissions/${newId}`, { headers })).data?.data;
+  assert(restoredDetail?.eligibility_subject_basis === 'SCIENCE_MATHEMATICS' && restoredDetail?.eligibility_verified_on === null,
+    'Restoring a qualification that needs no certificate check clears the old verification');
+  const adminEquivalent = await editApproved(adminSession, { qualifications: [equivalentRecord] });
+  assert(adminEquivalent.status === 403 && adminEquivalent.data?.error?.code === 'ELIGIBILITY_VERIFICATION_REQUIRED',
+    'An Administrator cannot confirm a changed equivalent qualification', JSON.stringify(adminEquivalent.data));
+  const adminConfirmed = await editApproved(adminSession, { qualifications: [equivalentRecord], eligibility_verified: true });
+  assert(adminConfirmed.status === 403 && adminConfirmed.data?.error?.code === 'ELIGIBILITY_VERIFICATION_REQUIRED',
+    'An Administrator cannot self-confirm the certificate check', JSON.stringify(adminConfirmed.data));
   for (const [name, session] of [['Principal', principalSession], ['Administrator', adminSession]]) {
-    const equivalent = await editApproved(session, { qualifications: [
-      { ...record, subject_basis: 'EQUIVALENT', equivalence_basis: 'Order 1', mathematics_passed: null, science_passed: null },
-    ] });
-    assert(equivalent.status === 200 && equivalent.data?.admission_status === 'APPROVED',
-      `${name} can correct the approved qualification`, JSON.stringify(equivalent.data));
-    assertStatus(await editApproved(session, { qualifications: [record] }), 200,
-      `${name} can restore the qualification record`);
     const appearing = await editApproved(session, { qualifications: [
       { ...record, result_type: 'APPEARING', total_marks: null, obtained_marks: null, mathematics_passed: null, science_passed: null },
     ] });

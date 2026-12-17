@@ -346,6 +346,25 @@ final class AcademicAdmissionApi extends ApiModule
         return true;
     }
 
+    /**
+     * Fields a trainee recorded before the final form may still receive: only the columns that are actually
+     * empty on the stored row. A group whose trigger column is NULL is not a blank cheque for its other
+     * columns; a change to an already-recorded field is a profile change and is locked for shared trainees.
+     *
+     * @return list<string>
+     */
+    private static function legacyFillFields(array $stored, array $student): array
+    {
+        $fields = [];
+        foreach ([self::BASELINE_STUDENT_FIELDS, self::STATE_STUDENT_FIELDS, self::FORM_V2_STUDENT_FIELDS, self::APAAR_FORM_FIELDS] as $group) {
+            foreach ($group as $field) {
+                if (array_key_exists($field, $student) && ($stored[$field] ?? null) === null) $fields[] = $field;
+            }
+        }
+        if (array_key_exists('email', $student) && ($stored['email'] ?? null) === null) $fields[] = 'email';
+        return array_values(array_unique($fields));
+    }
+
     // Admission lists carry only what the registers and pickers show; personal details (Aadhaar, date of birth,
     // parents, address, 10th certificate) come from the single-record detail below.
     private const ADMISSION_FROM = "FROM admissions a
@@ -1575,14 +1594,10 @@ final class AcademicAdmissionApi extends ApiModule
                     $pdo->rollBack();
                     ApiResponse::error('STUDENT_NOT_FOUND', 'Existing trainee does not belong to this institute.', 404);
                 }
-                // A trainee recorded before the final admission form gets the new details (address, APAAR) filled in;
-                // every detail already on record must match.
-                $legacy = $existing['perm_address_line'] === null;
-                $stateMissing = $existing['state_reservation_category'] === null;
-                $fillIn = [...($legacy ? self::BASELINE_STUDENT_FIELDS : []), ...($stateMissing ? self::STATE_STUDENT_FIELDS : []),
-                    ...($existing['nationality'] === null ? self::FORM_V2_STUDENT_FIELDS : []),
-                    ...($existing['apaar_consent_form_reference'] === null ? self::APAAR_FORM_FIELDS : []),
-                    ...($existing['email'] === null ? ['email'] : [])];
+                // A trainee recorded before the final admission form gets the details that are still empty
+                // (address, APAAR) filled in; every detail already on record must match. Only individual NULL
+                // columns are fillable, never the other columns of a group whose trigger column is NULL.
+                $fillIn = self::legacyFillFields($existing, $student);
                 $storedQualifications = $this->storedQualifications($instituteId, (int) $reuseId);
                 if (!$this->traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
                     || ($storedQualifications !== [] && !$this->qualificationsMatch($admission['qualifications'], $storedQualifications))) {
@@ -1738,6 +1753,42 @@ final class AcademicAdmissionApi extends ApiModule
             if ($record['qualification_level'] === $admission['eligibility_qualification']) return $record;
         }
         throw new LogicException('Eligibility qualification is validated to be one of the records.');
+    }
+
+    /**
+     * A vocational subject or equivalent qualification is accepted only after the Principal has checked it
+     * against the original certificate. Approved edits re-check the trade-entry rules, so they must also
+     * come back through this check when the basis of eligibility changes.
+     */
+    private static function eligibilityNeedsVerification(array $eligibility, string $entrySubjectRule): bool
+    {
+        $basis = $eligibility['subject_basis'] ?? null;
+        return ($eligibility['qualification_level'] ?? null) === 'OTHER'
+            || $basis === 'EQUIVALENT'
+            || ($entrySubjectRule === 'SCIENCE_MATHEMATICS' && $basis === 'VOCATIONAL_SAME_SECTOR');
+    }
+
+    /**
+     * The facts of the eligibility record that the Principal's certificate check covered: the basis of
+     * equivalence plus the certificate / examination that was checked. Correcting any of them is a
+     * different certificate, so it needs the check again.
+     */
+    private static function eligibilityVerificationSignature(array $eligibility): string
+    {
+        return implode("\x1F", [
+            (string) ($eligibility['qualification_level'] ?? ''),
+            (string) ($eligibility['qualification_name'] ?? ''),
+            (string) ($eligibility['subject_basis'] ?? ''),
+            (string) ($eligibility['equivalence_basis'] ?? ''),
+            (string) ($eligibility['vocational_subject'] ?? ''),
+            (string) ($eligibility['vocational_sector'] ?? ''),
+            (string) ($eligibility['board_university'] ?? ''),
+            (string) ($eligibility['institution_name'] ?? ''),
+            (string) ($eligibility['passing_year'] ?? ''),
+            (string) ($eligibility['roll_code'] ?? ''),
+            (string) ($eligibility['roll_number'] ?? ''),
+            (string) ($eligibility['certificate_number'] ?? ''),
+        ]);
     }
 
     private const QUALIFICATION_FIELDS = ['qualification_name', 'subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
@@ -2045,9 +2096,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $this->requireVacantSeat($instituteId, $batchId, $batch);
                 // A same-sector vocational subject or an equivalent qualification is accepted only after the Principal
                 // has checked it against the original certificate (and, for equivalence, the official order).
-                $verifyEligibility = $admission['qualification_level'] === 'OTHER'
-                    || $admission['subject_basis'] === 'EQUIVALENT'
-                    || ($batch['entry_subject_rule'] === 'SCIENCE_MATHEMATICS' && $admission['subject_basis'] === 'VOCATIONAL_SAME_SECTOR');
+                $verifyEligibility = self::eligibilityNeedsVerification($admission, (string) $batch['entry_subject_rule']);
                 if ($verifyEligibility && ($body['eligibility_verified'] ?? null) !== true) {
                     $pdo->rollBack();
                     ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED', 'Confirm that the vocational subject or equivalent qualification was checked against the original certificate.', 422,
@@ -2137,7 +2186,8 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $query = $pdo->prepare(
                 'SELECT a.admission_status, a.application_number, a.student_id, a.batch_id, a.admitted_on, a.portal_status, a.prn, g.is_dst_affiliated,
-                        a.eligibility_qualification_id, a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_place, a.declared_on,
+                        a.eligibility_qualification_id, a.eligibility_verified_by, a.eligibility_verified_on,
+                        a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_place, a.declared_on,
                         (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                         acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
                         t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
@@ -2181,8 +2231,9 @@ final class AcademicAdmissionApi extends ApiModule
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             $this->requireAdmissionDate($current, $admission['admitted_on'], $today);
             $this->requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
-            $this->requireTradeEntry($current, $admission['student'], $this->eligibilityRecord($admission), true, $admission['subject_marks_missing']);
-            if ($isApprovedEdit && $this->eligibilityRecord($admission)['result_type'] === 'APPEARING') {
+            $eligibilityNow = $this->eligibilityRecord($admission);
+            $this->requireTradeEntry($current, $admission['student'], $eligibilityNow, true, $admission['subject_marks_missing']);
+            if ($isApprovedEdit && $eligibilityNow['result_type'] === 'APPEARING') {
                 $pdo->rollBack();
                 ApiResponse::error('RESULT_AWAITED', 'The result of the eligibility qualification is awaited. Record the passed result before saving an approved admission.', 422,
                     ['fields' => ['qualifications' => 'Record the passed result of the eligibility qualification.']]);
@@ -2194,19 +2245,57 @@ final class AcademicAdmissionApi extends ApiModule
             if ($isApprovedEdit) {
                 $this->requireSameFeeStructure($instituteId, $admissionId, $current['admitted_on'], $admission['admitted_on']);
             }
+            // Approval requires the Principal's certificate check for an equivalent qualification, an Other
+            // qualification or a same-sector vocational subject (admissionDecision). That check belongs to the
+            // eligibility basis that was verified: an approved edit which changes those facts needs the Principal
+            // to confirm them again, and a basis that no longer needs a check loses the old verification.
+            $eligibilityVerifiedBy = null;
+            $eligibilityVerifiedOn = null;
+            if ($isApprovedEdit) {
+                $needsVerification = self::eligibilityNeedsVerification($eligibilityNow, (string) $current['entry_subject_rule']);
+                if ($needsVerification) {
+                    $previousLookup = $pdo->prepare(
+                        'SELECT qualification_level, qualification_name, subject_basis, equivalence_basis, vocational_subject,
+                                vocational_sector, board_university, institution_name, passing_year, roll_code, roll_number, certificate_number
+                         FROM student_qualifications WHERE id = ? AND institute_id = ? AND student_id = ?'
+                    );
+                    $previousLookup->execute([(int) $current['eligibility_qualification_id'], $instituteId, (int) $current['student_id']]);
+                    $previousEligibility = $previousLookup->fetch();
+                    $verifiedBasisUnchanged = is_array($previousEligibility)
+                        && $current['eligibility_verified_by'] !== null && $current['eligibility_verified_on'] !== null
+                        && self::eligibilityVerificationSignature($previousEligibility) === self::eligibilityVerificationSignature($eligibilityNow);
+                    if ($verifiedBasisUnchanged) {
+                        $eligibilityVerifiedBy = (int) $current['eligibility_verified_by'];
+                        $eligibilityVerifiedOn = $current['eligibility_verified_on'];
+                    } else {
+                        if (!$this->instituteAuthorizer->allows((int) $session['user_id'], $instituteId, 'admission.review')) {
+                            $pdo->rollBack();
+                            ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED',
+                                'Only the Principal can confirm a changed vocational, equivalent or Other qualification against the original certificate.', 403,
+                                ['fields' => ['eligibility_verified' => 'The Principal must confirm this eligibility change.']]);
+                        }
+                        if (($body['eligibility_verified'] ?? null) !== true) {
+                            $pdo->rollBack();
+                            ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED',
+                                'Confirm that the vocational subject or equivalent qualification was checked against the original certificate before saving this eligibility change.', 422,
+                                ['fields' => ['eligibility_verified' => 'Confirm the certificate check before saving.']]);
+                        }
+                        $eligibilityVerifiedBy = (int) $session['user_id'];
+                        $eligibilityVerifiedOn = $today;
+                    }
+                }
+            }
 
             $student = $admission['student'];
             $storedStudent = $pdo->prepare('SELECT * FROM students WHERE id = ? AND institute_id = ? FOR UPDATE');
             $storedStudent->execute([$current['student_id'], $instituteId]);
             $storedRow = $storedStudent->fetch();
-            // A trainee recorded before the Bihar reservation fields gets them filled in; that is not a profile change.
-            $stateFill = [
-                ...($storedRow['perm_address_line'] === null ? array_intersect_key($student, array_flip(self::BASELINE_STUDENT_FIELDS)) : []),
-                ...($storedRow['state_reservation_category'] === null ? array_intersect_key($student, array_flip(self::STATE_STUDENT_FIELDS)) : []),
-                ...($storedRow['nationality'] === null ? array_intersect_key($student, array_flip(self::FORM_V2_STUDENT_FIELDS)) : []),
-                ...($storedRow['apaar_consent_form_reference'] === null ? array_intersect_key($student, array_flip(self::APAAR_FORM_FIELDS)) : []),
-                ...($storedRow['email'] === null ? ['email' => $student['email']] : []),
-            ];
+            // A trainee recorded before the later admission-form fields gets the columns that are still NULL
+            // filled in; that is not a profile change. A non-NULL column stays part of the profile comparison
+            // even when another column of the same group is still NULL, so the shared-trainee lock cannot be
+            // bypassed by filling a group through an empty trigger column.
+            $stateFillKeys = self::legacyFillFields($storedRow, $student);
+            $stateFill = array_intersect_key($student, array_flip($stateFillKeys));
             $this->requireAadhaarOnRecord($student, $storedRow);
             $this->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], $admissionId);
             $hasProfileChanges = !$this->traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow)
@@ -2239,6 +2328,7 @@ final class AcademicAdmissionApi extends ApiModule
             $statusSet = $isApprovedEdit
                 ? "admission_status = 'APPROVED'"
                 : "admission_status = 'PENDING', verification_status = 'PENDING', decision_on = NULL, decision_note = NULL";
+            $verificationSet = $isApprovedEdit ? ', eligibility_verified_by = ?, eligibility_verified_on = ?' : '';
             $updateAdmission = $pdo->prepare(
                 "UPDATE admissions SET admitted_on = ?,
                         trainee_type = ?, is_dual_mode = ?, eligibility_qualification_id = ?,
@@ -2246,7 +2336,7 @@ final class AcademicAdmissionApi extends ApiModule
                         application_number = COALESCE(application_number, ?),
                         quota_type_applied = ?, non_domicile_quota_flag = ?,
                         " . implode(', ', array_map(static fn($c) => "{$c} = ?", array_keys($admission['admission_extra']))) . ",
-                        {$statusSet}
+                        {$statusSet}{$verificationSet}
                  WHERE id = ? AND institute_id = ?"
             );
             $updateAdmission->execute([
@@ -2258,6 +2348,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $current['application_number'] ?? $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),
                 $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false),
                 ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($admission['admission_extra'])),
+                ...($isApprovedEdit ? [$eligibilityVerifiedBy, $eligibilityVerifiedOn] : []),
                 $admissionId, $instituteId,
             ]);
             if ($isApprovedEdit) {

@@ -286,7 +286,10 @@ final class FeeWorkflowApi extends ApiModule
                 $this->reconcilePostingDue(
                     $instituteId, (int)$a['student_fee_account_id'], $postingAccount,
                     'ADJUSTMENT', (int)$session['user_id'],
-                    $a['adjustment_type']==='DEBIT' ? $requestedDueDate : null,
+                    // A credit correction can leave an outstanding balance just like a new debit. When the
+                    // account has no due date yet (a freshly opened account), the approval must be able to
+                    // supply one; reconcilePostingDue still requires it only when a balance remains.
+                    $requestedDueDate,
                     $a['reason']
                 );
             }

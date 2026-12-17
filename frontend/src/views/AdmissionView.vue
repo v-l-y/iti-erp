@@ -336,6 +336,7 @@ const passedOptions = [
   { label: 'Not passed', value: 'No' },
 ]
 const resultOptions = [
+  { label: 'Not recorded (older form)', value: '' },
   { label: 'Marks', value: 'MARKS' },
   { label: 'CGPA', value: 'CGPA' },
   { label: 'Grade', value: 'GRADE' },
@@ -609,6 +610,35 @@ function eligibilityError(values, batch) {
   return ''
 }
 
+// An equivalent / Other qualification or a same-sector vocational subject needs the Principal's certificate
+// check (the same rule as admissionDecision()). An approved edit keeps the approval, so when it changes one of
+// these facts the Principal has to confirm the new basis; the server applies the same comparison.
+function eligibilityVerificationNeeded(values) {
+  const row = (values.qualifications || []).find(item => item.qualification_level === values.eligibility_qualification)
+  if (!row) return false
+  return row.qualification_level === 'OTHER'
+    || row.subject_basis === 'EQUIVALENT'
+    || (values.entry_subject_rule === 'SCIENCE_MATHEMATICS' && row.subject_basis === 'VOCATIONAL_SAME_SECTOR')
+}
+const eligibilityVerificationSignature = row => {
+  // The saved row carries the board in board_university; the form splits it into board_choice and
+  // board_university (only for Other). Read both forms as the same board name.
+  const board = row?.board_choice ? (row.board_choice === 'OTHER' ? row.board_university : row.board_choice) : row?.board_university
+  return [
+    row?.qualification_level, row?.qualification_name, row?.subject_basis, row?.equivalence_basis,
+    row?.vocational_subject, row?.vocational_sector, board, row?.institution_name,
+    row?.passing_year, row?.roll_code, row?.roll_number, row?.certificate_number,
+  ]
+    .map(value => String(value ?? ''))
+    .join('\u001f')
+}
+function eligibilityNeedsFreshVerification(values) {
+  if (!values.approved_edit || !eligibilityVerificationNeeded(values)) return false
+  const row = (values.qualifications || []).find(item => item.qualification_level === values.eligibility_qualification)
+  return !values.original_eligibility_verified
+    || eligibilityVerificationSignature(row) !== String(values.original_eligibility_signature || '')
+}
+
 // The trade's minimum/maximum age is checked on the session start date, exactly as the API does.
 const isoYearsBefore = (iso, years) => {
   const [year, month, day] = String(iso).slice(0, 10).split('-').map(Number)
@@ -849,7 +879,7 @@ const savedTraineeValues = row => ({
         passing_year: Number(item.passing_year),
         roll_number: item.roll_number ?? '',
         certificate_number: item.certificate_number ?? '',
-        result_type: item.result_type || (given(item.cgpa) ? 'CGPA' : 'MARKS'),
+        result_type: item.result_type || (given(item.cgpa) ? 'CGPA' : given(item.total_marks) || given(item.obtained_marks) ? 'MARKS' : ''),
         cgpa: given(item.cgpa) ? Number(item.cgpa) : null,
         mathematics_passed: yesNoText(item.mathematics_passed),
         science_passed: yesNoText(item.science_passed),
@@ -1851,7 +1881,7 @@ const application = {
         roll_number: String(row.roll_number || '').trim() || null,
         certificate_number: String(row.certificate_number || '').trim() || null,
         passing_year: Number(row.passing_year),
-        result_type: row.result_type || 'MARKS',
+        result_type: row.result_type || null,
         grade: row.result_type === 'GRADE' ? String(row.grade || '').trim() || null : null,
         ...savedResult(row),
         subject_marks: subjectPayload(row),
@@ -1875,6 +1905,7 @@ async function prefillResubmission(values) {
   const row = (await apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${id}`)).data
   if (Number(values.admission_id) !== id) return null
   const yesNo = value => (value === null || value === undefined ? '' : Number(value) ? 'Yes' : 'No')
+  const oldEligibility = (row.qualifications || []).find(item => item.qualification_level === row.eligibility_qualification)
   return {
     ...savedTraineeValues(row),
     batch_id: row.batch_id,
@@ -1882,6 +1913,8 @@ async function prefillResubmission(values) {
     trainee_type: row.trainee_type ? traineeType(row.trainee_type, row.is_dual_mode) : '',
     corr_same_as_permanent: yesNo(row.corr_same_as_permanent) || 'Yes',
     eligibility_qualification: row.eligibility_qualification || '',
+    original_eligibility_signature: oldEligibility ? eligibilityVerificationSignature(oldEligibility) : '',
+    original_eligibility_verified: Boolean(row.eligibility_verified_on),
     entry_subject_rule: row.entry_subject_rule || '',
     info_entry: [row.entry_qualification, row.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
     admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : 'No',
@@ -2177,14 +2210,29 @@ const definition = {
                 ? { ...item, group: '2. Personal details' }
                 : item
           ),
+        {
+          ...select('eligibility_verified', 'Vocational / equivalent qualification checked against the certificate', yesNoOptions, false),
+          hidden: values => !(can('admission.review') && eligibilityNeedsFreshVerification(values)),
+          hint: 'Required when this approved edit changes the qualification used for trade eligibility, its vocational subject or its equivalence basis. The Principal confirms it against the original certificate.',
+        },
+        { ...field('original_eligibility_signature', 'Original eligibility basis', 'text'), hidden: true },
+        { ...field('original_eligibility_verified', 'Original verification recorded', 'text'), hidden: true },
         field('resubmission_note', 'Resubmission note', 'textarea'),
       ]),
+      validate: (values, references) => ({
+        ...validateApplication(values, references),
+        eligibility_verified:
+          eligibilityNeedsFreshVerification(values) && values.eligibility_verified !== 'Yes'
+            ? 'Check the vocational / equivalent qualification against the original certificate, then choose Yes.'
+            : '',
+      }),
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${values.admission_id}/resubmit`,
       toPayload: (values, options) => ({
         ...application.toPayload({
           ...values,
           batch_id: options.admission_id.find(item => item.value === values.admission_id).source.batch_id,
         }),
+        ...(values.eligibility_verified === 'Yes' ? { eligibility_verified: true } : {}),
         resubmission_note: values.resubmission_note || null,
       }),
     },
