@@ -301,7 +301,6 @@ final class FeeWorkflowApi extends ApiModule
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if(!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
-        $allocations=$body['allocations']??[];
         $pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT * FROM fee_waivers WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$waiverId,$instituteId]);$w=$q->fetch();
@@ -311,31 +310,12 @@ final class FeeWorkflowApi extends ApiModule
                 : null;
             $waiveCents=Money::parseCents($w['amount']);
             if($decision==='APPROVED'){
-                if(!is_array($allocations)||count($allocations)<1)throw new DomainException('Approved waiver needs charge allocations.');
-                $sum=0;$items=[];$seenChargeIds=[];
-                foreach($allocations as $x){
-                    $cid=filter_var($x['charge_id']??null,FILTER_VALIDATE_INT);$money=Money::parseCents($x['amount']??null);
-                    if(!$cid||$money===false||$money<1)throw new DomainException('Waiver allocation is invalid.');
-                    if(isset($seenChargeIds[$cid]))throw new DomainException('Duplicate waiver charge allocation.');
-                    $seenChargeIds[$cid]=true;
-                    $c=$pdo->prepare(
-                        'SELECT c.amount,
-                         COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id AND p.status=\'POSTED\' WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id),0) AS paid,
-                         COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status=\'APPROVED\' WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
-                         COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted,
-                         COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra JOIN fee_refunds rf ON rf.id=ra.fee_refund_id AND rf.institute_id=ra.institute_id AND rf.status=\'PAID\' WHERE ra.institute_id=c.institute_id AND ra.student_fee_charge_id=c.id),0) AS refunded
-                         FROM student_fee_charges c WHERE c.id=? AND c.institute_id=? AND c.student_fee_account_id=? FOR UPDATE'
-                    );
-                    $c->execute([$cid,$instituteId,$w['student_fee_account_id']]);$charge=$c->fetch();
-                    if(!$charge)throw new DomainException('Charge is outside the fee account.');
-                    $available=Money::parseCents($charge['amount'])-Money::parseCents($charge['paid'])-Money::parseCents($charge['waived'])+Money::parseSignedCents((string)$charge['adjusted'])+Money::parseCents((string)$charge['refunded']);
-                    if($money>$available)throw new DomainException('Waiver allocation exceeds the unpaid charge balance.');
-                    $sum+=$money;$items[]=[$cid,$money];
-                }
-                if($sum!==$waiveCents)throw new DomainException('Allocation total must equal waiver amount.');
+                // The waiver covers the whole fee structure: the server splits it over every unpaid head.
+                try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents); }
+                catch(FeePostingException $error){ throw new DomainException($error->getMessage()); }
                 $pdo->prepare("UPDATE fee_waivers SET status='APPROVED',approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$waiverId,$instituteId]);
                 $insert=$pdo->prepare('INSERT INTO fee_waiver_allocations (institute_id,fee_waiver_id,student_fee_charge_id,student_fee_account_id,allocated_amount) VALUES (?,?,?,?,?)');
-                foreach($items as [$cid,$money])$insert->execute([$instituteId,$waiverId,$cid,$w['student_fee_account_id'],Money::formatCents($money)]);
+                foreach($items as $cid=>$money)$insert->execute([$instituteId,$waiverId,$cid,$w['student_fee_account_id'],Money::formatCents($money)]);
                 $this->feeLedgerWriter->post($instituteId,(int)$w['student_fee_account_id'],'WAIVER','WAIVER',$waiverId,0,$waiveCents,(int)$session['user_id']);
                 $this->reconcilePostingDue(
                     $instituteId, (int)$w['student_fee_account_id'], $postingAccount,

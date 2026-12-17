@@ -60,7 +60,7 @@ The cashier screen creates one request key for each payment payload. A retry wit
 ### D. Waiver and adjustment
 1. Staff with `fees.manage` request a waiver or charge adjustment with a reason and supporting amount. The server issues its number (`WVR-000001`, `ADJ-000001`).
 2. The Principal (`fees.approve`) accepts or rejects. Enforce separation of duties where required by institute policy.
-3. Allocate the approved waiver to eligible charges, prevent cumulative over-credit, and post the corresponding credit to the ledger atomically.
+3. A waiver applies to the whole fee structure, never to one chosen fee head. The request is limited to the unpaid fee of all heads together. On Principal approval the server splits it over every head that still has an unpaid amount, in proportion to that amount (leftover paise to the oldest heads), so a full waiver clears every head and a 50% waiver halves each. It prevents cumulative over-credit and posts the credit to the ledger atomically. An Administrator or the Principal may request; only the Principal approves, including a waiver the Principal requested.
 4. Record charge adjustments with appropriate debit/credit orientation and immutable history; never delete posted financial evidence. A credit adjustment corrects the assessed charge and is capped at the remaining charge liability before payments; any prior payment above the corrected liability becomes refundable account credit. Approved adjustments and waivers lock the OPEN fee account and reconcile its next due date in the same transaction; a new debit with no existing due date requires a supplied date.
 
 ### E. Payment reversal and receipts

@@ -413,7 +413,72 @@ final class FeePosting
         ];
     }
 
-    /** Creates a pending waiver request; approval and charge allocation stay in the workflow API. */
+    /**
+     * A waiver applies to the whole fee structure: it is split over every charge (fee head) of the
+     * account that still has an unpaid amount, in proportion to that unpaid amount. Leftover paise go
+     * one by one to the oldest charges. Returns [charge_id => cents]. Call inside a transaction after
+     * locking the account row; the charge rows are locked here.
+     */
+    public static function waiverSplit(PDO $pdo, int $instituteId, int $accountId, int $amount): array
+    {
+        $charges = $pdo->prepare(
+            "SELECT c.id, c.amount,
+                COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p
+                    ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
+                    WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) AS paid,
+                COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w
+                    ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
+                    WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived,
+                COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
+                    FROM student_fee_charge_adjustments ad
+                    WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id
+                      AND ad.status = 'APPROVED'), 0) AS adjusted,
+                COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra JOIN fee_refunds rf
+                    ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
+                    WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0) AS refunded
+             FROM student_fee_charges c
+             WHERE c.institute_id = ? AND c.student_fee_account_id = ?
+             ORDER BY c.charged_at, c.id FOR UPDATE"
+        );
+        $charges->execute([$instituteId, $accountId]);
+        $unpaid = [];
+        foreach ($charges->fetchAll() as $charge) {
+            $left = Money::parseCents((string) $charge['amount'])
+                - Money::parseCents((string) $charge['paid'])
+                - Money::parseCents((string) $charge['waived'])
+                + Money::parseSignedCents((string) $charge['adjusted'])
+                + Money::parseCents((string) $charge['refunded']);
+            if ($left > 0) {
+                $unpaid[(int) $charge['id']] = $left;
+            }
+        }
+        $total = array_sum($unpaid);
+        if ($amount < 1 || $amount > $total) {
+            throw new FeePostingException(
+                'WAIVER_VALIDATION_FAILED',
+                'Waiver amount cannot be more than the unpaid fee of the whole structure (₹' . Money::formatCents($total) . ').',
+                422
+            );
+        }
+        $split = [];
+        $given = 0;
+        foreach ($unpaid as $chargeId => $left) {
+            $split[$chargeId] = intdiv($amount * $left, $total);
+            $given += $split[$chargeId];
+        }
+        foreach ($unpaid as $chargeId => $left) {
+            if ($given >= $amount) {
+                break;
+            }
+            if ($split[$chargeId] < $left) {
+                $split[$chargeId]++;
+                $given++;
+            }
+        }
+        return array_filter($split, static fn (int $cents): bool => $cents > 0);
+    }
+
+    /** Creates a pending waiver request on the whole fee structure; approval stays in the workflow API. */
     public function requestWaiver(int $instituteId, int $actorId, int $accountId, mixed $amountInput, string $reason): array
     {
         $amount = Money::parseCents($amountInput);
@@ -428,6 +493,7 @@ final class FeePosting
             if (!$account->fetchColumn()) {
                 throw new FeePostingException('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request a waiver.', 409);
             }
+            self::waiverSplit($pdo, $instituteId, $accountId, $amount); // rejects more than the unpaid fee
             $number = DocumentNumber::next($pdo, $instituteId, 'WVR');
             $stmt = $pdo->prepare('INSERT INTO fee_waivers (institute_id, student_fee_account_id, waiver_number, amount, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?)');
             $stmt->execute([$instituteId, $accountId, $number, Money::formatCents($amount), trim($reason), $actorId]);

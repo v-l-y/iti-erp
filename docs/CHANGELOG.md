@@ -4,6 +4,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 ## 17 December 2026 — Hands-on review fixes
 
+- **Fee waiver on the whole fee structure (owner decision):** a waiver is no longer given against one chosen fee head. The Administrator (or the Principal) requests an amount up to the unpaid fee of all heads; the Principal approves, and the server splits it over every unpaid head in proportion to what is unpaid on each.
 - **Exam subjects by trade:** Workshop Calculation and Science and Engineering Drawing are required on a main attempt only for trades with the Science-and-Mathematics entry rule (engineering trades). Other trades (e.g. Data Entry Operator, CTS 2.0: Trade Practical, Trade Theory, Employability Skills, with Formative Assessment) need the four common subjects and may still record the two papers. The exam form fills four or six subjects to match. Caveat: an 8th-pass engineering trade with the ANY entry rule (e.g. Welder) is not forced to record the two papers.
 - **Exam date:** an attempt dated before the admission date is refused (`EXAM_BEFORE_ADMISSION`).
 - **DET / SIDH upload:** refused while admission details are still pending (`DETAILS_PENDING`, naming them), since the application cannot be edited after the upload.
