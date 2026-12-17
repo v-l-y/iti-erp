@@ -822,7 +822,7 @@ const savedTraineeValues = row => ({
   uid_number: '',
   // The API reports a masked Aadhaar or the placeholder "Not given"; only a real masked number means one is on record.
   uid_on_record: row.uid_masked && row.uid_masked !== 'Not given' ? row.uid_masked : '',
-  aadhaar_not_available: yesNoText(row.aadhaar_not_available),
+  aadhaar_not_available: yesNoText(row.aadhaar_not_available) || 'No',
   pwd_percentage: row.pwd_percentage === null || row.pwd_percentage === undefined ? null : Number(row.pwd_percentage),
   bank_account_confirm: row.bank_account_number || '',
   nationality: row.nationality || 'Indian',
@@ -875,7 +875,7 @@ function applicationValues(values, references) {
           apaar_consent_form_reference: '',
           apaar_consent_signed_at: '',
           apaar_consent_signed_by: '',
-          aadhaar_not_available: '',
+          aadhaar_not_available: 'No',
           pwd_percentage: null,
           bank_account_confirm: '',
           nationality: 'Indian',
@@ -1293,17 +1293,15 @@ const officialFields = [
   // SECTION 7: IDENTITY & DIGITAL VERIFICATION (SIDH Aadhaar & APAAR)
   {
     ...select('aadhaar_not_available', 'Aadhaar', [
-      { label: 'Aadhaar awaited / not recorded yet', value: '' },
       { label: 'Trainee has Aadhaar', value: 'No' },
       { label: 'No Aadhaar (SIDH non-Aadhaar verification)', value: 'Yes' },
     ], false),
-    defaultValue: '',
-    hint: 'Leave blank if the Aadhaar number is awaited; it can be recorded before the DET upload.',
+    defaultValue: 'No',
+    hint: 'If the Aadhaar number is not available yet, leave the number blank; it must be recorded before the DET upload.',
     group: '7. Identity & digital verification',
   },
   {
     ...field('uid_number', 'UID / Aadhaar Number', 'text', false, [], '12 digits (stored encrypted, shown masked)'),
-    required: values => values.aadhaar_not_available === 'No' && !values.uid_on_record,
     hidden: values => values.aadhaar_not_available === 'Yes',
   },
   {
