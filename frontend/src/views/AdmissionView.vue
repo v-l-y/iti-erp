@@ -1695,6 +1695,8 @@ const application = {
   formTitle: 'New admission · नया प्रशिक्षु प्रवेश',
   saveLabel: 'Save admission / प्रवेश सहेजें',
   deriveValues: withHighest(applicationValues),
+  // Both are worked out from the cards, so a server error about either is shown on the cards.
+  errorAliases: { eligibility_qualification: 'qualifications', highest_qualification: 'qualifications' },
   label: 'Admission applications',
   title: 'Application & trainee details',
   description: 'Admission applications with their batch, SRN and review status.',
