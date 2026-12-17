@@ -1273,6 +1273,14 @@ final class AcademicAdmissionApi extends ApiModule
                 }
                 $passed[$name] = $answer === null ? null : (int) $answer;
             }
+            // Same rule as the form: a subject below 30% of its marks cannot be recorded as passed.
+            foreach ($subjects === null ? [] : json_decode($subjects, true) as $subject) {
+                $key = ['science' => 'science_passed', 'mathematics' => 'mathematics_passed'][mb_strtolower($subject['subject'])] ?? null;
+                if ($key !== null && $passed[$key] === 1 && (float) $subject['obtained_marks'] * 100 < 30 * (float) $subject['max_marks']) {
+                    $text = ucfirst(mb_strtolower($subject['subject'])) . ': marks below 30% cannot be marked Passed.';
+                    ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['qualifications' => $text]]);
+                }
+            }
             // A 10th marksheet shows the Science and Mathematics marks; a trade that needs both subjects asks for them.
             if ($resultType === 'MARKS' && $level === '10TH' && $basis === 'SCIENCE_MATHEMATICS'
                 && array_diff(['science', 'mathematics'], array_map(static fn(array $subject): string => mb_strtolower($subject['subject']), $subjects === null ? [] : json_decode($subjects, true))) !== []) {
