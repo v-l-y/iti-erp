@@ -1496,11 +1496,9 @@ const applicationViewV2 = d => ({
         'Bank (DBT)': d.bank_account_number
           ? `${d.bank_account_holder} · ${d.bank_name} · ${d.bank_ifsc} · A/c ${d.bank_account_number}`
           : 'Not given',
-        'Medical fitness certificate': `${yesNoText(d.medical_fitness_certified) || '-'}${
-          certificateViewText(d.medical_certificate_number, d.medical_certificate_issue_date, d.medical_certificate_issuer)
-            ? ` · ${certificateViewText(d.medical_certificate_number, d.medical_certificate_issue_date, d.medical_certificate_issuer)}`
-            : ''
-        }`,
+        'Medical fitness certificate':
+          certificateViewText(d.medical_certificate_number, d.medical_certificate_issue_date, d.medical_certificate_issuer) ||
+          (yesNoText(d.medical_fitness_certified) === 'Yes' ? 'Received' : 'Not recorded'),
         'TC / character certificate': [
           d.tc_certificate_number || (d.tc_certificate_issue_date || d.tc_certificate_issuing_school ? 'Number not recorded' : 'Not recorded'),
           d.tc_certificate_issue_date && `issued ${dateText(d.tc_certificate_issue_date)}`,
