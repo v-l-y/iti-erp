@@ -5,5 +5,8 @@ DirectoryIndex index.php
 RewriteEngine On
 RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+# The API folder is refused on any host other than api.* (e.g. https://<domain>/api/ gives 403).
+RewriteCond %{HTTP_HOST} !^api\. [NC]
+RewriteRule ^ - [F,L]
 RewriteRule ^internal(?:/|$) - [F,L]
 RewriteRule ^ index.php [L]
