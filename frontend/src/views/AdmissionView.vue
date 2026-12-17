@@ -483,9 +483,6 @@ function qualificationError(values, birthDate) {
   for (const [index, row] of rows.entries()) {
     const marksGiven = byMarks(row) ? [row.total_marks, row.obtained_marks].filter(given).length : 0
     const lastYear = year + (row.result_type === 'APPEARING' ? 1 : 0)
-    if (values.highest_qualification && levelRank[row.qualification_level] > levelRank[values.highest_qualification]) {
-      values.highest_qualification = row.qualification_level
-    }
     if (!row.qualification_level || !row.subject_basis || !row.board_choice || !row.passing_year) {
       return qualificationErrorFor(index, row, 'Level, subjects, board / university and passing year are required.')
     }
@@ -854,6 +851,25 @@ const savedTraineeValues = row => ({
     : [emptyQualification()],
 })
 
+// The highest qualification is never typed: it is the highest card recorded (12th and Diploma rank equal; the later
+// one wins). An "Other" card has no known level and does not count.
+function highestValues(values) {
+  const best = (values.qualifications || [])
+    .filter(row => levelRank[row.qualification_level])
+    .reduce((top, row) => (!top || levelRank[row.qualification_level] > levelRank[top.qualification_level]
+      || (levelRank[row.qualification_level] === levelRank[top.qualification_level] && Number(row.passing_year) > Number(top.passing_year))
+      ? row : top), null)
+  const level = best?.qualification_level || ''
+  return { highest_qualification: level, highest_qualification_text: level ? levelLabel(level) : 'Add a qualification card below' }
+}
+const withHighest = derive => (values, references) => {
+  const derived = derive(values, references)
+  if (derived && typeof derived.then === 'function') {
+    return derived.then(found => ({ ...(found || {}), ...highestValues({ ...values, ...(found || {}) }) }))
+  }
+  return { ...(derived || {}), ...highestValues({ ...values, ...(derived || {}) }) }
+}
+
 function applicationValues(values, references) {
   const fromBatch = batchValues(values, references)
   const studentId = Number(values.reuse_student_id)
@@ -1136,9 +1152,9 @@ const officialFields = [
     group: '5. Educational qualification',
   },
   {
-    ...select('highest_qualification', 'Highest Qualification', levelOptions, false),
-    showClear: true,
-    hint: 'Optional: auto-updates from the highest card recorded below',
+    ...info('highest_qualification_text', 'Highest Qualification'),
+    batchInfo: false,
+    hint: 'Filled in from the highest qualification card below',
   },
   {
     name: 'qualifications',
@@ -1666,7 +1682,7 @@ const application = {
   emptyHint: 'Create an admission for each applicant after choosing an open batch.',
   formTitle: 'New admission · नया प्रशिक्षु प्रवेश',
   saveLabel: 'Save admission / प्रवेश सहेजें',
-  deriveValues: applicationValues,
+  deriveValues: withHighest(applicationValues),
   label: 'Admission applications',
   title: 'Application & trainee details',
   description: 'Admission applications with their batch, SRN and review status.',
@@ -2089,7 +2105,7 @@ const definition = {
         'The saved details fill in; change only what needs correcting. / दर्ज विवरण अपने आप भर जाता है; केवल जो सुधारना हो वही बदलें।',
       createLabel: 'Edit admission',
       formTitle: 'Edit admission · प्रवेश में सुधार',
-      deriveValues: prefillResubmission,
+      deriveValues: withHighest(prefillResubmission),
       label: 'Edit application',
       title: 'Edit admission details',
       description:
