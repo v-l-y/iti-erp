@@ -2,10 +2,10 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
-## 17 December 2026 — Details pending removed
+## 17 December 2026 — Details pending screen removed
 
-- **Admission → Details pending** and everything made for it are removed (owner decision): the screen, its list filter (`?pending_details=`), the **Pending details** register column, the missing list in View application and the API fields `pending_details` / `pending_details_count`. Admission keeps Admission applications and Admission review; an old `?tab=pendingDetails` link opens Admission applications.
-- Unchanged: optional details can still be left blank and completed through Edit application until DET upload, and the DET / SIDH upload checks stay (for example `EMAIL_REQUIRED_FOR_PORTAL`). No schema change.
+- **Admission → Details pending** and its list filter (`?pending_details=`) are removed (owner decision). Admission keeps Admission applications and Admission review; an old `?tab=pendingDetails` link opens Admission applications.
+- Unchanged: the **Pending details** column of the register, the missing list in View application, and the DET / SIDH upload checks (for example `EMAIL_REQUIRED_FOR_PORTAL`). No schema change.
 
 ## 17 December 2026 — Admission flow fixes and seats after withdrawal
 

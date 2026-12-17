@@ -1550,6 +1550,7 @@ const applicationView = d => ({
     'Application number': d.application_number || '-',
     Batch: d.batch_code,
     'Application status': d.admission_status,
+    'Pending details': (d.pending_details || []).length ? d.pending_details.join(', ') : 'None',
     PRN: d.prn || 'After SIDH verification',
     'Permanent address': addressText(d, 'perm') || 'Not recorded',
     'Correspondence address':
@@ -1680,6 +1681,7 @@ const application = {
   savedMessage: result =>
     `Application ${result.application_number || '#' + result.id} recorded · Principal review pending. आवेदन दर्ज हुआ · Principal review बाकी है।`,
   columns: ['application_number', 'full_name', 'batch_code', 'state_registration_number', 'admitted_on', 'admission_status', 'portal_status'],
+  columnLabels: { pending_details_count: 'Pending details' },
   initialValues: (query, references) => {
     const id = Number(query.batch_id)
     return query.new === '1' && id > 0 && references.batch_id?.some(item => Number(item.value) === id) ? { batch_id: id } : null
@@ -2047,6 +2049,14 @@ const registerActions = [
   },
 ]
 
+const admissionListCell = (row, column) => {
+  if (column === 'pending_details_count') {
+    const count = Number(row.pending_details_count || 0)
+    return count > 0 ? `${count} pending` : 'Complete'
+  }
+  return row[column] ?? '-'
+}
+
 const definition = {
   // A report's View button links to ?tab=application&admission_id=<id>; open that admission's details.
   detailLink: { query: 'admission_id', action: 'View application', section: 'application' },
@@ -2069,7 +2079,7 @@ const definition = {
   subtitle: 'Capture trainee information, review the application and link approved enrollment',
   readiness: 'Applications & decisions connected',
   sections: [
-    { ...application, columns: [...application.columns, 'prn'], rowActions: registerActions },
+    { ...application, columns: [...application.columns, 'prn', 'pending_details_count'], rowActions: registerActions, cellValue: admissionListCell },
     {
       ...application,
       id: 'resubmit',
