@@ -292,7 +292,7 @@ const PATTERNS = [
   [/use (\d+) characters or fewer\.$/i, m => `${m[1]} अक्षर तक लिखें।`],
   [/^Show the other (\d+) fields$/, m => `बाकी ${m[1]} खाने दिखाएँ`],
   [/^(.+) allows a maximum age of (\d+) years on the session start date (.+)\.$/, m => `${tradeSubject(m[1])} के लिए सत्र शुरू होने की तारीख ${m[3]} को अधिकतम आयु ${m[2]} वर्ष है।`],
-  [/^(.+) requires Science and Mathematics passed; (.+) not passed\.$/, m => `${tradeSubject(m[1])} के लिए गणित और विज्ञान दोनों में पास होना ज़रूरी है (${m[2]} पास नहीं)।`],
+  [/^(.+) requires Science and Mathematics passed; (.+) not passed\.$/, m => `${tradeSubject(m[1])} के लिए गणित और विज्ञान दोनों में पास होना ज़रूरी है (${m[2].replace('Mathematics', 'गणित').replace('Science', 'विज्ञान').replace(' and ', ' और ')} पास नहीं)।`],
   [/^(.+) requires Science and Mathematics, a vocational/, m => `${tradeSubject(m[1])} के लिए विज्ञान और गणित, उसी सेक्टर का व्यावसायिक विषय या समकक्ष योग्यता चाहिए।`],
   [/^(.+) requires (.+)\.$/, m => `${tradeSubject(m[1])} के लिए ज़रूरी योग्यता: ${m[2]}`],
 ]
