@@ -1342,6 +1342,38 @@ async function testRegulatoryGates() {
   }
 }
 
+// Academic Intake dates (trusted CLI): a new intake whose admission closes after its training ends is refused;
+// a revision of an existing intake is only warned (owner decision, 17 December 2026). Enrollments carry the fee
+// balance used for the non-blocking fee warnings at completion and certificate issue.
+async function testIntakeDatesAndFeeBalance() {
+  console.log('\n=== INTAKE DATES & FEE BALANCE ===');
+  const cli = fileURLToPath(new URL('../../backend/bin/academic-intake.php', import.meta.url));
+  const intake = (...args) => spawnSync(process.env.PHP_BINARY || 'php', [cli, ...args], {
+    encoding: 'utf8', env: { ...process.env, APP_ENV: 'testing', DB_NAME: process.env.TEST_DB_NAME },
+  });
+  const lateClose = intake('create', '2026', 'BATCH_II', '2027-01-01', '2027-08-15', '2027-01-10', '2027-06-30', 'E2E late close');
+  assert(lateClose.status === 1 && /cannot be after the training period end date/.test(lateClose.stderr),
+    'New intake closing after training end refused', lateClose.stderr.trim());
+  const reversed = intake('create', '2026', 'BATCH_II', '2027-02-01', '2027-01-15', '2027-01-10', '2027-06-30', 'E2E reversed window');
+  assert(reversed.status === 1 && /date range is invalid/.test(reversed.stderr), 'New intake with admission start after end refused', reversed.stderr.trim());
+  const list = intake('list');
+  const existing = list.status === 0 ? JSON.parse(list.stdout).find(row => row.training_pattern === 'BATCH_II' && Number(row.dgt_session) === 2026) : null;
+  if (assert(Boolean(existing), 'Existing 2026 BATCH_II intake found')) {
+    const held = intake('update', String(existing.id), existing.admission_start_date || '-', dayAfterDate(existing.training_period_end_date, 15),
+      existing.training_start_date, existing.training_period_end_date, 'E2E held open', 'E2E: closing date held open on purpose');
+    assert(held.status === 0 && /Warning: Admission closing date is after the training period end date/.test(held.stderr),
+      'Existing intake revision with a late closing date is allowed with a warning', (held.stderr + held.stdout).trim());
+    const restored = intake('update', String(existing.id), existing.admission_start_date || '-', existing.admission_end_date,
+      existing.training_start_date, existing.training_period_end_date, existing.source_order_reference, 'E2E: restore the closing date');
+    assert(restored.status === 0 && !/Warning/.test(restored.stderr), 'Intake closing date restored without a warning', restored.stderr.trim());
+  }
+  const enrollments = await req(`/api/institutes/${instituteId}/enrollments?limit=100`, { headers: { Cookie: principalSession.cookie } });
+  const rows = enrollments.data?.data || [];
+  assert(rows.length > 0 && rows.every(row => row.fee_balance !== undefined && Number.isFinite(Number(row.fee_balance))),
+    'Enrollments carry the fee balance for the non-blocking fee warnings');
+}
+const dayAfterDate = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
+
 // --- Main ---
 
 async function run() {
@@ -1353,18 +1385,16 @@ async function run() {
   try {
     await assertDisposableTestApi(API_BASE);
     await setupPrincipal();
-    await createAdmin();
+    // E2E_ONLY=name1,name2 runs only those sections (after setup), e.g. to re-check one change.
+    const only = (process.env.E2E_ONLY || '').split(',').map(name => name.trim()).filter(Boolean);
+    // The intake / fee-balance section works as the Principal and needs no Administrator.
+    if (!only.length || only.some(name => name !== 'testIntakeDatesAndFeeBalance')) await createAdmin();
 
-    await testAuth();
-    await testInstituteCore();
-    await testTradeUnitItsu();
-    await testAcademicIntakeBatch();
-    await testAdmissionFlow();
-    await testExamCertificate();
-    await testFees();
-    await testPermissions();
-    await testRegulatoryGates();
-    await testAdmissionReviewFixes();
+    const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
+      testExamCertificate, testFees, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance };
+    for (const [name, section] of Object.entries(sections)) {
+      if (!only.length || only.includes(name)) await section();
+    }
 
   } catch (e) {
     console.error('\n✗ FATAL:', e.message);

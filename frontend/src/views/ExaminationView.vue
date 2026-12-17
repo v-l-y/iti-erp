@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
-import { formatIst } from '../lib/datetime'
+import { formatIst, rupee } from '../lib/datetime'
 import { codeLabel } from '../lib/labels'
 
 const activeTab = ref('attempts')
@@ -157,6 +157,11 @@ function isoDate(value) {
   if (!(value instanceof Date) || Number.isNaN(value.getTime())) return ''
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
 }
+// Fee dues do not block the certificate (not a DGT condition); the issue dialog only warns.
+const feeDue = computed(() => {
+  const selected = enrollments.value.find(item => Number(item.id) === Number(form.enrollment_id))
+  return Number(selected?.fee_balance) > 0 ? `Fee balance ${rupee(selected.fee_balance)} is still due. Recording the certificate is not blocked; collect it under Fees.` : ''
+})
 function addSubject(name = '') { form.subjects.push({ subject_name: name, maximum_marks: null, marks_obtained: null, result_status: '' }) }
 function openAttempt() {
   Object.assign(form, { enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
@@ -507,6 +512,7 @@ async function submit() {
           <div class="col-12 flex flex-column gap-2">
             <label for="certificate-enrollment">Enrollment <span class="text-red-500">*</span></label>
             <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="dialogMode === 'issue'" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee" />
+            <small v-if="feeDue" class="text-orange-700" role="status">{{ feeDue }}</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="certificate-number">Certificate number <span v-if="dialogMode === 'issue'" class="text-red-500">*</span></label>

@@ -8,6 +8,8 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Exam date:** an attempt dated before the admission date is refused (`EXAM_BEFORE_ADMISSION`).
 - **DET / SIDH upload:** refused while admission details are still pending (`DETAILS_PENDING`, naming them), since the application cannot be edited after the upload.
 - **Certificate issue:** specific messages for a missing number, invalid date and future issue date. Exam and certificate dates use the DD/MM/YYYY date picker.
+- **Fee dues (owner left the call to Claude):** still not a block on completion or certificate recording, as the NTC is issued by DGT/NCVET and institute fees are not one of its conditions. The Complete-enrollment and certificate dialogs show a non-blocking warning with the balance due; the enrollments list returns `fee_balance`.
+- **Intake dates:** `academic-intake.php create` refuses an admission closing date after the training end (and a start after the end), as before. `update` of an existing intake now only warns about a closing date after the training end, so a closing date held open on purpose can still be revised.
 - Wording: date-of-birth hint, approved-edit notice, payment due-date hint, fee-account dialog note, undertaking message; plain `*_date` register columns show DD/MM/YYYY.
 
 ## 17 December 2026 — Admission-to-certificate follow-up review fixes

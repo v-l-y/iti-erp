@@ -53,7 +53,7 @@ HELP;
             $find->execute([(int) $session]);
             $sessionId = $find->fetchColumn();
             if (!$sessionId) throw new InvalidArgumentException('Create the Academic Session first with academic-session.php create <year> <official-code>.');
-            $dates = $this->dates($adStart, $adEnd, $trainStart, $trainEnd);
+            $dates = $this->dates($adStart, $adEnd, $trainStart, $trainEnd, true);
             $reference = $this->required($reference, 'Order reference');
             $stmt = $pdo->prepare('INSERT INTO academic_intakes (academic_session_id, training_pattern, admission_start_date, admission_end_date, training_start_date, training_period_end_date, expected_aitt_period, source_order_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
             $pdo->beginTransaction();
@@ -104,7 +104,7 @@ HELP;
         if (in_array($action, ['update', 'revise'], true) && count($args) === 7) {
             [$id, $adStart, $adEnd, $trainStart, $trainEnd, $reference, $reason] = $args;
             $id = $this->id($id);
-            $dates = $this->dates($adStart, $adEnd, $trainStart, $trainEnd);
+            $dates = $this->dates($adStart, $adEnd, $trainStart, $trainEnd, false);
             $reference = $this->required($reference, 'New order reference');
             $reason = $this->required($reason, 'Change reason');
             $pdo->beginTransaction();
@@ -151,7 +151,7 @@ HELP;
         return $value;
     }
 
-    private function dates(string $adStart, string $adEnd, string $trainStart, string $trainEnd): array
+    private function dates(string $adStart, string $adEnd, string $trainStart, string $trainEnd, bool $creating): array
     {
         $start = $adStart === '-' ? null : $adStart;
         foreach ([$adEnd, $trainStart, $trainEnd] as $date) {
@@ -162,9 +162,12 @@ HELP;
         }
         // A DGT closing date (even an extended one) falls inside the training period; a closing date after
         // training ends is a data-entry error (for example 2027-10-15 typed for 2026-10-15) and would keep
-        // admissions open for the wrong session.
+        // admissions open for the wrong session. A new intake is refused. A revision of an existing intake is
+        // only warned: the owner may hold a closing date open on purpose for a while (decision 17 December 2026).
         if ($adEnd > $trainEnd) {
-            throw new InvalidArgumentException('Admission closing date cannot be after the training period end date. Check the year against the DGT order.');
+            $text = 'Admission closing date is after the training period end date. Check the year against the DGT order.';
+            if ($creating) throw new InvalidArgumentException('Admission closing date cannot be after the training period end date. Check the year against the DGT order.');
+            fwrite(STDERR, 'Warning: ' . $text . PHP_EOL);
         }
         // One intake is one course-year calendar (DGT: training August to 29 May, AITT June/July). A two-year
         // trade's Second Year uses the next session's REGULAR calendar, so a period longer than a year is

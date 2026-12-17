@@ -570,7 +570,9 @@ final class AcademicAdmissionApi extends ApiModule
                     a.state_registration_number, a.prn, a.portal_status, a.portal_return_stage,
                     b.id AS batch_id, b.batch_code, acs.session_year AS year_code, t.trade_name, t.duration_months,
                     t.entry_subject_rule, a.admitted_on, u.cts_trade_id, u.unit_number, s.shift_name,
-                    f.id AS fee_account_id, COALESCE(f.account_status, 'PENDING_STRUCTURE') AS fee_account_status",
+                    f.id AS fee_account_id, COALESCE(f.account_status, 'PENDING_STRUCTURE') AS fee_account_status,
+                    COALESCE((SELECT SUM(l.debit_amount) - SUM(l.credit_amount) FROM student_fee_ledger_entries l
+                              WHERE l.institute_id = f.institute_id AND l.student_fee_account_id = f.id), 0) AS fee_balance",
             "FROM enrollments e
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
              JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id

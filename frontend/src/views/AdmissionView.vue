@@ -8,6 +8,7 @@ import { codeLabel, sessionLabel } from '../lib/labels'
 import { studentPermissionChoices } from '../lib/permissions'
 import { bilingual, bilingualText, dateOfBirthHint } from '../lib/admissionHindi'
 import { ref } from 'vue'
+import { rupee } from '../lib/datetime'
 import { useRoute } from 'vue-router'
 import {
   requiredDocuments,
@@ -2485,7 +2486,16 @@ const definition = {
           filter: row => ['PROVISIONAL', 'ACTIVE'].includes(row.status),
           label: row => `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code} · ${codeLabel(row.status)}`,
         }),
-        select('status', 'Final status', ['COMPLETED', 'WITHDRAWN', 'CANCELLED']),
+        {
+          ...select('status', 'Final status', ['COMPLETED', 'WITHDRAWN', 'CANCELLED']),
+          // Fee dues are not a DGT condition for completion or the NTC, so they only warn here.
+          hint: (values, options) => {
+            const row = options.enrollment_id?.find(item => Number(item.value) === Number(values.enrollment_id))?.source
+            return values.status === 'COMPLETED' && Number(row?.fee_balance) > 0
+              ? `Fee balance ${rupee(row.fee_balance)} is still due. Completion is not blocked; collect it under Fees.`
+              : ''
+          },
+        },
         field('reason', 'Reason', 'textarea', true),
       ],
     },
