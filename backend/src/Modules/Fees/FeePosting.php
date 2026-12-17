@@ -419,7 +419,7 @@ final class FeePosting
      * one by one to the oldest charges. Returns [charge_id => cents]. Call inside a transaction after
      * locking the account row; the charge rows are locked here.
      */
-    public static function waiverSplit(PDO $pdo, int $instituteId, int $accountId, int $amount): array
+    public static function waiverSplit(PDO $pdo, int $instituteId, int $accountId, int $amount, int $reserved = 0): array
     {
         $charges = $pdo->prepare(
             "SELECT c.id, c.amount,
@@ -453,10 +453,13 @@ final class FeePosting
             }
         }
         $total = array_sum($unpaid);
-        if ($amount < 1 || $amount > $total) {
+        if ($amount < 1 || $amount > $total - $reserved) {
             throw new FeePostingException(
                 'WAIVER_VALIDATION_FAILED',
-                'Waiver amount cannot be more than the unpaid fee of the whole structure (₹' . Money::formatCents($total) . ').',
+                $reserved > 0
+                    ? 'Waiver amount cannot be more than the unpaid fee of the whole structure (₹' . Money::formatCents($total)
+                        . ') less the waivers already waiting for approval (₹' . Money::formatCents($reserved) . ').'
+                    : 'Waiver amount cannot be more than the unpaid fee of the whole structure (₹' . Money::formatCents($total) . ').',
                 422
             );
         }
@@ -493,7 +496,10 @@ final class FeePosting
             if (!$account->fetchColumn()) {
                 throw new FeePostingException('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request a waiver.', 409);
             }
-            self::waiverSplit($pdo, $instituteId, $accountId, $amount); // rejects more than the unpaid fee
+            // Pending waivers of this account are counted, so together they never exceed the unpaid fee.
+            $pending = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PENDING'");
+            $pending->execute([$instituteId, $accountId]);
+            self::waiverSplit($pdo, $instituteId, $accountId, $amount, Money::parseCents((string) $pending->fetchColumn()));
             $number = DocumentNumber::next($pdo, $instituteId, 'WVR');
             $stmt = $pdo->prepare('INSERT INTO fee_waivers (institute_id, student_fee_account_id, waiver_number, amount, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?)');
             $stmt->execute([$instituteId, $accountId, $number, Money::formatCents($amount), trim($reason), $actorId]);

@@ -27,6 +27,19 @@ final class FeeWorkflowApi extends ApiModule
         return $account;
     }
 
+    /** The Principal's reason for a decision: required to reject, optional to approve. */
+    private function decisionReason(array $body, string $decision): ?string
+    {
+        $reason = trim((string) ($body['decision_reason'] ?? ''));
+        if ($decision === 'REJECTED' && $reason === '') {
+            ApiResponse::error('VALIDATION_FAILED', 'Give the reason for rejecting this request.', 422);
+        }
+        if (Text::length($reason) > 1000) {
+            ApiResponse::error('VALIDATION_FAILED', 'The decision reason must be 1000 characters or fewer.', 422);
+        }
+        return $reason === '' ? null : $reason;
+    }
+
     /** Locks an OPEN account row for a new request (adjustment, waiver) before its number is issued. */
     private function lockOpenAccountForRequest(int $instituteId, int $accountId, string $message): void
     {
@@ -215,6 +228,7 @@ final class FeeWorkflowApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
         }
         if(!in_array($decision,['APPROVED','REJECTED'],true)) ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
+        $decisionReason=$this->decisionReason($body,$decision);
         // Resolve the immutable account ID before starting the transaction. A plain
         // SELECT inside it would establish a repeatable-read snapshot before the
         // account lock, hiding postings committed while we wait for that lock.
@@ -262,8 +276,8 @@ final class FeeWorkflowApi extends ApiModule
                 if(Money::parseCents($a['amount'])>$correctableLiability){$pdo->rollBack();ApiResponse::error('ADJUSTMENT_EXCEEDS_BALANCE','Credit adjustment exceeds the remaining assessed charge amount.',409);}
             }
             $approvedBy=(int)$session['user_id'];
-            $upd=$pdo->prepare('UPDATE student_fee_charge_adjustments SET status=?, approved_by=?, approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?');
-            $upd->execute([$decision,$approvedBy,$adjustmentId,$instituteId]);
+            $upd=$pdo->prepare('UPDATE student_fee_charge_adjustments SET status=?, decision_reason=?, approved_by=?, approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?');
+            $upd->execute([$decision,$decisionReason,$approvedBy,$adjustmentId,$instituteId]);
             if($decision==='APPROVED'){
                 $this->feeLedgerWriter->post($instituteId,(int)$a['student_fee_account_id'],'ADJUSTMENT','ADJUSTMENT',$adjustmentId,
                     $a['adjustment_type']==='DEBIT'?Money::parseCents($a['amount']):0,
@@ -301,6 +315,7 @@ final class FeeWorkflowApi extends ApiModule
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if(!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
+        $decisionReason=$this->decisionReason($body,$decision);
         $pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT * FROM fee_waivers WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$waiverId,$instituteId]);$w=$q->fetch();
@@ -313,7 +328,7 @@ final class FeeWorkflowApi extends ApiModule
                 // The waiver covers the whole fee structure: the server splits it over every unpaid head.
                 try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents); }
                 catch(FeePostingException $error){ throw new DomainException($error->getMessage()); }
-                $pdo->prepare("UPDATE fee_waivers SET status='APPROVED',approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$waiverId,$instituteId]);
+                $pdo->prepare("UPDATE fee_waivers SET status='APPROVED',decision_reason=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$decisionReason,$session['user_id'],$waiverId,$instituteId]);
                 $insert=$pdo->prepare('INSERT INTO fee_waiver_allocations (institute_id,fee_waiver_id,student_fee_charge_id,student_fee_account_id,allocated_amount) VALUES (?,?,?,?,?)');
                 foreach($items as $cid=>$money)$insert->execute([$instituteId,$waiverId,$cid,$w['student_fee_account_id'],Money::formatCents($money)]);
                 $this->feeLedgerWriter->post($instituteId,(int)$w['student_fee_account_id'],'WAIVER','WAIVER',$waiverId,0,$waiveCents,(int)$session['user_id']);
@@ -321,7 +336,7 @@ final class FeeWorkflowApi extends ApiModule
                     $instituteId, (int)$w['student_fee_account_id'], $postingAccount,
                     'WAIVER', (int)$session['user_id'], $body['next_due_date'] ?? null, $w['reason']
                 );
-            }else $pdo->prepare("UPDATE fee_waivers SET status='REJECTED',approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$session['user_id'],$waiverId,$instituteId]);
+            }else $pdo->prepare("UPDATE fee_waivers SET status='REJECTED',decision_reason=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$decisionReason,$session['user_id'],$waiverId,$instituteId]);
             $this->audit((int) $session['user_id'], null, $instituteId, "FEE_WAIVER_{$decision}", 'SUCCESS');
             $pdo->commit();
         }catch(DomainException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error('WAIVER_VALIDATION_FAILED',$e->getMessage(),422);}
@@ -366,13 +381,14 @@ final class FeeWorkflowApi extends ApiModule
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if($action==='approve'&&!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
+        $decisionReason=$action==='approve'?$this->decisionReason($body,$decision):null;
         $pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT * FROM fee_refunds WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$refundId,$instituteId]);$r=$q->fetch();
             $expected=$action==='approve'?'PENDING':'APPROVED';
             if(!$r||$r['status']!==$expected){$pdo->rollBack();ApiResponse::error('REFUND_STATE_INVALID','Refund was not found in the expected state.',409);}
             if($action==='approve'){
-                $pdo->prepare('UPDATE fee_refunds SET status=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?')->execute([$decision,$session['user_id'],$refundId,$instituteId]);
+                $pdo->prepare('UPDATE fee_refunds SET status=?,decision_reason=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?')->execute([$decision,$decisionReason,$session['user_id'],$refundId,$instituteId]);
             }else{
                 $account=$pdo->prepare('SELECT id FROM student_fee_accounts WHERE id=? AND institute_id=? FOR UPDATE');$account->execute([$r['student_fee_account_id'],$instituteId]);
                 $balance=$pdo->prepare('SELECT SUM(debit_amount-credit_amount) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');$balance->execute([$instituteId,$r['student_fee_account_id']]);$net=Money::parseSignedCents((string)$balance->fetchColumn());
@@ -446,6 +462,7 @@ final class FeeWorkflowApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
         }
         if($action==='approve'&&!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
+        $decisionReason=$action==='approve'?$this->decisionReason($body,$decision):null;
         // Resolve the immutable account ID before the transaction. A plain SELECT inside it would
         // establish a repeatable-read snapshot before the account lock, hiding postings committed
         // while we wait for that lock. Execution then locks the account FIRST, matching payment
@@ -468,7 +485,7 @@ final class FeeWorkflowApi extends ApiModule
             $expected=$action==='approve'?'PENDING':'APPROVED';
             if(!$r||$r['status']!==$expected){$pdo->rollBack();ApiResponse::error('REVERSAL_STATE_INVALID','Reversal was not found in the expected state.',409);}
             if($action==='approve'){
-                $pdo->prepare('UPDATE fee_payment_reversals SET status=?,approved_by=?,reversed_at=NULL WHERE id=? AND institute_id=?')->execute([$decision,$session['user_id'],$reversalId,$instituteId]);
+                $pdo->prepare('UPDATE fee_payment_reversals SET status=?,decision_reason=?,approved_by=?,reversed_at=NULL WHERE id=? AND institute_id=?')->execute([$decision,$decisionReason,$session['user_id'],$reversalId,$instituteId]);
             }else{
                 if ($r['payment_status'] !== 'POSTED') {
                     $pdo->rollBack();
@@ -520,13 +537,13 @@ final class FeeWorkflowApi extends ApiModule
              JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id';
         // [select, from, alias, number column]; one page with ?limit=&offset=&q= (search) and ?status=, or the whole list without limit.
         [$select, $from, $alias, $number] = match ($kind) {
-            'fee-adjustments' => ['SELECT a.id,a.student_fee_account_id,a.student_fee_charge_id,a.adjustment_number,a.adjustment_type,a.amount,a.reason,a.status,(SELECT username FROM users WHERE users.id=a.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=a.approved_by) AS decided_by_name,a.created_at,st.full_name',
+            'fee-adjustments' => ['SELECT a.id,a.student_fee_account_id,a.student_fee_charge_id,a.adjustment_number,a.adjustment_type,a.amount,a.reason,a.decision_reason,a.status,(SELECT username FROM users WHERE users.id=a.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=a.approved_by) AS decided_by_name,a.created_at,st.full_name',
                 'FROM student_fee_charge_adjustments a ' . sprintf($trainee, 'a.student_fee_account_id', 'a'), 'a', 'a.adjustment_number'],
-            'fee-waivers' => ['SELECT w.id,w.student_fee_account_id,w.waiver_number,w.amount,w.reason,w.status,(SELECT username FROM users WHERE users.id=w.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=w.approved_by) AS decided_by_name,w.created_at,st.full_name',
+            'fee-waivers' => ['SELECT w.id,w.student_fee_account_id,w.waiver_number,w.amount,w.reason,w.decision_reason,w.status,(SELECT username FROM users WHERE users.id=w.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=w.approved_by) AS decided_by_name,w.created_at,st.full_name',
                 'FROM fee_waivers w ' . sprintf($trainee, 'w.student_fee_account_id', 'w'), 'w', 'w.waiver_number'],
-            'fee-refunds' => ['SELECT r.id,r.student_fee_account_id,r.refund_number,r.amount,r.refund_method,r.reference_number,r.reason,r.cancelled_reason,r.status,(SELECT username FROM users WHERE users.id=r.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=r.approved_by) AS decided_by_name,r.created_at,st.full_name',
+            'fee-refunds' => ['SELECT r.id,r.student_fee_account_id,r.refund_number,r.amount,r.refund_method,r.reference_number,r.reason,r.cancelled_reason,r.decision_reason,r.status,(SELECT username FROM users WHERE users.id=r.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=r.approved_by) AS decided_by_name,r.created_at,st.full_name',
                 'FROM fee_refunds r ' . sprintf($trainee, 'r.student_fee_account_id', 'r'), 'r', 'r.refund_number'],
-            'payment-reversals' => ['SELECT r.id,r.original_payment_id,p.student_fee_account_id,r.reversal_number,r.reason,r.cancelled_reason,r.status,(SELECT username FROM users WHERE users.id=r.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=r.approved_by) AS decided_by_name,r.created_at,st.full_name',
+            'payment-reversals' => ['SELECT r.id,r.original_payment_id,p.student_fee_account_id,r.reversal_number,r.reason,r.cancelled_reason,r.decision_reason,r.status,(SELECT username FROM users WHERE users.id=r.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=r.approved_by) AS decided_by_name,r.created_at,st.full_name',
                 'FROM fee_payment_reversals r JOIN fee_payments p ON p.id=r.original_payment_id AND p.institute_id=r.institute_id ' . sprintf($trainee, 'p.student_fee_account_id', 'p'), 'r', 'r.reversal_number'],
             default => throw new LogicException('Unsupported fee workflow registry.'),
         };

@@ -291,6 +291,12 @@ try {
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'fee refund and reversal cancellation state' . ($good ? '' : ' (bin/upgrade-fee-cancelled-state.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    // Rejecting a fee request records the Principal's reason (17 December 2026).
+    $decisionColumns = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='decision_reason' AND TABLE_NAME IN ('student_fee_charge_adjustments','fee_waivers','fee_refunds','fee_payment_reversals')")->fetchColumn();
+    $good = $decisionColumns === 4;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'fee request decision reason' . ($good ? '' : ' (bin/upgrade-fee-decision-reason.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     // Admission / enrollment state separation (16 December 2026): provisional enrollment and official stages.
     $portalType = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND COLUMN_NAME='portal_status'")->fetchColumn();
     $historyPortalType = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admission_portal_history' AND COLUMN_NAME='portal_status'")->fetchColumn();

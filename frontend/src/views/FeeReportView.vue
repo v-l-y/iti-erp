@@ -64,8 +64,7 @@ const metrics = computed(() => data.value ? [
   { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-400)' },
   { label: 'Pending Structure', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
   { label: 'Total Outstanding', value: rupee(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-500)' },
-  { label: 'Total Debit Balance', value: rupee(data.value.overall?.total_debit), icon: 'pi pi-arrow-up', color: 'var(--p-cyan-500)' },
-  { label: 'Total Credit Balance', value: rupee(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-500)' },
+  { label: 'Credit Owed to Trainees', value: rupee(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-500)' },
 ] : [])
 </script>
 
@@ -264,10 +263,7 @@ const metrics = computed(() => data.value ? [
                 <span :class="Number(data.outstanding) > 0 ? 'text-red-500 font-semibold' : ''">{{ rupee(data.outstanding) }}</span>
               </template>
             </Column>
-            <Column field="debit_balance" header="Debit Balance" :sortable="true">
-              <template #body="{ data }">{{ rupee(data.debit_balance) }}</template>
-            </Column>
-            <Column field="credit_balance" header="Credit Balance" :sortable="true">
+            <Column field="credit_balance" header="Credit Owed" :sortable="true">
               <template #body="{ data }">{{ rupee(data.credit_balance) }}</template>
             </Column>
           </DataTable>

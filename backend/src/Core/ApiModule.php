@@ -43,7 +43,7 @@ abstract class ApiModule
      * @param list<string> $searchColumns SQL expressions matched with LIKE '%q%'
      * @param array<string, string> $filters optional query keys mapped to columns; `key=A,B` keeps rows whose column is A or B
      */
-    protected function respondList(string $select, string $from, string $where, array $params, string $order, array $searchColumns, array $filters = []): never
+    protected function respondList(string $select, string $from, string $where, array $params, string $order, array $searchColumns, array $filters = [], ?callable $transform = null): never
     {
         foreach ($filters as $key => $column) {
             $value = $this->request->query($key);
@@ -59,7 +59,8 @@ abstract class ApiModule
         if ($limitParam === null) {
             $stmt = $this->db->prepare("$select $from WHERE $where ORDER BY $order");
             $stmt->execute($params);
-            ApiResponse::json(['data' => $stmt->fetchAll()]);
+            $rows = $stmt->fetchAll();
+            ApiResponse::json(['data' => $transform ? $transform($rows) : $rows]);
         }
         $limit = filter_var($limitParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
         $offset = filter_var($this->request->query('offset', '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
@@ -77,7 +78,8 @@ abstract class ApiModule
         $count->execute($params);
         $stmt = $this->db->prepare("$select $from WHERE $where ORDER BY $order LIMIT $limit OFFSET $offset");
         $stmt->execute($params);
-        ApiResponse::json(['data' => $stmt->fetchAll(), 'total' => (int) $count->fetchColumn(), 'limit' => $limit, 'offset' => $offset]);
+        $rows = $stmt->fetchAll();
+        ApiResponse::json(['data' => $transform ? $transform($rows) : $rows, 'total' => (int) $count->fetchColumn(), 'limit' => $limit, 'offset' => $offset]);
     }
 
     /** @return array<string, mixed> */
