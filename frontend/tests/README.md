@@ -70,6 +70,7 @@ All three suites run against the disposable `iti_erp_test` database with `APP_EN
 ## Test Data
 
 - `backend/database/seed-test-data.sql` — Minimal CTS trades, shifts, academic sessions/intakes, roles
+- `backend/tests/seed-finished-trainee.php` — The API suite runs this automatically before the exam/certificate section, so a fresh disposable database has a completed 2025 trainee for declared exam results and certificate checks. The seeded open-admission BATCH_I intake now has a training period that contains its admission window.
 - CI activates the invited Principal through the API; the test creates its own Administrator
 - Test institute is created via the first-institute bootstrap flow
 

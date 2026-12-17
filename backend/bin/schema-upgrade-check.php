@@ -258,6 +258,24 @@ try {
         . ($good ? '' : ' (bin/upgrade-enrollment-seat-release.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    // Withdrawing/cancelling an enrollment releases its ITICAT roll for a later re-admission (18 December 2026).
+    $rollColumns = $db->query(
+        "SELECT COLUMN_NAME, GENERATION_EXPRESSION FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admissions'
+           AND COLUMN_NAME IN ('iticat_roll_released', 'iticat_active_roll')"
+    )->fetchAll(PDO::FETCH_KEY_PAIR);
+    $rollIndex = (int) $db->query(
+        "SELECT COUNT(*) FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'admissions'
+           AND INDEX_NAME = 'uq_admission_active_iticat_roll'"
+    )->fetchColumn();
+    $good = array_key_exists('iticat_roll_released', $rollColumns) && array_key_exists('iticat_active_roll', $rollColumns)
+        && str_contains(strtolower((string) $rollColumns['iticat_active_roll']), 'iticat_roll_released')
+        && $rollIndex > 0;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'ITICAT roll released when enrollment is withdrawn/cancelled'
+        . ($good ? '' : ' (bin/upgrade-admission-iticat-roll-release.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     // Admissions quota columns written by every create/resubmit (Bihar reservation upgrade).
     $columnQuery->execute(['admissions']);
     $quotaColumns = array_values(array_intersect(['quota_type_applied', 'non_domicile_quota_flag'], $columnQuery->fetchAll(PDO::FETCH_COLUMN)));

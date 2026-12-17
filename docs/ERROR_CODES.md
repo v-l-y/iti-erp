@@ -142,12 +142,13 @@ Use a stable code in the client, not the message text. Messages may change.
 | `RESULT_AWAITED` | Approval or DET / SIDH upload tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
 | `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No; or DET / SIDH upload was attempted while either signed undertaking is not Yes. Approval may wait for it (17 December 2026). |
-| `DETAILS_PENDING` | DET / SIDH upload was attempted while admission details are still pending (the message names them); the application cannot be edited after the upload. |
+| `DETAILS_PENDING` | DET / SIDH upload was attempted, by the manual endpoint or the trusted SIDH sync, while admission details are still pending (the message names them); the application cannot be edited after the upload. |
 | `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |
 | `DECLARATION_REQUIRED` | The declaration was marked accepted but the applicant / guardian name or place is missing, or DET / SIDH upload was attempted without an accepted declaration |
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |
 | `STATE_CATEGORY_MISMATCH` | Bihar category conflicts with SIDH category, gender or EWS rules |
 | `AADHAAR_NOT_RECORDED` | Full Aadhaar requested but none is on record |
+| `AADHAAR_ON_RECORD` | A recorded Aadhaar cannot be cleared or switched to the no-Aadhaar route; a new valid number may replace it through Edit |
 | `INVALID_PORTAL_TRANSITION` | Official registration stage transition is not allowed (SIDH verification needs prior DET upload; verified status cannot be downgraded) |
 | `PORTAL_APPROVAL_REQUIRED` | DET upload, return or SIDH verification was attempted before the institute approved the admission |
 | `RETURN_STAGE_REQUIRED` | A `SENT_BACK` observation must say whether DET or SIDH returned it |

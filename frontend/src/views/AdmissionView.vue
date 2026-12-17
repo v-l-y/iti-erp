@@ -41,6 +41,10 @@ const admissionEndpoint = id => {
   const batchId = routeBatchId()
   return `/api/institutes/${id}/admissions${batchId ? `?batch_id=${batchId}` : ''}`
 }
+const reviewEndpoint = id => {
+  const base = admissionEndpoint(id)
+  return base ? `${base}${base.includes('?') ? '&' : '?'}admission_status=PENDING,CORRECTION_REQUIRED` : null
+}
 const enrollmentEnded = row => ['WITHDRAWN', 'CANCELLED'].includes(row.enrollment_status)
 const editableAdmission = row =>
   !row.prn &&
@@ -90,6 +94,10 @@ const dateText = value => (value ? String(value).slice(0, 10).split('-').reverse
 const yesNoOptions = [
   { label: 'No', value: 'No' },
   { label: 'Yes', value: 'Yes' },
+]
+const aadhaarOptions = [
+  { label: 'Trainee has Aadhaar', value: 'No' },
+  { label: 'No Aadhaar (SIDH non-Aadhaar verification)', value: 'Yes' },
 ]
 const yesNoText = value => (value === null || value === undefined ? '' : Number(value) ? 'Yes' : 'No')
 const blank = value => !String(value ?? '').trim()
@@ -854,6 +862,7 @@ const savedTraineeValues = row => ({
   uid_number: '',
   // The API reports a masked Aadhaar or the placeholder "Not given"; only a real masked number means one is on record.
   uid_on_record: row.uid_masked && row.uid_masked !== 'Not given' ? row.uid_masked : '',
+  original_aadhaar_recorded: row.uid_masked && row.uid_masked !== 'Not given' ? 'Yes' : '',
   aadhaar_not_available: yesNoText(row.aadhaar_not_available) || 'No',
   pwd_percentage: row.pwd_percentage === null || row.pwd_percentage === undefined ? null : Number(row.pwd_percentage),
   bank_account_confirm: row.bank_account_number || '',
@@ -921,6 +930,7 @@ function applicationValues(values, references) {
           ...Object.fromEntries(reusedFields.map(name => [name, ''])),
           uid_number: '',
           uid_on_record: '',
+          original_aadhaar_recorded: '',
           date_of_birth: null,
           has_disability: 'No',
           economically_weaker_section: 'No',
@@ -989,6 +999,7 @@ const sourceFields = [
       Object.entries(SOURCE_LABELS).map(([value, label]) => ({ label, value })),
       false
     ),
+    showClear: true,
     group: 'Admission source · ITICAT',
     hint: 'BCECEB ITICAT counselling; management seat only where State rules allow. Leave blank if not known yet.',
   },
@@ -1100,9 +1111,10 @@ const officialFields = [
   },
   {
     ...select('state_reservation_category', 'Bihar reservation category', stateCategoryOptions, false),
+    showClear: true,
     hint: 'From Bihar caste/EWS certificate (UR if none)',
   },
-  select('bihar_domicile', 'Bihar permanent resident', yesNoOptions, false),
+  { ...select('bihar_domicile', 'Bihar permanent resident', yesNoOptions, false), showClear: true },
   {
     ...field('bc_ebc_certificate_number', 'Caste Certificate Number', 'text', false),
     hidden: values => !casteCertificateNeeded(values),
@@ -1148,6 +1160,7 @@ const officialFields = [
       { label: 'Motor Disability', value: 'MOTOR_DISABILITY' },
       { label: 'Mental Disability', value: 'MENTAL_DISABILITY' },
     ], false),
+    showClear: true,
     hint: 'Optional if not known yet; can be added before DET upload',
     hidden: v => v.has_disability !== 'Yes',
   },
@@ -1346,12 +1359,16 @@ const officialFields = [
   },
 
   // SECTION 7: IDENTITY & DIGITAL VERIFICATION (SIDH Aadhaar & APAAR)
+  { name: 'original_aadhaar_recorded', label: 'Aadhaar already recorded', type: 'text', hidden: () => true },
   {
     ...select('aadhaar_not_available', 'Aadhaar', [
-      { label: 'Trainee has Aadhaar', value: 'No' },
-      { label: 'No Aadhaar (SIDH non-Aadhaar verification)', value: 'Yes' },
+      ...aadhaarOptions,
     ], false),
     defaultValue: 'No',
+    // A stored Aadhaar may be replaced with another number, but it cannot be silently cleared to the non-Aadhaar route.
+    dependentOptions: values => (values.original_aadhaar_recorded || values.uid_on_record)
+      ? aadhaarOptions.slice(0, 1)
+      : aadhaarOptions,
     hint: 'If the Aadhaar number is not available yet, leave the number blank; it must be recorded before the DET upload.',
     group: '7. Identity & digital verification',
   },
@@ -1817,7 +1834,7 @@ const application = {
       anti_ragging_undertaking: data.anti_ragging_undertaking === 'Yes',
       student: {
         full_name: data.full_name,
-        mobile_number: data.mobile_number,
+        mobile_number: String(data.mobile_number || '').trim(),
         ...(data.aadhaar_not_available !== 'Yes' && String(uid_number || '').trim()
           ? { uid_number: String(uid_number).trim() }
           : {}),
@@ -1901,18 +1918,25 @@ const application = {
 
 async function prefillResubmission(values) {
   const id = Number(values.admission_id)
-  if (!id || values.prefilled_admission_id === id) return null
+  if (!id) return null
+  // The first qualification card is the one counted for the trade. Keep the hidden eligibility
+  // pointer in step when the card is removed, changed or re-added in an edit, not only on prefill.
+  if (values.prefilled_admission_id === id) {
+    const first = (values.qualifications || [])[0]?.qualification_level || ''
+    return first === values.eligibility_qualification ? null : { eligibility_qualification: first }
+  }
   const row = (await apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${id}`)).data
   if (Number(values.admission_id) !== id) return null
   const yesNo = value => (value === null || value === undefined ? '' : Number(value) ? 'Yes' : 'No')
   const oldEligibility = (row.qualifications || []).find(item => item.qualification_level === row.eligibility_qualification)
+  const saved = savedTraineeValues(row)
   return {
-    ...savedTraineeValues(row),
+    ...saved,
     batch_id: row.batch_id,
     dgt_session_code: row.dgt_session_code ?? '',
     trainee_type: row.trainee_type ? traineeType(row.trainee_type, row.is_dual_mode) : '',
     corr_same_as_permanent: yesNo(row.corr_same_as_permanent) || 'Yes',
-    eligibility_qualification: row.eligibility_qualification || '',
+    eligibility_qualification: saved.qualifications[0]?.qualification_level || '',
     original_eligibility_signature: oldEligibility ? eligibilityVerificationSignature(oldEligibility) : '',
     original_eligibility_verified: Boolean(row.eligibility_verified_on),
     entry_subject_rule: row.entry_subject_rule || '',
@@ -2099,7 +2123,7 @@ const registerActions = [
     icon: 'pi pi-send',
     permission: 'admission.portal',
     section: 'portal',
-    when: row => ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'].includes(row.admission_status) && !enrollmentEnded(row),
+    when: row => row.admission_status === 'APPROVED' && !enrollmentEnded(row),
     openForm: row => ({ admission_id: row.id }),
   },
   {
@@ -2217,15 +2241,19 @@ const definition = {
         },
         { ...field('original_eligibility_signature', 'Original eligibility basis', 'text'), hidden: true },
         { ...field('original_eligibility_verified', 'Original verification recorded', 'text'), hidden: true },
-        field('resubmission_note', 'Resubmission note', 'textarea'),
+        { ...field('resubmission_note', 'Resubmission note', 'textarea'), maxlength: 500 },
       ]),
-      validate: (values, references) => ({
-        ...validateApplication(values, references),
-        eligibility_verified:
-          eligibilityNeedsFreshVerification(values) && values.eligibility_verified !== 'Yes'
-            ? 'Check the vocational / equivalent qualification against the original certificate, then choose Yes.'
-            : '',
-      }),
+      validate: (values, references) => {
+        const note = String(values.resubmission_note || '').trim()
+        return {
+          ...validateApplication(values, references),
+          ...(note.length > 500 ? { resubmission_note: 'Use 500 characters or fewer.' } : {}),
+          eligibility_verified:
+            eligibilityNeedsFreshVerification(values) && values.eligibility_verified !== 'Yes'
+              ? 'Check the vocational / equivalent qualification against the original certificate, then choose Yes.'
+              : '',
+        }
+      },
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${values.admission_id}/resubmit`,
       toPayload: (values, options) => ({
         ...application.toPayload({
@@ -2395,7 +2423,7 @@ const definition = {
       label: 'Admission review',
       title: 'Admission review',
       description: 'Approval records the institute decision and creates one PROVISIONAL enrollment holding a seat. SIDH verification with the official PRN is still required to confirm it.',
-      endpoint: id => (id ? `/api/institutes/${id}/admissions?admission_status=PENDING,CORRECTION_REQUIRED` : null),
+      endpoint: reviewEndpoint,
       columns: [
         'application_number',
         'full_name',
@@ -2410,6 +2438,7 @@ const definition = {
       validate: (values, options) => {
         const row = options.admission_id?.find(item => item.value === values.admission_id)?.source
         const verified = row?.portal_status === 'SIDH_VERIFIED'
+        const note = String(values.decision_note || '').trim()
         return {
           admission_status:
             row?.admission_status === 'CORRECTION_REQUIRED' &&
@@ -2426,7 +2455,9 @@ const definition = {
               ? 'Check the vocational or equivalent qualification against the certificate, then choose Yes.'
               : '',
           decision_note:
-            values.admission_status && values.admission_status !== 'APPROVED' && !values.decision_note?.trim()
+            note.length > 500
+              ? 'Use 500 characters or fewer.'
+              : values.admission_status && values.admission_status !== 'APPROVED' && !note
               ? values.admission_status === 'CORRECTION_REQUIRED'
                 ? 'Describe the correction required.'
                 : 'Give the reason for this decision.'
@@ -2465,7 +2496,7 @@ const definition = {
         field('admission_id', 'Admission to review', 'select', true, [], 'Choose the application to review', false, {
           serverSearch: true,
           serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED',
-          endpoint: id => (id ? `/api/institutes/${id}/admissions` : null),
+          endpoint: admissionEndpoint,
           filter: row => ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status),
           label: row =>
             `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code} · ${codeLabel(row.admission_status)}`,
@@ -2480,7 +2511,7 @@ const definition = {
           ),
           hidden: values => !(values.admission_status === 'APPROVED' && values.eligibility_check_needed === 'Yes'),
         },
-        field('decision_note', 'Decision note', 'textarea'),
+        { ...field('decision_note', 'Decision note', 'textarea'), maxlength: 500 },
       ],
     },
     {

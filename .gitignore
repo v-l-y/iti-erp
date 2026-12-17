@@ -55,6 +55,7 @@ composer.lock
 !/backend/tests/permission-fixtures.php
 !/backend/tests/admission-review-fixtures.php
 !/backend/tests/admission-review-db-tests.php
+!/backend/tests/seed-finished-trainee.php
 /frontend/tests/*
 !/frontend/tests/e2e-ui.spec.mjs
 !/frontend/tests/e2e-api.mjs

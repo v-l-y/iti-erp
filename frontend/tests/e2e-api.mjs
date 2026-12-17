@@ -17,6 +17,26 @@ const FRONTEND_URL = process.env.FRONTEND_URL || 'http://127.0.0.1:5173';
 const PRINCIPAL_EMAIL = process.env.TEST_PRINCIPAL_EMAIL;
 const PRINCIPAL_PASSWORD = process.env.TEST_PRINCIPAL_PASSWORD;
 
+// UIDAI Aadhaar numbers end in a Verhoeff check digit; build disposable test numbers for the API checks.
+const VERHOEFF_D = [
+  [0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],
+  [4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],
+  [8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0],
+];
+const VERHOEFF_P = [
+  [0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],
+  [9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8],
+];
+function aadhaarNumber(seed) {
+  const base = String(seed).replace(/\D/g, '').padStart(11, '0').slice(-11);
+  for (let digit = 0; digit <= 9; digit++) {
+    const check = [...`${base}${digit}`].reverse().reduce((state, value, index) =>
+      VERHOEFF_D[state][VERHOEFF_P[index % 8][Number(value)]], 0);
+    if (check === 0) return `${base}${digit}`;
+  }
+  throw new Error('Could not build a disposable Aadhaar check digit.');
+}
+
 let principalSession = null;
 let adminSession = null;
 let instituteId = null;
@@ -44,6 +64,21 @@ function runReviewFixture(action, ...args) {
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(result.stderr.trim() || 'Admission review fixture failed.');
   return JSON.parse(result.stdout);
+}
+
+const finishedTraineeSeedPath = fileURLToPath(new URL('../../backend/tests/seed-finished-trainee.php', import.meta.url));
+function seedFinishedTrainee() {
+  const result = spawnSync(process.env.PHP_BINARY || 'php', [finishedTraineeSeedPath, `--database=${process.env.TEST_DB_NAME}`], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      APP_ENV: 'testing',
+      DB_NAME: process.env.TEST_DB_NAME,
+    },
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error((result.stderr || '').trim() || 'Could not seed the finished-trainee fixture.');
+  return result.stdout.trim();
 }
 
 async function req(path, opts = {}) {
@@ -885,6 +920,136 @@ async function testAdmissionReviewFixes() {
   assert(endedPending.status === 200 && (endedPending.data?.data || []).some(item => item.id === newId && Number(item.pending_details_count) === 0),
     'A withdrawn admission shows no pending details');
 
+  // A returning/shared trainee may complete an awaited PwD category and Aadhaar through the documented Edit flow.
+  const pwdBody = {
+    ...body,
+    student: {
+      ...body.student,
+      full_name: 'Awaited Pwd Trainee',
+      mobile_number: '7' + suffix,
+      email: `awaited.pwd.${suffix}@test.local`,
+      has_disability: true,
+      aadhaar_not_available: false,
+    },
+    qualifications: [{ ...record, roll_number: 'PWT-' + suffix }],
+  };
+  const pwdCreated = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, pwdBody);
+  assertStatus(pwdCreated, 201, 'Awaited PwD category and Aadhaar can be saved without blocking approval');
+  if (pwdCreated.status === 201) {
+    const pwdApproved = await withCsrf(principalSession.cookie, principalSession.csrf,
+      `/api/institutes/${instituteId}/admissions/${pwdCreated.data.id}/decision`,
+      { decision: 'APPROVED', decision_note: 'Pending PwD field regression fixture' });
+    const pwdEnrollmentId = pwdApproved.data?.fee_account?.enrollment_id;
+    if (assert(pwdApproved.status === 200 && Boolean(pwdEnrollmentId), 'Pending PwD admission can be approved')) {
+      const pwdWithdrawal = await withCsrf(principalSession.cookie, principalSession.csrf,
+        `/api/institutes/${instituteId}/enrollments/${pwdEnrollmentId}/status`,
+        { status: 'WITHDRAWN', ended_reason: 'Re-admission for awaited field regression test' });
+      assertStatus(pwdWithdrawal, 200, 'Pending PwD admission enrollment can be withdrawn');
+    }
+    const pwdReuseBody = {
+      ...pwdBody,
+      reuse_student_id: pwdCreated.data.student_id,
+      student: {
+        ...pwdBody.student,
+        pwd_category: 'BLIND',
+        pwd_percentage: 40,
+        udid_number: 'UDID-' + suffix,
+      },
+    };
+    const pwdReused = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, pwdReuseBody);
+    assertStatus(pwdReused, 201, 'Returning trainee can complete the awaited PwD category while being re-admitted');
+    if (pwdReused.status === 201) {
+      const pwdReusedDetail = (await req(`/api/institutes/${instituteId}/admissions/${pwdReused.data.id}`, { headers })).data?.data;
+      assert(pwdReusedDetail?.pwd_category === 'BLIND' && !(pwdReusedDetail?.pending_details || []).includes('PwD details'),
+        'The reused trainee PwD category is saved and no longer pending');
+      const lateAadhaar = aadhaarNumber('2' + suffix + '0');
+      const sharedAadhaarEdit = await withCsrf(adminSession.cookie, adminSession.csrf,
+        `/api/institutes/${instituteId}/admissions/${pwdReused.data.id}/resubmit`,
+        { ...pwdReuseBody, student: { ...pwdReuseBody.student, uid_number: lateAadhaar } });
+      assertStatus(sharedAadhaarEdit, 200, 'Shared trainee can complete an awaited Aadhaar by editing the application');
+      const sharedDetail = (await req(`/api/institutes/${instituteId}/admissions/${pwdReused.data.id}`, { headers })).data?.data;
+      assert(String(sharedDetail?.uid_masked || '').endsWith(lateAadhaar.slice(-4))
+        && !(sharedDetail?.pending_details || []).includes('Aadhaar'),
+        'The shared trainee Aadhaar is saved and no longer pending');
+    }
+  }
+
+  // A stored Aadhaar is identity evidence: choosing "No Aadhaar" or omitting the number must not erase it.
+  const guardUid = aadhaarNumber('3' + suffix + '0');
+  const guardBody = {
+    ...body,
+    student: {
+      ...body.student,
+      full_name: 'Aadhaar Guard Trainee',
+      mobile_number: '6' + suffix,
+      email: `aadhaar.guard.${suffix}@test.local`,
+      aadhaar_not_available: false,
+      uid_number: guardUid,
+    },
+    qualifications: [{ ...record, roll_number: 'AG-' + suffix }],
+  };
+  const guarded = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, guardBody);
+  assertStatus(guarded, 201, 'Aadhaar guard fixture admission created');
+  if (guarded.status === 201) {
+    const guardPath = `/api/institutes/${instituteId}/admissions/${guarded.data.id}`;
+    const { uid_number: omittedUid, ...studentWithoutUid } = guardBody.student;
+    const clearAadhaar = await withCsrf(adminSession.cookie, adminSession.csrf, `${guardPath}/resubmit`, {
+      ...guardBody,
+      student: { ...studentWithoutUid, aadhaar_not_available: true },
+    });
+    assert(clearAadhaar.status === 409 && clearAadhaar.data?.error?.code === 'AADHAAR_ON_RECORD',
+      'A recorded Aadhaar cannot be silently cleared by choosing the no-Aadhaar route', JSON.stringify(clearAadhaar.data));
+    const guardBefore = (await req(guardPath, { headers })).data?.data;
+    assert(String(guardBefore?.uid_masked || '').endsWith(guardUid.slice(-4)),
+      'The rejected clear leaves the recorded Aadhaar intact');
+    const replacementUid = aadhaarNumber('8' + suffix + '0');
+    const replaceAadhaar = await withCsrf(adminSession.cookie, adminSession.csrf, `${guardPath}/resubmit`, {
+      ...guardBody,
+      student: { ...guardBody.student, uid_number: replacementUid },
+    });
+    assertStatus(replaceAadhaar, 200, 'A recorded Aadhaar can still be explicitly replaced with a new number');
+    const guardAfter = (await req(guardPath, { headers })).data?.data;
+    assert(String(guardAfter?.uid_masked || '').endsWith(replacementUid.slice(-4))
+      && Number(guardAfter?.aadhaar_not_available) === 0,
+      'Replacing the Aadhaar saves the new masked number');
+  }
+
+  // An ITICAT roll is released when its approved enrollment is withdrawn, allowing the freed seat to be reused.
+  const iticatBody = {
+    ...body,
+    admission_source: 'ITICAT_COUNSELLING',
+    iticat_roll_number: 'IR-' + suffix,
+    allotment_letter_number: 'IAL-' + suffix,
+    allotment_round: 'ROUND_1',
+    student: {
+      ...body.student,
+      full_name: 'ITICAT Release Trainee',
+      mobile_number: '7' + String((Number(suffix) + 1) % 1000000000).padStart(9, '0'),
+      email: `iticat.release.${suffix}@test.local`,
+      aadhaar_not_available: true,
+    },
+    qualifications: [{ ...record, roll_number: 'ITR-' + suffix }],
+  };
+  const iticatCreated = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, iticatBody);
+  assertStatus(iticatCreated, 201, 'ITICAT roll-release fixture admission created');
+  if (iticatCreated.status === 201) {
+    const iticatApproved = await withCsrf(principalSession.cookie, principalSession.csrf,
+      `/api/institutes/${instituteId}/admissions/${iticatCreated.data.id}/decision`,
+      { decision: 'APPROVED', decision_note: 'ITICAT roll-release regression fixture' });
+    const iticatEnrollmentId = iticatApproved.data?.fee_account?.enrollment_id;
+    if (assert(iticatApproved.status === 200 && Boolean(iticatEnrollmentId), 'ITICAT roll-release fixture approved')) {
+      const iticatWithdrawal = await withCsrf(principalSession.cookie, principalSession.csrf,
+        `/api/institutes/${instituteId}/enrollments/${iticatEnrollmentId}/status`,
+        { status: 'WITHDRAWN', ended_reason: 'Seat freed for ITICAT roll-release regression test' });
+      assertStatus(iticatWithdrawal, 200, 'ITICAT roll-release fixture enrollment withdrawn');
+      const iticatReused = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, {
+        ...iticatBody,
+        reuse_student_id: iticatCreated.data.student_id,
+      });
+      assertStatus(iticatReused, 201, 'Withdrawing an enrollment releases its ITICAT roll for the same candidate');
+    }
+  }
+
   // A correction is a non-approval review decision. It must record today's IST decision date and
   // its history row, rather than failing because the approval branch is the only one defining the date.
   const correctionBody = {
@@ -932,6 +1097,10 @@ async function testAdmissionReviewFixes() {
 
 async function testExamCertificate() {
   console.log('\n=== EXAM & CERTIFICATE ===');
+  // A fresh disposable database has no trainee whose training ended long enough for exam and
+  // certificate dates. Seed that fixture here so the API suite is self-contained.
+  const seededFixture = seedFinishedTrainee();
+  log('Finished-trainee fixture seeded', true, seededFixture.split('\n').pop());
   // Find enrollment with PRN
   const enrollments = await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: principalSession.cookie } });
   // Trainee admitted in this run: training is still going on, so no result can be recorded.
@@ -964,7 +1133,7 @@ async function testExamCertificate() {
   const enr = enrollments.data.data.find(e => e.prn && e.status === 'ACTIVE' && Number(e.duration_months) <= 12
     && courseYears.some(c => c.batch_id === e.batch_id && c.course_year === 1 && c.expected_end_date && dayAfter(c.expected_end_date, 50) <= today
       && e.admitted_on && e.admitted_on <= c.expected_end_date));
-  if (!enr) { log('Trainee with finished training', false, 'None: run php backend/tests/seed-finished-trainee.php --database=<name>'); return; }
+  if (!assert(Boolean(enr), 'Trainee with finished training')) return;
 
   // Get course year plan to find expected_end_date
   const cy = await req(`/api/institutes/${instituteId}/course-years`, { headers: { Cookie: principalSession.cookie } });
@@ -1314,6 +1483,7 @@ async function testRegulatoryGates() {
     'CERTIFICATE_NUMBER_IN_USE', 'OFFICIAL_PRN_LOCKED', 'OFFICIAL_SRN_LOCKED',
     'APPLICATION_INCOMPLETE', 'ELIGIBILITY_VERIFICATION_REQUIRED',
     'STATE_CATEGORY_MISMATCH', 'EMAIL_REQUIRED_FOR_PORTAL', 'SRN_REQUIRED',
+    'AADHAAR_ON_RECORD',
     'DUPLICATE_QUALIFICATION', 'QUALIFICATION_ABOVE_HIGHEST', 'HIGHEST_QUALIFICATION_MISMATCH', 'HIGHEST_QUALIFICATION_NOT_RECORDED',
     'SUBJECT_RESULT_REQUIRED', 'APAAR_IN_USE', 'UID_IN_USE', 'MOBILE_IN_USE', 'EMAIL_IN_USE',
     'VALIDATION_FAILED', 'PASSWORD_POLICY_FAILED', 'PASSWORD_REUSE', 'PASSWORD_CHANGE_REQUIRED',

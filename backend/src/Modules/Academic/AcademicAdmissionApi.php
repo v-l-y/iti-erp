@@ -356,7 +356,7 @@ final class AcademicAdmissionApi extends ApiModule
     private static function legacyFillFields(array $stored, array $student): array
     {
         $fields = [];
-        foreach ([self::BASELINE_STUDENT_FIELDS, self::STATE_STUDENT_FIELDS, self::FORM_V2_STUDENT_FIELDS, self::APAAR_FORM_FIELDS] as $group) {
+        foreach ([self::AADHAAR_STUDENT_FIELDS, self::BASELINE_STUDENT_FIELDS, self::STATE_STUDENT_FIELDS, self::FORM_V2_STUDENT_FIELDS, self::APAAR_FORM_FIELDS] as $group) {
             foreach ($group as $field) {
                 if (array_key_exists($field, $student) && ($stored[$field] ?? null) === null) $fields[] = $field;
             }
@@ -412,58 +412,10 @@ final class AcademicAdmissionApi extends ApiModule
         ]);
     }
 
-    /** Readable labels for the awaited optional details shown by the detail endpoint; mirrors pendingDetailsSql(). */
+    /** Readable labels shared with the manual portal endpoint and the trusted SIDH sync. */
     private static function pendingDetailLabels(array $row): array
     {
-        if (!in_array($row['admission_status'] ?? null, ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)
-            || ($row['prn'] ?? null) !== null
-            || !in_array($row['portal_status'] ?? null, ['NOT_TRACKED', 'SENT_BACK'], true)
-            || in_array($row['enrollment_status'] ?? null, self::ENDED_WITHOUT_COMPLETION, true)) return [];
-        $missing = static fn(mixed $value): bool => $value === null || (is_string($value) && trim($value) === '');
-        $complete = static fn(mixed ...$values): bool => array_filter($values, $missing) === [];
-        $labels = [];
-        if ($missing($row['email'] ?? null)) $labels[] = 'Email';
-        if (($row['uid_last4'] ?? null) === null && !($row['aadhaar_not_available'] ?? false)) $labels[] = 'Aadhaar';
-        if ($missing($row['nationality'] ?? null)) $labels[] = 'Nationality';
-        if (($row['admission_source'] ?? null) === null) $labels[] = 'Admission source';
-        $state = $row['state_reservation_category'] ?? null;
-        if ($state === null) $labels[] = 'Bihar category / domicile';
-        if (in_array($state, ['SC', 'ST', 'BC', 'EBC', 'RCG'], true)
-            && !$complete($row['bc_ebc_certificate_number'] ?? null, $row['bc_ebc_certificate_issue_date'] ?? null, $row['caste_certificate_authority'] ?? null)) {
-            $labels[] = 'Caste certificate details';
-        }
-        if (((int) ($row['economically_weaker_section'] ?? 0) === 1 || $state === 'EWS')
-            && !$complete($row['ews_certificate_number'] ?? null, $row['ews_certificate_issue_date'] ?? null, $row['ews_certificate_authority'] ?? null)) {
-            $labels[] = 'EWS certificate details';
-        }
-        if (($row['bihar_domicile'] ?? false)
-            && !$complete($row['residential_certificate_number'] ?? null, $row['residential_certificate_issue_date'] ?? null, $row['residential_certificate_authority'] ?? null)) {
-            $labels[] = 'Residential certificate details';
-        }
-        if (!$complete($row['perm_address_line'] ?? null, $row['perm_village_city'] ?? null, $row['perm_post_office'] ?? null,
-            $row['perm_police_station'] ?? null, $row['perm_district'] ?? null, $row['perm_state'] ?? null, $row['perm_pin_code'] ?? null)) {
-            $labels[] = 'Permanent address';
-        }
-        if (!(int) ($row['declaration_accepted'] ?? 0)) $labels[] = 'Declaration';
-        if (!(int) ($row['admission_undertaking'] ?? 0)) $labels[] = 'Admission undertaking';
-        if (!(int) ($row['anti_ragging_undertaking'] ?? 0)) $labels[] = 'Anti-ragging undertaking';
-        if ((int) ($row['has_disability'] ?? 0) === 1
-            && !$complete($row['pwd_category'] ?? null, $row['pwd_percentage'] ?? null, $row['udid_number'] ?? null)) {
-            $labels[] = 'PwD details';
-        }
-        $quota = $row['other_quota'] ?? null;
-        if ($quota !== null && $quota !== '' && $quota !== 'NONE' && $missing($row['other_quota_detail'] ?? null)) $labels[] = 'Other quota details';
-        $previous = $row['previous_iti_training'] ?? null;
-        if ($previous === null) $labels[] = 'Previous ITI training answer';
-        if ((int) $previous === 1
-            && !$complete($row['previous_iti_name'] ?? null, $row['previous_iti_trade'] ?? null, $row['previous_iti_session'] ?? null, $row['previous_iti_enrolment_number'] ?? null)) {
-            $labels[] = 'Previous ITI training details';
-        }
-        if (($row['admission_source'] ?? null) === 'ITICAT_COUNSELLING'
-            && !$complete($row['iticat_roll_number'] ?? null, $row['allotment_letter_number'] ?? null, $row['allotment_round'] ?? null)) {
-            $labels[] = 'ITICAT details';
-        }
-        return $labels;
+        return AdmissionPortalPolicy::pendingDetailLabels($row);
     }
 
     public function admissions(array $session, int $instituteId): never
@@ -627,7 +579,7 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $query = $pdo->prepare(
-                "SELECT e.status, t.duration_months, t.unit_strength AS seat_capacity, a.batch_id, ai.admission_end_date
+                "SELECT e.status, e.admission_id, t.duration_months, t.unit_strength AS seat_capacity, a.batch_id, ai.admission_end_date
                  FROM enrollments e
                  JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
                  JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
@@ -684,6 +636,11 @@ final class AcademicAdmissionApi extends ApiModule
             if ($update->rowCount() !== 1) {
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_TRANSITION_CONFLICT', 'Enrollment changed before this status was saved.', 409);
+            }
+            if (in_array($status, self::ENDED_WITHOUT_COMPLETION, true)) {
+                // The candidate has left this admission, so a later re-admission may use the same ITICAT roll.
+                $pdo->prepare('UPDATE admissions SET iticat_roll_released = TRUE WHERE institute_id = ? AND id = ?')
+                    ->execute([$instituteId, (int) $enrollment['admission_id']]);
             }
             if ($status === 'COMPLETED') {
                 // Certificate step: a completed enrollment gets its NOT_ISSUED CTS certificate record.
@@ -784,7 +741,7 @@ final class AcademicAdmissionApi extends ApiModule
             $names[$field] = $value;
         }
 
-        $mobile = $student['mobile_number'];
+        $mobile = is_string($student['mobile_number']) ? trim($student['mobile_number']) : $student['mobile_number'];
         $emailValue = $student['email'] ?? null;
         $dob = $student['date_of_birth'];
         if (!is_string($mobile) || ($emailValue !== null && !is_string($emailValue)) || !is_string($dob)) {
@@ -1727,6 +1684,9 @@ final class AcademicAdmissionApi extends ApiModule
     /** Bihar reservation fields (5 December 2026); a trainee recorded earlier has them empty and gets them filled in. */
     private const STATE_STUDENT_FIELDS = ['state_reservation_category', 'bihar_domicile'];
 
+    /** Stored Aadhaar tokens may be filled into an existing trainee record when no Aadhaar was recorded before. */
+    private const AADHAAR_STUDENT_FIELDS = ['uid_cipher', 'uid_hash', 'uid_last4'];
+
     /** Student columns added by the final admission form; a trainee recorded earlier has them empty. */
     private const BASELINE_STUDENT_FIELDS = ['perm_address_line', 'perm_village_city', 'perm_block_locality', 'perm_district', 'perm_state', 'perm_pin_code',
         'corr_same_as_permanent', 'corr_address_line', 'corr_village_city', 'corr_block_locality', 'corr_district', 'corr_state', 'corr_pin_code',
@@ -1738,15 +1698,22 @@ final class AcademicAdmissionApi extends ApiModule
     /** Student columns added by the admission form update (9 December 2026); a trainee recorded earlier has them empty. */
     private const FORM_V2_STUDENT_FIELDS = ['guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
         'aadhaar_not_available', 'alternate_mobile', 'perm_post_office', 'perm_police_station', 'corr_post_office', 'corr_police_station',
-        'pwd_percentage', 'udid_number', 'bank_account_holder', 'bank_name', 'bank_ifsc', 'bank_account_number'];
+        'pwd_category', 'pwd_percentage', 'udid_number', 'bank_account_holder', 'bank_name', 'bank_ifsc', 'bank_account_number'];
 
     /**
-     * Aadhaar may be awaited at admission entry. validateAdmissionPayload checks the number when given and
-     * forbids a number together with the no-Aadhaar answer; the DET / SIDH stage still needs the answer.
+     * Aadhaar may be awaited at admission entry, but a number already recorded is identity evidence and cannot be
+     * erased by omitting a new number or switching to the non-Aadhaar route. A supplied, different valid number is
+     * still allowed (the Edit action's explicit replacement flow).
      */
     private function requireAadhaarOnRecord(array $student, ?array $stored): void
     {
-        // Contradictions are validated in validateFormV2; missing Aadhaar is allowed until the official upload.
+        if ($stored === null || ($stored['uid_hash'] ?? null) === null) return;
+        if (array_key_exists('uid_hash', $student) && $student['uid_hash'] === null) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            $text = 'Aadhaar is already on record and cannot be cleared or changed to the no-Aadhaar route. Enter a new Aadhaar number to replace it.';
+            ApiResponse::error('AADHAAR_ON_RECORD', $text, 409,
+                ['fields' => ['aadhaar_not_available' => $text]]);
+        }
     }
 
     /** One ITICAT roll number belongs to one open or approved admission in the institute. */
@@ -1755,6 +1722,7 @@ final class AcademicAdmissionApi extends ApiModule
         if ($roll === null) return;
         $query = $this->db->prepare(
             "SELECT 1 FROM admissions WHERE institute_id = ? AND iticat_roll_number = ? AND id <> ?
+               AND iticat_roll_released = FALSE
                AND admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED') LIMIT 1"
         );
         $query->execute([$instituteId, $roll, $exceptAdmissionId ?? 0]);
@@ -2062,11 +2030,18 @@ final class AcademicAdmissionApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Admission decision details are invalid.', 422);
         }
         $note = $noteValue === null ? null : trim($noteValue);
-        $noteLength = $note === null ? null : Text::length($note);
-        if (!in_array($decision, ['CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED'], true)
-            || ($note !== null && ($noteLength === false || $noteLength > 500))
-            || ($decision !== 'APPROVED' && ($note === null || $note === ''))) {
-            ApiResponse::error('VALIDATION_FAILED', 'Give the reason for a correction, rejection, withdrawal or cancellation.', 422);
+        if (!in_array($decision, ['CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED'], true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Choose a valid admission decision.', 422,
+                ['fields' => ['admission_status' => 'Choose a valid decision.']]);
+        }
+        $noteLength = Text::length($note ?? '');
+        if ($noteLength === false || $noteLength > 500) {
+            ApiResponse::error('VALIDATION_FAILED', 'The decision note must be 500 characters or fewer.', 422,
+                ['fields' => ['decision_note' => 'Use 500 characters or fewer.']]);
+        }
+        if ($decision !== 'APPROVED' && ($note === null || $note === '')) {
+            ApiResponse::error('VALIDATION_FAILED', 'Give the reason for a correction, rejection, withdrawal or cancellation.', 422,
+                ['fields' => ['decision_note' => 'Describe the correction required, or give the reason for this decision.']]);
         }
 
         $pdo = $this->db;
@@ -2204,7 +2179,8 @@ final class AcademicAdmissionApi extends ApiModule
         $note = $noteValue === null ? null : trim($noteValue);
         $noteLength = $note === null ? 0 : Text::length($note);
         if ($noteLength === false || $noteLength > 500) {
-            ApiResponse::error('VALIDATION_FAILED', 'Resubmission note is too long.', 422);
+            ApiResponse::error('VALIDATION_FAILED', 'Resubmission note must be 500 characters or fewer.', 422,
+                ['fields' => ['resubmission_note' => 'Use 500 characters or fewer.']]);
         }
 
         $pdo = $this->db;

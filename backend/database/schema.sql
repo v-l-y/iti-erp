@@ -906,6 +906,8 @@ CREATE TABLE admissions (
     -- How the seat was obtained (owner's field list, 9 December 2026) and the BCECEB ITICAT counselling details.
     admission_source ENUM('ITICAT_COUNSELLING','SPOT_MOPUP','MANAGEMENT') NULL,
     iticat_roll_number VARCHAR(30) NULL,
+    -- Set once an approved admission's enrollment is withdrawn or cancelled, releasing the roll for re-admission.
+    iticat_roll_released BOOLEAN NOT NULL DEFAULT FALSE,
     iticat_rank INT UNSIGNED NULL,
     iticat_registration_number VARCHAR(30) NULL,
     allotment_letter_number VARCHAR(50) NULL,
@@ -913,9 +915,10 @@ CREATE TABLE admissions (
     is_dual_mode BOOLEAN NOT NULL,
     admission_status ENUM('PENDING','CORRECTION_REQUIRED','APPROVED','REJECTED','WITHDRAWN','CANCELLED')
         NOT NULL DEFAULT 'PENDING',
-    -- One active ITICAT roll per institute; NULL for ended/rejected admissions so history stays reusable.
+    -- One active ITICAT roll per institute; released by an ended enrollment or ended/rejected admission.
     iticat_active_roll VARCHAR(30) GENERATED ALWAYS AS (
         CASE WHEN admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED')
+                  AND iticat_roll_released = FALSE
                   AND iticat_roll_number IS NOT NULL AND TRIM(iticat_roll_number) <> ''
              THEN iticat_roll_number END
     ) STORED,

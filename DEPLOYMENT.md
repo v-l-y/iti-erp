@@ -156,6 +156,7 @@ Also take a backup immediately before every upgrade.
    39. `upgrade-admission-document-details.php` (optional EWS / residential certificate dates and authorities, medical and TC certificate details, and previous ITI / CTS training history; additive)
    40. `upgrade-pwd-category-optional.php` (allows the PwD category to be NULL when the trainee is marked as disabled; replaces the student check constraint)
    41. `upgrade-enrollment-seat-release.php` (adds enrollments.seat_released; records the seat decision at withdrawal time and does not backfill or recalculate it from the closing date)
+    42. `upgrade-admission-iticat-roll-release.php` (adds `admissions.iticat_roll_released`, rebuilds the generated ITICAT-roll unique key and releases the roll when an approved enrollment is withdrawn or cancelled)
 
 4. Run `schema-upgrade-check.php` again; it must report all definitions present.
 

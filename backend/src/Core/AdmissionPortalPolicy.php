@@ -159,6 +159,66 @@ final class AdmissionPortalPolicy
         ];
     }
 
+    /**
+     * The optional admission details still awaited before the file is locked by a DET / SIDH upload.
+     * The API and the trusted SIDH sync share this list so both entry points apply the same upload gate.
+     * Mirrors AcademicAdmissionApi::pendingDetailsSql(); callers pass the admission and student columns it names.
+     *
+     * @return list<string>
+     */
+    public static function pendingDetailLabels(array $row): array
+    {
+        if (!in_array($row['admission_status'] ?? null, ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)
+            || ($row['prn'] ?? null) !== null
+            || !in_array($row['portal_status'] ?? null, ['NOT_TRACKED', 'SENT_BACK'], true)
+            || in_array($row['enrollment_status'] ?? null, ['WITHDRAWN', 'CANCELLED'], true)) return [];
+        $missing = static fn(mixed $value): bool => $value === null || (is_string($value) && trim($value) === '');
+        $complete = static fn(mixed ...$values): bool => array_filter($values, $missing) === [];
+        $labels = [];
+        if ($missing($row['email'] ?? null)) $labels[] = 'Email';
+        if (($row['uid_last4'] ?? null) === null && !($row['aadhaar_not_available'] ?? false)) $labels[] = 'Aadhaar';
+        if ($missing($row['nationality'] ?? null)) $labels[] = 'Nationality';
+        if (($row['admission_source'] ?? null) === null) $labels[] = 'Admission source';
+        $state = $row['state_reservation_category'] ?? null;
+        if ($state === null) $labels[] = 'Bihar category / domicile';
+        if (in_array($state, ['SC', 'ST', 'BC', 'EBC', 'RCG'], true)
+            && !$complete($row['bc_ebc_certificate_number'] ?? null, $row['bc_ebc_certificate_issue_date'] ?? null, $row['caste_certificate_authority'] ?? null)) {
+            $labels[] = 'Caste certificate details';
+        }
+        if (((int) ($row['economically_weaker_section'] ?? 0) === 1 || $state === 'EWS')
+            && !$complete($row['ews_certificate_number'] ?? null, $row['ews_certificate_issue_date'] ?? null, $row['ews_certificate_authority'] ?? null)) {
+            $labels[] = 'EWS certificate details';
+        }
+        if (($row['bihar_domicile'] ?? false)
+            && !$complete($row['residential_certificate_number'] ?? null, $row['residential_certificate_issue_date'] ?? null, $row['residential_certificate_authority'] ?? null)) {
+            $labels[] = 'Residential certificate details';
+        }
+        if (!$complete($row['perm_address_line'] ?? null, $row['perm_village_city'] ?? null, $row['perm_post_office'] ?? null,
+            $row['perm_police_station'] ?? null, $row['perm_district'] ?? null, $row['perm_state'] ?? null, $row['perm_pin_code'] ?? null)) {
+            $labels[] = 'Permanent address';
+        }
+        if (!(int) ($row['declaration_accepted'] ?? 0)) $labels[] = 'Declaration';
+        if (!(int) ($row['admission_undertaking'] ?? 0)) $labels[] = 'Admission undertaking';
+        if (!(int) ($row['anti_ragging_undertaking'] ?? 0)) $labels[] = 'Anti-ragging undertaking';
+        if ((int) ($row['has_disability'] ?? 0) === 1
+            && !$complete($row['pwd_category'] ?? null, $row['pwd_percentage'] ?? null, $row['udid_number'] ?? null)) {
+            $labels[] = 'PwD details';
+        }
+        $quota = $row['other_quota'] ?? null;
+        if ($quota !== null && $quota !== '' && $quota !== 'NONE' && $missing($row['other_quota_detail'] ?? null)) $labels[] = 'Other quota details';
+        $previous = $row['previous_iti_training'] ?? null;
+        if ($previous === null) $labels[] = 'Previous ITI training answer';
+        if ((int) $previous === 1
+            && !$complete($row['previous_iti_name'] ?? null, $row['previous_iti_trade'] ?? null, $row['previous_iti_session'] ?? null, $row['previous_iti_enrolment_number'] ?? null)) {
+            $labels[] = 'Previous ITI training details';
+        }
+        if (($row['admission_source'] ?? null) === 'ITICAT_COUNSELLING'
+            && !$complete($row['iticat_roll_number'] ?? null, $row['allotment_letter_number'] ?? null, $row['allotment_round'] ?? null)) {
+            $labels[] = 'ITICAT details';
+        }
+        return $labels;
+    }
+
     /** @return array{ok:false,code:string,message:string,status:int,fields:array<string,string>} */
     private static function error(string $code, string $message, int $status, array $fields = []): array
     {

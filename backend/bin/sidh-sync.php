@@ -280,6 +280,14 @@ final class SidhSyncCommand
         $select = 'SELECT a.id, a.institute_id, a.admission_status, a.portal_status, a.portal_return_stage, a.portal_reference,
                           a.verification_status, a.prn, a.state_registration_number, a.admission_source,
                           a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, a.portal_updated_by, a.created_by, st.email,
+                          st.uid_last4, st.aadhaar_not_available, st.nationality, st.state_reservation_category, st.economically_weaker_section,
+                          st.bihar_domicile, st.perm_address_line, st.perm_village_city, st.perm_post_office, st.perm_police_station,
+                          st.perm_district, st.perm_state, st.perm_pin_code, st.has_disability, st.pwd_category, st.pwd_percentage, st.udid_number,
+                          a.bc_ebc_certificate_number, a.bc_ebc_certificate_issue_date, a.caste_certificate_authority,
+                          a.ews_certificate_number, a.ews_certificate_issue_date, a.ews_certificate_authority,
+                          a.residential_certificate_number, a.residential_certificate_issue_date, a.residential_certificate_authority,
+                          a.other_quota, a.other_quota_detail, a.previous_iti_training, a.previous_iti_name, a.previous_iti_trade,
+                          a.previous_iti_session, a.previous_iti_enrolment_number, a.iticat_roll_number, a.allotment_letter_number, a.allotment_round,
                           (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                           (SELECT q.result_type FROM student_qualifications q WHERE q.id = a.eligibility_qualification_id) AS eligibility_result_type
                    FROM admissions a
@@ -301,6 +309,7 @@ final class SidhSyncCommand
             if (!$decision['ok']) {
                 throw new RuntimeException("{$decision['code']}: {$decision['message']} (SRN {$srn})");
             }
+            $this->requireUploadDetails($current, $portalStatus);
             $enrollmentStmt = $this->pdo->prepare('SELECT id, status FROM enrollments WHERE institute_id = ? AND admission_id = ?');
             $enrollmentStmt->execute([(int) $current['institute_id'], (int) $current['id']]);
             $enrollment = $enrollmentStmt->fetch();
@@ -340,6 +349,7 @@ final class SidhSyncCommand
             if (!$decision['ok']) {
                 throw new RuntimeException("{$decision['code']}: {$decision['message']} (SRN {$srn})");
             }
+            $this->requireUploadDetails($current, $portalStatus);
 
             $enrollmentStmt = $this->pdo->prepare(
                 'SELECT id, status FROM enrollments WHERE institute_id = ? AND admission_id = ? FOR UPDATE'
@@ -410,6 +420,19 @@ final class SidhSyncCommand
         $ended = in_array($current['enrollment_status'], ['WITHDRAWN', 'CANCELLED'], true);
         if ($ended && $verbose) fwrite(STDOUT, "Enrollment ended for SRN: {$srn}; not updated\n");
         return $ended;
+    }
+
+    /** The same awaited-details gate as the manual DET / SIDH endpoint, shared through AdmissionPortalPolicy. */
+    private function requireUploadDetails(array $current, string $portalStatus): void
+    {
+        if (!in_array($portalStatus, AdmissionPortalPolicy::REQUIRES_UNDERTAKINGS, true)) return;
+        $pending = AdmissionPortalPolicy::pendingDetailLabels($current);
+        if ($pending !== []) {
+            throw new RuntimeException(
+                'DETAILS_PENDING: Complete these details (edit the application) before the DET / SIDH upload: '
+                . implode(', ', $pending) . '.'
+            );
+        }
     }
 
     /**

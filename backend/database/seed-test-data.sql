@@ -46,12 +46,13 @@ INSERT IGNORE INTO academic_intakes (academic_session_id, training_pattern, admi
 -- BATCH_I and BATCH_II for 6-month trades (2026)
 INSERT IGNORE INTO academic_intakes (academic_session_id, training_pattern, admission_start_date, admission_end_date,
     training_start_date, training_period_end_date, expected_aitt_period, status, source_order_reference) VALUES
--- Test-only intake: the admission window stays open around the current date so the
--- e2e suite can exercise admission -> enrollment -> exam -> certificate -> fees at any
--- time, while the training period is already complete so exam eligibility can be recorded.
+-- Test-only intake: the admission window stays open around the current date, with a
+-- training period around it so the seed satisfies the closing-before-training-end rule.
+-- The finished-trainee fixture separately supplies a completed course for exam and
+-- certificate checks; this intake no longer pretends to be completed while still admitting.
 ((SELECT id FROM academic_sessions WHERE session_year = 2026), 'BATCH_I',
  DATE_SUB(CURDATE(), INTERVAL 30 DAY), DATE_ADD(CURDATE(), INTERVAL 30 DAY),
- '2026-01-01', '2026-06-30', 'July 2026', 'ACTIVE',
+ DATE_SUB(CURDATE(), INTERVAL 90 DAY), DATE_ADD(CURDATE(), INTERVAL 90 DAY), 'After training (test)', 'ACTIVE',
  'Test seed: open admission window'),
 ((SELECT id FROM academic_sessions WHERE session_year = 2026), 'BATCH_II',
  '2026-07-01', '2026-09-30', '2026-10-01', '2027-03-31', 'April 2027', 'PLANNED',

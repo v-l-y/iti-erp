@@ -104,6 +104,17 @@ ok(source.includes('allowedFrom[status]') && source.includes('SENT_BACK: [\'DET_
   'portal validation carries the server transition matrix')
 const draft = readFileSync(fileURLToPath(new URL('../src/components/RecordDraft.vue', import.meta.url)), 'utf8')
 ok(draft.includes('f.name === \'mobile_number\' && value && !/^[6-9]\\d{9}$/.test(value)'), 'mobile validation matches the API')
+ok(/[\u0900-\u097F]/.test(bilingualText('Aadhaar is already on record and cannot be cleared or changed to the no-Aadhaar route. Enter a new Aadhaar number to replace it.')),
+  'the recorded-Aadhaar guard message has a Hindi translation')
+ok(source.includes("if (values.prefilled_admission_id === id) {")
+  && source.includes("return first === values.eligibility_qualification ? null : { eligibility_qualification: first }")
+  && source.includes("eligibility_qualification: saved.qualifications[0]?.qualification_level || ''"),
+  'Edit/Resubmit keeps the hidden eligibility pointer in step with the first qualification card')
+ok(source.includes('dependentOptions: values => (values.original_aadhaar_recorded || values.uid_on_record)')
+  && source.includes('aadhaarOptions.slice(0, 1)'),
+  'the no-Aadhaar option is withheld when an Aadhaar is already recorded')
+ok(source.includes("when: row => row.admission_status === 'APPROVED' && !enrollmentEnded(row),"),
+  'the DET/SIDH row action is offered only after institute approval')
 const studentApi = readFileSync(fileURLToPath(new URL('../../backend/src/Modules/Student/StudentApi.php', import.meta.url)), 'utf8')
 ok(studentApi.includes('ORDER BY a.created_at DESC, a.id DESC') && studentApi.includes('LIMIT 1'),
   'student admission lookup returns the latest admission deterministically')
