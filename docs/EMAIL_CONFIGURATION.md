@@ -172,7 +172,7 @@ Password-reset, student activation and principal invitation emails are queued in
 The worker retries temporary failures and discards links that were superseded, consumed or expired. Without the cron, reset, activation and invitation emails remain queued and users receive no link.
 
 ### For Hostinger Shared Hosting:
-1. The `.env` file must be placed at: `public_html/api/public/internal/.env`
+1. The `.env` file must be placed at: `domains/<domain>/api/.env` (outside the API document root `api/public`)
 2. Ensure the file permissions are `600` (readable only by web server user)
 3. Never commit `.env` to version control
 

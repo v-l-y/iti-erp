@@ -1,13 +1,22 @@
-# public_html/api/.htaccess: used when the API subdomain's document root is public_html/api (Hostinger's default
-# for a new subdomain) instead of public_html/api/public. Every request goes to public/index.php, which keeps
-# REQUEST_URI (/api/...) for the router. The backend code and .env under public/internal are never served.
+# api/.htaccess: second layer. The documented document root is api/public, so this file is not read in the
+# normal setup. If the subdomain root is set to api/ instead, only public/index.php runs and code/.env
+# stay unreachable.
 Options -Indexes
 DirectoryIndex disabled
 RewriteEngine On
 RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
-# The API folder is refused on any host other than api.* (e.g. https://<domain>/api/ gives 403).
 RewriteCond %{HTTP_HOST} !^api\. [NC]
 RewriteRule ^ - [F,L]
-RewriteRule ^(?:public/)?internal(?:/|$) - [F,L]
+RewriteRule (^|/)\. - [F,L]
+RewriteRule ^(?:src|routes|bin|templates|vendor|database)(?:/|$) - [F,L]
+RewriteRule ^(?:composer\.(?:json|lock)|deploy-sync\.php|deploy-manifest\.txt|README\.txt)$ - [F,L]
 RewriteRule ^ public/index.php [L]
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+</IfModule>

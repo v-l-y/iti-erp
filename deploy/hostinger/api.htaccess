@@ -1,5 +1,6 @@
-# public_html/api/public/.htaccess: document root of the API subdomain. Every request goes to index.php,
-# which keeps REQUEST_URI (/api/...) for the router. The internal/ folder holds the code and .env.
+# api/public/.htaccess: document root of the API subdomain. Every request goes to index.php,
+# which keeps REQUEST_URI (/api/...) for the router. Code, bin/ and .env live in the parent api/ folder,
+# outside this document root.
 Options -Indexes
 DirectoryIndex index.php
 RewriteEngine On
@@ -8,5 +9,13 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 # The API folder is refused on any host other than api.* (e.g. https://<domain>/api/ gives 403).
 RewriteCond %{HTTP_HOST} !^api\. [NC]
 RewriteRule ^ - [F,L]
-RewriteRule ^internal(?:/|$) - [F,L]
+RewriteRule (^|/)\. - [F,L]
 RewriteRule ^ index.php [L]
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  Header always set Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+</IfModule>

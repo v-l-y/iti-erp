@@ -157,6 +157,8 @@ Also take a backup immediately before every upgrade.
    40. `upgrade-pwd-category-optional.php` (allows the PwD category to be NULL when the trainee is marked as disabled; replaces the student check constraint)
    41. `upgrade-enrollment-seat-release.php` (adds enrollments.seat_released; records the seat decision at withdrawal time and does not backfill or recalculate it from the closing date)
     42. `upgrade-admission-iticat-roll-release.php` (adds `admissions.iticat_roll_released`, rebuilds the generated ITICAT-roll unique key and releases the roll when an approved enrollment is withdrawn or cancelled)
+   43. `upgrade-fee-decision-reason.php` (records the Principal's reason when a fee request is rejected)
+   44. `upgrade-security-hardening.php` (email outbox expiry and wider encrypted token column; bulk operation claim tokens; additive)
 
 4. Run `schema-upgrade-check.php` again; it must report all definitions present.
 
@@ -203,8 +205,10 @@ are in `frontend/tests` and CI runs them on every push, never against the live s
 bash deploy/hostinger/make-package.sh ../iti-erp-backups/<date>-hostinger-package https://api.<domain>
 ```
 
-The package holds the production frontend build plus the backend under `public_html/api/public/internal`, with
-`.htaccess` files that deny `internal/` and the `/api` path on the main host. It holds no `.env`, tests,
+The package holds the production frontend build in `public_html/` and the backend in `api/`, which is a
+sibling of `public_html/` and outside every web root. The API subdomain document root is `api/public/`. The
+main `public_html/.htaccess` denies the `/api` path on the main host, and `api/.htaccess` is a second layer that
+allows only `public/index.php` if the subdomain root is set to `api/` by mistake. It holds no `.env`, tests,
 dummy-data loader, `node_modules` or dev-server `router.php`, and the script refuses to finish if any appear.
 Its `README.txt` repeats where each folder goes.
 
@@ -213,9 +217,10 @@ Its `README.txt` repeats where each folder goes.
 - Websites → `<domain>` → Advanced → PHP Configuration: PHP 8.3. The app needs `pdo_mysql` (`nd_pdo_mysql` in hPanel),
   `ctype`, `json` and `openssl`, which are on by default. `openssl` is required for Aadhaar encryption. It uses none of
   the functions shared hosting disables (`exec`, `proc_open` and so on). `mbstring` is not required.
-- Domains → Subdomains: `api.<domain>` with document root `public_html/api/public`. If hPanel left it at
-  `public_html/api` (its default for a new subdomain), the package's `public_html/api/.htaccess` routes every
-  request to `public/index.php` and denies `internal/`, so either root works.
+- Domains → Subdomains: `api.<domain>` with document root `domains/<domain>/api/public` (outside
+  `public_html`). If hPanel forces a folder inside `public_html`, put `api/` in `public_html/api/` and set
+  the document root to `domains/<domain>/public_html/api/public`; code and `.env` stay in the parent `api/`
+  folder, outside the document root.
 - Security → SSL: install the free certificate for `<domain>` and `api.<domain>` and switch on Force HTTPS.
   The `.htaccess` files also redirect HTTP to HTTPS. Login cannot work over plain HTTP, because the cookie is
   Secure.
@@ -226,16 +231,17 @@ Its `README.txt` repeats where each folder goes.
   over SSH. If your plan has no SSH, a one-time cron job can run a non-interactive command, as shown below.
 
 **3. Upload (File Manager or SFTP):** put the contents of the package's `public_html/` into
-`domains/<domain>/public_html/`. This includes `api/public/`. Remove any old installation's files first, after
-taking a backup.
+`domains/<domain>/public_html/`, and upload the package's `api/` folder to `domains/<domain>/api/` (a sibling
+of `public_html/`). Remove any old installation's files first, after taking a backup. Remove the old
+`public_html/api/` folder after the new API works.
 
 **4. Environment file:** on your computer run
 `php backend/bin/prepare-production-env.php https://<domain>`. Fill in `DB_NAME`, `DB_USER` and
 `DB_PASSWORD`, and keep `DB_HOST=127.0.0.1` and `DB_PORT=3306` (not the local development port). Upload the
-file as `public_html/api/public/internal/.env`. That folder is denied to the web; check it in step 6. Never commit
-this file and never put it anywhere else under `public_html`.
+file as `domains/<domain>/api/.env`. It is outside the document root of the API subdomain; check it in step 6.
+Never commit this file and never put it anywhere else under a web root.
 
-**5. Database and first use (SSH, in `domains/<domain>/public_html/api/public/internal`):**
+**5. Database and first use (SSH, in `domains/<domain>/api`):**
 
 ```sh
 php bin/create-db.php                      # reports "already exists": hPanel created it
@@ -248,7 +254,7 @@ php bin/invite-principal.php <email> <username>   # prints a one-time code; give
 
 For an existing database, use section 6 (`schema-upgrade-check.php`, then only the upgrade scripts it names)
 instead of `apply-schema.php`. Without SSH, a one-time cron job can run
-`cd ~/domains/<domain>/public_html/api/public/internal && echo "APPLY <db_name>" | php bin/apply-schema.php`.
+`cd ~/domains/<domain>/api && echo "APPLY <db_name>" | php bin/apply-schema.php`.
 Delete the cron job after it runs once and read its output in hPanel. Do not run `invite-principal.php` that way:
 its code would remain in the cron output.
 
@@ -260,7 +266,7 @@ test script against the live site or its database. They are not in the repositor
 | URL | Expected |
 |---|---|
 | `https://api.<domain>/api/health` | `{"status":"ok"}` |
-| `https://api.<domain>/internal/.env`, `/internal/bin/create-db.php` | 403 |
+| `https://api.<domain>/.env`, `/bin/create-db.php`, `/src/Core/bootstrap.php` | 403 or 404 (outside the document root) |
 | `https://<domain>/api/` | 403 |
 | `https://<domain>/` and `https://<domain>/app/admissions` | the login page (the single-page app) |
 | `http://<domain>/` | redirect to `https://` |
@@ -277,14 +283,14 @@ Leave this first institute in place only if its data is real.
 
 **7. Daily backup on shared hosting (hPanel → Advanced → Cron Jobs):**
 
-1. The package contains `internal/bin/daily-backup.sh`. It reads the database login from `~/.my.cnf`
+1. The package contains `api/bin/daily-backup.sh`. It reads the database login from `~/.my.cnf`
    (permission 600, outside `public_html`) and creates that file once from the live `.env` if it is missing, so
    no password appears in the cron line. If the database password changes, delete `~/.my.cnf` once.
 
 2. Add a daily cron job at 02:00 IST (the server clock may be UTC: 20:30 UTC is 02:00 IST):
 
    ```sh
-   bash ~/domains/<domain>/public_html/api/public/internal/bin/daily-backup.sh
+   bash ~/domains/<domain>/api/bin/daily-backup.sh
    ```
 
    This keeps 30 days outside the web root. Download one copy a week to another place, because the hosting
@@ -298,16 +304,16 @@ Leave this first institute in place only if its data is real.
 1. Take a backup.
 2. Commit the local work, then build a package from it:
    `bash deploy/hostinger/make-package.sh ../iti-erp-backups/<date>-hostinger-package https://api.<domain>`.
-   The package includes `internal/deploy-manifest.txt`, which lists the md5 of every packaged file, and
-   `internal/deploy-sync.php`.
-3. Upload it over the old files and keep `internal/.env`. An upload adds and replaces files but does not
+   The package includes `api/deploy-manifest.txt`, which lists the md5 of every packaged file, and
+   `api/deploy-sync.php`.
+3. Upload it over the old files and keep `api/.env`. An upload adds and replaces files but does not
    remove files that the new package no longer has.
 4. Make the server match the package exactly. Run each command as a one-time cron job, or over SSH, from
-   `domains/<domain>/public_html/api/public/internal`:
+   `domains/<domain>/api`:
    - `php deploy-sync.php` only reports. It lists files whose content differs, files the package has but
      the server lacks, and extra files on the server.
    - `php deploy-sync.php --apply` deletes the extra files and any folders left empty. It never touches
-     `internal/.env` or anything outside `public_html`, so the database, `~/.my.cnf`, `~/backups` and
-     cron jobs are safe.
+     `api/.env` or anything outside `public_html` and `api`, so the database, `~/.my.cnf`, `~/backups`
+     and cron jobs are safe.
    - Run the report once more. It must show `differ: 0`, `missing: 0` and `extra: 0`.
 5. Run `php bin/schema-upgrade-check.php` and then the applicable upgrade scripts in section 6, in that order.
