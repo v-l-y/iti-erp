@@ -4,9 +4,20 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../Core/bootstrap.php';
 require_once __DIR__ . '/../../Core/AdmissionPortalPolicy.php';
 require_once __DIR__ . '/../Fees/FeeApi.php';
+require_once __DIR__ . '/AdmissionChecks.php';
+require_once __DIR__ . '/AdmissionQualifications.php';
 
 final class AcademicAdmissionApi extends ApiModule
 {
+    private readonly AdmissionChecks $checks;
+    private readonly AdmissionQualifications $qualificationRecords;
+
+    public function __construct(PDO $db, ApiRequest $request)
+    {
+        parent::__construct($db, $request);
+        $this->checks = new AdmissionChecks($db);
+        $this->qualificationRecords = new AdmissionQualifications($db);
+    }
 
     public function academicSessions(array $session, int $instituteId): never
     {
@@ -80,25 +91,6 @@ final class AcademicAdmissionApi extends ApiModule
         ApiResponse::json(['data' => $rows]);
     }
 
-    /** Serialize occupancy checks on the physical unit/shift. Unknown year dates reserve it conservatively. */
-    private function requireFreeItsu(int $instituteId, int $batchId): void
-    {
-        $lock = $this->db->prepare('SELECT g.id FROM itsu_register g JOIN batches b ON b.itsu_register_id=g.id AND b.institute_id=g.institute_id WHERE b.id=? AND b.institute_id=? FOR UPDATE');
-        $lock->execute([$batchId,$instituteId]);
-        $itsuId = $lock->fetchColumn();
-        $query = $this->db->prepare("SELECT other.id FROM batches candidate
-            JOIN academic_intakes ci ON ci.id=candidate.academic_intake_id
-            JOIN batch_course_years cp ON cp.batch_id=candidate.id AND cp.institute_id=candidate.institute_id
-            JOIN batches other ON other.institute_id=candidate.institute_id AND other.itsu_register_id=candidate.itsu_register_id AND other.id<>candidate.id AND other.status IN ('PLANNED','ACTIVE')
-            JOIN academic_intakes oi ON oi.id=other.academic_intake_id
-            JOIN batch_course_years op ON op.batch_id=other.id AND op.institute_id=other.institute_id
-            WHERE candidate.id=? AND candidate.institute_id=? AND candidate.status IN ('PLANNED','ACTIVE')
-              AND COALESCE(cp.training_start_date,ci.training_start_date)<=COALESCE(op.expected_end_date,'9999-12-31')
-              AND COALESCE(op.training_start_date,oi.training_start_date)<=COALESCE(cp.expected_end_date,'9999-12-31') LIMIT 1 FOR UPDATE");
-        $query->execute([$batchId,$instituteId]);
-        if ($query->fetchColumn()) ApiResponse::error('ITSU_OCCUPIED','This ITSU has an overlapping batch. Use another unit/shift or resolve its course-year dates.',409);
-    }
-
     public function createBatch(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
@@ -145,7 +137,7 @@ final class AcademicAdmissionApi extends ApiModule
             if (!in_array($intake['training_pattern'], $allowed, true)) {
                 ApiResponse::error('INVALID_TRAINING_PATTERN', 'Academic Intake is not compatible with the trade duration.', 422);
             }
-            $this->requireIntakeShift($intake['training_pattern'], (int) $registration['shift_number']);
+            AdmissionChecks::requireIntakeShift($intake['training_pattern'], (int) $registration['shift_number']);
             $trade = (string) $registration['trade_code'];
             if (!preg_match('/^[0-9]{1,16}$/D', $trade)) $trade = 'T' . $registration['trade_id'];
             $suffix = match ($intake['training_pattern']) {
@@ -179,7 +171,7 @@ final class AcademicAdmissionApi extends ApiModule
             }
             CourseYearIntake::validateBatch($pdo, $instituteId, $batchId);
             CourseYearIntake::recordCreation($pdo, $instituteId, $batchId, (int)$session['user_id']);
-            $this->requireFreeItsu($instituteId, $batchId);
+            $this->checks->requireFreeItsu($instituteId, $batchId);
             $this->audit((int) $session['user_id'], null, $instituteId, 'BATCH_CREATED', 'SUCCESS');
             $pdo->commit();
         } catch (CourseYearPlanException $error) {
@@ -244,14 +236,14 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('INVALID_BATCH_TRANSITION', 'This batch status cannot transition to the requested status.', 409);
             }
             if ($status === 'ACTIVE') {
-                $this->requireFreeItsu($instituteId, $batchId);
+                $this->checks->requireFreeItsu($instituteId, $batchId);
                 if ($current['unit_status'] !== 'ACTIVE' || $current['affiliation_status'] !== 'AFFILIATED'
                     || trim((string) $current['affiliation_order_number']) === ''
                     || $current['itsu_status'] !== 'ACTIVE' || $current['intake_status'] !== 'ACTIVE'
                     || $current['trade_status'] !== 'ACTIVE' || $current['shift_status'] !== 'ACTIVE') {
                     ApiResponse::error('BATCH_NOT_READY', 'Activate the intake, trade, shift and ITSU, and confirm trade-unit affiliation.', 422);
                 }
-                $this->requireIntakeShift($current['training_pattern'], (int) $current['shift_number']);
+                AdmissionChecks::requireIntakeShift($current['training_pattern'], (int) $current['shift_number']);
             }
             if ($status === 'COMPLETED' || $status === 'CANCELLED') {
                 $open = $pdo->prepare(
@@ -285,65 +277,6 @@ final class AcademicAdmissionApi extends ApiModule
             throw $error;
         }
         ApiResponse::json(['ok' => true, 'status' => $status]);
-    }
-
-    /**
-     * DGT CTS Training Calendar Session 2026 (File DGT-MIS011/1/2026-O/o DIR (TC) [77713], 08.05.2026),
-     * Annexure-II row 14: shifts 1,2,3 for 1-/2-year trades and 6-month session I; 6,7,8 for 6-month session II.
-     */
-    private function requireIntakeShift(string $pattern, int $shift): void
-    {
-        $allowed = $pattern === 'BATCH_II' ? [6, 7, 8] : [1, 2, 3];
-        if (!in_array($shift, $allowed, true)) {
-            ApiResponse::error('INVALID_INTAKE_SHIFT', 'This intake requires shift ' . implode(', ', $allowed) . '.', 422);
-        }
-    }
-
-    private const ENDED_WITHOUT_COMPLETION = ['WITHDRAWN', 'CANCELLED'];
-
-    private function occupiedSeatCount(int $instituteId, int $batchId): int
-    {
-        $count = $this->db->prepare(
-            'SELECT COUNT(*) FROM admissions a WHERE a.institute_id = ? AND a.batch_id = ? AND ' . SeatRule::occupiedSql('a')
-        );
-        $count->execute([$instituteId, $batchId]);
-        return (int) $count->fetchColumn();
-    }
-
-    /** Refuses a full batch; says when seats are still held by trainees who left after the closing date. */
-    private function requireVacantSeat(int $instituteId, int $batchId, array $batch): void
-    {
-        if ($this->occupiedSeatCount($instituteId, $batchId) < (int) $batch['seat_capacity']) return;
-        $held = $this->db->prepare(
-            "SELECT COUNT(*) FROM admissions a
-             JOIN enrollments e ON e.institute_id = a.institute_id AND e.admission_id = a.id
-             WHERE a.institute_id = ? AND a.batch_id = ? AND e.status IN ('WITHDRAWN','CANCELLED') AND " . SeatRule::occupiedSql('a')
-        );
-        $held->execute([$instituteId, $batchId]);
-        $heldCount = (int) $held->fetchColumn();
-        ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.' . ($heldCount === 0 ? ''
-            : " Seats kept by trainees withdrawn or cancelled after admissions closed on "
-                . self::displayDate($batch['admission_end_date']) . ": {$heldCount}."), 409);
-    }
-
-    private static function displayDate(string $date): string
-    {
-        return implode('/', array_reverse(explode('-', substr($date, 0, 10))));
-    }
-
-    private function traineeDetailsMatch(array $submitted, array $stored): bool
-    {
-        foreach ($submitted as $field => $value) {
-            // The Aadhaar ciphertext differs on every encryption; its keyed hash is compared instead.
-            if ($field === 'uid_cipher') continue;
-            // Admission-level values carried with the student details (quota applied) are not trainee columns.
-            if (!array_key_exists($field, $stored)) continue;
-            if (is_bool($value) ? (int) $value !== (int) $stored[$field]
-                : (string) ($value ?? '') !== (string) ($stored[$field] ?? '')) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /**
@@ -629,7 +562,7 @@ final class AcademicAdmissionApi extends ApiModule
                 }
             }
 
-            $released = in_array($status, self::ENDED_WITHOUT_COMPLETION, true) && DateValue::todayIst() <= $enrollment['admission_end_date'];
+            $released = in_array($status, AdmissionChecks::ENDED_WITHOUT_COMPLETION, true) && DateValue::todayIst() <= $enrollment['admission_end_date'];
             $update = $pdo->prepare(
                 "UPDATE enrollments SET status = ?, ended_at = UTC_TIMESTAMP(), ended_by = ?, ended_reason = ?, seat_released = ?
                  WHERE id = ? AND institute_id = ? AND status = ?"
@@ -639,7 +572,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_TRANSITION_CONFLICT', 'Enrollment changed before this status was saved.', 409);
             }
-            if (in_array($status, self::ENDED_WITHOUT_COMPLETION, true)) {
+            if (in_array($status, AdmissionChecks::ENDED_WITHOUT_COMPLETION, true)) {
                 // The candidate has left this admission, so a later re-admission may use the same ITICAT roll.
                 $pdo->prepare('UPDATE admissions SET iticat_roll_released = TRUE WHERE institute_id = ? AND id = ?')
                     ->execute([$instituteId, (int) $enrollment['admission_id']]);
@@ -653,12 +586,12 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $this->audit((int) $session['user_id'], null, $instituteId, 'ENROLLMENT_' . $status, 'SUCCESS');
             $seat = null;
-            if (in_array($status, self::ENDED_WITHOUT_COMPLETION, true)) {
+            if (in_array($status, AdmissionChecks::ENDED_WITHOUT_COMPLETION, true)) {
                 $this->audit((int) $session['user_id'], null, $instituteId, $released ? 'SEAT_RELEASED' : 'SEAT_KEPT_OCCUPIED', 'SUCCESS');
                 $seat = [
                     'released' => $released,
                     'admission_end_date' => $enrollment['admission_end_date'],
-                    'vacant' => max(0, (int) $enrollment['seat_capacity'] - $this->occupiedSeatCount($instituteId, (int) $enrollment['batch_id'])),
+                    'vacant' => max(0, (int) $enrollment['seat_capacity'] - $this->checks->occupiedSeatCount($instituteId, (int) $enrollment['batch_id'])),
                     'capacity' => (int) $enrollment['seat_capacity'],
                 ];
             }
@@ -678,7 +611,7 @@ final class AcademicAdmissionApi extends ApiModule
         $fee = $account->fetch() ?: null;
         $message = "Enrollment {$status}.";
         if ($seat !== null) {
-            $closing = self::displayDate($seat['admission_end_date']);
+            $closing = AdmissionChecks::displayDate($seat['admission_end_date']);
             $message .= $seat['released']
                 ? " Seat freed: admissions are open until {$closing}; {$seat['vacant']} of {$seat['capacity']} seats vacant."
                 : " Seat stays occupied: admissions closed on {$closing}.";
@@ -827,7 +760,7 @@ final class AcademicAdmissionApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Disability category does not match the disability answer.', 422);
         }
 
-        $address = $this->validateAddress($student);
+        $address = self::validateAddress($student);
         $apaar = $student['apaar_id'] ?? null;
         $apaar = is_string($apaar) && trim($apaar) !== '' ? trim($apaar) : null;
         if ($apaar !== null && (!preg_match('/^[0-9]{12}$/D', $apaar) || ($student['apaar_consent'] ?? null) !== true)) {
@@ -855,11 +788,11 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $apaarForm = ['apaar_consent_form_reference' => $reference, 'apaar_consent_signed_at' => $signedAt, 'apaar_consent_signed_by' => $signedBy];
         }
-        [$qualifications, $eligibility, $subjectMarksMissing] = $this->validateQualifications($body, $qualification, $dob);
+        [$qualifications, $eligibility, $subjectMarksMissing] = AdmissionQualifications::validateQualifications($body, $qualification, $dob);
         // The qualification cards are the source of truth for the highest qualification. A client may omit
         // the field (it is derived) or send the value shown by the form, but it may not declare a higher
         // qualification than every recorded card.
-        $recordedHighest = self::highestRecordedQualification($qualifications);
+        $recordedHighest = AdmissionQualifications::highestRecordedQualification($qualifications);
         if ($qualification !== null && $qualification !== $recordedHighest) {
             $text = 'The highest qualification must be the highest qualification recorded on the cards.';
             ApiResponse::error('HIGHEST_QUALIFICATION_MISMATCH', $text, 422, ['fields' => ['highest_qualification' => $text]]);
@@ -888,7 +821,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ['fields' => ['declaration_accepted' => 'Accept the declaration and give the declarant\'s name.']]);
         }
 
-        $form = $this->validateFormV2($body, $student, $names, $mobile, $stateCategory, $ews, $domicile, $hasDisability, $admittedOn, $uidGiven, $uid);
+        $form = self::validateFormV2($body, $student, $names, $mobile, $stateCategory, $ews, $domicile, $hasDisability, $admittedOn, $uidGiven, $uid);
 
         // Quota fields for non-domicile trainees
         $quotaFields = [
@@ -1149,197 +1082,6 @@ final class AcademicAdmissionApi extends ApiModule
         return [...$permanent, 'corr_same_as_permanent' => $same, ...$correspondence];
     }
 
-    /**
-     * Qualification records (one per level) and the level used for the trade's entry qualification. Board, school or
-     * college and passing year are recorded for each, with the roll number or the certificate number (or both). The
-     * result is optional: total and obtained marks as a pair, or the CGPA out of 10. No record may be above the
-     * declared highest qualification.
-     *
-     * @return array{0: list<array<string, mixed>>, 1: string}
-     */
-    private function validateQualifications(array $body, ?string $highest, string $dob): array
-    {
-        $records = $body['qualifications'] ?? null;
-        if (!is_array($records) || count($records) < 1 || count($records) > 5 || !array_is_list($records)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Add the qualification used for trade eligibility (up to five records).', 422,
-                ['fields' => ['qualifications' => 'Add at least one qualification record.']]);
-        }
-        $year = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y');
-        $levels = [];
-        $out = [];
-        $subjectMarksMissing = [];
-        foreach ($records as $record) {
-            $level = is_array($record) ? ($record['qualification_level'] ?? null) : null;
-            $basis = is_array($record) ? ($record['subject_basis'] ?? null) : null;
-            $board = is_array($record) && is_string($record['board_university'] ?? null) ? trim($record['board_university']) : '';
-            $institution = is_array($record) && is_string($record['institution_name'] ?? null) ? trim($record['institution_name']) : '';
-            $roll = is_array($record) && is_string($record['roll_number'] ?? null) ? trim($record['roll_number']) : '';
-            $certificate = is_array($record) && is_string($record['certificate_number'] ?? null) ? trim($record['certificate_number']) : '';
-            $cgpa = is_array($record) ? ($record['cgpa'] ?? null) : null;
-            $passing = is_array($record) ? filter_var($record['passing_year'] ?? null, FILTER_VALIDATE_INT) : false;
-            $total = is_array($record) ? ($record['total_marks'] ?? null) : null;
-            $obtained = is_array($record) ? ($record['obtained_marks'] ?? null) : null;
-            $marksValid = ($total === null && $obtained === null)
-                || (is_numeric($total) && is_numeric($obtained) && (float) $total >= 0.01 && (float) $total <= 99999.99
-                    && (float) $obtained >= 0 && (float) $obtained <= (float) $total);
-            // A request without a result type (older clients and files) gets it from its marks or CGPA.
-            $resultType = is_array($record) ? ($record['result_type'] ?? null) : null;
-            $resultType ??= $cgpa !== null ? 'CGPA' : ($total !== null ? 'MARKS' : null);
-            $resultValid = $marksValid && ($cgpa === null
-                || (is_numeric($cgpa) && (float) $cgpa >= 0.01 && (float) $cgpa <= 10 && $total === null && $obtained === null))
-                && in_array($resultType, [null, 'MARKS', 'CGPA', 'GRADE', 'APPEARING'], true)
-                && ($resultType === 'MARKS' || $total === null) && ($resultType === 'CGPA' || $cgpa === null);
-            $appearing = $resultType === 'APPEARING';
-            $text = static function (string $name, int $max) use ($record): ?string {
-                $value = is_array($record) && is_string($record[$name] ?? null) ? trim($record[$name]) : '';
-                return $value === '' || Text::length($value) > $max ? null : $value;
-            };
-            // A same-sector vocational subject is recorded with its name and sector, and an equivalent qualification
-            // with the basis of its equivalence, so the Principal can check them against the certificate on approval.
-            $vocationalSubject = $basis === 'VOCATIONAL_SAME_SECTOR' ? $text('vocational_subject', 150) : null;
-            $vocationalSector = $basis === 'VOCATIONAL_SAME_SECTOR' ? $text('vocational_sector', 100) : null;
-            $equivalence = $basis === 'EQUIVALENT' ? $text('equivalence_basis', 200) : null;
-            $optional = static function (string $name, int $max, string $label) use ($record): ?string {
-                $value = is_array($record) && is_string($record[$name] ?? null) ? trim($record[$name]) : '';
-                if (Text::length($value) > $max) {
-                    ApiResponse::error('VALIDATION_FAILED', "{$label}: use {$max} characters or fewer.", 422, ['fields' => ['qualifications' => "{$label}: use {$max} characters or fewer."]]);
-                }
-                return $value === '' ? null : $value;
-            };
-            $rollCode = $optional('roll_code', 20, 'Roll code');
-            $grade = $resultType === 'GRADE' ? $optional('grade', 20, 'Grade') : null;
-            $levelName = $level === 'OTHER' ? $optional('qualification_name', 100, 'Name of the qualification') : null;
-            if ($level === 'OTHER' && $levelName === null) {
-                ApiResponse::error('VALIDATION_FAILED', 'Enter the name of the Other qualification.', 422, ['fields' => ['qualifications' => 'Enter the name of the Other qualification.']]);
-            }
-            $subjects = $this->subjectMarks(is_array($record) ? ($record['subject_marks'] ?? null) : null);
-            if (($basis === 'VOCATIONAL_SAME_SECTOR' && ($vocationalSubject === null || $vocationalSector === null))
-                || ($basis === 'EQUIVALENT' && $equivalence === null)) {
-                ApiResponse::error('VALIDATION_FAILED', 'Give the vocational subject and its sector, or the basis of the equivalent qualification.', 422,
-                    ['fields' => ['qualifications' => 'Vocational subject and sector, or the equivalence basis, are required.']]);
-            }
-            if (is_string($level) && isset(self::QUALIFICATION_MIN_AGE[$level]) && $passing !== false
-                && $passing < (int) substr($dob, 0, 4) + self::QUALIFICATION_MIN_AGE[$level]) {
-                $text = self::QUALIFICATION_LABEL[$level] . ': Passing year must be between ' . ((int) substr($dob, 0, 4) + self::QUALIFICATION_MIN_AGE[$level])
-                    . ' and ' . ($year + (int) ($resultType === 'APPEARING')) . '.';
-                ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['qualifications' => $text]]);
-            }
-            if ($resultType === 'MARKS' && $total === null) {
-                $text = 'Enter the total and obtained marks, or choose another result type.';
-                ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['qualifications' => $text]]);
-            }
-            if ((!isset(self::QUALIFICATION_RANK[$level]) && $level !== 'OTHER') || !in_array($basis, ['SCIENCE_MATHEMATICS', 'VOCATIONAL_SAME_SECTOR', 'EQUIVALENT', 'OTHER'], true)
-                || $board === '' || Text::length($board) > 150 || Text::length($institution) > 150 || Text::length($roll) > 50 || Text::length($certificate) > 50
-                || $passing === false || $passing < (int) substr($dob, 0, 4) + 8 || $passing > $year + (int) $appearing || !$resultValid) {
-                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its examination, Science & Maths answer, board and passing year; give marks (obtained not above total) or a CGPA up to 10, as the result type says.', 422,
-                    ['fields' => ['qualifications' => 'Complete every qualification record.']]);
-            }
-            if ($roll === '' && $certificate === '') {
-                ApiResponse::error('VALIDATION_FAILED', 'Each qualification needs its roll number or its certificate number.', 422,
-                    ['fields' => ['qualifications' => 'Enter the roll number or the certificate number of every qualification.']]);
-            }
-            if (isset($levels[$level])) {
-                ApiResponse::error('DUPLICATE_QUALIFICATION', 'Record each qualification level once.', 422, ['fields' => ['qualifications' => 'Each level can appear only once.']]);
-            }
-            if ($highest !== null && $level !== 'OTHER' && self::QUALIFICATION_RANK[$level] > self::QUALIFICATION_RANK[$highest]) {
-                ApiResponse::error('QUALIFICATION_ABOVE_HIGHEST', 'A qualification record is above the declared highest qualification.', 422,
-                    ['fields' => ['highest_qualification' => 'The highest qualification must be at least every recorded qualification.']]);
-            }
-            // Mathematics / Science passed, as on the marksheet, for a Science-and-Mathematics record only.
-            $passed = [];
-            foreach (['mathematics_passed', 'science_passed'] as $name) {
-                $answer = $basis === 'SCIENCE_MATHEMATICS' && !$appearing ? ($record[$name] ?? null) : null;
-                if ($answer !== null && !is_bool($answer)) {
-                    ApiResponse::error('VALIDATION_FAILED', 'Say whether Mathematics and Science were passed.', 422,
-                        ['fields' => ['qualifications' => 'Say whether Mathematics and Science were passed.']]);
-                }
-                $passed[$name] = $answer === null ? null : (int) $answer;
-            }
-            // Same rule as the form: a subject below 30% of its marks cannot be recorded as passed.
-            foreach ($subjects === null ? [] : json_decode($subjects, true) as $subject) {
-                $key = ['science' => 'science_passed', 'mathematics' => 'mathematics_passed'][mb_strtolower($subject['subject'])] ?? null;
-                if ($key !== null && $passed[$key] === 1 && (float) $subject['obtained_marks'] * 100 < 30 * (float) $subject['max_marks']) {
-                    $text = ucfirst(mb_strtolower($subject['subject'])) . ': marks below 30% cannot be marked Passed.';
-                    ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['qualifications' => $text]]);
-                }
-            }
-            // A 10th marksheet shows the Science and Mathematics marks; a trade that needs both subjects asks for them.
-            if ($resultType === 'MARKS' && $level === '10TH' && $basis === 'SCIENCE_MATHEMATICS'
-                && array_diff(['science', 'mathematics'], array_map(static fn(array $subject): string => mb_strtolower($subject['subject']), $subjects === null ? [] : json_decode($subjects, true))) !== []) {
-                $subjectMarksMissing[] = $level;
-            }
-            $levels[$level] = true;
-            $out[] = ['qualification_level' => $level, 'qualification_name' => $levelName, 'subject_basis' => $basis, 'vocational_subject' => $vocationalSubject,
-                'vocational_sector' => $vocationalSector, 'equivalence_basis' => $equivalence, 'board_university' => $board, 'institution_name' => $institution === '' ? null : $institution, 'roll_code' => $rollCode, 'roll_number' => $roll === '' ? null : $roll,
-                'certificate_number' => $certificate === '' ? null : $certificate,
-                'passing_year' => $passing, 'result_type' => $resultType, 'grade' => $grade, 'total_marks' => $total === null ? null : number_format((float) $total, 2, '.', ''),
-                'obtained_marks' => $obtained === null ? null : number_format((float) $obtained, 2, '.', ''),
-                'cgpa' => $cgpa === null ? null : number_format((float) $cgpa, 2, '.', ''), 'subject_marks' => $subjects, ...$passed];
-        }
-        $eligibility = $body['eligibility_qualification'] ?? null;
-        if (!is_string($eligibility) || !isset($levels[$eligibility])) {
-            ApiResponse::error('VALIDATION_FAILED', 'Choose which recorded qualification is used for trade eligibility.', 422,
-                ['fields' => ['eligibility_qualification' => 'Choose the qualification used for trade eligibility.']]);
-        }
-        return [$out, $eligibility, $subjectMarksMissing];
-    }
-
-    /**
-     * The highest recorded qualification, worked out from the cards: highest level rank first, then (for
-     * the equal 12th / Diploma rank) the later passing year, keeping the first card on a tie. This mirrors
-     * the admission form's highestValues(); an Other qualification has no known level and does not count.
-     */
-    private static function highestRecordedQualification(array $qualifications): ?string
-    {
-        $topLevel = null;
-        $topYear = 0;
-        foreach ($qualifications as $record) {
-            $level = $record['qualification_level'] ?? null;
-            if (!is_string($level) || !isset(self::QUALIFICATION_RANK[$level])) continue;
-            $year = (int) ($record['passing_year'] ?? 0);
-            if ($topLevel === null || self::QUALIFICATION_RANK[$level] > self::QUALIFICATION_RANK[$topLevel]
-                || (self::QUALIFICATION_RANK[$level] === self::QUALIFICATION_RANK[$topLevel] && $year > $topYear)) {
-                $topLevel = $level;
-                $topYear = $year;
-            }
-        }
-        return $topLevel;
-    }
-
-    private const SUBJECT_LIMIT = 12;
-
-    /**
-     * Optional subject-wise marks of one examination, as on the marksheet: up to 12 subjects, each with its name
-     * (unique within the examination), maximum marks and marks obtained. Stored as canonical JSON text, so the stored
-     * and submitted records compare as strings (re-admission match, correction history). None given: null.
-     */
-    private function subjectMarks(mixed $subjects): ?string
-    {
-        if ($subjects === null || $subjects === []) return null;
-        $fail = static fn(string $text): never => ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['qualifications' => $text]]);
-        if (!is_array($subjects) || !array_is_list($subjects) || count($subjects) > self::SUBJECT_LIMIT) {
-            $fail('Record up to ' . self::SUBJECT_LIMIT . ' subjects for an examination.');
-        }
-        $out = [];
-        $names = [];
-        foreach ($subjects as $subject) {
-            $name = is_array($subject) && is_string($subject['subject'] ?? null) ? trim($subject['subject']) : '';
-            $max = is_array($subject) ? ($subject['max_marks'] ?? null) : null;
-            $got = is_array($subject) ? ($subject['obtained_marks'] ?? null) : null;
-            if ($name === '' || Text::length($name) > 60 || !is_numeric($max) || !is_numeric($got)) {
-                $fail('Each subject needs its name (up to 60 characters), maximum marks and marks obtained.');
-            }
-            if ((float) $max <= 0 || (float) $max > 999.99 || (float) $got < 0 || (float) $got > (float) $max) {
-                $fail("Marks of {$name}: maximum marks more than 0 and at most 999.99, marks obtained not above them.");
-            }
-            $key = mb_strtolower($name);
-            if (isset($names[$key])) $fail("{$name} is listed twice.");
-            $names[$key] = true;
-            $out[] = ['subject' => $name, 'max_marks' => number_format((float) $max, 2, '.', ''), 'obtained_marks' => number_format((float) $got, 2, '.', '')];
-        }
-        return json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-    }
-
     /** UIDAI Aadhaar numbers end in a Verhoeff check digit. */
     public static function validAadhaar(string $number): bool
     {
@@ -1354,11 +1096,6 @@ final class AcademicAdmissionApi extends ApiModule
         }
         return $check === 0;
     }
-
-    private const QUALIFICATION_RANK = ['8TH' => 1, '10TH' => 2, '12TH' => 3, 'DIPLOMA' => 3, 'GRADUATE_AND_ABOVE' => 4];
-    /** Youngest plausible age at passing, by level (the form uses the same table). Other: only birth year + 8. */
-    private const QUALIFICATION_MIN_AGE = ['8TH' => 12, '10TH' => 14, '12TH' => 16, 'DIPLOMA' => 17, 'GRADUATE_AND_ABOVE' => 19];
-    private const QUALIFICATION_LABEL = ['8TH' => '8th', '10TH' => '10th', '12TH' => '12th', 'DIPLOMA' => 'Diploma', 'GRADUATE_AND_ABOVE' => 'Graduate and Above'];
 
     /**
      * DGT trade curriculum: "Entry Qualification" (8th or 10th pass, some trades with Science and Mathematics)
@@ -1377,14 +1114,14 @@ final class AcademicAdmissionApi extends ApiModule
         // The qualification named for trade eligibility is checked against the trade master; admissions recorded
         // before the final form (no eligibility record) are checked on the highest qualification only.
         $level = $eligibility['qualification_level'] ?? $student['highest_qualification'] ?? '';
-        $rank = self::QUALIFICATION_RANK[$level] ?? 0;
+        $rank = AdmissionQualifications::QUALIFICATION_RANK[$level] ?? 0;
         if ($level === 'OTHER') {
             // Its level is not known to the ERP: it counts only as an equivalent, which the Principal checks on approval.
             if ($eligibility['subject_basis'] !== 'EQUIVALENT') {
                 $text = 'An Other qualification counts for trade eligibility only as an equivalent qualification, with the basis of its equivalence.';
                 ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', $text, 422, ['fields' => ['eligibility_qualification' => $text]]);
             }
-        } elseif ($rank < self::QUALIFICATION_RANK[$trade['entry_qualification_level']]) {
+        } elseif ($rank < AdmissionQualifications::QUALIFICATION_RANK[$trade['entry_qualification_level']]) {
             ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']}", 422,
                 ['fields' => ['eligibility_qualification' => "Needs {$trade['entry_qualification']}"]]);
         }
@@ -1439,41 +1176,6 @@ final class AcademicAdmissionApi extends ApiModule
         }
     }
 
-    private function lockAdmissionBatch(int $instituteId, int $batchId): array
-    {
-        $batch = $this->db->prepare(
-            "SELECT t.unit_strength AS seat_capacity,
-                    u.affiliation_order_number,
-                    b.academic_intake_id, t.trade_name, u.unit_number,
-                    acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern,
-                    ai.admission_start_date, ai.admission_end_date, ai.training_start_date, g.is_dst_affiliated, s.shift_number,
-                    t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
-             FROM batches b
-             JOIN academic_intakes ai ON ai.id = b.academic_intake_id
-             JOIN academic_sessions acs ON acs.id = ai.academic_session_id
-             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
-             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
-             JOIN cts_trades t ON t.id = u.cts_trade_id
-             JOIN shifts s ON s.id = g.shift_id
-             WHERE b.id = ? AND b.institute_id = ? AND b.status = 'ACTIVE' AND ai.status = 'ACTIVE'
-               AND g.status = 'ACTIVE' AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED'
-                   AND TRIM(COALESCE(u.affiliation_order_number, '')) <> ''
-               AND t.status = 'ACTIVE' AND s.status = 'ACTIVE' FOR UPDATE"
-        );
-        $batch->execute([$batchId, $instituteId]);
-        $row = $batch->fetch();
-        if (!$row) {
-            ApiResponse::error('BATCH_NOT_READY', 'Select an active batch, intake and affiliated ITSU in this institute.', 422);
-        }
-        $this->requireIntakeShift($row['training_pattern'], (int) $row['shift_number']);
-        if (trim((string) $row['affiliation_order_number']) === '') {
-            $this->db->rollBack();
-            ApiResponse::error('AFFILIATION_REQUIRED', 'Confirm the trade-unit affiliation order before admitting trainees.', 422);
-        }
-        $this->requireFreeItsu($instituteId, $batchId);
-        return $row;
-    }
-
     private function requireAdmissionDate(array $intake, string $admittedOn, string $today): void
     {
         if ($admittedOn > $today) {
@@ -1524,7 +1226,7 @@ final class AcademicAdmissionApi extends ApiModule
      */
     public function saveNewAdmission(int $instituteId, int $actorId, array $body, ?callable $afterInsert = null): array
     {
-        $admission = $this->validateAdmissionPayload($body);
+        $admission = self::validateAdmissionPayload($body);
         $batchId = $admission['batch_id'];
         $sessionCode = $admission['dgt_session_code'];
         $admittedOn = $admission['admitted_on'];
@@ -1544,17 +1246,17 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $batchRow = $this->lockAdmissionBatch($instituteId, $batchId);
+            $batchRow = $this->checks->lockAdmissionBatch($instituteId, $batchId);
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             // New admissions close with the intake's last admission date; an extension amends the intake dates.
             if ($today > $batchRow['admission_end_date']) {
                 $pdo->rollBack();
                 ApiResponse::error('ADMISSION_CLOSED', 'Admissions for this batch closed on ' . $batchRow['admission_end_date'] . '.', 409);
             }
-            $this->requireAdmissionDate($batchRow, $admittedOn, $today);
-            $this->requireVacantSeat($instituteId, $batchId, $batchRow);
-            $this->requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date'], $batchRow['dgt_session_code']);
-            $this->requireTradeEntry($batchRow, $student, $this->eligibilityRecord($admission), true, $admission['subject_marks_missing']);
+            self::requireAdmissionDate($batchRow, $admittedOn, $today);
+            $this->checks->requireVacantSeat($instituteId, $batchId, $batchRow);
+            self::requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date'], $batchRow['dgt_session_code']);
+            self::requireTradeEntry($batchRow, $student, self::eligibilityRecord($admission), true, $admission['subject_marks_missing']);
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
                  AND course_year = 1'
@@ -1583,9 +1285,9 @@ final class AcademicAdmissionApi extends ApiModule
                 // (address, APAAR) filled in; every detail already on record must match. Only individual NULL
                 // columns are fillable, never the other columns of a group whose trigger column is NULL.
                 $fillIn = self::legacyFillFields($existing, $student);
-                $storedQualifications = $this->storedQualifications($instituteId, (int) $reuseId);
-                if (!$this->traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
-                    || ($storedQualifications !== [] && !$this->qualificationsMatch($admission['qualifications'], $storedQualifications))) {
+                $storedQualifications = $this->qualificationRecords->storedQualifications($instituteId, (int) $reuseId);
+                if (!AdmissionChecks::traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
+                    || ($storedQualifications !== [] && !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $storedQualifications))) {
                     $pdo->rollBack();
                     ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
                 }
@@ -1638,8 +1340,8 @@ final class AcademicAdmissionApi extends ApiModule
                 $insertStudent->execute([$instituteId, ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($studentForInsert))]);
                 $studentId = (int) $pdo->lastInsertId();
             }
-            $qualificationIds = $this->saveQualifications($instituteId, $studentId, $admission['qualifications'], $actorId, null);
-            $this->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], null);
+            $qualificationIds = $this->qualificationRecords->saveQualifications($instituteId, $studentId, $admission['qualifications'], $actorId, null);
+            $this->checks->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], null);
             $extra = $admission['admission_extra'];
             // Column names come from validateFormV2's fixed keys, never from the request.
             $insertAdmission = $pdo->prepare(
@@ -1671,7 +1373,7 @@ final class AcademicAdmissionApi extends ApiModule
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
-                $this->duplicateError($error);
+                AdmissionChecks::duplicateError($error);
             }
             throw $error;
         } catch (Throwable $error) {
@@ -1715,23 +1417,6 @@ final class AcademicAdmissionApi extends ApiModule
             $text = 'Aadhaar is already on record and cannot be cleared or changed to the no-Aadhaar route. Enter a new Aadhaar number to replace it.';
             ApiResponse::error('AADHAAR_ON_RECORD', $text, 409,
                 ['fields' => ['aadhaar_not_available' => $text]]);
-        }
-    }
-
-    /** One ITICAT roll number belongs to one open or approved admission in the institute. */
-    private function requireFreeIticatRoll(int $instituteId, ?string $roll, ?int $exceptAdmissionId): void
-    {
-        if ($roll === null) return;
-        $query = $this->db->prepare(
-            "SELECT 1 FROM admissions WHERE institute_id = ? AND iticat_roll_number = ? AND id <> ?
-               AND iticat_roll_released = FALSE
-               AND admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED') LIMIT 1"
-        );
-        $query->execute([$instituteId, $roll, $exceptAdmissionId ?? 0]);
-        if ($query->fetchColumn()) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
-            ApiResponse::error('ITICAT_ROLL_IN_USE', 'This ITICAT roll number is already on another admission of this institute.', 409,
-                ['fields' => ['iticat_roll_number' => 'Already used on another admission.']]);
         }
     }
 
@@ -1787,120 +1472,10 @@ final class AcademicAdmissionApi extends ApiModule
         ]);
     }
 
-    private const QUALIFICATION_FIELDS = ['qualification_name', 'subject_basis', 'vocational_subject', 'vocational_sector', 'equivalence_basis',
-        'board_university', 'institution_name', 'roll_code', 'roll_number', 'certificate_number', 'passing_year', 'result_type', 'grade', 'total_marks', 'obtained_marks', 'cgpa', 'subject_marks', 'mathematics_passed', 'science_passed'];
-
-    /** @return array<string, array<string, mixed>> keyed by level; removed records only when asked for */
-    private function storedQualifications(int $instituteId, int $studentId, bool $withRemoved = false): array
-    {
-        $rows = $this->db->prepare(
-            'SELECT id, qualification_level, ' . implode(', ', self::QUALIFICATION_FIELDS) . ', removed_at
-             FROM student_qualifications WHERE institute_id = ? AND student_id = ?' . ($withRemoved ? '' : ' AND removed_at IS NULL') . '
-             ORDER BY passing_year, id FOR UPDATE'
-        );
-        $rows->execute([$instituteId, $studentId]);
-        $out = [];
-        foreach ($rows->fetchAll() as $row) $out[$row['qualification_level']] = $row;
-        return $out;
-    }
-
-    private function qualificationsMatch(array $submitted, array $stored): bool
-    {
-        if (count($submitted) !== count($stored)) return false;
-        foreach ($submitted as $record) {
-            $row = $stored[$record['qualification_level']] ?? null;
-            // Records saved before the school / college was asked for get it filled in on re-admission.
-            if ($row !== null && $row['institution_name'] === null) unset($record['institution_name']);
-            // So do the details asked for later: subject results and marks, roll code and result type.
-            foreach (['mathematics_passed', 'science_passed', 'subject_marks', 'roll_code', 'result_type', 'grade'] as $name) {
-                if ($row !== null && $row[$name] === null) unset($record[$name]);
-            }
-            if ($row === null || !$this->traineeDetailsMatch($record, $row)) return false;
-        }
-        return true;
-    }
-
-    /**
-     * Writes the trainee's qualification records, one per level. Nothing is deleted: a changed record keeps its row,
-     * a level no longer listed is marked removed (and restored if listed again), and every change is written to
-     * student_qualification_history with its before and after values.
-     *
-     * @return array<string, int> record id by level
-     */
-    private function saveQualifications(int $instituteId, int $studentId, array $records, int $actorId, ?int $admissionId): array
-    {
-        $stored = $this->storedQualifications($instituteId, $studentId, true);
-        $snapshot = static fn(array $row): array => array_intersect_key($row, array_flip(self::QUALIFICATION_FIELDS));
-        $history = $this->db->prepare(
-            'INSERT INTO student_qualification_history (institute_id, student_id, qualification_id, admission_id, qualification_level,
-             action, before_values, after_values, actor_user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        );
-        $log = function (int $id, string $level, string $action, ?array $before, ?array $after) use ($history, $instituteId, $studentId, $admissionId, $actorId): void {
-            $history->execute([$instituteId, $studentId, $id, $admissionId, $level, $action,
-                $before === null ? null : json_encode($before), $after === null ? null : json_encode($after), $actorId]);
-        };
-        $columns = self::QUALIFICATION_FIELDS;
-        $insert = $this->db->prepare(
-            'INSERT INTO student_qualifications (institute_id, student_id, qualification_level, ' . implode(', ', $columns) . ')
-             VALUES (?, ?, ?' . str_repeat(', ?', count($columns)) . ')'
-        );
-        $update = $this->db->prepare(
-            'UPDATE student_qualifications SET ' . implode(', ', array_map(static fn($c) => "{$c} = ?", $columns)) . ',
-             removed_at = NULL, removed_by = NULL WHERE id = ? AND institute_id = ?'
-        );
-        $ids = [];
-        foreach ($records as $record) {
-            $level = $record['qualification_level'];
-            $after = $snapshot($record);
-            $row = $stored[$level] ?? null;
-            if ($row === null) {
-                $insert->execute([$instituteId, $studentId, $level, ...array_values($after)]);
-                $ids[$level] = (int) $this->db->lastInsertId();
-                $log($ids[$level], $level, 'ADDED', null, $after);
-                continue;
-            }
-            $ids[$level] = (int) $row['id'];
-            $removed = $row['removed_at'] !== null;
-            if ($removed || !$this->traineeDetailsMatch($after, $row)) {
-                $update->execute([...array_values($after), $row['id'], $instituteId]);
-                $log((int) $row['id'], $level, $removed ? 'RESTORED' : 'CHANGED', $snapshot($row), $after);
-            }
-        }
-        $remove = $this->db->prepare('UPDATE student_qualifications SET removed_at = UTC_TIMESTAMP(), removed_by = ? WHERE id = ? AND institute_id = ?');
-        foreach (array_diff_key($stored, $ids) as $level => $row) {
-            if ($row['removed_at'] !== null) continue;
-            $remove->execute([$actorId, $row['id'], $instituteId]);
-            $log((int) $row['id'], (string) $level, 'REMOVED', $snapshot($row), null);
-        }
-        return $ids;
-    }
-
     /** Application numbers are issued by the shared DocumentNumber helper; see there for the format. */
     private function nextApplicationNumber(int $instituteId, int $sessionYear): string
     {
         return DocumentNumber::nextApplicationNumber($this->db, $instituteId, $sessionYear);
-    }
-
-    /**
-     * Names the conflicting value. DGT CTS calendar 2026 para 6.1(b)/6.2(b): each trainee needs a unique
-     * mobile number and email for the SIDH account, and the SRN is unique per trainee.
-     */
-    private function duplicateError(PDOException $error): never
-    {
-        $message = $error->getMessage();
-        foreach ([
-            'uq_student_mobile' => ['MOBILE_IN_USE', 'mobile_number', 'This mobile number is already registered for another trainee. SIDH needs a unique mobile number per trainee.'],
-            'uq_student_email' => ['EMAIL_IN_USE', 'email', 'This email address is already registered for another trainee. SIDH needs a unique email per trainee.'],
-            'uq_student_uid' => ['UID_IN_USE', 'uid_number', 'This Aadhaar number is already recorded for a trainee in this institute.'],
-            'uq_student_apaar' => ['APAAR_IN_USE', 'apaar_id', 'This APAAR ID is already recorded for another trainee in this institute.'],
-            'uq_admission_srn' => ['SRN_IN_USE', 'state_registration_number', 'This State Registration Number is already recorded on another admission.'],
-            'uq_admission_active_iticat_roll' => ['ITICAT_ROLL_IN_USE', 'iticat_roll_number', 'This ITICAT roll number is already on another admission of this institute.'],
-        ] as $key => [$code, $field, $text]) {
-            if (str_contains($message, $key)) {
-                ApiResponse::error($code, $text, 409, ['fields' => [$field => $text]]);
-            }
-        }
-        ApiResponse::error('ADMISSION_DUPLICATE', 'A student or registration value already exists.', 409);
     }
 
     public function updateAdmissionPortalStatus(array $session, int $instituteId, int $admissionId): never
@@ -2083,10 +1658,10 @@ final class AcademicAdmissionApi extends ApiModule
                 // seat and equivalence verification) only. Optional details, certificates, undertakings and the
                 // declaration may still be awaited and can be completed until DET upload.
                 $batchId = (int) $admission['batch_id'];
-                $batch = $this->lockAdmissionBatch($instituteId, $batchId);
-                $this->requireAdmissionDate($batch, $admission['admitted_on'], $today);
-                $this->requireSessionEligibility((int) $batch['dgt_session'], $batch['dgt_session_code'], $admission['date_of_birth'], $batch['training_start_date'], $batch['dgt_session_code']);
-                $this->requireTradeEntry($batch, $admission, $admission['qualification_level'] === null ? null : $admission);
+                $batch = $this->checks->lockAdmissionBatch($instituteId, $batchId);
+                self::requireAdmissionDate($batch, $admission['admitted_on'], $today);
+                self::requireSessionEligibility((int) $batch['dgt_session'], $batch['dgt_session_code'], $admission['date_of_birth'], $batch['training_start_date'], $batch['dgt_session_code']);
+                self::requireTradeEntry($batch, $admission, $admission['qualification_level'] === null ? null : $admission);
                 // "Appearing": the trade needs the examination passed, so its result comes first.
                 if ($admission['result_type'] === 'APPEARING') {
                     $pdo->rollBack();
@@ -2094,9 +1669,9 @@ final class AcademicAdmissionApi extends ApiModule
                 }
                 // Re-check the counselling roll inside the approval lock; the generated active-roll key
                 // also guards concurrent insert/update paths at the database level.
-                $this->requireFreeIticatRoll($instituteId, $admission['iticat_roll_number'], $admissionId);
+                $this->checks->requireFreeIticatRoll($instituteId, $admission['iticat_roll_number'], $admissionId);
                 // The batch lock ensures concurrent approvals share the same seat limit.
-                $this->requireVacantSeat($instituteId, $batchId, $batch);
+                $this->checks->requireVacantSeat($instituteId, $batchId, $batch);
                 // A same-sector vocational subject or an equivalent qualification is accepted only after the Principal
                 // has checked it against the original certificate (and, for equivalence, the official order).
                 $verifyEligibility = self::eligibilityNeedsVerification($admission, (string) $batch['entry_subject_rule']);
@@ -2173,7 +1748,7 @@ final class AcademicAdmissionApi extends ApiModule
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'admission.manage');
         $body = $this->validatedBody();
-        $admission = $this->validateAdmissionPayload($body);
+        $admission = self::validateAdmissionPayload($body);
         $noteValue = $body['resubmission_note'] ?? null;
         if ($noteValue !== null && !is_string($noteValue)) {
             ApiResponse::error('VALIDATION_FAILED', 'Resubmission note must be text.', 422);
@@ -2219,7 +1794,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('INVALID_ADMISSION_TRANSITION', 'Only a pending, returned or approved-before-DET-upload admission can be edited.', 409);
             }
-            if (in_array($current['enrollment_status'], self::ENDED_WITHOUT_COMPLETION, true)) {
+            if (in_array($current['enrollment_status'], AdmissionChecks::ENDED_WITHOUT_COMPLETION, true)) {
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_ENDED', 'The enrollment of this admission is withdrawn or cancelled; its admission can no longer be edited.', 409);
             }
@@ -2233,10 +1808,10 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('ADMISSION_BATCH_IMMUTABLE', 'The original admission batch cannot be changed.', 409);
             }
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
-            $this->requireAdmissionDate($current, $admission['admitted_on'], $today);
-            $this->requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
-            $eligibilityNow = $this->eligibilityRecord($admission);
-            $this->requireTradeEntry($current, $admission['student'], $eligibilityNow, true, $admission['subject_marks_missing']);
+            self::requireAdmissionDate($current, $admission['admitted_on'], $today);
+            self::requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
+            $eligibilityNow = self::eligibilityRecord($admission);
+            self::requireTradeEntry($current, $admission['student'], $eligibilityNow, true, $admission['subject_marks_missing']);
             if ($isApprovedEdit && $eligibilityNow['result_type'] === 'APPEARING') {
                 $pdo->rollBack();
                 ApiResponse::error('RESULT_AWAITED', 'The result of the eligibility qualification is awaited. Record the passed result before saving an approved admission.', 422,
@@ -2301,9 +1876,9 @@ final class AcademicAdmissionApi extends ApiModule
             $stateFillKeys = self::legacyFillFields($storedRow, $student);
             $stateFill = array_intersect_key($student, array_flip($stateFillKeys));
             $this->requireAadhaarOnRecord($student, $storedRow);
-            $this->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], $admissionId);
-            $hasProfileChanges = !$this->traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow)
-                || !$this->qualificationsMatch($admission['qualifications'], $this->storedQualifications($instituteId, (int) $current['student_id']));
+            $this->checks->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], $admissionId);
+            $hasProfileChanges = !AdmissionChecks::traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow)
+                || !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $this->qualificationRecords->storedQualifications($instituteId, (int) $current['student_id']));
             if ($hasProfileChanges) {
                 $otherAdmission = $pdo->prepare(
                     'SELECT 1 FROM admissions WHERE institute_id = ? AND student_id = ? AND id <> ? LIMIT 1'
@@ -2325,7 +1900,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $pdo->prepare('UPDATE admissions SET eligibility_qualification_id = NULL WHERE id = ? AND institute_id = ?')
                     ->execute([$admissionId, $instituteId]);
             }
-            $qualificationIds = $this->saveQualifications($instituteId, (int) $current['student_id'], $admission['qualifications'], (int) $session['user_id'], $admissionId);
+            $qualificationIds = $this->qualificationRecords->saveQualifications($instituteId, (int) $current['student_id'], $admission['qualifications'], (int) $session['user_id'], $admissionId);
 
             // An approved admission keeps its decision, provisional enrollment and fee account when its details
             // are completed before DET upload. Pending / returned applications go back to Principal review.
@@ -2369,7 +1944,7 @@ final class AcademicAdmissionApi extends ApiModule
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
-                $this->duplicateError($error);
+                AdmissionChecks::duplicateError($error);
             }
             throw $error;
         } catch (Throwable $error) {
@@ -2418,7 +1993,7 @@ final class AcademicAdmissionApi extends ApiModule
             $row = $structure->fetch();
             return "{$row['structure_code']} (Rs. {$row['total']})";
         };
-        $text = 'Admission date cannot be changed to ' . self::displayDate($newDate) . ': the fee account uses structure '
+        $text = 'Admission date cannot be changed to ' . AdmissionChecks::displayDate($newDate) . ': the fee account uses structure '
             . $describe((int) $account['fee_structure_id']) . ', but on that date '
             . ($applicable === null ? 'no fee structure was in force.' : 'structure ' . $describe($applicable) . ' applies.');
         $this->db->rollBack();
@@ -2562,7 +2137,7 @@ final class AcademicAdmissionApi extends ApiModule
                  WHERE id = ? AND institute_id = ?'
             );
             $update->execute([$start, $end, $newStatus, $courseYearId, $instituteId]);
-            $this->requireFreeItsu($instituteId, (int)$current['batch_id']);
+            $this->checks->requireFreeItsu($instituteId, (int)$current['batch_id']);
             $pdo->commit();
         } catch (CourseYearPlanException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -2630,7 +2205,7 @@ final class AcademicAdmissionApi extends ApiModule
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if ((string) $error->getCode() === '23000') $this->duplicateError($error);
+            if ((string) $error->getCode() === '23000') AdmissionChecks::duplicateError($error);
             throw $error;
         }
         ApiResponse::json(['ok' => true]);
