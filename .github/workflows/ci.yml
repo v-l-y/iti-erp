@@ -107,9 +107,13 @@ jobs:
         with:
           node-version: '20'
           cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Run admission client tests
+        run: npm run test:admission-client
 
       - name: Build
         run: npm run build
@@ -208,6 +212,16 @@ jobs:
 
       - name: Run API tests
         env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+          APP_ENV: testing
+          APP_ORIGIN: http://127.0.0.1:5173
+          AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET || 'test-csrf-secret-minimum-32-characters-long' }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'test-jwt-secret-minimum-32-characters-long' }}
           TEST_PRINCIPAL_EMAIL: principal@test.local
           TEST_PRINCIPAL_PASSWORD: PrincipalPass123!
           TEST_DB_NAME: iti_erp_test
@@ -215,6 +229,41 @@ jobs:
           API_BASE: http://127.0.0.1:8080
         working-directory: frontend
         run: npm run test:api
+
+      - name: Run authentication security tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+          APP_ENV: testing
+          APP_ORIGIN: http://127.0.0.1:5173
+          AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET || 'test-csrf-secret-minimum-32-characters-long' }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'test-jwt-secret-minimum-32-characters-long' }}
+          TEST_PRINCIPAL_EMAIL: principal@test.local
+          TEST_PRINCIPAL_PASSWORD: PrincipalPass123!
+          TEST_DB_NAME: iti_erp_test
+          TEST_DB_DISPOSABLE: '1'
+          API_BASE: http://127.0.0.1:8080
+        working-directory: frontend
+        run: npm run test:security
+
+      - name: Run admission review database regression tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+          APP_ENV: testing
+          AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET || 'test-csrf-secret-minimum-32-characters-long' }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'test-jwt-secret-minimum-32-characters-long' }}
+          TEST_DB_NAME: iti_erp_test
+          TEST_DB_DISPOSABLE: '1'
+        run: php backend/tests/admission-review-db-tests.php
 
       - name: Cleanup servers
         if: always()
@@ -423,3 +472,71 @@ jobs:
             --data "{\"token\":\"${ACTIVATION_TOKEN}\",\"password\":\"PrincipalPass123!\"}"
           node frontend/tests/permission-policy.mjs
           kill $PHP_PID 2>/dev/null || true
+
+  student-tests:
+    name: Student Role Tests
+    runs-on: ubuntu-latest
+    needs: [backend-lint, backend-schema-check]
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: iti_erp_test
+        ports: [3306:3306]
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql, mbstring, json, openssl
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run student role test (fresh disposable DB)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: iti_erp_test
+          DB_USER: root
+          DB_PASSWORD: root
+          APP_ENV: testing
+          APP_ORIGIN: http://127.0.0.1:5173
+          AUTH_HMAC_KEY: ${{ secrets.AUTH_HMAC_KEY || 'test-hmac-key-minimum-32-characters-long' }}
+          CSRF_SECRET: ${{ secrets.CSRF_SECRET || 'test-csrf-secret-minimum-32-characters-long' }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET || 'test-jwt-secret-minimum-32-characters-long' }}
+          SMTP_HOST: smtp.test.local
+          SMTP_PORT: '2525'
+          SMTP_USERNAME: test@test.local
+          SMTP_PASSWORD: dummy
+          TEST_PRINCIPAL_EMAIL: principal@test.local
+          TEST_PRINCIPAL_PASSWORD: PrincipalPass123!
+          TEST_DB_NAME: iti_erp_test
+          TEST_DB_DISPOSABLE: '1'
+          API_BASE: http://127.0.0.1:8080
+          FRONTEND_URL: http://127.0.0.1:5173
+        run: |
+          set -euo pipefail
+          for i in {1..30}; do mysqladmin ping -h 127.0.0.1 -u root -proot && break; sleep 2; done
+          php backend/bin/create-db.php --database=iti_erp_test
+          php backend/bin/apply-schema.php --database=iti_erp_test --yes
+          mysql -h 127.0.0.1 -u root -proot iti_erp_test < backend/database/seed-test-data.sql
+          php -S 127.0.0.1:8080 -t backend/public > /tmp/php-server.log 2>&1 &
+          PHP_PID=$!
+          trap 'kill $PHP_PID 2>/dev/null || true' EXIT
+          sleep 3
+          curl -f http://127.0.0.1:8080/api/health || (cat /tmp/php-server.log && exit 1)
+          php backend/bin/invite-principal.php principal@test.local principal > /tmp/invite-principal.out
+          ACTIVATION_TOKEN="$(tail -n 1 /tmp/invite-principal.out | tr -d '\r\n')"
+          test -n "$ACTIVATION_TOKEN"
+          curl -fsS -X POST http://127.0.0.1:8080/api/auth/activate \
+            -H 'Content-Type: application/json' \
+            -H 'Origin: http://127.0.0.1:5173' \
+            --data "{\"token\":\"${ACTIVATION_TOKEN}\",\"password\":\"PrincipalPass123!\"}"
+          node frontend/tests/student-test.mjs
