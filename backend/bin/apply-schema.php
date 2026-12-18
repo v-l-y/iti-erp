@@ -7,6 +7,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/../src/Core/ApiConfig.php';
+require_once __DIR__ . '/../src/Core/Migrations.php';
 
 $host = ApiConfig::get('DB_HOST', '127.0.0.1');
 $port = ApiConfig::get('DB_PORT', '3306');
@@ -15,6 +16,8 @@ $user = ApiConfig::get('DB_USER', 'root');
 $password = ApiConfig::get('DB_PASSWORD', '');
 $schemaStarted = false;
 $nonInteractive = false;
+// Tests only: the frozen baseline without later migrations, to check the upgrade path.
+$baselineOnly = false;
 
 // Parse CLI arguments
 $args = $argv;
@@ -24,6 +27,8 @@ foreach ($args as $arg) {
         $database = substr($arg, 11);
     } elseif ($arg === '--yes' || $arg === '-y') {
         $nonInteractive = true;
+    } elseif ($arg === '--baseline') {
+        $baselineOnly = true;
     }
 }
 
@@ -32,10 +37,10 @@ if ($database === '' || preg_match('/\A[A-Za-z0-9_]+\z/', $database) !== 1) {
     exit(2);
 }
 
-$schemaPath = __DIR__ . '/../database/schema.sql';
+$schemaPath = __DIR__ . '/../database/' . ($baselineOnly ? 'baseline.sql' : 'schema.sql');
 $schema = file_get_contents($schemaPath);
 if ($schema === false || trim($schema) === '') {
-    fwrite(STDERR, "Could not read backend/database/schema.sql.\n");
+    fwrite(STDERR, "Could not read " . basename($schemaPath) . ".\n");
     exit(1);
 }
 
@@ -71,7 +76,7 @@ try {
     }
 
     if (!$nonInteractive) {
-        echo "This will create all tables in {$database} from backend/database/schema.sql.\n";
+        echo "This will create all tables in {$database} from backend/database/" . basename($schemaPath) . ".\n";
         echo "Type APPLY {$database} to continue: ";
         $confirmation = trim(fgets(STDIN) ?: '');
         if ($confirmation !== "APPLY {$database}") {
@@ -84,6 +89,9 @@ try {
 
     $schemaStarted = true;
     $pdo->exec($schema);
+    if (!$baselineOnly) {
+        (new Migrations($pdo))->recordFreshInstall();
+    }
     echo "Schema applied successfully to {$database}.\n";
 } catch (Throwable $error) {
     fwrite(STDERR, 'Schema application failed: ' . $error->getMessage() . PHP_EOL);

@@ -160,7 +160,12 @@ Also take a backup immediately before every upgrade.
    43. `upgrade-fee-decision-reason.php` (records the Principal's reason when a fee request is rejected)
    44. `upgrade-security-hardening.php` (email outbox expiry and wider encrypted token column; bulk operation claim tokens; additive)
 
-4. Run `schema-upgrade-check.php` again; it must report all definitions present.
+4. Run `schema-upgrade-check.php` again; it must report all definitions present. Then record the baseline once with
+   `php backend/bin/schema-upgrade-check.php --baseline`. The 44 scripts above are the history up to 19 December
+   2026; they are not changed, and nothing runs them automatically.
+5. Later schema changes are numbered files in `backend/database/migrations`. After a backup, list them with
+   `php backend/bin/migrate.php` and apply them with `php backend/bin/migrate.php --database=<name> --apply`. A new
+   installation made with `apply-schema.php` already has them recorded.
 
 ## 7. Sign-in protection and proxies
 

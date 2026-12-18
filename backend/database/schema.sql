@@ -1629,3 +1629,10 @@ CREATE TABLE student_fee_ledger_entries (
 
 
 -- =======================================================
+
+-- Applied schema changes. Keep this table last: apply-schema.php writes to it, which proves that every
+-- statement above ran.
+CREATE TABLE schema_migrations (
+    name VARCHAR(100) PRIMARY KEY,
+    applied_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

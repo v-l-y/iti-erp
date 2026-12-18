@@ -3,15 +3,18 @@ declare(strict_types=1);
 
 // Read-only preflight for consolidated schema table inventory and critical definitions.
 // Never applies migrations or changes student/financial records.
+// --baseline: when every definition is present, also record the baseline that migrate.php continues from.
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "CLI only.\n");
     exit(2);
 }
 require_once __DIR__ . '/../src/Core/bootstrap.php';
+require_once __DIR__ . '/../src/Core/Migrations.php';
+$recordBaseline = in_array('--baseline', $argv, true);
 
 try {
     $db = Database::connection();
-    $schema = file_get_contents(__DIR__ . '/../database/schema.sql');
+    $schema = file_get_contents(__DIR__ . '/../database/baseline.sql');
     if ($schema === false || preg_match_all('/^CREATE TABLE\s+`?([A-Za-z0-9_]+)`?/mi', $schema, $matches) === false) {
         throw new RuntimeException('Could not read the consolidated schema table list.');
     }
@@ -373,6 +376,8 @@ try {
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'email outbox expiry and bulk claim tokens' . ($good ? '' : ' (bin/upgrade-security-hardening.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    $definitionsPresent = $allGood;
+
     // Read-only data check: an intake whose admission closing date is after its training period end
     // is a calendar entry error (for example 2027-10-15 for 2026-10-15) and keeps admissions open.
     $badIntakes = $db->query('SELECT id, admission_end_date, training_period_end_date FROM academic_intakes WHERE admission_end_date > training_period_end_date ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
@@ -382,6 +387,10 @@ try {
             . ' (correct with academic-intake.php update and the DGT order reference)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    if ($recordBaseline && $definitionsPresent) {
+        (new Migrations($db))->recordBaseline();
+        echo "Baseline recorded; later schema changes are applied with migrate.php.\n";
+    }
     if (!$allGood) {
         fwrite(STDERR, "Back up first. Inspect SHOW INDEX/SHOW COLUMNS and apply only missing upgrades; do not reset the database.\n");
         exit(2);

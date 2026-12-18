@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'claude/**']
   pull_request:
     branches: [main, develop]
 
@@ -76,6 +76,14 @@ jobs:
           # Run create-db.php (non-interactive for test DB)
           php backend/bin/create-db.php --database=iti_erp_test
           php backend/bin/apply-schema.php --database=iti_erp_test --yes
+
+      - name: Compare schema.sql with the baseline plus migrations
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: root
+        run: php backend/tests/schema-parity-test.php
 
       - name: Verify critical tables exist
         env:
@@ -436,7 +444,7 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      - name: Run permission policy test (from docs: POLICY_RUN=4590431)
+      - name: Run permission policy test
         env:
           DB_HOST: 127.0.0.1
           DB_PORT: 3306

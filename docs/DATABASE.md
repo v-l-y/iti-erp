@@ -2,7 +2,7 @@
 
 ## Source and scope
 
-`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **58 tables** (18 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6).
+`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **59 tables** (18 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6). Changes after the frozen `baseline.sql` (19 December 2026) are numbered files in [migrations](../backend/database/migrations/README.md), recorded in `schema_migrations`; CI checks that the baseline plus migrations equals `schema.sql`.
 
 This document is a map, not a replacement for the DDL. Column types, enums, checks and foreign keys are authoritative in `schema.sql`.
 

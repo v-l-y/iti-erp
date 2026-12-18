@@ -61,7 +61,7 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 The workflow `.github/workflows/ci.yml` runs on every push/PR:
 
 1. **Backend PHP Lint** — `php -l` on all source files
-2. **Backend Schema Check** — Fresh MySQL 8.0, apply `schema.sql` + `seed-test-data.sql`
+2. **Backend Schema Check** — Fresh MySQL 8.0, apply `schema.sql`, and `schema-parity-test.php` (baseline plus migrations equals `schema.sql`)
 3. **Frontend Build** — `npm run test:admission-client` and `npm run build`
 4. **API Tests** — Start PHP + Vite servers, run `e2e-api.mjs`, then `auth-security.mjs` and `admission-review-db-tests.php` on the same database
 5. **UI Tests** — Start PHP + Vite preview, run Playwright `e2e-ui.spec.mjs`

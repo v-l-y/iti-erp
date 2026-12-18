@@ -26,7 +26,8 @@ OUT="$(cd "$OUT" && pwd)"; WEB="$OUT/public_html"; API="$OUT/api"
 
 cp -r "$ROOT/backend/src" "$ROOT/backend/routes" "$ROOT/backend/bin" "$ROOT/backend/templates" "$API/"
 cp "$ROOT/backend/public/index.php" "$API/public/index.php"
-cp "$ROOT/backend/database/schema.sql" "$API/database/schema.sql"
+cp "$ROOT/backend/database/schema.sql" "$ROOT/backend/database/baseline.sql" "$API/database/"
+cp -r "$ROOT/backend/database/migrations" "$API/database/"
 cp "$ROOT/backend/.env.example" "$API/.env.example"
 # Composer dependencies (PHPMailer) are needed for SMTP; shared hosting has no build step.
 if [ ! -f "$ROOT/backend/composer.lock" ]; then
