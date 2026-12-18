@@ -18,7 +18,7 @@ const pagination = ref({ page: 1, limit: 100, total: 0 })
 const tableFirst = computed(() => (pagination.value.page - 1) * pagination.value.limit)
 let requestVersion = 0
 
-const tabs = [
+const allTabs = [
   { id: 'audit-logs', label: 'Audit Logs', icon: 'pi pi-list' },
   { id: 'principal', label: 'Principal Actions', icon: 'pi pi-user' },
   { id: 'permissions', label: 'Permission Changes', icon: 'pi pi-shield' },
@@ -28,6 +28,13 @@ const tabs = [
   { id: 'login-history', label: 'Login History', icon: 'pi pi-sign-in' },
   { id: 'event-summary', label: 'Event Summary', icon: 'pi pi-chart-bar' },
 ]
+const tabs = computed(() => allTabs.filter(tab => {
+  if (!data.value) return true
+  if (tab.id === 'exam-corrections') return data.value.exam_corrections !== null
+  if (tab.id === 'certificates') return data.value.certificate_issues !== null
+  if (tab.id === 'fee-ops') return data.value.fee_sensitive_ops !== null
+  return true
+}))
 
 const eventCodeLabels = {
   'LOGIN': 'User Login', 'LOGOUT': 'User Logout', 'INVITATION_ACTIVATED': 'Invitation Activated',
@@ -252,7 +259,7 @@ function goToPage(event) {
       </Card>
 
       <!-- Exam Corrections Tab -->
-      <Card v-if="activeTab === 'exam-corrections'">
+      <Card v-if="activeTab === 'exam-corrections' && data.exam_corrections">
         <template #title>Exam Result Corrections (Last 100)</template>
         <template #content>
           <DataTable :value="data.exam_corrections" responsive-layout="scroll" sort-field="corrected_at" :sort-order="-1">
@@ -271,7 +278,7 @@ function goToPage(event) {
       </Card>
 
       <!-- Certificate Issues Tab -->
-      <Card v-if="activeTab === 'certificates'">
+      <Card v-if="activeTab === 'certificates' && data.certificate_issues">
         <template #title>Certificates Issued (Last 100)</template>
         <template #content>
           <DataTable :value="data.certificate_issues" responsive-layout="scroll" sort-field="issued_on" :sort-order="-1">
@@ -285,7 +292,7 @@ function goToPage(event) {
       </Card>
 
       <!-- Fee Sensitive Ops Tab -->
-      <Card v-if="activeTab === 'fee-ops'">
+      <Card v-if="activeTab === 'fee-ops' && data.fee_sensitive_ops">
         <template #title>Fee Sensitive Operations (Last 100)</template>
         <template #content>
           <DataTable :value="data.fee_sensitive_ops" responsive-layout="scroll" sort-field="occurred_at" :sort-order="-1">

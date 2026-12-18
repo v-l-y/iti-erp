@@ -560,6 +560,8 @@ final class AcademicAdmissionApi extends ApiModule
             'e.institute_id = ?', [$instituteId], 'e.enrolled_at DESC, e.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.state_registration_number', 'a.prn', 'b.batch_code', 't.trade_name', 'e.status', 'CAST(e.id AS CHAR)'],
             ['status' => 'e.status', 'fee_account' => "COALESCE(f.account_status, 'PENDING_STRUCTURE')"],
+            null,
+            true,
         );
     }
 

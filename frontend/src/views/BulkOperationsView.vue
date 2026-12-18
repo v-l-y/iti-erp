@@ -131,7 +131,7 @@ async function readImportFile(event) {
 async function processImport() {
   if (previewMode.value) return
   const id = importResult.value.id
-  await processOperation(id)
+  if (!await processOperation(id)) return
   importResult.value = null
   activeTab.value = 'history'
   await loadOperationItems(id)
@@ -182,7 +182,7 @@ async function submitImport() {
 }
 
 async function processOperation(operationId) {
-  if (previewMode.value) return
+  if (previewMode.value) return false
   try {
     loading.value = true
     error.value = ''
@@ -197,8 +197,10 @@ async function processOperation(operationId) {
     }
     await loadOperations()
     if (selectedOperation.value?.id === operationId) await loadOperationItems(operationId)
+    return res.status !== 'FAILED'
   } catch (e) {
     error.value = e.message || 'Processing failed'
+    return false
   } finally {
     loading.value = false
   }

@@ -1,7 +1,7 @@
 import { formatIst, rupee } from './datetime'
 
 export const esc = value => String(value ?? '')
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
 const methodLabel = value => String(value ?? '').replaceAll('_', ' ')
 
@@ -74,6 +74,7 @@ export const printFeeReceipt = (r, institute) => openPrintTab(feeReceiptHtml(r, 
 /** Opens a printable document in a new tab (or fills the given one) and starts printing; false when the browser blocked the tab. */
 export function openPrintTab(html, tab = window.open('', '_blank')) {
   if (!tab) return false
+  tab.opener = null
   tab.document.open()
   tab.document.write(html)
   tab.document.close()

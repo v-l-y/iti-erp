@@ -111,24 +111,37 @@ final class AdmissionReportApi extends ApiModule
         $dateFrom = $this->request->query('date_from');
         if ($dateFrom && DateValue::isValid($dateFrom)) {
             // Dates are the IST calendar dates shown in the report; stored timestamps are UTC.
-            $where[] = "DATE(CONVERT_TZ(a.created_at, '+00:00', '+05:30')) >= ?"; $params[] = $dateFrom;
+            $fromUtc = (new DateTimeImmutable($dateFrom . ' 00:00:00', new DateTimeZone('Asia/Kolkata')))
+                ->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+            $where[] = 'a.created_at >= ?'; $params[] = $fromUtc;
         }
 
         $dateTo = $this->request->query('date_to');
         if ($dateTo && DateValue::isValid($dateTo)) {
-            $where[] = "DATE(CONVERT_TZ(a.created_at, '+00:00', '+05:30')) <= ?"; $params[] = $dateTo;
+            $nextUtc = (new DateTimeImmutable($dateTo . ' 00:00:00', new DateTimeZone('Asia/Kolkata')))
+                ->modify('+1 day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+            $where[] = 'a.created_at < ?'; $params[] = $nextUtc;
         }
 
         $search = $this->request->query('q');
-        if ($search && strlen($search) >= 2) {
-            $where[] = '(a.application_number LIKE ? OR st.full_name LIKE ? OR st.mobile_number LIKE ? OR a.state_registration_number LIKE ?)';
-            $like = '%' . $search . '%';
+        if ($search !== null && (!is_string($search) || strlen($search) > 100)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Search must be up to 100 characters.', 422);
+        }
+        $search = is_string($search) ? trim($search) : '';
+        if (strlen($search) >= 2) {
+            $where[] = "(a.application_number LIKE ? ESCAPE '!' OR st.full_name LIKE ? ESCAPE '!' OR st.mobile_number LIKE ? ESCAPE '!' OR a.state_registration_number LIKE ? ESCAPE '!')";
+            $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search) . '%';
             $params[] = $like; $params[] = $like; $params[] = $like; $params[] = $like;
         }
 
         $whereSql = implode(' AND ', $where);
-        $limit = (int) ($this->request->query('limit') ?? '50');
-        $offset = (int) ($this->request->query('offset') ?? '0');
+        $limitParam = $this->request->query('limit', '50');
+        $offsetParam = $this->request->query('offset', '0');
+        $limit = filter_var($limitParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 200]]);
+        $offset = filter_var($offsetParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($limit === false || $offset === false) {
+            ApiResponse::error('VALIDATION_FAILED', 'Use limit 1-200 and a non-negative offset.', 422);
+        }
         // Lazy tables sort on the server. Only these columns may appear in ORDER BY; everything else
         // (including unknown or missing parameters) keeps the newest-applications-first default.
         $sortFields = [

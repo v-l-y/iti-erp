@@ -29,6 +29,12 @@ async function loadDashboard() {
     error.value = ''
     const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/dashboard`)
     data.value = res
+    const availableTabs = [
+      res.admissions ? 'admissions' : null,
+      res.fees ? 'payments' : null,
+      res.exams ? 'exam_results' : null,
+    ].filter(Boolean)
+    if (!availableTabs.includes(activeTab.value)) activeTab.value = availableTabs[0] || 'admissions'
   } catch (e) {
     error.value = e.message || 'Failed to load dashboard'
   } finally {
@@ -52,25 +58,45 @@ onUnmounted(() => unwatch())
 const metricCards = computed(() => {
   if (!data.value) return []
   const d = data.value
-  const capacity = Number(d.batches?.total_capacity ?? 0)
-  const seatsFree = Math.max(capacity - Number(d.batches?.total_occupied_seats ?? 0), 0)
-  return [
-    { label: 'Total Trainees', value: formatNumber(d.students?.total_students), icon: 'pi pi-id-card', color: 'primary', link: '/admissions?tab=enrollment' },
-    { label: 'Provisional Admissions', value: formatNumber(d.enrollments?.provisional_enrollments), icon: 'pi pi-hourglass', color: 'warn', link: '/admissions?tab=enrollment' },
-    { label: 'Active Enrollments', value: formatNumber(d.enrollments?.active_enrollments), icon: 'pi pi-users', color: 'primary', link: '/admissions?tab=enrollment' },
-    { label: 'Available Seats', value: formatNumber(seatsFree) + ' / ' + formatNumber(capacity), icon: 'pi pi-th-large', color: 'info', link: '/batches?tab=batches' },
-    { label: 'Active Batches', value: formatNumber(d.batches?.active_batches), icon: 'pi pi-calendar', color: 'info', link: '/batches?tab=batches' },
-    { label: 'Pending Admissions', value: formatNumber(d.admissions?.pending_admissions), icon: 'pi pi-user-plus', color: 'warn', link: '/admissions?tab=application' },
-    { label: 'Pending Exam Results', value: formatNumber(d.exams?.pending_attempts), icon: 'pi pi-graduation-cap', color: 'warn', link: '/examinations?tab=attempts' },
-    { label: 'Open Fee Accounts', value: formatNumber(d.fees?.open_accounts), icon: 'pi pi-wallet', color: 'success', link: '/fees?tab=accounts' },
-    { label: 'Collected (30d)', value: rupee(d.fees?.collected_amount ?? 0), icon: 'pi pi-chart-line', color: 'success', link: '/fees?tab=accounts' },
-    { label: 'Total Outstanding', value: rupee(d.fees?.total_outstanding ?? 0), icon: 'pi pi-money-bill', color: 'danger', link: '/fees?tab=accounts' },
-    { label: 'Exam Pass Rate', value: formatPercent(d.exams?.passed_attempts, d.exams?.total_attempts) + '%', icon: 'pi pi-percentage', color: 'info', link: '/examinations?tab=attempts' },
-    { label: 'Certificates Issued', value: formatNumber(d.certificates?.issued_certificates), icon: 'pi pi-verified', color: 'success', link: '/examinations?tab=certificates' },
-    { label: 'Pending Waivers', value: formatNumber(d.pending_workflows?.waivers), icon: 'pi pi-file-edit', color: 'warn', link: '/fees?tab=waivers' },
-    { label: 'Pending Refunds', value: formatNumber(d.pending_workflows?.refunds), icon: 'pi pi-undo', color: 'warn', link: '/fees?tab=refunds' },
-    { label: 'Open Cash Drawers', value: formatNumber(d.cash_drawers?.open_drawers), icon: 'pi pi-box', color: 'secondary', link: '/fees?tab=cash' },
-  ]
+  const cards = []
+  if (d.students) {
+    cards.push({ label: 'Total Trainees', value: formatNumber(d.students.total_students), icon: 'pi pi-id-card', color: 'primary', link: '/admissions?tab=enrollment' })
+  }
+  if (d.enrollments) {
+    cards.push({ label: 'Provisional Admissions', value: formatNumber(d.enrollments.provisional_enrollments), icon: 'pi pi-hourglass', color: 'warn', link: '/admissions?tab=enrollment' })
+    cards.push({ label: 'Active Enrollments', value: formatNumber(d.enrollments.active_enrollments), icon: 'pi pi-users', color: 'primary', link: '/admissions?tab=enrollment' })
+  }
+  if (d.batches) {
+    const capacity = Number(d.batches.total_capacity ?? 0)
+    const seatsFree = Math.max(capacity - Number(d.batches.total_occupied_seats ?? 0), 0)
+    cards.push({ label: 'Available Seats', value: formatNumber(seatsFree) + ' / ' + formatNumber(capacity), icon: 'pi pi-th-large', color: 'info', link: '/batches?tab=batches' })
+    cards.push({ label: 'Active Batches', value: formatNumber(d.batches.active_batches), icon: 'pi pi-calendar', color: 'info', link: '/batches?tab=batches' })
+  }
+  if (d.admissions) {
+    cards.push({ label: 'Pending Admissions', value: formatNumber(d.admissions.pending_admissions), icon: 'pi pi-user-plus', color: 'warn', link: '/admissions?tab=application' })
+  }
+  if (d.exams) {
+    cards.push({ label: 'Pending Exam Results', value: formatNumber(d.exams.pending_attempts), icon: 'pi pi-graduation-cap', color: 'warn', link: '/examinations?tab=attempts' })
+  }
+  if (d.fees) {
+    cards.push({ label: 'Open Fee Accounts', value: formatNumber(d.fees.open_accounts), icon: 'pi pi-wallet', color: 'success', link: '/fees?tab=accounts' })
+    cards.push({ label: 'Collected (30d)', value: rupee(d.fees.collected_amount ?? 0), icon: 'pi pi-chart-line', color: 'success', link: '/fees?tab=accounts' })
+    cards.push({ label: 'Total Outstanding', value: rupee(d.fees.total_outstanding ?? 0), icon: 'pi pi-money-bill', color: 'danger', link: '/fees?tab=accounts' })
+  }
+  if (d.exams) {
+    cards.push({ label: 'Exam Pass Rate', value: formatPercent(d.exams.passed_attempts, d.exams.total_attempts) + '%', icon: 'pi pi-percentage', color: 'info', link: '/examinations?tab=attempts' })
+  }
+  if (d.certificates) {
+    cards.push({ label: 'Certificates Issued', value: formatNumber(d.certificates.issued_certificates), icon: 'pi pi-verified', color: 'success', link: '/examinations?tab=certificates' })
+  }
+  if (d.pending_workflows) {
+    cards.push({ label: 'Pending Waivers', value: formatNumber(d.pending_workflows.waivers), icon: 'pi pi-file-edit', color: 'warn', link: '/fees?tab=waivers' })
+    cards.push({ label: 'Pending Refunds', value: formatNumber(d.pending_workflows.refunds), icon: 'pi pi-undo', color: 'warn', link: '/fees?tab=refunds' })
+  }
+  if (d.cash_drawers) {
+    cards.push({ label: 'Open Cash Drawers', value: formatNumber(d.cash_drawers.open_drawers), icon: 'pi pi-box', color: 'secondary', link: '/fees?tab=cash' })
+  }
+  return cards
 })
 
 // Admission funnel
@@ -166,7 +192,7 @@ function go(path) {
         </div>
       </div>
 
-      <Card>
+      <Card v-if="data.admissions">
         <template #title>Admission Pipeline</template>
         <template #content>
           <div class="flex flex-column gap-3">
@@ -182,8 +208,8 @@ function go(path) {
         </template>
       </Card>
 
-      <div class="grid">
-        <div class="col-12 lg:col-6">
+      <div v-if="data.admissions || data.fees" class="grid">
+        <div v-if="data.admissions" class="col-12 lg:col-6">
           <Card class="h-full">
             <template #title>SIDH Portal Status</template>
             <template #content>
@@ -198,7 +224,7 @@ function go(path) {
           </Card>
         </div>
 
-        <div class="col-12 lg:col-6">
+        <div v-if="data.fees" class="col-12 lg:col-6">
           <Card class="h-full">
             <template #title>Fee Collection (30 days)</template>
             <template #content>
@@ -226,8 +252,8 @@ function go(path) {
         </div>
       </div>
 
-      <div class="grid">
-        <div class="col-12 lg:col-6">
+      <div v-if="data.exams || data.certificates" class="grid">
+        <div v-if="data.exams" class="col-12 lg:col-6">
           <Card class="h-full">
             <template #title>Exam Results</template>
             <template #content>
@@ -248,7 +274,7 @@ function go(path) {
           </Card>
         </div>
 
-        <div class="col-12 lg:col-6">
+        <div v-if="data.certificates" class="col-12 lg:col-6">
           <Card class="h-full">
             <template #title>Certificates</template>
             <template #content>
@@ -272,17 +298,17 @@ function go(path) {
         </div>
       </div>
 
-      <Card>
+      <Card v-if="data.admissions || data.fees || data.exams">
         <template #title>Recent Activity</template>
         <template #content>
           <Tabs v-model:value="activeTab">
             <TabList>
-              <Tab value="admissions">Recent Admissions</Tab>
-              <Tab value="payments">Recent Payments</Tab>
-              <Tab value="exam_results">Recent Exam Results</Tab>
+              <Tab v-if="data.admissions" value="admissions">Recent Admissions</Tab>
+              <Tab v-if="data.fees" value="payments">Recent Payments</Tab>
+              <Tab v-if="data.exams" value="exam_results">Recent Exam Results</Tab>
             </TabList>
             <TabPanels>
-              <TabPanel value="admissions">
+              <TabPanel v-if="data.admissions" value="admissions">
                 <DataTable :value="data.recent_activity?.admissions || []" responsive-layout="scroll" size="small">
                   <Column header="Application">
                     <template #body="{ data: row }">{{ row.application_number || '#' + row.id }}</template>
@@ -301,7 +327,7 @@ function go(path) {
                   <template #empty>No recent admissions</template>
                 </DataTable>
               </TabPanel>
-              <TabPanel value="payments">
+              <TabPanel v-if="data.fees" value="payments">
                 <DataTable :value="data.recent_activity?.payments || []" responsive-layout="scroll" size="small">
                   <Column field="payment_number" header="Receipt" />
                   <Column field="full_name" header="Trainee" />
@@ -315,7 +341,7 @@ function go(path) {
                   <template #empty>No recent payments</template>
                 </DataTable>
               </TabPanel>
-              <TabPanel value="exam_results">
+              <TabPanel v-if="data.exams" value="exam_results">
                 <DataTable :value="data.recent_activity?.exam_results || []" responsive-layout="scroll" size="small">
                   <Column field="full_name" header="Trainee" />
                   <Column field="batch_code" header="Batch" />

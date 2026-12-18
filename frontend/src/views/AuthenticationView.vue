@@ -27,7 +27,6 @@ const principalDialog = ref(false)
 const principalEmail = ref('')
 const principalUsername = ref('')
 const principalPermissions = ref(principalPermissionChoices.map(([code]) => code))
-const invitationToken = ref('')
 // Shown once only when the server could not email the sign-in details.
 const credentialDialog = ref(false)
 const credentialDetails = ref(null)
@@ -41,7 +40,7 @@ const permissionViews = {
 function requiredView(selected, code) {
   return code === 'institute.view' || selected.some(permission => permissionViews[permission] === code)
 }
-watch([administratorPermissions, editingPermissions], selections => {
+watch([administratorPermissions, editingPermissions, principalPermissions], selections => {
   for (const selected of selections) {
     for (const permission of [...selected]) {
       const view = permissionViews[permission]
@@ -56,6 +55,12 @@ function openAdministrator() {
   administratorPermissions.value = ['institute.view']
   error.value = ''
   grantDialog.value = true
+}
+function resetPrincipalDialog() {
+  principalEmail.value = ''
+  principalUsername.value = ''
+  principalPermissions.value = principalPermissionChoices.map(([code]) => code)
+  error.value = ''
 }
 const route = useRoute()
 const canManage = computed(() => !route.path.startsWith('/ui') && session.permissions.includes('users.manage'))
@@ -105,7 +110,6 @@ async function grantAdministrator() {
 async function invitePrincipal() {
   error.value = ''
   notice.value = ''
-  invitationToken.value = ''
   saving.value = true
   try {
     const result = await apiMutate(principalInvitePath.value, {
@@ -113,8 +117,8 @@ async function invitePrincipal() {
       username: principalUsername.value.trim(),
       permissions: principalPermissions.value,
     })
-    invitationToken.value = result.token
     notice.value = result.message
+    principalDialog.value = false
     await loadMemberships()
   } catch (cause) { error.value = cause.message }
   finally { saving.value = false }
@@ -357,8 +361,8 @@ async function savePermissions() {
       </form>
     </Dialog>
 
-    <Dialog v-model:visible="principalDialog" modal header="Invite or replace Principal" :style="{ width: 'min(720px, 96vw)' }">
-      <form v-if="!invitationToken" class="flex flex-column gap-3" @submit.prevent="invitePrincipal">
+    <Dialog v-model:visible="principalDialog" modal header="Invite or replace Principal" :style="{ width: 'min(720px, 96vw)' }" @hide="resetPrincipalDialog">
+      <form class="flex flex-column gap-3" @submit.prevent="invitePrincipal">
         <p class="mt-0">The current Principal stays active until the new Principal accepts the one-time invitation and sets a password. Permissions apply only to this institute.</p>
         <div class="grid">
           <div class="col-12 flex flex-column gap-2">
@@ -384,16 +388,6 @@ async function savePermissions() {
           <Button label="Create invitation" icon="pi pi-send" type="submit" :loading="saving" />
         </div>
       </form>
-      <div v-else class="flex flex-column gap-3">
-        <Message severity="success" :closable="false" role="status">Invitation created. Deliver this token securely; it is displayed only once and expires in 24 hours.</Message>
-        <div class="flex flex-column gap-2">
-          <label for="principal-token">Invitation token</label>
-          <Textarea id="principal-token" :model-value="invitationToken" rows="3" readonly />
-        </div>
-        <div class="flex justify-content-end">
-          <Button label="Close" severity="secondary" @click="principalDialog = false; invitationToken = ''" />
-        </div>
-      </div>
     </Dialog>
 
     <Dialog v-model:visible="permissionsDialog" modal header="Administrator permissions" :style="{ width: 'min(720px, 96vw)' }">

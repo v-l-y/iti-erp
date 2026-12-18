@@ -24,10 +24,12 @@ try {
 
     $emailService = EmailService::getInstance();
     $select = $db->prepare(
-        "SELECT id, kind, user_id, recipient_email, recipient_name, institute_name, token, attempts
-         FROM email_outbox
-         WHERE status = 'PENDING' AND available_at <= UTC_TIMESTAMP(6)
-         ORDER BY id
+        "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_name, o.institute_name, o.token, o.attempts,
+                u.username
+         FROM email_outbox o
+         LEFT JOIN users u ON u.id = o.user_id
+         WHERE o.status = 'PENDING' AND o.available_at <= UTC_TIMESTAMP(6)
+         ORDER BY o.id
          LIMIT 50"
     );
     $select->execute();
@@ -40,21 +42,26 @@ try {
     );
     $tokenUsable = $db->prepare(
         "SELECT 1 FROM password_reset_tokens
-         WHERE token_hash = UNHEX(?) AND user_id = ? AND token_purpose = 'PASSWORD_RESET'
+         WHERE token_hash = UNHEX(?) AND user_id = ? AND token_purpose = ?
            AND consumed_at IS NULL AND invalidated_at IS NULL AND expires_at > UTC_TIMESTAMP(6)"
     );
 
     foreach ($rows as $row) {
-        if ($row['kind'] !== 'PASSWORD_RESET' || !is_string($row['token']) || $row['token'] === '') {
+        $purpose = match ($row['kind']) {
+            'PASSWORD_RESET' => 'PASSWORD_RESET',
+            'PRINCIPAL_INVITATION', 'STUDENT_ACTIVATION' => 'INVITATION',
+            default => null,
+        };
+        if ($purpose === null || !is_string($row['token']) || $row['token'] === '') {
             $cancel->execute(['Unsupported or empty outbox payload', $row['id']]);
             $counts['cancelled']++;
             continue;
         }
-        // Never send a reset link whose token was superseded, consumed or expired.
-        $tokenUsable->execute([hash('sha256', $row['token']), $row['user_id']]);
+        // Never send a link whose token was superseded, consumed or expired.
+        $tokenUsable->execute([hash('sha256', $row['token']), $row['user_id'], $purpose]);
         if (!$tokenUsable->fetchColumn()) {
             $tokenUsable->closeCursor();
-            $cancel->execute(['Reset code is no longer valid', $row['id']]);
+            $cancel->execute(['Token is no longer valid', $row['id']]);
             $counts['cancelled']++;
             continue;
         }
@@ -72,13 +79,30 @@ try {
             if (!$emailService->isConfigured()) {
                 $error = 'Email service is not configured';
             } else {
-                $sent = $emailService->sendPasswordReset(
-                    $row['recipient_email'],
-                    (string) ($row['recipient_name'] ?? ''),
-                    $row['token'],
-                    30,
-                    $row['institute_name']
-                );
+                $sent = match ($row['kind']) {
+                    'PASSWORD_RESET' => $emailService->sendPasswordReset(
+                        $row['recipient_email'],
+                        (string) ($row['recipient_name'] ?? ''),
+                        $row['token'],
+                        30,
+                        $row['institute_name']
+                    ),
+                    'PRINCIPAL_INVITATION' => $emailService->sendPrincipalInvitation(
+                        $row['recipient_email'],
+                        (string) ($row['recipient_name'] ?? ''),
+                        $row['token'],
+                        24
+                    ),
+                    'STUDENT_ACTIVATION' => $emailService->sendStudentActivation(
+                        $row['recipient_email'],
+                        (string) ($row['recipient_name'] ?? ''),
+                        (string) ($row['username'] ?? ''),
+                        $row['token'],
+                        24,
+                        $row['institute_name']
+                    ),
+                    default => false,
+                };
                 if (!$sent) {
                     $error = 'Email send failed';
                 }

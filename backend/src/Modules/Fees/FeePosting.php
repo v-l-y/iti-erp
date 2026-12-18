@@ -263,27 +263,28 @@ final class FeePosting
 
             $normalized = [];
             $sum = 0;
+            // Prepared once: the same locked charge read runs for every allocated fee head.
+            $chargeQuery = $pdo->prepare(
+                "SELECT c.amount, c.fee_head_id, c.fee_structure_id,
+                    COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p
+                        ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
+                        WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) AS paid,
+                    COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w
+                        ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
+                        WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived,
+                    COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
+                        FROM student_fee_charge_adjustments ad
+                        WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id
+                          AND ad.status = 'APPROVED'), 0) AS adjusted,
+                    COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra JOIN fee_refunds rf
+                        ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
+                        WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0) AS refunded
+                 FROM student_fee_charges c
+                 WHERE c.id = ? AND c.institute_id = ? AND c.student_fee_account_id = ? FOR UPDATE"
+            );
             foreach ($allocations as $chargeId => $cents) {
-                $q = $pdo->prepare(
-                    "SELECT c.amount, c.fee_head_id, c.fee_structure_id,
-                        COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p
-                            ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
-                            WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) AS paid,
-                        COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w
-                            ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
-                            WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived,
-                        COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
-                            FROM student_fee_charge_adjustments ad
-                            WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id
-                              AND ad.status = 'APPROVED'), 0) AS adjusted,
-                        COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra JOIN fee_refunds rf
-                            ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
-                            WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0) AS refunded
-                     FROM student_fee_charges c
-                     WHERE c.id = ? AND c.institute_id = ? AND c.student_fee_account_id = ? FOR UPDATE"
-                );
-                $q->execute([$chargeId, $instituteId, $accountId]);
-                $charge = $q->fetch();
+                $chargeQuery->execute([(int) $chargeId, $instituteId, $accountId]);
+                $charge = $chargeQuery->fetch();
                 if (!$charge) {
                     throw new FeePostingException('PAYMENT_VALIDATION_FAILED', 'Allocation charge does not belong to this account.', 422);
                 }

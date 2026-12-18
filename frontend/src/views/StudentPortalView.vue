@@ -39,23 +39,35 @@ const activeTab = ref(tabFromRoute())
 
 // Each portal tab reads one of the trainee's own records; the server resolves the trainee from the session.
 const readers = {
-  admission: async () => { admission.value = (await apiGet('/api/student/admission')).data },
-  fees: async () => { feeAccounts.value = (await apiGet('/api/student/fee-account')).data || [] },
-  exams: async () => { examResults.value = (await apiGet('/api/student/exam-results')).data || [] },
-  certificates: async () => { certificates.value = (await apiGet('/api/student/certificates')).data || [] },
-  payments: async () => { paymentHistory.value = (await apiGet('/api/student/payment-history')).data || [] },
+  admission: async () => (await apiGet('/api/student/admission')).data,
+  fees: async () => (await apiGet('/api/student/fee-account')).data || [],
+  exams: async () => (await apiGet('/api/student/exam-results')).data || [],
+  certificates: async () => (await apiGet('/api/student/certificates')).data || [],
+  payments: async () => (await apiGet('/api/student/payment-history')).data || [],
 }
+const setters = {
+  admission: value => { admission.value = value },
+  fees: value => { feeAccounts.value = value },
+  exams: value => { examResults.value = value },
+  certificates: value => { certificates.value = value },
+  payments: value => { paymentHistory.value = value },
+}
+let profileVersion = 0
+let tabRequestVersion = 0
 const dashboardErrors = computed(() => Object.entries(tabErrors.value)
   .filter(([name]) => readers[name] && canRead(name))
   .map(([tab, message]) => ({ tab, message })))
 
 async function loadProfile() {
+  const version = ++profileVersion
   error.value = ''
   try {
     const res = await apiGet('/api/student/profile')
+    if (version !== profileVersion) return false
     profile.value = res.data
     return true
   } catch (e) {
+    if (version !== profileVersion) return false
     profile.value = null
     error.value = e.message || 'Failed to load profile'
     return false
@@ -68,7 +80,8 @@ async function loadTabData(tab) {
     return
   }
   // The dashboard summarises the permitted tabs only. Load each section separately so one refusal or
-  // server error leaves the others usable.
+  // server error leaves the others usable. A response from a previous tab switch is ignored.
+  const version = ++tabRequestVersion
   const wanted = tab === 'dashboard'
     ? Object.keys(readers).filter(canRead)
     : [tab].filter(name => readers[name] && canRead(name))
@@ -76,14 +89,17 @@ async function loadTabData(tab) {
   try {
     await Promise.all(wanted.map(async name => {
       try {
-        await readers[name]()
+        const data = await readers[name]()
+        if (version !== tabRequestVersion) return
+        setters[name](data)
         delete tabErrors.value[name]
       } catch (e) {
+        if (version !== tabRequestVersion) return
         tabErrors.value[name] = e.message || 'Failed to load this section.'
       }
     }))
   } finally {
-    loading.value = false
+    if (version === tabRequestVersion) loading.value = false
   }
 }
 

@@ -41,11 +41,19 @@ function openEdit() {
   editing.value = true
 }
 async function save() {
+  if (saving.value) return
   error.value = ''
-  if (!/^[0-9]{6}$/.test(String(form.pin_code || ''))) { error.value = 'PIN code must be 6 digits.'; return }
+  const trimmed = Object.fromEntries(editable.map(item => [item.name, String(form[item.name] ?? '').trim()]))
+  const missing = editable.find(item => item.required && !trimmed[item.name])
+  if (missing) { error.value = `${missing.label} is required.`; return }
+  const fieldErrors = definition.sections[0].validate?.(trimmed) || {}
+  const firstFieldError = Object.values(fieldErrors).find(Boolean)
+  if (firstFieldError) { error.value = firstFieldError; return }
+  if (!/^[0-9]{6}$/.test(trimmed.pin_code)) { error.value = 'PIN code must be 6 digits.'; return }
+  if (trimmed.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed.email)) { error.value = 'Enter a valid email address.'; return }
   saving.value = true
   try {
-    const payload = Object.fromEntries(editable.map(item => [item.name, String(form[item.name] ?? '').trim() || null]))
+    const payload = Object.fromEntries(editable.map(item => [item.name, trimmed[item.name] || null]))
     profile.value = (await apiMutate(`/api/institutes/${instituteId.value}`, payload)).data
     editing.value = false
     notice.value = 'Institute profile updated.'
@@ -93,8 +101,8 @@ async function save() {
         </div>
         <Message v-if="error" severity="error" class="error-notice" :closable="false">{{ error }}</Message>
         <div class="flex justify-content-end gap-2">
-          <Button label="Cancel" severity="secondary" type="button" @click="editing = false" />
-          <Button label="Save profile" icon="pi pi-save" type="submit" :loading="saving" />
+          <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
+          <Button label="Save profile" icon="pi pi-save" type="submit" :loading="saving" :disabled="saving" />
         </div>
       </form>
     </Dialog>

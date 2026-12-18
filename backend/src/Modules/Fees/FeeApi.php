@@ -48,7 +48,6 @@ final class FeeApi extends ApiModule
     public function feeStructures(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'fees.view');
-        $this->expireEndedFeeStructures($this->db, $instituteId);
         $stmt = $this->db->prepare(
             'SELECT f.id, f.cts_trade_id, t.trade_name, f.structure_code, f.structure_name,
                     f.version_no, f.effective_from, f.effective_to, f.status
@@ -147,17 +146,18 @@ final class FeeApi extends ApiModule
     }
 
     /**
-     * Retire ACTIVE structures whose end date has passed. Idempotent, called before a fee-structure read or
-     * activation so the register does not keep showing an expired structure as ACTIVE. Superseded structures
-     * remain usable for the admission-date rule.
+     * Retire ACTIVE structures whose end date has passed. Idempotent, called only inside a state-changing
+     * fee-structure transaction (never on a GET request). Returns the number of structures retired.
+     * Superseded structures remain usable for the admission-date rule.
      */
-    private function expireEndedFeeStructures(PDO $pdo, int $instituteId): void
+    private function expireEndedFeeStructures(PDO $pdo, int $instituteId): int
     {
         $stmt = $pdo->prepare(
             "UPDATE fee_structures SET status = 'INACTIVE'
              WHERE institute_id = ? AND status = 'ACTIVE' AND effective_to IS NOT NULL AND effective_to < ?"
         );
         $stmt->execute([$instituteId, self::todayIst()]);
+        return $stmt->rowCount();
     }
 
     /** Validate and insert the fee-head lines of a structure draft. Call inside the caller's transaction. */
@@ -215,7 +215,9 @@ final class FeeApi extends ApiModule
                 ApiResponse::error('FEE_STRUCTURE_HEAD_INACTIVE', 'This draft uses an inactive fee head. Edit the draft to replace it before activating.', 422);
             }
             // An ENDED ACTIVE structure must not hold the trade's single ACTIVE slot.
-            $this->expireEndedFeeStructures($pdo, $instituteId);
+            if ($this->expireEndedFeeStructures($pdo, $instituteId) > 0) {
+                $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_EXPIRED', 'SUCCESS');
+            }
             $retire = $pdo->prepare(
                 "UPDATE fee_structures SET status = 'INACTIVE'
                  WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE'"

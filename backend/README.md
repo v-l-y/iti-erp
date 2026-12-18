@@ -1,6 +1,6 @@
 # Backend API
 
-PHP 8.2+ API (deployment baseline PHP 8.3) using PDO and the consolidated fresh-install MySQL/MariaDB DDL in `database/schema.sql` (tested on MariaDB 10.4+; see DEPLOYMENT.md). No package dependency or automatic schema modification at request time.
+PHP 8.2+ API (deployment baseline PHP 8.3) using PDO and the consolidated fresh-install MySQL/MariaDB DDL in `database/schema.sql` (tested on MariaDB 10.4+; see DEPLOYMENT.md). The only Composer package is `phpmailer/phpmailer` (see `composer.json`) for the email outbox and account emails; when `vendor/` is absent, `EmailService` falls back to native `mail()`. Run `composer install` in `backend/` where email delivery must use SMTP. The API makes no automatic schema modification at request time.
 
 ## Request flow
 
@@ -10,19 +10,21 @@ PHP 8.2+ API (deployment baseline PHP 8.3) using PDO and the consolidated fresh-
 Request -> Router -> Middleware -> Controller -> PDO database -> JSON response
 ```
 
-The structure stays framework-like without adding a framework or ORM. API/domain code is grouped under class-based modules in `src/Modules/Auth`, `src/Modules/Institute`, `src/Modules/Academic`, and `src/Modules/Fees`. Examination and certificate handlers live under `src/Modules/Academic` (for example `ExaminationApi.php`); there is no separate `Examination` directory. `bootstrap.php` only loads shared classes; it defines no global API helper functions.
+The structure stays framework-like without adding a framework or ORM. API/domain code is grouped under class-based modules in `src/Modules/Auth`, `src/Modules/Institute`, `src/Modules/Academic`, `src/Modules/Student`, `src/Modules/Fees`, and `src/Modules/Core` (audit report). Examination and certificate handlers live under `src/Modules/Academic` (for example `ExaminationApi.php`); there is no separate `Examination` directory. `src/Modules/DashboardApi.php` serves the dashboard summary, and `src/Modules/Academic/BulkOperationsApi.php` serves bulk admission import and bulk fee operations. `bootstrap.php` only loads shared classes; it defines no global API helper functions.
 
 ```text
 backend/
 |-- bin/                 # Trusted CLI bootstrap, recovery fallback and schema upgrade commands
-|-- database/            # MySQL schema
+|-- composer.json        # PHP dependency manifest (phpmailer/phpmailer)
+|-- database/            # MySQL schema and test seed data
 |-- public/              # HTTP entry point and PHP development router
 |-- routes/              # API route groups
+|-- tests/               # PHP test fixtures, data seeds and DB test scripts
 `-- src/
     |-- Controllers/     # Auth, health and module controllers
     |-- Core/            # Kernel, request, router, database and shared services
     |-- Middleware/      # CORS, preflight and session checks
-    |-- Modules/         # Auth, Institute, Academic and Fees logic
+    |-- Modules/         # Auth, Institute, Academic, Student, Core, Fees and the dashboard API
     `-- app.php          # Loads API modules for the HTTP app
 ```
 
@@ -228,7 +230,7 @@ $A create 2025 REGULAR - 2025-10-17 2025-09-01 2026-06-16 "$R25" "July 2026"
 $A status 4 ACTIVE "Session 2025 trainees are in training and the AITT 2026 cycle"
 ```
 
-The test suites are tracked in `frontend/tests` (`e2e-api.mjs`, `e2e-ui.spec.mjs`, `permission-policy.mjs`, `student-test.mjs`) and CI runs them. See `frontend/tests/README.md` for the disposable-database setup. They mutate data, so run them only against a dedicated `iti_erp_test` database, with the API started using `APP_ENV=testing`, `DB_NAME` set to that database, and `TEST_DB_NAME`/`TEST_DB_DISPOSABLE=1` set in the test process. With the API on port 8080 (Vite proxies `/api` there) and `npm run dev` in `frontend`, run `npm run test:api`, `npm run test:permissions`, `npm run test:student` and `npm run test:ui` from `frontend`. The browser test uses Playwright's Chromium installed by Playwright, or the machine's installed Chrome or Edge when configured locally.
+The test suites are tracked in `frontend/tests` (`e2e-api.mjs`, `e2e-ui.spec.mjs`, `permission-policy.mjs`, `student-test.mjs`, `admission-review-client.test.mjs`), and PHP fixtures and data seeds live in `backend/tests` (`seed-4year-test-data.php`, `seed-finished-trainee.php`, `permission-fixtures.php`, `admission-review-fixtures.php`, `admission-review-db-tests.php`). CI (`.github/workflows/ci.yml`) runs PHP lint, the schema check, the frontend build, the API and UI suites, and the permission-policy suite. See `frontend/tests/README.md` for the disposable-database setup. They mutate data, so run them only against a dedicated `iti_erp_test` database, with the API started using `APP_ENV=testing`, `DB_NAME` set to that database, and `TEST_DB_NAME`/`TEST_DB_DISPOSABLE=1` set in the test process. With the API on port 8080 (Vite proxies `/api` there) and `npm run dev` in `frontend`, run `npm run test:api`, `npm run test:permissions`, `npm run test:student` and `npm run test:ui` from `frontend`. The browser test uses Playwright's Chromium installed by Playwright, or the machine's installed Chrome or Edge when configured locally.
 
 ## Remaining contract gaps
 

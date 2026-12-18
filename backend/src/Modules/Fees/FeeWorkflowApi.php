@@ -321,11 +321,16 @@ final class FeeWorkflowApi extends ApiModule
         $decisionReason=$this->decisionReason($body,$decision);
         $pdo->beginTransaction();
         try{
-            $q=$pdo->prepare('SELECT * FROM fee_waivers WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$waiverId,$instituteId]);$w=$q->fetch();
-            if(!$w||$w['status']!=='PENDING'){ $pdo->rollBack();ApiResponse::error('WAIVER_NOT_PENDING','Waiver was not found or is not pending.',409);}
+            // Lock ordering: always take the fee account before the waiver, matching payment/adjustment
+            // and reversal workflows so concurrent approval and payment cannot deadlock.
+            $lookup=$pdo->prepare('SELECT student_fee_account_id FROM fee_waivers WHERE id=? AND institute_id=?');
+            $lookup->execute([$waiverId,$instituteId]);$accountId=(int)$lookup->fetchColumn();
+            if($accountId<1){ $pdo->rollBack();ApiResponse::error('WAIVER_NOT_PENDING','Waiver was not found or is not pending.',409);}
             $postingAccount = $decision === 'APPROVED'
-                ? $this->lockPostingAccount($instituteId, (int)$w['student_fee_account_id'])
+                ? $this->lockPostingAccount($instituteId, $accountId)
                 : null;
+            $q=$pdo->prepare('SELECT * FROM fee_waivers WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$waiverId,$instituteId]);$w=$q->fetch();
+            if(!$w||$w['status']!=='PENDING'||(int)$w['student_fee_account_id']!==$accountId){ $pdo->rollBack();ApiResponse::error('WAIVER_NOT_PENDING','Waiver was not found or is not pending.',409);}
             $waiveCents=Money::parseCents($w['amount']);
             if($decision==='APPROVED'){
                 // The waiver covers the whole fee structure: the server splits it over every unpaid head.

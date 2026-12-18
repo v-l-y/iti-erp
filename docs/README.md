@@ -17,7 +17,7 @@ This index lists the project documentation. All links are relative to this folde
 |---|---|
 | [Project Structure](PROJECT_STRUCTURE.md) | Source layout and documentation map |
 | [API Contract](API_CONTRACT.md) | HTTP conventions, admission controls, lifecycle and shared errors |
-| [Database Structure](DATABASE.md) | Table groups, keys and relationship map (50 tables) |
+| [Database Structure](DATABASE.md) | Table groups, keys and relationship map (58 tables) |
 | [Permissions](PERMISSIONS.md) | Role catalogues, permission codes and boundaries |
 | [Error Codes](ERROR_CODES.md) | Stable API error-code catalogue |
 | [Open Decisions](OPEN_DECISIONS.md) | Unresolved regulatory and business questions |

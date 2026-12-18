@@ -1,6 +1,6 @@
 <script setup>
 import { permissionLabel } from '../lib/permissions'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
@@ -59,7 +59,7 @@ const actionPromptError = ref('')
 const actionPromptReason = ref('')
 const actionSaving = ref(false)
 const detailSections = computed(() => Object.entries(detailRecord.value || {}).filter(([, rows]) => Array.isArray(rows)))
-const previewMode = computed(() => route.path.startsWith('/ui'))
+const previewMode = computed(() => import.meta.env.DEV && route.path.startsWith('/ui'))
 const section = computed(() => module.value.sections.find(item => item.id === selected.value) || module.value.sections[0])
 function isMainFormHeading(group) {
   return /^\d+\./.test(String(group || ''))
@@ -75,7 +75,7 @@ const previewFields = computed(() => section.value.fields.filter(f => {
   return Array.isArray(value) ? value.length > 0 : String(value ?? '').trim() !== ''
 }).map(f => ({ label: f.label, value: Array.isArray(form.value[f.name]) ? JSON.stringify(form.value[f.name]) : String(form.value[f.name]) })))
 // A 'rows' field holds several records of the same shape (for example a trainee's qualifications); its section validates them.
-const rowsGrid = field => ({ gridTemplateColumns: `${field.columns.map(column => `minmax(0, ${column.width || 1}fr)`).join(' ')} 2.5rem` })
+const rowsGrid = field => ({ gridTemplateColumns: `${field.columns.map(column => `minmax(0, ${column.width || 1}fr)`).join(' ')} 2.5rem`, maxWidth: '100%' })
 const endpoint = computed(() => {
   const configured = section.value.endpoint
   return typeof configured === 'function' ? configured(session.activeInstitute?.id) : configured
@@ -98,6 +98,8 @@ const totalRecords = ref(0)
 let pageVersion = 0
 let pagedQuery = ''
 let searchTimer = null
+const optionSearchTimers = {}
+const optionSearchVersions = {}
 const pagedPath = () => `${endpoint.value}${endpoint.value.includes('?') ? '&' : '?'}limit=${PAGE_SIZE}&offset=${firstRow.value}&q=${encodeURIComponent(searchText.value.trim())}`
 async function loadPage() {
   if (!serverPaged.value || !endpoint.value || previewMode.value) return
@@ -135,8 +137,15 @@ const filteredRecords = computed(() => {
   ))
 })
 // deriveValues may return values directly or a promise of them (for example a record loaded on demand).
-watch(() => section.value.deriveValues?.(form.value, referenceOptions.value), values => {
-  if (values && typeof values.then === 'function') values.then(resolved => { if (resolved) Object.assign(form.value, resolved) }).catch(error => { apiError.value = error.message })
+// A slow response is ignored when the form or section has changed since it was requested.
+let deriveVersion = 0
+watch(() => [section.value.deriveValues?.(form.value, referenceOptions.value), section.value.id], ([values, sectionId]) => {
+  const version = ++deriveVersion
+  const isCurrent = () => version === deriveVersion && section.value.id === sectionId
+  if (values && typeof values.then === 'function') values.then(resolved => {
+    if (!isCurrent() || !resolved) return
+    Object.assign(form.value, resolved)
+  }).catch(error => { if (isCurrent()) apiError.value = error.message })
   else if (values) Object.assign(form.value, values)
 })
 // A field's error goes away as soon as that field is changed, instead of staying until the next save.
@@ -351,7 +360,16 @@ watch(() => section.value.fields.filter(field => field.dependentOptions).map(fie
     }
   }
 })
+function clearDebounceTimers() {
+  clearTimeout(searchTimer)
+  for (const key of Object.keys(optionSearchTimers)) {
+    clearTimeout(optionSearchTimers[key])
+    delete optionSearchTimers[key]
+  }
+}
+onBeforeUnmount(clearDebounceTimers)
 watch(() => [props.definition, route.query.tab], () => {
+  clearDebounceTimers()
   const requested = String(route.query.tab || '')
   selected.value = module.value.sections.some(s => s.id === requested) ? requested : module.value.sections[0].id
   dialogVisible.value = false
@@ -415,8 +433,6 @@ watch(dialogVisible, async open => {
 })
 // Server-searched pickers: up to 20 matches per query; the chosen record is kept so the field always shows it.
 const SEARCH_LIMIT = 20
-const optionSearchTimers = {}
-const optionSearchVersions = {}
 async function searchOptions(field, query = '') {
   const source = field.optionsFrom
   const path = typeof source.endpoint === 'function' ? source.endpoint(session.activeInstitute?.id) : source.endpoint
@@ -1000,10 +1016,10 @@ async function submitActionDueDate() {
                 <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
               </div>
               <div v-else-if="field.type==='rows'" :id="section.id+'-'+field.name" class="flex flex-column gap-2" role="group" :aria-labelledby="section.id + '-label-' + field.name">
-                <div class="grid text-xs font-semibold text-color-secondary" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name" class="col">{{ column.label }}</span><span class="col-fixed"></span></div>
-                <div v-for="(item,index) in form[field.name]" :key="index" class="grid align-items-center" :style="rowsGrid(field)" role="group" :aria-label="`${field.rowLabel || 'Row'} ${index+1}`">
+                <div class="grid text-xs font-semibold text-color-secondary w-full min-w-0" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name" class="col min-w-0">{{ column.label }}</span><span class="col-fixed"></span></div>
+                <div v-for="(item,index) in form[field.name]" :key="index" class="grid align-items-center w-full min-w-0" :style="rowsGrid(field)" role="group" :aria-label="`${field.rowLabel || 'Row'} ${index+1}`">
                   <!-- Each cell carries its column name, shown on narrow screens where the header row is hidden. -->
-                  <div v-for="column in field.columns" :key="column.name" class="col flex flex-column gap-1">
+                  <div v-for="column in field.columns" :key="column.name" class="col flex flex-column gap-1 min-w-0">
                     <span class="text-xs text-color-secondary md:hidden" aria-hidden="true">{{ column.label }}</span>
                     <Select v-if="column.type==='select'" v-model="item[column.name]" :options="column.options" option-label="label" option-value="value" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                     <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :input-id="cellId(field, item, column)" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :placeholder="column.label" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
@@ -1100,8 +1116,8 @@ async function submitActionDueDate() {
               <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>
             <div v-else-if="field.type==='rows'" :id="section.id+'-'+field.name" class="flex flex-column gap-2" role="group" :aria-labelledby="section.id + '-label-' + field.name">
-              <div class="grid text-xs font-semibold text-color-secondary" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name" class="col">{{ column.label }}</span><span class="col-fixed"></span></div>
-              <div v-for="(item,index) in form[field.name]" :key="index" class="grid align-items-center" :style="rowsGrid(field)" role="group" :aria-label="`${field.rowLabel || 'Row'} ${index+1}`">
+              <div class="grid text-xs font-semibold text-color-secondary w-full min-w-0" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name" class="col min-w-0">{{ column.label }}</span><span class="col-fixed"></span></div>
+              <div v-for="(item,index) in form[field.name]" :key="index" class="grid align-items-center w-full min-w-0" :style="rowsGrid(field)" role="group" :aria-label="`${field.rowLabel || 'Row'} ${index+1}`">
                 <!-- Each cell carries its column name, shown on narrow screens where the header row is hidden. -->
                 <div v-for="column in field.columns" :key="column.name" class="col flex flex-column gap-1">
                   <span class="text-xs text-color-secondary md:hidden" aria-hidden="true">{{ column.label }}</span>

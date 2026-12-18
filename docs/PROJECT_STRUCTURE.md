@@ -6,23 +6,32 @@ This page describes the source layout. Generated assets, local environment files
 iti-erp/
 |-- README.md
 |-- DEPLOYMENT.md                    # Server, backup, upgrade and Hostinger runbook
+|-- .github/
+|   `-- workflows/ci.yml              # CI: lint, schema check, build and tests
 |-- backend/
 |   |-- .env.example
 |   |-- README.md
+|   |-- composer.json, composer.lock # PHP dependency manifest (PHPMailer)
 |   |-- bin/                         # Trusted CLI commands and upgrade scripts
-|   |-- database/schema.sql          # Consolidated MySQL DDL (50 tables)
+|   |-- database/
+|   |   |-- schema.sql               # Consolidated MySQL DDL (58 tables)
+|   |   `-- seed-test-data.sql       # Test master data for the API suites
 |   |-- public/                      # HTTP entry point and PHP dev router
 |   |-- routes/api.php               # API route definitions
+|   |-- tests/                       # PHP fixtures, seeds and DB test scripts
 |   `-- src/
 |       |-- app.php                  # Loads shared code and module classes
 |       |-- Controllers/             # Auth, health and module dispatch
 |       |-- Core/                    # Request, router, kernel, DB and helpers
 |       |-- Middleware/              # CORS, preflight and session checks
 |       `-- Modules/
-|           |-- Auth/                # Login, recovery and account lifecycle
-|           |-- Institute/           # Setup, core records and membership
-|           |-- Academic/            # Batch, admission and examination workflows
-|           `-- Fees/                # Fee setup, posting and read workflows
+|           |-- Auth/                # Login, recovery, student login and account lifecycle
+|           |-- Core/                # Audit report API
+|           |-- DashboardApi.php     # Dashboard summary API
+|           |-- Institute/           # Setup, core records, membership, certificate authorities
+|           |-- Academic/            # Batch, admission, bulk operations, examination and reports
+|           |-- Student/             # Student portal API
+|           `-- Fees/                # Fee setup, posting, workflow and read APIs
 |-- deploy/
 |   `-- hostinger/                   # Package builder, deploy sync and .htaccess files
 |-- docs/
@@ -43,8 +52,9 @@ iti-erp/
     |-- .env.example
     |-- README.md
     |-- index.html
-    |-- package.json
+    |-- package.json, playwright.config.mjs
     |-- vite.config.js
+    |-- tests/                   # API, UI, permission, student and client tests
     `-- src/
         |-- App.vue, main.js         # App bootstrap
         |-- router.js, navigation.js # Routes and navigation
@@ -56,7 +66,7 @@ iti-erp/
 
 ## Request path
 
-`backend/public/index.php` loads `src/app.php` and `routes/api.php`. `ApiKernel` prepares the request, matches routes from `ApiRoutes`, applies middleware, and dispatches to controllers and module APIs. Shared request, response, security, validation, audit, authorization and database services live in `src/Core`. Trusted CLI scripts live in `backend/bin/`.
+`backend/public/index.php` loads `src/app.php` and `routes/api.php`. `ApiKernel` prepares the request, matches routes from `ApiRoutes`, applies middleware, and dispatches to controllers and module APIs. Shared request, response, security, validation, audit, authorization and database services live in `src/Core`. Trusted CLI scripts live in `backend/bin/`. Test suites and fixtures live in `frontend/tests/` and `backend/tests/`; CI runs the lint, schema check, build and test jobs from `.github/workflows/ci.yml`.
 
 ## Documentation rules
 

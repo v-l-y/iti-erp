@@ -52,7 +52,7 @@ const getStatusColor = (status) => {
 const planningSeverity = status => ['CONFIRMED', 'COMPLETED'].includes(status) ? 'success' : 'info'
 function go(path, batchId, extraQuery = {}) {
   const target = router.resolve({ path: prefix.value + path, query: { ...extraQuery, batch_id: batchId } }).href
-  window.open(target, '_blank')
+  window.open(target, '_blank', 'noopener,noreferrer')
 }
 
 const enrichedBatches = computed(() => {

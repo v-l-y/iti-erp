@@ -29,9 +29,16 @@ import Tag from 'primevue/tag'
 import Textarea from 'primevue/textarea'
 import App from './App.vue'
 import router from './router'
+import { setUnauthorizedHandler } from './lib/api'
+import { clearSession } from './lib/session'
 import 'primeicons/primeicons.css'
 import 'primeflex/primeflex.css'
 import './styles.css'
+
+setUnauthorizedHandler(() => {
+  clearSession()
+  if (router.currentRoute.value.path !== '/login') router.replace('/login')
+})
 
 const app = createApp(App)
 app.use(router)

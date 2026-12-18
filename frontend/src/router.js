@@ -46,7 +46,8 @@ const router = createRouter({
     // Links in emails sent before 10.12.2026 used these paths with ?token=…; open the matching login form.
     { path: '/activate', redirect: to => ({ path: '/login', query: {}, hash: `#invite_token=${encodeURIComponent(String(to.query.token || ''))}` }) },
     { path: '/reset-password', redirect: to => ({ path: '/login', query: {}, hash: `#reset_token=${encodeURIComponent(String(to.query.token || ''))}` }) },
-    { path: '/ui', component: AppShell, children: workspaceChildren() },
+    // The blueprint preview is available only in a development build and still needs a signed-in session.
+    ...(import.meta.env.DEV ? [{ path: '/ui', component: AppShell, meta: { requiresAuth: true }, children: workspaceChildren() }] : []),
     { path: '/app', component: AppShell, meta: { requiresAuth: true }, children: workspaceChildren() },
     { path: '/:pathMatch(.*)*', component: NotFoundView },
   ],
@@ -57,6 +58,7 @@ router.beforeEach(async (to) => {
   const authenticated = await refreshSession(session.activeInstitute?.id)
   if (!authenticated) {
     if (session.status === 'password_change') return { path: '/login', query: { password: 'change' } }
+    if (session.user && session.status === 'authenticated') return true
     return { path: '/login', query: session.status === 'unavailable' ? { backend: 'unavailable' } : {} }
   }
   // A trainee account works only in the student portal; staff screens would only answer "no permission".

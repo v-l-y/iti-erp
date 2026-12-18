@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { apiGet } from './api'
+import { apiGet, clearCsrfToken } from './api'
 
 export const session = reactive({
   user: null,
@@ -12,6 +12,7 @@ export const session = reactive({
 })
 
 export function clearSession() {
+  clearCsrfToken()
   session.user = null
   session.institutes = []
   session.activeInstitute = null
@@ -35,9 +36,21 @@ export async function refreshSession(instituteId = null) {
     session.status = 'authenticated'
     return true
   } catch (error) {
+    if (error.status === 401 || error.code === 'PASSWORD_CHANGE_REQUIRED') {
+      clearSession()
+      if (error.code === 'PASSWORD_CHANGE_REQUIRED') session.status = 'password_change'
+      return false
+    }
+    if (error.status === 403) {
+      // Selecting an institute the account cannot access fails without discarding the current session.
+      return false
+    }
+    if (session.user) {
+      // Transient network/server failure: keep the signed-in session for the current view.
+      return true
+    }
     clearSession()
-    if (error.code === 'PASSWORD_CHANGE_REQUIRED') session.status = 'password_change'
-    else if (error.status !== 401) session.status = 'unavailable'
+    session.status = 'unavailable'
     return false
   }
 }

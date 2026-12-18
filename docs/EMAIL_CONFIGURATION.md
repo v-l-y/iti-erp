@@ -161,15 +161,15 @@ openssl s_client -connect smtp.hostinger.com:465 -crlf
 
 ## Production Deployment Notes
 
-### Password-reset outbox worker
+### Email outbox worker
 
-Password-reset emails are queued in `email_outbox` and sent by a CLI worker. Add this cron job (every minute):
+Password-reset, student activation and principal invitation emails are queued in `email_outbox` and sent by a CLI worker. A cron job is required on the server to process the outbox. Add this cron job (every minute):
 
 ```sh
 * * * * * cd /path/to/backend && php bin/send-email-outbox.php >> /var/log/iti-email-outbox.log 2>&1
 ```
 
-The worker retries temporary failures and discards links that were superseded, consumed or expired. Without the cron, reset emails remain queued and users receive no reset link. Student activation links are sent directly when the login is created.
+The worker retries temporary failures and discards links that were superseded, consumed or expired. Without the cron, reset, activation and invitation emails remain queued and users receive no link.
 
 ### For Hostinger Shared Hosting:
 1. The `.env` file must be placed at: `public_html/api/public/internal/.env`

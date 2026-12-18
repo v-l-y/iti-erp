@@ -4,11 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { canSee, clearSession, refreshSession, session } from '../lib/session'
 import { apiLogout } from '../lib/api'
 import { supportMailto } from '../lib/support'
-import { navigationGroups, currentNavigation } from '../navigation'
+import { navigationGroups, currentNavigation, navigationFor } from '../navigation'
 
 const route = useRoute()
 const router = useRouter()
-const previewMode = computed(() => route.path.startsWith('/ui'))
+// The blueprint preview exists only in a development build.
+const previewMode = computed(() => import.meta.env.DEV && route.path.startsWith('/ui'))
 // The student portal is a student-only workspace; do not offer it to staff roles.
 const studentNavigationVisible = computed(() => previewMode.value || session.role === 'STUDENT')
 const visibleNavigationGroups = computed(() => navigationGroups
@@ -16,6 +17,7 @@ const visibleNavigationGroups = computed(() => navigationGroups
   .map(group => ({ ...group, items: group.items.filter(item => previewMode.value || (canSee(item) && !(item.staffOnly && session.role === 'STUDENT'))) }))
   .filter(group => group.items.length))
 const mobileOpen = ref(false)
+const switchingInstitute = ref(false)
 const signingOut = ref(false)
 const signOutError = ref('')
 const instituteName = computed(() => session.activeInstitute?.official_name || session.activeInstitute?.name || 'Institute workspace')
@@ -47,8 +49,32 @@ function follow(navigate, event) {
   navigate(event)
 }
 async function switchInstitute(id) {
-  const ok = await refreshSession(Number(id))
-  if (!ok) await router.replace('/login?backend=unavailable')
+  if (switchingInstitute.value || !id) return
+  switchingInstitute.value = true
+  const base = previewMode.value ? '/ui' : '/app'
+  try {
+    const ok = await refreshSession(Number(id))
+    if (!ok) {
+      // 403 or a transient network failure keeps the signed-in session where it is.
+      if (session.user && session.status === 'authenticated') return
+      if (session.status === 'password_change') await router.replace({ path: '/login', query: { password: 'change' } })
+      else await router.replace({ path: '/login', query: session.status === 'unavailable' ? { backend: 'unavailable' } : {} })
+      return
+    }
+    // The new membership may have a different role or permissions: repeat the router guards.
+    if (session.role === 'STUDENT') {
+      if (!route.meta.studentOnly) await router.replace(base + '/student-portal')
+      return
+    }
+    if (route.meta.studentOnly) {
+      await router.replace(base)
+      return
+    }
+    const items = navigationFor(route.path)
+    if (items.length && !items.some(canSee)) await router.replace(base)
+  } finally {
+    switchingInstitute.value = false
+  }
 }
 async function signOut() {
   if (signingOut.value) return
@@ -133,8 +159,8 @@ async function signOut() {
     </Drawer>
 
     <div class="flex-1 flex flex-column min-w-0">
-      <header class="flex align-items-center justify-content-between gap-2 px-3 py-2 surface-card border-bottom-1 surface-border" style="position: sticky; top: 0; z-index: 10;">
-        <div class="flex align-items-center gap-2 min-w-0">
+      <header class="flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 surface-card border-bottom-1 surface-border" style="position: sticky; top: 0; z-index: 10;">
+        <div class="flex flex-wrap align-items-center gap-2 min-w-0">
           <Button class="md:hidden" icon="pi pi-bars" text rounded aria-label="Toggle menu" @click="mobileOpen = true" />
           <Breadcrumb :home="breadcrumbHome" :model="breadcrumbItems" class="border-none p-0" />
           <Select
@@ -145,12 +171,13 @@ async function signOut() {
             option-label="official_name"
             option-value="id"
             aria-label="Active institute"
-            style="min-width: 14rem;"
+            :disabled="switchingInstitute"
+            style="min-width: 14rem; max-width: 100%;"
             @update:model-value="switchInstitute"
           />
           <span v-else class="institute-name text-color-secondary text-sm white-space-nowrap overflow-hidden text-overflow-ellipsis hidden lg:inline-block">{{ instituteName }}</span>
         </div>
-        <div class="flex align-items-center gap-2">
+        <div class="flex flex-wrap align-items-center gap-2">
           <Tag class="hidden sm:inline-flex" :value="statusValue" :severity="statusSeverity" />
           <Tag class="role-chip" :value="roleLabel" severity="secondary" />
           <Button

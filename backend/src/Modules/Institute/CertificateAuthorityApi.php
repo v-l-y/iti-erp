@@ -80,88 +80,94 @@ final class CertificateAuthorityApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'institute.manage');
 
         $body = $this->validatedBody();
-
-        $existingQuery = $this->db->prepare(
-            'SELECT category, authority_name, authority_code, designation, district, state, is_active, valid_from, valid_to, notes
-             FROM certificate_issuing_authorities WHERE id = ? AND institute_id = ?'
-        );
-        $existingQuery->execute([$authorityId, $instituteId]);
-        $existing = $existingQuery->fetch(PDO::FETCH_ASSOC);
-        if (!$existing) {
-            ApiResponse::error('AUTHORITY_NOT_FOUND', 'Certificate authority not found.', 404);
-        }
-
-        // Category is fixed for an existing authority; only the create payload selects it.
-        $updates = [];
-        $params = [];
-
-        if (array_key_exists('authority_name', $body)) {
-            $updates[] = 'authority_name = ?';
-            $params[] = $this->requiredText($body['authority_name'], 200);
-        }
-        if (array_key_exists('authority_code', $body)) {
-            $updates[] = 'authority_code = ?';
-            $params[] = $this->nullableText($body['authority_code'], 50);
-        }
-        if (array_key_exists('designation', $body)) {
-            $updates[] = 'designation = ?';
-            $params[] = $this->nullableText($body['designation'], 100);
-        }
-        if (array_key_exists('district', $body)) {
-            $updates[] = 'district = ?';
-            $params[] = $this->nullableText($body['district'], 100);
-        }
-        if (array_key_exists('state', $body)) {
-            $updates[] = 'state = ?';
-            $params[] = $this->stateValue($body['state']);
-        }
-        if (array_key_exists('is_active', $body)) {
-            $updates[] = 'is_active = ?';
-            $params[] = $this->booleanValue($body['is_active']) ? 1 : 0;
-        }
-        if (array_key_exists('valid_from', $body) || array_key_exists('valid_to', $body)) {
-            $validFrom = array_key_exists('valid_from', $body)
-                ? $this->requiredDate($body['valid_from'])
-                : (string) $existing['valid_from'];
-            $validTo = array_key_exists('valid_to', $body)
-                ? $this->nullableDate($body['valid_to'])
-                : ($existing['valid_to'] === null ? null : (string) $existing['valid_to']);
-            $this->assertDateRange($validFrom, $validTo);
-            if (array_key_exists('valid_from', $body)) {
-                $updates[] = 'valid_from = ?';
-                $params[] = $validFrom;
-            }
-            if (array_key_exists('valid_to', $body)) {
-                $updates[] = 'valid_to = ?';
-                $params[] = $validTo;
-            }
-        }
-        if (array_key_exists('notes', $body)) {
-            $updates[] = 'notes = ?';
-            $params[] = $this->nullableNotes($body['notes']);
-        }
-
-        if ($updates === []) {
-            ApiResponse::error('VALIDATION_FAILED', 'No fields to update.', 422);
-        }
-
-        $params[] = $authorityId;
-        $params[] = $instituteId;
-
-        $sql = 'UPDATE certificate_issuing_authorities SET ' . implode(', ', $updates) . ' WHERE id = ? AND institute_id = ?';
-
+        $pdo = $this->db;
+        $pdo->beginTransaction();
         try {
-            $stmt = $this->db->prepare($sql);
+            $existingQuery = $pdo->prepare(
+                'SELECT category, authority_name, authority_code, designation, district, state, is_active, valid_from, valid_to, notes
+                 FROM certificate_issuing_authorities WHERE id = ? AND institute_id = ? FOR UPDATE'
+            );
+            $existingQuery->execute([$authorityId, $instituteId]);
+            $existing = $existingQuery->fetch(PDO::FETCH_ASSOC);
+            if (!$existing) {
+                $pdo->rollBack();
+                ApiResponse::error('AUTHORITY_NOT_FOUND', 'Certificate authority not found.', 404);
+            }
+
+            // Category is fixed for an existing authority; only the create payload selects it.
+            $updates = [];
+            $params = [];
+
+            if (array_key_exists('authority_name', $body)) {
+                $updates[] = 'authority_name = ?';
+                $params[] = $this->requiredText($body['authority_name'], 200);
+            }
+            if (array_key_exists('authority_code', $body)) {
+                $updates[] = 'authority_code = ?';
+                $params[] = $this->nullableText($body['authority_code'], 50);
+            }
+            if (array_key_exists('designation', $body)) {
+                $updates[] = 'designation = ?';
+                $params[] = $this->nullableText($body['designation'], 100);
+            }
+            if (array_key_exists('district', $body)) {
+                $updates[] = 'district = ?';
+                $params[] = $this->nullableText($body['district'], 100);
+            }
+            if (array_key_exists('state', $body)) {
+                $updates[] = 'state = ?';
+                $params[] = $this->stateValue($body['state']);
+            }
+            if (array_key_exists('is_active', $body)) {
+                $updates[] = 'is_active = ?';
+                $params[] = $this->booleanValue($body['is_active']) ? 1 : 0;
+            }
+            if (array_key_exists('valid_from', $body) || array_key_exists('valid_to', $body)) {
+                $validFrom = array_key_exists('valid_from', $body)
+                    ? $this->requiredDate($body['valid_from'])
+                    : (string) $existing['valid_from'];
+                $validTo = array_key_exists('valid_to', $body)
+                    ? $this->nullableDate($body['valid_to'])
+                    : ($existing['valid_to'] === null ? null : (string) $existing['valid_to']);
+                $this->assertDateRange($validFrom, $validTo);
+                if (array_key_exists('valid_from', $body)) {
+                    $updates[] = 'valid_from = ?';
+                    $params[] = $validFrom;
+                }
+                if (array_key_exists('valid_to', $body)) {
+                    $updates[] = 'valid_to = ?';
+                    $params[] = $validTo;
+                }
+            }
+            if (array_key_exists('notes', $body)) {
+                $updates[] = 'notes = ?';
+                $params[] = $this->nullableNotes($body['notes']);
+            }
+
+            if ($updates === []) {
+                $pdo->rollBack();
+                ApiResponse::error('VALIDATION_FAILED', 'No fields to update.', 422);
+            }
+
+            $params[] = $authorityId;
+            $params[] = $instituteId;
+
+            $sql = 'UPDATE certificate_issuing_authorities SET ' . implode(', ', $updates) . ' WHERE id = ? AND institute_id = ?';
+            $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             // A no-op update reports rowCount() 0 on MySQL; existence was checked above, so do not turn it into a 404.
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_UPDATED', 'SUCCESS');
+            $pdo->commit();
         } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
                 ApiResponse::error('AUTHORITY_EXISTS', 'This authority already exists for this category.', 409);
             }
             throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
         }
-
-        $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_UPDATED', 'SUCCESS');
         ApiResponse::json(['ok' => true]);
     }
 
@@ -170,20 +176,45 @@ final class CertificateAuthorityApi extends ApiModule
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'institute.manage');
 
-        // Check if authority is in use
-        $check = $this->db->prepare("SELECT 1 FROM admissions WHERE bc_ebc_certificate_authority_id = ? AND institute_id = ? LIMIT 1");
-        $check->execute([$authorityId, $instituteId]);
-        if ($check->fetchColumn()) {
-            ApiResponse::error('AUTHORITY_IN_USE', 'Cannot delete: authority is referenced by admissions.', 409);
-        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $lock = $pdo->prepare(
+                'SELECT id FROM certificate_issuing_authorities WHERE id = ? AND institute_id = ? FOR UPDATE'
+            );
+            $lock->execute([$authorityId, $instituteId]);
+            if (!$lock->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('AUTHORITY_NOT_FOUND', 'Certificate authority not found.', 404);
+            }
 
-        $stmt = $this->db->prepare("DELETE FROM certificate_issuing_authorities WHERE id = ? AND institute_id = ?");
-        $stmt->execute([$authorityId, $instituteId]);
-        if ($stmt->rowCount() === 0) {
-            ApiResponse::error('AUTHORITY_NOT_FOUND', 'Certificate authority not found.', 404);
-        }
+            // Check if authority is in use while the authority row is locked.
+            $check = $pdo->prepare(
+                'SELECT 1 FROM admissions
+                 WHERE bc_ebc_certificate_authority_id = ? AND institute_id = ? LIMIT 1 FOR UPDATE'
+            );
+            $check->execute([$authorityId, $instituteId]);
+            if ($check->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('AUTHORITY_IN_USE', 'Cannot delete: authority is referenced by admissions.', 409);
+            }
 
-        $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_DELETED', 'SUCCESS');
+            $stmt = $pdo->prepare("DELETE FROM certificate_issuing_authorities WHERE id = ? AND institute_id = ?");
+            $stmt->execute([$authorityId, $instituteId]);
+            if ($stmt->rowCount() === 0) {
+                $pdo->rollBack();
+                ApiResponse::error('AUTHORITY_NOT_FOUND', 'Certificate authority not found.', 404);
+            }
+
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_DELETED', 'SUCCESS');
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
         ApiResponse::json(['ok' => true]);
     }
 
@@ -192,6 +223,9 @@ final class CertificateAuthorityApi extends ApiModule
      */
     private function invalid(): never
     {
+        if ($this->db->inTransaction()) {
+            $this->db->rollBack();
+        }
         ApiResponse::error('VALIDATION_FAILED', 'Certificate authority details are invalid.', 422);
     }
 

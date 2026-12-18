@@ -69,6 +69,12 @@ final class AccountLifecycleApi extends ApiModule
             ApiResponse::error('PASSWORD_POLICY_FAILED', 'Password must contain at least 12 characters.', 422);
         }
 
+        // Per-IP named lock: parallel activation attempts from one address run one at a time.
+        $locks = $this->acquireIpLock('iti-activate-ip:');
+        if ($locks === null) {
+            ApiResponse::error('TOO_MANY_REQUESTS', 'Too many attempts. Try again shortly.', 429);
+        }
+        try {
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
@@ -89,6 +95,7 @@ final class AccountLifecycleApi extends ApiModule
             $invite = $query->fetch();
             if (!$invite || $invite['status'] !== 'INVITED') {
                 $pdo->rollBack();
+                $this->releaseNamedLocks($locks);
                 ApiResponse::error('INVALID_INVITATION', 'Invitation is invalid or expired.', 400);
             }
 
@@ -179,6 +186,11 @@ final class AccountLifecycleApi extends ApiModule
             }
             throw $error;
         }
+        } catch (Throwable $error) {
+            $this->releaseNamedLocks($locks);
+            throw $error;
+        }
+        $this->releaseNamedLocks($locks);
 
         ApiResponse::json(['ok' => true]);
     }
@@ -218,15 +230,25 @@ final class AccountLifecycleApi extends ApiModule
             $locks[] = $lockName;
         }
         if ($allowed) {
-            $counts = $this->db->prepare(
-                "SELECT COALESCE(SUM(normalized_identifier_hash = ?), 0) AS identifier_count,
-                        COALESCE(SUM(? IS NOT NULL AND ip_address = ?), 0) AS ip_count
-                 FROM auth_password_reset_attempts
-                 WHERE attempted_at >= UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE"
+            // Each lookup uses its own composite index and stops after the threshold instead of
+            // aggregating every attempt in the 15-minute window.
+            $identifierAttempts = $this->db->prepare(
+                'SELECT 1 FROM auth_password_reset_attempts
+                 WHERE normalized_identifier_hash = ? AND attempted_at >= UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE
+                 LIMIT 3'
             );
-            $counts->execute([$identifierHash, $ip, $ip]);
-            $attempts = $counts->fetch();
-            if ((int) $attempts['identifier_count'] >= 3 || (int) $attempts['ip_count'] >= 20) {
+            $identifierAttempts->execute([$identifierHash]);
+            $throttled = count($identifierAttempts->fetchAll(PDO::FETCH_COLUMN)) >= 3;
+            if (!$throttled && $ip !== null) {
+                $ipAttempts = $this->db->prepare(
+                    'SELECT 1 FROM auth_password_reset_attempts
+                     WHERE ip_address = ? AND attempted_at >= UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE
+                     LIMIT 20'
+                );
+                $ipAttempts->execute([$ip]);
+                $throttled = count($ipAttempts->fetchAll(PDO::FETCH_COLUMN)) >= 20;
+            }
+            if ($throttled) {
                 $allowed = false;
             } else {
                 $this->db->prepare(
@@ -311,6 +333,11 @@ final class AccountLifecycleApi extends ApiModule
         if(!PasswordPolicy::isValid($password))
             ApiResponse::error('PASSWORD_POLICY_FAILED','Password must contain at least 12 characters.',422);
 
+        // Per-IP named lock: parallel reset completions from one address run one at a time.
+        $locks=$this->acquireIpLock('iti-reset-ip:');
+        if($locks===null)
+            ApiResponse::error('TOO_MANY_REQUESTS','Too many attempts. Try again shortly.',429);
+        try{
         $pdo=$this->db;$pdo->beginTransaction();
         try{
             $q=$pdo->prepare(
@@ -323,7 +350,7 @@ final class AccountLifecycleApi extends ApiModule
             );
             $q->execute([hash('sha256',$token)]);$row=$q->fetch();
             if(!$row||$row['status']!=='ACTIVE'){
-                $pdo->rollBack();ApiResponse::error('INVALID_RESET_TOKEN','Reset token or password is invalid.',400);
+                $pdo->rollBack();$this->releaseNamedLocks($locks);ApiResponse::error('INVALID_RESET_TOKEN','Reset token or password is invalid.',400);
             }
             $update=$pdo->prepare('UPDATE users SET password_hash=?,must_change_password=0,password_changed_at=UTC_TIMESTAMP(6),auth_version=auth_version+1 WHERE id=? AND status=\'ACTIVE\'');
             $update->execute([password_hash($password,PASSWORD_ARGON2ID),$row['user_id']]);
@@ -337,8 +364,23 @@ final class AccountLifecycleApi extends ApiModule
             if($pdo->inTransaction())$pdo->rollBack();
             throw $error;
         }
+        }catch(Throwable $error){
+            $this->releaseNamedLocks($locks);
+            throw $error;
+        }
+        $this->releaseNamedLocks($locks);
         $this->security->clearSessionCookie();
         ApiResponse::json(['ok'=>true]);
+    }
+
+    /** @return list<string>|null lock names, or null when another request from this IP holds the lock */
+    private function acquireIpLock(string $prefix): ?array
+    {
+        $ip = $this->security->ipBinary();
+        $name = $prefix . ($ip === null ? 'none' : substr(hash('sha256', $ip), 0, 40));
+        $lock = $this->db->prepare('SELECT GET_LOCK(?, 5)');
+        $lock->execute([$name]);
+        return (int) $lock->fetchColumn() === 1 ? [$name] : null;
     }
 
     /** @param list<string> $locks */

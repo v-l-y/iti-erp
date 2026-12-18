@@ -258,6 +258,9 @@ final class BulkOperationsApi extends ApiModule
     public function processBulkOperation(array $session, int $instituteId, int $operationId): never
     {
         $this->security->csrfGuard($session);
+        // Pre-auth: the caller must hold at least one bulk permission before an operation is looked up,
+        // so a non-member cannot probe operation IDs through OPERATION_NOT_FOUND.
+        $this->authorizeInstituteAny($session, $instituteId, ['admission.manage', 'fees.manage']);
         // Permission depends on operation type. The conditional claim below is the atomic gate.
         $opStmt = $this->db->prepare("SELECT * FROM bulk_operations WHERE id = ? AND institute_id = ?");
         $opStmt->execute([$operationId, $instituteId]);
@@ -326,7 +329,7 @@ final class BulkOperationsApi extends ApiModule
             $interrupted = ($item['status'] ?? '') === 'PROCESSING';
             
             try {
-                $input = json_decode($item['input_data'], true);
+                $input = json_decode($item['input_data'], true, 512, JSON_THROW_ON_ERROR);
                 if (!is_array($input)) throw new InvalidArgumentException('The stored row data is not valid JSON.');
 
                 $createdId = null;
@@ -346,7 +349,7 @@ final class BulkOperationsApi extends ApiModule
                 
                 if ($result['success']) {
                     $this->db->prepare("UPDATE bulk_operation_items SET status = 'SUCCESS', result_data = ?, created_record_id = ?, created_record_type = ?, processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ? AND status = 'PROCESSING'")
-                        ->execute([json_encode($result['data'] ?? []), $result['data']['id'] ?? null, $result['data']['type'] ?? null, $item['id'], $operationId]);
+                        ->execute([json_encode($result['data'] ?? [], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $result['data']['id'] ?? null, $result['data']['type'] ?? null, $item['id'], $operationId]);
                 } else {
                     throw new Exception($result['error']);
                 }
@@ -783,7 +786,7 @@ final class BulkOperationsApi extends ApiModule
                 "INSERT INTO bulk_operation_items (bulk_operation_id, row_number, input_data, status) VALUES (?, ?, ?, 'PENDING')"
             );
             foreach ($payments as $index => $payment) {
-                $itemStmt->execute([$operationId, $index + 1, json_encode($payment)]);
+                $itemStmt->execute([$operationId, $index + 1, json_encode($payment, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
             }
             
             $this->db->commit();
@@ -831,7 +834,7 @@ final class BulkOperationsApi extends ApiModule
                 "INSERT INTO bulk_operation_items (bulk_operation_id, row_number, input_data, status) VALUES (?, ?, ?, 'PENDING')"
             );
             foreach ($requests as $index => $request) {
-                $itemStmt->execute([$operationId, $index + 1, json_encode($request)]);
+                $itemStmt->execute([$operationId, $index + 1, json_encode($request, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
             }
             
             $this->db->commit();
@@ -890,7 +893,7 @@ final class BulkOperationsApi extends ApiModule
         $stmt = $this->db->prepare($sql);
         $stmt->execute(array_merge([$instituteId], $params));
         ApiResponse::json(['data' => array_map(static function (array $row): array {
-            $row['input_data'] = json_decode((string) $row['input_data'], true);
+            $row['input_data'] = json_decode((string) $row['input_data'], true, 512, JSON_THROW_ON_ERROR);
             unset($row['input_data']['uid_cipher']);
             return $row;
         }, $stmt->fetchAll())]);

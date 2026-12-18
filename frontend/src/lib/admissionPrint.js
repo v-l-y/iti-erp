@@ -198,6 +198,7 @@ export function admissionFormHtml(d) {
 export function printAdmissionForm(d) {
   const tab = window.open('', '_blank')
   if (!tab) return false
+  tab.opener = null
   tab.document.open()
   tab.document.write(admissionFormHtml(d))
   tab.document.close()

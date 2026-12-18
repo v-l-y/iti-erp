@@ -7,11 +7,29 @@ final class AuditReportApi extends ApiModule
 {
     public function getAuditReport(array $session, int $instituteId): never
     {
-        $this->authorizeInstitute($session, $instituteId, 'institute.view');
+        $this->authorizeInstitute($session, $instituteId, 'users.manage');
+        $userId = (int) $session['user_id'];
+        $canFees = $this->instituteAuthorizer->allows($userId, $instituteId, 'fees.sensitive');
+        $canExams = $this->instituteAuthorizer->allows($userId, $instituteId, 'examination.correct');
+        $canCerts = $this->instituteAuthorizer->allows($userId, $instituteId, 'certificate.issue');
         $pdo = $this->db;
 
+        // Keep domain-specific audit rows out of every report section unless the caller holds
+        // the corresponding domain permission. Permission changes and login history are covered
+        // by the Principal-only users.manage gate above.
+        $visibility = [];
+        if (!$canFees) {
+            $visibility[] = "a.event_code NOT LIKE 'FEE!%' ESCAPE '!' AND a.event_code NOT IN ('DUE_DATE_CHANGED','CASH_DRAWER_OPENED','CASH_DRAWER_CLOSED','CASH_DRAWER_ADJUSTED')";
+        }
+        if (!$canExams) {
+            $visibility[] = "a.event_code NOT IN ('EXAM_ATTEMPT_RECORDED','EXAM_RESULT_CORRECTED')";
+        }
+        if (!$canCerts) {
+            $visibility[] = "a.event_code NOT IN ('CERTIFICATE_DRAFT_SAVED','CERTIFICATE_ISSUED')";
+        }
+
         // Build WHERE clause with filters
-        $where = ['a.institute_id = ?'];
+        $where = array_merge(['a.institute_id = ?'], $visibility);
         $params = [$instituteId];
 
         $eventCode = $this->request->query('event_code');
@@ -30,17 +48,27 @@ final class AuditReportApi extends ApiModule
 
         $dateFrom = $this->request->query('date_from');
         if ($dateFrom && DateValue::isValid($dateFrom)) {
-            $where[] = 'DATE(a.occurred_at) >= ?'; $params[] = $dateFrom;
+            // Report dates are IST calendar dates; occurred_at is stored in UTC, so compare timestamp ranges.
+            $fromUtc = (new DateTimeImmutable($dateFrom . ' 00:00:00', new DateTimeZone('Asia/Kolkata')))
+                ->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+            $where[] = 'a.occurred_at >= ?'; $params[] = $fromUtc;
         }
 
         $dateTo = $this->request->query('date_to');
         if ($dateTo && DateValue::isValid($dateTo)) {
-            $where[] = 'DATE(a.occurred_at) <= ?'; $params[] = $dateTo;
+            $nextUtc = (new DateTimeImmutable($dateTo . ' 00:00:00', new DateTimeZone('Asia/Kolkata')))
+                ->modify('+1 day')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+            $where[] = 'a.occurred_at < ?'; $params[] = $nextUtc;
         }
 
         $whereSql = implode(' AND ', $where);
-        $limit = (int) ($this->request->query('limit') ?? '100');
-        $offset = (int) ($this->request->query('offset') ?? '0');
+        $limitParam = $this->request->query('limit', '100');
+        $offsetParam = $this->request->query('offset', '0');
+        $limit = filter_var($limitParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 500]]);
+        $offset = filter_var($offsetParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($limit === false || $offset === false) {
+            ApiResponse::error('VALIDATION_FAILED', 'Use limit 1-500 and a non-negative offset.', 422);
+        }
 
         // --- Audit Log Entries ---
         $listSql = "SELECT a.id, a.event_code, a.outcome, a.occurred_at, INET6_NTOA(a.ip_address) AS ip_address,
@@ -64,14 +92,16 @@ final class AuditReportApi extends ApiModule
         $countStmt->execute($countParams);
         $totalCount = (int) $countStmt->fetchColumn();
 
+        $visibilitySql = $visibility === [] ? '' : ' AND ' . implode(' AND ', $visibility);
+
         // --- Principal Actions Summary ---
         $principalActions = $pdo->prepare(
             "SELECT a.event_code, a.outcome, COUNT(*) AS count
              FROM auth_audit_logs a
              JOIN users u ON u.id = a.actor_user_id
-             JOIN user_institute_roles m ON m.user_id = u.id AND m.institute_id = a.institute_id
-             JOIN roles r ON r.id = m.role_id
-             WHERE a.institute_id = ? AND r.code = 'PRINCIPAL'
+             JOIN user_institute_roles m ON m.user_id = u.id AND m.institute_id = a.institute_id AND m.status = 'ACTIVE'
+             JOIN roles r ON r.id = m.role_id AND r.code = 'PRINCIPAL'
+             WHERE a.institute_id = ?{$visibilitySql}
              GROUP BY a.event_code, a.outcome
              ORDER BY count DESC"
         );
@@ -96,61 +126,70 @@ final class AuditReportApi extends ApiModule
         $permData = $permChanges->fetchAll();
 
         // --- Exam Corrections ---
-        $examCorrections = $pdo->prepare(
-            "SELECT c.id, c.exam_attempt_id, c.reason, c.corrected_at,
-                           corrector.username AS corrected_by,
-                           ea.course_year, ea.attempt_number, ea.attempt_type,
-                           st.full_name AS trainee_name, b.batch_code
-                    FROM student_exam_result_corrections c
-                    JOIN users corrector ON corrector.id = c.corrected_by
-                    JOIN student_exam_attempts ea ON ea.id = c.exam_attempt_id AND ea.institute_id = c.institute_id
-                    JOIN enrollments e ON e.id = ea.enrollment_id AND e.institute_id = ea.institute_id
-                    JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
-                    JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
-                    JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
-                    WHERE c.institute_id = ?
-                    ORDER BY c.corrected_at DESC LIMIT 100"
-        );
-        $examCorrections->execute([$instituteId]);
-        $examCorrData = $examCorrections->fetchAll();
+        $examCorrData = null;
+        if ($canExams) {
+            $examCorrections = $pdo->prepare(
+                "SELECT c.id, c.exam_attempt_id, c.reason, c.corrected_at,
+                               corrector.username AS corrected_by,
+                               ea.course_year, ea.attempt_number, ea.attempt_type,
+                               st.full_name AS trainee_name, b.batch_code
+                        FROM student_exam_result_corrections c
+                        JOIN users corrector ON corrector.id = c.corrected_by
+                        JOIN student_exam_attempts ea ON ea.id = c.exam_attempt_id AND ea.institute_id = c.institute_id
+                        JOIN enrollments e ON e.id = ea.enrollment_id AND e.institute_id = ea.institute_id
+                        JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+                        JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+                        JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+                        WHERE c.institute_id = ?
+                        ORDER BY c.corrected_at DESC LIMIT 100"
+            );
+            $examCorrections->execute([$instituteId]);
+            $examCorrData = $examCorrections->fetchAll();
+        }
 
         // --- Certificate Issues ---
-        $certIssues = $pdo->prepare(
-            "SELECT c.id, c.certificate_number, c.issued_on, c.issue_status,
-                           issuer.username AS issued_by,
-                           st.full_name AS trainee_name, b.batch_code
-                    FROM student_certificates c
-                    LEFT JOIN users issuer ON issuer.id = c.issued_by
-                    JOIN enrollments e ON e.id = c.enrollment_id AND e.institute_id = c.institute_id
-                    JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
-                    JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
-                    JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
-                    WHERE c.institute_id = ? AND c.issue_status = 'ISSUED'
-                    ORDER BY c.issued_on DESC LIMIT 100"
-        );
-        $certIssues->execute([$instituteId]);
-        $certData = $certIssues->fetchAll();
+        $certData = null;
+        if ($canCerts) {
+            $certIssues = $pdo->prepare(
+                "SELECT c.id, c.certificate_number, c.issued_on, c.issue_status,
+                               issuer.username AS issued_by,
+                               st.full_name AS trainee_name, b.batch_code
+                        FROM student_certificates c
+                        LEFT JOIN users issuer ON issuer.id = c.issued_by
+                        JOIN enrollments e ON e.id = c.enrollment_id AND e.institute_id = c.institute_id
+                        JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+                        JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+                        JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+                        WHERE c.institute_id = ? AND c.issue_status = 'ISSUED'
+                        ORDER BY c.issued_on DESC LIMIT 100"
+            );
+            $certIssues->execute([$instituteId]);
+            $certData = $certIssues->fetchAll();
+        }
 
         // --- Fee Sensitive Operations ---
-        $feeSensitive = $pdo->prepare(
-            "SELECT a.id, a.event_code, a.outcome, a.occurred_at,
-                           actor.username AS actor_username
-                    FROM auth_audit_logs a
-                    LEFT JOIN users actor ON actor.id = a.actor_user_id
-                    WHERE a.institute_id = ? AND a.event_code IN (
-                        'FEE_ACCOUNT_OPENED', 'FEE_ACCOUNT_RECOVERY_OPENED', 'FEE_ACCOUNT_CLOSED', 'FEE_ACCOUNT_REOPENED',
-                        'FEE_STRUCTURE_ACTIVATED', 'FEE_STRUCTURE_UPDATED', 'FEE_STRUCTURE_DELETED', 'FEE_STRUCTURE_WITHDRAWN',
-                        'FEE_HEAD_CREATED', 'FEE_HEAD_UPDATED',
-                        'FEE_PAYMENT_POSTED', 'FEE_WAIVER_APPROVED', 'FEE_REFUND_APPROVED', 'FEE_REFUND_PAID',
-                        'FEE_REVERSAL_APPROVED', 'FEE_REVERSAL_EXECUTED', 'FEE_ADJUSTMENT_APPROVED',
-                        'FEE_REFUND_CANCELLED', 'FEE_REVERSAL_CANCELLED',
-                        'FEE_WAIVER_REJECTED', 'FEE_ADJUSTMENT_REJECTED', 'FEE_REFUND_REJECTED', 'FEE_REVERSAL_REJECTED',
-                        'DUE_DATE_CHANGED', 'CASH_DRAWER_OPENED', 'CASH_DRAWER_CLOSED', 'CASH_DRAWER_ADJUSTED'
-                    )
-                    ORDER BY a.occurred_at DESC LIMIT 100"
-        );
-        $feeSensitive->execute([$instituteId]);
-        $feeData = $feeSensitive->fetchAll();
+        $feeData = null;
+        if ($canFees) {
+            $feeSensitive = $pdo->prepare(
+                "SELECT a.id, a.event_code, a.outcome, a.occurred_at,
+                               actor.username AS actor_username
+                        FROM auth_audit_logs a
+                        LEFT JOIN users actor ON actor.id = a.actor_user_id
+                        WHERE a.institute_id = ? AND a.event_code IN (
+                            'FEE_ACCOUNT_OPENED', 'FEE_ACCOUNT_RECOVERY_OPENED', 'FEE_ACCOUNT_CLOSED', 'FEE_ACCOUNT_REOPENED',
+                            'FEE_STRUCTURE_ACTIVATED', 'FEE_STRUCTURE_UPDATED', 'FEE_STRUCTURE_DELETED', 'FEE_STRUCTURE_WITHDRAWN',
+                            'FEE_HEAD_CREATED', 'FEE_HEAD_UPDATED',
+                            'FEE_PAYMENT_POSTED', 'FEE_WAIVER_APPROVED', 'FEE_REFUND_APPROVED', 'FEE_REFUND_PAID',
+                            'FEE_REVERSAL_APPROVED', 'FEE_REVERSAL_EXECUTED', 'FEE_ADJUSTMENT_APPROVED',
+                            'FEE_REFUND_CANCELLED', 'FEE_REVERSAL_CANCELLED',
+                            'FEE_WAIVER_REJECTED', 'FEE_ADJUSTMENT_REJECTED', 'FEE_REFUND_REJECTED', 'FEE_REVERSAL_REJECTED',
+                            'DUE_DATE_CHANGED', 'CASH_DRAWER_OPENED', 'CASH_DRAWER_CLOSED', 'CASH_DRAWER_ADJUSTED'
+                        )
+                        ORDER BY a.occurred_at DESC LIMIT 100"
+            );
+            $feeSensitive->execute([$instituteId]);
+            $feeData = $feeSensitive->fetchAll();
+        }
 
         // --- Login History ---
         // Login attempts are attributed to an institute only when the resolved account belongs to
@@ -171,10 +210,10 @@ final class AuditReportApi extends ApiModule
 
         // --- Event Code Summary ---
         $eventSummary = $pdo->prepare(
-            "SELECT event_code, outcome, COUNT(*) AS count
-             FROM auth_audit_logs
-             WHERE institute_id = ?
-             GROUP BY event_code, outcome
+            "SELECT a.event_code, a.outcome, COUNT(*) AS count
+             FROM auth_audit_logs a
+             WHERE a.institute_id = ?{$visibilitySql}
+             GROUP BY a.event_code, a.outcome
              ORDER BY count DESC"
         );
         $eventSummary->execute([$instituteId]);

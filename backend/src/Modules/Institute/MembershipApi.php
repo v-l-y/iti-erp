@@ -165,6 +165,10 @@ final class MembershipApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Enter a valid username, the admission application number, and a student permission list including student.profile.view.', 422);
         }
 
+        if (!EmailService::getInstance()->isConfigured()) {
+            ApiResponse::error('EMAIL_NOT_SENT', 'Email sending is not set up on the server, so no student login was created.', 422);
+        }
+
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
@@ -253,42 +257,32 @@ final class MembershipApi extends ApiModule
             }
 
             // Single-use 24-hour activation token. Only its hash is stored; the raw token exists only
-            // long enough to be placed in the trainee's activation email.
+            // long enough to be queued for the outbox worker to place in the trainee's activation email.
             $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
             $issueToken = $pdo->prepare(
                 "INSERT INTO password_reset_tokens (user_id, token_purpose, token_hash, created_at, expires_at)
                  VALUES (?, 'INVITATION', UNHEX(?), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
             );
             $issueToken->execute([$userId, hash('sha256', $token)]);
+
+            $instituteNameStmt = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
+            $instituteNameStmt->execute([$instituteId]);
+            $instituteName = (string) ($instituteNameStmt->fetchColumn() ?: '');
+            $queueEmail = $pdo->prepare(
+                "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token)
+                 VALUES ('STUDENT_ACTIVATION', ?, ?, ?, ?, ?)"
+            );
+            $queueEmail->execute([
+                $userId,
+                $email,
+                (string) (($admission['student_name'] ?? '') ?: $username),
+                $instituteName !== '' ? $instituteName : null,
+                $token,
+            ]);
             $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'STUDENT_CREATED','SUCCESS');
 
-            // The account exists only when its activation link was emailed to the trainee's registered
-            // address. The creator never receives a password or the token.
-            $emailService = EmailService::getInstance();
-            $emailConfigured = $emailService->isConfigured();
-            $emailSent = false;
-            if ($emailConfigured) {
-                try {
-                    $instituteName = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
-                    $instituteName->execute([$instituteId]);
-                    $emailSent = $emailService->sendStudentActivation(
-                        $email,
-                        (string) (($admission['student_name'] ?? '') ?: $username),
-                        $username,
-                        $token,
-                        24,
-                        $instituteName->fetchColumn() ?: null
-                    );
-                } catch (Throwable $error) {
-                    error_log('Student activation email failed: ' . $error->getMessage());
-                }
-            }
-            if (!$emailSent) {
-                $pdo->rollBack();
-                ApiResponse::error('EMAIL_NOT_SENT', $emailConfigured
-                    ? 'The activation email could not be sent, so no student login was created. Check the registered email and try again.'
-                    : 'Email sending is not set up on the server, so no student login was created.', 422);
-            }
+            // The account is created together with a queued activation email; synchronous SMTP never
+            // runs while this transaction holds the institute and user locks.
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -310,7 +304,7 @@ final class MembershipApi extends ApiModule
             'student_id' => $studentId,
             'role' => 'STUDENT',
             'status' => 'INVITED',
-            'email_sent' => $emailSent,
+            'email_queued' => true,
         ], 201);
     }
 
@@ -332,7 +326,6 @@ final class MembershipApi extends ApiModule
             ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can manage Administrator permissions.', 403);
         }
 
-        $target = $this->activeAdministratorMembership($instituteId, $membershipId);
         $body = $this->validatedBody();
         $permissions = $body['permissions'] ?? null;
         $validPermissionList = is_array($permissions) && $permissions !== []
@@ -347,6 +340,19 @@ final class MembershipApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
+            $targetStmt = $pdo->prepare(
+                "SELECT m.id, m.user_id
+                 FROM user_institute_roles m
+                 JOIN roles r ON r.id = m.role_id AND r.code = 'ADMINISTRATOR' AND r.status = 'ACTIVE'
+                 WHERE m.id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'
+                 FOR UPDATE"
+            );
+            $targetStmt->execute([$membershipId, $instituteId]);
+            $target = $targetStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$target) {
+                $pdo->rollBack();
+                ApiResponse::error('ADMINISTRATOR_NOT_FOUND', 'Active Administrator membership was not found.', 404);
+            }
             $current = $pdo->prepare(
                 'SELECT permission_code FROM user_institute_permissions
                  WHERE membership_id = ? AND revoked_at IS NULL FOR UPDATE'
@@ -428,6 +434,10 @@ final class MembershipApi extends ApiModule
             || !in_array('institute.view', $permissions, true)
             || !in_array('users.manage', $permissions, true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Provide a valid Principal email, username, and permission list including institute.view and users.manage.', 422);
+        }
+
+        if (!EmailService::getInstance()->isConfigured()) {
+            ApiResponse::error('EMAIL_NOT_SENT', 'Email sending is not set up on the server, so no Principal invitation was created.', 422);
         }
 
         $pdo = $this->db;
@@ -522,6 +532,20 @@ final class MembershipApi extends ApiModule
                 $grant->execute([$tokenId, $permission, $session['user_id']]);
             }
 
+            $instituteNameStmt = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
+            $instituteNameStmt->execute([$instituteId]);
+            $instituteName = (string) ($instituteNameStmt->fetchColumn() ?: '');
+            $pdo->prepare(
+                "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token)
+                 VALUES ('PRINCIPAL_INVITATION', ?, ?, ?, ?, ?)"
+            )->execute([
+                $newUserId,
+                $email,
+                $username,
+                $instituteName !== '' ? $instituteName : null,
+                $token,
+            ]);
+
             $this->audit((int) $session['user_id'], $newUserId, $instituteId, 'PRINCIPAL_INVITATION_CREATED', 'SUCCESS');
             $pdo->commit();
         } catch (PDOException $error) {
@@ -538,9 +562,9 @@ final class MembershipApi extends ApiModule
         ApiResponse::json([
             'email' => $email,
             'username' => $username,
-            'token' => $token,
             'expires_in_hours' => 24,
-            'message' => 'The current Principal remains active until the invitation is accepted.',
+            'email_queued' => true,
+            'message' => 'Invitation created and queued for email to ' . $email . '. The current Principal remains active until the invitation is accepted.',
         ], 201);
     }
 
@@ -605,13 +629,6 @@ final class MembershipApi extends ApiModule
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $this->createStudentUser($session, (int) $m[1]);
             return true;
-        }
-        if (preg_match('#^/api/institutes/([1-9][0-9]*)/memberships$#',$path,$m)===1) {
-            if (!$session) ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
-            $instituteId=(int)$m[1];
-            if ($method==='GET') $this->membershipList($session,$instituteId);
-            if ($method==='POST') $this->membershipGrant($session,$instituteId);
-            ApiResponse::error('METHOD_NOT_ALLOWED','Method is not allowed for this endpoint.',405);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/memberships/([1-9][0-9]*)/revoke$#',$path,$m)===1&&$method==='POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);

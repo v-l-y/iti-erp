@@ -24,49 +24,32 @@ trait StudentInstituteResolver
     }
 
     /**
-     * Get the institute ID for the current student session.
-     * Assumes the session has an active STUDENT role membership.
+     * Resolve the current student's institute and student record in one query.
+     * The student is always resolved from the session user, never from a request parameter,
+     * so a trainee can only ever read their own record.
+     *
+     * @return array{institute_id:int, student_id:int}
      */
-    protected function getStudentInstituteId(PDO $db, int $userId): int
+    protected function getStudentContext(PDO $db, int $userId): array
     {
         $stmt = $db->prepare("
-            SELECT m.institute_id
+            SELECT m.institute_id, s.id AS student_id
             FROM user_institute_roles m
-            JOIN roles r ON r.id = m.role_id
+            JOIN roles r ON r.id = m.role_id AND r.status = 'ACTIVE'
+            LEFT JOIN students s ON s.user_id = m.user_id AND s.institute_id = m.institute_id
             WHERE m.user_id = ? AND m.status = 'ACTIVE' AND r.code = 'STUDENT'
+            ORDER BY (s.id IS NULL), m.id
             LIMIT 1
         ");
         $stmt->execute([$userId]);
-        $instituteId = $stmt->fetchColumn();
-        if (!$instituteId) {
+        $row = $stmt->fetch();
+        if (!$row) {
             ApiResponse::error('INSTITUTE_NOT_FOUND', 'No active institute membership with STUDENT role found.', 404);
         }
-        return $instituteId;
-    }
-
-    /**
-     * Get the student ID for the currently signed-in student session.
-     * The student is always resolved from the session user, never from a request parameter,
-     * so a trainee can only ever read their own record.
-     */
-    protected function getStudentId(PDO $db, int $userId): int
-    {
-        // Auto-detect from session user
-        $stmt = $db->prepare("
-            SELECT s.id FROM students s
-            WHERE s.user_id = ? AND s.institute_id IN (
-                SELECT m.institute_id FROM user_institute_roles m
-                JOIN roles r ON r.id = m.role_id
-                WHERE m.user_id = ? AND m.status = 'ACTIVE' AND r.code = 'STUDENT'
-            )
-            LIMIT 1
-        ");
-        $stmt->execute([$userId, $userId]);
-        $studentId = $stmt->fetchColumn();
-        if (!$studentId) {
+        if ($row['student_id'] === null) {
             ApiResponse::error('STUDENT_NOT_FOUND', 'Student profile not found for this user.', 404);
         }
-        return $studentId;
+        return ['institute_id' => (int) $row['institute_id'], 'student_id' => (int) $row['student_id']];
     }
 
     /**
@@ -74,7 +57,7 @@ trait StudentInstituteResolver
      */
     protected function verifyStudentInInstitute(PDO $db, int $studentId, int $instituteId): ?array
     {
-        $stmt = $this->db->prepare("SELECT * FROM students WHERE id = ? AND institute_id = ?");
+        $stmt = $db->prepare("SELECT * FROM students WHERE id = ? AND institute_id = ?");
         $stmt->execute([$studentId, $instituteId]);
         $student = $stmt->fetch();
         if (!$student) {

@@ -35,15 +35,16 @@ abstract class ApiModule
     }
 
     /**
-     * Respond with a register list. Without `limit` the whole list is returned as before (form dropdowns use it).
-     * With `?limit=1..100&offset=N&q=text` one page is returned with the total matching count, and `q` searches
-     * the given columns on the server, so search covers every record rather than only the loaded page.
+     * Respond with a register list. `?limit=1..100&offset=N&q=text` returns one page with the total matching
+     * count, and `q` searches the given columns on the server, so search covers every record rather than only
+     * the loaded page. Without `limit` the first page (50 rows) is returned. Pass $allowUnbounded = true only
+     * for small reference/master lists that callers rely on returning in full.
      *
      * @param list<mixed> $params values for the placeholders in $where
      * @param list<string> $searchColumns SQL expressions matched with LIKE '%q%'
      * @param array<string, string> $filters optional query keys mapped to columns; `key=A,B` keeps rows whose column is A or B
      */
-    protected function respondList(string $select, string $from, string $where, array $params, string $order, array $searchColumns, array $filters = [], ?callable $transform = null): never
+    protected function respondList(string $select, string $from, string $where, array $params, string $order, array $searchColumns, array $filters = [], ?callable $transform = null, bool $allowUnbounded = false): never
     {
         foreach ($filters as $key => $column) {
             $value = $this->request->query($key);
@@ -56,6 +57,9 @@ abstract class ApiModule
             $params = [...$params, ...$values];
         }
         $limitParam = $this->request->query('limit');
+        if ($limitParam === null && !$allowUnbounded) {
+            $limitParam = '50';
+        }
         if ($limitParam === null) {
             $stmt = $this->db->prepare("$select $from WHERE $where ORDER BY $order");
             $stmt->execute($params);
@@ -80,6 +84,23 @@ abstract class ApiModule
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
         ApiResponse::json(['data' => $transform ? $transform($rows) : $rows, 'total' => (int) $count->fetchColumn(), 'limit' => $limit, 'offset' => $offset]);
+    }
+
+    /** @return array{0: int, 1: int} validated limit and offset for a bounded detail/history response */
+    protected function paginationParams(int $defaultLimit = 50, int $maxLimit = 100): array
+    {
+        $limitParam = $this->request->query('limit');
+        $offsetParam = $this->request->query('offset');
+        $limit = ($limitParam === null || $limitParam === '')
+            ? $defaultLimit
+            : filter_var($limitParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $maxLimit]]);
+        $offset = ($offsetParam === null || $offsetParam === '')
+            ? 0
+            : filter_var($offsetParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        if ($limit === false || $offset === false) {
+            ApiResponse::error('VALIDATION_FAILED', "Use limit 1-{$maxLimit} and a non-negative offset.", 422);
+        }
+        return [(int) $limit, (int) $offset];
     }
 
     /** @return array<string, mixed> */

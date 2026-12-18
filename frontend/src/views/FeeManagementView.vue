@@ -12,6 +12,7 @@ const printing=ref(false)
 async function printReport(){
   const tab=window.open('','_blank')
   if(!tab)return window.alert('Allow pop-ups for this site to print the report.')
+  tab.opener=null
   printing.value=true
   try{openPrintTab(feeReportHtml(await apiGet(`/api/institutes/${session.activeInstitute.id}/fee-report`),session.activeInstitute,session.user?.username),tab)}
   catch(error){tab.close();window.alert(`The fee report could not be loaded: ${error.message}`)}

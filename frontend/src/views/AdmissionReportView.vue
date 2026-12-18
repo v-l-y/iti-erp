@@ -156,7 +156,7 @@ function clearFilters() {
 }
 function openApplication(id) {
   const target = router.resolve({ path: prefix.value + '/admissions', query: { tab: 'application', admission_id: id } }).href
-  window.open(target, '_blank')
+  window.open(target, '_blank', 'noopener,noreferrer')
 }
 </script>
 

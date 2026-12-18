@@ -14,6 +14,7 @@ const previewMode = computed(() => prefix.value === '/ui')
 
 const loading = ref(true)
 const error = ref('')
+const printError = ref('')
 const data = ref(null)
 const loadedAt = ref('')
 const activeTab = ref('overview')
@@ -40,7 +41,8 @@ onMounted(() => loadReport())
 
 // Prints every tab of the report as loaded on the screen.
 function printReport() {
-  if (!printFeeReport(data.value, session.activeInstitute, session.user?.username, loadedAt.value)) error.value = 'Allow pop-ups for this site to print the report.'
+  printError.value = ''
+  if (!printFeeReport(data.value, session.activeInstitute, session.user?.username, loadedAt.value)) printError.value = 'Allow pop-ups for this site to print the report.'
 }
 
 const formatNumber = (n) => Number(n ?? 0).toLocaleString()
@@ -80,6 +82,8 @@ const metrics = computed(() => data.value ? [
         <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
       </div>
     </div>
+
+    <Message v-if="printError" severity="error" class="error-notice" role="alert" @close="printError = ''">{{ printError }}</Message>
 
     <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
       <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading report"></i>

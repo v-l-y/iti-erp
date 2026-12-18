@@ -9,219 +9,246 @@ final class DashboardApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
         $pdo = $this->db;
+        $userId = (int) $session['user_id'];
+        $canAdmissions = $this->instituteAuthorizer->allows($userId, $instituteId, 'admission.view');
+        $canFees = $this->instituteAuthorizer->allows($userId, $instituteId, 'fees.view');
+        $canExams = $this->instituteAuthorizer->allows($userId, $instituteId, 'examination.view');
+        $canCertificates = $canExams || $this->instituteAuthorizer->allows($userId, $instituteId, 'certificate.issue');
 
-        // --- Enrollment Summary ---
-        $enrollmentSummary = $pdo->prepare(
-            "SELECT
-                COUNT(*) AS total_enrollments,
-                SUM(CASE WHEN e.status = 'PROVISIONAL' THEN 1 ELSE 0 END) AS provisional_enrollments,
-                SUM(CASE WHEN e.status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_enrollments,
-                SUM(CASE WHEN e.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_enrollments,
-                SUM(CASE WHEN e.status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn_enrollments,
-                SUM(CASE WHEN e.status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_enrollments
-             FROM enrollments e WHERE e.institute_id = ?"
-        );
-        $enrollmentSummary->execute([$instituteId]);
-        $enrollments = $enrollmentSummary->fetch(PDO::FETCH_ASSOC);
+        $enrollments = $students = $admissions = $batches = null;
+        $recentAdmissionsData = [];
+        if ($canAdmissions) {
+            // --- Enrollment Summary ---
+            $enrollmentSummary = $pdo->prepare(
+                "SELECT
+                    COUNT(*) AS total_enrollments,
+                    SUM(CASE WHEN e.status = 'PROVISIONAL' THEN 1 ELSE 0 END) AS provisional_enrollments,
+                    SUM(CASE WHEN e.status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_enrollments,
+                    SUM(CASE WHEN e.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_enrollments,
+                    SUM(CASE WHEN e.status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn_enrollments,
+                    SUM(CASE WHEN e.status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_enrollments
+                 FROM enrollments e WHERE e.institute_id = ?"
+            );
+            $enrollmentSummary->execute([$instituteId]);
+            $enrollments = $enrollmentSummary->fetch(PDO::FETCH_ASSOC);
 
-        // --- Student Summary ---
-        $studentSummary = $pdo->prepare(
-            "SELECT COUNT(*) AS total_students FROM students WHERE institute_id = ?"
-        );
-        $studentSummary->execute([$instituteId]);
-        $students = $studentSummary->fetch(PDO::FETCH_ASSOC);
+            // --- Student Summary ---
+            $studentSummary = $pdo->prepare(
+                "SELECT COUNT(*) AS total_students FROM students WHERE institute_id = ?"
+            );
+            $studentSummary->execute([$instituteId]);
+            $students = $studentSummary->fetch(PDO::FETCH_ASSOC);
 
-        // --- Admission Summary ---
-        $admissionSummary = $pdo->prepare(
-            "SELECT
-                COUNT(*) AS total_admissions,
-                SUM(CASE WHEN a.admission_status = 'PENDING' THEN 1 ELSE 0 END) AS pending_admissions,
-                SUM(CASE WHEN a.admission_status = 'CORRECTION_REQUIRED' THEN 1 ELSE 0 END) AS correction_admissions,
-                SUM(CASE WHEN a.admission_status = 'APPROVED' THEN 1 ELSE 0 END) AS approved_admissions,
-                SUM(CASE WHEN a.admission_status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected_admissions,
-                SUM(CASE WHEN a.admission_status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn_admissions,
-                SUM(CASE WHEN a.admission_status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_admissions,
-                SUM(CASE WHEN a.portal_status = 'NOT_TRACKED' THEN 1 ELSE 0 END) AS portal_not_tracked,
-                SUM(CASE WHEN a.portal_status = 'SENT_BACK' THEN 1 ELSE 0 END) AS portal_sent_back,
-                SUM(CASE WHEN a.portal_status = 'DET_UPLOADED' THEN 1 ELSE 0 END) AS portal_det_uploaded,
-                SUM(CASE WHEN a.portal_status = 'SIDH_VERIFIED' THEN 1 ELSE 0 END) AS portal_verified,
-                SUM(CASE WHEN a.prn IS NOT NULL AND a.prn <> '' THEN 1 ELSE 0 END) AS with_prn
-             FROM admissions a WHERE a.institute_id = ?"
-        );
-        $admissionSummary->execute([$instituteId]);
-        $admissions = $admissionSummary->fetch(PDO::FETCH_ASSOC);
+            // --- Admission Summary ---
+            $admissionSummary = $pdo->prepare(
+                "SELECT
+                    COUNT(*) AS total_admissions,
+                    SUM(CASE WHEN a.admission_status = 'PENDING' THEN 1 ELSE 0 END) AS pending_admissions,
+                    SUM(CASE WHEN a.admission_status = 'CORRECTION_REQUIRED' THEN 1 ELSE 0 END) AS correction_admissions,
+                    SUM(CASE WHEN a.admission_status = 'APPROVED' THEN 1 ELSE 0 END) AS approved_admissions,
+                    SUM(CASE WHEN a.admission_status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected_admissions,
+                    SUM(CASE WHEN a.admission_status = 'WITHDRAWN' THEN 1 ELSE 0 END) AS withdrawn_admissions,
+                    SUM(CASE WHEN a.admission_status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_admissions,
+                    SUM(CASE WHEN a.portal_status = 'NOT_TRACKED' THEN 1 ELSE 0 END) AS portal_not_tracked,
+                    SUM(CASE WHEN a.portal_status = 'SENT_BACK' THEN 1 ELSE 0 END) AS portal_sent_back,
+                    SUM(CASE WHEN a.portal_status = 'DET_UPLOADED' THEN 1 ELSE 0 END) AS portal_det_uploaded,
+                    SUM(CASE WHEN a.portal_status = 'SIDH_VERIFIED' THEN 1 ELSE 0 END) AS portal_verified,
+                    SUM(CASE WHEN a.prn IS NOT NULL AND a.prn <> '' THEN 1 ELSE 0 END) AS with_prn
+                 FROM admissions a WHERE a.institute_id = ?"
+            );
+            $admissionSummary->execute([$instituteId]);
+            $admissions = $admissionSummary->fetch(PDO::FETCH_ASSOC);
 
-        // --- Batch Summary ---
-        $batchSummary = $pdo->prepare(
-            "SELECT
-                COUNT(*) AS total_batches,
-                SUM(CASE WHEN b.status = 'PLANNED' THEN 1 ELSE 0 END) AS planned_batches,
-                SUM(CASE WHEN b.status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_batches,
-                SUM(CASE WHEN b.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_batches,
-                SUM(CASE WHEN b.status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_batches,
-                SUM(b.approved_admissions) AS total_approved_admissions,
-                SUM(b.occupied_seats) AS total_occupied_seats,
-                SUM(b.seat_capacity) AS total_capacity
-             FROM (
-                SELECT b.*,
-                    (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id AND a.admission_status = 'APPROVED') AS approved_admissions,
-                    " . SeatRule::batchColumns('b') . ",
-                    t.unit_strength AS seat_capacity
-                FROM batches b
-                JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
-                JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
-                JOIN cts_trades t ON t.id = u.cts_trade_id
-                WHERE b.institute_id = ?
-             ) b"
-        );
-        $batchSummary->execute([$instituteId]);
-        $batches = $batchSummary->fetch(PDO::FETCH_ASSOC);
+            // --- Batch Summary ---
+            $batchSummary = $pdo->prepare(
+                "SELECT
+                    COUNT(*) AS total_batches,
+                    SUM(CASE WHEN b.status = 'PLANNED' THEN 1 ELSE 0 END) AS planned_batches,
+                    SUM(CASE WHEN b.status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_batches,
+                    SUM(CASE WHEN b.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_batches,
+                    SUM(CASE WHEN b.status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelled_batches,
+                    SUM(b.approved_admissions) AS total_approved_admissions,
+                    SUM(b.occupied_seats) AS total_occupied_seats,
+                    SUM(b.seat_capacity) AS total_capacity
+                 FROM (
+                    SELECT b.*,
+                        (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id AND a.admission_status = 'APPROVED') AS approved_admissions,
+                        " . SeatRule::batchColumns('b') . ",
+                        t.unit_strength AS seat_capacity
+                    FROM batches b
+                    JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+                    JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+                    JOIN cts_trades t ON t.id = u.cts_trade_id
+                    WHERE b.institute_id = ?
+                 ) b"
+            );
+            $batchSummary->execute([$instituteId]);
+            $batches = $batchSummary->fetch(PDO::FETCH_ASSOC);
 
-        // --- Fee Summary (account counts without join fan-out; balances from the ledger) ---
-        $feeSummary = $pdo->prepare(
-            "SELECT
-                COUNT(*) AS total_accounts,
-                SUM(CASE WHEN account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
-                SUM(CASE WHEN account_status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_accounts,
-                SUM(CASE WHEN account_status = 'PENDING_STRUCTURE' THEN 1 ELSE 0 END) AS pending_structure_accounts
-             FROM student_fee_accounts
-             WHERE institute_id = ?"
-        );
-        $feeSummary->execute([$instituteId]);
-        $feeAccounts = $feeSummary->fetch(PDO::FETCH_ASSOC) ?: [
-            'total_accounts' => 0, 'open_accounts' => 0, 'closed_accounts' => 0, 'pending_structure_accounts' => 0
-        ];
+            // --- Recent Admissions ---
+            $recentAdmissions = $pdo->prepare(
+                "SELECT a.id, a.application_number, a.admission_status, a.portal_status, a.created_at,
+                        st.full_name, b.batch_code
+                 FROM admissions a
+                 JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
+                 JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+                 WHERE a.institute_id = ?
+                 ORDER BY a.created_at DESC LIMIT 5"
+            );
+            $recentAdmissions->execute([$instituteId]);
+            $recentAdmissionsData = $recentAdmissions->fetchAll();
+        }
 
-        $ledgerSummary = $pdo->prepare(
-            "SELECT
-                COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_outstanding,
-                COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_debit_balance,
-                COALESCE(SUM(GREATEST(-l.balance, 0)), 0) AS total_credit_balance
-             FROM student_fee_accounts a
-             LEFT JOIN (
-                SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance
-                FROM student_fee_ledger_entries
-                WHERE institute_id = ?
-                GROUP BY student_fee_account_id
-             ) l ON l.student_fee_account_id = a.id
-             WHERE a.institute_id = ?"
-        );
-        $ledgerSummary->execute([$instituteId, $instituteId]);
-        $fees = array_merge($feeAccounts, $ledgerSummary->fetch(PDO::FETCH_ASSOC) ?: [
-            'total_outstanding' => 0, 'total_debit_balance' => 0, 'total_credit_balance' => 0
-        ]);
+        $feesData = null;
+        $pendingWorkflow = null;
+        $drawersData = null;
+        $recentPaymentsData = [];
+        if ($canFees) {
+            // --- Fee Summary (account counts without join fan-out; balances from the ledger) ---
+            $feeSummary = $pdo->prepare(
+                "SELECT
+                    COUNT(*) AS total_accounts,
+                    SUM(CASE WHEN account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
+                    SUM(CASE WHEN account_status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_accounts,
+                    SUM(CASE WHEN account_status = 'PENDING_STRUCTURE' THEN 1 ELSE 0 END) AS pending_structure_accounts
+                 FROM student_fee_accounts
+                 WHERE institute_id = ?"
+            );
+            $feeSummary->execute([$instituteId]);
+            $feeAccounts = $feeSummary->fetch(PDO::FETCH_ASSOC) ?: [
+                'total_accounts' => 0, 'open_accounts' => 0, 'closed_accounts' => 0, 'pending_structure_accounts' => 0
+            ];
 
-        // --- Fee Collections (last 30 days) ---
-        $collections = $pdo->prepare(
-            "SELECT
-                COALESCE(SUM(p.amount), 0) AS collected_amount,
-                COUNT(*) AS payment_count
-             FROM fee_payments p
-             JOIN student_fee_accounts f ON f.id = p.student_fee_account_id AND f.institute_id = p.institute_id
-             WHERE p.institute_id = ? AND p.status = 'POSTED' AND p.payment_date >= UTC_TIMESTAMP() - INTERVAL 30 DAY"
-        );
-        $collections->execute([$instituteId]);
-        $collectionsData = $collections->fetch(PDO::FETCH_ASSOC);
+            $ledgerSummary = $pdo->prepare(
+                "SELECT
+                    COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_outstanding,
+                    COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_debit_balance,
+                    COALESCE(SUM(GREATEST(-l.balance, 0)), 0) AS total_credit_balance
+                 FROM student_fee_accounts a
+                 LEFT JOIN (
+                    SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance
+                    FROM student_fee_ledger_entries
+                    WHERE institute_id = ?
+                    GROUP BY student_fee_account_id
+                 ) l ON l.student_fee_account_id = a.id
+                 WHERE a.institute_id = ?"
+            );
+            $ledgerSummary->execute([$instituteId, $instituteId]);
+            $fees = array_merge($feeAccounts, $ledgerSummary->fetch(PDO::FETCH_ASSOC) ?: [
+                'total_outstanding' => 0, 'total_debit_balance' => 0, 'total_credit_balance' => 0
+            ]);
 
-        // --- Waivers/Refunds/Reversals (pending) ---
-        $pendingWaivers = $pdo->prepare("SELECT COUNT(*) FROM fee_waivers WHERE institute_id = ? AND status = 'PENDING'");
-        $pendingWaivers->execute([$instituteId]);
-        $pendingRefunds = $pdo->prepare("SELECT COUNT(*) FROM fee_refunds WHERE institute_id = ? AND status = 'PENDING'");
-        $pendingRefunds->execute([$instituteId]);
-        $pendingReversals = $pdo->prepare("SELECT COUNT(*) FROM fee_payment_reversals WHERE institute_id = ? AND status = 'PENDING'");
-        $pendingReversals->execute([$instituteId]);
+            // --- Fee Collections (last 30 days) ---
+            $collections = $pdo->prepare(
+                "SELECT
+                    COALESCE(SUM(p.amount), 0) AS collected_amount,
+                    COUNT(*) AS payment_count
+                 FROM fee_payments p
+                 JOIN student_fee_accounts f ON f.id = p.student_fee_account_id AND f.institute_id = p.institute_id
+                 WHERE p.institute_id = ? AND p.status = 'POSTED' AND p.payment_date >= UTC_TIMESTAMP() - INTERVAL 30 DAY"
+            );
+            $collections->execute([$instituteId]);
+            $collectionsData = $collections->fetch(PDO::FETCH_ASSOC);
+            $feesData = array_merge($fees, $collectionsData ?: ['collected_amount' => 0, 'payment_count' => 0]);
 
-        // --- Exam Summary ---
-        $examSummary = $pdo->prepare(
-            "SELECT
-                COUNT(*) AS total_attempts,
-                SUM(CASE WHEN a.result_status = 'PASS' THEN 1 ELSE 0 END) AS passed_attempts,
-                SUM(CASE WHEN a.result_status = 'FAIL' THEN 1 ELSE 0 END) AS failed_attempts,
-                SUM(CASE WHEN a.result_status = 'ABSENT' THEN 1 ELSE 0 END) AS absent_attempts,
-                SUM(CASE WHEN a.result_status = 'PENDING' THEN 1 ELSE 0 END) AS pending_attempts,
-                SUM(CASE WHEN a.course_year = 1 THEN 1 ELSE 0 END) AS year1_attempts,
-                SUM(CASE WHEN a.course_year = 2 THEN 1 ELSE 0 END) AS year2_attempts
-             FROM student_exam_attempts a
-             JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
-             WHERE a.institute_id = ?"
-        );
-        $examSummary->execute([$instituteId]);
-        $exams = $examSummary->fetch(PDO::FETCH_ASSOC);
-
-        // --- Certificate Summary ---
-        $certSummary = $pdo->prepare(
-            "SELECT
-                COUNT(*) AS total_certificates,
-                SUM(CASE WHEN c.issue_status = 'ISSUED' THEN 1 ELSE 0 END) AS issued_certificates,
-                SUM(CASE WHEN c.issue_status = 'NOT_ISSUED' THEN 1 ELSE 0 END) AS pending_certificates
-             FROM student_certificates c WHERE c.institute_id = ?"
-        );
-        $certSummary->execute([$instituteId]);
-        $certs = $certSummary->fetch(PDO::FETCH_ASSOC);
-
-        // --- Cash Drawer Status ---
-        $openDrawers = $pdo->prepare(
-            "SELECT COUNT(*) AS open_drawers, COALESCE(SUM(opening_balance), 0) AS total_opening
-             FROM cash_drawer_sessions WHERE institute_id = ? AND status = 'OPEN'"
-        );
-        $openDrawers->execute([$instituteId]);
-        $drawers = $openDrawers->fetch(PDO::FETCH_ASSOC);
-
-        // --- Recent Activity (last 10) ---
-        $recentAdmissions = $pdo->prepare(
-            "SELECT a.id, a.application_number, a.admission_status, a.portal_status, a.created_at,
-                    st.full_name, b.batch_code
-             FROM admissions a
-             JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id
-             JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
-             WHERE a.institute_id = ?
-             ORDER BY a.created_at DESC LIMIT 5"
-        );
-        $recentAdmissions->execute([$instituteId]);
-
-        $recentPayments = $pdo->prepare(
-            "SELECT p.id, p.payment_number, p.amount, p.payment_method, p.payment_date,
-                    st.full_name, f.id AS account_id
-             FROM fee_payments p
-             JOIN student_fee_accounts f ON f.id = p.student_fee_account_id AND f.institute_id = p.institute_id
-             JOIN enrollments e ON e.id = f.enrollment_id AND e.institute_id = f.institute_id
-             JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
-             WHERE p.institute_id = ? AND p.status = 'POSTED'
-             ORDER BY p.payment_date DESC LIMIT 5"
-        );
-        $recentPayments->execute([$instituteId]);
-
-        $recentExamResults = $pdo->prepare(
-            "SELECT a.id, a.result_status, a.result_declared_on, a.course_year,
-                    st.full_name, b.batch_code
-             FROM student_exam_attempts a
-             JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
-             JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
-             JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
-             JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
-             WHERE a.institute_id = ? AND a.result_status IN ('PASS','FAIL','ABSENT')
-             ORDER BY a.result_declared_on DESC LIMIT 5"
-        );
-        $recentExamResults->execute([$instituteId]);
-
-        ApiResponse::json([
-            'students' => $students,
-            'enrollments' => $enrollments,
-            'admissions' => $admissions,
-            'batches' => $batches,
-            'fees' => array_merge($fees, $collectionsData ?: ['collected_amount' => 0, 'payment_count' => 0]),
-            'pending_workflows' => [
+            // --- Waivers/Refunds/Reversals (pending) ---
+            $pendingWaivers = $pdo->prepare("SELECT COUNT(*) FROM fee_waivers WHERE institute_id = ? AND status = 'PENDING'");
+            $pendingWaivers->execute([$instituteId]);
+            $pendingRefunds = $pdo->prepare("SELECT COUNT(*) FROM fee_refunds WHERE institute_id = ? AND status = 'PENDING'");
+            $pendingRefunds->execute([$instituteId]);
+            $pendingReversals = $pdo->prepare("SELECT COUNT(*) FROM fee_payment_reversals WHERE institute_id = ? AND status = 'PENDING'");
+            $pendingReversals->execute([$instituteId]);
+            $pendingWorkflow = [
                 'waivers' => (int) $pendingWaivers->fetchColumn(),
                 'refunds' => (int) $pendingRefunds->fetchColumn(),
                 'reversals' => (int) $pendingReversals->fetchColumn(),
-            ],
-            'exams' => $exams,
-            'certificates' => $certs,
-            'cash_drawers' => $drawers,
+            ];
+
+            // --- Cash Drawer Status ---
+            $openDrawers = $pdo->prepare(
+                "SELECT COUNT(*) AS open_drawers, COALESCE(SUM(opening_balance), 0) AS total_opening
+                 FROM cash_drawer_sessions WHERE institute_id = ? AND status = 'OPEN'"
+            );
+            $openDrawers->execute([$instituteId]);
+            $drawersData = $openDrawers->fetch(PDO::FETCH_ASSOC);
+
+            // --- Recent Payments ---
+            $recentPayments = $pdo->prepare(
+                "SELECT p.id, p.payment_number, p.amount, p.payment_method, p.payment_date,
+                        st.full_name, f.id AS account_id
+                 FROM fee_payments p
+                 JOIN student_fee_accounts f ON f.id = p.student_fee_account_id AND f.institute_id = p.institute_id
+                 JOIN enrollments e ON e.id = f.enrollment_id AND e.institute_id = f.institute_id
+                 JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+                 WHERE p.institute_id = ? AND p.status = 'POSTED'
+                 ORDER BY p.payment_date DESC LIMIT 5"
+            );
+            $recentPayments->execute([$instituteId]);
+            $recentPaymentsData = $recentPayments->fetchAll();
+        }
+
+        $exams = $certs = null;
+        $recentExamResultsData = [];
+        if ($canCertificates) {
+            // --- Certificate Summary ---
+            $certSummary = $pdo->prepare(
+                "SELECT
+                    COUNT(*) AS total_certificates,
+                    SUM(CASE WHEN c.issue_status = 'ISSUED' THEN 1 ELSE 0 END) AS issued_certificates,
+                    SUM(CASE WHEN c.issue_status = 'NOT_ISSUED' THEN 1 ELSE 0 END) AS pending_certificates
+                 FROM student_certificates c WHERE c.institute_id = ?"
+            );
+            $certSummary->execute([$instituteId]);
+            $certs = $certSummary->fetch(PDO::FETCH_ASSOC);
+        }
+        if ($canExams) {
+            // --- Exam Summary ---
+            $examSummary = $pdo->prepare(
+                "SELECT
+                    COUNT(*) AS total_attempts,
+                    SUM(CASE WHEN a.result_status = 'PASS' THEN 1 ELSE 0 END) AS passed_attempts,
+                    SUM(CASE WHEN a.result_status = 'FAIL' THEN 1 ELSE 0 END) AS failed_attempts,
+                    SUM(CASE WHEN a.result_status = 'ABSENT' THEN 1 ELSE 0 END) AS absent_attempts,
+                    SUM(CASE WHEN a.result_status = 'PENDING' THEN 1 ELSE 0 END) AS pending_attempts,
+                    SUM(CASE WHEN a.course_year = 1 THEN 1 ELSE 0 END) AS year1_attempts,
+                    SUM(CASE WHEN a.course_year = 2 THEN 1 ELSE 0 END) AS year2_attempts
+                 FROM student_exam_attempts a
+                 JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
+                 WHERE a.institute_id = ?"
+            );
+            $examSummary->execute([$instituteId]);
+            $exams = $examSummary->fetch(PDO::FETCH_ASSOC);
+
+            // --- Recent Exam Results ---
+            $recentExamResults = $pdo->prepare(
+                "SELECT a.id, a.result_status, a.result_declared_on, a.course_year,
+                        st.full_name, b.batch_code
+                 FROM student_exam_attempts a
+                 JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
+                 JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+                 JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
+                 JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
+                 WHERE a.institute_id = ? AND a.result_status IN ('PASS','FAIL','ABSENT')
+                 ORDER BY a.result_declared_on DESC LIMIT 5"
+            );
+            $recentExamResults->execute([$instituteId]);
+            $recentExamResultsData = $recentExamResults->fetchAll();
+        }
+
+        ApiResponse::json([
+            'students' => $canAdmissions ? $students : null,
+            'enrollments' => $canAdmissions ? $enrollments : null,
+            'admissions' => $canAdmissions ? $admissions : null,
+            'batches' => $canAdmissions ? $batches : null,
+            'fees' => $canFees ? $feesData : null,
+            'pending_workflows' => $canFees ? $pendingWorkflow : null,
+            'exams' => $canExams ? $exams : null,
+            'certificates' => $canCertificates ? $certs : null,
+            'cash_drawers' => $canFees ? $drawersData : null,
             'recent_activity' => [
-                'admissions' => $recentAdmissions->fetchAll(),
-                'payments' => $recentPayments->fetchAll(),
-                'exam_results' => $recentExamResults->fetchAll(),
+                'admissions' => $recentAdmissionsData,
+                'payments' => $recentPaymentsData,
+                'exam_results' => $recentExamResultsData,
             ],
         ]);
     }

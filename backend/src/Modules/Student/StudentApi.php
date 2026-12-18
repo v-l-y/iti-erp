@@ -10,8 +10,7 @@ final class StudentApi extends ApiModule
 
     public function getAdmission(array $session): never
     {
-        $instituteId = $this->getStudentInstituteId($this->db, $session['user_id']);
-        $studentId = $this->getStudentId($this->db, $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT a.id, a.application_number, a.state_registration_number, a.prn, a.admitted_on,
@@ -52,8 +51,7 @@ final class StudentApi extends ApiModule
 
     public function getFeeAccount(array $session): never
     {
-        $instituteId = $this->getStudentInstituteId($this->db, $session['user_id']);
-        $studentId = $this->getStudentId($this->db, $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT e.id as enrollment_id, e.status as enrollment_status,
@@ -112,8 +110,7 @@ final class StudentApi extends ApiModule
     
     public function getExamResults(array $session): never
     {
-        $instituteId = $this->getStudentInstituteId($this->db, $session['user_id']);
-        $studentId = $this->getStudentId($this->db, $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT ea.id, ea.course_year, ea.attempt_number, ea.attempt_type, ea.result_status,
@@ -133,17 +130,28 @@ final class StudentApi extends ApiModule
         $stmt->execute([$studentId, $instituteId]);
         $attempts = $stmt->fetchAll();
 
-        // Get subject results for each attempt
-        foreach ($attempts as &$attempt) {
-            $subjects = $this->db->prepare("
-                SELECT subject_name, maximum_marks, marks_obtained, result_status
-                FROM student_exam_subject_results
-                WHERE institute_id = ? AND exam_attempt_id = ?
-                ORDER BY subject_name
-            ");
-            $subjects->execute([$instituteId, $attempt['id']]);
-            $attempt['subjects'] = $subjects->fetchAll();
+        // Fetch subject results for all attempts in one query rather than preparing per attempt.
+        $subjectsByAttempt = [];
+        $attemptIds = array_map('intval', array_column($attempts, 'id'));
+        if ($attemptIds !== []) {
+            $placeholders = implode(',', array_fill(0, count($attemptIds), '?'));
+            $subjects = $this->db->prepare(
+                "SELECT exam_attempt_id, subject_name, maximum_marks, marks_obtained, result_status
+                 FROM student_exam_subject_results
+                 WHERE institute_id = ? AND exam_attempt_id IN ($placeholders)
+                 ORDER BY exam_attempt_id, subject_name"
+            );
+            $subjects->execute([$instituteId, ...$attemptIds]);
+            foreach ($subjects->fetchAll() as $subject) {
+                $attemptId = (int) $subject['exam_attempt_id'];
+                unset($subject['exam_attempt_id']);
+                $subjectsByAttempt[$attemptId][] = $subject;
+            }
         }
+        foreach ($attempts as &$attempt) {
+            $attempt['subjects'] = $subjectsByAttempt[(int) $attempt['id']] ?? [];
+        }
+        unset($attempt);
 
         $this->audit($session['user_id'], null, $instituteId, 'STUDENT_EXAM_RESULTS_VIEW', 'SUCCESS');
         ApiResponse::json(['data' => $attempts]);
@@ -151,8 +159,7 @@ final class StudentApi extends ApiModule
 
     public function getCertificates(array $session): never
     {
-        $instituteId = $this->getStudentInstituteId($this->db, $session['user_id']);
-        $studentId = $this->getStudentId($this->db, $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT c.id, c.certificate_type, c.issue_status, c.certificate_number,
@@ -176,8 +183,7 @@ final class StudentApi extends ApiModule
 
     public function getPaymentHistory(array $session): never
     {
-        $instituteId = $this->getStudentInstituteId($this->db, $session['user_id']);
-        $studentId = $this->getStudentId($this->db, $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT p.id, p.payment_number, p.amount, p.payment_method, p.reference_number,
@@ -223,7 +229,7 @@ final class StudentApi extends ApiModule
             $this->requireStudentPermission(
                 $this->db,
                 (int) $session['user_id'],
-                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
                 'student.admission.view'
             );
             $this->getAdmission($session);
@@ -234,7 +240,7 @@ final class StudentApi extends ApiModule
             $this->requireStudentPermission(
                 $this->db,
                 (int) $session['user_id'],
-                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
                 'student.fee_account.view'
             );
             $this->getFeeAccount($session);
@@ -245,7 +251,7 @@ final class StudentApi extends ApiModule
             $this->requireStudentPermission(
                 $this->db,
                 (int) $session['user_id'],
-                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
                 'student.exam_results.view'
             );
             $this->getExamResults($session);
@@ -256,7 +262,7 @@ final class StudentApi extends ApiModule
             $this->requireStudentPermission(
                 $this->db,
                 (int) $session['user_id'],
-                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
                 'student.certificate.view'
             );
             $this->getCertificates($session);
@@ -267,7 +273,7 @@ final class StudentApi extends ApiModule
             $this->requireStudentPermission(
                 $this->db,
                 (int) $session['user_id'],
-                $this->getStudentInstituteId($this->db, (int) $session['user_id']),
+                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
                 'student.payment_history.view'
             );
             $this->getPaymentHistory($session);
