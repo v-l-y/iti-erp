@@ -3,6 +3,7 @@ const DEFAULT_TIMEOUT_MS = 20000
 let csrfToken
 let csrfPromise
 let stepUpToken
+let stepUpPromise
 let stepUpHandler = null
 let unauthorizedHandler = () => {}
 
@@ -88,10 +89,14 @@ async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSig
   }
 }
 
-async function obtainStepUpToken() {
-  const password = stepUpHandler
-    ? await stepUpHandler()
-    : window.prompt('Confirm your password to continue.')
+// Requests that need the confirmation at the same time share one password dialog.
+function obtainStepUpToken() {
+  stepUpPromise ??= askStepUpToken().finally(() => { stepUpPromise = undefined })
+  return stepUpPromise
+}
+
+async function askStepUpToken() {
+  const password = stepUpHandler ? await stepUpHandler() : null
   if (typeof password !== 'string' || password === '') {
     const error = new Error('Password confirmation is required for this action.')
     error.code = 'STEP_UP_REQUIRED'

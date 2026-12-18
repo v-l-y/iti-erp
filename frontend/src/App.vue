@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import ProgressSpinner from 'primevue/progressspinner'
+import StepUpDialog from './components/StepUpDialog.vue'
 // The first route waits for the session check; show a message instead of a blank page meanwhile.
 const ready = ref(false)
 useRouter().isReady().finally(() => { ready.value = true })
@@ -13,4 +14,5 @@ useRouter().isReady().finally(() => { ready.value = true })
     <span class="text-color-secondary">Loading workspace…</span>
   </div>
   <RouterView />
+  <StepUpDialog />
 </template>

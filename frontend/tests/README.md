@@ -49,7 +49,7 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 | File | Description | Checks |
 |------|-------------|--------|
 | `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 138+ |
-| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 22+ |
+| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 30 |
 | `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, cross-institute reads/writes across modules | 206 |
 | `auth-security.mjs` | Negative checks: wrong origin, CSRF token guard, expired/logged-out sessions, invitation/reset replay, expired tokens, reset session revocation | 42 |
 | `student-test.mjs` | Student role: activation, login, portal reads, permission boundaries | 85 |

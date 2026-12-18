@@ -411,6 +411,45 @@ test.describe('Users & Permissions (Principal only)', () => {
   });
 });
 
+test.describe('Password confirmation', () => {
+  test('Sensitive action asks for the password in a masked dialog', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.getByRole('link', { name: 'Users & permissions', exact: true }).click();
+    await page.getByRole('button', { name: 'Create Administrator' }).click();
+    const form = page.getByRole('dialog', { name: 'Create Administrator account' });
+    await form.locator('#member-username').fill('stepup_admin');
+    await form.locator('#member-email').fill('stepup-admin@test.local');
+    await form.locator('#administrator-temp-password').fill('Orchid!Lantern42');
+    const submit = form.getByRole('button', { name: 'Create Administrator' });
+    const dialog = page.getByRole('dialog', { name: 'Confirm your password' });
+    const password = dialog.locator('#step-up-password');
+
+    // Escape cancels only the password dialog; the form behind it keeps its values.
+    await submit.click();
+    await expect(password).toHaveAttribute('type', 'password');
+    await password.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(form.getByRole('alert')).toContainText('Password confirmation is required');
+    await expect(form.locator('#member-username')).toHaveValue('stepup_admin');
+
+    await submit.click();
+    await password.fill('WrongPassword123!');
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+    await expect(form.getByRole('alert')).toContainText('Password is incorrect');
+
+    // The dialog opens empty again, and the right password completes the original request.
+    await submit.click();
+    await expect(password).toHaveValue('');
+    await password.fill(PRINCIPAL_PASSWORD);
+    const created = page.waitForResponse(r => r.url().endsWith('/memberships') && r.request().method() === 'POST' && r.status() === 201);
+    await dialog.getByRole('button', { name: 'Confirm' }).click();
+    await created;
+    await expect(form).toBeHidden();
+    // The refused first attempts are expected 403 responses.
+    consoleErrors = consoleErrors.filter(e => !e.includes('403 (Forbidden)'));
+  });
+});
+
 test.describe('IST Timestamp Rendering', () => {
   test('Timestamps show IST (Asia/Kolkata)', async ({ page }) => {
     await loginAsPrincipal(page);
