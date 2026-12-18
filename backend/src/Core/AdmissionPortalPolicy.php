@@ -162,7 +162,7 @@ final class AdmissionPortalPolicy
     /**
      * The optional admission details still awaited before the file is locked by a DET / SIDH upload.
      * The API and the trusted SIDH sync share this list so both entry points apply the same upload gate.
-     * Mirrors AcademicAdmissionApi::pendingDetailsSql(); callers pass the admission and student columns it names.
+     * Mirrors AdmissionPortal::pendingDetailsSql(); callers pass the admission and student columns it names.
      *
      * @return list<string>
      */
