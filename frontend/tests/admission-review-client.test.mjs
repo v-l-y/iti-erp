@@ -93,7 +93,8 @@ const [optionField] = bilingual([{
 for (const value of optionField.options) ok(/[\u0900-\u097F]/.test(value.label), `Hindi option: ${value.label}`)
 
 // Lightweight source guards for the validation-parity rules. Behaviour is also exercised in the browser.
-const source = readFileSync(fileURLToPath(new URL('../src/views/AdmissionView.vue', import.meta.url)), 'utf8')
+const source = ['views/AdmissionView.vue', 'lib/admissionRules.js', 'lib/admissionFields.js', 'lib/admissionRecord.js']
+  .map(file => readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), 'utf8')).join('\n')
 ok(source.includes('birthDate > admittedOn') && source.includes('Date of birth cannot be after the admission date.'),
   'admission validation rejects DOB after the admission date')
 ok(source.includes('isoYearsBefore(trainingStart, Number(minimumAge))') && source.includes('isoYearsBefore(trainingStart, Number(maximumAge) + 1)'),
