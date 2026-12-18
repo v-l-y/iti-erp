@@ -29,7 +29,7 @@ backend eligibility checks they feed. The nine-section form structure is kept.
 | ADM-09 | Undertaking states its points | P1 | Done: points listed on the form and printed under Section 6 | `UNDERTAKING_POINTS` in `admissionPrint.js` |
 | ADM-10 | Signed APAAR consent form in the print checklist | P2 | Done | `requiredDocuments()` |
 | ADM-11 | Original-certificate verification for every applicant | P1 | **Not done.** The Principal check is recorded for equivalent qualifications (any trade) and same-sector vocational subjects (Science-and-Mathematics trades) | later phase |
-| ADM-12 | Qualification table on mobile | P2 | Done: each cell shows its column name on narrow screens | `RecordDraft.vue`, `styles.css` |
+| ADM-12 | Qualification table on mobile | P2 | Done: each cell shows its column name on narrow screens | `RecordFormDialog.vue`, `styles.css` |
 | ADM-13 | Future-session age cut-off from calendar configuration | P3 | **Not done** | later phase |
 
 ## 3. Trade eligibility (backend decides; the form mirrors it)

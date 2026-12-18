@@ -450,6 +450,63 @@ test.describe('Password confirmation', () => {
   });
 });
 
+// The questions a row action asks (a typed value with its reason, a confirmation) and the read-only details.
+// The unit and the answers are mocked, so nothing is saved and the seed data is not needed.
+test.describe('Row action dialogs', () => {
+  test('Prompt, confirmation and details dialogs send and show the right values', async ({ page }) => {
+    const unit = { id: 901, unit_number: 1, trade_name: 'Electrician', dgt_trade_code: 'T901', unit_strength: 20, affiliation_order_number: null, affiliation_status: 'PENDING', status: 'ACTIVE' };
+    const sent = [];
+    const listRead = () => page.waitForResponse(response => /\/trade-units(\?|$)/.test(response.url()) && response.request().method() === 'GET');
+    const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': FRONTEND_URL, 'Access-Control-Allow-Credentials': 'true' }, body: JSON.stringify(body) });
+    await page.route(/\/api\/institutes\/\d+\/trade-units(\/901\/[a-z-]+)?(\?|$)/, route => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.continue();
+      if (request.method() === 'POST') { sent.push([new URL(request.url()).pathname.split('/').pop(), request.postDataJSON()]); return json(route, { message: 'Done.' }); }
+      return json(route, { data: request.url().includes('affiliation-history') ? [{ id: 5, from_status: 'PENDING', reason: 'Order checked', next_due_date: '2026-08-17' }] : [unit] });
+    });
+    await loginAsPrincipal(page);
+    await page.goto('/app/trade-units');
+    // The row menu closes itself when the page settles after a dialog or a reload, so opening it is retried.
+    const more = name => expect(async () => {
+      const item = page.getByRole('menuitem', { name });
+      if (!await item.isVisible()) await page.getByRole('button', { name: 'More actions' }).click({ timeout: 2000 });
+      await item.click({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
+
+    await page.getByRole('button', { name: 'Confirm affiliation' }).click();
+    const prompt = page.getByRole('dialog', { name: 'Enter required information' });
+    await prompt.getByRole('button', { name: 'Continue' }).click();
+    await expect(prompt.getByRole('alert')).toHaveText('Enter a value to continue.');
+    await prompt.locator('#row-action-prompt').fill(' ORDER-1 ');
+    await prompt.getByRole('button', { name: 'Continue' }).click();
+    await expect(prompt.getByRole('alert')).toHaveText('Enter the reason to continue.');
+    await prompt.locator('#row-action-reason').fill('Checked');
+    await Promise.all([listRead(), prompt.getByRole('button', { name: 'Continue' }).click()]);
+    await expect(prompt).toBeHidden();
+    await expect(page.getByText('Done.')).toBeVisible();
+
+    await more('Deactivate');
+    const confirm = page.getByRole('dialog', { name: 'Confirm action' });
+    await expect(confirm).toContainText('Deactivate Unit 1 for Electrician?');
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await expect(confirm).toBeHidden();
+    expect(sent).toHaveLength(1);
+    await more('Deactivate');
+    await Promise.all([listRead(), confirm.getByRole('button', { name: 'Confirm and continue' }).click()]);
+    await expect(confirm).toBeHidden();
+    await expect.poll(() => sent).toEqual([
+      ['affiliation', { affiliation_status: 'AFFILIATED', affiliation_order_number: 'ORDER-1', reason: 'Checked' }],
+      ['status', { status: 'INACTIVE' }],
+    ]);
+
+    await more('Affiliation history');
+    const details = page.getByRole('dialog', { name: 'Affiliation history' });
+    await expect(details).toContainText('Affiliation history (1)');
+    await expect(details).toContainText('Order checked');
+    await expect(details).toContainText('17/08/2026');
+  });
+});
+
 test.describe('IST Timestamp Rendering', () => {
   test('Timestamps show IST (Asia/Kolkata)', async ({ page }) => {
     await loginAsPrincipal(page);

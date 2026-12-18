@@ -17,5 +17,5 @@ Missing trade-unit affiliation evidence, a full batch, an invalid shift or futur
 
 
 ## Admission date evidence
-Admissions can be entered through the normal **New admission** form or imported from a CSV file in **Bulk operations → Import Admissions**. The import uses the same validation and save path as the form (`AcademicAdmissionApi::saveNewAdmission`): valid rows become PENDING applications and invalid rows are reported with their reasons. It does not replace Principal review or DET/SIDH verification. The older source-list import was removed on 01.12.2026.
+Admissions can be entered through the normal **New admission** form or imported from a CSV file in **Bulk operations → Import Admissions**. The import uses the same validation and save path as the form (`AdmissionApplications::saveNewAdmission`): valid rows become PENDING applications and invalid rows are reported with their reasons. It does not replace Principal review or DET/SIDH verification. The older source-list import was removed on 01.12.2026.
 1. Actual admission date evidence is optional. A later data migration is not a new admission. SIDH verification and approval remain separate.
