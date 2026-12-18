@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 final class ApiRequest
 {
+    private const MAX_BODY_BYTES = 1_048_576;
     private ?array $decodedBody = null;
 
     public function __construct(
@@ -14,6 +15,7 @@ final class ApiRequest
         private readonly array $query = [],
         private readonly string $rawBody = '',
         private readonly ?string $clientAddress = null,
+        private readonly bool $bodyTooLarge = false,
     ) {
     }
 
@@ -29,6 +31,8 @@ final class ApiRequest
             }
         }
 
+        [$rawBody, $bodyTooLarge] = self::readRequestBody();
+
         return new self(
             strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET'),
             $path,
@@ -36,9 +40,45 @@ final class ApiRequest
             $headers,
             $_COOKIE,
             $_GET,
-            file_get_contents('php://input') ?: '',
+            $rawBody,
             $_SERVER['REMOTE_ADDR'] ?? null,
+            $bodyTooLarge,
         );
+    }
+
+    /**
+     * Reads at most one byte over the limit, so an oversized request never loads fully into memory.
+     *
+     * @return array{0: string, 1: bool}
+     */
+    private static function readRequestBody(): array
+    {
+        $declared = $_SERVER['CONTENT_LENGTH'] ?? null;
+        if (is_numeric($declared) && (int) $declared > self::MAX_BODY_BYTES) {
+            return ['', true];
+        }
+        $stream = fopen('php://input', 'rb');
+        if ($stream === false) {
+            return ['', false];
+        }
+        $raw = '';
+        $tooLarge = false;
+        try {
+            while (!feof($stream)) {
+                $chunk = fread($stream, 65536);
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                $raw .= $chunk;
+                if (strlen($raw) > self::MAX_BODY_BYTES) {
+                    $tooLarge = true;
+                    break;
+                }
+            }
+        } finally {
+            fclose($stream);
+        }
+        return $tooLarge ? ['', true] : [$raw, false];
     }
 
     /** @return array<string, mixed> */
@@ -47,12 +87,12 @@ final class ApiRequest
         if ($this->decodedBody !== null) {
             return $this->decodedBody;
         }
-        $raw = $this->rawBody;
-        if ($raw === false || trim($raw) === '') {
-            return [];
-        }
-        if (strlen($raw) > 1_048_576) {
+        if ($this->bodyTooLarge || strlen($this->rawBody) > self::MAX_BODY_BYTES) {
             ApiResponse::error('PAYLOAD_TOO_LARGE', 'Request body must not exceed 1 MB.', 413);
+        }
+        $raw = $this->rawBody;
+        if (trim($raw) === '') {
+            return [];
         }
         try {
             $jsonObject = json_decode($raw, false, 512, JSON_THROW_ON_ERROR);
@@ -124,6 +164,7 @@ final class ApiRequest
             $this->query,
             $this->rawBody,
             $this->clientAddress,
+            $this->bodyTooLarge,
         );
     }
 }

@@ -2640,6 +2640,7 @@ final class AcademicAdmissionApi extends ApiModule
     public function admissionAadhaar(array $session, int $instituteId, int $admissionId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'admission.review');
+        $this->security->requireStepUp($session);
         $row = $this->db->prepare('SELECT st.uid_cipher FROM admissions a
             JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ?');
         $row->execute([$instituteId, $admissionId]);

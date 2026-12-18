@@ -23,9 +23,14 @@ try {
     }
 
     $emailService = EmailService::getInstance();
+    // A pending row that outlives its short expiry is cancelled and its token discarded.
+    $db->prepare(
+        "UPDATE email_outbox SET status = 'CANCELLED', token = NULL, last_error = 'Queued email expired'
+         WHERE status = 'PENDING' AND expires_at IS NOT NULL AND expires_at <= UTC_TIMESTAMP(6)"
+    )->execute();
     $select = $db->prepare(
         "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_name, o.institute_name, o.token, o.attempts,
-                u.username
+                o.expires_at, u.username
          FROM email_outbox o
          LEFT JOIN users u ON u.id = o.user_id
          WHERE o.status = 'PENDING' AND o.available_at <= UTC_TIMESTAMP(6)
@@ -57,8 +62,15 @@ try {
             $counts['cancelled']++;
             continue;
         }
+        try {
+            $token = OutboxTokens::decrypt($row['token']);
+        } catch (Throwable) {
+            $cancel->execute(['Queued email token is unreadable', $row['id']]);
+            $counts['cancelled']++;
+            continue;
+        }
         // Never send a link whose token was superseded, consumed or expired.
-        $tokenUsable->execute([hash('sha256', $row['token']), $row['user_id'], $purpose]);
+        $tokenUsable->execute([hash('sha256', $token), $row['user_id'], $purpose]);
         if (!$tokenUsable->fetchColumn()) {
             $tokenUsable->closeCursor();
             $cancel->execute(['Token is no longer valid', $row['id']]);
@@ -83,21 +95,21 @@ try {
                     'PASSWORD_RESET' => $emailService->sendPasswordReset(
                         $row['recipient_email'],
                         (string) ($row['recipient_name'] ?? ''),
-                        $row['token'],
+                        $token,
                         30,
                         $row['institute_name']
                     ),
                     'PRINCIPAL_INVITATION' => $emailService->sendPrincipalInvitation(
                         $row['recipient_email'],
                         (string) ($row['recipient_name'] ?? ''),
-                        $row['token'],
+                        $token,
                         24
                     ),
                     'STUDENT_ACTIVATION' => $emailService->sendStudentActivation(
                         $row['recipient_email'],
                         (string) ($row['recipient_name'] ?? ''),
                         (string) ($row['username'] ?? ''),
-                        $row['token'],
+                        $token,
                         24,
                         $row['institute_name']
                     ),

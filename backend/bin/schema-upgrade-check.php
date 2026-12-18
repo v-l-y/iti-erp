@@ -367,6 +367,12 @@ try {
         . ($good ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    // Security hardening (19 December 2026): encrypted outbox tokens with expiry and bulk worker claim tokens.
+    $hardeningColumns = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='email_outbox' AND COLUMN_NAME='expires_at') OR (TABLE_NAME='email_outbox' AND COLUMN_NAME='token' AND CHARACTER_MAXIMUM_LENGTH >= 256) OR (TABLE_NAME IN ('bulk_operations','bulk_operation_items') AND COLUMN_NAME='claim_token'))")->fetchColumn();
+    $good = $hardeningColumns === 4;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'email outbox expiry and bulk claim tokens' . ($good ? '' : ' (bin/upgrade-security-hardening.php)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     // Read-only data check: an intake whose admission closing date is after its training period end
     // is a calendar entry error (for example 2027-10-15 for 2026-10-15) and keeps admissions open.
     $badIntakes = $db->query('SELECT id, admission_end_date, training_period_end_date FROM academic_intakes WHERE admission_end_date > training_period_end_date ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);

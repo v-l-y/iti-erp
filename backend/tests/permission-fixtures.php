@@ -24,6 +24,123 @@ $action = $argv[1] ?? '';
 $pdo = Database::connection();
 
 try {
+    if ($action === 'clear-login-attempts') {
+        $identifier = strtolower(trim((string) ($argv[2] ?? '')));
+        $hmacKey = ApiConfig::get('AUTH_HMAC_KEY');
+        if ($identifier === '' || $hmacKey === null || strlen($hmacKey) < 32) {
+            throw new InvalidArgumentException('A valid identifier and AUTH_HMAC_KEY are required.');
+        }
+        $hash = hash_hmac('sha256', $identifier, $hmacKey, true);
+        $delete = $pdo->prepare('DELETE FROM auth_login_attempts WHERE normalized_identifier_hash = ?');
+        $delete->execute([$hash]);
+        echo json_encode(['deleted' => $delete->rowCount()], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'expire-session') {
+        $token = (string) ($argv[2] ?? '');
+        if (strlen($token) < 40 || strlen($token) > 128) {
+            throw new InvalidArgumentException('A valid session token is required.');
+        }
+        $expire = $pdo->prepare(
+            "UPDATE auth_sessions
+             SET created_at = UTC_TIMESTAMP(6) - INTERVAL 2 HOUR,
+                 last_seen_at = UTC_TIMESTAMP(6) - INTERVAL 90 MINUTE,
+                 expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 HOUR,
+                 absolute_expires_at = UTC_TIMESTAMP(6) - INTERVAL 30 MINUTE
+             WHERE token_hash = UNHEX(?) AND revoked_at IS NULL"
+        );
+        $expire->execute([hash('sha256', $token)]);
+        if ($expire->rowCount() !== 1) {
+            throw new RuntimeException('Active session not found.');
+        }
+        echo json_encode(['expired' => true], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'expire-reset-token') {
+        $token = (string) ($argv[2] ?? '');
+        $purpose = (string) ($argv[3] ?? '');
+        if (strlen($token) < 40 || strlen($token) > 128
+            || !in_array($purpose, ['INVITATION', 'PASSWORD_RESET'], true)) {
+            throw new InvalidArgumentException('A valid token and purpose are required.');
+        }
+        $expire = $pdo->prepare(
+            "UPDATE password_reset_tokens
+             SET created_at = UTC_TIMESTAMP(6) - INTERVAL 2 HOUR,
+                 expires_at = UTC_TIMESTAMP(6) - INTERVAL 1 HOUR
+             WHERE token_hash = UNHEX(?) AND token_purpose = ?
+               AND consumed_at IS NULL AND invalidated_at IS NULL"
+        );
+        $expire->execute([hash('sha256', $token), $purpose]);
+        if ($expire->rowCount() !== 1) {
+            throw new RuntimeException('Active token not found.');
+        }
+        echo json_encode(['expired' => true], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'revoke-staff-permission' || $action === 'restore-staff-permission') {
+        $instituteId = filter_var($argv[2] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $userId = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $permission = (string) ($argv[4] ?? '');
+        $allowed = [
+            'institute.view', 'admission.manage', 'admission.view', 'admission.portal', 'batch.manage',
+            'fees.manage', 'fees.view', 'examination.manage', 'examination.view',
+        ];
+        if ($instituteId === false || $userId === false || !in_array($permission, $allowed, true)) {
+            throw new InvalidArgumentException('A valid institute, Administrator, and permission are required.');
+        }
+        $membership = $pdo->prepare(
+            "SELECT m.id FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id AND r.code = 'ADMINISTRATOR'
+             WHERE m.user_id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'"
+        );
+        $membership->execute([$userId, $instituteId]);
+        $membershipId = $membership->fetchColumn();
+        if (!$membershipId) {
+            throw new RuntimeException('No active Administrator membership exists for the test account.');
+        }
+        $principal = $pdo->prepare(
+            "SELECT m.user_id FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id AND r.code = 'PRINCIPAL'
+             WHERE m.institute_id = ? AND m.status = 'ACTIVE' LIMIT 1"
+        );
+        $principal->execute([$instituteId]);
+        $principalId = $principal->fetchColumn();
+        if (!$principalId) {
+            throw new RuntimeException('No active Principal is available for this institute.');
+        }
+        if ($action === 'revoke-staff-permission') {
+            $revoke = $pdo->prepare(
+                'UPDATE user_institute_permissions
+                 SET revoked_at = UTC_TIMESTAMP(6), revoked_by = ?
+                 WHERE membership_id = ? AND permission_code = ? AND revoked_at IS NULL'
+            );
+            $revoke->execute([(int) $principalId, (int) $membershipId, $permission]);
+            if ($revoke->rowCount() < 1) {
+                throw new RuntimeException("No active {$permission} grant was found for the test Administrator.");
+            }
+            echo json_encode(['revoked' => $revoke->rowCount()], JSON_THROW_ON_ERROR);
+            exit(0);
+        }
+        $active = $pdo->prepare(
+            'SELECT 1 FROM user_institute_permissions
+             WHERE membership_id = ? AND permission_code = ? AND revoked_at IS NULL'
+        );
+        $active->execute([(int) $membershipId, $permission]);
+        if ($active->fetchColumn()) {
+            throw new RuntimeException("The test Administrator already has active {$permission}.");
+        }
+        $insert = $pdo->prepare(
+            'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
+             VALUES (?, ?, ?, UTC_TIMESTAMP(6))'
+        );
+        $insert->execute([(int) $membershipId, $permission, (int) $principalId]);
+        echo json_encode(['restored' => true], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
     if ($action === 'create-institute') {
         $misCode = 'POLICYTEST' . strtoupper(bin2hex(random_bytes(5)));
         $insert = $pdo->prepare(

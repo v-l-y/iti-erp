@@ -193,6 +193,9 @@ final class FeeWorkflowApi extends ApiModule
         $this->security->csrfGuard($session);
         // Staff with daily fee duties request; the Principal (fees.approve) decides, as for waivers and refunds.
         $this->authorizeInstitute($session, $instituteId, $action === 'approve' ? 'fees.approve' : 'fees.manage');
+        if ($action !== 'request') {
+            $this->security->requireStepUp($session);
+        }
         $pdo = $this->db;
 
         if ($action === 'request') {
@@ -303,6 +306,9 @@ final class FeeWorkflowApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session,$instituteId,$action==='approve'?'fees.approve':'fees.manage');
+        if($action!=='request'){
+            $this->security->requireStepUp($session);
+        }
         $pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$accountId=filter_var($body['fee_account_id']??null,FILTER_VALIDATE_INT);
@@ -356,6 +362,9 @@ final class FeeWorkflowApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session,$instituteId,in_array($action,['approve','cancel'],true)?'fees.approve':'fees.manage');
+        if($action!=='request'&&$action!=='cancel'){
+            $this->security->requireStepUp($session);
+        }
         $pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$accountId=filter_var($body['fee_account_id']??null,FILTER_VALIDATE_INT);
@@ -425,7 +434,7 @@ final class FeeWorkflowApi extends ApiModule
 
     public function reversal(array $session,int $instituteId,string $action,?int $reversalId=null):never
     {
-        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,in_array($action,['approve','cancel'],true)?'fees.approve':'fees.manage');$pdo=$this->db;
+        $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,in_array($action,['approve','cancel'],true)?'fees.approve':'fees.manage');if(in_array($action,['approve','execute'],true)){$this->security->requireStepUp($session);}$pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$paymentId=filter_var($body['payment_id']??null,FILTER_VALIDATE_INT);$reason=trim((string)($body['reason']??''));
             if(!$paymentId||$reason==='')ApiResponse::error('VALIDATION_FAILED','Reversal request is invalid.',422);

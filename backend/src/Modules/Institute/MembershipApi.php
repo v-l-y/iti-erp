@@ -29,6 +29,7 @@ final class MembershipApi extends ApiModule
         if ($access['role'] !== 'PRINCIPAL') {
             ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can create an Administrator account.', 403);
         }
+        $this->security->requireStepUp($session);
         $body = $this->validatedBody();
         $email = strtolower(trim((string) ($body['email'] ?? '')));
         $username = strtolower(trim((string) ($body['username'] ?? '')));
@@ -145,6 +146,7 @@ final class MembershipApi extends ApiModule
         $this->security->csrfGuard($session);
         // The Principal holds this through the users.manage legacy mapping; an Administrator needs the grant.
         $this->authorizeInstitute($session, $instituteId, 'student.accounts.manage');
+        $this->security->requireStepUp($session);
         $body = $this->validatedBody();
         // Email and temporary_password sent by older clients are deliberately ignored. The login email
         // is always the trainee's registered email and no caller-chosen password is ever set.
@@ -269,15 +271,15 @@ final class MembershipApi extends ApiModule
             $instituteNameStmt->execute([$instituteId]);
             $instituteName = (string) ($instituteNameStmt->fetchColumn() ?: '');
             $queueEmail = $pdo->prepare(
-                "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token)
-                 VALUES ('STUDENT_ACTIVATION', ?, ?, ?, ?, ?)"
+                "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token, expires_at)
+                 VALUES ('STUDENT_ACTIVATION', ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
             );
             $queueEmail->execute([
                 $userId,
                 $email,
                 (string) (($admission['student_name'] ?? '') ?: $username),
                 $instituteName !== '' ? $instituteName : null,
-                $token,
+                OutboxTokens::encrypt($token),
             ]);
             $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'STUDENT_CREATED','SUCCESS');
 
@@ -325,6 +327,7 @@ final class MembershipApi extends ApiModule
         if ($access['role'] !== 'PRINCIPAL') {
             ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can manage Administrator permissions.', 403);
         }
+        $this->security->requireStepUp($session);
 
         $body = $this->validatedBody();
         $permissions = $body['permissions'] ?? null;
@@ -418,6 +421,7 @@ final class MembershipApi extends ApiModule
         if ($access['role'] !== 'PRINCIPAL') {
             ApiResponse::error('ADMINISTRATOR_REQUIRED', 'Only this institute Principal can invite its replacement.', 403);
         }
+        $this->security->requireStepUp($session);
 
         $body = $this->validatedBody();
         $email = strtolower(trim((string) ($body['email'] ?? '')));
@@ -536,14 +540,14 @@ final class MembershipApi extends ApiModule
             $instituteNameStmt->execute([$instituteId]);
             $instituteName = (string) ($instituteNameStmt->fetchColumn() ?: '');
             $pdo->prepare(
-                "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token)
-                 VALUES ('PRINCIPAL_INVITATION', ?, ?, ?, ?, ?)"
+                "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token, expires_at)
+                 VALUES ('PRINCIPAL_INVITATION', ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
             )->execute([
                 $newUserId,
                 $email,
                 $username,
                 $instituteName !== '' ? $instituteName : null,
-                $token,
+                OutboxTokens::encrypt($token),
             ]);
 
             $this->audit((int) $session['user_id'], $newUserId, $instituteId, 'PRINCIPAL_INVITATION_CREATED', 'SUCCESS');
@@ -575,6 +579,7 @@ final class MembershipApi extends ApiModule
         if ($access['role'] !== 'PRINCIPAL') {
             ApiResponse::error('PRINCIPAL_REQUIRED', 'Only an institute Principal can revoke Administrator access.', 403);
         }
+        $this->security->requireStepUp($session);
         $body = $this->validatedBody();
         $reason = trim((string)($body['reason'] ?? ''));
         if ($reason === '' || strlen($reason) > 100) ApiResponse::error('VALIDATION_FAILED','Enter a reason of 100 characters or fewer.',422);

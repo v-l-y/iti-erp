@@ -18,6 +18,7 @@ final class ApiRoutes
         $router->add('#^/api/auth/change-temporary-password$#', [$auth, 'handle'], true, ['POST']);
         $router->add('#^/api/auth/csrf$#', [$auth, 'handle'], true, ['GET']);
         $router->add('#^/api/auth/logout$#', [$auth, 'handle'], true, ['POST']);
+        $router->add('#^/api/auth/step-up$#', [$auth, 'handle'], true, ['POST']);
         $router->add('#^/api/me$#', [$auth, 'handle'], true, ['GET']);
         $router->add('#^/api/student/login$#', [$studentAuth, 'handle'], false, ['POST']);
         $router->add('#^/api/student/profile$#', [$studentAuth, 'handle'], true, ['GET']);

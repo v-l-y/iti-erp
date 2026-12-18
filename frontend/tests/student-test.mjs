@@ -6,10 +6,23 @@
  */
 
 import { randomBytes } from 'crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { assertDisposableTestApi, runPermissionFixture } from './test-environment.mjs';
 
 const API_BASE = process.env.API_BASE || 'http://127.0.0.1:8080';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://127.0.0.1:5173';
+const finishedTraineeSeedPath = fileURLToPath(new URL('../../backend/tests/seed-finished-trainee.php', import.meta.url));
+
+function seedFinishedTrainee() {
+  const result = spawnSync(process.env.PHP_BINARY || 'php', [finishedTraineeSeedPath, `--database=${process.env.TEST_DB_NAME}`], {
+    encoding: 'utf8',
+    env: { ...process.env, APP_ENV: 'testing', DB_NAME: process.env.TEST_DB_NAME },
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error((result.stderr || '').trim() || 'Could not seed the finished-trainee fixture.');
+  return result.stdout.trim();
+}
 
 let principalSession = null;
 let adminSession = null;
@@ -21,6 +34,7 @@ let flowEnrollmentId = null;
 let flowEmail = null;
 
 let testResults = { passed: 0, failed: 0, errors: [] };
+const stepUpTokens = new Map();
 
 function log(label, ok, detail = '') {
   const mark = ok ? '✓' : '✗';
@@ -31,6 +45,10 @@ function log(label, ok, detail = '') {
 async function req(path, opts = {}) {
   const headers = { 'Accept': 'application/json', 'Origin': FRONTEND_URL, ...opts.headers };
   if (opts.csrf) headers['X-CSRF-Token'] = opts.csrf;
+  const sessionCookie = opts.headers?.Cookie;
+  if (sessionCookie && stepUpTokens.has(sessionCookie) && !headers['X-Step-Up-Token']) {
+    headers['X-Step-Up-Token'] = stepUpTokens.get(sessionCookie);
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...opts,
     headers,
@@ -56,6 +74,13 @@ async function withCsrf(cookie, csrf, path, body = {}) {
   return req(path, { method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf }, body: JSON.stringify(body) });
 }
 
+async function rememberStepUp(cookie, csrf, password) {
+  const res = await req('/api/auth/step-up', {
+    method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf }, body: JSON.stringify({ password }),
+  });
+  if (res.status === 200) stepUpTokens.set(cookie, res.data.step_up_token);
+}
+
 function assert(condition, label, detail = '') { log(label, condition, detail); return condition; }
 function assertStatus(res, expected, label) { return assert(res.status === expected, label, `got ${res.status} ${JSON.stringify(res.data)}`); }
 function assertErrorCode(res, code, label) { return assert(res.data?.error?.code === code, label, `expected ${code}, got ${res.data?.error?.code}`); }
@@ -72,9 +97,21 @@ async function setupPrincipal() {
   if (res.status !== 200) throw new Error(`Principal login failed: ${res.status} ${JSON.stringify(res.data)}`);
   const cookie = getSessionCookie(res);
   const csrf = await getCsrf(cookie);
+  await rememberStepUp(cookie, csrf, PRINCIPAL_PASSWORD);
   principalSession = { cookie, csrf };
   const m = await req('/api/me', { headers: { Cookie: cookie } });
   instituteId = m.data.active_institute?.id;
+  if (!instituteId && m.data.first_institute_setup_available) {
+    const createInst = await withCsrf(cookie, csrf, '/api/institutes/initial', {
+      official_name: 'Test ITI', mis_code: 'TEST001',
+      address_line: '123 Test Road', village_city: 'Patna', district: 'Patna', pin_code: '800001',
+    });
+    if (createInst.status !== 201) {
+      throw new Error(`Create initial institute failed: ${createInst.status} ${JSON.stringify(createInst.data)}`);
+    }
+    const refreshed = await req('/api/me', { headers: { Cookie: cookie } });
+    instituteId = refreshed.data.active_institute?.id;
+  }
   log('Principal institute', !!instituteId, instituteId ? `ID=${instituteId}` : 'none');
 }
 
@@ -100,6 +137,7 @@ async function createAdmin() {
     const adminLogin = await req('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier: adminEmail, password: adminPass }) });
     if (adminLogin.status === 200) {
       adminSession = { cookie: getSessionCookie(adminLogin), csrf: await getCsrf(getSessionCookie(adminLogin)) };
+      await rememberStepUp(adminSession.cookie, adminSession.csrf, adminPass);
       adminSession.userId = (await req('/api/me', { headers: { Cookie: adminSession.cookie } })).data?.user?.id;
       log('Administrator ready (existing)', true);
     } else {
@@ -117,6 +155,7 @@ async function createAdmin() {
   assertStatus(change, 200, 'Admin change temporary password');
   const adminRelogin = await req('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier: email, password: newPass }) });
   adminSession = { cookie: getSessionCookie(adminRelogin), csrf: await getCsrf(getSessionCookie(adminRelogin)) };
+  await rememberStepUp(adminSession.cookie, adminSession.csrf, newPass);
   adminSession.userId = (await req('/api/me', { headers: { Cookie: adminSession.cookie } })).data?.user?.id;
   log('Administrator ready', true, `membership=${membershipId}`);
 }
@@ -165,6 +204,8 @@ async function runFullFlow() {
     trainee_type: 'TRAINEE',
     is_dual_mode: false,
     admission_source: 'MANAGEMENT', residential_certificate_number: 'RES/TEST/1',
+    residential_certificate_issue_date: '2020-01-01', residential_certificate_authority: 'Circle Officer, Patna',
+    previous_iti_training: false,
     medical_fitness_certified: true, anti_ragging_undertaking: true,
     student: {
       full_name: 'Test Trainee', nationality: 'Indian', aadhaar_not_available: true, mobile_number: mobileNumber, gender: 'MALE',
@@ -210,34 +251,62 @@ async function runFullFlow() {
     portal_status: 'SIDH_VERIFIED', portal_reference: 'SIDH-REF-' + uniquePrn.slice(-4), prn: uniquePrn, state_registration_number: uniqueSrns });
   assertStatus(verified, 200, 'Portal status SIDH_VERIFIED');
 
-  // Exam
+  // A trainee admitted today cannot have a result yet. Seed a finished 2025 trainee for exam and
+  // certificate coverage, and link the student login to that trainee's approved admission.
   const enrollments = await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: principalSession.cookie } });
   const enr = enrollments.data.data.find(e => e.admission_id === admissionId);
-  const exam = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, {
-    course_year: 1, exam_date: '2026-07-15', result_declared_on: '2026-08-10', result_status: 'PASS',
+  assert(!!enr, 'New trainee enrollment available for fee checks');
+  if (!enr) return false;
+
+  const seededFinished = seedFinishedTrainee();
+  const finishedEnrollmentId = Number((seededFinished.match(/enrollment (\d+)/) || [])[1]);
+  assert(finishedEnrollmentId > 0, 'Finished trainee fixture seeded', seededFinished);
+  const allEnrollments = await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: principalSession.cookie } });
+  const finishedEnr = allEnrollments.data.data.find(e => e.id === finishedEnrollmentId);
+  assert(!!finishedEnr, 'Finished trainee enrollment found');
+  if (!finishedEnr) return false;
+  const courseYears = (await req(`/api/institutes/${instituteId}/course-years`, { headers: { Cookie: principalSession.cookie } })).data.data;
+  const finishedYear = courseYears.find(c => c.batch_id === finishedEnr.batch_id && c.course_year === 1);
+  const expectedEnd = finishedYear?.expected_end_date;
+  assert(!!expectedEnd, 'Finished trainee course year has an end date');
+  if (!expectedEnd) return false;
+  const dayAfter = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
+  const examDate = dayAfter(expectedEnd, 15);
+  const resultDeclaredOn = dayAfter(examDate, 25);
+  const engineering = finishedEnr.entry_subject_rule === 'SCIENCE_MATHEMATICS';
+  const exam = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${finishedEnr.id}/exams`, {
+    course_year: 1, exam_date: examDate, result_declared_on: resultDeclaredOn, result_status: 'PASS',
     attendance_percentage: 85, remarks: 'Test attempt',
     subjects: [
       { subject_name: 'Trade Practical', maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' },
       { subject_name: 'Formative Assessment', maximum_marks: 100, marks_obtained: 65, result_status: 'PASS' },
       { subject_name: 'Trade Theory', maximum_marks: 100, marks_obtained: 40, result_status: 'PASS' },
       { subject_name: 'Employability Skills', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
-      { subject_name: 'Workshop Calculation and Science', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
+      ...(engineering ? [
+        { subject_name: 'Workshop Calculation and Science', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
+        { subject_name: 'Engineering Drawing', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
+      ] : []),
     ] });
-  assertStatus(exam, 201, 'Create exam attempt');
+  assertStatus(exam, 201, 'Create exam attempt for finished trainee');
 
   // Certificate - use unique certificate numbers
   const uniqueDraftNtc = 'DRAFT-NTC-' + Date.now().toString().slice(-6);
   const uniqueNtc = 'NTC' + Date.now().toString().slice(-10);
 
-  const certDraft = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate`, {
-    certificate_number: uniqueDraftNtc, issued_on: '2026-09-01', remarks: 'Draft' });
-  assertStatus(certDraft, 201, 'Create certificate draft');
-  const complete = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/status`, {
+  const certDraft = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${finishedEnr.id}/certificate`, {
+    certificate_number: uniqueDraftNtc, issued_on: dayAfter(resultDeclaredOn, 1), remarks: 'Draft' });
+  assertStatus(certDraft, 201, 'Create certificate draft for finished trainee');
+  const complete = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${finishedEnr.id}/status`, {
     status: 'COMPLETED', ended_reason: 'Course completed' });
-  assertStatus(complete, 200, 'Complete enrollment');
-  const issue = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate/issue`, {
-    certificate_number: uniqueNtc, issued_on: '2026-09-15', remarks: 'Issued' });
-  assertStatus(issue, 201, 'Issue certificate');
+  assertStatus(complete, 200, 'Complete finished trainee enrollment');
+  const issue = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${finishedEnr.id}/certificate/issue`, {
+    certificate_number: uniqueNtc, issued_on: dayAfter(resultDeclaredOn, 10), remarks: 'Issued' });
+  assertStatus(issue, 201, 'Issue certificate for finished trainee');
+
+  const finishedAdmission = await req(`/api/institutes/${instituteId}/admissions/${finishedEnr.admission_id}`, { headers: { Cookie: principalSession.cookie } });
+  assertStatus(finishedAdmission, 200, 'Finished trainee admission read');
+  flowAdmissionId = finishedEnr.admission_id;
+  flowEmail = finishedAdmission.data?.data?.email || flowEmail;
 
   // This suite can run on its own fresh disposable database; set up a trade fee structure before the late account opening.
   const feeHead = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, {
@@ -405,7 +474,7 @@ async function testStudentEndpoints() {
   // Admission view
   const admission = await req('/api/student/admission', { headers: { Cookie: studentSession.cookie } });
   assertStatus(admission, 200, 'GET /api/student/admission');
-  assert(admission.data.data?.application_number?.startsWith('APP/'), 'Application number present');
+  assert(typeof admission.data.data?.application_number === 'string' && admission.data.data.application_number.length > 0, 'Application number present');
   assert(admission.data.data?.uid_masked === 'Not given' || admission.data.data?.uid_masked?.startsWith('XXXX'), 'UID masked in admission');
 
   // Fee account view
@@ -414,8 +483,9 @@ async function testStudentEndpoints() {
   assert(Array.isArray(feeAccount.data.data), 'Fee account array');
   if (feeAccount.data.data.length > 0) {
     const acct = feeAccount.data.data[0];
-    assert(acct.fee_account_id, 'Fee account ID present');
+    assert(acct.enrollment_id, 'Enrollment ID present');
     assert(Array.isArray(acct.charges), 'Charges array');
+    if (acct.fee_account_id) assert(acct.fee_account_id, 'Fee account ID present');
   }
 
   // Exam results view

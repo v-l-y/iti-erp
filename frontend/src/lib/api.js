@@ -2,10 +2,16 @@ const baseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 const DEFAULT_TIMEOUT_MS = 20000
 let csrfToken
 let csrfPromise
+let stepUpToken
+let stepUpHandler = null
 let unauthorizedHandler = () => {}
 
 export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = typeof handler === 'function' ? handler : () => {}
+}
+
+export function setStepUpHandler(handler) {
+  stepUpHandler = typeof handler === 'function' ? handler : null
 }
 
 export function clearCsrfToken() {
@@ -13,7 +19,11 @@ export function clearCsrfToken() {
   csrfPromise = undefined
 }
 
-async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSignal, ...options } = {}) {
+export function clearStepUpToken() {
+  stepUpToken = undefined
+}
+
+async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSignal, skipStepUp = false, stepUpRetry = false, ...options } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   const signal = callerSignal ? AbortSignal.any([callerSignal, controller.signal]) : controller.signal
@@ -24,7 +34,12 @@ async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSig
         ...options,
         signal,
         credentials: 'include',
-        headers: { Accept: 'application/json', ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+        headers: {
+          Accept: 'application/json',
+          ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+          ...(!skipStepUp && stepUpToken ? { 'X-Step-Up-Token': stepUpToken } : {}),
+          ...options.headers,
+        },
       })
     } catch (cause) {
       if (cause?.name === 'AbortError' || cause instanceof TypeError) {
@@ -38,7 +53,7 @@ async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSig
     }
     const payload = response.status === 204 ? null : await response.json().catch(() => null)
     if (!response.ok) {
-      if (response.status === 401 && path !== '/api/auth/login') unauthorizedHandler()
+      if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/step-up') unauthorizedHandler()
       const validationErrors = payload?.error?.details?.fields || null
       const message = payload?.error?.message || `Request failed (${response.status})`
       // Add field messages that say something the main message does not already say.
@@ -48,6 +63,20 @@ async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSig
       error.code = payload?.error?.code
       error.validationErrors = validationErrors
       error.requestId = payload?.request_id || null
+      // A privileged action needs a recent password confirmation: ask for the password, get a
+      // short-lived step-up token, and retry the same request once with that token.
+      if (error.code === 'STEP_UP_REQUIRED' && !skipStepUp && !stepUpRetry) {
+        stepUpToken = undefined
+        const token = await obtainStepUpToken()
+        return request(path, {
+          timeoutMs,
+          signal: callerSignal,
+          ...options,
+          skipStepUp: true,
+          stepUpRetry: true,
+          headers: { ...(options.headers || {}), 'X-Step-Up-Token': token },
+        })
+      }
       throw error
     }
     if (response.status !== 204 && (!payload || typeof payload !== 'object')) {
@@ -57,6 +86,25 @@ async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSig
   } finally {
     clearTimeout(timer)
   }
+}
+
+async function obtainStepUpToken() {
+  const password = stepUpHandler
+    ? await stepUpHandler()
+    : window.prompt('Confirm your password to continue.')
+  if (typeof password !== 'string' || password === '') {
+    const error = new Error('Password confirmation is required for this action.')
+    error.code = 'STEP_UP_REQUIRED'
+    throw error
+  }
+  const data = await request('/api/auth/step-up', {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+    headers: { 'X-CSRF-Token': await getCsrfToken() },
+    skipStepUp: true,
+  })
+  stepUpToken = data.step_up_token
+  return stepUpToken
 }
 
 export function apiGet(path, options) { return request(path, options) }
@@ -90,6 +138,7 @@ export async function apiMutate(path, body) {
 
 export async function apiLogin(identifier, password) {
   clearCsrfToken()
+  clearStepUpToken()
   const data = await apiPost('/api/auth/login', { identifier, password })
   clearCsrfToken()
   return data
@@ -100,5 +149,6 @@ export async function apiLogout() {
     await apiMutate('/api/auth/logout', {})
   } finally {
     clearCsrfToken()
+    clearStepUpToken()
   }
 }

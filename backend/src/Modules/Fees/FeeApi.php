@@ -183,6 +183,7 @@ final class FeeApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'fees.approve');
+        $this->security->requireStepUp($session);
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
@@ -299,6 +300,7 @@ final class FeeApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'fees.approve');
+        $this->security->requireStepUp($session);
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {

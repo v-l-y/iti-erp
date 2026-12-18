@@ -19,6 +19,7 @@ let instituteId = null;
 let insertedGrantIds = [];
 let crossInstituteId = null;
 let results = { passed: 0, failed: 0, errors: [] };
+const stepUpTokens = new Map();
 
 function log(label, ok, detail = '') {
   const mark = ok ? '✓' : '✗';
@@ -29,6 +30,10 @@ function log(label, ok, detail = '') {
 async function req(path, opts = {}) {
   const headers = { 'Accept': 'application/json', 'Origin': FRONTEND_URL, ...opts.headers };
   if (opts.csrf) headers['X-CSRF-Token'] = opts.csrf;
+  const sessionCookie = opts.headers?.Cookie;
+  if (sessionCookie && stepUpTokens.has(sessionCookie) && !headers['X-Step-Up-Token']) {
+    headers['X-Step-Up-Token'] = stepUpTokens.get(sessionCookie);
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...opts, headers, credentials: 'include', redirect: 'manual',
   });
@@ -50,6 +55,12 @@ async function login(email, password) {
   if (res.status !== 200) throw new Error(`Login failed: ${res.status}`);
   const cookie = cookieHeader(res);
   const csrf = await getCsrf(cookie);
+  if (res.status === 200) {
+    const stepUp = await req('/api/auth/step-up', {
+      method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf }, body: JSON.stringify({ password }),
+    });
+    if (stepUp.status === 200) stepUpTokens.set(cookie, stepUp.data.step_up_token);
+  }
   return { cookie, csrf };
 }
 
@@ -172,6 +183,17 @@ async function testCrossInstituteIsolation() {
     const reads = [
       { path: `/api/institutes/${crossInstituteId}`, label: 'institute profile' },
       { path: `/api/institutes/${crossInstituteId}/trade-units`, label: 'trade-unit register' },
+      { path: `/api/institutes/${crossInstituteId}/admissions`, label: 'admissions register' },
+      { path: `/api/institutes/${crossInstituteId}/enrollments`, label: 'enrollments register' },
+      { path: `/api/institutes/${crossInstituteId}/exam-records`, label: 'exam records' },
+      { path: `/api/institutes/${crossInstituteId}/certificate-records`, label: 'certificate records' },
+      { path: `/api/institutes/${crossInstituteId}/fee-accounts`, label: 'fee accounts' },
+      { path: `/api/institutes/${crossInstituteId}/fee-report`, label: 'fee report' },
+      { path: `/api/institutes/${crossInstituteId}/bulk/operations`, label: 'bulk operations' },
+      { path: `/api/institutes/${crossInstituteId}/admission-report`, label: 'admission report' },
+      { path: `/api/institutes/${crossInstituteId}/academic-report`, label: 'academic report' },
+      { path: `/api/institutes/${crossInstituteId}/dashboard`, label: 'dashboard' },
+      { path: `/api/institutes/${crossInstituteId}/audit-report`, label: 'audit report' },
     ];
     for (const resource of reads) {
       const read = await req(resource.path, { headers: { Cookie: actor.session.cookie } });
@@ -196,6 +218,30 @@ async function testCrossInstituteIsolation() {
         body: { cts_trade_id: 1, unit_number: 99 },
         label: 'trade-unit register',
       },
+      { path: `/api/institutes/${crossInstituteId}/admissions`, body: {}, label: 'admission create' },
+      { path: `/api/institutes/${crossInstituteId}/admissions/1/decision`, body: { decision: 'APPROVED' }, label: 'admission decision' },
+      { path: `/api/institutes/${crossInstituteId}/enrollments/1/status`, body: { status: 'COMPLETED' }, label: 'enrollment status' },
+      {
+        path: `/api/institutes/${crossInstituteId}/enrollments/1/exams`,
+        body: { course_year: 1, exam_date: '2026-01-01', result_declared_on: '2026-01-01', result_status: 'PASS', subjects: [] },
+        label: 'exam record',
+      },
+      {
+        path: `/api/institutes/${crossInstituteId}/enrollments/1/certificate`,
+        body: { certificate_number: 'CROSS-DRAFT', issued_on: '2026-01-01' },
+        label: 'certificate draft',
+      },
+      {
+        path: `/api/institutes/${crossInstituteId}/enrollments/1/certificate/issue`,
+        body: { certificate_number: 'CROSS999', issued_on: '2026-01-01' },
+        label: 'certificate issue',
+      },
+      { path: `/api/institutes/${crossInstituteId}/fee-heads`, body: { head_code: 'CROSS', head_name: 'Cross institute fee' }, label: 'fee head create' },
+      { path: `/api/institutes/${crossInstituteId}/fee-structures`, body: {}, label: 'fee structure create' },
+      { path: `/api/institutes/${crossInstituteId}/fee-structures/1/activate`, body: {}, label: 'fee structure activate' },
+      { path: `/api/institutes/${crossInstituteId}/fee-accounts/1/payments`, body: {}, label: 'fee payment' },
+      { path: `/api/institutes/${crossInstituteId}/bulk/admissions/import`, body: {}, label: 'bulk admission import' },
+      { path: `/api/institutes/${crossInstituteId}/bulk/payments`, body: {}, label: 'bulk payments' },
     ];
     for (const resource of writes) {
       const write = await withCsrf(actor.session.cookie, actor.session.csrf, resource.path, resource.body);
@@ -203,6 +249,28 @@ async function testCrossInstituteIsolation() {
       assertErrorCode(write, 'INSTITUTE_ACCESS_DENIED', `${actor.name} ${resource.label} write returns INSTITUTE_ACCESS_DENIED`);
     }
   }
+}
+
+async function testRevokedPermission() {
+  console.log('\r\n--- Revoked Permission Takes Effect Immediately ---');
+  const adminMe = await me(adminSession.cookie);
+  const adminUserId = adminMe.data.user?.id;
+  assert(!!adminUserId, 'Administrator user ID is available');
+  const before = await req(`/api/institutes/${instituteId}/admissions`, { headers: { Cookie: adminSession.cookie } });
+  assertStatus(before, 200, 'Administrator can read admissions before permission revoke');
+  try {
+    runPermissionFixture('revoke-staff-permission', instituteId, adminUserId, 'admission.view');
+    const afterMe = await me(adminSession.cookie);
+    assertStatus(afterMe, 200, 'Administrator /api/me after permission revoke');
+    assert(!(afterMe.data.permissions || []).includes('admission.view'), 'Revoked admission.view removed from /api/me');
+    const denied = await req(`/api/institutes/${instituteId}/admissions`, { headers: { Cookie: adminSession.cookie } });
+    assertStatus(denied, 403, 'Revoked admission.view blocks admissions read');
+    assertErrorCode(denied, 'INSTITUTE_ACCESS_DENIED', 'Revoked admission.view returns INSTITUTE_ACCESS_DENIED');
+  } finally {
+    runPermissionFixture('restore-staff-permission', instituteId, adminUserId, 'admission.view');
+  }
+  const restored = await req(`/api/institutes/${instituteId}/admissions`, { headers: { Cookie: adminSession.cookie } });
+  assertStatus(restored, 200, 'Restored admission.view allows admissions read');
 }
 
 async function testNoDeleteEndpoints() {
@@ -316,6 +384,7 @@ async function run() {
     await testAdminPermissions();
     await testAdminForbiddenEndpoints();
     await testPrincipalGrantEscalation();
+    await testRevokedPermission();
     await testCrossInstituteIsolation();
     await testNoDeleteEndpoints();
     await testAdminTransactions();

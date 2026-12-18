@@ -49,6 +49,12 @@ final class AuthController
             }
             (new AccountLifecycleApi(Database::connection(), $request))->changeTemporaryPassword($session);
         }
+        if ($request->method === 'POST' && $request->path === '/api/auth/step-up') {
+            if ($session === null) {
+                ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            }
+            $auth->stepUp($session);
+        }
 
         ApiResponse::error('NOT_FOUND', 'API endpoint not found.', 404);
     }

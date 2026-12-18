@@ -139,7 +139,18 @@ final class AuthApi extends ApiModule
             $addressCount = (int) $address->fetchColumn();
         }
 
-        if ((int) $samePlace->fetchColumn() >= 5 || (int) $account->fetchColumn() >= 20 || $addressCount >= 30) {
+        $samePlaceCount = (int) $samePlace->fetchColumn();
+        $accountCount = (int) $account->fetchColumn();
+        $overLimit = $samePlaceCount >= 5 || $accountCount >= 20 || $addressCount >= 30;
+
+        $validPassword = $user && is_string($user['password_hash'])
+            ? password_verify($password, $user['password_hash'])
+            : password_verify($password, password_hash(bin2hex(random_bytes(16)), PASSWORD_ARGON2ID));
+        $credentialsValid = $user && $validPassword && $user['status'] === 'ACTIVE' && $user['email_verified_at'] !== null;
+
+        // The limit stops password guessing, not the real account holder: a correct password is
+        // always accepted, so unauthenticated failures from other addresses cannot lock an account.
+        if ($overLimit && !$credentialsValid) {
             $record = $pdo->prepare(
                 "INSERT INTO auth_login_attempts (normalized_identifier_hash, user_id, institute_id, attempted_at, outcome, ip_address, user_agent_summary)
                  VALUES (?, ?, ?, UTC_TIMESTAMP(6), 'RATE_LIMITED', ?, ?)"
@@ -149,11 +160,15 @@ final class AuthApi extends ApiModule
             ApiResponse::error('LOGIN_RATE_LIMITED', 'Too many login attempts. Try again later.', 429);
         }
 
-        $validPassword = $user && is_string($user['password_hash'])
-            ? password_verify($password, $user['password_hash'])
-            : password_verify($password, password_hash(bin2hex(random_bytes(16)), PASSWORD_ARGON2ID));
-
-        if (!$user || !$validPassword || $user['status'] !== 'ACTIVE' || $user['email_verified_at'] === null) {
+        if (!$credentialsValid) {
+            // Account-wide failures from many addresses get a progressive delay and an audit alert,
+            // instead of a permanent block on the account.
+            if ($accountCount >= 10) {
+                usleep(min(1_500_000, 100_000 * ($accountCount - 9)));
+                if ($accountCount % 10 === 0) {
+                    $this->audit(null, $userId, null, 'LOGIN_FAILURE_THRESHOLD', 'FAILURE');
+                }
+            }
             $outcome = $user && $user['status'] !== 'ACTIVE' ? 'ACCOUNT_BLOCKED' : 'BAD_CREDENTIALS';
             $record = $pdo->prepare(
                 'INSERT INTO auth_login_attempts (normalized_identifier_hash, user_id, institute_id, attempted_at, outcome, ip_address, user_agent_summary)
@@ -364,6 +379,43 @@ final class AuthApi extends ApiModule
             'active_institute' => $activeInstitute,
             'role' => $role,
             'permissions' => $permissions,
+        ]);
+    }
+
+    /** Re-confirms the password for the current session and returns a short-lived step-up token. */
+    public function stepUp(array $session): never
+    {
+        $this->security->csrfGuard($session);
+        $body = $this->validatedBody();
+        $password = $body['password'] ?? null;
+        if (!is_string($password) || $password === '' || strlen($password) > 1024) {
+            ApiResponse::error('INVALID_CREDENTIALS', 'Password is incorrect.', 401);
+        }
+        $userId = (int) $session['user_id'];
+        $pdo = $this->db;
+        $recentFailures = $pdo->prepare(
+            "SELECT COUNT(*) FROM auth_audit_logs
+             WHERE target_user_id = ? AND event_code = 'STEP_UP' AND outcome = 'DENIED'
+               AND occurred_at >= UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE"
+        );
+        $recentFailures->execute([$userId]);
+        if ((int) $recentFailures->fetchColumn() >= 5) {
+            ApiResponse::error('STEP_UP_RATE_LIMITED', 'Too many confirmation attempts. Try again later.', 429);
+        }
+        $userQuery = $pdo->prepare('SELECT password_hash, status, email_verified_at FROM users WHERE id = ?');
+        $userQuery->execute([$userId]);
+        $user = $userQuery->fetch();
+        $valid = $user && is_string($user['password_hash'])
+            && $user['status'] === 'ACTIVE' && $user['email_verified_at'] !== null
+            && password_verify($password, $user['password_hash']);
+        if (!$valid) {
+            $this->audit($userId, $userId, null, 'STEP_UP', 'DENIED');
+            ApiResponse::error('INVALID_CREDENTIALS', 'Password is incorrect.', 401);
+        }
+        $this->audit($userId, $userId, null, 'STEP_UP', 'SUCCESS');
+        ApiResponse::json([
+            'step_up_token' => $this->security->issueStepUpToken($session),
+            'expires_in' => 600,
         ]);
     }
 

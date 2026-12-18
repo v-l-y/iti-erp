@@ -517,6 +517,7 @@ final class ExaminationApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'certificate.issue');
+        $this->security->requireStepUp($session);
         $body = $this->validatedBody();
         $number = trim((string) ($body['certificate_number'] ?? ''));
         $date = $body['issued_on'] ?? '';

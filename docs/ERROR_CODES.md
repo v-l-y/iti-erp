@@ -26,6 +26,9 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FORBIDDEN` | 403 | Authenticated but lacks the required student-portal permission |
 | `ORIGIN_DENIED` | 403 | Origin is not configured/allowed |
 | `CSRF_FAILED` | 403 | CSRF token is missing or invalid |
+| `STEP_UP_REQUIRED` | 403 | Sensitive action needs a recent password confirmation (`X-Step-Up-Token`) |
+| `STEP_UP_RATE_LIMITED` | 429 | Too many failed password confirmations for this session user |
+| `BULK_CLAIM_LOST` | 409 | Another worker took over the bulk operation claim |
 | `PASSWORD_CHANGE_REQUIRED` | 403 | Administrator must replace the temporary password first |
 | `NOT_FOUND` | 404 | No route or handler matched |
 | `METHOD_NOT_ALLOWED` | 405 | Method not accepted; `Allow` header lists allowed methods |

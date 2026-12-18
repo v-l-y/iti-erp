@@ -64,6 +64,7 @@ composer.lock
 !/frontend/tests/test-environment.mjs
 !/frontend/tests/README.md
 !/frontend/tests/admission-review-client.test.mjs
+!/frontend/tests/auth-security.mjs
 
 # Logs
 *.log

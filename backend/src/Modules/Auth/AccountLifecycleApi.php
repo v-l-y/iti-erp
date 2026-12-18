@@ -303,12 +303,14 @@ final class AccountLifecycleApi extends ApiModule
                             last_error = 'Superseded by a newer reset request'
                      WHERE user_id = ? AND kind = 'PASSWORD_RESET' AND status = 'PENDING'"
                 )->execute([$user['id']]);
+                // The token is encrypted with OutboxTokens; the worker decrypts it to build the link
+                // and clears the column as soon as the row is sent, failed or cancelled.
                 $pdo->prepare(
-                    "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token)
-                     VALUES ('PASSWORD_RESET', ?, ?, ?, ?, ?)"
+                    "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token, expires_at)
+                     VALUES ('PASSWORD_RESET', ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 30 MINUTE)"
                 )->execute([
                     $user['id'], $user['email'], $user['username'],
-                    EmailService::instituteNameForUser($pdo, (int) $user['id']), $token,
+                    EmailService::instituteNameForUser($pdo, (int) $user['id']), OutboxTokens::encrypt($token),
                 ]);
                 $this->audit(null, (int) $user['id'], null, 'PASSWORD_RESET_ISSUED', 'SUCCESS');
                 $pdo->commit();

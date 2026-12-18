@@ -10,7 +10,7 @@
 import { createHash, randomBytes } from 'crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { assertDisposableTestApi } from './test-environment.mjs';
+import { assertDisposableTestApi, runPermissionFixture } from './test-environment.mjs';
 
 const API_BASE = process.env.API_BASE || 'http://127.0.0.1:8080';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://127.0.0.1:5173';
@@ -44,6 +44,7 @@ let flowEnrollmentId = null;
 let testUnitId = null;
 let testItsuId = null;
 let testResults = { passed: 0, failed: 0, errors: [] };
+const stepUpTokens = new Map();
 
 function log(label, ok, detail = '') {
   const mark = ok ? '✓' : '✗';
@@ -84,6 +85,10 @@ function seedFinishedTrainee() {
 async function req(path, opts = {}) {
   const headers = { 'Accept': 'application/json', 'Origin': FRONTEND_URL, ...opts.headers };
   if (opts.csrf) headers['X-CSRF-Token'] = opts.csrf;
+  const sessionCookie = opts.headers?.Cookie;
+  if (sessionCookie && stepUpTokens.has(sessionCookie) && !headers['X-Step-Up-Token']) {
+    headers['X-Step-Up-Token'] = stepUpTokens.get(sessionCookie);
+  }
   const res = await fetch(`${API_BASE}${path}`, {
     ...opts,
     headers,
@@ -117,6 +122,10 @@ async function login(email, password) {
   if (res.status !== 200) throw new Error(`Login failed: ${res.status} ${JSON.stringify(res.data)}`);
   const cookie = getSessionCookie(res);
   const csrf = await getCsrf(cookie);
+  const stepUp = await req('/api/auth/step-up', {
+    method: 'POST', headers: { Cookie: cookie, 'X-CSRF-Token': csrf }, body: JSON.stringify({ password }),
+  });
+  if (stepUp.status === 200) stepUpTokens.set(cookie, stepUp.data.step_up_token);
   return { cookie, csrf, user: res.data.user };
 }
 
@@ -219,18 +228,25 @@ async function testAuth() {
   assertStatus(bad, 401, 'Invalid credentials rejected');
   assertErrorCode(bad, 'INVALID_CREDENTIALS', 'Error code INVALID_CREDENTIALS');
 
-  // Rate limiting (5 same place) - SKIPPED in local testing due to rate limit pollution
-  // In CI, this runs on a fresh DB so it works. Locally, it blocks subsequent tests.
-  // Uncomment to test rate limiting:
-  /*
-  for (let i = 0; i < 6; i++) {
-    await req('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier: PRINCIPAL_EMAIL, password: 'wrong' }) });
+  // Rate limiting (5 failures from the same place). Use a throwaway identifier and remove its
+  // attempt rows afterwards, so the test does not lock a real account or pollute the shared IP bucket.
+  const rateLimitedIdentifier = `rate-limit-${randomBytes(6).toString('hex')}@test.local`;
+  try {
+    for (let i = 1; i <= 5; i++) {
+      const failed = await req('/api/auth/login', {
+        method: 'POST', body: JSON.stringify({ identifier: rateLimitedIdentifier, password: 'WrongPassword123!' }),
+      });
+      assertStatus(failed, 401, `Login failure ${i}/5 rejected`);
+      assertErrorCode(failed, 'INVALID_CREDENTIALS', `Login failure ${i}/5 returns INVALID_CREDENTIALS`);
+    }
+    const limited = await req('/api/auth/login', {
+      method: 'POST', body: JSON.stringify({ identifier: rateLimitedIdentifier, password: 'WrongPassword123!' }),
+    });
+    assertStatus(limited, 429, 'Rate limited after 5 failures');
+    assertErrorCode(limited, 'LOGIN_RATE_LIMITED', 'Error code LOGIN_RATE_LIMITED');
+  } finally {
+    runPermissionFixture('clear-login-attempts', rateLimitedIdentifier);
   }
-  const limited = await req('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier: PRINCIPAL_EMAIL, password: 'wrong' }) });
-  assertStatus(limited, 429, 'Rate limited after 5 failures');
-  assertErrorCode(limited, 'LOGIN_RATE_LIMITED', 'Error code LOGIN_RATE_LIMITED');
-  */
-  log('Rate limit test', true, 'SKIPPED (would pollute local DB)');
 
   // CSRF token
   const csrfRes = await req('/api/auth/csrf', { headers: { Cookie: principalSession.cookie } });
