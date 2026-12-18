@@ -1,0 +1,475 @@
+<?php
+declare(strict_types=1);
+
+/** Saves new, edited and resubmitted applications. The admission form and the CSV import use the same code. */
+final class AdmissionApplications extends ApiModule
+{
+    private readonly AdmissionChecks $checks;
+    private readonly AdmissionQualifications $qualificationRecords;
+
+    public function __construct(PDO $db, ApiRequest $request)
+    {
+        parent::__construct($db, $request);
+        $this->checks = new AdmissionChecks($db);
+        $this->qualificationRecords = new AdmissionQualifications($db);
+    }
+
+    public function createAdmission(array $session, int $instituteId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'admission.manage');
+        ApiResponse::json($this->saveNewAdmission($instituteId, (int) $session['user_id'], $this->validatedBody()), 201);
+    }
+
+    /**
+     * Validates and saves one new application (PENDING). The admission form and the CSV import both use it, so every
+     * rule is the same. The caller has checked the institute and the admission.manage permission.
+     *
+     * @return array{id: int, application_number: string, student_id: int, admission_status: string}
+     */
+    public function saveNewAdmission(int $instituteId, int $actorId, array $body, ?callable $afterInsert = null): array
+    {
+        $admission = AdmissionForm::validateAdmissionPayload($body);
+        $batchId = $admission['batch_id'];
+        $sessionCode = $admission['dgt_session_code'];
+        $admittedOn = $admission['admitted_on'];
+        $traineeType = $admission['trainee_type'];
+        $dual = $admission['is_dual_mode'];
+        $student = $admission['student'];
+        // Explicit reuse prevents treating a returning trainee as a new identity.
+        // Never infer identity solely from shared mobile numbers, email or names.
+        $reuseId = $body['reuse_student_id'] ?? null;
+        if ($reuseId !== null) {
+            $reuseId = filter_var($reuseId, FILTER_VALIDATE_INT);
+            if ($reuseId === false || $reuseId < 1) {
+                ApiResponse::error('VALIDATION_FAILED', 'Existing trainee ID must be a positive integer.', 422);
+            }
+        }
+
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $batchRow = $this->checks->lockAdmissionBatch($instituteId, $batchId);
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            // New admissions close with the intake's last admission date; an extension amends the intake dates.
+            if ($today > $batchRow['admission_end_date']) {
+                $pdo->rollBack();
+                ApiResponse::error('ADMISSION_CLOSED', 'Admissions for this batch closed on ' . $batchRow['admission_end_date'] . '.', 409);
+            }
+            AdmissionEligibility::requireAdmissionDate($batchRow, $admittedOn, $today);
+            $this->checks->requireVacantSeat($instituteId, $batchId, $batchRow);
+            AdmissionEligibility::requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date'], $batchRow['dgt_session_code']);
+            AdmissionEligibility::requireTradeEntry($batchRow, $student, AdmissionEligibility::eligibilityRecord($admission), true, $admission['subject_marks_missing']);
+            $courseYearPlan = $pdo->prepare(
+                'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
+                 AND course_year = 1'
+            );
+            $courseYearPlan->execute([$instituteId, $batchId]);
+            if (!$courseYearPlan->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('COURSE_YEAR_PLAN_REQUIRED', 'Create the batch Course Year 1 plan before recording an admission.', 422);
+            }
+            if ((int) $dual !== (int) $batchRow['is_dst_affiliated']) {
+                $pdo->rollBack();
+                ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);
+            }
+
+            if ($reuseId !== null) {
+                $findStudent = $pdo->prepare(
+                    'SELECT * FROM students WHERE id = ? AND institute_id = ? FOR UPDATE'
+                );
+                $findStudent->execute([$reuseId, $instituteId]);
+                $existing = $findStudent->fetch();
+                if (!$existing) {
+                    $pdo->rollBack();
+                    ApiResponse::error('STUDENT_NOT_FOUND', 'Existing trainee does not belong to this institute.', 404);
+                }
+                // A trainee recorded before the final admission form gets the details that are still empty
+                // (address, APAAR) filled in; every detail already on record must match. Only individual NULL
+                // columns are fillable, never the other columns of a group whose trigger column is NULL.
+                $fillIn = AdmissionForm::legacyFillFields($existing, $student);
+                $storedQualifications = $this->qualificationRecords->storedQualifications($instituteId, (int) $reuseId);
+                if (!AdmissionChecks::traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
+                    || ($storedQualifications !== [] && !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $storedQualifications))) {
+                    $pdo->rollBack();
+                    ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
+                }
+                $open = $pdo->prepare(
+                    "SELECT 1 FROM admissions a
+                     LEFT JOIN enrollments e ON e.institute_id = a.institute_id
+                       AND e.admission_id = a.id AND e.status IN ('PROVISIONAL','ACTIVE')
+                     WHERE a.institute_id = ? AND a.student_id = ?
+                       AND (a.admission_status IN ('PENDING','CORRECTION_REQUIRED')
+                            OR (a.admission_status = 'APPROVED' AND e.id IS NOT NULL))
+                     LIMIT 1 FOR UPDATE"
+                );
+                $open->execute([$instituteId, $reuseId]);
+                if ($open->fetchColumn()) {
+                    $pdo->rollBack();
+                    ApiResponse::error('STUDENT_ADMISSION_EXISTS', 'Trainee already has an active or pending admission.', 409);
+                }
+                $studentId = (int) $reuseId;
+                $this->requireAadhaarOnRecord($student, $existing);
+                if ($fillIn !== []) {
+                    // Quota fields belong in admissions table, not students table.
+                    $studentForUpdate = array_intersect_key($student, array_flip($fillIn));
+                    unset($studentForUpdate['non_domicile_quota_flag'], $studentForUpdate['quota_type_applied']);
+                    if ($studentForUpdate !== []) $this->updateStudent($instituteId, $studentId, $studentForUpdate);
+                }
+            } else {
+                $this->requireAadhaarOnRecord($student, null);
+                // UID is an identity signal. An explicit reuse is required when it already exists.
+                if (($student['uid_hash'] ?? null) !== null) {
+                    $duplicate = $pdo->prepare(
+                        'SELECT id FROM students WHERE institute_id = ? AND uid_hash = ? LIMIT 1'
+                    );
+                    $duplicate->execute([$instituteId, $student['uid_hash']]);
+                    if ($duplicate->fetchColumn()) {
+                        $pdo->rollBack();
+                        ApiResponse::error(
+                            'STUDENT_REUSE_REQUIRED',
+                            'This UID already belongs to an institute trainee. Select the existing trainee record.', 409
+                        );
+                    }
+                }
+                // Column names come from validateAdmissionPayload's fixed keys, never from the request.
+                // Quota fields belong in admissions table, not students table.
+                $studentForInsert = $student;
+                unset($studentForInsert['non_domicile_quota_flag'], $studentForInsert['quota_type_applied']);
+                $insertStudent = $pdo->prepare(
+                    'INSERT INTO students (institute_id, ' . implode(', ', array_keys($studentForInsert)) . ')
+                     VALUES (?' . str_repeat(', ?', count($studentForInsert)) . ')'
+                );
+                $insertStudent->execute([$instituteId, ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($studentForInsert))]);
+                $studentId = (int) $pdo->lastInsertId();
+            }
+            $qualificationIds = $this->qualificationRecords->saveQualifications($instituteId, $studentId, $admission['qualifications'], $actorId, null);
+            $this->checks->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], null);
+            $extra = $admission['admission_extra'];
+            // Column names come from validateFormV2's fixed keys, never from the request.
+            $insertAdmission = $pdo->prepare(
+                "INSERT INTO admissions (institute_id, student_id, batch_id, application_number,
+                 admitted_on, trainee_type, is_dual_mode, eligibility_qualification_id, admission_undertaking,
+                 declaration_accepted, declared_by, declared_by_name, declared_on,
+                 quota_type_applied, non_domicile_quota_flag, created_by, " . implode(', ', array_keys($extra)) . ")
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?" . str_repeat(', ?', count($extra)) . ")"
+            );
+            $applicationNumber = $this->nextApplicationNumber($instituteId, (int) $batchRow['dgt_session']);
+            $insertAdmission->execute([
+                $instituteId, $studentId, $batchId, $applicationNumber, $admittedOn,
+                $traineeType, (int) $dual, $qualificationIds[$admission['eligibility_qualification']], (int) $admission['admission_undertaking'],
+                (int) $admission['declaration']['accepted'], $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'],
+                $admission['declaration']['accepted'] ? $today : null,
+                $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false), $actorId,
+                ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($extra)),
+            ]);
+            $admissionId = (int) $pdo->lastInsertId();
+            $history = $pdo->prepare(
+                "INSERT INTO admission_review_history (admission_id, from_status, to_status, actor_user_id)
+                 VALUES (?, NULL, 'PENDING', ?)"
+            );
+            $history->execute([$admissionId, $actorId]);
+            // The bulk importer uses this hook to mark its item in the same transaction as the admission,
+            // so an interrupted import can recognise the admission it already created.
+            if ($afterInsert !== null) $afterInsert($admissionId, $studentId, $applicationNumber);
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000') {
+                AdmissionChecks::duplicateError($error);
+            }
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        return ['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'admission_status' => 'PENDING'];
+    }
+
+    /**
+     * Aadhaar may be awaited at admission entry, but a number already recorded is identity evidence and cannot be
+     * erased by omitting a new number or switching to the non-Aadhaar route. A supplied, different valid number is
+     * still allowed (the Edit action's explicit replacement flow).
+     */
+    private function requireAadhaarOnRecord(array $student, ?array $stored): void
+    {
+        if ($stored === null || ($stored['uid_hash'] ?? null) === null) return;
+        if (array_key_exists('uid_hash', $student) && $student['uid_hash'] === null) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            $text = 'Aadhaar is already on record and cannot be cleared or changed to the no-Aadhaar route. Enter a new Aadhaar number to replace it.';
+            ApiResponse::error('AADHAAR_ON_RECORD', $text, 409,
+                ['fields' => ['aadhaar_not_available' => $text]]);
+        }
+    }
+
+    /** @param array<string, mixed> $fields validated student fields (fixed keys) */
+    private function updateStudent(int $instituteId, int $studentId, array $fields): void
+    {
+        $update = $this->db->prepare('UPDATE students SET ' . implode(', ', array_map(static fn($c) => "{$c} = ?", array_keys($fields)))
+            . ' WHERE id = ? AND institute_id = ?');
+        $update->execute([...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($fields)), $studentId, $instituteId]);
+    }
+
+    /** Application numbers are issued by the shared DocumentNumber helper; see there for the format. */
+    private function nextApplicationNumber(int $instituteId, int $sessionYear): string
+    {
+        return DocumentNumber::nextApplicationNumber($this->db, $instituteId, $sessionYear);
+    }
+
+    public function resubmitAdmission(array $session, int $instituteId, int $admissionId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'admission.manage');
+        $body = $this->validatedBody();
+        $admission = AdmissionForm::validateAdmissionPayload($body);
+        $noteValue = $body['resubmission_note'] ?? null;
+        if ($noteValue !== null && !is_string($noteValue)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Resubmission note must be text.', 422);
+        }
+        $note = $noteValue === null ? null : trim($noteValue);
+        $noteLength = $note === null ? 0 : Text::length($note);
+        if ($noteLength === false || $noteLength > 500) {
+            ApiResponse::error('VALIDATION_FAILED', 'Resubmission note must be 500 characters or fewer.', 422,
+                ['fields' => ['resubmission_note' => 'Use 500 characters or fewer.']]);
+        }
+
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $query = $pdo->prepare(
+                'SELECT a.admission_status, a.application_number, a.student_id, a.batch_id, a.admitted_on, a.portal_status, a.prn, g.is_dst_affiliated,
+                        a.eligibility_qualification_id, a.eligibility_verified_by, a.eligibility_verified_on,
+                        a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_place, a.declared_on,
+                        (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
+                        acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
+                        t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
+                 FROM admissions a
+                 JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+                 JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+                 JOIN academic_sessions acs ON acs.id = ai.academic_session_id
+                 JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+                 JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+                 JOIN cts_trades t ON t.id = u.cts_trade_id
+                 WHERE a.id = ? AND a.institute_id = ? FOR UPDATE'
+            );
+            $query->execute([$admissionId, $instituteId]);
+            $current = $query->fetch();
+            if (!$current) {
+                $pdo->rollBack();
+                ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
+            }
+            // An approved admission stays editable until the DET upload starts the official record. Before that
+            // (NOT_TRACKED) missing / corrected details can be completed; an official SENT_BACK reopens the local
+            // correction path until the corrected record is uploaded again. After DET / SIDH verification only the
+            // official process applies.
+            $isApprovedEdit = $current['admission_status'] === 'APPROVED';
+            if (!$isApprovedEdit && !in_array($current['admission_status'], ['PENDING', 'CORRECTION_REQUIRED'], true)) {
+                $pdo->rollBack();
+                ApiResponse::error('INVALID_ADMISSION_TRANSITION', 'Only a pending, returned or approved-before-DET-upload admission can be edited.', 409);
+            }
+            if (in_array($current['enrollment_status'], AdmissionChecks::ENDED_WITHOUT_COMPLETION, true)) {
+                $pdo->rollBack();
+                ApiResponse::error('ENROLLMENT_ENDED', 'The enrollment of this admission is withdrawn or cancelled; its admission can no longer be edited.', 409);
+            }
+            if ($current['prn'] !== null
+                || !in_array($current['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true)) {
+                $pdo->rollBack();
+                ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'This admission is locked after the DET upload. Resolve corrections through Bihar DET or SIDH; only an official SENT_BACK reopens local editing.', 409);
+            }
+            if ((int) $current['batch_id'] !== $admission['batch_id']) {
+                $pdo->rollBack();
+                ApiResponse::error('ADMISSION_BATCH_IMMUTABLE', 'The original admission batch cannot be changed.', 409);
+            }
+            $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+            AdmissionEligibility::requireAdmissionDate($current, $admission['admitted_on'], $today);
+            AdmissionEligibility::requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
+            $eligibilityNow = AdmissionEligibility::eligibilityRecord($admission);
+            AdmissionEligibility::requireTradeEntry($current, $admission['student'], $eligibilityNow, true, $admission['subject_marks_missing']);
+            if ($isApprovedEdit && $eligibilityNow['result_type'] === 'APPEARING') {
+                $pdo->rollBack();
+                ApiResponse::error('RESULT_AWAITED', 'The result of the eligibility qualification is awaited. Record the passed result before saving an approved admission.', 422,
+                    ['fields' => ['qualifications' => 'Record the passed result of the eligibility qualification.']]);
+            }
+            if ((int) $current['is_dst_affiliated'] !== (int) $admission['is_dual_mode']) {
+                $pdo->rollBack();
+                ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);
+            }
+            if ($isApprovedEdit) {
+                $this->requireSameFeeStructure($instituteId, $admissionId, $current['admitted_on'], $admission['admitted_on']);
+            }
+            // Approval requires the Principal's certificate check for an equivalent qualification, an Other
+            // qualification or a same-sector vocational subject (admissionDecision). That check belongs to the
+            // eligibility basis that was verified: an approved edit which changes those facts needs the Principal
+            // to confirm them again, and a basis that no longer needs a check loses the old verification.
+            $eligibilityVerifiedBy = null;
+            $eligibilityVerifiedOn = null;
+            if ($isApprovedEdit) {
+                $needsVerification = AdmissionEligibility::eligibilityNeedsVerification($eligibilityNow, (string) $current['entry_subject_rule']);
+                if ($needsVerification) {
+                    $previousLookup = $pdo->prepare(
+                        'SELECT qualification_level, qualification_name, subject_basis, equivalence_basis, vocational_subject,
+                                vocational_sector, board_university, institution_name, passing_year, roll_code, roll_number, certificate_number
+                         FROM student_qualifications WHERE id = ? AND institute_id = ? AND student_id = ?'
+                    );
+                    $previousLookup->execute([(int) $current['eligibility_qualification_id'], $instituteId, (int) $current['student_id']]);
+                    $previousEligibility = $previousLookup->fetch();
+                    $verifiedBasisUnchanged = is_array($previousEligibility)
+                        && $current['eligibility_verified_by'] !== null && $current['eligibility_verified_on'] !== null
+                        && AdmissionEligibility::eligibilityVerificationSignature($previousEligibility) === AdmissionEligibility::eligibilityVerificationSignature($eligibilityNow);
+                    if ($verifiedBasisUnchanged) {
+                        $eligibilityVerifiedBy = (int) $current['eligibility_verified_by'];
+                        $eligibilityVerifiedOn = $current['eligibility_verified_on'];
+                    } else {
+                        if (!$this->instituteAuthorizer->allows((int) $session['user_id'], $instituteId, 'admission.review')) {
+                            $pdo->rollBack();
+                            ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED',
+                                'Only the Principal can confirm a changed vocational, equivalent or Other qualification against the original certificate.', 403,
+                                ['fields' => ['eligibility_verified' => 'The Principal must confirm this eligibility change.']]);
+                        }
+                        if (($body['eligibility_verified'] ?? null) !== true) {
+                            $pdo->rollBack();
+                            ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED',
+                                'Confirm that the vocational subject or equivalent qualification was checked against the original certificate before saving this eligibility change.', 422,
+                                ['fields' => ['eligibility_verified' => 'Confirm the certificate check before saving.']]);
+                        }
+                        $eligibilityVerifiedBy = (int) $session['user_id'];
+                        $eligibilityVerifiedOn = $today;
+                    }
+                }
+            }
+
+            $student = $admission['student'];
+            $storedStudent = $pdo->prepare('SELECT * FROM students WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $storedStudent->execute([$current['student_id'], $instituteId]);
+            $storedRow = $storedStudent->fetch();
+            // A trainee recorded before the later admission-form fields gets the columns that are still NULL
+            // filled in; that is not a profile change. A non-NULL column stays part of the profile comparison
+            // even when another column of the same group is still NULL, so the shared-trainee lock cannot be
+            // bypassed by filling a group through an empty trigger column.
+            $stateFillKeys = AdmissionForm::legacyFillFields($storedRow, $student);
+            $stateFill = array_intersect_key($student, array_flip($stateFillKeys));
+            $this->requireAadhaarOnRecord($student, $storedRow);
+            $this->checks->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], $admissionId);
+            $hasProfileChanges = !AdmissionChecks::traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow)
+                || !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $this->qualificationRecords->storedQualifications($instituteId, (int) $current['student_id']));
+            if ($hasProfileChanges) {
+                $otherAdmission = $pdo->prepare(
+                    'SELECT 1 FROM admissions WHERE institute_id = ? AND student_id = ? AND id <> ? LIMIT 1'
+                );
+                $otherAdmission->execute([$instituteId, $current['student_id'], $admissionId]);
+                if ($otherAdmission->fetchColumn()) {
+                    $pdo->rollBack();
+                    ApiResponse::error('SHARED_TRAINEE_PROFILE_LOCKED', 'This trainee profile is linked to another admission. Keep its saved details and resolve profile discrepancies through the official process.', 409);
+                }
+            }
+            // With other profile changes the full update below writes them together (the database check compares them).
+            if ($stateFill !== [] && !$hasProfileChanges) $this->updateStudent($instituteId, (int) $current['student_id'], $stateFill);
+            if ($hasProfileChanges) {
+                // Quota fields belong in admissions table, not students table.
+                $studentForUpdate = $student;
+                unset($studentForUpdate['non_domicile_quota_flag'], $studentForUpdate['quota_type_applied']);
+                $this->updateStudent($instituteId, (int) $current['student_id'], $studentForUpdate);
+                // The admission's eligibility link is released first so a level removed in the correction can go.
+                $pdo->prepare('UPDATE admissions SET eligibility_qualification_id = NULL WHERE id = ? AND institute_id = ?')
+                    ->execute([$admissionId, $instituteId]);
+            }
+            $qualificationIds = $this->qualificationRecords->saveQualifications($instituteId, (int) $current['student_id'], $admission['qualifications'], (int) $session['user_id'], $admissionId);
+
+            // An approved admission keeps its decision, provisional enrollment and fee account when its details
+            // are completed before DET upload. Pending / returned applications go back to Principal review.
+            $statusSet = $isApprovedEdit
+                ? "admission_status = 'APPROVED'"
+                : "admission_status = 'PENDING', verification_status = 'PENDING', decision_on = NULL, decision_note = NULL";
+            $verificationSet = $isApprovedEdit ? ', eligibility_verified_by = ?, eligibility_verified_on = ?' : '';
+            $updateAdmission = $pdo->prepare(
+                "UPDATE admissions SET admitted_on = ?,
+                        trainee_type = ?, is_dual_mode = ?, eligibility_qualification_id = ?,
+                        admission_undertaking = ?, declaration_accepted = ?, declared_by = ?, declared_by_name = ?, declared_on = ?,
+                        application_number = COALESCE(application_number, ?),
+                        quota_type_applied = ?, non_domicile_quota_flag = ?,
+                        " . implode(', ', array_map(static fn($c) => "{$c} = ?", array_keys($admission['admission_extra']))) . ",
+                        {$statusSet}{$verificationSet}
+                 WHERE id = ? AND institute_id = ?"
+            );
+            $updateAdmission->execute([
+                $admission['admitted_on'],
+                $admission['trainee_type'], (int) $admission['is_dual_mode'], $qualificationIds[$admission['eligibility_qualification']], (int) $admission['admission_undertaking'],
+                (int) $admission['declaration']['accepted'], $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'],
+                $this->declarationDate($current, $admission, $today),
+                // Only an older application without a number gets one; the institute lock is not needed otherwise.
+                $current['application_number'] ?? $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),
+                $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false),
+                ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($admission['admission_extra'])),
+                ...($isApprovedEdit ? [$eligibilityVerifiedBy, $eligibilityVerifiedOn] : []),
+                $admissionId, $instituteId,
+            ]);
+            if ($isApprovedEdit) {
+                $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_UPDATED_AFTER_APPROVAL', 'SUCCESS');
+            } else {
+                $history = $pdo->prepare(
+                    "INSERT INTO admission_review_history (admission_id, from_status, to_status, decision_note, actor_user_id)
+                     VALUES (?, ?, 'PENDING', ?, ?)"
+                );
+                $history->execute([$admissionId, $current['admission_status'], $note, $session['user_id']]);
+                $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_RESUBMITTED', 'SUCCESS');
+            }
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000') {
+                AdmissionChecks::duplicateError($error);
+            }
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+
+        ApiResponse::json(['ok' => true, 'admission_status' => $isApprovedEdit ? 'APPROVED' : 'PENDING']);
+    }
+
+    /** The declaration keeps its date while the answer, declarant and place stay the same. */
+    private function declarationDate(array $current, array $admission, string $today): ?string
+    {
+        if (!$admission['declaration']['accepted']) return null;
+        $same = (int) $current['declaration_accepted'] === 1
+            && $current['declared_by'] === $admission['declaration']['declared_by']
+            && $current['declared_by_name'] === $admission['declaration']['declared_by_name']
+            && $current['declared_place'] === $admission['admission_extra']['declared_place'];
+        return $same && $current['declared_on'] !== null ? $current['declared_on'] : $today;
+    }
+
+    /**
+     * The fee account was posted from the structure in force on the admission date. A date under another structure is
+     * refused, naming both, so posted (perhaps paid) charges are neither rewritten nor silently left wrong.
+     */
+    private function requireSameFeeStructure(int $instituteId, int $admissionId, string $currentDate, string $newDate): void
+    {
+        if ($currentDate === $newDate) return;
+        $query = $this->db->prepare(
+            'SELECT f.enrollment_id, f.fee_structure_id FROM student_fee_accounts f
+             JOIN enrollments e ON e.id = f.enrollment_id AND e.institute_id = f.institute_id
+             WHERE f.institute_id = ? AND e.admission_id = ? FOR UPDATE'
+        );
+        $query->execute([$instituteId, $admissionId]);
+        $account = $query->fetch();
+        if (!$account) return;
+        $applicable = FeeApi::structureForEnrollment($this->db, $instituteId, (int) $account['enrollment_id'], $newDate);
+        if ($applicable === (int) $account['fee_structure_id']) return;
+        $describe = function (int $structureId) use ($instituteId): string {
+            $structure = $this->db->prepare(
+                'SELECT s.structure_code, COALESCE(SUM(i.amount), 0) AS total FROM fee_structures s
+                 LEFT JOIN fee_structure_items i ON i.fee_structure_id = s.id AND i.institute_id = s.institute_id
+                 WHERE s.id = ? AND s.institute_id = ? GROUP BY s.id, s.structure_code'
+            );
+            $structure->execute([$structureId, $instituteId]);
+            $row = $structure->fetch();
+            return "{$row['structure_code']} (Rs. {$row['total']})";
+        };
+        $text = 'Admission date cannot be changed to ' . AdmissionChecks::displayDate($newDate) . ': the fee account uses structure '
+            . $describe((int) $account['fee_structure_id']) . ', but on that date '
+            . ($applicable === null ? 'no fee structure was in force.' : 'structure ' . $describe($applicable) . ' applies.');
+        $this->db->rollBack();
+        ApiResponse::error('ADMISSION_DATE_FEE_STRUCTURE_MISMATCH', $text, 409, ['fields' => ['admitted_on' => $text]]);
+    }
+}

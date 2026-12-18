@@ -12,7 +12,7 @@ final class BulkOperationsApi extends ApiModule
     /**
      * The CSV columns, in template order: name => [required, how to fill it]. "Required" columns must be in the header
      * and filled in every row; the others are needed only in the case their note names. The admission form's own rules
-     * (AcademicAdmissionApi::saveNewAdmission) decide whether a row is accepted; nothing is filled in by default.
+     * (AdmissionApplications::saveNewAdmission) decide whether a row is accepted; nothing is filled in by default.
      */
     private const IMPORT_COLUMNS = [
         'full_name' => [true, 'English letters, as on the certificate'],
@@ -472,7 +472,7 @@ final class BulkOperationsApi extends ApiModule
                 }
             };
             $saved = ApiResponse::capture(
-                fn(): array => (new AcademicAdmissionApi($this->db, $this->request))->saveNewAdmission($instituteId, $userId, $payload, $markItem)
+                fn(): array => (new AdmissionApplications($this->db, $this->request))->saveNewAdmission($instituteId, $userId, $payload, $markItem)
             );
         } catch (ApiResponseException $error) {
             $this->forgetBulkUid($itemId, $itemClaim);
