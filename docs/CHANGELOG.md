@@ -6,6 +6,11 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 - **Test data (`backend/tests/seed-4year-test-data.php`):** a failed attempt always has a failed subject, no supplementary attempt follows a pass, Mechanic Diesel gets Workshop Calculation and Science and Engineering Drawing, a reversed payment sets the next due date, and the edge-case admissions have portal history.
 
+## 19 December 2026 — Student fee accounts list
+
+- "Change due date" is offered only while an open account has a balance to pay, or still carries a due date to clear. The server already refused a due date on a settled account.
+- The trainee name stays in view when the list scrolls sideways on a desktop screen.
+
 ## 19 December 2026 — Admission form pages fill to the bottom margin
 
 - The printed admission form breaks between table rows at the bottom margin instead of moving a whole section to the next page. A row or list point is never split, a heading stays with its section, and the acceptance line stays with the signatures. Label columns are wider and spacing slightly tighter, so a form without the optional certificates takes two A4 pages instead of three.

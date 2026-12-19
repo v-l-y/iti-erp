@@ -760,7 +760,7 @@ async function submitActionDueDate() {
           responsive-layout="scroll"
           :loading="loading"
         >
-          <Column v-for="column in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :body-class="nowrapColumn(column)">
+          <Column v-for="(column, index) in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :class="{ 'pinned-first-column': section.pinFirstColumn && index === 0 }" :body-class="nowrapColumn(column)">
             <template #body="{ data }">
               <Tag v-if="isStatusColumn(column) && cellRaw(data, column) !== null && cellRaw(data, column) !== undefined && cellRaw(data, column) !== ''" :value="cellText(data, column)" :severity="statusSeverity(cellRaw(data, column))" />
               <template v-else>{{ section.cellValue ? codeLabel(formatIst(section.cellValue(data, column)), column) : formatDetail(column, data[column]) }}</template>

@@ -27,3 +27,18 @@ body {
   color: var(--p-text-color);
   line-height: 1.5;
 }
+
+/* Keeps the row's name in view while a wide table scrolls sideways. Narrow screens have no room for it beside the
+   fixed Actions column. */
+@media (min-width: 1200px) {
+  .p-datatable .pinned-first-column {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: inherit;
+  }
+
+  .p-datatable th.pinned-first-column {
+    background: var(--p-datatable-header-cell-background);
+  }
+}

@@ -76,10 +76,11 @@ const definition={
     ],
   },
 
-  {id:'accounts',serverPaging:true,writePermission:'fees.sensitive',createLabel:'Open fee account',formTitle:'Open fee account',emptyHint:'Open a fee account for each enrolled trainee to raise the initial charges.',columns:['full_name','application_number','batch_code','balance','next_due_date','account_status'],label:'Student accounts & charges',title:'Fee account and initial charges',description:'Choose an approved enrollment. The server applies the trade fee structure that was in force on the admission date, opens the account and posts its charges atomically.',endpoint:id=>id?`/api/institutes/${id}/fee-accounts`:null,rowActions:[
+  {id:'accounts',serverPaging:true,pinFirstColumn:true,writePermission:'fees.sensitive',createLabel:'Open fee account',formTitle:'Open fee account',emptyHint:'Open a fee account for each enrolled trainee to raise the initial charges.',columns:['full_name','application_number','batch_code','balance','next_due_date','account_status'],label:'Student accounts & charges',title:'Fee account and initial charges',description:'Choose an approved enrollment. The server applies the trade fee structure that was in force on the admission date, opens the account and posts its charges atomically.',endpoint:id=>id?`/api/institutes/${id}/fee-accounts`:null,rowActions:[
     // Collections, due dates and reopening work on this same account list; their forms open for the chosen row.
+    // A settled account takes no due date (server: DUE_DATE_BALANCE_MISMATCH); one left on it can still be cleared.
     {label:'Record payment',icon:'pi pi-wallet',permission:'fees.manage',section:'payments',when:row=>row.account_status==='OPEN'&&Number(row.balance)>0,openForm:row=>({student_fee_account_id:Number(row.id)})},
-    {label:'Change due date',icon:'pi pi-calendar',permission:'fees.sensitive',section:'dueDates',when:row=>row.account_status==='OPEN',openForm:row=>({student_fee_account_id:Number(row.id)})},
+    {label:'Change due date',icon:'pi pi-calendar',permission:'fees.sensitive',section:'dueDates',when:row=>row.account_status==='OPEN'&&(Number(row.balance)>0||Boolean(row.next_due_date)),openForm:row=>({student_fee_account_id:Number(row.id)})},
     {label:'Reopen account',icon:'pi pi-replay',permission:'fees.sensitive',section:'reopen',when:row=>row.account_status==='CLOSED',openForm:row=>({account_id:Number(row.id)})},
     {label:'Account receipts',detailsEndpoint:(row,id)=>`/api/institutes/${id}/fee-accounts/${row.id}/receipts`},{
     label:'Close account',when:row=>can('fees.sensitive') && row.account_status==='OPEN' && Number(row.balance)===0 && !row.next_due_date,
