@@ -902,7 +902,7 @@ CREATE TABLE admissions (
     institute_id BIGINT UNSIGNED NOT NULL,
     student_id BIGINT UNSIGNED NOT NULL,
     batch_id BIGINT UNSIGNED NOT NULL,
-    application_number VARCHAR(30) NULL,
+    application_number VARCHAR(60) NULL,
     state_registration_number VARCHAR(30) NULL,
     admitted_on DATE NOT NULL,
     trainee_type ENUM('PRIVATE','TRAINEE') NOT NULL,

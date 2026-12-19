@@ -2,12 +2,15 @@
 declare(strict_types=1);
 
 /**
- * Server-issued, gap-free document numbers for records that exist only in the ERP: payments (PAY-000001),
- * adjustments, waivers, refunds, reversals, admissions (APP/...) and fee receipts (RCT/...).
+ * Server-issued, gap-free document numbers for records that exist only in the ERP:
+ * payments (PAY/{MIS}/{000001}), adjustments, waivers, refunds, reversals, admissions (APP/{MIS}/...)
+ * and fee receipts (RCT/{MIS}/...). The full MIS code is the institute's globally unique, read-only code,
+ * so a number never collides with another institute's number in this multi-institute database.
  *
  * Numbering is per institute and per series. Call inside the transaction that inserts the record: the institute
  * row lock serialises numbering, and a rolled-back transaction gives its number back, so the series has no gaps.
- * Numbers typed by hand before this change do not match the issued pattern and are ignored.
+ * Numbers typed by hand or issued in the older short shapes (PAY-000001, APP/{MIS4}/..., RCT/{MIS4}/...) are
+ * read only to continue their serial; new numbers always use the full MIS code.
  *
  * Receipt numbers used to be copied from the institute's printed receipt books. They are now issued here; the
  * printed book number can still be recorded beside them as an optional cross-reference.
@@ -33,60 +36,46 @@ final class DocumentNumber
             throw new LogicException('Document numbers must be issued inside the inserting transaction.');
         }
         [$table, $column] = self::SERIES[$series];
-        $pdo->prepare('SELECT id FROM institutes WHERE id = ? FOR UPDATE')->execute([$instituteId]);
-        $prefix = $series . '-';
-        // Only numbers of the exact issued shape count, so a hand-typed "PAY-2026/7" cannot derail the series.
-        // FOR UPDATE makes this a locking read: it sees the latest committed rows, not the snapshot an earlier plain
-        // SELECT in this transaction fixed before the institute lock was granted (REPEATABLE READ).
-        $last = $pdo->prepare(
-            "SELECT MAX(CAST(SUBSTRING({$column}, ?) AS UNSIGNED)) FROM {$table}
-             WHERE institute_id = ? AND {$column} REGEXP ? FOR UPDATE"
-        );
-        $last->execute([strlen($prefix) + 1, $instituteId, '^' . $series . '-[0-9]+$']);
-        return $prefix . str_pad((string) (((int) $last->fetchColumn()) + 1), self::DIGITS, '0', STR_PAD_LEFT);
+        $misCode = self::lockMisCode($pdo, $instituteId, $series);
+        $prefix = $series . '/' . $misCode . '/';
+        $legacyPrefix = $series . '-';
+        // Only numbers of the exact issued shapes count, so a hand-typed "PAY-2026/7" cannot derail the series.
+        // FOR UPDATE makes these locking reads: they see the latest committed rows, not the snapshot an earlier
+        // plain SELECT in this transaction fixed before the institute lock was granted (REPEATABLE READ).
+        $serial = max(
+            self::lastSerial($pdo, $table, $column, $instituteId, $prefix, '[0-9]+'),
+            self::lastSerial($pdo, $table, $column, $instituteId, $legacyPrefix, '[0-9]+')
+        ) + 1;
+        return $prefix . str_pad((string) $serial, self::DIGITS, '0', STR_PAD_LEFT);
     }
 
     /**
-     * Application numbers: APP/{last 4 of the MIS code}/{session year}/{5-digit serial}. A year that already has
-     * old APP/{year}/numbers continues from the highest of either shape, so old registers never collide or restart.
+     * Application numbers: APP/{full MIS code}/{session year}/{5-digit serial}. A year that already has old
+     * APP/{last 4 of MIS code}/{year}/... or APP/{year}/... numbers continues from the highest serial of every
+     * shape for this institute, so old registers never collide or restart.
      */
     public static function nextApplicationNumber(PDO $pdo, int $instituteId, int $sessionYear): string
     {
         if (!$pdo->inTransaction()) {
             throw new LogicException('Application numbers must be issued inside the inserting transaction.');
         }
-        $lock = $pdo->prepare('SELECT mis_code FROM institutes WHERE id = ? FOR UPDATE');
-        $lock->execute([$instituteId]);
-        $misCode = $lock->fetchColumn();
-        if (!is_string($misCode) || $misCode === '') {
-            throw new LogicException("Institute {$instituteId} has no MIS code for application numbering.");
-        }
-
+        $misCode = self::lockMisCode($pdo, $instituteId, 'application');
         $mis4 = substr($misCode, -4);
         $year = (string) $sessionYear;
-        $oldPrefix = "APP/{$year}/";
-        $newPrefix = "APP/{$mis4}/{$year}/";
+        $prefix = "APP/{$misCode}/{$year}/";
 
         // Locking reads, so the number never depends on the transaction's snapshot (REPEATABLE READ).
-        $old = $pdo->prepare(
-            'SELECT MAX(CAST(SUBSTRING(application_number, ?) AS UNSIGNED)) FROM admissions
-             WHERE institute_id = ? AND application_number REGEXP ? FOR UPDATE'
+        $serial = self::lastSerial($pdo, 'admissions', 'application_number', $instituteId, $prefix, '[0-9]{5,}');
+        $serial = max(
+            $serial,
+            self::lastSerial($pdo, 'admissions', 'application_number', $instituteId, "APP/{$mis4}/{$year}/", '[0-9]{5,}'),
+            self::lastSerial($pdo, 'admissions', 'application_number', $instituteId, "APP/{$year}/", '[0-9]{5,}')
         );
-        $old->execute([strlen($oldPrefix) + 1, $instituteId, '^APP/' . preg_quote($year, '/') . '/[0-9]{5,}$']);
-        $new = $pdo->prepare(
-            'SELECT MAX(CAST(SUBSTRING(application_number, ?) AS UNSIGNED)) FROM admissions
-             WHERE institute_id = ? AND application_number REGEXP ? FOR UPDATE'
-        );
-        $new->execute([
-            strlen($newPrefix) + 1, $instituteId,
-            '^APP/' . preg_quote($mis4, '/') . '/' . preg_quote($year, '/') . '/[0-9]{5,}$',
-        ]);
-        $serial = max((int) $old->fetchColumn(), (int) $new->fetchColumn()) + 1;
-        return $newPrefix . str_pad((string) $serial, 5, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string) ($serial + 1), 5, '0', STR_PAD_LEFT);
     }
 
     /**
-     * Receipt numbers: RCT/{last 4 of the MIS code}/{Indian FY}/{6-digit serial}. The serial restarts each financial
+     * Receipt numbers: RCT/{full MIS code}/{Indian FY}/{6-digit serial}. The serial restarts each financial
      * year (April–March) per institute. Call inside the payment transaction so a rollback returns the number.
      */
     public static function nextReceipt(PDO $pdo, int $instituteId, string $paymentDate): string
@@ -102,24 +91,48 @@ final class DocumentNumber
         $startYear = (int) $date->format('n') >= 4 ? $year : $year - 1;
         $fy = $startYear . '-' . substr((string) ($startYear + 1), -2);
 
+        $misCode = self::lockMisCode($pdo, $instituteId, 'receipt');
+        $mis4 = substr($misCode, -4);
+        $prefix = "RCT/{$misCode}/{$fy}/";
+
+        // Locking read, so the number never depends on the transaction's snapshot (REPEATABLE READ).
+        $serial = max(
+            self::lastSerial($pdo, 'fee_receipts', 'receipt_number', $instituteId, $prefix, '[0-9]{6,}'),
+            self::lastSerial($pdo, 'fee_receipts', 'receipt_number', $instituteId, "RCT/{$mis4}/{$fy}/", '[0-9]{6,}')
+        );
+        return $prefix . str_pad((string) ($serial + 1), 6, '0', STR_PAD_LEFT);
+    }
+
+    /** Lock the institute row and read its globally unique, read-only MIS code. */
+    private static function lockMisCode(PDO $pdo, int $instituteId, string $purpose): string
+    {
         $lock = $pdo->prepare('SELECT mis_code FROM institutes WHERE id = ? FOR UPDATE');
         $lock->execute([$instituteId]);
         $misCode = $lock->fetchColumn();
         if (!is_string($misCode) || $misCode === '') {
-            throw new LogicException("Institute {$instituteId} has no MIS code for receipt numbering.");
+            throw new LogicException("Institute {$instituteId} has no MIS code for {$purpose} numbering.");
         }
-        $mis4 = substr($misCode, -4);
-        $prefix = "RCT/{$mis4}/{$fy}/";
+        return $misCode;
+    }
 
-        // Locking read, so the number never depends on the transaction's snapshot (REPEATABLE READ).
-        $last = $pdo->prepare(
-            'SELECT MAX(CAST(SUBSTRING(receipt_number, ?) AS UNSIGNED)) FROM fee_receipts
-             WHERE institute_id = ? AND receipt_number REGEXP ? FOR UPDATE'
+    /** Highest serial after the given exact prefix among this institute's rows, using a locking read. */
+    private static function lastSerial(
+        PDO $pdo,
+        string $table,
+        string $column,
+        int $instituteId,
+        string $prefix,
+        string $serialPattern
+    ): int {
+        $statement = $pdo->prepare(
+            "SELECT MAX(CAST(SUBSTRING({$column}, ?) AS UNSIGNED)) FROM {$table}
+             WHERE institute_id = ? AND {$column} REGEXP ? FOR UPDATE"
         );
-        $last->execute([
-            strlen($prefix) + 1, $instituteId,
-            '^RCT/' . preg_quote($mis4, '/') . '/' . preg_quote($fy, '/') . '/[0-9]{6,}$',
+        $statement->execute([
+            strlen($prefix) + 1,
+            $instituteId,
+            '^' . preg_quote($prefix, '/') . $serialPattern . '$',
         ]);
-        return $prefix . str_pad((string) (((int) $last->fetchColumn()) + 1), 6, '0', STR_PAD_LEFT);
+        return (int) $statement->fetchColumn();
     }
 }

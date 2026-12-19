@@ -1385,7 +1385,7 @@ async function testFees() {
     allocations
   });
   assertStatus(pay, 201, 'Record payment');
-  assert(/^RCT\/.{4}\/[0-9]{4}-[0-9]{2}\/[0-9]{6}$/.test(pay.data.receipt_number), 'Server-issued receipt number (RCT/…)');
+  assert(/^RCT\/[A-Z0-9]{1,30}\/[0-9]{4}-[0-9]{2}\/[0-9]{6}$/.test(pay.data.receipt_number), 'Server-issued receipt number (RCT/MIS/FY/serial)');
   assert(pay.data.receipt_book_number === 'BK-E2E-01', 'Receipt book number recorded');
   assert(pay.data.balance === '0.00', 'Balance 0 after full payment');
 

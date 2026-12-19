@@ -6,6 +6,11 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 - **Test data (`backend/tests/seed-4year-test-data.php`):** a failed attempt always has a failed subject, no supplementary attempt follows a pass, Mechanic Diesel gets Workshop Calculation and Science and Engineering Drawing, a reversed payment sets the next due date, and the edge-case admissions have portal history.
 
+## 19 December 2026 — Full MIS code in document numbers
+
+- New application, receipt, payment, adjustment, waiver, refund and reversal numbers carry the institute's full MIS code: `APP/{MIS code}/{session year}/{00001}`, `RCT/{MIS code}/{Indian FY}/{000001}` and `PAY/{MIS code}/{000001}` (also `ADJ`, `WVR`, `RFD`, `REV`), so two institutes never share a number. Numbers already issued do not change, and each series continues from its highest earlier serial.
+- Migration `0001_widen_application_number` widens `admissions.application_number` to 60 characters.
+
 ## 19 December 2026 — Student fee accounts list
 
 - "Change due date" is offered only while an open account has a balance to pay, or still carries a due date to clear. The server already refused a due date on a settled account.
