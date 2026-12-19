@@ -90,7 +90,7 @@ final class AdmissionReview extends ApiModule
                     st.corr_same_as_permanent, st.corr_address_line, st.corr_village_city, st.corr_block_locality, st.corr_district,
                     st.corr_state, st.corr_pin_code, st.apaar_id, st.apaar_consent,
                     st.apaar_consent_form_reference, st.apaar_consent_signed_at, st.apaar_consent_signed_by,
-                    i.official_name AS institute_name, i.mis_code, t.trade_name, t.entry_qualification, t.entry_subjects,
+                    i.official_name AS institute_name, i.mis_code, t.trade_name, t.duration_months, t.entry_qualification, t.entry_subjects,
                     t.entry_qualification_level, t.entry_subject_rule, s.shift_name, u.unit_number
              " . self::ADMISSION_FROM . "
              JOIN institutes i ON i.id = a.institute_id

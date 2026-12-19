@@ -6,6 +6,10 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 - **Test data (`backend/tests/seed-4year-test-data.php`):** a failed attempt always has a failed subject, no supplementary attempt follows a pass, Mechanic Diesel gets Workshop Calculation and Science and Engineering Drawing, a reversed payment sets the next due date, and the edge-case admissions have portal history.
 
+## 19 December 2026 — Academic year and course duration on the printed admission form
+
+- The printed admission form shows the academic year as a session (2026-2027, as on every other screen) instead of only its start year, and now also the course duration. The admission detail API returns `duration_months` for it.
+
 ## 19 December 2026 — Exam and Certificate notice for provisional trainees
 
 - When trainees are still provisional and none is confirmed, the Exam and Certificate pages now say that SIDH verification and the PRN are needed, instead of asking to approve an admission.
