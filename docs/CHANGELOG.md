@@ -6,6 +6,10 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 - **Test data (`backend/tests/seed-4year-test-data.php`):** a failed attempt always has a failed subject, no supplementary attempt follows a pass, Mechanic Diesel gets Workshop Calculation and Science and Engineering Drawing, a reversed payment sets the next due date, and the edge-case admissions have portal history.
 
+## 19 December 2026 — Exam and Certificate notice for provisional trainees
+
+- When trainees are still provisional and none is confirmed, the Exam and Certificate pages now say that SIDH verification and the PRN are needed, instead of asking to approve an admission.
+
 ## 18 December 2026 — Admission form and flow review fixes
 
 - **Recorded Aadhaar is retained:** selecting “No Aadhaar” or omitting the number on Edit no longer clears a stored Aadhaar. The API refuses the clear with `409 AADHAAR_ON_RECORD` and keeps the ciphertext/hash/last four; a different valid number can still replace it. The Edit form offers only “Trainee has Aadhaar” when a number is on record.

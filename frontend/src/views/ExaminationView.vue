@@ -331,8 +331,14 @@ async function submit() {
     </div>
 
     <Message v-if="base && !loading && !registerError && !enrollments.some(row => ['ACTIVE','COMPLETED'].includes(row.status))" severity="info" :closable="false" role="status">
-      No enrolled trainees yet. Approve an admission to create an enrollment before recording exam results or certificates.
-      <RouterLink v-if="session.permissions.includes('admission.review')" to="/app/admissions?tab=verification">Open admission review</RouterLink>
+      <template v-if="enrollments.some(row => row.status === 'PROVISIONAL')">
+        No confirmed trainees yet. Record SIDH verification and the PRN on the admission to confirm its provisional enrollment before recording exam results or certificates.
+        <RouterLink v-if="session.permissions.includes('admission.view')" to="/app/admissions?tab=application">Open admissions</RouterLink>
+      </template>
+      <template v-else>
+        No enrolled trainees yet. Approve an admission to create an enrollment before recording exam results or certificates.
+        <RouterLink v-if="session.permissions.includes('admission.review')" to="/app/admissions?tab=verification">Open admission review</RouterLink>
+      </template>
     </Message>
     <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
     <Message v-if="error && !dialogVisible" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
