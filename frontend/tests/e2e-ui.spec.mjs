@@ -388,6 +388,20 @@ test.describe('Fees', () => {
   });
 });
 
+test.describe('Bulk Operations', () => {
+  test('Batch payment asks for the trainee by name and stops incomplete rows', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.goto('/app/bulk-operations');
+    await page.getByRole('tab', { name: 'Batch Payments' }).click();
+    await expect(page.getByText('Type a name, application number or mobile')).toBeVisible();
+    await expect(page.locator('label', { hasText: /Account ID|Charge ID/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Check and continue' }).click();
+    await expect(page.getByText('Choose the trainee.')).toBeVisible();
+    await expect(page.getByText('Enter the amount.')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+});
+
 test.describe('Examination & Certificate', () => {
   test('Exam records list', async ({ page }) => {
     await loginAsPrincipal(page);

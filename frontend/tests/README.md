@@ -4,7 +4,7 @@
 
 The API suite covers the separated admission/enrollment flow: institute approval creates `PROVISIONAL`; direct SIDH verification before DET upload is refused; provisional exam recording and completion are refused; `DET_UPLOADED` with SRN leaves enrollment provisional; `SENT_BACK` requires DET/SIDH source; PRN activation sets `confirmed_at`/`confirmed_by`; and dashboard/admission-report counts remain separate. Rehearse migration separately on a copied legacy database before applying it to any real data.
 
-Local verification on fresh disposable databases (19 December 2026): API 450/450, authentication security 42/42, admission review DB checks 10/10, permission policy 206/206, student role 102/102, outbox worker 19/19, Aadhaar key versions 25/25, environment guard 19/19, admission client 140/140. The student role suite uses placeholder SMTP settings so the API queues the student activation email; no mail is sent.
+Local verification on fresh disposable databases (19 December 2026): API 475/475, authentication security 42/42, admission review DB checks 10/10, permission policy 210/210, student role 102/102, outbox worker 19/19, Aadhaar key versions 25/25, environment guard 19/19, admission client 140/140. The student role suite uses placeholder SMTP settings so the API queues the student activation email; no mail is sent.
 
 ## Quick Start (Disposable Test Database)
 

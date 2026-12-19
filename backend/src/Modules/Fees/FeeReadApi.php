@@ -9,6 +9,8 @@ final class FeeReadApi extends ApiModule
     public function feeAccountList(array $session,int $instituteId):never
     {
         $this->authorizeInstitute($session,$instituteId,'fees.view');
+        // Trainee pickers ask only for accounts with money due, or (refunds) with credit to return.
+        $balance=match($this->request->query('balance')){'DUE'=>' AND lb.balance>0','CREDIT'=>' AND lb.balance<0',default=>''};
         $this->respondList(
             'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,
                     st.full_name,st.mobile_number,ad.application_number,ad.state_registration_number,b.batch_code,COALESCE(lb.balance,0) AS balance',
@@ -21,7 +23,7 @@ final class FeeReadApi extends ApiModule
              JOIN students st ON st.id=e.student_id AND st.institute_id=e.institute_id
              JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id
              JOIN batches b ON b.id=ad.batch_id AND b.institute_id=ad.institute_id',
-            'a.institute_id=?',[$instituteId,$instituteId],'st.full_name,a.id',
+            'a.institute_id=?'.$balance,[$instituteId,$instituteId],'st.full_name,a.id',
             ['st.full_name','st.mobile_number','ad.application_number','ad.state_registration_number','b.batch_code','a.account_status','CAST(a.id AS CHAR)'],
             ['account_status'=>'a.account_status'],
         );

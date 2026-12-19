@@ -789,6 +789,103 @@ final class BulkOperationsApi extends ApiModule
         }
     }
 
+    /** @return array<int, array<string, mixed>> fee accounts of this institute with trainee and balance, by account id */
+    private function feeAccountsById(int $instituteId, array $accountIds): array
+    {
+        $accountIds = array_values(array_unique(array_filter(array_map('intval', $accountIds))));
+        if ($accountIds === []) return [];
+        $marks = implode(',', array_fill(0, count($accountIds), '?'));
+        $query = $this->db->prepare(
+            "SELECT f.id, f.account_status, f.next_due_date, st.full_name, ad.application_number,
+                    COALESCE((SELECT SUM(l.debit_amount - l.credit_amount) FROM student_fee_ledger_entries l
+                              WHERE l.institute_id = f.institute_id AND l.student_fee_account_id = f.id), 0) AS balance
+             FROM student_fee_accounts f
+             JOIN enrollments e ON e.id = f.enrollment_id AND e.institute_id = f.institute_id
+             JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
+             JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
+             WHERE f.institute_id = ? AND f.id IN ({$marks})"
+        );
+        $query->execute([$instituteId, ...$accountIds]);
+        return array_column($query->fetchAll(), null, 'id');
+    }
+
+    /**
+     * Refuse the whole batch before anything is queued when a row cannot be posted, naming every such row.
+     * This is an early check for the person entering the rows; FeePosting still decides each row under lock.
+     */
+    private function requireUsableFeeRows(int $userId, int $instituteId, string $type, array $rows): void
+    {
+        $accounts = $this->feeAccountsById($instituteId, array_map(
+            static fn($row) => is_array($row) && is_scalar($row['student_fee_account_id'] ?? null) ? $row['student_fee_account_id'] : 0, $rows));
+        $canChangeDueDate = $this->instituteAuthorizer->allows($userId, $instituteId, 'fees.sensitive');
+        $methods = $type === 'REFUND_REQUEST' ? ['CASH','UPI','BANK_TRANSFER','OTHER'] : ['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER'];
+        $text = static fn($value): string => is_scalar($value) ? trim((string) $value) : '';
+        $used = [];
+        $needsDrawer = false;
+        $problems = [];
+        foreach (array_values($rows) as $index => $row) {
+            $row = is_array($row) ? $row : [];
+            $accountId = (int) $text($row['student_fee_account_id'] ?? '');
+            $account = $accounts[$accountId] ?? null;
+            $amount = Money::parseCents($row['amount'] ?? null);
+            $found = [];
+            if ($account === null) $found[] = 'choose the trainee';
+            elseif ($account['account_status'] !== 'OPEN' && $type !== 'REFUND_REQUEST') $found[] = 'the fee account is closed';
+            if ($amount === false || $amount < 1) $found[] = 'enter the amount';
+            if ($type !== 'WAIVER_REQUEST') {
+                $method = $text($row[$type === 'REFUND_REQUEST' ? 'refund_method' : 'payment_method'] ?? '');
+                $reference = $text($row['reference_number'] ?? '');
+                if (!in_array($method, $methods, true)) $found[] = 'choose the method';
+                if (strlen($reference) > 100) $found[] = 'the reference number is too long';
+                if ($type === 'PAYMENT_POSTING') {
+                    if ($reference === '' && in_array($method, ['UPI','BANK_TRANSFER','CARD','CHEQUE'], true)) $found[] = 'enter the transaction or cheque number';
+                    if ($method === 'CASH') $needsDrawer = true;
+                }
+            }
+            if ($type !== 'PAYMENT_POSTING' && $text($row['reason'] ?? '') === '') $found[] = 'enter the reason';
+            if ($account !== null && $amount !== false && $amount > 0) {
+                // Several rows may name one trainee; together they must fit the balance (or the credit, for a refund).
+                $used[$accountId] = ($used[$accountId] ?? 0) + $amount;
+                $balance = Money::parseSignedCents((string) $account['balance']);
+                $limit = max(0, $type === 'REFUND_REQUEST' ? -$balance : $balance);
+                if ($used[$accountId] > $limit) {
+                    $found[] = 'the amount is more than the ' . ($type === 'REFUND_REQUEST' ? 'available credit' : 'balance') . ' of Rs. ' . Money::formatCents($limit);
+                } elseif ($type === 'PAYMENT_POSTING') {
+                    $due = $text($row['next_due_date'] ?? '');
+                    $recorded = $account['next_due_date'];
+                    if ($due !== '' && !DateValue::isValid($due)) {
+                        $found[] = 'the next due date is not valid';
+                    } elseif ($used[$accountId] < $limit) {
+                        if ($due === '' && $recorded === null) $found[] = 'enter the next due date for the remaining balance';
+                        if ($due !== '' && $recorded !== null && $due !== $recorded && !$canChangeDueDate) $found[] = "only the Principal can change the due date; leave it empty to keep {$recorded}";
+                        try {
+                            FeePosting::assertDueDateAllowed($this->db, $instituteId, $accountId, $due === '' ? null : $due, $recorded);
+                        } catch (FeePostingException $error) {
+                            $found[] = lcfirst(rtrim($error->getMessage(), '.'));
+                        }
+                        // A later row of this trainee in the same batch continues with the date set here.
+                        if ($due !== '') $accounts[$accountId]['next_due_date'] = $due;
+                    }
+                }
+            }
+            if ($found !== []) {
+                $problems[] = ['row' => $index + 1, 'message' => 'Row ' . ($index + 1) . ($account ? " ({$account['full_name']})" : '') . ': ' . implode('; ', $found) . '.'];
+            }
+        }
+        if ($problems !== []) {
+            $shown = array_column(array_slice($problems, 0, 10), 'message');
+            if (count($problems) > 10) $shown[] = (count($problems) - 10) . ' more rows need attention.';
+            ApiResponse::error('BULK_ROWS_INVALID', 'Nothing was saved. ' . implode(' ', $shown), 422, ['rows' => $problems]);
+        }
+        if ($needsDrawer) {
+            $drawer = $this->db->prepare("SELECT 1 FROM cash_drawer_sessions WHERE institute_id = ? AND opened_by = ? AND status = 'OPEN' LIMIT 1");
+            $drawer->execute([$instituteId, $userId]);
+            if (!$drawer->fetchColumn()) {
+                ApiResponse::error('CASH_DRAWER_REQUIRED', 'Nothing was saved. Open your cash drawer (Fees, Cash drawer) before posting cash payments.', 409);
+            }
+        }
+    }
+
     // --- Batch Payment Posting ---
     public function batchPayments(array $session, int $instituteId): never
     {
@@ -804,6 +901,7 @@ final class BulkOperationsApi extends ApiModule
         if (count($payments) > 1000) {
             ApiResponse::error('VALIDATION_FAILED', 'Maximum 1000 payments per batch.', 422);
         }
+        $this->requireUsableFeeRows((int) $session['user_id'], $instituteId, 'PAYMENT_POSTING', $payments);
         
         $this->db->beginTransaction();
         try {
@@ -852,6 +950,7 @@ final class BulkOperationsApi extends ApiModule
         }
         
         $operationType = $type === 'waiver' ? 'WAIVER_REQUEST' : 'REFUND_REQUEST';
+        $this->requireUsableFeeRows((int) $session['user_id'], $instituteId, $operationType, $requests);
         
         $this->db->beginTransaction();
         try {
@@ -879,6 +978,43 @@ final class BulkOperationsApi extends ApiModule
         ApiResponse::json(['id' => $operationId, 'total_records' => count($requests), 'status' => 'PENDING'], 201);
     }
     
+    /** Cancel a queued operation before any row is processed. The rows stay in the history as skipped. */
+    public function cancelBulkOperation(array $session, int $instituteId, int $operationId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstituteAny($session, $instituteId, ['admission.manage', 'fees.manage']);
+        $find = $this->db->prepare('SELECT operation_type FROM bulk_operations WHERE id = ? AND institute_id = ?');
+        $find->execute([$operationId, $instituteId]);
+        $type = $find->fetchColumn();
+        if ($type === false) ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
+        $this->authorizeInstitute($session, $instituteId, $type === 'ADMISSION_IMPORT' ? 'admission.manage' : 'fees.manage');
+
+        $this->db->beginTransaction();
+        try {
+            // Processing claims the same PENDING row with one conditional update, so only one of the two can win.
+            $cancel = $this->db->prepare(
+                "UPDATE bulk_operations SET status = 'CANCELLED', completed_at = UTC_TIMESTAMP()
+                 WHERE id = ? AND institute_id = ? AND status = 'PENDING'"
+            );
+            $cancel->execute([$operationId, $instituteId]);
+            $cancelled = $cancel->rowCount() === 1;
+            if ($cancelled) {
+                $this->db->prepare(
+                    "UPDATE bulk_operation_items SET status = 'SKIPPED', processed_at = UTC_TIMESTAMP(),
+                            input_data = JSON_REMOVE(input_data, '$.uid_cipher')
+                     WHERE bulk_operation_id = ? AND status = 'PENDING'"
+                )->execute([$operationId]);
+                $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_OPERATION_CANCELLED', 'SUCCESS');
+            }
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+        if (!$cancelled) ApiResponse::error('INVALID_OPERATION_STATE', 'Only an operation that has not started can be cancelled.', 409);
+        ApiResponse::json(['status' => 'CANCELLED']);
+    }
+
     // --- Status & History ---
 
     /**
@@ -914,7 +1050,7 @@ final class BulkOperationsApi extends ApiModule
     
     public function getBulkOperationItems(array $session, int $instituteId, int $operationId): never
     {
-        $this->readableOperation($session, $instituteId, $operationId);
+        $operation = $this->readableOperation($session, $instituteId, $operationId);
         
         $status = $this->request->query('status');
         $where = ['i.bulk_operation_id = ?'];
@@ -924,11 +1060,22 @@ final class BulkOperationsApi extends ApiModule
         $sql = "SELECT i.* FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE " . implode(' AND ', $where) . " ORDER BY i.row_number";
         $stmt = $this->db->prepare($sql);
         $stmt->execute(array_merge([$instituteId], $params));
-        ApiResponse::json(['data' => array_map(static function (array $row): array {
+        $rows = array_map(static function (array $row): array {
             $row['input_data'] = json_decode((string) $row['input_data'], true, 512, JSON_THROW_ON_ERROR);
-            unset($row['input_data']['uid_cipher']);
+            $row['result_data'] = $row['result_data'] === null ? null : json_decode((string) $row['result_data'], true);
+            unset($row['input_data']['uid_cipher'], $row['claim_token']);
             return $row;
-        }, $stmt->fetchAll())]);
+        }, $stmt->fetchAll());
+        if ($operation['operation_type'] !== 'ADMISSION_IMPORT') {
+            $accountOf = static fn(array $row): int => (int) ($row['input_data']['student_fee_account_id'] ?? $row['input_data']['fee_account_id'] ?? 0);
+            $accounts = $this->feeAccountsById($instituteId, array_map($accountOf, $rows));
+            foreach ($rows as &$row) {
+                $row['full_name'] = $accounts[$accountOf($row)]['full_name'] ?? null;
+                $row['application_number'] = $accounts[$accountOf($row)]['application_number'] ?? null;
+            }
+            unset($row);
+        }
+        ApiResponse::json(['data' => $rows]);
     }
     
     public function listBulkOperations(array $session, int $instituteId): never
@@ -1004,6 +1151,11 @@ final class BulkOperationsApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/operations/([1-9][0-9]*)/process$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
             $this->processBulkOperation($session, (int) $m[1], (int) $m[2]);
+            return true;
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/operations/([1-9][0-9]*)/cancel$#', $path, $m) === 1 && $method === 'POST') {
+            if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
+            $this->cancelBulkOperation($session, (int) $m[1], (int) $m[2]);
             return true;
         }
         

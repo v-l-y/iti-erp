@@ -126,8 +126,9 @@ async function getCsrfToken(force = false) {
   return csrfPromise
 }
 
-export async function apiMutate(path, body) {
+export async function apiMutate(path, body, options = {}) {
   const send = async () => request(path, {
+    ...options,
     method: 'POST',
     body: JSON.stringify(body),
     headers: { 'X-CSRF-Token': await getCsrfToken() },

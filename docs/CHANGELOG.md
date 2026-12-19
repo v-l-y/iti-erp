@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 19 December 2026 — Bulk fee entry by trainee name
+
+- Batch payments, waivers and refunds choose the trainee by name, application number or mobile and show the balance; account and charge numbers are no longer typed. A list with the total is confirmed once, then the rows are posted at once.
+- The server refuses a batch with unusable rows before anything is queued (`BULK_ROWS_INVALID`, naming each row); posting rules are unchanged.
+- The history shows the trainee, amount and receipt, waiver or refund number of each row. A queued operation can be cancelled before it is processed (migration `0002_bulk_operation_cancelled`).
+
 ## 19 December 2026 — Code review: encryption keys, sign-in and environment checks
 
 - Aadhaar numbers and queued email tokens can use their own keys (`AADHAAR_ENCRYPTION_KEY`, `OUTBOX_ENCRYPTION_KEY`). Until a key is set, the server keeps using `AUTH_HMAC_KEY`, and older values stay readable after it is set. `backend/bin/reencrypt-aadhaar.php` converts stored Aadhaar numbers; see `DEPLOYMENT.md` for the order.

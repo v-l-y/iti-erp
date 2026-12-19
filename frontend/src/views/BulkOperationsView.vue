@@ -4,7 +4,8 @@ import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
 import { codeLabel } from '../lib/labels'
-import { formatIst } from '../lib/datetime'
+import { formatIst, rupee } from '../lib/datetime'
+import BulkFeeRows from '../components/BulkFeeRows.vue'
 
 const route = useRoute()
 const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
@@ -28,18 +29,6 @@ const importBatchOptions = ref([])
 const importLoading = ref(false)
 const importResult = ref(null)
 
-// Batch Payments
-const paymentForm = ref({ payments: [] })
-const paymentLoading = ref(false)
-
-// Waiver/Refund Batch
-const waiverRefundForm = ref({ type: 'waiver', requests: [] })
-const waiverRefundLoading = ref(false)
-// The waiver and refund tabs share one form: each tab starts its own list, so a refund is never sent as a waiver.
-watch(activeTab, tab => {
-  if (tab === 'waivers' || tab === 'refunds') waiverRefundForm.value = { type: tab === 'refunds' ? 'refund' : 'waiver', requests: [] }
-})
-
 // Operation History
 const historyLoading = ref(false)
 const historyError = ref('')
@@ -53,15 +42,13 @@ const tabs = [
   { id: 'history', label: 'Operation History', icon: 'pi pi-history' },
 ]
 
-const paymentMethods = ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE', 'OTHER'].map(value => ({ value, label: codeLabel(value) }))
-const refundMethods = ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'].map(value => ({ value, label: codeLabel(value) }))
 const historyTypeOptions = [
   { value: 'ADMISSION_IMPORT', label: 'Admission Import' },
   { value: 'PAYMENT_POSTING', label: 'Payment Posting' },
   { value: 'WAIVER_REQUEST', label: 'Waiver Request' },
   { value: 'REFUND_REQUEST', label: 'Refund Request' },
 ]
-const historyStatusOptions = ['PENDING', 'PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED'].map(value => ({ value, label: codeLabel(value) }))
+const historyStatusOptions = ['PENDING', 'PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED', 'CANCELLED'].map(value => ({ value, label: codeLabel(value) }))
 
 function getStatusSeverity(status) {
   const colors = { PENDING: 'info', PROCESSING: 'warn', COMPLETED: 'success', PARTIAL: 'warn', FAILED: 'danger' }
@@ -187,7 +174,7 @@ async function processOperation(operationId) {
     loading.value = true
     error.value = ''
     success.value = ''
-    const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/operations/${operationId}/process`, {})
+    const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/operations/${operationId}/process`, {}, { timeoutMs: 180000 })
     if (res.status === 'FAILED') {
       error.value = `Processing failed for all ${res.failed} row(s). Open the operation to see row errors.`
     } else if (res.failed > 0) {
@@ -206,78 +193,34 @@ async function processOperation(operationId) {
   }
 }
 
-async function submitBatchPayments() {
-  if (previewMode.value) return
-  if (!paymentForm.value.payments.length) {
-    error.value = 'At least one payment is required'
-    return
-  }
+// Rows already queued are processed at once, and the result of each row is shown.
+async function processQueued(operationId) {
+  await processOperation(operationId)
+  historyFilters.value = { type: '', status: '' }
+  activeTab.value = 'history'
+  await loadOperations()
+  await loadOperationItems(operationId)
+}
+
+async function cancelOperation(operation) {
+  if (previewMode.value || !window.confirm(`Cancel operation ${operation.id}? None of its ${operation.total_records} row(s) will be processed.`)) return
   try {
-    paymentLoading.value = true
+    loading.value = true
     error.value = ''
     success.value = ''
-    const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/payments`, {
-      // Rupee inputs hold numbers; the server takes exact two-decimal text.
-      payments: paymentForm.value.payments.map(payment => ({
-        ...payment,
-        amount: moneyText(payment.amount),
-        allocations: payment.allocations.map(part => ({ charge_id: part.charge_id ?? '', amount: moneyText(part.amount) })),
-      })),
-    })
-    success.value = `Batch payment queued: ${res.total_records} payments (Operation ID: ${res.id})`
-    paymentForm.value.payments = []
-    await loadOperations()
+    await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/operations/${operation.id}/cancel`, {})
+    success.value = `Operation ${operation.id} cancelled. Nothing was posted.`
   } catch (e) {
-    error.value = e.message || 'Batch payment failed'
+    error.value = e.message || 'Could not cancel the operation'
   } finally {
-    paymentLoading.value = false
+    loading.value = false
   }
+  await loadOperations()
+  if (selectedOperation.value?.id === operation.id) await loadOperationItems(operation.id)
 }
 
-async function submitWaiverRefund() {
-  if (previewMode.value) return
-  if (!waiverRefundForm.value.requests.length) {
-    error.value = 'At least one request is required'
-    return
-  }
-  try {
-    waiverRefundLoading.value = true
-    error.value = ''
-    success.value = ''
-    const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/waiver-refund`, {
-      type: waiverRefundForm.value.type,
-      requests: waiverRefundForm.value.requests.map(request => ({ ...request, amount: moneyText(request.amount) })),
-    })
-    success.value = `Batch ${waiverRefundForm.value.type} queued: ${res.total_records} requests (Operation ID: ${res.id})`
-    waiverRefundForm.value.requests = []
-    await loadOperations()
-  } catch (e) {
-    error.value = e.message || 'Batch request failed'
-  } finally {
-    waiverRefundLoading.value = false
-  }
-}
-
-const moneyText = value => value === '' || value === null || value === undefined ? '' : Number(value).toFixed(2)
-
-function addPaymentRow() {
-  paymentForm.value.payments.push({
-    student_fee_account_id: '', receipt_book_number: '', amount: '', payment_method: 'CASH',
-    reference_number: '', next_due_date: '', due_reason: '', allocations: [{ charge_id: '', amount: '' }],
-  })
-}
-function removePaymentRow(index) {
-  paymentForm.value.payments.splice(index, 1)
-}
-function addWaiverRefundRow() {
-  waiverRefundForm.value.requests.push({
-    student_fee_account_id: '', amount: '', reason: '',
-    ...(waiverRefundForm.value.type === 'refund' ? { refund_method: 'CASH', reference_number: '' } : {}),
-  })
-}
-function removeWaiverRefundRow(index) {
-  waiverRefundForm.value.requests.splice(index, 1)
-}
+const RECORD_NUMBERS = ['receipt_number', 'waiver_number', 'refund_number', 'application_number']
+const recordNumber = row => RECORD_NUMBERS.map(key => row.result_data?.[key]).find(Boolean) || '—'
 
 onMounted(() => {
   loadOperations()
@@ -362,80 +305,10 @@ onMounted(() => {
       </Card>
     </div>
 
-    <!-- Batch Payments Tab -->
-    <Card v-if="activeTab === 'payments'">
-      <template #title>Batch Payment Posting</template>
-      <template #content>
-        <p class="mt-0 text-color-secondary">Post multiple payments at once. Each payment will be processed individually.</p>
-        <div v-for="(payment, index) in paymentForm.payments" :key="index" class="border-1 surface-border border-round p-3 mb-3 flex flex-column gap-3">
-          <div class="flex justify-content-between align-items-center">
-            <h4 class="m-0">Payment #{{ index + 1 }}</h4>
-            <Button v-if="paymentForm.payments.length > 1" label="Remove" icon="pi pi-trash" size="small" severity="danger" text @click="removePaymentRow(index)" />
-          </div>
-          <div class="grid">
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Account ID *</label><InputNumber v-model="payment.student_fee_account_id" :min="0" placeholder="Account ID" fluid /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Receipt book no.</label><InputText v-model="payment.receipt_book_number" placeholder="Optional, from the printed book" /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Amount *</label><InputNumber v-model="payment.amount" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" placeholder="1000.00" fluid /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Payment Method *</label><Select v-model="payment.payment_method" :options="paymentMethods" option-label="label" option-value="value" fluid /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Reference Number</label><InputText v-model="payment.reference_number" placeholder="Transaction ref" /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Next Due Date</label><InputText v-model="payment.next_due_date" type="date" /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Due Reason</label><InputText v-model="payment.due_reason" placeholder="Reason for due date" /></div>
-            <div class="col-12 md:col-6 flex flex-column gap-2"><label>Allocation Charge ID</label><InputNumber v-model="payment.allocations[0].charge_id" :min="0" placeholder="Charge ID" fluid /></div>
-            <div class="col-12 md:col-6 flex flex-column gap-2"><label>Allocation Amount</label><InputNumber v-model="payment.allocations[0].amount" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" placeholder="Amount" fluid /></div>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <Button label="Add Payment" icon="pi pi-plus" severity="secondary" @click="addPaymentRow" />
-          <Button label="Post Batch Payments" icon="pi pi-money-bill" :loading="paymentLoading" :disabled="previewMode" @click="submitBatchPayments" />
-        </div>
-      </template>
-    </Card>
-
-    <!-- Batch Waivers Tab -->
-    <Card v-if="activeTab === 'waivers'">
-      <template #title>Batch Waiver Requests</template>
-      <template #content>
-        <div v-for="(request, index) in waiverRefundForm.requests" :key="index" class="border-1 surface-border border-round p-3 mb-3 flex flex-column gap-3">
-          <div class="flex justify-content-between align-items-center">
-            <h4 class="m-0">Waiver #{{ index + 1 }}</h4>
-            <Button v-if="waiverRefundForm.requests.length > 1" label="Remove" icon="pi pi-trash" size="small" severity="danger" text @click="removeWaiverRefundRow(index)" />
-          </div>
-          <div class="grid">
-            <div class="col-12 md:col-4 flex flex-column gap-2"><label>Fee Account ID *</label><InputNumber v-model="request.student_fee_account_id" :min="0" placeholder="Account ID" fluid /></div>
-            <div class="col-12 md:col-4 flex flex-column gap-2"><label>Amount *</label><InputNumber v-model="request.amount" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" placeholder="1000.00" fluid /></div>
-            <div class="col-12 md:col-4 flex flex-column gap-2"><label>Reason *</label><InputText v-model="request.reason" placeholder="Reason for waiver" /></div>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <Button label="Add Waiver" icon="pi pi-plus" severity="secondary" @click="addWaiverRefundRow" />
-          <Button label="Submit Batch Waivers" icon="pi pi-file-edit" :loading="waiverRefundLoading" :disabled="previewMode" @click="submitWaiverRefund" />
-        </div>
-      </template>
-    </Card>
-
-    <!-- Batch Refunds Tab -->
-    <Card v-if="activeTab === 'refunds'">
-      <template #title>Batch Refund Requests</template>
-      <template #content>
-        <div v-for="(request, index) in waiverRefundForm.requests" :key="index" class="border-1 surface-border border-round p-3 mb-3 flex flex-column gap-3">
-          <div class="flex justify-content-between align-items-center">
-            <h4 class="m-0">Refund #{{ index + 1 }}</h4>
-            <Button v-if="waiverRefundForm.requests.length > 1" label="Remove" icon="pi pi-trash" size="small" severity="danger" text @click="removeWaiverRefundRow(index)" />
-          </div>
-          <div class="grid">
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Fee Account ID *</label><InputNumber v-model="request.student_fee_account_id" :min="0" placeholder="Account ID" fluid /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Amount *</label><InputNumber v-model="request.amount" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" placeholder="1000.00" fluid /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Refund Method *</label><Select v-model="request.refund_method" :options="refundMethods" option-label="label" option-value="value" fluid /></div>
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2"><label>Reference Number</label><InputText v-model="request.reference_number" placeholder="Ref reference" /></div>
-            <div class="col-12 md:col-6 flex flex-column gap-2"><label>Reason *</label><InputText v-model="request.reason" placeholder="Reason for refund" /></div>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <Button label="Add Refund" icon="pi pi-plus" severity="secondary" @click="addWaiverRefundRow" />
-          <Button label="Submit Batch Refunds" icon="pi pi-undo" :loading="waiverRefundLoading" :disabled="previewMode" @click="submitWaiverRefund" />
-        </div>
-      </template>
-    </Card>
+    <!-- One entry list per tab, so a refund is never sent as a waiver. -->
+    <BulkFeeRows v-if="activeTab === 'payments'" key="payment" kind="payment" :disabled="previewMode" :process="processQueued" />
+    <BulkFeeRows v-if="activeTab === 'waivers'" key="waiver" kind="waiver" :disabled="previewMode" :process="processQueued" />
+    <BulkFeeRows v-if="activeTab === 'refunds'" key="refund" kind="refund" :disabled="previewMode" :process="processQueued" />
 
     <!-- Operation History Tab -->
     <Card v-if="activeTab === 'history'">
@@ -487,15 +360,16 @@ onMounted(() => {
           <Column header="Actions" style="width: 150px">
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
-                <Button v-if="['COMPLETED','PARTIAL','FAILED'].includes(data.status)" label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
-                <Button v-if="data.status === 'PENDING'" label="Process" icon="pi pi-play" size="small" :disabled="previewMode" @click="processOperation(data.id)" />
+                <Button label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
+                <Button v-if="data.status === 'PENDING'" label="Process" icon="pi pi-play" size="small" :loading="loading" :disabled="previewMode" @click="processOperation(data.id)" />
+                <Button v-if="data.status === 'PENDING'" label="Cancel" icon="pi pi-times" size="small" severity="danger" variant="outlined" :disabled="previewMode || loading" @click="cancelOperation(data)" />
               </div>
             </template>
           </Column>
         </DataTable>
 
         <div v-if="selectedOperation" class="mt-4 flex flex-column gap-2">
-          <h3 class="m-0 text-lg font-bold">Operation Items (Operation #{{ selectedOperation.id }} - {{ codeLabel(selectedOperation.operation_type) }})</h3>
+          <h3 class="m-0 text-lg font-bold">Rows of operation #{{ selectedOperation.id }} - {{ codeLabel(selectedOperation.operation_type) }}</h3>
           <div v-if="itemsLoading" class="flex justify-content-center py-4">
             <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading items"></i>
           </div>
@@ -505,14 +379,18 @@ onMounted(() => {
             <Column field="status" header="Status" :sortable="true" style="width: 130px">
               <template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="getItemStatusSeverity(data.status)" /></template>
             </Column>
-            <Column field="input_data" header="Input Data" style="width: 400px">
-              <template #body="{ data }"><span v-if="selectedOperation.operation_type === 'ADMISSION_IMPORT'">{{ data.input_data?.full_name }} · {{ data.input_data?.mobile_number }}</span><pre v-else class="surface-100 border-round p-2 m-0" style="max-height: 200px; overflow: auto; font-size: 0.75rem;">{{ JSON.stringify(data.input_data, null, 2) }}</pre></template>
+            <Column header="Trainee">
+              <template #body="{ data }">{{ data.full_name || data.input_data?.full_name || 'Not found' }}<div class="text-color-secondary text-sm">{{ data.application_number || data.input_data?.mobile_number }}</div></template>
+            </Column>
+            <Column v-if="selectedOperation.operation_type !== 'ADMISSION_IMPORT'" header="Amount">
+              <template #body="{ data }">{{ rupee(data.input_data?.amount) }}</template>
+            </Column>
+            <Column :header="{ PAYMENT_POSTING: 'Receipt number', WAIVER_REQUEST: 'Waiver number', REFUND_REQUEST: 'Refund number' }[selectedOperation.operation_type] || 'Application number'">
+              <template #body="{ data }">{{ recordNumber(data) }}</template>
             </Column>
             <Column field="error_message" header="Error" style="width: 300px">
               <template #body="{ data }"><span v-if="data.error_message" class="text-red-500">{{ data.error_message }}</span></template>
             </Column>
-            <Column field="created_record_id" header="Created ID" :sortable="true" style="width: 100px" />
-            <Column field="created_record_type" header="Type" :sortable="true" style="width: 100px" />
             <Column field="processed_at" header="Processed At" :sortable="true" style="width: 180px">
               <template #body="{ data }">{{ data.processed_at ? formatIst(data.processed_at) : '—' }}</template>
             </Column>

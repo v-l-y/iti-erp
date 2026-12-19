@@ -1,0 +1,200 @@
+<script setup>
+// Entry rows for batch payments, waivers and refunds. The trainee is chosen by name; the account number, the split
+// over charges and the final checks belong to the server.
+import { computed, ref } from 'vue'
+import { apiGet, apiMutate } from '../lib/api'
+import { session } from '../lib/session'
+import { codeLabel } from '../lib/labels'
+import { rupee } from '../lib/datetime'
+
+const props = defineProps({
+  kind: { type: String, required: true }, // payment, waiver or refund
+  disabled: Boolean,
+  process: { type: Function, required: true }, // (operationId) => processes the queued rows and shows the result
+})
+
+const options = {
+  payment: { title: 'Batch payments', noun: 'payment', add: 'Add payment', submit: 'Post', methods: ['CASH', 'UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE', 'OTHER'],
+    intro: 'Choose each trainee, enter the amount, then check the list before posting. Each payment settles the oldest charge first and gets its own receipt.' },
+  waiver: { title: 'Batch waiver requests', noun: 'waiver request', add: 'Add waiver', submit: 'Send', methods: null,
+    intro: 'Choose each trainee and enter the concession. The Principal approves every request under Fees.' },
+  refund: { title: 'Batch refund requests', noun: 'refund request', add: 'Add refund', submit: 'Send', methods: ['CASH', 'UPI', 'BANK_TRANSFER', 'OTHER'],
+    intro: 'Choose each trainee who has paid more than the fee. The Principal approves every request under Fees.' },
+}
+const config = computed(() => options[props.kind])
+const methods = computed(() => (config.value.methods || []).map(value => ({ value, label: codeLabel(value) })))
+
+let nextKey = 0
+const newRow = () => ({ key: ++nextKey, account: null, choices: [], amount: null, method: 'CASH', reference: '', book: '', due: '', dueReason: '', reason: '' })
+const rows = ref([newRow()])
+const error = ref('')
+const showMissing = ref(false)
+const reviewing = ref(false)
+const sending = ref(false)
+
+const cents = value => Math.round(Number(value || 0) * 100)
+// What can still be paid or waived, or (for a refund) the credit that can be returned.
+const available = account => Math.max(0, (props.kind === 'refund' ? -1 : 1) * cents(account?.balance))
+const balanceText = account => props.kind === 'refund' ? `credit ${rupee(available(account) / 100)}` : `balance ${rupee(available(account) / 100)}`
+const usedBefore = (row, index) => rows.value.slice(0, index).filter(other => other.account?.id === row.account?.id).reduce((sum, other) => sum + cents(other.amount), 0)
+const needsReference = row => props.kind === 'payment' && ['UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE'].includes(row.method)
+const left = (row, index) => available(row.account) - usedBefore(row, index) - cents(row.amount)
+const needsDue = (row, index) => props.kind === 'payment' && Boolean(row.account) && cents(row.amount) > 0 && left(row, index) > 0 && !row.account.next_due_date
+  && !rows.value.slice(0, index).some(other => other.account?.id === row.account.id && other.due)
+
+function problems(row, index) {
+  const list = {}
+  if (!row.account) list.account = 'Choose the trainee.'
+  if (cents(row.amount) < 1) list.amount = 'Enter the amount.'
+  else if (row.account && left(row, index) < 0) list.amount = `More than the ${balanceText(row.account)}${usedBefore(row, index) ? ' together with the rows above' : ''}.`
+  if (needsReference(row) && !row.reference.trim()) list.reference = 'Enter the transaction or cheque number.'
+  if (needsDue(row, index) && !row.due) list.due = 'Enter the next due date for the remaining balance.'
+  if (props.kind !== 'payment' && !row.reason.trim()) list.reason = 'Enter the reason.'
+  return list
+}
+const rowProblems = computed(() => rows.value.map(problems))
+const total = computed(() => rows.value.reduce((sum, row) => sum + cents(row.amount), 0) / 100)
+const countText = computed(() => `${rows.value.length} ${config.value.noun}${rows.value.length === 1 ? '' : 's'}`)
+
+const timers = new Map()
+const versions = new Map()
+async function search(row, query = '') {
+  if (!session.activeInstitute?.id) return
+  const version = (versions.get(row.key) || 0) + 1
+  versions.set(row.key, version)
+  try {
+    const status = props.kind === 'refund' ? '&balance=CREDIT' : '&balance=DUE&account_status=OPEN'
+    const result = await apiGet(`/api/institutes/${session.activeInstitute.id}/fee-accounts?limit=20&offset=0&q=${encodeURIComponent(query.trim())}${status}`)
+    if (versions.get(row.key) !== version) return
+    const found = (result.data || []).map(account => ({ ...account, label: `${account.full_name} · ${account.application_number || account.batch_code} · ${balanceText(account)}`,
+      searchText: [account.mobile_number, account.state_registration_number, account.batch_code, account.id].filter(Boolean).join(' ') }))
+    row.choices = row.account && !found.some(account => account.id === row.account.id) ? [row.account, ...found] : found
+  } catch (cause) {
+    error.value = cause.message
+  }
+}
+function searchSoon(row, query) {
+  clearTimeout(timers.get(row.key))
+  timers.set(row.key, setTimeout(() => search(row, query), 250))
+}
+
+function review() {
+  error.value = ''
+  showMissing.value = true
+  if (rowProblems.value.some(list => Object.keys(list).length)) {
+    error.value = 'Some rows are incomplete. Correct the marked fields.'
+    return
+  }
+  reviewing.value = true
+}
+
+function payload(row) {
+  const common = { student_fee_account_id: Number(row.account.id), amount: (cents(row.amount) / 100).toFixed(2) }
+  if (props.kind === 'waiver') return { ...common, reason: row.reason.trim() }
+  if (props.kind === 'refund') return { ...common, refund_method: row.method, reference_number: row.reference.trim(), reason: row.reason.trim() }
+  return { ...common, payment_method: row.method, reference_number: row.reference.trim(), receipt_book_number: row.book.trim(), next_due_date: row.due, due_reason: row.dueReason.trim() }
+}
+async function submit() {
+  if (props.disabled || sending.value) return
+  sending.value = true
+  error.value = ''
+  try {
+    const base = `/api/institutes/${session.activeInstitute.id}/bulk`
+    const list = rows.value.map(payload)
+    const queued = props.kind === 'payment'
+      ? await apiMutate(`${base}/payments`, { payments: list })
+      : await apiMutate(`${base}/waiver-refund`, { type: props.kind, requests: list })
+    // Saved on the server from here on: clear the rows so the same list cannot be sent twice.
+    rows.value = [newRow()]
+    showMissing.value = false
+    reviewing.value = false
+    await props.process(queued.id)
+  } catch (cause) {
+    reviewing.value = false
+    error.value = cause.code === 'NETWORK_ERROR'
+      ? 'The server did not answer. Check Operation History before sending this list again: it may already be saved there.' : cause.message
+  } finally {
+    sending.value = false
+  }
+}
+const fieldError = (index, name) => showMissing.value ? rowProblems.value[index][name] : ''
+</script>
+
+<template>
+  <Card>
+    <template #title>{{ config.title }}</template>
+    <template #content>
+      <p class="mt-0 text-color-secondary">{{ config.intro }}</p>
+      <Message v-if="error" severity="error" class="error-notice mb-3" :closable="false" role="alert">{{ error }}</Message>
+      <fieldset v-for="(row, index) in rows" :key="row.key" class="border-1 surface-border border-round p-3 mb-3 mx-0 min-w-0">
+        <legend class="px-2 font-semibold">{{ codeLabel(kind.toUpperCase()) }} {{ index + 1 }}</legend>
+        <div class="grid">
+          <div class="col-12 xl:col-6 flex flex-column gap-2">
+            <label :for="`bulk-trainee-${row.key}`">Trainee *</label>
+            <Select v-model="row.account" :input-id="`bulk-trainee-${row.key}`" :options="row.choices" option-label="label" data-key="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus
+              :empty-message="kind === 'refund' ? 'No trainee has credit to return' : 'No trainee has a fee balance'"
+              placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found'" fluid @show="search(row)" @filter="event => searchSoon(row, event.value)" />
+            <small v-if="fieldError(index, 'account')" class="text-red-500">{{ fieldError(index, 'account') }}</small>
+            <small v-else-if="row.account" class="text-color-secondary">{{ row.account.batch_code }}<template v-if="kind === 'payment'"> · due {{ row.account.next_due_date || 'date not set' }}</template></small>
+          </div>
+          <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
+            <label :for="`bulk-amount-${row.key}`">Amount (₹) *</label>
+            <InputNumber v-model="row.amount" :input-id="`bulk-amount-${row.key}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :invalid="Boolean(fieldError(index, 'amount'))" fluid />
+            <small v-if="fieldError(index, 'amount')" class="text-red-500">{{ fieldError(index, 'amount') }}</small>
+          </div>
+          <div v-if="config.methods" class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
+            <label :id="`bulk-method-label-${row.key}`">{{ kind === 'refund' ? 'Refund method' : 'Payment method' }} *</label>
+            <Select v-model="row.method" :aria-labelledby="`bulk-method-label-${row.key}`" :options="methods" option-label="label" option-value="value" fluid />
+          </div>
+          <div v-if="config.methods && row.method !== 'CASH'" class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
+            <label :for="`bulk-reference-${row.key}`">Reference number{{ needsReference(row) ? ' *' : '' }}</label>
+            <InputText :id="`bulk-reference-${row.key}`" v-model="row.reference" maxlength="100" placeholder="Transaction or cheque number" :invalid="Boolean(fieldError(index, 'reference'))" />
+            <small v-if="fieldError(index, 'reference')" class="text-red-500">{{ fieldError(index, 'reference') }}</small>
+          </div>
+          <template v-if="kind === 'payment'">
+            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
+              <label :for="`bulk-book-${row.key}`">Receipt book no.</label>
+              <InputText :id="`bulk-book-${row.key}`" v-model="row.book" maxlength="60" placeholder="Optional, from the printed book" />
+            </div>
+            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
+              <label :for="`bulk-due-${row.key}`">Next due date{{ needsDue(row, index) ? ' *' : '' }}</label>
+              <InputText :id="`bulk-due-${row.key}`" v-model="row.due" type="date" :invalid="Boolean(fieldError(index, 'due'))" />
+              <small v-if="fieldError(index, 'due')" class="text-red-500">{{ fieldError(index, 'due') }}</small>
+              <small v-else class="text-color-secondary">Only when some balance remains. Empty keeps the recorded date.</small>
+            </div>
+            <div v-if="row.due" class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
+              <label :for="`bulk-due-reason-${row.key}`">Reason for the due date</label>
+              <InputText :id="`bulk-due-reason-${row.key}`" v-model="row.dueReason" maxlength="500" />
+            </div>
+          </template>
+          <div v-else class="col-12 xl:col-6 flex flex-column gap-2">
+            <label :for="`bulk-reason-${row.key}`">Reason *</label>
+            <InputText :id="`bulk-reason-${row.key}`" v-model="row.reason" maxlength="400" :invalid="Boolean(fieldError(index, 'reason'))" />
+            <small v-if="fieldError(index, 'reason')" class="text-red-500">{{ fieldError(index, 'reason') }}</small>
+          </div>
+        </div>
+        <Button v-if="rows.length > 1" :label="`Remove ${config.noun} ${index + 1}`" icon="pi pi-trash" size="small" severity="danger" text type="button" @click="rows.splice(index, 1)" />
+      </fieldset>
+      <div class="flex flex-wrap align-items-center gap-2">
+        <Button :label="config.add" icon="pi pi-plus" severity="secondary" type="button" @click="rows.push(newRow())" />
+        <Button label="Check and continue" icon="pi pi-arrow-right" icon-pos="right" type="button" :disabled="disabled" @click="review" />
+        <span class="text-color-secondary">{{ countText }} · total {{ rupee(total) }}</span>
+      </div>
+    </template>
+  </Card>
+
+  <Dialog v-model:visible="reviewing" modal :closable="!sending" :close-on-escape="!sending" :header="`Check ${countText}`" :style="{ width: 'min(760px, 95vw)' }">
+    <DataTable :value="rows" data-key="key" size="small" scrollable scroll-height="50vh">
+      <Column header="Trainee"><template #body="{ data }">{{ data.account?.full_name }}<div class="text-color-secondary text-sm">{{ data.account?.application_number }}</div></template></Column>
+      <Column v-if="config.methods" header="Method"><template #body="{ data }">{{ codeLabel(data.method) }}<div v-if="data.method !== 'CASH'" class="text-color-secondary text-sm">{{ data.reference }}</div></template></Column>
+      <Column v-if="kind === 'payment'" header="Next due date"><template #body="{ data }">{{ data.due || data.account?.next_due_date || '—' }}</template></Column>
+      <Column v-else header="Reason"><template #body="{ data }">{{ data.reason }}</template></Column>
+      <Column header="Amount"><template #body="{ data }">{{ rupee(data.amount) }}</template></Column>
+    </DataTable>
+    <p class="text-lg font-bold mb-0">Total {{ rupee(total) }}</p>
+    <template #footer>
+      <Button label="Back" severity="secondary" type="button" :disabled="sending" @click="reviewing = false" />
+      <Button :label="`${config.submit} ${countText}`" icon="pi pi-check" type="button" :loading="sending" :disabled="disabled" @click="submit" />
+    </template>
+  </Dialog>
+</template>

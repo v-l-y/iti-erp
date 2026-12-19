@@ -1551,6 +1551,57 @@ async function testRegulatoryGates() {
 // Academic Intake dates (trusted CLI): a new intake whose admission closes after its training ends is refused;
 // a revision of an existing intake is only warned (owner decision, 17 December 2026). Enrollments carry the fee
 // balance used for the non-blocking fee warnings at completion and certificate issue.
+async function testBulkFees() {
+  console.log('\n=== BULK FEES ===');
+  const base = `/api/institutes/${instituteId}`;
+  const read = async path => (await req(`${base}${path}`, { headers: { Cookie: adminSession.cookie } })).data;
+  const send = (path, body = {}) => withCsrf(adminSession.cookie, adminSession.csrf, `${base}${path}`, body);
+  const account = async () => (await read(`/fee-accounts?limit=100&offset=0&q=`)).data.find(a => Number(a.enrollment_id) === Number(flowEnrollmentId));
+  const before = await account();
+  if (!assert(before && Number(before.balance) > 20, 'Open fee account with a balance for bulk rows', `balance=${before?.balance}`)) return;
+  const balance = Number(before.balance);
+  const row = extra => ({ student_fee_account_id: before.id, amount: '10.00', payment_method: 'UPI', reference_number: 'BULK-' + randomBytes(5).toString('hex'), ...extra });
+  const operations = async () => (await read('/bulk/operations')).data.length;
+  const count = await operations();
+
+  const bad = await send('/bulk/payments', { payments: [row(), row({ student_fee_account_id: '' }), row({ amount: '' }), row({ reference_number: '' }), row({ amount: balance.toFixed(2) })] });
+  assertStatus(bad, 422, 'Batch with unusable rows refused');
+  assertErrorCode(bad, 'BULK_ROWS_INVALID', 'Error code BULK_ROWS_INVALID');
+  assert(JSON.stringify(bad.data.error.details?.rows?.map(item => item.row)) === '[2,3,4,5]', 'Every unusable row is named, including the one above the balance together with earlier rows', bad.data.error.message);
+  const due = (await read('/fee-accounts?limit=100&offset=0&balance=DUE')).data, credit = (await read('/fee-accounts?limit=100&offset=0&balance=CREDIT')).data;
+  assert(due.some(a => a.id === before.id) && due.every(a => Number(a.balance) > 0) && credit.every(a => Number(a.balance) < 0), 'Fee accounts can be listed by money due or credit');
+  assertErrorCode(await send('/bulk/payments', { payments: [row({ student_fee_account_id: 999999999 })] }), 'BULK_ROWS_INVALID', 'Unknown fee account refused');
+  assertErrorCode(await send('/bulk/payments', { payments: [row({ payment_method: 'CASH', reference_number: '' })] }), 'CASH_DRAWER_REQUIRED', 'Cash rows need an open drawer');
+  assertErrorCode(await send('/bulk/waiver-refund', { type: 'waiver', requests: [{ student_fee_account_id: before.id, amount: '5.00', reason: '' }] }), 'BULK_ROWS_INVALID', 'Waiver without a reason refused');
+  assertErrorCode(await send('/bulk/waiver-refund', { type: 'refund', requests: [{ student_fee_account_id: before.id, amount: '5.00', refund_method: 'CASH', reason: 'x' }] }), 'BULK_ROWS_INVALID', 'Refund above the available credit refused');
+  assert(await operations() === count, 'A refused batch leaves no operation behind');
+
+  const dropped = await send('/bulk/payments', { payments: [row()] });
+  assertStatus(dropped, 201, 'Queue a batch payment');
+  const waiting = (await read(`/bulk/operations/${dropped.data.id}/items`)).data;
+  assert(waiting.length === 1 && waiting[0].status === 'PENDING' && waiting[0].full_name === before.full_name && !('claim_token' in waiting[0]), 'Queued rows show the trainee before processing');
+  const cancelled = await send(`/bulk/operations/${dropped.data.id}/cancel`);
+  assertStatus(cancelled, 200, 'Cancel a queued batch');
+  assertErrorCode(await send(`/bulk/operations/${dropped.data.id}/cancel`), 'INVALID_OPERATION_STATE', 'Second cancel refused');
+  assertErrorCode(await send(`/bulk/operations/${dropped.data.id}/process`), 'INVALID_OPERATION_STATE', 'Cancelled batch cannot be processed');
+  assert((await read('/bulk/operations?status=CANCELLED')).data.some(item => item.id === dropped.data.id), 'Cancelled batch stays in the history');
+  assert((await read(`/bulk/operations/${dropped.data.id}/items`)).data[0].status === 'SKIPPED', 'Rows of a cancelled batch are skipped');
+  assert(Number((await account()).balance) === balance, 'Cancelled batch posts nothing');
+
+  const queued = await send('/bulk/payments', { payments: [row(), row()] });
+  assertStatus(queued, 201, 'Queue two payments of one trainee');
+  const processed = await send(`/bulk/operations/${queued.data.id}/process`);
+  assert(processed.status === 200 && processed.data.successful === 2 && processed.data.failed === 0, 'Both payments posted without naming a charge', JSON.stringify(processed.data));
+  const items = (await read(`/bulk/operations/${queued.data.id}/items`)).data;
+  assert(items.every(item => item.status === 'SUCCESS' && /^RCT\//.test(item.result_data?.receipt_number)) && new Set(items.map(item => item.result_data.receipt_number)).size === 2, 'Each row shows its own receipt number');
+  assert(Math.abs(Number((await account()).balance) - (balance - 20)) < 0.001, 'Balance reduced once per row');
+  assertErrorCode(await send(`/bulk/operations/${queued.data.id}/cancel`), 'INVALID_OPERATION_STATE', 'Processed batch cannot be cancelled');
+  const waiver = await send('/bulk/waiver-refund', { type: 'waiver', requests: [{ student_fee_account_id: before.id, amount: '5.00', reason: 'E2E concession' }] });
+  assertStatus(waiver, 201, 'Queue a batch waiver request');
+  const waived = await send(`/bulk/operations/${waiver.data.id}/process`);
+  assert(waived.data?.successful === 1 && Number((await account()).balance) === balance - 20, 'Batch waiver only creates a request', JSON.stringify(waived.data));
+}
+
 async function testIntakeDatesAndFeeBalance() {
   console.log('\n=== INTAKE DATES & FEE BALANCE ===');
   const cli = fileURLToPath(new URL('../../backend/bin/academic-intake.php', import.meta.url));
@@ -1597,7 +1648,7 @@ async function run() {
     if (!only.length || only.some(name => name !== 'testIntakeDatesAndFeeBalance')) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance };
+      testExamCertificate, testFees, testBulkFees, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

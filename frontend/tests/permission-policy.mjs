@@ -242,6 +242,7 @@ async function testCrossInstituteIsolation() {
       { path: `/api/institutes/${crossInstituteId}/fee-accounts/1/payments`, body: {}, label: 'fee payment' },
       { path: `/api/institutes/${crossInstituteId}/bulk/admissions/import`, body: {}, label: 'bulk admission import' },
       { path: `/api/institutes/${crossInstituteId}/bulk/payments`, body: {}, label: 'bulk payments' },
+      { path: `/api/institutes/${crossInstituteId}/bulk/operations/1/cancel`, body: {}, label: 'bulk operation cancel' },
     ];
     for (const resource of writes) {
       const write = await withCsrf(actor.session.cookie, actor.session.csrf, resource.path, resource.body);
