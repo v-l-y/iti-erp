@@ -133,6 +133,13 @@ function seedEdgeCaseStudent(
     ");
     $stmt->execute([$admissionId, $admStatus, "Edge case review: {$admStatus}", $principalUserId]);
 
+    if ($portalStatus !== 'NOT_TRACKED') {
+        $db->prepare("
+            INSERT INTO admission_portal_history (institute_id, admission_id, event_type, portal_status, return_stage, portal_reference, prn, recorded_by)
+            VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?, ?)
+        ")->execute([$instituteId, $admissionId, $portalStatus, $portalStatus === 'SENT_BACK' ? 'DET' : null, $portalRef, $prn, $principalUserId]);
+    }
+
     $enrollmentId = null;
     if ($admStatus === 'APPROVED') {
         $verified = $portalStatus === 'SIDH_VERIFIED' && $prn !== null && trim((string) $prn) !== '';
@@ -1186,15 +1193,15 @@ try {
 
     $ctsSubjects = [
         1 => [
-            1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation & Science', 'Engineering Drawing', 'Employability Skills'],
-            2 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation & Science', 'Engineering Drawing', 'Employability Skills'],
+            1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation and Science', 'Engineering Drawing', 'Employability Skills'],
+            2 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation and Science', 'Engineering Drawing', 'Employability Skills'],
         ],
         2 => [
-            1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation & Science', 'Engineering Drawing', 'Employability Skills'],
-            2 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation & Science', 'Engineering Drawing', 'Employability Skills'],
+            1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation and Science', 'Engineering Drawing', 'Employability Skills'],
+            2 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation and Science', 'Engineering Drawing', 'Employability Skills'],
         ],
         $dieselTradeId => [
-            1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills'],
+            1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation and Science', 'Engineering Drawing', 'Employability Skills'],
         ],
     ];
 
@@ -1202,7 +1209,7 @@ try {
         'Trade Practical' => 60,
         'Formative Assessment' => 60,
         'Trade Theory' => 33,
-        'Workshop Calculation & Science' => 33,
+        'Workshop Calculation and Science' => 33,
         'Engineering Drawing' => 33,
         'Employability Skills' => 33,
     ];
@@ -1264,6 +1271,8 @@ try {
                 $attemptCount++;
 
                 $subjects = $ctsSubjects[$tradeId][$cy] ?? $ctsSubjects[$tradeId][1];
+                // A failed attempt has at least one failed subject.
+                $mustFail = $overallResult === 'FAIL' ? $subjects[array_rand($subjects)] : null;
                 foreach ($subjects as $subj) {
                     $maxMarks = 100;
                     $passMark = $passMarks[$subj] ?? 33;
@@ -1273,7 +1282,7 @@ try {
                         $marks = rand($passThreshold, $maxMarks);
                         $subjResult = 'PASS';
                     } else {
-                        if (rand(1, 100) <= 60) {
+                        if ($subj !== $mustFail && rand(1, 100) <= 60) {
                             $marks = rand($passThreshold, $maxMarks);
                             $subjResult = 'PASS';
                         } else {
@@ -1323,6 +1332,7 @@ try {
                             $stmt->execute([$instituteId, $prevAttemptId]);
                             $failedSubjects = $stmt->fetchAll(PDO::FETCH_COLUMN);
 
+                            $mustFail = $suppOverall === 'FAIL' ? $failedSubjects[array_rand($failedSubjects)] : null;
                             foreach ($failedSubjects as $subj) {
                                 $maxMarks = 100;
                                 $passMark = $passMarks[$subj] ?? 33;
@@ -1332,7 +1342,7 @@ try {
                                     $marks = rand($passThreshold, $maxMarks);
                                     $subjResult = 'PASS';
                                 } else {
-                                    if (rand(1, 100) <= 60) {
+                                    if ($subj !== $mustFail && rand(1, 100) <= 60) {
                                         $marks = rand($passThreshold, $maxMarks);
                                         $subjResult = 'PASS';
                                     } else {
@@ -1352,6 +1362,10 @@ try {
                             $prevAttemptId = $suppAttemptId;
                         }
 
+                        // Nothing is left to re-sit after a pass.
+                        if ($suppOverall === 'PASS') {
+                            break;
+                        }
                         $prevDeclDate = $suppDeclDate;
                     }
                 }
@@ -1660,9 +1674,17 @@ try {
                     VALUES (?, ?, ?, NULL, DATE_ADD(NOW(), INTERVAL 30 DAY), 'REVERSAL', 'Payment reversed, due date reset', 1)
                 ");
                 $stmt->execute([$instituteId, $faId, $paymentId]);
+                $db->prepare("UPDATE student_fee_accounts SET next_due_date = DATE_ADD(CURDATE(), INTERVAL 30 DAY) WHERE id = ?")->execute([$faId]);
             }
         }
     }
+    // A waiver can settle an account: no balance, no due date.
+    $db->prepare("
+        UPDATE student_fee_accounts f SET f.next_due_date = NULL
+        WHERE f.institute_id = ? AND f.next_due_date IS NOT NULL
+          AND (SELECT COALESCE(SUM(l.debit_amount - l.credit_amount), 0) FROM student_fee_ledger_entries l
+               WHERE l.institute_id = f.institute_id AND l.student_fee_account_id = f.id) <= 0
+    ")->execute([$instituteId]);
     echo "Reversals created: {$reversalCount}\n";
 
     // ==========================================

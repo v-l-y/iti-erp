@@ -2,6 +2,10 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 19 December 2026 — Four-year test data follows the exam and fee rules
+
+- **Test data (`backend/tests/seed-4year-test-data.php`):** a failed attempt always has a failed subject, no supplementary attempt follows a pass, Mechanic Diesel gets Workshop Calculation and Science and Engineering Drawing, a reversed payment sets the next due date, and the edge-case admissions have portal history.
+
 ## 18 December 2026 — Admission form and flow review fixes
 
 - **Recorded Aadhaar is retained:** selecting “No Aadhaar” or omitting the number on Edit no longer clears a stored Aadhaar. The API refuses the clear with `409 AADHAAR_ON_RECORD` and keeps the ciphertext/hash/last four; a different valid number can still replace it. The Edit form offers only “Trainee has Aadhaar” when a number is on record.
