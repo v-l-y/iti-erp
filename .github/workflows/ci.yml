@@ -35,6 +35,11 @@ jobs:
           php -l backend/public/index.php
           php -l backend/public/router.php
 
+      - name: Check encryption key versions and the local-only environment guard
+        run: |
+          php backend/tests/aadhaar-vault-test.php
+          php backend/tests/env-guard-test.php
+
   backend-schema-check:
     name: Backend Schema Validation
     runs-on: ubuntu-latest
@@ -548,3 +553,4 @@ jobs:
             -H 'Origin: http://127.0.0.1:5173' \
             --data "{\"token\":\"${ACTIVATION_TOKEN}\",\"password\":\"PrincipalPass123!\"}"
           node frontend/tests/student-test.mjs
+          node frontend/tests/outbox-worker-test.mjs

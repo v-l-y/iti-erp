@@ -7,6 +7,7 @@ export const session = reactive({
   activeInstitute: null,
   role: null,
   permissions: [],
+  principalOnly: [],
   firstSetupAvailable: false,
   status: 'unknown',
 })
@@ -18,6 +19,7 @@ export function clearSession() {
   session.activeInstitute = null
   session.role = null
   session.permissions = []
+  session.principalOnly = []
   session.firstSetupAvailable = false
   session.status = 'guest'
 }
@@ -32,6 +34,7 @@ export async function refreshSession(instituteId = null) {
     session.activeInstitute = data.active_institute ?? null
     session.role = data.role ?? null
     session.permissions = Array.isArray(data.permissions) ? data.permissions : []
+    session.principalOnly = Array.isArray(data.principal_only) ? data.principal_only : []
     session.firstSetupAvailable = data.first_institute_setup_available === true
     session.status = 'authenticated'
     return true
@@ -61,9 +64,11 @@ export function canSee(item) {
   return !item.permission || can(item.permission) || Boolean(item.firstSetup && session.firstSetupAvailable)
 }
 
+// Principal-only actions come from /api/me (backend PermissionPolicy::PRINCIPAL_ONLY), so this file
+// does not keep its own copy of that list. The backend checks every request again.
 export function can(permission) {
   return session.status === 'authenticated'
     && Boolean(session.activeInstitute)
-    && (session.role === 'PRINCIPAL' || !['units.manage','batch.status','admission.review','fees.approve','fees.sensitive','users.manage','masters.manage','examination.correct','certificate.issue'].includes(permission))
+    && (session.role === 'PRINCIPAL' || !session.principalOnly.includes(permission))
     && session.permissions.includes(permission)
 }

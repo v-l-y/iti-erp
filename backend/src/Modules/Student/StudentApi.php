@@ -8,9 +8,10 @@ final class StudentApi extends ApiModule
 {
     use StudentInstituteResolver;
 
-    public function getAdmission(array $session): never
+    /** @param array{institute_id:int, student_id:int}|null $context resolved once by the route handler */
+    public function getAdmission(array $session, ?array $context = null): never
     {
-        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $context ?? $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT a.id, a.application_number, a.state_registration_number, a.prn, a.admitted_on,
@@ -49,9 +50,10 @@ final class StudentApi extends ApiModule
         ApiResponse::json(['data' => $admission]);
     }
 
-    public function getFeeAccount(array $session): never
+    /** @param array{institute_id:int, student_id:int}|null $context resolved once by the route handler */
+    public function getFeeAccount(array $session, ?array $context = null): never
     {
-        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $context ?? $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT e.id as enrollment_id, e.status as enrollment_status,
@@ -103,14 +105,16 @@ final class StudentApi extends ApiModule
         foreach ($accounts as &$account) {
             $account['charges'] = $chargesByAccount[$account['fee_account_id']] ?? [];
         }
+        unset($account);
 
         $this->audit($session['user_id'], null, $instituteId, 'STUDENT_FEE_ACCOUNT_VIEW', 'SUCCESS');
         ApiResponse::json(['data' => $accounts]);
     }
     
-    public function getExamResults(array $session): never
+    /** @param array{institute_id:int, student_id:int}|null $context resolved once by the route handler */
+    public function getExamResults(array $session, ?array $context = null): never
     {
-        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $context ?? $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT ea.id, ea.course_year, ea.attempt_number, ea.attempt_type, ea.result_status,
@@ -157,9 +161,10 @@ final class StudentApi extends ApiModule
         ApiResponse::json(['data' => $attempts]);
     }
 
-    public function getCertificates(array $session): never
+    /** @param array{institute_id:int, student_id:int}|null $context resolved once by the route handler */
+    public function getCertificates(array $session, ?array $context = null): never
     {
-        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $context ?? $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT c.id, c.certificate_type, c.issue_status, c.certificate_number,
@@ -181,9 +186,10 @@ final class StudentApi extends ApiModule
         ApiResponse::json(['data' => $certificates]);
     }
 
-    public function getPaymentHistory(array $session): never
+    /** @param array{institute_id:int, student_id:int}|null $context resolved once by the route handler */
+    public function getPaymentHistory(array $session, ?array $context = null): never
     {
-        ['institute_id' => $instituteId, 'student_id' => $studentId] = $this->getStudentContext($this->db, (int) $session['user_id']);
+        ['institute_id' => $instituteId, 'student_id' => $studentId] = $context ?? $this->getStudentContext($this->db, (int) $session['user_id']);
 
         $stmt = $this->db->prepare("
             SELECT p.id, p.payment_number, p.amount, p.payment_method, p.reference_number,
@@ -225,58 +231,19 @@ final class StudentApi extends ApiModule
             return false;
         }
 
-        if (preg_match('#^/api/student/admission$#', $path, $m) === 1 && $method === 'GET') {
-            $this->requireStudentPermission(
-                $this->db,
-                (int) $session['user_id'],
-                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
-                'student.admission.view'
-            );
-            $this->getAdmission($session);
-            return true;
-        }
-
-        if (preg_match('#^/api/student/fee-account$#', $path, $m) === 1 && $method === 'GET') {
-            $this->requireStudentPermission(
-                $this->db,
-                (int) $session['user_id'],
-                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
-                'student.fee_account.view'
-            );
-            $this->getFeeAccount($session);
-            return true;
-        }
-
-        if (preg_match('#^/api/student/exam-results$#', $path, $m) === 1 && $method === 'GET') {
-            $this->requireStudentPermission(
-                $this->db,
-                (int) $session['user_id'],
-                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
-                'student.exam_results.view'
-            );
-            $this->getExamResults($session);
-            return true;
-        }
-
-        if (preg_match('#^/api/student/certificates$#', $path, $m) === 1 && $method === 'GET') {
-            $this->requireStudentPermission(
-                $this->db,
-                (int) $session['user_id'],
-                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
-                'student.certificate.view'
-            );
-            $this->getCertificates($session);
-            return true;
-        }
-
-        if (preg_match('#^/api/student/payment-history$#', $path, $m) === 1 && $method === 'GET') {
-            $this->requireStudentPermission(
-                $this->db,
-                (int) $session['user_id'],
-                $this->getStudentContext($this->db, (int) $session['user_id'])['institute_id'],
-                'student.payment_history.view'
-            );
-            $this->getPaymentHistory($session);
+        // Resolve the student context and the route once, then check the one matching permission.
+        $routes = [
+            '/api/student/admission' => ['student.admission.view', 'getAdmission'],
+            '/api/student/fee-account' => ['student.fee_account.view', 'getFeeAccount'],
+            '/api/student/exam-results' => ['student.exam_results.view', 'getExamResults'],
+            '/api/student/certificates' => ['student.certificate.view', 'getCertificates'],
+            '/api/student/payment-history' => ['student.payment_history.view', 'getPaymentHistory'],
+        ];
+        if ($method === 'GET' && isset($routes[$path])) {
+            [$permission, $handler] = $routes[$path];
+            $context = $this->getStudentContext($this->db, (int) $session['user_id']);
+            $this->requireStudentPermission($this->db, (int) $session['user_id'], $context['institute_id'], $permission);
+            $this->$handler($session, $context);
             return true;
         }
 

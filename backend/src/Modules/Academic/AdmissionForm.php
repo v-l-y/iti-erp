@@ -228,6 +228,15 @@ final class AdmissionForm
             'quota_type_applied' => $quotaTypeApplied,
         ];
         
+        $aadhaarFields = !$uidGiven && !$form['no_aadhaar']
+            ? []
+            : ($uid === null || $form['no_aadhaar']
+                ? ['uid_cipher' => null, 'uid_hash' => null, 'uid_last4' => null]
+                : AadhaarVault::protect($uid));
+        // Duplicate checks compare every configured lookup-hash version, so a trainee stored before the
+        // dedicated Aadhaar key was enabled still matches the same number entered after it.
+        $uidLookupHashes = $uid !== null && !$form['no_aadhaar'] ? AadhaarVault::lookupCandidates($uid) : [];
+
         return [
             'batch_id' => (int) $batchId,
             'qualifications' => $qualifications,
@@ -240,10 +249,11 @@ final class AdmissionForm
             'trainee_type' => $traineeType,
             'is_dual_mode' => $dual,
             'admission_extra' => [...$form['admission'], ...$casteCertificate],
+            'aadhaar_lookup_hashes' => $uidLookupHashes,
             'student' => [
                 'full_name' => $names['full_name'],
                 'mobile_number' => $mobile,
-                ...(!$uidGiven && !$form['no_aadhaar'] ? [] : ($uid === null || $form['no_aadhaar'] ? ['uid_cipher' => null, 'uid_hash' => null, 'uid_last4' => null] : AadhaarVault::protect($uid))),
+                ...$aadhaarFields,
                 'gender' => $gender,
                 'date_of_birth' => $dob,
                 'father_guardian_name' => $names['father_guardian_name'],

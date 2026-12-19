@@ -323,6 +323,28 @@ try {
         exit(0);
     }
 
+    if ($action === 'share-student-mobile' || $action === 'restore-student-mobile') {
+        // uq_student_mobile refuses a shared number, so the sign-in safeguard behind it can only be exercised
+        // with the key lifted for a moment in the disposable database.
+        $studentId = filter_var($argv[2] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $mobile = (string) ($argv[3] ?? '');
+        if ($studentId === false || preg_match('/\A[6-9][0-9]{9}\z/', $mobile) !== 1) {
+            throw new InvalidArgumentException('A valid student ID and mobile number are required.');
+        }
+        if ($action === 'share-student-mobile') $pdo->exec('ALTER TABLE students DROP INDEX uq_student_mobile');
+        $pdo->prepare('UPDATE students SET mobile_number = ? WHERE id = ?')->execute([$mobile, $studentId]);
+        if ($action === 'restore-student-mobile') $pdo->exec('ALTER TABLE students ADD UNIQUE KEY uq_student_mobile (mobile_number)');
+        echo json_encode(['ok' => true], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'count-reset-emails') {
+        $count = $pdo->prepare("SELECT COUNT(*) FROM email_outbox WHERE user_id = ? AND kind = 'PASSWORD_RESET'");
+        $count->execute([(int) ($argv[2] ?? 0)]);
+        echo json_encode(['count' => (int) $count->fetchColumn()], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
     throw new InvalidArgumentException('Unknown permission fixture action.');
 } catch (Throwable $error) {
     if ($pdo->inTransaction()) {

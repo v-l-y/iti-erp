@@ -71,13 +71,22 @@ final class AdmissionChecks
         return implode('/', array_reverse(explode('-', substr($date, 0, 10))));
     }
 
-    public static function traineeDetailsMatch(array $submitted, array $stored): bool
+    /**
+     * @param list<string> $uidLookupHashes every lookup-hash version that matches the submitted Aadhaar;
+     *        empty when the submission does not state an Aadhaar number
+     */
+    public static function traineeDetailsMatch(array $submitted, array $stored, array $uidLookupHashes = []): bool
     {
         foreach ($submitted as $field => $value) {
             // The Aadhaar ciphertext differs on every encryption; its keyed hash is compared instead.
             if ($field === 'uid_cipher') continue;
             // Admission-level values carried with the student details (quota applied) are not trainee columns.
             if (!array_key_exists($field, $stored)) continue;
+            // The stored hash may be from an older key version than the submitted (current) one.
+            if ($field === 'uid_hash' && $uidLookupHashes !== []) {
+                if (!in_array((string) ($stored['uid_hash'] ?? ''), $uidLookupHashes, true)) return false;
+                continue;
+            }
             if (is_bool($value) ? (int) $value !== (int) $stored[$field]
                 : (string) ($value ?? '') !== (string) ($stored[$field] ?? '')) {
                 return false;

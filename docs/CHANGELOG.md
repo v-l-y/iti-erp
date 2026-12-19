@@ -2,6 +2,14 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 19 December 2026 — Code review: encryption keys, sign-in and environment checks
+
+- Aadhaar numbers and queued email tokens can use their own keys (`AADHAAR_ENCRYPTION_KEY`, `OUTBOX_ENCRYPTION_KEY`). Until a key is set, the server keeps using `AUTH_HMAC_KEY`, and older values stay readable after it is set. `backend/bin/reencrypt-aadhaar.php` converts stored Aadhaar numbers; see `DEPLOYMENT.md` for the order.
+- The non-Secure cookie and the `test_database` health field need a development/testing `APP_ENV` and a loopback `APP_ORIGIN`.
+- Sign-in and password reset by mobile number never choose between accounts. The database already keeps trainee mobile numbers unique, so this is a second safeguard.
+- A duplicate Aadhaar number is also refused when an application is edited.
+- New tests: mobile number safeguards, email worker end to end, key versions and the environment guard.
+
 ## 19 December 2026 — Four-year test data follows the exam and fee rules
 
 - **Test data (`backend/tests/seed-4year-test-data.php`):** a failed attempt always has a failed subject, no supplementary attempt follows a pass, Mechanic Diesel gets Workshop Calculation and Science and Engineering Drawing, a reversed payment sets the next due date, and the edge-case admissions have portal history.

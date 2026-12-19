@@ -275,15 +275,17 @@ final class AccountLifecycleApi extends ApiModule
             $userQuery->execute([$identifier]);
         }
         $user = $userQuery->fetch();
-        // A trainee may only know the mobile number given at admission. Resolve it through the linked user.
+        // A trainee may only know the mobile number given at admission. Resolve it through the linked user,
+        // but only when exactly one account uses that number (uq_student_mobile normally guarantees this).
         if (!$user && $isMobile) {
             $byMobile = $pdo->prepare(
-                'SELECT u.id, u.username, u.email, u.status
+                'SELECT DISTINCT u.id, u.username, u.email, u.status
                  FROM students s JOIN users u ON u.id = s.user_id
-                 WHERE s.mobile_number = ? ORDER BY s.id LIMIT 1'
+                 WHERE s.mobile_number = ? ORDER BY u.id LIMIT 2'
             );
             $byMobile->execute([$identifier]);
-            $user = $byMobile->fetch();
+            $mobileUsers = $byMobile->fetchAll();
+            $user = count($mobileUsers) === 1 ? $mobileUsers[0] : false;
         }
 
         // Always return success to prevent account enumeration

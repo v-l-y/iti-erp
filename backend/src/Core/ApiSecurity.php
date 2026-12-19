@@ -24,18 +24,33 @@ final class ApiSecurity
     }
 
     /**
-     * Only explicit local development/testing environments may use a non-Secure cookie.
-     * Every other value, including a misspelt production name, keeps the Secure __Host- cookie.
+     * Only a local development/testing setup may use a non-Secure cookie: APP_ENV must be development or
+     * testing AND APP_ORIGIN must point at a loopback host (localhost, 127.0.0.0/8 or ::1). Every other
+     * combination, including testing on a public origin, keeps the Secure __Host- cookie.
      */
-    private static function isInsecureEnvironment(): bool
+    public static function isLocalEnvironment(): bool
     {
         $env = strtolower(trim((string) ApiConfig::get('APP_ENV', 'production')));
-        return $env === 'development' || $env === 'testing';
+        if ($env !== 'development' && $env !== 'testing') {
+            return false;
+        }
+        $origin = ApiConfig::get('APP_ORIGIN', '');
+        $parts = $origin === null ? false : parse_url($origin);
+        if (!is_array($parts) || empty($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+            return false;
+        }
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        if ($scheme !== 'http' && $scheme !== 'https') {
+            return false;
+        }
+        $host = strtolower(trim((string) $parts['host'], '[]'));
+        return $host === 'localhost' || $host === '::1' || str_ends_with($host, '.localhost')
+            || preg_match('/\A127(?:\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})){3}\z/', $host) === 1;
     }
 
     public function cookieName(): string
     {
-        return self::isInsecureEnvironment() ? 'iti_session' : '__Host-iti_session';
+        return self::isLocalEnvironment() ? 'iti_session' : '__Host-iti_session';
     }
 
     public function setSessionCookie(string $token, int $expires): void
@@ -43,7 +58,7 @@ final class ApiSecurity
         setcookie($this->cookieName(), $token, [
             'expires' => $expires,
             'path' => '/',
-            'secure' => !self::isInsecureEnvironment(),
+            'secure' => !self::isLocalEnvironment(),
             'httponly' => true,
             'samesite' => 'Lax',
         ]);

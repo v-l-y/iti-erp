@@ -4,7 +4,7 @@
 
 The API suite covers the separated admission/enrollment flow: institute approval creates `PROVISIONAL`; direct SIDH verification before DET upload is refused; provisional exam recording and completion are refused; `DET_UPLOADED` with SRN leaves enrollment provisional; `SENT_BACK` requires DET/SIDH source; PRN activation sets `confirmed_at`/`confirmed_by`; and dashboard/admission-report counts remain separate. Rehearse migration separately on a copied legacy database before applying it to any real data.
 
-Local verification on fresh disposable databases (19 December 2026): API 450/450, authentication security 42/42, admission review DB checks 10/10, permission policy 206/206, student role 85/85, admission client 140/140. The student role suite uses placeholder SMTP settings so the API queues the student activation email; no mail is sent.
+Local verification on fresh disposable databases (19 December 2026): API 450/450, authentication security 42/42, admission review DB checks 10/10, permission policy 206/206, student role 102/102, outbox worker 19/19, Aadhaar key versions 25/25, environment guard 19/19, admission client 140/140. The student role suite uses placeholder SMTP settings so the API queues the student activation email; no mail is sent.
 
 ## Quick Start (Disposable Test Database)
 
@@ -38,9 +38,10 @@ npm run test:api
 npm run test:security
 npm run test:permissions
 npm run test:student
+npm run test:outbox
 ```
 
-The API health response includes `test_database` only when `APP_ENV=testing`. Each mutating API suite verifies that value against `TEST_DB_NAME` and requires `TEST_DB_DISPOSABLE=1`; otherwise it stops before making test requests. The accepted database names are `iti_erp_test` and `iti_erp_test_<run-id>`.
+The API health response includes `test_database` only when `APP_ENV=testing`, `APP_ORIGIN` is a loopback address (for example `http://127.0.0.1:5173`) and the caller is loopback. Each mutating API suite verifies that value against `TEST_DB_NAME` and requires `TEST_DB_DISPOSABLE=1`; otherwise it stops before making test requests. The accepted database names are `iti_erp_test` and `iti_erp_test_<run-id>`.
 
 Run `test:api` and then `test:security` on one fresh database. Run `test:permissions` and `test:student` each on a new fresh database, because each creates the institute Administrator. Prepare a valid test Principal and the master data required by the API workflows, then discard/recreate the disposable database after testing.
 
@@ -52,7 +53,10 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 | `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 30 |
 | `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, cross-institute reads/writes across modules | 206 |
 | `auth-security.mjs` | Negative checks: wrong origin, CSRF token guard, expired/logged-out sessions, invitation/reset replay, expired tokens, reset session revocation | 42 |
-| `student-test.mjs` | Student role: activation, login, portal reads, permission boundaries | 85 |
+| `student-test.mjs` | Student role: activation, login, portal reads, permission boundaries, one mobile number per trainee and the shared-mobile sign-in safeguard | 102 |
+| `outbox-worker-test.mjs` | Runs the real email worker against a small local SMTP server: valid and legacy tokens are sent and erased; superseded and used tokens are cancelled | 19 |
+| `backend/tests/aadhaar-vault-test.php` | Aadhaar encryption key versions; no database | 25 |
+| `backend/tests/env-guard-test.php` | Local-only relaxations need `APP_ENV` development/testing and a loopback `APP_ORIGIN`; no database | 19 |
 | `admission-review-client.test.mjs` | Admission review client-side validation checks | 140 |
 | `backend/tests/admission-review-db-tests.php` | Disposable-database constraints and SIDH sync regressions | 10 |
 
@@ -60,13 +64,13 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 
 The workflow `.github/workflows/ci.yml` runs on every push/PR:
 
-1. **Backend PHP Lint** — `php -l` on all source files
+1. **Backend PHP Lint** — `php -l` on all source files, then `aadhaar-vault-test.php` and `env-guard-test.php`
 2. **Backend Schema Check** — Fresh MySQL 8.0, apply `schema.sql`, and `schema-parity-test.php` (baseline plus migrations equals `schema.sql`)
 3. **Frontend Build** — `npm run test:admission-client` and `npm run build`
 4. **API Tests** — Start PHP + Vite servers, run `e2e-api.mjs`, then `auth-security.mjs` and `admission-review-db-tests.php` on the same database
 5. **UI Tests** — Start PHP + Vite preview, run Playwright `e2e-ui.spec.mjs`
 6. **Permission Policy** — Run `permission-policy.mjs` on a fresh database
-7. **Student Role** — Run `student-test.mjs` on a fresh database with placeholder SMTP settings that only queue the activation email
+7. **Student Role** — Run `student-test.mjs` on a fresh database with placeholder SMTP settings that only queue the activation email, then `outbox-worker-test.mjs`
 
 Each test job invites the test Principal with `backend/bin/invite-principal.php` (positional email and username),
 captures the printed one-time token and activates the account with `POST /api/auth/activate` before running its suite.

@@ -44,7 +44,7 @@ php backend/bin/academic-intake.php --help
 
 Use verified DGT calendar dates and official order references for Academic Intakes. Institute admission and training records remain institute-scoped.
 
-The first Principal is invited from a trusted server shell. For an existing institute, the **Principal** invites or replaces the Principal from the ERP's **Users & permissions** screen; only the Principal holds the Principal-only `users.manage` permission, so an Administrator cannot perform this handover. A CLI handover utility (`change-principal.php`) remains available for trusted maintenance. Forgot-password tokens are issued by the developer through the trusted CLI; the project does not send reset emails.
+The first Principal is invited from a trusted server shell. For an existing institute, the **Principal** invites or replaces the Principal from the ERP's **Users & permissions** screen; only the Principal holds the Principal-only `users.manage` permission, so an Administrator cannot perform this handover. A CLI handover utility (`change-principal.php`) remains available for trusted maintenance. Password-reset, Principal-invitation and student-activation emails are queued in the database table `email_outbox` and sent by the outbox worker (`backend/bin/send-email-outbox.php`). That worker must run every minute from cron, or these emails never reach the user. See DEPLOYMENT.md section 7. The trusted CLI tool `issue-password-reset.php` remains available for maintenance when a user cannot receive email.
 
 ## Source of truth and current limits
 

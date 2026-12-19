@@ -11,7 +11,7 @@ if (!$url || ($url['scheme'] ?? '') !== 'https' || empty($url['host'])
 $path = dirname(__DIR__) . '/.env.production';
 $handle = @fopen($path, 'x');
 if (!$handle) { fwrite(STDERR, "Production environment file already exists or cannot be created; not overwritten.\n");exit(2); }
-$content = "APP_ENV=production\nAPP_ORIGIN={$origin}\nDB_HOST=SET_ON_HOST\nDB_PORT=3306\nDB_NAME=SET_ON_HOST\nDB_USER=SET_ON_HOST\nDB_PASSWORD=SET_ON_HOST\nAUTH_HMAC_KEY=" . bin2hex(random_bytes(32)) . "\nCSRF_SECRET=" . bin2hex(random_bytes(32)) . "\n";
+$content = "APP_ENV=production\nAPP_ORIGIN={$origin}\nDB_HOST=SET_ON_HOST\nDB_PORT=3306\nDB_NAME=SET_ON_HOST\nDB_USER=SET_ON_HOST\nDB_PASSWORD=SET_ON_HOST\nAUTH_HMAC_KEY=" . bin2hex(random_bytes(32)) . "\nCSRF_SECRET=" . bin2hex(random_bytes(32)) . "\nAADHAAR_ENCRYPTION_KEY=" . bin2hex(random_bytes(32)) . "\nOUTBOX_ENCRYPTION_KEY=" . bin2hex(random_bytes(32)) . "\n";
 if (fwrite($handle, $content) !== strlen($content)) { fclose($handle);throw new RuntimeException('Could not write complete environment file.'); }
 fclose($handle);
 if (PHP_OS_FAMILY !== 'Windows') chmod($path, 0600);

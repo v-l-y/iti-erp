@@ -89,7 +89,7 @@ final class AdmissionApplications extends ApiModule
                 // columns are fillable, never the other columns of a group whose trigger column is NULL.
                 $fillIn = AdmissionForm::legacyFillFields($existing, $student);
                 $storedQualifications = $this->qualificationRecords->storedQualifications($instituteId, (int) $reuseId);
-                if (!AdmissionChecks::traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing)
+                if (!AdmissionChecks::traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing, $admission['aadhaar_lookup_hashes'] ?? [])
                     || ($storedQualifications !== [] && !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $storedQualifications))) {
                     $pdo->rollBack();
                     ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
@@ -119,19 +119,7 @@ final class AdmissionApplications extends ApiModule
             } else {
                 $this->requireAadhaarOnRecord($student, null);
                 // UID is an identity signal. An explicit reuse is required when it already exists.
-                if (($student['uid_hash'] ?? null) !== null) {
-                    $duplicate = $pdo->prepare(
-                        'SELECT id FROM students WHERE institute_id = ? AND uid_hash = ? LIMIT 1'
-                    );
-                    $duplicate->execute([$instituteId, $student['uid_hash']]);
-                    if ($duplicate->fetchColumn()) {
-                        $pdo->rollBack();
-                        ApiResponse::error(
-                            'STUDENT_REUSE_REQUIRED',
-                            'This UID already belongs to an institute trainee. Select the existing trainee record.', 409
-                        );
-                    }
-                }
+                $this->requireUniqueUid($instituteId, $admission['aadhaar_lookup_hashes'] ?? [], null);
                 // Column names come from validateAdmissionPayload's fixed keys, never from the request.
                 // Quota fields belong in admissions table, not students table.
                 $studentForInsert = $student;
@@ -199,6 +187,36 @@ final class AdmissionApplications extends ApiModule
             $text = 'Aadhaar is already on record and cannot be cleared or changed to the no-Aadhaar route. Enter a new Aadhaar number to replace it.';
             ApiResponse::error('AADHAAR_ON_RECORD', $text, 409,
                 ['fields' => ['aadhaar_not_available' => $text]]);
+        }
+    }
+
+    /**
+     * Refuse an Aadhaar number already held by another trainee of this institute. Every lookup-hash version
+     * is checked, so a record saved before the dedicated Aadhaar key was enabled is still found.
+     *
+     * @param list<string> $lookupHashes hashes for the submitted number; empty when no number is submitted
+     */
+    private function requireUniqueUid(int $instituteId, array $lookupHashes, ?int $exceptStudentId): void
+    {
+        if ($lookupHashes === []) return;
+        $marks = implode(',', array_fill(0, count($lookupHashes), '?'));
+        $params = [$instituteId, ...$lookupHashes];
+        $exclude = '';
+        if ($exceptStudentId !== null) {
+            $exclude = ' AND id <> ?';
+            $params[] = $exceptStudentId;
+        }
+        $duplicate = $this->db->prepare(
+            "SELECT id FROM students WHERE institute_id = ? AND uid_hash IN ({$marks}){$exclude} LIMIT 1"
+        );
+        $duplicate->execute($params);
+        if ($duplicate->fetchColumn()) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            ApiResponse::error(
+                'STUDENT_REUSE_REQUIRED',
+                'This UID already belongs to an institute trainee. Select the existing trainee record.',
+                409
+            );
         }
     }
 
@@ -350,9 +368,14 @@ final class AdmissionApplications extends ApiModule
             $stateFill = array_intersect_key($student, array_flip($stateFillKeys));
             $this->requireAadhaarOnRecord($student, $storedRow);
             $this->checks->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], $admissionId);
-            $hasProfileChanges = !AdmissionChecks::traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow)
+            $hasProfileChanges = !AdmissionChecks::traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow, $admission['aadhaar_lookup_hashes'] ?? [])
                 || !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $this->qualificationRecords->storedQualifications($instituteId, (int) $current['student_id']));
             if ($hasProfileChanges) {
+                // A replacement Aadhaar must not already belong to another trainee in this institute,
+                // including a hash written under an older key version.
+                if (($student['uid_hash'] ?? null) !== ($storedRow['uid_hash'] ?? null)) {
+                    $this->requireUniqueUid($instituteId, $admission['aadhaar_lookup_hashes'] ?? [], (int) $current['student_id']);
+                }
                 $otherAdmission = $pdo->prepare(
                     'SELECT 1 FROM admissions WHERE institute_id = ? AND student_id = ? AND id <> ? LIMIT 1'
                 );

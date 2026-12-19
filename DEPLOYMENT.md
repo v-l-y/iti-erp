@@ -48,12 +48,36 @@ Only `frontend/dist` and `backend/public` may be reachable from the web. `backen
 ## 2. Environment
 
 1. `php backend/bin/prepare-production-env.php https://erp.your-iti.example` creates `backend/.env.production`
-   with `APP_ENV=production`, `APP_ORIGIN` and fresh random `AUTH_HMAC_KEY` and `CSRF_SECRET`. It never
-   overwrites an existing file.
+   with `APP_ENV=production`, `APP_ORIGIN` and fresh random `AUTH_HMAC_KEY`, `CSRF_SECRET`,
+   `AADHAAR_ENCRYPTION_KEY` and `OUTBOX_ENCRYPTION_KEY`. It never overwrites an existing file.
 2. Fill in `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (a dedicated database user, not root),
    then rename the file to `backend/.env`. Readable only by the web server user (`chmod 600`).
 3. `APP_ORIGIN` must exactly match the site address the browser uses (scheme and host, no trailing slash).
    With `APP_ENV=production` the session cookie is Secure and host-only, so the site must be served over HTTPS.
+   `APP_ENV=testing` is local-only: it gives an insecure cookie and a `test_database` health field only when
+   `APP_ORIGIN` is a loopback address and the caller is loopback. Any other origin keeps the Secure cookie.
+
+### Encryption keys and rotation
+
+Aadhaar numbers and queued email tokens are encrypted at rest. Each ciphertext stores its key version
+(`v2:` prefix with a dedicated key; older rows have no prefix or `v1:` and use `AUTH_HMAC_KEY`).
+
+- **New deployments:** the prepared `.env` already has `AADHAAR_ENCRYPTION_KEY` and `OUTBOX_ENCRYPTION_KEY`.
+- **Existing installations:** add `AADHAAR_ENCRYPTION_KEY` (32+ random characters) to `backend/.env` and run:
+
+  ```sh
+  php backend/bin/reencrypt-aadhaar.php            # preview: verifies every row decrypts, changes nothing
+  php backend/bin/reencrypt-aadhaar.php --apply    # rewrites legacy rows to the v2 key
+  php backend/bin/reencrypt-aadhaar.php            # expect legacy_students = 0 and legacy_bulk_items = 0
+  ```
+
+- **Rotation order:** 1) add the dedicated key (or rotate it only after keeping the old key for the tool);
+  2) run the re-encrypt tool until the preview shows no legacy rows and no errors; 3) change `AUTH_HMAC_KEY`
+  (this signs out every session and makes old-version queued emails fail safely; users request a new link).
+  Never change `AUTH_HMAC_KEY` first: rows still at the old version could not be decrypted.
+- Keep `AADHAAR_ENCRYPTION_KEY` with your backups. Without it, v2 Aadhaar rows cannot be read.
+- Pending outbox tokens are short-lived (24 hours or less). Set `OUTBOX_ENCRYPTION_KEY` at the same time;
+  older queued rows drain or are cancelled by the worker automatically.
 
 ## 3. Database
 
@@ -178,17 +202,19 @@ appears to come from the proxy, so all staff share the per-address limit of 30. 
 directly, or have the proxy pass the real client address to PHP as `REMOTE_ADDR` (for Apache, `mod_remoteip`
 with only your proxy listed as trusted). Never trust a client-supplied `X-Forwarded-For` header directly.
 
-Password-reset emails are queued in the database and delivered outside the HTTP request. Run the outbox worker
-every minute from cron (it is safe to overlap):
+All outgoing account emails (password reset, Principal invitation and student activation) are queued in the
+database and delivered outside the HTTP request. Run the outbox worker every minute from cron (it is safe to
+overlap):
 
 ```sh
 * * * * * cd /path/to/backend && php bin/send-email-outbox.php >> /var/log/iti-email-outbox.log 2>&1
 ```
 
-Without this worker, password-reset links are not emailed. Forgot-password requests are limited to 3 per
-identifier and 20 per IP address per 15 minutes. The worker needs the same `.env` (database and SMTP settings)
-as the API. Student activation mail during login creation is sent immediately and creation is rolled back if
-SMTP fails.
+Without this worker, no reset, invitation or activation link is emailed. The account and the queued email are
+saved together in one transaction; the worker sends the email later. A queued email whose token was replaced,
+consumed, invalidated or expired is cancelled without sending, and its stored token is erased. Forgot-password
+requests are limited to 3 per identifier and 20 per IP address per 15 minutes. The worker needs the same `.env`
+(database, SMTP and outbox encryption settings) as the API. Run it as a separate cron job as shown above.
 
 ## 8. Hostinger shared hosting (hPanel)
 

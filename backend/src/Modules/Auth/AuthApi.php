@@ -84,7 +84,11 @@ final class AuthApi extends ApiModule
         $find->execute([$identifier, $identifier]);
         $user = $find->fetch();
         if (!$user && preg_match('/\A[6-9][0-9]{9}\z/', $identifier) === 1) {
-            $user = $this->findUserByMobile($identifier);
+            $mobileUsers = $this->findUsersByMobile($identifier);
+            if (count($mobileUsers) > 1) {
+                ApiResponse::error('MOBILE_LINKED_TO_MULTIPLE_ACCOUNTS', 'This mobile number is linked to more than one account. Sign in with your email or username instead.', 409);
+            }
+            $user = $mobileUsers[0] ?? false;
         }
         $userId = $user ? (int) $user['id'] : null;
         $instituteId = $userId !== null ? $this->singleActiveInstituteId($userId) : null;
@@ -266,22 +270,25 @@ final class AuthApi extends ApiModule
     }
 
     /**
-     * The student login used `students.mobile_number` to find the linked user. It now lives here so the single
-     * login endpoint and the legacy student alias resolve mobiles the same way (no duplicate lookup).
+     * Resolve accounts linked to a trainee mobile number. The database keeps mobile numbers
+     * unique (uq_student_mobile), so one match is normal; as a second safeguard callers must refuse to choose
+     * when more than one account matches.
+     *
+     * @return list<array<string, mixed>> distinct matching users, at most two
      */
-    private function findUserByMobile(string $mobile): array|false
+    private function findUsersByMobile(string $mobile): array
     {
         $find = $this->db->prepare(
-            'SELECT u.id, u.email, u.username, u.password_hash, u.status, u.email_verified_at, u.auth_version,
+            'SELECT DISTINCT u.id, u.email, u.username, u.password_hash, u.status, u.email_verified_at, u.auth_version,
                     u.must_change_password
              FROM students s
              JOIN users u ON u.id = s.user_id
              WHERE s.mobile_number = ?
-             ORDER BY s.id
-             LIMIT 1'
+             ORDER BY u.id
+             LIMIT 2'
         );
         $find->execute([$mobile]);
-        return $find->fetch();
+        return $find->fetchAll();
     }
 
     /** @return array{id: int, institute_id: int}|null */
@@ -379,6 +386,9 @@ final class AuthApi extends ApiModule
             'active_institute' => $activeInstitute,
             'role' => $role,
             'permissions' => $permissions,
+            // Actions only a Principal membership may hold. The UI uses this list to hide those
+            // controls, so the rule lives in PermissionPolicy only and cannot drift from the backend.
+            'principal_only' => PermissionPolicy::PRINCIPAL_ONLY,
         ]);
     }
 

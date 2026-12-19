@@ -32,6 +32,8 @@ let studentId = null;
 let flowAdmissionId = null;
 let flowEnrollmentId = null;
 let flowEmail = null;
+let firstAdmissionId = null;
+let studentUserId = null;
 
 let testResults = { passed: 0, failed: 0, errors: [] };
 const stepUpTokens = new Map();
@@ -197,7 +199,7 @@ async function runFullFlow() {
   const mobileNumber = '9' + uniqueSuffix.toString().slice(0, 9);
   const email = `trainee${Date.now()}@test.local`;
 
-  const adm = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, {
+  const admissionBody = {
     batch_id: batchId,
     dgt_session_code: activeIntake.dgt_session_code || '82026',
     admitted_on: new Date().toISOString().slice(0, 10),
@@ -224,7 +226,8 @@ async function runFullFlow() {
     eligibility_qualification: '10TH',
     admission_undertaking: true,
     declaration: { accepted: true, declared_by: 'APPLICANT', declared_by_name: 'Test Trainee', place: 'Patna' }
-  });
+  };
+  const adm = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, admissionBody);
   if (adm.status === 422 && adm.data?.error?.code === 'TRADE_ENTRY_RULES_MISSING') {
     log('Admission blocked', true, 'TRADE_ENTRY_RULES_MISSING - need trade entry rules');
     return false;
@@ -232,7 +235,14 @@ async function runFullFlow() {
   assertStatus(adm, 201, 'Create admission');
   const admissionId = adm.data.id;
   flowAdmissionId = admissionId;
+  firstAdmissionId = admissionId;
   flowEmail = email;
+
+  // SIDH needs a separate mobile number per trainee, so a second trainee cannot reuse one.
+  const sameMobile = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, {
+    ...admissionBody, student: { ...admissionBody.student, full_name: 'Second Trainee', email: `second${Date.now()}@test.local` } });
+  assertStatus(sameMobile, 409, 'Second trainee with the same mobile number refused');
+  assertErrorCode(sameMobile, 'MOBILE_IN_USE', 'Error code MOBILE_IN_USE');
 
   // Principal approve
   const approve = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/decision`, {
@@ -381,7 +391,7 @@ async function createStudent() {
   assert(!('temporary_password' in (res.data || {})) && !('token' in (res.data || {})) && !('activation_token' in (res.data || {})),
     'Student creation response exposes no password or activation token');
   const membershipId = res.data.id;
-  const studentUserId = res.data.user_id;
+  studentUserId = res.data.user_id;
   studentId = res.data.student_id;
   log('Student membership created', true, `membership=${membershipId}, student_id=${studentId}`);
 
@@ -573,6 +583,52 @@ async function testStudentPermissionBoundaries() {
   assertStatus(certIssue, 403, 'Student certificate issue denied');
 }
 
+// uq_student_mobile keeps mobile numbers unique. If two accounts ever shared one, sign-in and password reset
+// must not pick an account by themselves.
+async function testSharedMobile() {
+  console.log('\n=== SHARED MOBILE SAFEGUARD ===');
+  const password = 'StudentPass456!';
+  const read = async id => (await req(`/api/institutes/${instituteId}/admissions/${id}`, { headers: { Cookie: principalSession.cookie } })).data.data;
+  const login = (path, identifier) => req(path, { method: 'POST', body: JSON.stringify({ identifier, password }) });
+  const forgot = identifier => req('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ identifier }) });
+  const resetEmails = userId => runPermissionFixture('count-reset-emails', userId).count;
+
+  const first = await read(flowAdmissionId);
+  const second = await read(firstAdmissionId);
+  const created = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/student-users`, {
+    username: `student_${randomBytes(4).toString('hex')}`, permissions: ['student.profile.view'], application_number: second.application_number });
+  assertStatus(created, 201, 'Create a login for a second trainee');
+  const activation = runPermissionFixture('issue-student-activation', created.data.user_id);
+  const activated = await req('/api/auth/activate', { method: 'POST', body: JSON.stringify({ token: activation.token, password }) });
+  assertStatus(activated, 200, 'Activate the second trainee login');
+
+  const unique = await login('/api/auth/login', first.mobile_number);
+  assert(unique.status === 200 && unique.data.user?.id === studentUserId, 'A unique mobile number signs in its own account', `got ${unique.status}`);
+  assertStatus(await forgot(first.mobile_number), 200, 'Password reset by a unique mobile number accepted');
+  const before = [resetEmails(studentUserId), resetEmails(created.data.user_id)];
+  assert(before[0] === 1 && before[1] === 0, 'Reset email queued only for the owner of the number', JSON.stringify(before));
+
+  runPermissionFixture('share-student-mobile', created.data.student_id, first.mobile_number);
+  try {
+    for (const path of ['/api/auth/login', '/api/student/login']) {
+      const shared = await login(path, first.mobile_number);
+      assertStatus(shared, 409, `Shared mobile number refused at ${path}`);
+      assertErrorCode(shared, 'MOBILE_LINKED_TO_MULTIPLE_ACCOUNTS', 'Error code MOBILE_LINKED_TO_MULTIPLE_ACCOUNTS');
+      assert(!shared.headers.get('set-cookie'), 'No session is created for a shared mobile number');
+    }
+    for (const [email, userId] of [[first.email, studentUserId], [second.email, created.data.user_id]]) {
+      const byEmail = await login('/api/auth/login', email);
+      assert(byEmail.status === 200 && byEmail.data.user?.id === userId, 'Each trainee still signs in by email', `got ${byEmail.status}`);
+    }
+    const reset = await forgot(first.mobile_number);
+    assertStatus(reset, 200, 'Password reset by a shared mobile number gives the usual answer');
+    const after = [resetEmails(studentUserId), resetEmails(created.data.user_id)];
+    assert(JSON.stringify(after) === JSON.stringify(before), 'No reset email is queued for a shared mobile number', JSON.stringify(after));
+  } finally {
+    runPermissionFixture('restore-student-mobile', created.data.student_id, second.mobile_number);
+  }
+}
+
 async function run() {
   console.log('╔═══════════════════════════════════════════════════════════╗');
   console.log('║  ITI ERP — Student Role Test Suite                        ║');
@@ -592,6 +648,7 @@ async function run() {
     await testStudentAuth();
     await testStudentEndpoints();
     await testStudentPermissionBoundaries();
+    await testSharedMobile();
 
   } catch (e) {
     console.error('\n✗ FATAL:', e.message);
