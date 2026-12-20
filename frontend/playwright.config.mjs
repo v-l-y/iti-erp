@@ -1,12 +1,8 @@
-import { existsSync } from 'node:fs';
 import { defineConfig } from '@playwright/test';
 
-// Local Windows convenience: use a pre-installed Chromium when one is available
-// or explicitly requested. In CI (Linux) this stays undefined so Playwright uses
-// the browser installed by `npx playwright install chromium`.
-const LOCAL_CHROMIUM = 'C:/Users/varun/AppData/Local/ms-playwright/chromium-1255/chrome-win64/chrome.exe';
-const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH
-  || (existsSync(LOCAL_CHROMIUM) ? LOCAL_CHROMIUM : undefined);
+// Use PLAYWRIGHT_CHROMIUM_PATH only when a custom Chromium install is needed.
+// Otherwise leave it unset so Playwright uses its own installed browser.
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH || undefined;
 
 export default defineConfig({
   testDir: './tests',

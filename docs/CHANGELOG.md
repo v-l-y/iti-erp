@@ -6,6 +6,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 - The Record payment form has an optional **Payment date**. Leave it empty to use today in India. A future date is refused with `PAYMENT_DATE_IN_FUTURE`; a date before the admission or fee account opening date (whichever is earlier) is refused with `PAYMENT_DATE_BEFORE_ACCOUNT_OPENED`.
 - A chosen payment date is used for the payment row, its ledger entry (`posted_at`) and its receipt snapshot (`issued_at`), so a back-dated payment appears on that date in account history, the ledger register and the receipt register. Bulk payments accept the same optional field.
+- For a back-dated payment, the chosen date is the accounting/ledger/receipt date. The cash drawer movement's `created_at` still records the actual posting time (pending owner confirmation if this behavior should change).
 
 ## 19 December 2026 — Bulk fee entry by trainee name
 

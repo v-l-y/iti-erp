@@ -4,7 +4,7 @@
  * Requires: API_BASE=http://127.0.0.1:8080 (or set via env)
  *           TEST_PRINCIPAL_EMAIL, TEST_PRINCIPAL_PASSWORD (or first-institute setup)
  *
- * Covers 138+ checks across auth, institute, academic, admission, exam, cert, fees, permissions.
+ * Covers 477 checks across auth, institute, academic, admission, exam, cert, fees, permissions.
  */
 
 import { createHash, randomBytes } from 'crypto';
