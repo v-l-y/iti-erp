@@ -137,7 +137,8 @@ Also take a backup immediately before every upgrade.
    the only input: every script that adds something your database lacks must be run, even when the preflight does
    not name it. Each previews first and changes nothing without `--apply`; most also need `--database=<name>`
    matching the configured database, and some ask for a backup directory or a typed confirmation. The first
-   lines of each script show its exact arguments.
+   lines of each script show its exact arguments. To check this list is complete, run `ls backend/bin/upgrade-*.php`
+   and confirm every script appears above.
 
    1. `upgrade-auth-schema.php`
    2. `upgrade-admission-schema.php`
@@ -289,7 +290,7 @@ instead of `apply-schema.php`. Without SSH, a one-time cron job can run
 Delete the cron job after it runs once and read its output in hPanel. Do not run `invite-principal.php` that way:
 its code would remain in the cron output.
 
-Never run the dummy-data loader (`frontend/tests/dummy-data.mjs`, recreated from Git history only for local testing) or any
+Never run the dummy-data loader (`frontend/tests/dummy-data.mjs`, not kept in the repository; recreate it from Git history only for local testing) or any
 test script against the live site or its database. They are not in the repository or the package.
 
 **6. Checks after upload:**

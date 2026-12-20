@@ -21,6 +21,8 @@ require_once __DIR__ . '/Modules/DashboardApi.php';
 require_once __DIR__ . '/Modules/Academic/AcademicReportApi.php';
 require_once __DIR__ . '/Modules/Academic/AdmissionReportApi.php';
 require_once __DIR__ . '/Modules/Core/AuditReportApi.php';
+require_once __DIR__ . '/Modules/Academic/BulkAdmissionImportApi.php';
+require_once __DIR__ . '/Modules/Academic/BulkFeeOperationsApi.php';
 require_once __DIR__ . '/Modules/Academic/BulkOperationsApi.php';
 require_once __DIR__ . '/Core/SidhApiClient.php';
 require_once __DIR__ . '/Core/ApiKernel.php';

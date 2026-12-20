@@ -28,10 +28,23 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          // One chunk for all of PrimeVue: splitting DataTable/Column out made a circular chunk pair that
-          // crashed at load ("Cannot read properties of undefined (reading 'extend')") and left a blank page.
-          if (id.includes('/node_modules/primevue/')) return 'primevue-controls'
-          if (id.includes('/node_modules/@primeuix/')) return 'primevue-theme'
+          // PrimeVue is split into dependency layers, not by single component. DataTable and Column import each
+          // other, so they stay in the same chunk: splitting them made a circular chunk pair that crashed at load
+          // ("Cannot read properties of undefined (reading 'extend')") and left a blank page. The table layer
+          // imports the control and base layers, the control layer imports the base layer, and the base layer
+          // imports none of them, so no cycle can form between chunks.
+          const primevue = id.match(/\/node_modules\/primevue\/([^/]+)\//)
+          if (primevue) {
+            const name = primevue[1]
+            const table = ['datatable', 'column', 'columngroup', 'row', 'passthrough', 'paginator', 'virtualscroller', 'select']
+            const controls = ['datepicker', 'dialog', 'drawer', 'menu', 'password', 'inputnumber']
+            if (table.includes(name)) return 'primevue-table'
+            if (controls.includes(name)) return 'primevue-controls'
+            return 'primevue-base'
+          }
+          // PrimeVue core, icons and theme are shared by every PrimeVue component. Keep them in one
+          // base chunk so Rollup cannot place them in a component chunk (which created chunk cycles).
+          if (id.includes('/node_modules/@primevue/') || id.includes('/node_modules/@primeuix/')) return 'primevue-theme'
           if (id.includes('/node_modules/vue/') || id.includes('/node_modules/@vue/') || id.includes('/node_modules/vue-router/')) return 'vue-vendor'
         },
       },

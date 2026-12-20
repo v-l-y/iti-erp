@@ -10,7 +10,7 @@ PHP 8.2+ API (deployment baseline PHP 8.3) using PDO and the consolidated fresh-
 Request -> Router -> Middleware -> Controller -> PDO database -> JSON response
 ```
 
-The structure stays framework-like without adding a framework or ORM. API/domain code is grouped under class-based modules in `src/Modules/Auth`, `src/Modules/Institute`, `src/Modules/Academic`, `src/Modules/Student`, `src/Modules/Fees`, and `src/Modules/Core` (audit report). Examination and certificate handlers live under `src/Modules/Academic` (for example `ExaminationApi.php`); there is no separate `Examination` directory. `src/Modules/DashboardApi.php` serves the dashboard summary, and `src/Modules/Academic/BulkOperationsApi.php` serves bulk admission import and bulk fee operations. `bootstrap.php` only loads shared classes; it defines no global API helper functions.
+The structure stays framework-like without adding a framework or ORM. API/domain code is grouped under class-based modules in `src/Modules/Auth`, `src/Modules/Institute`, `src/Modules/Academic`, `src/Modules/Student`, `src/Modules/Fees`, and `src/Modules/Core` (audit report). Examination and certificate handlers live under `src/Modules/Academic` (for example `ExaminationApi.php`); there is no separate `Examination` directory. `src/Modules/DashboardApi.php` serves the dashboard summary. Bulk operations are split under `src/Modules/Academic`: `BulkOperationsApi.php` runs and reports queued operations, `BulkAdmissionImportApi.php` reads the admission CSV, and `BulkFeeOperationsApi.php` queues and processes fee rows. `bootstrap.php` only loads shared classes; it defines no global API helper functions.
 
 ```text
 backend/
@@ -266,7 +266,7 @@ The Academic Intake screen includes the read-only Academic Sessions tab, intake 
 
 For an existing **local** database: stop application writes, take a full backup, then preview `php backend/bin/upgrade-academic-sessions.php --session=2026:82026` (supply an explicitly verified mapping for every existing year). Apply with the same mappings plus `--apply --database=<configured-name>`. The upgrade refuses missing/conflicting codes before mutation, preserves record IDs/dates/history, and supports retry after MariaDB DDL auto-commits. Deploy matching API/UI together; the previous API requires the legacy columns and cannot run against the upgraded schema. Rollback requires the database backup and matching old code. No production upgrade is included.
 
-Migration regression (recreate temporarily from commit 44527f8): `php backend/tests/academic-session-migration.php` on a loopback test server creates a uniquely named fixture database without resetting existing data. It covers preview, missing/conflicting mappings, populated data preservation, unique/FK restrictions and rerun. Normal API/UI suites cover session reads and linked admissions.
+Migration regression (the script is not kept in the repository; recreate it temporarily from commit 44527f8 as `backend/tests/academic-session-migration.php`): run `php backend/tests/academic-session-migration.php` on a loopback test server. It creates a uniquely named fixture database without resetting existing data. It covers preview, missing/conflicting mappings, populated data preservation, unique/FK restrictions and rerun. Normal API/UI suites cover session reads and linked admissions.
 
 ## Course-year training intake link
 

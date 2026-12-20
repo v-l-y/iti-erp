@@ -23,7 +23,7 @@ final class ModuleController
             'admission-report' => (new AdmissionReportApi($db, $request))->admissionReportRoutes($request->method, $request->path, $session),
             'audit-report' => (new AuditReportApi($db, $request))->auditReportRoutes($request->method, $request->path, $session),
             'certificate-authority' => (new CertificateAuthorityApi($db, $request))->certificateAuthorityRoutes($request->method, $request->path, $session),
-            'bulk-operations' => (new BulkOperationsApi($db, $request))->bulkRoutes($request->method, $request->path, $session),
+            'bulk-operations' => $this->dispatchBulkOperations($request, $session, $db),
             'student' => (new StudentApi($db, $request))->studentRoutes($request->method, $request->path, $session),
             default => false,
         };
@@ -38,5 +38,12 @@ final class ModuleController
         return (new FeeApi($db, $request))->feeRoutes($request->method, $request->path, $session)
             || (new FeeWorkflowApi($db, $request))->feeWorkflowRoutes($request->method, $request->path, $session)
             || (new FeeReadApi($db, $request))->feeReadRoutes($request->method, $request->path, $session);
+    }
+
+    private function dispatchBulkOperations(ApiRequest $request, ?array $session, PDO $db): bool
+    {
+        return (new BulkOperationsApi($db, $request))->bulkRoutes($request->method, $request->path, $session)
+            || (new BulkAdmissionImportApi($db, $request))->admissionImportRoutes($request->method, $request->path, $session)
+            || (new BulkFeeOperationsApi($db, $request))->feeOperationRoutes($request->method, $request->path, $session);
     }
 }
