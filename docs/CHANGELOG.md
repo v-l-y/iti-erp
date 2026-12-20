@@ -2,6 +2,11 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 21 December 2026 — Optional payment date
+
+- The Record payment form has an optional **Payment date**. Leave it empty to use today in India. A future date is refused with `PAYMENT_DATE_IN_FUTURE`; a date before the admission or fee account opening date (whichever is earlier) is refused with `PAYMENT_DATE_BEFORE_ACCOUNT_OPENED`.
+- A chosen payment date is used for the payment row, its ledger entry (`posted_at`) and its receipt snapshot (`issued_at`), so a back-dated payment appears on that date in account history, the ledger register and the receipt register. Bulk payments accept the same optional field.
+
 ## 19 December 2026 — Bulk fee entry by trainee name
 
 - Batch payments, waivers and refunds choose the trainee by name, application number or mobile and show the balance; account and charge numbers are no longer typed. A list with the total is confirmed once, then the rows are posted at once.

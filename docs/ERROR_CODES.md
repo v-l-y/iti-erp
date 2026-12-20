@@ -252,6 +252,8 @@ Use a stable code in the client, not the message text. Messages may change.
 | `PAYMENT_REFERENCE_REQUIRED` | UPI, bank transfer, card and cheque payments need a reference number |
 | `DUPLICATE_PAYMENT_REFERENCE` | The reference is already recorded on another posted payment of the same method |
 | `DUE_DATE_BEFORE_ACCOUNT_OPENED` | A new due date cannot be earlier than the admission date or the fee account opening date, whichever is earlier |
+| `PAYMENT_DATE_IN_FUTURE` | The optional payment date cannot be after today in India |
+| `PAYMENT_DATE_BEFORE_ACCOUNT_OPENED` | The optional payment date cannot be earlier than the admission date or the fee account opening date, whichever is earlier |
 | `DUE_DATE_TOO_LATE` | A new due date cannot be more than five years after the fee account opening date |
 | `CASH_DRAWER_REQUIRED` | Cash operation needs an open collector drawer |
 | `CASH_DRAWER_INSUFFICIENT` | Open cash drawer cannot cover this cash payout |

@@ -60,7 +60,7 @@ cp "$HERE/PACKAGE-README.txt" "$OUT/README.txt"
 cp "$HERE/deploy-sync.php" "$API/deploy-sync.php"
 
 # Nothing from development may slip in.
-DEV_FILES="$(find "$OUT" \( -name '.env' -o -name 'router.php' -o -name '*.mjs' -o -name 'node_modules' -o -name 'tests' \) -print)"
+DEV_FILES="$(find "$OUT" \( -name '.env' -o -name '.env.*' ! -name '.env.example' -o -name 'router.php' -o -name '*.mjs' -o -name 'node_modules' -o -name 'tests' \) -print)"
 if [ -n "$DEV_FILES" ]; then
   echo "Package contains a development file; aborting." >&2
   printf '%s\n' "$DEV_FILES" >&2

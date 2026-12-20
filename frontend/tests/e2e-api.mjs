@@ -1377,6 +1377,8 @@ async function testFees() {
   });
   assertErrorCode(await tryPay({}), 'PAYMENT_REFERENCE_REQUIRED', 'UPI payment without a reference refused');
   assertErrorCode(await tryPay({ reference_number: 'UTR-E2E', next_due_date: '2020-01-01' }), 'DUE_DATE_BEFORE_ACCOUNT_OPENED', 'Due date before the admission refused');
+  assertErrorCode(await tryPay({ reference_number: 'UTR-FUTURE', payment_date: '2099-01-01' }), 'PAYMENT_DATE_IN_FUTURE', 'Future payment date refused');
+  assertErrorCode(await tryPay({ reference_number: 'UTR-OLD', payment_date: '2020-01-01' }), 'PAYMENT_DATE_BEFORE_ACCOUNT_OPENED', 'Payment date before the admission refused');
 
   const pay = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-accounts/${acctId}/payments`, {
     idempotency_key: 'test-pay-' + randomBytes(8).toString('hex'),

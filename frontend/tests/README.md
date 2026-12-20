@@ -4,7 +4,7 @@
 
 The API suite covers the separated admission/enrollment flow: institute approval creates `PROVISIONAL`; direct SIDH verification before DET upload is refused; provisional exam recording and completion are refused; `DET_UPLOADED` with SRN leaves enrollment provisional; `SENT_BACK` requires DET/SIDH source; PRN activation sets `confirmed_at`/`confirmed_by`; and dashboard/admission-report counts remain separate. Rehearse migration separately on a copied legacy database before applying it to any real data.
 
-Local verification on fresh disposable databases (19 December 2026): API 475/475, authentication security 42/42, admission review DB checks 10/10, permission policy 210/210, student role 102/102, outbox worker 19/19, Aadhaar key versions 25/25, environment guard 19/19, admission client 140/140. The student role suite uses placeholder SMTP settings so the API queues the student activation email; no mail is sent.
+Local verification on fresh disposable databases (21 December 2026): API 477/477, UI 32/32, authentication security 42/42, admission review DB checks 10/10, permission policy 210/210, student role 102/102, outbox worker 19/19, Aadhaar key versions 25/25, environment guard 19/19, admission client 140/140. The student role suite uses placeholder SMTP settings so the API queues the student activation email; no mail is sent.
 
 ## Quick Start (Disposable Test Database)
 
@@ -49,9 +49,9 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 
 | File | Description | Checks |
 |------|-------------|--------|
-| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 138+ |
-| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 30 |
-| `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, cross-institute reads/writes across modules | 206 |
+| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 477 |
+| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 32 |
+| `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, cross-institute reads/writes across modules | 210 |
 | `auth-security.mjs` | Negative checks: wrong origin, CSRF token guard, expired/logged-out sessions, invitation/reset replay, expired tokens, reset session revocation | 42 |
 | `student-test.mjs` | Student role: activation, login, portal reads, permission boundaries, one mobile number per trainee and the shared-mobile sign-in safeguard | 102 |
 | `outbox-worker-test.mjs` | Runs the real email worker against a small local SMTP server: valid and legacy tokens are sent and erased; superseded and used tokens are cancelled | 19 |

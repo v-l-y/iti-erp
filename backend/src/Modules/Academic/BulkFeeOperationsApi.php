@@ -11,7 +11,7 @@ final class BulkFeeOperationsApi extends ApiModule
     private function processBulkPayment(int $instituteId, int $userId, int $operationId, int $itemId, array $input): array
     {
         // Input: student_fee_account_id (or the older fee_account_id), amount, payment_method,
-        // optional receipt_book_number, reference_number, next_due_date, due_reason and allocations.
+        // optional receipt_book_number, reference_number, payment_date, next_due_date, due_reason and allocations.
         // The payment itself is posted by the same FeePosting class as the single payment screen.
         $accountId = (int) ($input['student_fee_account_id'] ?? $input['fee_account_id'] ?? 0);
         if (!$accountId) {
@@ -31,6 +31,7 @@ final class BulkFeeOperationsApi extends ApiModule
             'payment_method' => $input['payment_method'],
             'reference_number' => $input['reference_number'] ?? null,
             'receipt_book_number' => $input['receipt_book_number'] ?? $input['receipt_number'] ?? null,
+            'payment_date' => $input['payment_date'] ?? null,
             'next_due_date' => $input['next_due_date'] ?? null,
             'due_reason' => $input['due_reason'] ?? null,
             'allocations' => $input['allocations'] ?? [],

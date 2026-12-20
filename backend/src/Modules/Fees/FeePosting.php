@@ -39,11 +39,9 @@ final class FeePosting
      * entered late has an account opened today but instalments that were due after the admission.
      * Keeping the recorded date is always allowed. Call with the account row locked.
      */
-    public static function assertDueDateAllowed(PDO $db, int $instituteId, int $accountId, ?string $dueDate, ?string $recordedDueDate): void
+    /** @return array{openedAt: DateTimeImmutable, openedOn: string, admittedOn: string} */
+    private static function accountOpenInfo(PDO $db, int $instituteId, int $accountId): array
     {
-        if ($dueDate === null || $dueDate === $recordedDueDate) {
-            return;
-        }
         $query = $db->prepare(
             'SELECT sfa.created_at, a.admitted_on
              FROM student_fee_accounts sfa
@@ -58,8 +56,22 @@ final class FeePosting
         }
         $openedAt = (new DateTimeImmutable((string) $row['created_at'], new DateTimeZone('UTC')))
             ->setTimezone(new DateTimeZone('Asia/Kolkata'));
-        $openedOn = $openedAt->format('Y-m-d');
-        $admittedOn = (string) $row['admitted_on'];
+        return [
+            'openedAt' => $openedAt,
+            'openedOn' => $openedAt->format('Y-m-d'),
+            'admittedOn' => (string) $row['admitted_on'],
+        ];
+    }
+
+    public static function assertDueDateAllowed(PDO $db, int $instituteId, int $accountId, ?string $dueDate, ?string $recordedDueDate): void
+    {
+        if ($dueDate === null || $dueDate === $recordedDueDate) {
+            return;
+        }
+        $info = self::accountOpenInfo($db, $instituteId, $accountId);
+        $openedAt = $info['openedAt'];
+        $openedOn = $info['openedOn'];
+        $admittedOn = $info['admittedOn'];
         if ($dueDate < min($openedOn, $admittedOn)) {
             throw new FeePostingException('DUE_DATE_BEFORE_ACCOUNT_OPENED', $admittedOn < $openedOn
                 ? "The due date cannot be earlier than the admission date, {$admittedOn} (fee account opened on {$openedOn})."
@@ -68,6 +80,17 @@ final class FeePosting
         $latest = $openedAt->modify('+5 years')->format('Y-m-d');
         if ($dueDate > $latest) {
             throw new FeePostingException('DUE_DATE_TOO_LATE', "The due date cannot be later than {$latest}, five years after the fee account was opened.", 422);
+        }
+    }
+
+    /** A back-dated payment cannot be earlier than the admission or the fee account opening, whichever is earlier. */
+    public static function assertPaymentDateAllowed(PDO $db, int $instituteId, int $accountId, string $paymentDate): void
+    {
+        $info = self::accountOpenInfo($db, $instituteId, $accountId);
+        if ($paymentDate < min($info['openedOn'], $info['admittedOn'])) {
+            throw new FeePostingException('PAYMENT_DATE_BEFORE_ACCOUNT_OPENED', $info['admittedOn'] < $info['openedOn']
+                ? "The payment date cannot be earlier than the admission date, {$info['admittedOn']} (fee account opened on {$info['openedOn']})."
+                : "The payment date cannot be earlier than the fee account opening date, {$info['openedOn']}.", 422);
         }
     }
 
@@ -100,6 +123,11 @@ final class FeePosting
         if ($reason === '') {
             $reason = null;
         }
+        // Optional payment date (IST calendar date). Empty means today in India.
+        $paymentDateInput = $body['payment_date'] ?? null;
+        if ($paymentDateInput === '') {
+            $paymentDateInput = null;
+        }
         $rawAllocations = $body['allocations'] ?? [];
 
         if ($idempotency === '' || strlen($idempotency) > 100
@@ -108,8 +136,15 @@ final class FeePosting
             || ($reference !== null && strlen($reference) > 100)
             || ($dueDate !== null && !DateValue::isValid($dueDate))
             || ($reason !== null && Text::length($reason) > 500)
+            || ($paymentDateInput !== null && !DateValue::isValid($paymentDateInput))
             || !is_array($rawAllocations)) {
             throw new FeePostingException('VALIDATION_FAILED', 'Payment details are invalid.', 422);
+        }
+
+        $nowIst = new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata'));
+        $paymentDate = $paymentDateInput ?? $nowIst->format('Y-m-d');
+        if ($paymentDate > $nowIst->format('Y-m-d')) {
+            throw new FeePostingException('PAYMENT_DATE_IN_FUTURE', 'The payment date cannot be in the future.', 422);
         }
 
         if ($reference === null && in_array($method, ['UPI','BANK_TRANSFER','CARD','CHEQUE'], true)) {
@@ -154,6 +189,7 @@ final class FeePosting
             'amount_cents' => $amount,
             'payment_method' => $method,
             'reference_number' => $reference,
+            'payment_date' => $paymentDateInput,
             'next_due_date' => $dueDate,
             'due_reason' => $reason,
             'receipt_book_number' => $receiptBookNumber,
@@ -207,6 +243,9 @@ final class FeePosting
             }
 
             self::assertDueDateAllowed($pdo, $instituteId, $accountId, $dueDate, $accountRow['next_due_date']);
+            if ($paymentDateInput !== null) {
+                self::assertPaymentDateAllowed($pdo, $instituteId, $accountId, $paymentDate);
+            }
 
             $drawerId = null;
             if ($method === 'CASH') {
@@ -323,29 +362,35 @@ final class FeePosting
                     throw new FeePostingException('DUPLICATE_PAYMENT_REFERENCE', "This reference is already recorded on receipt {$usedOn}.", 409);
                 }
             }
-            $paymentDate = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             $receiptNumber = DocumentNumber::nextReceipt($pdo, $instituteId, $paymentDate);
+            // Chosen date keeps the current India time of day, then converts to the UTC storage timestamp.
+            $paymentAtIst = $paymentDateInput === null
+                ? $nowIst
+                : $nowIst->setDate((int) substr($paymentDate, 0, 4), (int) substr($paymentDate, 5, 2), (int) substr($paymentDate, 8, 2));
+            $paymentTimestampUtc = $paymentAtIst->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
             $insert = $pdo->prepare(
                 "INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key, request_fingerprint, amount, payment_method, reference_number, payment_date, status, collected_by, cash_drawer_session_id)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), 'POSTED', ?, ?)"
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'POSTED', ?, ?)"
             );
-            $insert->execute([$instituteId, $accountId, $number, $idempotency, $fingerprint, Money::formatCents($amount), $method, $reference, $actorId, $drawerId]);
+            $insert->execute([$instituteId, $accountId, $number, $idempotency, $fingerprint, Money::formatCents($amount), $method, $reference, $paymentTimestampUtc, $actorId, $drawerId]);
             $paymentId = (int) $pdo->lastInsertId();
             $alloc = $pdo->prepare('INSERT INTO fee_payment_allocations (institute_id, fee_payment_id, student_fee_charge_id, student_fee_account_id, allocated_amount) VALUES (?, ?, ?, ?, ?)');
+            // The ledger entry and receipt snapshot use the same date as the payment, so a back-dated payment
+            // appears on its chosen date in account history, the ledger register and the receipt register.
             $ledger = $pdo->prepare(
                 "INSERT INTO student_fee_ledger_entries (institute_id, student_fee_account_id, entry_type, source_type, source_id, debit_amount, credit_amount, posted_at, posted_by)
-                 VALUES (?, ?, 'PAYMENT', 'PAYMENT', ?, 0, ?, UTC_TIMESTAMP(), ?)"
+                 VALUES (?, ?, 'PAYMENT', 'PAYMENT', ?, 0, ?, ?, ?)"
             );
             foreach ($normalized as $chargeId => [$cents, $charge]) {
                 $alloc->execute([$instituteId, $paymentId, $chargeId, $accountId, Money::formatCents($cents)]);
             }
-            $ledger->execute([$instituteId, $accountId, $paymentId, Money::formatCents($amount), $actorId]);
+            $ledger->execute([$instituteId, $accountId, $paymentId, Money::formatCents($amount), $paymentTimestampUtc, $actorId]);
 
             $receipt = $pdo->prepare(
                 "INSERT INTO fee_receipts (institute_id, payment_id, student_fee_account_id, receipt_number, receipt_book_number, received_amount, payment_method, payment_reference, issued_at, issued_by, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?, 'ISSUED')"
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED')"
             );
-            $receipt->execute([$instituteId, $paymentId, $accountId, $receiptNumber, $receiptBookNumber, Money::formatCents($amount), $method, $reference, $actorId]);
+            $receipt->execute([$instituteId, $paymentId, $accountId, $receiptNumber, $receiptBookNumber, Money::formatCents($amount), $method, $reference, $paymentTimestampUtc, $actorId]);
 
             if ($drawerId) {
                 $movement = $pdo->prepare(
