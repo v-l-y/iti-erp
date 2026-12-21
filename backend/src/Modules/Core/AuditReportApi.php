@@ -19,16 +19,22 @@ final class AuditReportApi extends ApiModule
         // by the Principal-only users.manage gate above.
         $visibility = [];
         if (!$canFees) {
-            $visibility[] = "a.event_code NOT LIKE 'FEE!%' ESCAPE '!' AND a.event_code NOT IN (
+            $visibility[] = "a.event_code NOT LIKE 'FEE!_%' ESCAPE '!' AND a.event_code NOT IN (
                 'DUE_DATE_CHANGED','CASH_DRAWER_OPENED','CASH_DRAWER_CLOSED','CASH_DRAWER_ADJUSTED',
-                'BULK_PAYMENT_POSTING_STARTED','BULK_WAIVER_REQUEST_STARTED','BULK_REFUND_REQUEST_STARTED'
+                'BULK_PAYMENT_POSTING_STARTED','BULK_WAIVER_REQUEST_STARTED','BULK_REFUND_REQUEST_STARTED',
+                'STUDENT_FEE_ACCOUNT_VIEW','STUDENT_PAYMENT_HISTORY_VIEW'
             )";
         }
         if (!$canExams) {
-            $visibility[] = "a.event_code NOT IN ('EXAM_ATTEMPT_RECORDED','EXAM_RESULT_CORRECTED')";
+            $visibility[] = "a.event_code NOT IN (
+                'EXAM_ATTEMPT_RECORDED','EXAM_RESULT_CORRECTED','ENROLLMENT_REOPENED_AFTER_RESULT_CORRECTION',
+                'STUDENT_EXAM_RESULTS_VIEW'
+            )";
         }
         if (!$canCerts) {
-            $visibility[] = "a.event_code NOT IN ('CERTIFICATE_DRAFT_SAVED','CERTIFICATE_ISSUED')";
+            $visibility[] = "a.event_code NOT IN (
+                'CERTIFICATE_DRAFT_SAVED','CERTIFICATE_ISSUED','STUDENT_CERTIFICATE_VIEW'
+            )";
         }
 
         // Build WHERE clause with filters

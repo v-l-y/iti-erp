@@ -86,11 +86,22 @@ final class AcademicAdmissionApi extends ApiModule
              WHERE b.institute_id = ? ORDER BY ai.training_start_date DESC, t.trade_name, b.batch_code"
         );
         $stmt->execute([$instituteId]);
+        $rows = $stmt->fetchAll();
+        if (!$this->instituteAuthorizer->allows((int) $session['user_id'], $instituteId, 'admission.view')) {
+            // Batch structure is institute data, but the admission counts beside it are admission-domain data.
+            // Keep the register readable with institute.view and omit the aggregates without admission.view.
+            foreach ($rows as $index => $row) {
+                unset(
+                    $rows[$index]['approved_admissions'], $rows[$index]['occupied_seats'],
+                    $rows[$index]['released_seats'],
+                );
+            }
+        }
         // Admission status follows the linked intake's effective closing date (extensions update it) and today's IST date.
         $today = DateValue::todayIst();
         $rows = array_map(static fn(array $row): array => $row + [
             'admission_status' => DateValue::admissionStatus($row['admission_end_date'], $today),
-        ], $stmt->fetchAll());
+        ], $rows);
         ApiResponse::json(['data' => $rows]);
     }
 

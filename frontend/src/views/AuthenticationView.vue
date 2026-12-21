@@ -34,8 +34,9 @@ const credentialCopied = ref(false)
 // Operations need the corresponding register to be visible in the workspace.
 const permissionViews = {
   'admission.portal': 'admission.view', 'admission.manage': 'admission.view', 'admission.review': 'admission.view',
-  'examination.manage': 'examination.view', 'certificate.issue': 'examination.view',
-  'fees.manage': 'fees.view', 'fees.approve': 'fees.view',
+  'student.accounts.manage': 'admission.view',
+  'examination.manage': 'examination.view', 'examination.correct': 'examination.view', 'certificate.issue': 'examination.view',
+  'fees.manage': 'fees.view', 'fees.approve': 'fees.view', 'fees.sensitive': 'fees.view',
 }
 function requiredView(selected, code) {
   return code === 'institute.view' || code === 'student.profile.view' || selected.some(permission => permissionViews[permission] === code)
@@ -382,7 +383,7 @@ async function savePermissions() {
         <fieldset class="border-1 surface-border border-round p-3 m-0 flex flex-column gap-2">
           <legend class="font-semibold px-1">Institute permissions</legend>
           <div v-for="[code, label] in principalPermissionChoices" :key="code" class="flex align-items-center gap-2">
-            <Checkbox v-model="principalPermissions" :input-id="'principal-perm-' + code" :value="code" :disabled="code === 'institute.view' || code === 'users.manage'" />
+            <Checkbox v-model="principalPermissions" :input-id="'principal-perm-' + code" :value="code" :disabled="code === 'users.manage' || requiredView(principalPermissions, code)" />
             <label :for="'principal-perm-' + code">{{ label }}<small v-if="code === 'users.manage'"> (required)</small></label>
           </div>
         </fieldset>

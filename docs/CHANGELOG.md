@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 21 December 2026 — Role-wise review: remaining domain scoping
+
+- **Batch register:** `GET /api/institutes/{id}/batches` now omits `approved_admissions`, `occupied_seats` and `released_seats` for callers without `admission.view`; the Batch screen hides those columns at the same time. Batch structure and the intake calendar remain available to `institute.view`.
+- **Audit report:** the domain filters also hide student-portal fee/payment views, the student exam-results view, the student certificate view and the enrollment-reopened-after-result-correction event unless the matching fee, exam or certificate grant is held. The fee prefix filter was escaped incorrectly (`FEE!%` matched only the literal text `FEE%`, so it matched no real event) and now uses `FEE!_%` to hide every `FEE_` event. The new event labels are shown in the Audit report.
+- **Permission picker:** selecting `fees.sensitive` now also selects `fees.view`; selecting `examination.correct` also selects `examination.view`; selecting `student.accounts.manage` also selects `admission.view`. The Principal invitation picker also uses the same required-view rule as the Administrator picker, so a required view becomes checked and disabled while its operation remains selected. This keeps every granted operation reachable from its register.
+
 ## 21 December 2026 — Role-wise permissions and feature review fixes
 
 - **Student context:** the student portal context and login `student_id`/`institute_id` resolve only through an active `STUDENT` membership in an active institute, in the same institute order as `/api/me`; a revoked membership or inactive institute no longer supplies student context.

@@ -18,6 +18,8 @@ function eligibleIntakes(values, references) {
 }
 
 const instituteEndpoint = (id, resource) => id ? `/api/institutes/${id}/${resource}` : null
+// Admission counts need the admission.view grant; the batch register itself only needs institute.view.
+const admissionColumns = can('admission.view') ? ['approved_admissions', 'occupied_seats'] : []
 const definition = {
   writePermission: 'batch.manage',
   title: 'Batches',
@@ -57,7 +59,7 @@ const definition = {
       description: 'Select an active affiliated ITSU and compatible Active Academic Intake. Batch code and Course Year plans are created automatically. Code = DGT trade code – Unit – Shift – Session (–I/–II for 6-month batches).',
       emptyHint: 'Create a batch for each affiliated ITSU and active intake you will admit trainees to.',
       endpoint: id => instituteEndpoint(id, 'batches'),
-      columns: ['trade_name', 'shift_name', 'unit_number', 'dgt_session_code', 'duration_months', 'batch_code', 'seat_capacity', 'approved_admissions', 'occupied_seats', 'admission_status', 'status'],
+      columns: ['trade_name', 'shift_name', 'unit_number', 'dgt_session_code', 'duration_months', 'batch_code', 'seat_capacity', ...admissionColumns, 'admission_status', 'status'],
       columnLabels: {trade_name:'Trade',shift_name:'Shift',unit_number:'Unit',dgt_session_code:'Session Code',duration_months:'Duration',seat_capacity:'Seats',approved_admissions:'Approved Admissions',occupied_seats:'Seats Occupied',admission_status:'Admission Status',status:'Batch Status'},
       cellValue: (row, column) => column === 'duration_months' ? `${row.duration_months} months`
         : column === 'occupied_seats' && Number(row.released_seats) ? `${row.occupied_seats} (${row.released_seats} freed by withdrawal)` : row[column],
