@@ -36,9 +36,10 @@ trait StudentInstituteResolver
             SELECT m.institute_id, s.id AS student_id
             FROM user_institute_roles m
             JOIN roles r ON r.id = m.role_id AND r.status = 'ACTIVE'
+            JOIN institutes i ON i.id = m.institute_id AND i.status = 'ACTIVE'
             LEFT JOIN students s ON s.user_id = m.user_id AND s.institute_id = m.institute_id
             WHERE m.user_id = ? AND m.status = 'ACTIVE' AND r.code = 'STUDENT'
-            ORDER BY (s.id IS NULL), m.id
+            ORDER BY (s.id IS NULL), i.official_name, i.id, m.id
             LIMIT 1
         ");
         $stmt->execute([$userId]);

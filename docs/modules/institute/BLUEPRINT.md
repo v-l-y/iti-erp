@@ -12,7 +12,7 @@ It does not cover batches, admissions, examinations or fees; those are separate 
 |---|---|
 | `institutes` | Institute profile, unique ITI MIS code and status |
 | `users` | Global login identity, password hash, activation and first-institute setup authorization |
-| `roles` | Fixed `PRINCIPAL` and `ADMINISTRATOR` roles |
+| `roles` | Fixed `PRINCIPAL`, `ADMINISTRATOR` and `STUDENT` roles |
 | `user_institute_roles` | Per-institute membership and role history |
 | `user_institute_permissions` | Per-membership permission grants and revocations |
 | `cts_trades` | Global CTS trade master, including DGT code, duration, unit strength and entry rules |
@@ -52,10 +52,11 @@ The DDL is in `backend/database/schema.sql`. The reference catalogue is in `docs
 ### Membership and permissions
 
 - Every account has one global login identity and may hold independent memberships in multiple institutes.
-- A membership has exactly one active role: `PRINCIPAL` or `ADMINISTRATOR`. Roles identify authority but do not grant permissions; access requires an explicit grant on that membership.
+- A membership has exactly one active role: `PRINCIPAL`, `ADMINISTRATOR` or `STUDENT`. Roles identify authority but do not grant permissions; access requires an explicit grant on that membership.
 - A newly created Administrator has `must_change_password = TRUE`; all authenticated routes except password change and logout are blocked until the password is replaced.
 - An institute may have at most one active Administrator. The Principal must revoke the active Administrator before creating a replacement.
-- Only the Principal (`users.manage`, Principal-only) can create/edit/revoke Administrator memberships, invite or replace the Principal, and manage institute-scoped grants. An Administrator cannot obtain Principal-only authority through a grant.
+- Only the Principal (`users.manage`, Principal-only) can create/edit/revoke Administrator memberships, update permissions or revoke an active Student membership, invite or replace the Principal, and manage institute-scoped grants. An Administrator cannot obtain Principal-only authority through a grant.
+- Revoking a Student membership blocks the student portal immediately through the active-membership checks and cancels a still-pending activation invitation. The `students.user_id` link is kept for history and audit.
 - For the full permission catalogue, see `docs/PERMISSIONS.md`.
 
 ## API routes
@@ -88,7 +89,7 @@ All routes are under `/api` and require an authenticated session unless stated o
 - `AFFILIATION_REQUIRED` and `TRADE_UNIT_NOT_ELIGIBLE` for unaffiliated or inactive units.
 - `ITSU_EXISTS` and `ITSU_NOT_ELIGIBLE` for duplicate or invalid mappings.
 - `DUAL_MODE_MISMATCH` when the admission's dual-mode answer disagrees with the ITSU.
-- `ADMINISTRATOR_ALREADY_ACTIVE`, `SELF_REVOCATION_DENIED` and `PRINCIPAL_REVOCATION_DENIED` for membership transitions.
+- `ADMINISTRATOR_ALREADY_ACTIVE`, `MEMBERSHIP_NOT_FOUND`, `SELF_REVOCATION_DENIED` and `PRINCIPAL_REVOCATION_DENIED` for membership transitions.
 
 ## Open items
 

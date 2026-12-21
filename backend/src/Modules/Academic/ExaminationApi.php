@@ -275,13 +275,20 @@ final class ExaminationApi extends ApiModule
                         $pdo->rollBack();
                         ApiResponse::error('ATTENDANCE_REQUIRED', 'Enter the trainee attendance percentage for this course year.', 422);
                     }
-                    if ((float) $attendance < 80 && ($relaxation === null || ($access['role'] ?? '') !== 'PRINCIPAL')) {
+                    if ((float) $attendance < 80 && $relaxation === null) {
                         $pdo->rollBack();
                         ApiResponse::error('ATTENDANCE_BELOW_80', 'Attendance below 80% needs the Principal\'s recorded relaxation before the AITT.', 409);
                     }
                 }
             }
-            if ($relaxation !== null && ($attendance === null || (float) $attendance >= 80)) {
+            // A relaxation is a Principal-only decision and applies only to a main attempt of a regular trainee
+            // below 80%. Anything else must not be persisted, whatever the caller supplied.
+            if ($relaxation !== null && ($access['role'] ?? '') !== 'PRINCIPAL') {
+                $pdo->rollBack();
+                ApiResponse::error('RELAXATION_PRINCIPAL_ONLY', 'Only the Principal can record an attendance relaxation.', 403);
+            }
+            if ($relaxation !== null
+                && ($type !== 'MAIN' || $row['trainee_type'] !== 'TRAINEE' || $attendance === null || (float) $attendance >= 80)) {
                 $relaxation = null;
             }
             $insert = $pdo->prepare(

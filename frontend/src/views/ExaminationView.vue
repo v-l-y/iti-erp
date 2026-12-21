@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
-import { session } from '../lib/session'
+import { can, session } from '../lib/session'
 import { formatIst, rupee } from '../lib/datetime'
 import { codeLabel } from '../lib/labels'
 
@@ -30,6 +30,8 @@ const correctionHistory = ref([])
 const correctionSubjects = ref([])
 const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_result_id: '', subject_name: '', result_status: 'PASS', maximum_marks: null, marks_obtained: null, result_declared_on: '', reason: '' })
 const form = reactive({ enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
+// Attendance relaxation below 80% is a Principal-only decision.
+const isPrincipal = computed(() => session.role === 'PRINCIPAL')
 // CTS assessment subjects (DGT curriculum): Trade Practical and Formative Assessment pass at 60%, the others at 33%.
 const ctsSubjects = ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills', 'Workshop Calculation and Science', 'Engineering Drawing']
 // Workshop Calculation and Science and Engineering Drawing are papers of the engineering trades (Science-and-Mathematics
@@ -93,7 +95,7 @@ async function loadAll() {
   error.value = ''
   try {
     const [enrollmentData, attemptData, certificateData] = await Promise.all([
-      session.permissions.includes('examination.view') ? apiGet(`${base.value}/enrollments`) : { data: [] },
+      can('examination.view') ? apiGet(`${base.value}/enrollments`) : { data: [] },
       apiGet(`${base.value}/exam-records`),
       apiGet(`${base.value}/certificate-records`),
     ])
@@ -135,7 +137,7 @@ const latestResults = computed(() => {
 const issuedEnrollments = computed(() => new Set(certificates.value
   .filter(row => row.issue_status === 'ISSUED').map(row => row.enrollment_id)))
 function correctionLocked(row) {
-  return !session.permissions.includes('examination.correct') || !['ACTIVE', 'COMPLETED'].includes(row.enrollment_status) || issuedEnrollments.value.has(row.enrollment_id)
+  return !can('examination.correct') || !['ACTIVE', 'COMPLETED'].includes(row.enrollment_status) || issuedEnrollments.value.has(row.enrollment_id)
     || latestResults.value.get(`${row.enrollment_id}/${row.course_year}`)?.id !== row.id
 }
 function eligibility(record) {
@@ -290,7 +292,7 @@ async function submit() {
         result_status: aggregateResult.value, result_declared_on: form.result_declared_on || null,
         remarks: form.remarks || null, subjects,
         attendance_percentage: form.attendance_percentage ?? null,
-        attendance_relaxation_reason: form.attendance_relaxation_reason.trim() || null,
+        attendance_relaxation_reason: isPrincipal.value ? (form.attendance_relaxation_reason.trim() || null) : null,
       })
       notice.value = 'Exam attempt recorded. The server assigned its attempt number and type.'
       await router.replace({query:{...route.query,tab:'attempts'}})
@@ -325,19 +327,19 @@ async function submit() {
       </div>
       <div v-if="base" class="flex flex-wrap gap-2">
         <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" />
-        <Button v-if="activeTab === 'attempts'" :disabled="!session.permissions.includes('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" />
-        <Button v-else :disabled="!session.permissions.includes('examination.manage')" label="Add certificate record" icon="pi pi-plus" @click="openCertificate" />
+        <Button v-if="activeTab === 'attempts'" :disabled="!can('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" />
+        <Button v-else :disabled="!can('examination.manage')" label="Add certificate record" icon="pi pi-plus" @click="openCertificate" />
       </div>
     </div>
 
     <Message v-if="base && !loading && !registerError && !enrollments.some(row => ['ACTIVE','COMPLETED'].includes(row.status))" severity="info" :closable="false" role="status">
       <template v-if="enrollments.some(row => row.status === 'PROVISIONAL')">
         No confirmed trainees yet. Record SIDH verification and the PRN on the admission to confirm its provisional enrollment before recording exam results or certificates.
-        <RouterLink v-if="session.permissions.includes('admission.view')" to="/app/admissions?tab=application">Open admissions</RouterLink>
+        <RouterLink v-if="can('admission.view')" to="/app/admissions?tab=application">Open admissions</RouterLink>
       </template>
       <template v-else>
         No enrolled trainees yet. Approve an admission to create an enrollment before recording exam results or certificates.
-        <RouterLink v-if="session.permissions.includes('admission.review')" to="/app/admissions?tab=verification">Open admission review</RouterLink>
+        <RouterLink v-if="can('admission.review')" to="/app/admissions?tab=verification">Open admission review</RouterLink>
       </template>
     </Message>
     <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
@@ -384,7 +386,7 @@ async function submit() {
           <Column field="result_declared_on" header="Declared on" />
           <Column header="Actions" frozen align-frozen="right">
             <template #body="{ data }">
-              <Button v-if="session.permissions.includes('examination.manage') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" @click="openCorrection(data)" />
+              <Button v-if="can('examination.manage') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" @click="openCorrection(data)" />
             </template>
           </Column>
           <template #empty>
@@ -426,8 +428,8 @@ async function submit() {
           <Column header="Actions" frozen align-frozen="right">
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
-                <Button v-if="session.permissions.includes('examination.manage') && data.issue_status === 'NOT_ISSUED'" label="Edit draft details" size="small" severity="secondary" @click="openDraft(data)" />
-                <Button v-if="session.permissions.includes('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="!['Eligible', 'Checked on issue'].includes(eligibility(data))" label="Record issue details" icon="pi pi-check" size="small" @click="openIssue(data)" />
+                <Button v-if="can('examination.manage') && data.issue_status === 'NOT_ISSUED'" label="Edit draft details" size="small" severity="secondary" @click="openDraft(data)" />
+                <Button v-if="can('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="!['Eligible', 'Checked on issue'].includes(eligibility(data))" label="Record issue details" icon="pi pi-check" size="small" @click="openIssue(data)" />
               </div>
             </template>
           </Column>
@@ -466,7 +468,7 @@ async function submit() {
             <InputNumber input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2" />
             <small class="text-color-secondary">Required for regular trainees' main attempt; AITT needs at least 80%.</small>
           </div>
-          <div v-if="form.attendance_percentage != null && form.attendance_percentage < 80" class="col-12 md:col-6 flex flex-column gap-2">
+          <div v-if="isPrincipal && form.attendance_percentage != null && form.attendance_percentage < 80" class="col-12 md:col-6 flex flex-column gap-2">
             <label for="exam-relaxation">Principal's attendance relaxation</label>
             <InputText id="exam-relaxation" v-model="form.attendance_relaxation_reason" />
             <small class="text-color-secondary">Only the Principal can record this (MSDE order dated 05.07.2017).</small>

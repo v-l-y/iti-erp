@@ -60,10 +60,9 @@ Use a stable code in the client, not the message text. Messages may change.
 | `PRINCIPAL_REQUIRED` | Action requires a Principal membership |
 | `ADMINISTRATOR_REQUIRED` | Action requires an Administrator membership |
 | `ADMINISTRATOR_ALREADY_ACTIVE` | Institute already has an active Administrator |
-| `ADMINISTRATOR_NOT_FOUND` | Administrator membership not found |
-| `MEMBERSHIP_NOT_FOUND` | Institute membership not found |
+| `MEMBERSHIP_NOT_FOUND` | Active Administrator or Student membership not found |
 | `PRINCIPAL_CONFLICT` | Principal invitation/handover conflicts with the current membership |
-| `PRINCIPAL_REVOCATION_DENIED` | Operation would remove the last Principal |
+| `PRINCIPAL_REVOCATION_DENIED` | A Principal membership cannot be revoked through the membership endpoint |
 | `SELF_REVOCATION_DENIED` | User cannot revoke their own access in this way |
 | `MIS_CODE_EXISTS` | ITI MIS code is already used |
 | `MIS_CODE_READ_ONLY` | ITI MIS code cannot be changed after setup |
@@ -187,6 +186,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SUBJECT_RESULT_REQUIRED` | At least one subject result is required |
 | `ATTENDANCE_REQUIRED` | Attendance percentage is required for a main attempt |
 | `ATTENDANCE_BELOW_80` | Attendance is below 80% without Principal relaxation |
+| `RELAXATION_PRINCIPAL_ONLY` | Only the Principal can record an attendance relaxation |
 | `EXAM_BEFORE_TRAINING_END` | Exam date is before the course year's training end |
 | `EXAM_BEFORE_ADMISSION` | Exam date is before the trainee's admission date |
 | `SUPPLEMENTARY_BEFORE_RESULT` | Supplementary exam precedes the previous result declaration |

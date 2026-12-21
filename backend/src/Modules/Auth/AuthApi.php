@@ -294,7 +294,18 @@ final class AuthApi extends ApiModule
     /** @return array{id: int, institute_id: int}|null */
     private function studentLink(int $userId): ?array
     {
-        $link = $this->db->prepare('SELECT id, institute_id FROM students WHERE user_id = ? ORDER BY id LIMIT 1');
+        // Resolve through an active STUDENT membership in an active institute, so a stale student row
+        // or a deactivated institute never supplies the student context in the login payload.
+        $link = $this->db->prepare(
+            "SELECT s.id, s.institute_id
+             FROM students s
+             JOIN user_institute_roles m ON m.user_id = s.user_id AND m.institute_id = s.institute_id AND m.status = 'ACTIVE'
+             JOIN roles r ON r.id = m.role_id AND r.code = 'STUDENT' AND r.status = 'ACTIVE'
+             JOIN institutes i ON i.id = m.institute_id AND i.status = 'ACTIVE'
+             WHERE s.user_id = ?
+             ORDER BY i.official_name, i.id, m.id, s.id
+             LIMIT 1"
+        );
         $link->execute([$userId]);
         $row = $link->fetch();
         return $row ? ['id' => (int) $row['id'], 'institute_id' => (int) $row['institute_id']] : null;

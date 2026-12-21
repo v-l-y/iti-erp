@@ -31,13 +31,33 @@ const submitLabel = computed(() => mode.value === 'login' ? 'Sign in'
   : 'Activate account')
 
 // Email links carry the one-time code in the fragment: /login#reset_token=… or /login#invite_token=…
+// Keep the fragment until the flow succeeds so a refresh or accidental navigation does not lose the token.
 const linkParams = new URLSearchParams(window.location.hash.slice(1))
 const resetLink = linkParams.get('reset_token')
 const inviteLink = linkParams.get('invite_token')
 if (resetLink || inviteLink) {
   mode.value = resetLink ? 'reset' : 'invite'
   token.value = resetLink || inviteLink
-  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+}
+
+function clearLinkHash() {
+  if (window.location.hash) {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  }
+}
+
+// Switching form mode starts clean: stale messages, confirmation and password never carry across forms.
+function setMode(next) {
+  mode.value = next
+  errorMessage.value = ''
+  successMessage.value = ''
+  password.value = ''
+  confirmation.value = ''
+  // Leaving a link flow (reset/invite) discards its one-time code from the URL; a failed submit keeps both.
+  if (next !== 'reset' && next !== 'invite') {
+    token.value = ''
+    clearLinkHash()
+  }
 }
 
 async function submit() {
@@ -48,8 +68,7 @@ async function submit() {
     if (mode.value === 'login') {
       const login = await apiLogin(identifier.value, password.value)
       if (login.user?.must_change_password) {
-        password.value = ''
-        mode.value = 'temporary'
+        setMode('temporary')
         return
       }
       if (!await refreshSession()) throw new Error('Signed in, but the session could not be loaded. Check institute access and try again.')
@@ -57,31 +76,25 @@ async function submit() {
     } else if (mode.value === 'temporary') {
       if (password.value !== confirmation.value) throw new Error('The new passwords do not match.')
       await apiMutate('/api/auth/change-temporary-password', { new_password: password.value })
-      password.value = ''
-      confirmation.value = ''
+      setMode('login')
       identifier.value = ''
-      mode.value = 'login'
       if (route.query.password) await router.replace({ path: '/login' })
       successMessage.value = 'Password updated. Sign in with your new password.'
     } else if (mode.value === 'invite') {
       if (password.value !== confirmation.value) throw new Error('The passwords do not match.')
       await apiPost('/api/auth/activate', { token: token.value.trim(), password: password.value })
-      mode.value = 'login'
-      password.value = ''
-      token.value = ''
+      setMode('login')
       successMessage.value = 'Account activated. Sign in with your new password.'
     } else if (mode.value === 'forgot') {
       if (!identifier.value.trim()) throw new Error('Enter your email, username or mobile number.')
       await apiPost('/api/auth/forgot-password', { identifier: identifier.value.trim() })
-      mode.value = 'login'
+      setMode('login')
       identifier.value = ''
       successMessage.value = 'If an account exists, a reset link has been sent.'
     } else {
       if (password.value !== confirmation.value) throw new Error('The passwords do not match.')
       await apiPost('/api/auth/password-reset', { token: token.value.trim(), password: password.value })
-      mode.value = 'login'
-      password.value = ''
-      token.value = ''
+      setMode('login')
       successMessage.value = 'Password updated. Sign in with your new password.'
     }
   } catch (error) {
@@ -147,7 +160,7 @@ async function submit() {
                   fluid
                 />
                 <small v-if="mode !== 'login'" class="text-color-secondary">Use at least 12 characters.</small>
-                <Button v-if="mode === 'login'" label="Forgot password?" variant="link" class="align-self-start p-0" @click="mode = 'forgot'" />
+                <Button v-if="mode === 'login'" label="Forgot password?" variant="link" class="align-self-start p-0" @click="setMode('forgot')" />
               </div>
               <div v-if="mode === 'forgot'" class="flex flex-column gap-2">
                 <label for="forgot-identifier">Email, username or mobile number</label>
@@ -170,8 +183,8 @@ async function submit() {
 
             <Divider class="my-1" />
             <div class="flex flex-column gap-1">
-              <Button v-if="mode === 'reset' || mode === 'forgot'" label="Back to sign in" variant="link" class="align-self-start p-0" @click="mode = 'login'" />
-              <Button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'temporary'" :label="mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in'" variant="link" class="align-self-start p-0" @click="mode = mode === 'login' ? 'invite' : 'login'" />
+              <Button v-if="mode === 'reset' || mode === 'forgot'" label="Back to sign in" variant="link" class="align-self-start p-0" @click="setMode('login')" />
+              <Button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'temporary'" :label="mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in'" variant="link" class="align-self-start p-0" @click="setMode(mode === 'login' ? 'invite' : 'login')" />
             </div>
             <small class="text-color-secondary">Problem with the ERP itself? Email <a :href="`mailto:${SUPPORT_EMAIL}`">{{ SUPPORT_EMAIL }}</a>. For admission, fee or exam questions, contact your institute office.</small>
           </div>

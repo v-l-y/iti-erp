@@ -70,8 +70,10 @@ function getItemStatusSeverity(status) {
   return colors[status] || 'secondary'
 }
 
+let operationsVersion = 0
 async function loadOperations() {
   if (!session.activeInstitute?.id) return
+  const version = ++operationsVersion
   try {
     historyLoading.value = true
     historyError.value = ''
@@ -79,11 +81,13 @@ async function loadOperations() {
     if (historyFilters.value.type) params.set('type', historyFilters.value.type)
     if (historyFilters.value.status) params.set('status', historyFilters.value.status)
     const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/bulk/operations?${params.toString()}`)
+    if (version !== operationsVersion) return
     operations.value = res.data || []
   } catch (e) {
+    if (version !== operationsVersion) return
     historyError.value = e.message || 'Failed to load operations'
   } finally {
-    historyLoading.value = false
+    if (version === operationsVersion) historyLoading.value = false
   }
 }
 
@@ -131,7 +135,10 @@ async function processImport() {
   const id = importResult.value.id
   if (!await processOperation(id)) return
   importResult.value = null
+  // Show the processed operation in the unfiltered History list, as processQueued() does.
+  historyFilters.value = { type: '', status: '' }
   showHistory()
+  if (canAny(['admission.view', 'fees.view'])) await loadOperations()
   if (canReadOperation({ operation_type: 'ADMISSION_IMPORT' })) await loadOperationItems(id)
 }
 

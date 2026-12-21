@@ -2,6 +2,16 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 21 December 2026 — Role-wise permissions and feature review fixes
+
+- **Student context:** the student portal context and login `student_id`/`institute_id` resolve only through an active `STUDENT` membership in an active institute, in the same institute order as `/api/me`; a revoked membership or inactive institute no longer supplies student context.
+- **Bootstrap and memberships:** first institute setup grants the Principal the complete explicit permission catalog. The Principal can update permissions or revoke an active Student membership through the membership endpoints, as well as an Administrator membership. Revoking a Student membership cancels a still-pending activation invitation and keeps the historical student link.
+- **Examination:** an attendance relaxation is accepted only from the Principal for a main attempt of a regular trainee below 80% (`RELAXATION_PRINCIPAL_ONLY`); the form hides the relaxation field from non-Principals and the server refuses a reason from another role.
+- **Reports:** the academic report includes each domain section only for callers with the matching grant and hides unavailable tabs in the UI. The audit report's Principal Actions summary includes revoked Principal memberships without duplicating events, and bulk fee start events are hidden from callers without `fees.sensitive`.
+- **Account screens:** reset/invite links keep their one-time code until success and reset form state when switching modes; bulk import clears History filters before showing the processed operation and ignores stale filter responses; the student dashboard totals fee balances across accounts and labels enrollments without a fee account.
+- **Registers and bulk fees:** paged register search ignores stale responses, and deep links reset on removal, close or failure; bulk fee pre-validation accepts the legacy `fee_account_id` alias consistently; frontend permission checks use the role-aware `can()` helper.
+- **Docs:** hard-delete exceptions are documented in `PERMISSIONS.md`, and the authentication blueprint lists the `STUDENT` role.
+
 ## 21 December 2026 — Optional payment date
 
 - The Record payment form has an optional **Payment date**. Leave it empty to use today in India. A future date is refused with `PAYMENT_DATE_IN_FUTURE`; a date before the admission or fee account opening date (whichever is earlier) is refused with `PAYMENT_DATE_BEFORE_ACCOUNT_OPENED`.
@@ -238,7 +248,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 ## 10 December 2026 — Student accounts, single login and server-issued numbers
 
-- **A1 — Student logins:** `student.accounts.manage` is a new Administrator grant (the Principal receives it through `users.manage`). A login can be created only for an `APPROVED` admission (`ADMISSION_NOT_APPROVED`); the Admissions register has a **Create student login** action. The account email contains the username, temporary password and login link; the API returns `email_sent`, and the UI shows the credentials once when email was not sent. `STUDENT_CREATED` is audited with the actor.
+- **A1 — Student logins:** `student.accounts.manage` is a new Administrator grant (the Principal receives it through `users.manage`). A login can be created only for an `APPROVED` admission (`ADMISSION_NOT_APPROVED`); the Admissions register has a **Create student login** action. The account email contains the username, temporary password and login link; the API returns `email_sent`, and the UI shows the credentials once when email was not sent. `STUDENT_CREATED` is audited with the actor. *(Superseded on 11 December 2026: creation now emails a single-use activation link and returns no password or token.)*
 - **A2 — Administrator email:** creating an Administrator returns `email_sent`; the invitation text now includes the username, and the UI shows the username and temporary password once when delivery fails.
 - **A3 — One login:** `POST /api/auth/login` accepts an email, username or 10-digit mobile number (a mobile resolves through `students.mobile_number`). `POST /api/student/login` remains a thin alias. The login screen is one form for every role, and forgot-password accepts the same three identifiers.
 - **A4 — Application numbers:** new admissions use `APP/{last 4 of MIS code}/{session year}/{00001}`. A year that already has old `APP/{year}/...` numbers continues from the highest serial of either shape. Both admission generators call `DocumentNumber::nextApplicationNumber`; the institute row lock and `FOR UPDATE` keep the series gap-free.

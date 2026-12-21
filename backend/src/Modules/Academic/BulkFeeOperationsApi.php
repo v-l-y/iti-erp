@@ -228,7 +228,8 @@ final class BulkFeeOperationsApi extends ApiModule
     private function requireUsableFeeRows(int $userId, int $instituteId, string $type, array $rows): void
     {
         $accounts = self::feeAccountsById($this->db, $instituteId, array_map(
-            static fn($row) => is_array($row) && is_scalar($row['student_fee_account_id'] ?? null) ? $row['student_fee_account_id'] : 0, $rows));
+            static fn($row) => is_array($row) && is_scalar($row['student_fee_account_id'] ?? $row['fee_account_id'] ?? null)
+                ? ($row['student_fee_account_id'] ?? $row['fee_account_id']) : 0, $rows));
         $canChangeDueDate = $this->instituteAuthorizer->allows($userId, $instituteId, 'fees.sensitive');
         $methods = $type === 'REFUND_REQUEST' ? ['CASH','UPI','BANK_TRANSFER','OTHER'] : ['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER'];
         $text = static fn($value): string => is_scalar($value) ? trim((string) $value) : '';
@@ -237,7 +238,7 @@ final class BulkFeeOperationsApi extends ApiModule
         $problems = [];
         foreach (array_values($rows) as $index => $row) {
             $row = is_array($row) ? $row : [];
-            $accountId = (int) $text($row['student_fee_account_id'] ?? '');
+            $accountId = (int) $text($row['student_fee_account_id'] ?? $row['fee_account_id'] ?? '');
             $account = $accounts[$accountId] ?? null;
             $amount = Money::parseCents($row['amount'] ?? null);
             $found = [];

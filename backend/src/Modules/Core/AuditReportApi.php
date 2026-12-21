@@ -19,7 +19,10 @@ final class AuditReportApi extends ApiModule
         // by the Principal-only users.manage gate above.
         $visibility = [];
         if (!$canFees) {
-            $visibility[] = "a.event_code NOT LIKE 'FEE!%' ESCAPE '!' AND a.event_code NOT IN ('DUE_DATE_CHANGED','CASH_DRAWER_OPENED','CASH_DRAWER_CLOSED','CASH_DRAWER_ADJUSTED')";
+            $visibility[] = "a.event_code NOT LIKE 'FEE!%' ESCAPE '!' AND a.event_code NOT IN (
+                'DUE_DATE_CHANGED','CASH_DRAWER_OPENED','CASH_DRAWER_CLOSED','CASH_DRAWER_ADJUSTED',
+                'BULK_PAYMENT_POSTING_STARTED','BULK_WAIVER_REQUEST_STARTED','BULK_REFUND_REQUEST_STARTED'
+            )";
         }
         if (!$canExams) {
             $visibility[] = "a.event_code NOT IN ('EXAM_ATTEMPT_RECORDED','EXAM_RESULT_CORRECTED')";
@@ -95,13 +98,18 @@ final class AuditReportApi extends ApiModule
         $visibilitySql = $visibility === [] ? '' : ' AND ' . implode(' AND ', $visibility);
 
         // --- Principal Actions Summary ---
+        // A Principal's membership is revoked when a replacement is accepted, but their historical actions stay
+        // attributable. EXISTS includes revoked memberships without duplicating events for users who hold more
+        // than one Principal membership in the institute.
         $principalActions = $pdo->prepare(
             "SELECT a.event_code, a.outcome, COUNT(*) AS count
              FROM auth_audit_logs a
-             JOIN users u ON u.id = a.actor_user_id
-             JOIN user_institute_roles m ON m.user_id = u.id AND m.institute_id = a.institute_id AND m.status = 'ACTIVE'
-             JOIN roles r ON r.id = m.role_id AND r.code = 'PRINCIPAL'
              WHERE a.institute_id = ?{$visibilitySql}
+               AND EXISTS (
+                   SELECT 1 FROM user_institute_roles m
+                   JOIN roles r ON r.id = m.role_id AND r.code = 'PRINCIPAL'
+                   WHERE m.user_id = a.actor_user_id AND m.institute_id = a.institute_id
+               )
              GROUP BY a.event_code, a.outcome
              ORDER BY count DESC"
         );
@@ -183,7 +191,8 @@ final class AuditReportApi extends ApiModule
                             'FEE_REVERSAL_APPROVED', 'FEE_REVERSAL_EXECUTED', 'FEE_ADJUSTMENT_APPROVED',
                             'FEE_REFUND_CANCELLED', 'FEE_REVERSAL_CANCELLED',
                             'FEE_WAIVER_REJECTED', 'FEE_ADJUSTMENT_REJECTED', 'FEE_REFUND_REJECTED', 'FEE_REVERSAL_REJECTED',
-                            'DUE_DATE_CHANGED', 'CASH_DRAWER_OPENED', 'CASH_DRAWER_CLOSED', 'CASH_DRAWER_ADJUSTED'
+                            'DUE_DATE_CHANGED', 'CASH_DRAWER_OPENED', 'CASH_DRAWER_CLOSED', 'CASH_DRAWER_ADJUSTED',
+                            'BULK_PAYMENT_POSTING_STARTED', 'BULK_WAIVER_REQUEST_STARTED', 'BULK_REFUND_REQUEST_STARTED'
                         )
                         ORDER BY a.occurred_at DESC LIMIT 100"
             );

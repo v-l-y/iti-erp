@@ -1,9 +1,9 @@
 <script setup>
-import { permissionChoices, principalPermissionChoices } from '../lib/permissions'
+import { permissionChoices, principalPermissionChoices, studentPermissionChoices } from '../lib/permissions'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
-import { session } from '../lib/session'
+import { can, session } from '../lib/session'
 import { formatIst } from '../lib/datetime'
 
 const permissions = computed(() => session.permissions.map(permission_code => ({ permission_code })))
@@ -38,8 +38,10 @@ const permissionViews = {
   'fees.manage': 'fees.view', 'fees.approve': 'fees.view',
 }
 function requiredView(selected, code) {
-  return code === 'institute.view' || selected.some(permission => permissionViews[permission] === code)
+  return code === 'institute.view' || code === 'student.profile.view' || selected.some(permission => permissionViews[permission] === code)
 }
+const editingChoices = computed(() => editingMembership.value?.role === 'STUDENT' ? studentPermissionChoices : permissionChoices)
+const editingDialogTitle = computed(() => editingMembership.value?.role === 'STUDENT' ? 'Student permissions' : 'Administrator permissions')
 watch([administratorPermissions, editingPermissions, principalPermissions], selections => {
   for (const selected of selections) {
     for (const permission of [...selected]) {
@@ -63,7 +65,7 @@ function resetPrincipalDialog() {
   error.value = ''
 }
 const route = useRoute()
-const canManage = computed(() => !route.path.startsWith('/ui') && session.permissions.includes('users.manage'))
+const canManage = computed(() => !route.path.startsWith('/ui') && can('users.manage'))
 const canGrant = computed(() => canManage.value && session.role === 'PRINCIPAL')
 const canInvitePrincipal = computed(() => canManage.value && session.role === 'PRINCIPAL')
 const membershipPath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/memberships` : null)
@@ -137,14 +139,15 @@ function openRevoke(membership) {
   reason.value = ''
   revokeDialog.value = true
 }
-async function revokeAdministrator() {
+async function revokeMembership() {
   if (!selectedMembership.value || !reason.value.trim()) return
+  const role = selectedMembership.value.role
   error.value = ''
   saving.value = true
   try {
     await apiMutate(`${membershipPath.value}/${selectedMembership.value.id}/revoke`, { reason: reason.value.trim() })
     revokeDialog.value = false
-    notice.value = 'Administrator access revoked.'
+    notice.value = role === 'STUDENT' ? 'Student access revoked.' : 'Administrator access revoked.'
     await loadMemberships()
   } catch (cause) { error.value = cause.message }
   finally { saving.value = false }
@@ -156,7 +159,8 @@ async function openPermissions(membership) {
   try {
     const result = await apiGet(`${membershipPath.value}/${membership.id}/permissions`)
     editingPermissions.value = result.permissions || []
-    if (!editingPermissions.value.includes('institute.view')) editingPermissions.value.push('institute.view')
+    const required = membership.role === 'STUDENT' ? 'student.profile.view' : 'institute.view'
+    if (!editingPermissions.value.includes(required)) editingPermissions.value.push(required)
     permissionsDialog.value = true
   } catch (cause) { error.value = cause.message }
   finally { saving.value = false }
@@ -187,7 +191,7 @@ async function savePermissions() {
 
     <Message severity="info" :closable="false" role="note">
       Permissions shown here are effective for this institute only.
-      <template v-if="canManage"> The Principal controls users and permissions. Each institute can have one active Administrator; revoke the current Administrator before creating a replacement.</template>
+      <template v-if="canManage"> The Principal controls users and permissions, including Administrator and Student memberships. Each institute can have one active Administrator; revoke the current Administrator before creating a replacement.</template>
     </Message>
     <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
     <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
@@ -263,8 +267,8 @@ async function savePermissions() {
           <Column header="Actions">
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
-                <Button v-if="canGrant && data.role === 'ADMINISTRATOR'" label="Permissions" icon="pi pi-key" size="small" severity="secondary" @click="openPermissions(data)" />
-                <Button v-if="canGrant && data.role === 'ADMINISTRATOR' && Number(data.user_id) !== Number(session.user?.id)" label="Revoke" icon="pi pi-user-minus" size="small" severity="danger" @click="openRevoke(data)" />
+                <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role)" label="Permissions" icon="pi pi-key" size="small" severity="secondary" @click="openPermissions(data)" />
+                <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role) && Number(data.user_id) !== Number(session.user?.id)" label="Revoke" icon="pi pi-user-minus" size="small" severity="danger" @click="openRevoke(data)" />
               </div>
             </template>
           </Column>
@@ -346,8 +350,8 @@ async function savePermissions() {
       </form>
     </Dialog>
 
-    <Dialog v-model:visible="revokeDialog" modal header="Revoke Administrator access" :style="{ width: 'min(520px, 95vw)' }">
-      <form class="flex flex-column gap-3" @submit.prevent="revokeAdministrator">
+    <Dialog v-model:visible="revokeDialog" modal :header="selectedMembership?.role === 'STUDENT' ? 'Revoke student access' : 'Revoke Administrator access'" :style="{ width: 'min(520px, 95vw)' }">
+      <form class="flex flex-column gap-3" @submit.prevent="revokeMembership">
         <p class="mt-0">Revoke access for {{ selectedMembership?.username }} ({{ selectedMembership?.email }}).</p>
         <div class="flex flex-column gap-2">
           <label for="revoke-reason">Reason <span class="text-red-500">*</span></label>
@@ -390,12 +394,12 @@ async function savePermissions() {
       </form>
     </Dialog>
 
-    <Dialog v-model:visible="permissionsDialog" modal header="Administrator permissions" :style="{ width: 'min(720px, 96vw)' }">
+    <Dialog v-model:visible="permissionsDialog" modal :header="editingDialogTitle" :style="{ width: 'min(720px, 96vw)' }">
       <form class="flex flex-column gap-3" @submit.prevent="savePermissions">
         <p class="mt-0">Choose the permissions for {{ editingMembership?.username }} in this institute. Unchecked permissions are revoked and recorded.</p>
         <fieldset class="border-1 surface-border border-round p-3 m-0 flex flex-column gap-2">
-          <legend class="font-semibold px-1">Institute permissions</legend>
-          <div v-for="[code, label] in permissionChoices" :key="code" class="flex align-items-center gap-2">
+          <legend class="font-semibold px-1">{{ editingMembership?.role === 'STUDENT' ? 'Student portal permissions' : 'Institute permissions' }}</legend>
+          <div v-for="[code, label] in editingChoices" :key="code" class="flex align-items-center gap-2">
             <Checkbox v-model="editingPermissions" :input-id="'edit-perm-' + code" :value="code" :disabled="requiredView(editingPermissions, code)" />
             <label :for="'edit-perm-' + code">{{ label }}</label>
           </div>

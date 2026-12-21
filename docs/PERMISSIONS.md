@@ -4,10 +4,11 @@
 
 Every permission is stored per institute membership in `user_institute_permissions`. Role names identify authority but do not grant access by themselves. A grant in one institute never applies in another.
 
-`backend/src/Core/PermissionPolicy.php` defines two role catalogues:
+`backend/src/Core/PermissionPolicy.php` defines three role catalogues:
 
 - `ADMINISTRATOR` — the operational permissions an Administrator may hold.
 - `PRINCIPAL_ONLY` — actions that only a Principal membership may hold.
+- `STUDENT` — the portal reads a Student membership may hold.
 
 `PermissionPolicy::effective()` intersects a membership's grants with the catalogue for its role. An Administrator can never obtain a Principal-only action, even if a row is inserted directly. Existing Principal grants are mapped through the compatibility table below, so older memberships do not need a mandatory migration.
 
@@ -34,7 +35,7 @@ Student portal reads each require their matching membership grant: `student.prof
 | Permission | Allows |
 |---|---|
 | `masters.manage` | Maintain shared masters (normally through the trusted CLI) |
-| `users.manage` | Create/edit/revoke Administrator memberships, manage grants, invite or replace the Principal |
+| `users.manage` | Create/edit/revoke Administrator and Student memberships, manage grants, invite or replace the Principal |
 | `units.manage` | Create/activate/deactivate trade units and ITSU, record affiliation changes |
 | `batch.status` | Move a batch through its lifecycle |
 | `admission.review` | Approve/reject/withdraw/cancel admissions, end enrollments, read full Aadhaar |
@@ -61,10 +62,12 @@ This expansion applies only to `PRINCIPAL` memberships. An Administrator's grant
 
 - **Principal invitation and replacement:** only a Principal membership with `users.manage` can invite or replace the Principal. `users.manage` is Principal-only, so an Administrator cannot perform this action. The initial bootstrap invitation is a trusted CLI operation (`invite-principal.php`).
 - **One Administrator per institute:** the Principal must revoke the active Administrator before creating a replacement (`ADMINISTRATOR_ALREADY_ACTIVE`).
-- **No permanent delete:** no role has a delete permission. Deactivate or end records instead.
+- **No permanent delete, with two scoped exceptions:** no role has a general delete permission; deactivate or end records instead. Two records may be permanently removed before they are in use: a `DRAFT` fee structure (`fees.manage`) and an unreferenced certificate issuing authority (`institute.manage`). Activated or referenced records are always kept as history.
 - **No role bypass:** an operation grant does not imply its view grant. An Administrator needs both (for example `fees.view` and `fees.manage`); the backend checks each endpoint independently.
 - **Sensitive fee actions:** an Administrator may collect a payment and set the account's first due date; once a due date exists, an Administrator cannot move it (`DUE_DATE_CHANGE_FORBIDDEN`). Only `fees.sensitive` (Principal) moves an existing due date or opens a recovery account.
 - **Aadhaar:** full-number read requires `admission.review` (Principal). Lists never include Aadhaar.
+- **AITT attendance relaxation:** only the Principal may record an attendance relaxation for a main attempt of a regular trainee below 80%; another role supplying a reason is refused with `RELAXATION_PRINCIPAL_ONLY`.
+- **Domain-scoped reports:** the academic report requires `institute.view`, and each domain section is included only when the caller also holds its grant (`admission.view`, `examination.view`, or `certificate.issue`). The audit report hides fee, exam and certificate events, including bulk fee starts, unless the caller holds the matching domain grant.
 
 ## Route-to-permission map
 
@@ -86,6 +89,8 @@ This expansion applies only to `PRINCIPAL` memberships. An Administrator's grant
 | Fee collection and requests | `fees.view` | `fees.manage` |
 | Fee approvals | `fees.approve` | `fees.approve` (Principal-only) |
 | Fee heads, account lifecycle, due dates | `fees.view` | `fees.sensitive` (Principal-only) |
+| Academic report | `institute.view`; domain sections also need `admission.view`, `examination.view`, or `certificate.issue` | — |
+| Audit report | `users.manage`; fee/exam/certificate rows need the matching grant | — |
 
 ## Verification note
 

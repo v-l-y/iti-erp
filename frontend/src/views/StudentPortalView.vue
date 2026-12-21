@@ -54,6 +54,13 @@ const setters = {
 }
 let profileVersion = 0
 let tabRequestVersion = 0
+// The backend returns one row per enrollment, including enrollments that have no fee account yet.
+const feeAccountRows = computed(() => feeAccounts.value.filter(account => account.fee_account_id !== null && account.fee_account_id !== undefined))
+const feeAccountsWithoutRecords = computed(() => feeAccounts.value.filter(account => account.fee_account_id === null || account.fee_account_id === undefined))
+const feeTotal = computed(() => {
+  if (!feeAccountRows.value.length) return null
+  return feeAccountRows.value.reduce((sum, account) => sum + Number(account.balance || 0), 0)
+})
 const dashboardErrors = computed(() => Object.entries(tabErrors.value)
   .filter(([name]) => readers[name] && canRead(name))
   .map(([tab, message]) => ({ tab, message })))
@@ -240,7 +247,10 @@ const getStatusColor = (status) => {
                   <i class="pi pi-wallet text-3xl text-primary" aria-hidden="true"></i>
                   <div class="flex flex-column min-w-0 flex-1">
                     <span class="text-color-secondary text-sm">Fee Balance</span>
-                    <span class="text-xl font-bold">{{ feeAccounts.length ? rupee(feeAccounts[0]?.balance || 0) : '—' }}</span>
+                      <span v-if="feeTotal !== null" class="text-xl font-bold" :class="feeTotal > 0 ? 'text-red-500' : feeTotal < 0 ? 'text-green-500' : ''">
+                        {{ feeTotal < 0 ? `Credit ${rupee(Math.abs(feeTotal))}` : rupee(feeTotal) }}
+                      </span>
+                      <span v-else class="text-sm text-color-secondary">No fee account created yet</span>
                   </div>
                 </div>
               </template>
@@ -327,8 +337,8 @@ const getStatusColor = (status) => {
 
       <!-- Fees Tab -->
       <div v-if="activeTab === 'fees' && !tabErrors.fees" class="flex flex-column gap-3">
-        <template v-if="feeAccounts.length">
-          <Card v-for="account in feeAccounts" :key="account.fee_account_id">
+        <template v-if="feeAccountRows.length">
+          <Card v-for="account in feeAccountRows" :key="account.fee_account_id">
             <template #title>
               <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
                 <div class="flex align-items-center gap-2">
@@ -361,7 +371,14 @@ const getStatusColor = (status) => {
             </template>
           </Card>
         </template>
-        <Card v-else><template #content><div class="text-center text-color-secondary py-4">No fee accounts found</div></template></Card>
+        <Card v-if="feeAccountsWithoutRecords.length">
+          <template #content>
+            <div class="text-center text-color-secondary py-4">
+              No fee account created yet for {{ feeAccountsWithoutRecords.length }} enrollment{{ feeAccountsWithoutRecords.length === 1 ? '' : 's' }}.
+            </div>
+          </template>
+        </Card>
+        <Card v-if="!feeAccounts.length"><template #content><div class="text-center text-color-secondary py-4">No fee accounts found</div></template></Card>
       </div>
 
       <!-- Exams Tab -->

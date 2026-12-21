@@ -314,9 +314,9 @@ final class MembershipApi extends ApiModule
     {
         $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
         if ($access['role'] !== 'PRINCIPAL') {
-            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can manage Administrator permissions.', 403);
+            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can manage membership permissions.', 403);
         }
-        $target = $this->activeAdministratorMembership($instituteId, $membershipId);
+        $this->activeManagedMembership($instituteId, $membershipId);
         ApiResponse::json(['permissions' => $this->activePermissions($membershipId)]);
     }
 
@@ -325,36 +325,42 @@ final class MembershipApi extends ApiModule
         $this->security->csrfGuard($session);
         $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
         if ($access['role'] !== 'PRINCIPAL') {
-            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can manage Administrator permissions.', 403);
+            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only this institute Principal can manage membership permissions.', 403);
         }
         $this->security->requireStepUp($session);
 
+        $target = $this->activeManagedMembership($instituteId, $membershipId);
+        $role = $target['role'];
         $body = $this->validatedBody();
         $permissions = $body['permissions'] ?? null;
+        $allowed = $role === 'STUDENT' ? PermissionPolicy::STUDENT : PermissionPolicy::ADMINISTRATOR;
+        $required = $role === 'STUDENT' ? 'student.profile.view' : 'institute.view';
         $validPermissionList = is_array($permissions) && $permissions !== []
             && count(array_filter($permissions, static fn(mixed $permission): bool =>
-                is_string($permission) && in_array($permission, PermissionPolicy::ADMINISTRATOR, true)
+                is_string($permission) && in_array($permission, $allowed, true)
             )) === count($permissions);
         if (!$validPermissionList || count($permissions) !== count(array_unique($permissions))
-            || !in_array('institute.view', $permissions, true)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Select valid permissions, including institute.view.', 422);
+            || !in_array($required, $permissions, true)) {
+            ApiResponse::error('VALIDATION_FAILED', $role === 'STUDENT'
+                ? 'Select valid student permissions, including student.profile.view.'
+                : 'Select valid permissions, including institute.view.', 422);
         }
 
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
             $targetStmt = $pdo->prepare(
-                "SELECT m.id, m.user_id
+                "SELECT m.id, m.user_id, r.code AS role
                  FROM user_institute_roles m
-                 JOIN roles r ON r.id = m.role_id AND r.code = 'ADMINISTRATOR' AND r.status = 'ACTIVE'
+                 JOIN roles r ON r.id = m.role_id AND r.code IN ('ADMINISTRATOR', 'STUDENT') AND r.status = 'ACTIVE'
                  WHERE m.id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'
                  FOR UPDATE"
             );
             $targetStmt->execute([$membershipId, $instituteId]);
-            $target = $targetStmt->fetch(PDO::FETCH_ASSOC);
-            if (!$target) {
+            $locked = $targetStmt->fetch(PDO::FETCH_ASSOC);
+            if (!$locked || $locked['role'] !== $role) {
                 $pdo->rollBack();
-                ApiResponse::error('ADMINISTRATOR_NOT_FOUND', 'Active Administrator membership was not found.', 404);
+                ApiResponse::error('MEMBERSHIP_NOT_FOUND', 'Active Administrator or Student membership was not found.', 404);
             }
             $current = $pdo->prepare(
                 'SELECT permission_code FROM user_institute_permissions
@@ -379,7 +385,7 @@ final class MembershipApi extends ApiModule
             foreach (array_diff($permissions, $currentPermissions) as $permission) {
                 $insert->execute([$membershipId, $permission, $session['user_id']]);
             }
-            $this->audit((int) $session['user_id'], (int) $target['user_id'], $instituteId, 'MEMBERSHIP_PERMISSIONS_UPDATED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], (int) $locked['user_id'], $instituteId, 'MEMBERSHIP_PERMISSIONS_UPDATED', 'SUCCESS');
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -389,19 +395,20 @@ final class MembershipApi extends ApiModule
         ApiResponse::json(['ok' => true, 'permissions' => $permissions]);
     }
 
-    private function activeAdministratorMembership(int $instituteId, int $membershipId): array
+    /** @return array{id:int, user_id:int, role:string} */
+    private function activeManagedMembership(int $instituteId, int $membershipId): array
     {
         $query = $this->db->prepare(
-            "SELECT m.id, m.user_id FROM user_institute_roles m
-             JOIN roles r ON r.id = m.role_id AND r.code = 'ADMINISTRATOR'
+            "SELECT m.id, m.user_id, r.code AS role FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id AND r.code IN ('ADMINISTRATOR', 'STUDENT') AND r.status = 'ACTIVE'
              WHERE m.id = ? AND m.institute_id = ? AND m.status = 'ACTIVE'"
         );
         $query->execute([$membershipId, $instituteId]);
         $target = $query->fetch();
         if (!$target) {
-            ApiResponse::error('ADMINISTRATOR_NOT_FOUND', 'Active Administrator membership was not found.', 404);
+            ApiResponse::error('MEMBERSHIP_NOT_FOUND', 'Active Administrator or Student membership was not found.', 404);
         }
-        return $target;
+        return ['id' => (int) $target['id'], 'user_id' => (int) $target['user_id'], 'role' => (string) $target['role']];
     }
 
     private function activePermissions(int $membershipId): array
@@ -577,7 +584,7 @@ final class MembershipApi extends ApiModule
         $this->security->csrfGuard($session);
         $access = $this->authorizeInstitute($session, $instituteId, 'users.manage');
         if ($access['role'] !== 'PRINCIPAL') {
-            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only an institute Principal can revoke Administrator access.', 403);
+            ApiResponse::error('PRINCIPAL_REQUIRED', 'Only an institute Principal can revoke institute memberships.', 403);
         }
         $this->security->requireStepUp($session);
         $body = $this->validatedBody();
@@ -602,12 +609,25 @@ final class MembershipApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('SELF_REVOCATION_DENIED','You cannot revoke your own institute membership.',409);
             }
-            if ($row['role'] !== 'ADMINISTRATOR') {
+            if (!in_array($row['role'], ['ADMINISTRATOR', 'STUDENT'], true)) {
                 $pdo->rollBack();
                 ApiResponse::error('PRINCIPAL_REVOCATION_DENIED','Principal access must be changed through the trusted provisioning process.',409);
             }
             $update = $pdo->prepare("UPDATE user_institute_roles SET status='REVOKED',revoked_at=UTC_TIMESTAMP(6),revoked_by=?,revoked_reason=? WHERE id=? AND institute_id=? AND status='ACTIVE'");
             $update->execute([$session['user_id'],$reason,$membershipId,$instituteId]);
+            if ($row['role'] === 'STUDENT') {
+                // A Student membership revoked before activation must not still be activatable through
+                // its pending invitation. The student record stays linked so history and audit remain intact.
+                $invalidate = $pdo->prepare(
+                    "UPDATE password_reset_tokens t
+                     JOIN users u ON u.id = t.user_id AND u.status = 'INVITED'
+                     LEFT JOIN pending_principal_changes pc ON pc.token_id = t.id
+                     SET t.invalidated_at = UTC_TIMESTAMP(6)
+                     WHERE t.user_id = ? AND t.token_purpose = 'INVITATION'
+                       AND t.consumed_at IS NULL AND t.invalidated_at IS NULL AND pc.token_id IS NULL"
+                );
+                $invalidate->execute([(int) $row['user_id']]);
+            }
             $this->audit((int)$session['user_id'],(int)$row['user_id'],$instituteId,'MEMBERSHIP_REVOKED','SUCCESS');
             $pdo->commit();
         } catch (Throwable $error) {

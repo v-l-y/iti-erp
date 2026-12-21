@@ -96,12 +96,10 @@ final class InstituteSetupApi extends ApiModule
             );
             $membership->execute([$user['id'], $instituteId, $roleId, $user['id']]);
             $membershipId = (int) $pdo->lastInsertId();
-            $bootstrapPermissions = [
-                'institute.view', 'institute.manage', 'masters.manage', 'users.manage',
-                'admission.view', 'admission.manage', 'admission.review',
-                'examination.view', 'examination.manage', 'certificate.issue',
-                'fees.view', 'fees.manage', 'fees.approve',
-            ];
+            $bootstrapPermissions = array_values(array_unique([
+                ...PermissionPolicy::ADMINISTRATOR,
+                ...PermissionPolicy::PRINCIPAL_ONLY,
+            ]));
             $grantPermission = $pdo->prepare(
                 'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
                  VALUES (?, ?, ?, UTC_TIMESTAMP(6))'

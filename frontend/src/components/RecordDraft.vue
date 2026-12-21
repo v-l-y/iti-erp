@@ -89,29 +89,48 @@ const serverPaged = computed(() => Boolean(section.value.serverPaging))
 const totalRecords = ref(0)
 let pageVersion = 0
 let pagedQuery = ''
+let pagedOffset = 0
+// null means no page request is in flight; an empty string is a valid in-flight query.
+let pendingQuery = null
 let searchTimer = null
 const optionSearchTimers = {}
 const optionSearchVersions = {}
-const pagedPath = () => `${endpoint.value}${endpoint.value.includes('?') ? '&' : '?'}limit=${PAGE_SIZE}&offset=${firstRow.value}&q=${encodeURIComponent(searchText.value.trim())}`
+const pagedPath = query => `${endpoint.value}${endpoint.value.includes('?') ? '&' : '?'}limit=${PAGE_SIZE}&offset=${firstRow.value}&q=${encodeURIComponent(query)}`
 async function loadPage() {
   if (!serverPaged.value || !endpoint.value || previewMode.value) return
+  const query = searchText.value.trim()
+  const offset = firstRow.value
   const version = ++pageVersion
+  pendingQuery = query
   loading.value = true
+  listError.value = ''
   try {
-    const result = await apiGet(pagedPath())
+    const result = await apiGet(pagedPath(query))
     if (version !== pageVersion) return
     records.value = Array.isArray(result?.data) ? result.data : []
     totalRecords.value = Number(result?.total ?? records.value.length)
-    pagedQuery = searchText.value.trim()
+    pagedQuery = query
+    pagedOffset = offset
   } catch (error) {
     if (version === pageVersion) listError.value = error.message
   } finally {
-    if (version === pageVersion) loading.value = false
+    if (version === pageVersion) {
+      loading.value = false
+      pendingQuery = null
+    }
   }
 }
 watch(searchText, value => {
-  if (!serverPaged.value || value.trim() === pagedQuery) return
+  if (!serverPaged.value) return
+  const query = value.trim()
+  // A changed search invalidates any in-flight page response so stale rows never replace the current query.
+  if (pendingQuery !== null && query !== pendingQuery) {
+    pageVersion++
+    pendingQuery = null
+    loading.value = false
+  }
   clearTimeout(searchTimer)
+  if (query === pagedQuery && firstRow.value === pagedOffset) return
   searchTimer = setTimeout(() => { firstRow.value = 0; loadPage() }, 300)
 })
 function onPage(event) {
@@ -200,7 +219,8 @@ function initForm() {
 }
 async function loadRecords() {
   listError.value = ''
-  searchText.value = ''; pagedQuery = ''; firstRow.value = 0
+  clearTimeout(searchTimer)
+  searchText.value = ''; pagedQuery = ''; pagedOffset = 0; pendingQuery = null; firstRow.value = 0
   const version = ++loadVersion
   pageVersion++
   loading.value = false
@@ -212,7 +232,7 @@ async function loadRecords() {
   try {
     // Pickers with optionsFrom.serverSearch load matches as the user types instead of the whole list.
     const dynamicFields = canCreate.value ? section.value.fields.filter(item => item.optionsFrom && !item.optionsFrom.serverSearch) : []
-    const recordsPath = serverPaged.value ? pagedPath() : endpoint.value
+    const recordsPath = serverPaged.value ? pagedPath('') : endpoint.value
     const paths = [...new Set([recordsPath, ...dynamicFields.map(item => {
       const path = item.optionsFrom.endpoint
       return typeof path === 'function' ? path(session.activeInstitute?.id) : path
@@ -226,6 +246,7 @@ async function loadRecords() {
     records.value = Array.isArray(resultByPath[recordsPath]?.data) ? resultByPath[recordsPath].data : []
     totalRecords.value = Number(resultByPath[recordsPath]?.total ?? records.value.length)
     pagedQuery = searchText.value.trim()
+    pagedOffset = firstRow.value
     for (const item of dynamicFields) {
       const source = item.optionsFrom
       const path = typeof source.endpoint === 'function' ? source.endpoint(session.activeInstitute?.id) : source.endpoint
@@ -581,21 +602,24 @@ async function runAction(row, action) {
 // /app/admissions?tab=application&admission_id=12. The definition names the query parameter and the
 // details action to use; the record is fetched directly, without waiting for or filtering the list.
 let deepLinkOpened = ''
-function openLinkedDetail() {
+async function openLinkedDetail() {
   const link = module.value.detailLink
-  if (!link?.query) return
+  if (!link?.query) { deepLinkOpened = ''; return }
   const raw = route.query[link.query]
   const id = Number(Array.isArray(raw) ? raw[0] : raw)
-  if (!Number.isInteger(id) || id < 1) return
+  if (!Number.isInteger(id) || id < 1) { deepLinkOpened = ''; return }
   if (link.section && selected.value !== link.section) return
   const key = `${section.value.id}:${id}`
   if (deepLinkOpened === key) return
   const action = (section.value.rowActions || []).find(item => item.label === link.action)
   if (!action?.detailsEndpoint) return
   deepLinkOpened = key
-  runAction({ id }, action)
+  await runAction({ id }, action)
+  // A failed detail load must not suppress a later attempt with the same link.
+  if (detailError.value) deepLinkOpened = ''
 }
 watch(() => [selected.value, route.query[module.value.detailLink?.query]], openLinkedDetail, { immediate: true })
+watch(detailVisible, visible => { if (!visible) deepLinkOpened = '' })
 
 async function continueRowAction(row, action, confirmed = false) {
   let promptedValue

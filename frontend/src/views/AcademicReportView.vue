@@ -1,8 +1,8 @@
 <script setup>
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
-import { session } from '../lib/session'
+import { can, session } from '../lib/session'
 import { sessionLabel } from '../lib/labels'
 
 const route = useRoute()
@@ -24,6 +24,21 @@ const tabs = [
   { id: 'itsu', label: 'ITSU Utilization', icon: 'pi pi-sitemap' },
   { id: 'portal', label: 'SIDH Portal', icon: 'pi pi-send' },
 ]
+// The server omits domain sections the caller cannot read (they arrive as null), so hide their tabs too.
+const hasAdmissions = computed(() => data.value?.enrollment_progress != null || data.value?.itsu_utilization != null || data.value?.portal_status != null)
+const hasExams = computed(() => data.value?.exam_results != null)
+const hasCertificates = computed(() => data.value?.certificate_eligibility != null)
+const availableTabs = computed(() => tabs.filter(tab => {
+  if (tab.id === 'enrollments') return hasAdmissions.value
+  if (tab.id === 'exams') return hasExams.value
+  if (tab.id === 'certificates') return hasCertificates.value
+  if (tab.id === 'itsu') return data.value?.itsu_utilization != null
+  if (tab.id === 'portal') return data.value?.portal_status != null
+  return true
+}))
+watch(availableTabs, list => {
+  if (list.length && !list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0].id
+})
 
 async function loadReport() {
   if (!session.activeInstitute?.id) {
@@ -138,7 +153,7 @@ const portalStats = computed(() => [
     <div v-else-if="data" class="flex flex-column gap-4">
       <Tabs v-model:value="activeTab">
         <TabList>
-          <Tab v-for="tab in tabs" :key="tab.id" :value="tab.id">
+          <Tab v-for="tab in availableTabs" :key="tab.id" :value="tab.id">
             <i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}
           </Tab>
         </TabList>
@@ -158,18 +173,18 @@ const portalStats = computed(() => [
             <Column field="status" header="Batch Status" :sortable="true">
               <template #body="{ data: row }"><Tag :value="row.status" :severity="getStatusColor(row.status)" /></template>
             </Column>
-            <Column field="approved_admissions" header="Approved" :sortable="true" />
-            <Column field="pending_admissions" header="Pending" :sortable="true" />
-            <Column field="with_prn" header="With PRN" :sortable="true" />
-            <Column field="occupied_seats" header="Seats Occupied" :sortable="true" />
+            <Column v-if="hasAdmissions" field="approved_admissions" header="Approved" :sortable="true" />
+            <Column v-if="hasAdmissions" field="pending_admissions" header="Pending" :sortable="true" />
+            <Column v-if="hasAdmissions" field="with_prn" header="With PRN" :sortable="true" />
+            <Column v-if="hasAdmissions" field="occupied_seats" header="Seats Occupied" :sortable="true" />
             <Column field="seat_capacity" header="Capacity" :sortable="true" />
             <Column field="training_start_date" header="Training Start" :sortable="true" />
             <Column field="training_period_end_date" header="Training End" :sortable="true" />
             <Column header="Actions" style="width: 200px">
               <template #body="{ data: row }">
                 <div class="flex flex-wrap gap-2">
-                  <Button label="Admissions" size="small" variant="outlined" @click="go('/admissions', row.id, { tab: 'application' })" />
-                  <Button label="Exams" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'attempts' })" />
+                  <Button v-if="hasAdmissions && can('admission.view')" label="Admissions" size="small" variant="outlined" @click="go('/admissions', row.id, { tab: 'application' })" />
+                  <Button v-if="hasExams && can('examination.view')" label="Exams" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'attempts' })" />
                 </div>
               </template>
             </Column>
@@ -260,8 +275,8 @@ const portalStats = computed(() => [
             <Column field="enrollment.cancelled" header="Cancelled" :sortable="true" style="width: 120px">
               <template #body="{ data: row }"><Tag :value="row.enrollment.cancelled" severity="danger" /></template>
             </Column>
-            <Column field="approved_admissions" header="Approved Admissions" :sortable="true" />
-            <Column field="with_prn" header="With PRN" :sortable="true" />
+            <Column v-if="hasAdmissions" field="approved_admissions" header="Approved Admissions" :sortable="true" />
+            <Column v-if="hasAdmissions" field="with_prn" header="With PRN" :sortable="true" />
             <Column header="Completion Rate" style="width: 140px">
               <template #body="{ data: row }">
                 <span :class="row.enrollment.total > 0 && row.enrollment.completed / row.enrollment.total === 1 ? 'text-green-500 font-semibold' : 'text-orange-500'">
@@ -379,7 +394,7 @@ const portalStats = computed(() => [
             </Column>
             <Column header="Actions" style="width: 170px">
               <template #body="{ data: row }">
-                <Button v-if="row.certificate && row.certificate.certificates_pending > 0" label="Issue Certificates" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'certificates' })" />
+                <Button v-if="row.certificate && row.certificate.certificates_pending > 0 && can('certificate.issue')" label="Issue Certificates" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'certificates' })" />
               </template>
             </Column>
           </DataTable>
@@ -427,7 +442,7 @@ const portalStats = computed(() => [
       <Card v-if="activeTab === 'portal'">
         <template #title>SIDH Portal Status by Batch</template>
         <template #content>
-          <DataTable :value="data.portal_status" responsive-layout="scroll">
+          <DataTable :value="data.portal_status || []" responsive-layout="scroll">
             <Column field="batch_code" header="Batch" :sortable="true" />
             <Column field="portal_status" header="Portal Status" :sortable="true" style="width: 180px">
               <template #body="{ data: row }"><Tag :value="row.portal_status" :severity="getStatusColor(row.portal_status)" /></template>
