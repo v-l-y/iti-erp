@@ -16,7 +16,7 @@ export const reportsNavigation = [
   { path:'/app/academic-report', label:'Academic Report', permission:'institute.view', icon:'pi pi-chart-line' },
   { path:'/app/admission-report', label:'Admission Report', permission:'admission.view', icon:'pi pi-chart-pie' },
   { path:'/app/audit-report', label:'Audit Report', permission:'users.manage', icon:'pi pi-shield' },
-  { path:'/app/bulk-operations', label:'Bulk Operations', permission:'admission.manage', icon:'pi pi-upload' },
+  { path:'/app/bulk-operations', label:'Bulk Operations', permission:['admission.manage', 'fees.manage'], icon:'pi pi-upload' },
 ]
 
 export const studentNavigation = [

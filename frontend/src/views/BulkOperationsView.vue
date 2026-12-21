@@ -2,7 +2,7 @@
 import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
-import { session } from '../lib/session'
+import { session, can } from '../lib/session'
 import { codeLabel } from '../lib/labels'
 import { formatIst, rupee } from '../lib/datetime'
 import BulkFeeRows from '../components/BulkFeeRows.vue'
@@ -11,7 +11,7 @@ const route = useRoute()
 const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
 const previewMode = computed(() => prefix.value === '/ui')
 
-const activeTab = ref('import')
+const activeTab = ref('')
 const loading = ref(false)
 const error = ref('')
 const success = ref('')
@@ -35,12 +35,23 @@ const historyError = ref('')
 const historyFilters = ref({ type: '', status: '' })
 
 const tabs = [
-  { id: 'import', label: 'Import Admissions', icon: 'pi pi-upload' },
-  { id: 'payments', label: 'Batch Payments', icon: 'pi pi-money-bill' },
-  { id: 'waivers', label: 'Batch Waivers', icon: 'pi pi-file-edit' },
-  { id: 'refunds', label: 'Batch Refunds', icon: 'pi pi-undo' },
-  { id: 'history', label: 'Operation History', icon: 'pi pi-history' },
+  { id: 'import', label: 'Import Admissions', icon: 'pi pi-upload', permission: 'admission.manage' },
+  { id: 'payments', label: 'Batch Payments', icon: 'pi pi-money-bill', permission: 'fees.manage' },
+  { id: 'waivers', label: 'Batch Waivers', icon: 'pi pi-file-edit', permission: 'fees.manage' },
+  { id: 'refunds', label: 'Batch Refunds', icon: 'pi pi-undo', permission: 'fees.manage' },
+  { id: 'history', label: 'Operation History', icon: 'pi pi-history', permission: ['admission.view', 'fees.view'] },
 ]
+const canAny = permission => Array.isArray(permission) ? permission.some(can) : can(permission)
+// Each tab and row action follows the same permission as its API endpoint.
+const visibleTabs = computed(() => tabs.filter(tab => previewMode.value || canAny(tab.permission)))
+const canReadOperation = operation => can(operation.operation_type === 'ADMISSION_IMPORT' ? 'admission.view' : 'fees.view')
+const canManageOperation = operation => can(operation.operation_type === 'ADMISSION_IMPORT' ? 'admission.manage' : 'fees.manage')
+watch(visibleTabs, list => {
+  if (!list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]?.id || ''
+}, { immediate: true })
+function showHistory() {
+  if (visibleTabs.value.some(tab => tab.id === 'history')) activeTab.value = 'history'
+}
 
 const historyTypeOptions = [
   { value: 'ADMISSION_IMPORT', label: 'Admission Import' },
@@ -120,8 +131,8 @@ async function processImport() {
   const id = importResult.value.id
   if (!await processOperation(id)) return
   importResult.value = null
-  activeTab.value = 'history'
-  await loadOperationItems(id)
+  showHistory()
+  if (canReadOperation({ operation_type: 'ADMISSION_IMPORT' })) await loadOperationItems(id)
 }
 
 async function loadOperationItems(operationId) {
@@ -160,7 +171,7 @@ async function submitImport() {
     success.value = `File accepted: ${res.total_records} trainee(s) read. Press "Save applications" to check and save them.`
     importForm.value = { csv_content: '', batch_id: '' }
     importFileName.value = ''
-    await loadOperations()
+    if (canAny(['admission.view', 'fees.view'])) await loadOperations()
   } catch (e) {
     error.value = e.message || 'Import failed'
   } finally {
@@ -182,8 +193,8 @@ async function processOperation(operationId) {
     } else {
       success.value = `Operation processed successfully (${res.successful} row(s)).`
     }
-    await loadOperations()
-    if (selectedOperation.value?.id === operationId) await loadOperationItems(operationId)
+    if (canAny(['admission.view', 'fees.view'])) await loadOperations()
+    if (selectedOperation.value?.id === operationId && canReadOperation(selectedOperation.value)) await loadOperationItems(operationId)
     return res.status !== 'FAILED'
   } catch (e) {
     error.value = e.message || 'Processing failed'
@@ -197,9 +208,10 @@ async function processOperation(operationId) {
 async function processQueued(operationId) {
   await processOperation(operationId)
   historyFilters.value = { type: '', status: '' }
-  activeTab.value = 'history'
-  await loadOperations()
-  await loadOperationItems(operationId)
+  showHistory()
+  if (canAny(['admission.view', 'fees.view'])) await loadOperations()
+  const operation = operations.value.find(item => item.id === operationId)
+  if (operation && canReadOperation(operation)) await loadOperationItems(operationId)
 }
 
 async function cancelOperation(operation) {
@@ -215,17 +227,19 @@ async function cancelOperation(operation) {
   } finally {
     loading.value = false
   }
-  await loadOperations()
-  if (selectedOperation.value?.id === operation.id) await loadOperationItems(operation.id)
+  if (canAny(['admission.view', 'fees.view'])) await loadOperations()
+  if (selectedOperation.value?.id === operation.id && canReadOperation(selectedOperation.value)) await loadOperationItems(operation.id)
 }
 
 const RECORD_NUMBERS = ['receipt_number', 'waiver_number', 'refund_number', 'application_number']
 const recordNumber = row => RECORD_NUMBERS.map(key => row.result_data?.[key]).find(Boolean) || '—'
 
 onMounted(() => {
-  loadOperations()
-  loadImportBatches()
-  loadImportColumns()
+  if (canAny(['admission.view', 'fees.view'])) loadOperations()
+  if (can('admission.manage')) {
+    loadImportBatches()
+    loadImportColumns()
+  }
 })
 </script>
 
@@ -244,7 +258,7 @@ onMounted(() => {
 
     <Tabs v-model:value="activeTab">
       <TabList>
-        <Tab v-for="tab in tabs" :key="tab.id" :value="tab.id">
+        <Tab v-for="tab in visibleTabs" :key="tab.id" :value="tab.id">
           <i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}
         </Tab>
       </TabList>
@@ -360,9 +374,9 @@ onMounted(() => {
           <Column header="Actions" style="width: 150px">
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
-                <Button label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
-                <Button v-if="data.status === 'PENDING'" label="Process" icon="pi pi-play" size="small" :loading="loading" :disabled="previewMode" @click="processOperation(data.id)" />
-                <Button v-if="data.status === 'PENDING'" label="Cancel" icon="pi pi-times" size="small" severity="danger" variant="outlined" :disabled="previewMode || loading" @click="cancelOperation(data)" />
+                <Button v-if="canReadOperation(data)" label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
+                <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Process" icon="pi pi-play" size="small" :loading="loading" :disabled="previewMode" @click="processOperation(data.id)" />
+                <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Cancel" icon="pi pi-times" size="small" severity="danger" variant="outlined" :disabled="previewMode || loading" @click="cancelOperation(data)" />
               </div>
             </template>
           </Column>

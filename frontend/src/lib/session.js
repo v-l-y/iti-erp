@@ -58,10 +58,11 @@ export async function refreshSession(instituteId = null) {
   }
 }
 
-// A navigation item is shown when its permission is granted, or when it is the first-institute
-// setup screen and this account may still create its first institute (no membership yet).
+// A navigation item is shown when its permission is granted (a string, or a list where any one is enough),
+// or when it is the first-institute setup screen and this account may still create its first institute.
 export function canSee(item) {
-  return !item.permission || can(item.permission) || Boolean(item.firstSetup && session.firstSetupAvailable)
+  const wanted = Array.isArray(item.permission) ? item.permission : item.permission ? [item.permission] : []
+  return wanted.length === 0 || wanted.some(can) || Boolean(item.firstSetup && session.firstSetupAvailable)
 }
 
 // Principal-only actions come from /api/me (backend PermissionPolicy::PRINCIPAL_ONLY), so this file
