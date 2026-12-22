@@ -34,13 +34,15 @@ INSERT IGNORE INTO academic_sessions (session_year, session_code) VALUES
 (2026, '82026');
 
 -- Academic Intakes (REGULAR for 2025 and 2026)
+-- One intake is one course-year calendar. A two-year trade's Second Year uses the next session's REGULAR
+-- intake, so a REGULAR training period must end in the next May, never at the end of the two-year trade.
 INSERT IGNORE INTO academic_intakes (academic_session_id, training_pattern, admission_start_date, admission_end_date,
     training_start_date, training_period_end_date, expected_aitt_period, status, source_order_reference) VALUES
 ((SELECT id FROM academic_sessions WHERE session_year = 2025), 'REGULAR',
- '2025-08-01', '2025-10-15', '2025-08-17', '2027-05-29', 'June/July 2027', 'COMPLETED',
+ '2025-08-01', '2025-10-15', '2025-08-17', '2026-05-29', 'June/July 2026', 'COMPLETED',
  'DGT CTS Calendar 2025 Annexure-II'),
 ((SELECT id FROM academic_sessions WHERE session_year = 2026), 'REGULAR',
- '2026-08-01', '2026-10-15', '2026-08-17', '2028-05-29', 'June/July 2028', 'ACTIVE',
+ '2026-08-01', '2026-10-15', '2026-08-17', '2027-05-29', 'June/July 2027', 'ACTIVE',
  'DGT CTS Calendar 2026 Annexure-II');
 
 -- BATCH_I and BATCH_II for 6-month trades (2026)

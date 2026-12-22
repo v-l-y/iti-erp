@@ -39,7 +39,8 @@ A session can have all three patterns; they are distinct intake cycles. A batch'
 - `admission_start_date` is nullable. The DGT calendar may publish a cutoff without a common opening date; the ERP preserves `NULL` and records the actual trainee admission date instead of inventing a global opening.
 - Optional `expected_aitt_period` is informational. Actual exam dates belong to the Examination module.
 - Status is `PLANNED`, `ACTIVE` or `COMPLETED`. Activation makes the intake selectable for new batches; only active intakes can be used.
-- An intake's admission closing date cannot be after its training period end. `academic-intake.php` refuses it, and `schema-upgrade-check.php` reports existing violations.
+- A new intake's admission closing date cannot be after its training period end; `academic-intake.php create` refuses it. A revision of an existing intake with such a closing date is saved with a warning (owner decision, 17 December 2026). `schema-upgrade-check.php` reports existing violations.
+- One intake is one course-year calendar: `academic-intake.php` refuses a training period longer than one year (create and update), and `schema-upgrade-check.php` reports existing longer spans.
 - Calendar amendments are applied by updating the intake, preserving old/new dates, reason and order reference in `academic_intake_date_history`. An extension is never applied per trainee.
 - The trusted CLI is `backend/bin/academic-intake.php` (`list`, `create`, `update`, `status`). Institutes only select intakes; they do not create or amend them.
 

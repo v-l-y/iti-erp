@@ -172,9 +172,11 @@ final class AcademicAdmissionApi extends ApiModule
             $plan->execute([$instituteId, $batchId, 1, $intakeId, 'CONFIRMED',
                 $intake['training_start_date'], $intake['training_period_end_date']]);
             if ($months > 12) {
+                // Locking read: the intake CLI sets this row ACTIVE/COMPLETED and then initializes the linked
+                // pending Second Years. Serialize with it, so a plan inserted after its scan cannot stay uninitialized.
                 $nextCalendar = $pdo->prepare(
                     "SELECT ai.id, ai.status, training_start_date, training_period_end_date FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id
-                     WHERE acs.session_year = ? AND training_pattern = 'REGULAR'"
+                     WHERE acs.session_year = ? AND training_pattern = 'REGULAR' FOR UPDATE"
                 );
                 $nextCalendar->execute([(int) $intake['dgt_session'] + 1]);
                 $nextDates = $nextCalendar->fetch();

@@ -88,10 +88,13 @@ HELP;
                 }
                 // The status change and its reason are kept in the intake history (dates unchanged) and the audit log.
                 $log = $pdo->prepare('INSERT INTO academic_intake_date_history (academic_intake_id, previous_admission_start_date, previous_admission_end_date, new_admission_start_date, new_admission_end_date, previous_training_start_date, previous_training_period_end_date, new_training_start_date, new_training_period_end_date, previous_source_order_reference, new_source_order_reference, change_reason, changed_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)');
+                // change_reason is VARCHAR(255) characters: cut by characters, not bytes, so a Hindi reason is not
+                // split into invalid UTF-8 (or silently shortened by the prefix's byte count).
+                $logText = mb_substr("Status {$before['status']} -> {$status}: {$reason}", 0, 255);
                 $log->execute([$id, $before['admission_start_date'], $before['admission_end_date'], $before['admission_start_date'], $before['admission_end_date'],
                     $before['training_start_date'], $before['training_period_end_date'], $before['training_start_date'], $before['training_period_end_date'],
                     $before['source_order_reference'], $before['source_order_reference'],
-                    substr("Status {$before['status']} -> {$status}: {$reason}", 0, 255)]);
+                    $logText]);
                 (new AuditLogger($pdo))->record(null, null, null, 'ACADEMIC_INTAKE_' . $status, 'SUCCESS');
                 $pdo->commit();
             } catch (Throwable $error) {

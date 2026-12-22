@@ -387,6 +387,16 @@ try {
             . ' (correct with academic-intake.php update and the DGT order reference)') . PHP_EOL;
     $allGood = $allGood && $good;
 
+    // Read-only data check: one Academic Intake is one course-year calendar. A training period longer than
+    // one year is the whole two-year trade typed into First Year and blocks the next-session Second Year.
+    // academic-intake.php refuses it; report existing rows so the operator can correct them with the order reference.
+    $longIntakes = $db->query('SELECT id, training_start_date, training_period_end_date FROM academic_intakes WHERE training_period_end_date > DATE_ADD(training_start_date, INTERVAL 1 YEAR) ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    $good = $longIntakes === [];
+    echo ($good ? '[OK] ' : '[DATA CHECK] ') . 'academic intakes span one course-year calendar'
+        . ($good ? '' : ': ' . implode('; ', array_map(static fn(array $r): string => "intake {$r['id']} trains {$r['training_start_date']} to {$r['training_period_end_date']} (longer than one year)", $longIntakes))
+            . ' (correct with academic-intake.php update and the DGT order reference)') . PHP_EOL;
+    $allGood = $allGood && $good;
+
     if ($recordBaseline && $definitionsPresent) {
         (new Migrations($db))->recordBaseline();
         echo "Baseline recorded; later schema changes are applied with migrate.php.\n";

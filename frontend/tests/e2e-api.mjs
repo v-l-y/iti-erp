@@ -367,6 +367,7 @@ async function testTradeUnitItsu() {
 
 async function testAcademicIntakeBatch() {
   console.log('\n=== ACADEMIC INTAKE & BATCH ===');
+  const oneYearAfter = date => `${Number(date.slice(0, 4)) + 1}${date.slice(4)}`;
   // Academic sessions
   const sessions = await req(`/api/institutes/${instituteId}/academic-sessions`, { headers: { Cookie: principalSession.cookie } });
   assertStatus(sessions, 200, 'Academic sessions');
@@ -374,6 +375,8 @@ async function testAcademicIntakeBatch() {
   // Academic intakes - use BATCH_I for 6-month trades (Data Entry Operator)
   const intakes = await req(`/api/institutes/${instituteId}/academic-intakes`, { headers: { Cookie: principalSession.cookie } });
   assertStatus(intakes, 200, 'Academic intakes');
+  assert(intakes.data.data.every(i => i.training_period_end_date <= oneYearAfter(i.training_start_date)),
+    'Every intake is one course-year calendar (not a two-year span)');
   const activeIntake = intakes.data.data.find(i => i.status === 'ACTIVE' && i.training_pattern === 'BATCH_I');
   if (!activeIntake) { log('Active BATCH_I intake', false, 'None found'); return; }
 
@@ -411,6 +414,68 @@ async function testAcademicIntakeBatch() {
   assert(batchCy.length >= 1, 'Course Year 1 created');
   if (batchCy.length >= 1) assert(batchCy[0].planning_status === 'CONFIRMED', 'CY1 CONFIRMED with intake dates');
   if (batchCy.length === 2) assert(batchCy[1].planning_status === 'PLANNED', 'CY2 PLANNED (no next intake yet)');
+
+  // Two-year trade: First Year takes the one-course-year REGULAR intake, Second Year waits for the next calendar.
+  const regularIntake = intakes.data.data.find(i => i.status === 'ACTIVE' && i.training_pattern === 'REGULAR');
+  const tradesForPlan = await req(`/api/master/cts-trades?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
+  const twoYearTrade = (tradesForPlan.data?.data || []).find(t => t.status === 'ACTIVE' && Number(t.duration_months) > 12);
+  if (!assert(Boolean(regularIntake && twoYearTrade), 'Two-year trade and active REGULAR intake available for the plan checks')) return;
+  const unitList = await req(`/api/institutes/${instituteId}/trade-units`, { headers: { Cookie: principalSession.cookie } });
+  const twoYearUnitNumber = Math.max(0, ...(unitList.data?.data || []).filter(u => u.cts_trade_id === twoYearTrade.id).map(u => Number(u.unit_number))) + 1;
+  const twoYearUnit = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units`, {
+    cts_trade_id: twoYearTrade.id, unit_number: twoYearUnitNumber, affiliation_order_number: 'E2E-TWO-YEAR-001',
+  });
+  if (!assertStatus(twoYearUnit, 201, 'Create a two-year trade unit')) return;
+  const twoYearAffiliation = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units/${twoYearUnit.data.id}/affiliation`, {
+    affiliation_status: 'AFFILIATED', affiliation_order_number: 'E2E-TWO-YEAR-001', reason: 'E2E two-year course-year plan',
+  });
+  assertStatus(twoYearAffiliation, 200, 'Affiliate the two-year trade unit');
+  const firstShiftList = await req(`/api/master/shifts?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
+  const firstShift = (firstShiftList.data?.data || []).find(s => s.status === 'ACTIVE' && Number(s.shift_number) === 1);
+  const twoYearItsu = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/itsu`, {
+    trade_unit_id: twoYearUnit.data.id, shift_id: firstShift.id, is_dst_affiliated: false,
+  });
+  if (!assertStatus(twoYearItsu, 201, 'Create the two-year ITSU')) return;
+  const twoYearBatch = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/batches`, {
+    itsu_register_id: twoYearItsu.data.id, academic_intake_id: regularIntake.id, status: 'PLANNED',
+  });
+  if (!assertStatus(twoYearBatch, 201, 'Create the two-year batch')) return;
+  const activateTwoYear = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/batches/${twoYearBatch.data.id}/status`, { status: 'ACTIVE' });
+  assertStatus(activateTwoYear, 200, 'Activate the two-year batch');
+  const twoYearPlans = ((await req(`/api/institutes/${instituteId}/course-years`, { headers: { Cookie: principalSession.cookie } })).data?.data || [])
+    .filter(c => c.batch_id === twoYearBatch.data.id).sort((a, b) => a.course_year - b.course_year);
+  assert(twoYearPlans.length === 2, 'Two-year batch has First and Second Year plans');
+  assert(twoYearPlans[0]?.planning_status === 'CONFIRMED'
+    && twoYearPlans[0]?.academic_intake_id === regularIntake.id
+    && twoYearPlans[0]?.training_start_date === regularIntake.training_start_date
+    && twoYearPlans[0]?.expected_end_date === regularIntake.training_period_end_date,
+    'First Year takes the one-course-year REGULAR intake dates');
+  assert(Boolean(twoYearPlans[0]) && twoYearPlans[0].expected_end_date <= oneYearAfter(regularIntake.training_start_date),
+    'First Year ends within its session, not at the end of the two-year trade');
+  assert(twoYearPlans[1]?.planning_status === 'PLANNED' && twoYearPlans[1]?.training_start_date === null
+    && twoYearPlans[1]?.expected_end_date === null && twoYearPlans[1]?.academic_intake_id === null,
+    'Second Year starts PLANNED with no dates until the next session calendar exists');
+  const secondYear = twoYearPlans[1];
+  if (!assert(Boolean(secondYear?.id), 'Second Year plan is available for date checks')) return;
+  const earlyStart = dayAfterDate(twoYearPlans[0].expected_end_date, -30);
+  const outOfOrder = await withCsrf(principalSession.cookie, principalSession.csrf,
+    `/api/institutes/${instituteId}/course-years/${secondYear.id}/dates`,
+    { training_start_date: earlyStart, expected_end_date: '2028-05-29', planning_status: 'PLANNED', change_reason: 'E2E: Second Year before First Year ends' });
+  assertStatus(outOfOrder, 422, 'Second Year starting before First Year ends is refused');
+  assertErrorCode(outOfOrder, 'COURSE_YEAR_SEQUENCE_INVALID', 'Out-of-order course-year dates return COURSE_YEAR_SEQUENCE_INVALID');
+  const secondYearDates = { training_start_date: dayAfterDate(twoYearPlans[0].expected_end_date, 1), expected_end_date: '2028-05-29', planning_status: 'PLANNED', change_reason: 'E2E: Second Year training dates' };
+  const dated = await withCsrf(principalSession.cookie, principalSession.csrf,
+    `/api/institutes/${instituteId}/course-years/${secondYear.id}/dates`, secondYearDates);
+  assertStatus(dated, 200, 'Update Second Year training dates with a reason');
+  const dateHistory = await req(`/api/institutes/${instituteId}/course-year-date-history`, { headers: { Cookie: principalSession.cookie } });
+  assertStatus(dateHistory, 200, 'Course Year date history');
+  const manualChange = (dateHistory.data?.data || []).find(h => h.batch_code === twoYearBatch.data.batch_code
+    && Number(h.course_year) === 2 && h.change_source === 'MANUAL' && h.change_reason === secondYearDates.change_reason);
+  assert(manualChange && manualChange.previous_training_start_date === null
+    && manualChange.new_training_start_date === secondYearDates.training_start_date
+    && manualChange.new_expected_end_date === secondYearDates.expected_end_date
+    && manualChange.new_planning_status === 'PLANNED',
+    'Manual date history keeps the previous/new dates, reason and source');
 }
 
 async function testAdmissionFlow() {

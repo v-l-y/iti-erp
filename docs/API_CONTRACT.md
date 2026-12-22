@@ -106,7 +106,7 @@ See [Backend README](../backend/README.md) for environment variables, database p
 
 ## ITSU mapping and batch capacity
 - `POST /api/institutes/{id}/itsu` creates an active mapping for an eligible affiliated trade unit and active shift. No separate unit-shift approval fields or endpoint are used.
-- Trade-unit `affiliation_status` uses `PENDING`, `AFFILIATED`, `SUSPENDED` or `DEAFFILIATED`; only `AFFILIATED` with an order number is eligible for ITSU creation, batch creation/activation and admission. ITSU/batch GET responses expose that state and reference. Batch creation, activation and admission capture/approval enforce `AFFILIATED` plus reference under their transaction locks. Eligible `seat_capacity` is zero while affiliation is pending/suspended; approved historical admission counts are unchanged.
+- Trade-unit `affiliation_status` uses `PENDING`, `AFFILIATED`, `SUSPENDED` or `DEAFFILIATED`; only `AFFILIATED` with an order number is eligible for ITSU creation, batch creation/activation and admission. ITSU/batch GET responses expose that state and reference. Batch creation, activation and admission capture/approval enforce `AFFILIATED` plus reference under their transaction locks. While affiliation is pending, suspended or deaffiliated, those actions are refused; `seat_capacity` still reports the linked CTS unit strength and approved historical admission counts are unchanged.
 - Existing databases: preview with `php backend/bin/upgrade-itsu-schema.php`, then explicitly apply with `--apply`. That upgrade **removes** five retired per-mapping approval columns; it does not add approval fields, and it does not set rows to `PENDING`. Existing ITSU mappings and all remaining fields are retained.
 
 ## Admission source rows

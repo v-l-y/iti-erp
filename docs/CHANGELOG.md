@@ -2,6 +2,14 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 22 December 2026 — Batch and Course Year plan review fixes
+
+- **Seeded calendars:** the test seed's 2025 and 2026 REGULAR intakes now each cover one course year (ending 29 May 2026 and 29 May 2027). Previously they carried the whole two-year span, so a two-year trade's First Year plan ended a year too late and activating the next session's REGULAR intake was refused with `COURSE_YEAR_SEQUENCE_INVALID`.
+- **Preflight:** `schema-upgrade-check.php` now reports an Academic Intake whose training period is longer than one year, beside the closing-date check. One intake is one course-year calendar.
+- **Second Year initialization race:** creating a two-year batch now reads the next session's REGULAR intake with a locking read. It serializes with `academic-intake.php status ... ACTIVE`/`COMPLETED`, so a Second Year row cannot be inserted after the activation scan and be left linked but without dates.
+- **Academic Intake status history:** the status reason is now cut by characters (`mb_substr`), not bytes. Long or Hindi reasons no longer lose text or fail the insert when the 255-character history column is reached.
+- **Docs:** the blueprint now matches the 17 December warning-only rule for revising an existing intake's closing date and names the one-year span rule. The API contract no longer says `seat_capacity` becomes zero while affiliation is not `AFFILIATED`: the register keeps the CTS unit strength, and batch creation/activation and admission are refused.
+
 ## 21 December 2026 — Role-wise review: remaining domain scoping
 
 - **Batch register:** `GET /api/institutes/{id}/batches` now omits `approved_admissions`, `occupied_seats` and `released_seats` for callers without `admission.view`; the Batch screen hides those columns at the same time. Batch structure and the intake calendar remain available to `institute.view`.
