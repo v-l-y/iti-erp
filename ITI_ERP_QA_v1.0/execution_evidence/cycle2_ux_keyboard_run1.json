@@ -1,0 +1,358 @@
+{
+  "group": "ux_keyboard",
+  "database": "iti_erp_test_qa2212zux",
+  "apiBase": "http://127.0.0.1:8146",
+  "generatedAt": "2026-12-22T23:30:41.409Z",
+  "summary": {
+    "total": 47,
+    "passed": 47,
+    "failed": 0
+  },
+  "cases": {
+    "UX-001": {
+      "pass": true,
+      "checks": 47,
+      "names": [
+        "Login: Tab order is identifier, password, forgot password, sign in",
+        "Login: a refused sign-in keeps the focus in the form with the message shown",
+        "Login: completed by keyboard",
+        "Skip link: the first Tab stop is a visible \"Skip to main content\" link that moves the focus past the menu into the page",
+        "Landmarks: one main, a header, navigation, footer and one page heading; no positive tabindex",
+        "View application: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+        "View application: focus order follows the visual order of the form",
+        "View application: focus returns to the trigger when the dialog closes",
+        "Row menu: opens with Enter, takes the focus, and Escape returns it to \"More actions\"",
+        "Drawer opened: focus returns to the trigger when the dialog closes",
+        "Review form: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+        "Review form: focus order follows the visual order of the form",
+        "Review cancelled: focus returns to the trigger when the dialog closes",
+        "Review errors: a missing decision keeps the focus in the dialog with the error shown",
+        "Exam form: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+        "Exam form: focus order follows the visual order of the form",
+        "Exam form cancelled: focus returns to the trigger when the dialog closes",
+        "Approval: completed by keyboard",
+        "Approval saved (the reviewed row stays in the list): focus returns to the trigger when the dialog closes",
+        "Searched picker: typing filters it and Enter chooses the trainee",
+        "Exam errors: a refused save keeps the focus in the dialog with the message shown",
+        "Admission form: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+        "Admission form: focus order follows the visual order of the form",
+        "Payment form: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+        "Payment form: focus order follows the visual order of the form",
+        "Payment form cancelled: focus returns to the trigger when the dialog closes",
+        "Admission form: Escape on a filled form asks before closing and focuses \"Keep filling\"",
+        "Admission form: \"Keep filling\" returns the focus to the field that was being filled",
+        "Admission form closed without saving: focus returns to the trigger when the dialog closes",
+        "Payment form cancelled, whole list answers last: focus returns to the trigger when the dialog closes",
+        "Payment form cancelled, whole list answers last: the list still shows only the searched trainee",
+        "Exam entry: main attempt saved by keyboard",
+        "Exam attempt saved: focus returns to the trigger when the dialog closes",
+        "Payment form cancelled, search answers last: focus returns to the trigger when the dialog closes",
+        "Payment form cancelled, search answers last: the list still shows only the searched trainee",
+        "Payment errors: missing amount and method keep the focus in the dialog with field errors shown",
+        "Payment: one cash payment posted by keyboard",
+        "Payment posted: focus returns to the trigger when the dialog closes",
+        "Admission errors: a refused save keeps the focus in the dialog and shows the error summary",
+        "Admission errors: the first error link is a few Tabs away and moves the focus to its visible field",
+        "Payment: posting before the charges have loaded waits for them and shows no false error",
+        "Admission: a refusal by the server keeps the focus in the dialog with the message in view",
+        "Admission: completed and saved by keyboard",
+        "Admission saved: focus returns to the trigger when the dialog closes",
+        "Visible focus: every control reached with Tab changed its look when focused",
+        "Visible focus: every focused control was in view and not covered",
+        "No API 5xx and no console error besides the two deliberate refusals (401 sign-in, 409 duplicate mobile)"
+      ]
+    }
+  },
+  "facts": {
+    "admissionId": 24,
+    "keyPresses": 1635,
+    "tabStops": 871,
+    "browser": "Chromium 159.0.8154.6 (headless)",
+    "viewport": "1366x768",
+    "zoom": "100%"
+  },
+  "checks": [
+    {
+      "caseId": "UX-001",
+      "name": "Login: Tab order is identifier, password, forgot password, sign in",
+      "pass": true,
+      "detail": "main:auth-identifier > main:auth-password > main:Forgot password? > main:Sign in > main:Have an invitation? Activate account > main:administrator@iti-erp.in"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Login: a refused sign-in keeps the focus in the form with the message shown",
+      "pass": true,
+      "detail": "main:auth-password; Username/email or password is incorrect."
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Login: completed by keyboard",
+      "pass": true,
+      "detail": "http://127.0.0.1:8146/app"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Skip link: the first Tab stop is a visible \"Skip to main content\" link that moves the focus past the menu into the page",
+      "pass": true,
+      "detail": "first stop=page:Skip to main content; focus after Enter=main-content; next stop=main:Refresh"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Landmarks: one main, a header, navigation, footer and one page heading; no positive tabindex",
+      "pass": true,
+      "detail": "{\"main\":1,\"header\":1,\"nav\":2,\"footer\":1,\"h1\":1,\"positiveTabindex\":0}"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "View application: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+      "pass": true,
+      "detail": "forward 6 stops, reverse 6 stops; outside=none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "View application: focus order follows the visual order of the form",
+      "pass": true,
+      "detail": "order: ; jumps back: none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "View application: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:View application; waited 8 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Row menu: opens with Enter, takes the focus, and Escape returns it to \"More actions\"",
+      "pass": true,
+      "detail": "page:pv_id_268_list -> main:More actions"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Drawer opened: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:Drawer action; waited 5 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Review form: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+      "pass": true,
+      "detail": "forward 6 stops, reverse 6 stops; outside=none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Review form: focus order follows the visual order of the form",
+      "pass": true,
+      "detail": "order: verification-admission_id > verification-admission_status > verification-decision_note; jumps back: none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Review cancelled: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:More actions; waited 42 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Review errors: a missing decision keeps the focus in the dialog with the error shown",
+      "pass": true,
+      "detail": "dialog:Save record"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Exam form: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+      "pass": true,
+      "detail": "forward 33 stops, reverse 33 stops; outside=none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Exam form: focus order follows the visual order of the form",
+      "pass": true,
+      "detail": "order: exam-enrollment > course-year > exam-date > Choose Date > exam-attendance > exam-overall > result-date > Choose Date > exam-remarks > Add subject > subject-0 > max-0 > marks-0 > result-0 > Remove subject 1 > subject-1 > max-1 > marks-1 > result-1 > Remove subject 2 > subject-2 > max-2 > marks-2 > result-2 > Remove subject 3 > subject-3 > max-3 > marks-3 > result-3 > Remove subject 4 > Cancel > Save attempt; jumps back: none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Exam form cancelled: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:Record attempt; waited 6 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Approval: completed by keyboard",
+      "pass": true,
+      "detail": "APPROVED,11,PROVISIONAL"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Approval saved (the reviewed row stays in the list): focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:More actions; waited 5 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Searched picker: typing filters it and Enter chooses the trainee",
+      "pass": true,
+      "detail": "#4 · Payment Ready Trainee · 2015-U1-S1-2026-I"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Exam errors: a refused save keeps the focus in the dialog with the message shown",
+      "pass": true,
+      "detail": "dialog:Save attempt; Choose an enrollment."
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission form: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+      "pass": true,
+      "detail": "forward 80 stops, reverse 80 stops; outside=none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission form: focus order follows the visual order of the form",
+      "pass": true,
+      "detail": "order: application-batch_id > application-info_mis_code > application-info_trade > application-info_unit > application-info_shift > application-info_intake > application-info_duration > application-dgt_session_code > application-is_dual_mode > application-info_window > application-admission_source > application-reuse_student_id > application-full_name > application-father_guardian_name > application-mother_name > application-guardian_name > application-date_of_birth > Choose Date > application-gender > application-marital_status > application-blood_group > application-nationality > application-religion > application-mobile_number > application-alternate_mobile > application-email > application-category > application-economically_weaker_section > application-state_reservation_category > application-bihar_domicile > application-has_disability > application-other_quota > application-perm_address_line > application-perm_village_city > application-perm_post_office > application-perm_police_station > application-perm_block_locality > application-perm_district > application-perm_state > application-perm_pin_code > application-corr_same_as_permanent > application-info_entry > Qualification / परीक्षा स्तर (Qualification / योग्यता 1) > Subjects / विषय (Qualification / योग्यता 1) > Board / University / बोर्ड या विश्वविद्यालय (Qualification / योग्यता 1) > application-qualifications-1-institution_name > application-qualifications-1-roll_number > application-qualifications-1-certificate_number > ; jumps back: none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment form: Tab and Shift+Tab each cycle through the whole dialog and come back, never leaving it",
+      "pass": true,
+      "detail": "forward 14 stops, reverse 14 stops; outside=none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment form: focus order follows the visual order of the form",
+      "pass": true,
+      "detail": "order: payments-student_fee_account_id > payments-receipt_book_number > payments-amount > payments-payment_method > payments-payment_date > Choose Date > payments-reference_number > payments-allocation_split > payments-next_due_date > Choose Date > payments-due_date_reason; jumps back: none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment form cancelled: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:Record payment; waited 5 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission form: Escape on a filled form asks before closing and focuses \"Keep filling\"",
+      "pass": true,
+      "detail": "dialog:Keep filling / भरना जारी रखें"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission form: \"Keep filling\" returns the focus to the field that was being filled",
+      "pass": true,
+      "detail": "dialog:application-full_name"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission form closed without saving: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:New admission; waited 9 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment form cancelled, whole list answers last: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:Record payment; waited 4 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment form cancelled, whole list answers last: the list still shows only the searched trainee",
+      "pass": true,
+      "detail": "1 rows; search box: Payment Ready Trainee"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Exam entry: main attempt saved by keyboard",
+      "pass": true,
+      "detail": "MAIN,PASS,2026-02-15,2026-03-01,6"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Exam attempt saved: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:Record attempt; waited 6 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment form cancelled, search answers last: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:Record payment; waited 5 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment form cancelled, search answers last: the list still shows only the searched trainee",
+      "pass": true,
+      "detail": "1 rows; search box: Payment Ready Trainee"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment errors: missing amount and method keep the focus in the dialog with field errors shown",
+      "pass": true,
+      "detail": "dialog:Post payment"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment: one cash payment posted by keyboard",
+      "pass": true,
+      "detail": "100.00,CASH,POSTED,RCT/TEST001/2026-27/000004"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment posted: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:Record payment; waited 6 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission errors: a refused save keeps the focus in the dialog and shows the error summary",
+      "pass": true,
+      "detail": "dialog:Save admission / प्रवेश सहेजें; 10 fields to fix / 10 खाने ठीक करें\nBatch / बैच: This field is required / यह खाना ज़रूरी है\nTrainee Name (English) / प्रशिक्षु का नाम (अंग्रेज़ी में): This field is required / यह खाना ज़रूरी है\nFather"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission errors: the first error link is a few Tabs away and moves the focus to its visible field",
+      "pass": true,
+      "detail": "hops=2 link=Batch / बैच: This field is required / यह खाना ज़रूरी है -> dialog:application-batch_id"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Payment: posting before the charges have loaded waits for them and shows no false error",
+      "pass": true,
+      "detail": "message=none; posted=1"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission: a refusal by the server keeps the focus in the dialog with the message in view",
+      "pass": true,
+      "detail": "dialog:This mobile number is already registered for another trainee. SIDH needs a unique m; This mobile number is already registered for another trainee. SIDH needs a unique mobile number per trainee. / यह मोबाइल नंबर दूसरे छात्र के नाम दर्ज है; हर छात्र का अलग नंबर चाहिए।"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission: completed and saved by keyboard",
+      "pass": true,
+      "detail": "row=24,PENDING,2004-01-01,2026-12-23; Application APP/TEST001/2026/00023 recorded · Principal review pending. आवेदन दर्ज हुआ · Principal review बाकी है।"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Admission saved: focus returns to the trigger when the dialog closes",
+      "pass": true,
+      "detail": "main:New admission; waited 4 ms"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Visible focus: every control reached with Tab changed its look when focused",
+      "pass": true,
+      "detail": "848 stops compared (outline, border, shadow, fill); without an indicator: none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "Visible focus: every focused control was in view and not covered",
+      "pass": true,
+      "detail": "871 stops; hidden or covered: none"
+    },
+    {
+      "caseId": "UX-001",
+      "name": "No API 5xx and no console error besides the two deliberate refusals (401 sign-in, 409 duplicate mobile)",
+      "pass": true,
+      "detail": "{\"serverErrors\":[],\"consoleErrors\":[\"Failed to load resource: the server responded with a status of 401 (Unauthorized)\",\"Failed to load resource: the server responded with a status of 409 (Conflict)\"]}"
+    }
+  ]
+}

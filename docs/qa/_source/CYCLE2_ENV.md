@@ -5,8 +5,8 @@ Working directory: `C:\xampp\htdocs\myProject\iti-erp` (Windows, PowerShell 7 `p
 ## What exists
 
 - `ITI_ERP_QA_v1.0/execution_evidence/Cycle1_Execution_Report_2026-12-22.md` — Cycle 1 report (138 Pass / 0 Fail / 74 Not Run).
-- `ITI_ERP_QA_v1.0/execution_evidence/remaining-scope-and-control-gaps.json` — the current remaining cases after Cycle 2 (4 UX cases); the Cycle 1 74-case snapshot is `Cycle1_Remaining_Scope_and_Control_Gaps.json`.
-- `ITI_ERP_QA_v1.0/execution_evidence/Cycle2_Execution_Report_2026-12-23.md` — Cycle 2 reported results (70 Pass / 0 Fail / 4 Not Run; cumulative 208 Pass / 4 Not Run; 31/33 controls Met).
+- `ITI_ERP_QA_v1.0/execution_evidence/remaining-scope-and-control-gaps.json` — the current state after Cycle 2 (no remaining case); the Cycle 1 74-case snapshot is `Cycle1_Remaining_Scope_and_Control_Gaps.json`.
+- `ITI_ERP_QA_v1.0/execution_evidence/Cycle2_Execution_Report_2026-12-23.md` — Cycle 2 reported results (74 Pass / 0 Fail; cumulative 212 Pass; 33/33 controls Met).
 - `.qa_work/rem74.json` — full case rows (Case ID, Priority, Steps, Expected Result, …) for the 74 remaining cases.
 - `.qa_work/base-z.sql` — mysqldump of disposable DB `iti_erp_test_qa2212z` AFTER:
   `schema.sql` + `seed-test-data.sql` + Principal (`qa.principal@example.test`, username `qaprincipal`, password `QaPrincipal#2026x`)
@@ -45,6 +45,13 @@ $env:APP_ENV='testing'; $env:DB_NAME='iti_erp_test_qa2212zcore'; $env:SMTP_HOST=
 Use the `pwsh` tool with `run_in_background: true`; health check: `GET http://127.0.0.1:8121/api/health`
 must show `"test_database":"<your db>"`. Use a unique port per group (see your prompt). Node `fetch` works fine in the sandbox.
 PHP CLI commands need the same `$env:DB_NAME` / `$env:APP_ENV='testing'` set in the call.
+
+## UX probes (UX-001, UX-003, UX-005, UX-006)
+
+`powershell -File docs/qa/_source/cycle2_ux_run.ps1 -Case keyboard|reflow|browsers|performance` resets its own clone, builds the
+frontend into `.qa_work/ux-dist` and serves build and API from a private Apache on port 8146 (`-DbName`, `-Port`, `-Dist`, `-Out`,
+`-NoBuild`, `-NoReset` change that). The XAMPP configuration is only read. Run one case at a time: on an 8 GB computer two browser
+runs together cause timeouts. `QA_SHOTS` sends screenshots elsewhere; `QA_LOAD_MINUTES` shortens the load for a trial only.
 
 ## Sandbox note
 

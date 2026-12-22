@@ -1,0 +1,415 @@
+{
+  "group": "ux_browsers",
+  "database": "iti_erp_test_qa2212zuxb",
+  "apiBase": "http://127.0.0.1:8149",
+  "generatedAt": "2026-12-22T23:04:08.040Z",
+  "summary": {
+    "total": 49,
+    "passed": 49,
+    "failed": 0
+  },
+  "cases": {
+    "UX-005": {
+      "pass": true,
+      "checks": 49,
+      "names": [
+        "Edge (installed): sign-in keeps the session in an HttpOnly, SameSite cookie that page scripts cannot read",
+        "Extra: older Chromium already on this computer: sign-in keeps the session in an HttpOnly, SameSite cookie that page scripts cannot read",
+        "Chrome (installed): sign-in keeps the session in an HttpOnly, SameSite cookie that page scripts cannot read",
+        "Edge (installed): a reload and a second tab stay signed in",
+        "Chrome (installed), tablet 768 x 1024 with touch: sign-in keeps the session in an HttpOnly, SameSite cookie that page scripts cannot read",
+        "Chrome (installed): a reload and a second tab stay signed in",
+        "Extra: older Chromium already on this computer: a reload and a second tab stay signed in",
+        "Chrome (installed), tablet 768 x 1024 with touch: a reload and a second tab stay signed in",
+        "Edge (installed): list and record open; the dialog holds the focus and gives it back to its button",
+        "Chrome (installed): list and record open; the dialog holds the focus and gives it back to its button",
+        "Extra: older Chromium already on this computer: list and record open; the dialog holds the focus and gives it back to its button",
+        "Chrome (installed), tablet 768 x 1024 with touch: list and record open; the dialog holds the focus and gives it back to its button",
+        "Edge (installed): admission save - completed, and the typed dates are stored unchanged",
+        "Chrome (installed): admission save - completed, and the typed dates are stored unchanged",
+        "Chrome (installed), tablet 768 x 1024 with touch: admission save - completed, and the typed dates are stored unchanged",
+        "Extra: older Chromium already on this computer: admission save - completed, and the typed dates are stored unchanged",
+        "Edge (installed): approval - completed with a provisional enrollment",
+        "Chrome (installed), tablet 768 x 1024 with touch: approval - completed with a provisional enrollment",
+        "Chrome (installed): approval - completed with a provisional enrollment",
+        "Extra: older Chromium already on this computer: approval - completed with a provisional enrollment",
+        "Edge (installed): cash payment - completed with one receipt and the chosen due date",
+        "Chrome (installed), tablet 768 x 1024 with touch: cash payment - completed with one receipt and the chosen due date",
+        "Chrome (installed): cash payment - completed with one receipt and the chosen due date",
+        "Extra: older Chromium already on this computer: cash payment - completed with one receipt and the chosen due date",
+        "Edge (installed): main exam attempt - completed with every paper and the typed dates",
+        "Chrome (installed), tablet 768 x 1024 with touch: main exam attempt - completed with every paper and the typed dates",
+        "Chrome (installed): main exam attempt - completed with every paper and the typed dates",
+        "Edge (installed): certificate draft - saved and shown again in its form",
+        "Extra: older Chromium already on this computer: main exam attempt - completed with every paper and the typed dates",
+        "Edge (installed): receipt print - opens the receipt, calls print once and gives a real printed page",
+        "Chrome (installed), tablet 768 x 1024 with touch: certificate draft - saved and shown again in its form",
+        "Chrome (installed): certificate draft - saved and shown again in its form",
+        "Chrome (installed), tablet 768 x 1024 with touch: receipt print - opens the receipt, calls print once and gives a real printed page",
+        "Edge (installed): download - the CSV template arrives complete, as UTF-8",
+        "Chrome (installed): receipt print - opens the receipt, calls print once and gives a real printed page",
+        "Edge (installed): CSRF - every save of the page carried its token and a write without it is refused",
+        "Edge (installed): no page or console error and no failed API call",
+        "Extra: older Chromium already on this computer: certificate draft - saved and shown again in its form",
+        "Chrome (installed), tablet 768 x 1024 with touch: download - the CSV template arrives complete, as UTF-8",
+        "Chrome (installed), tablet 768 x 1024 with touch: CSRF - every save of the page carried its token and a write without it is refused",
+        "Chrome (installed), tablet 768 x 1024 with touch: no page or console error and no failed API call",
+        "Chrome (installed): download - the CSV template arrives complete, as UTF-8",
+        "Chrome (installed): CSRF - every save of the page carried its token and a write without it is refused",
+        "Chrome (installed): no page or console error and no failed API call",
+        "Extra: older Chromium already on this computer: receipt print - opens the receipt, calls print once and gives a real printed page",
+        "Extra: older Chromium already on this computer: download - the CSV template arrives complete, as UTF-8",
+        "Extra: older Chromium already on this computer: CSRF - every save of the page carried its token and a write without it is refused",
+        "Extra: older Chromium already on this computer: no page or console error and no failed API call",
+        "Dates and times are written the same way in every browser"
+      ]
+    }
+  },
+  "facts": {
+    "matrix": "Chrome and Edge on Windows plus one tablet-size viewport. Decided by Claude under the user's delegation, 23-Dec-2026 IST; not a signed Product Owner approval.",
+    "notCovered": [
+      "Previous stable major of branded Chrome and Edge: not installed on this computer and not downloaded.",
+      "Firefox and Safari: not supported and not tested.",
+      "A physical tablet: the tablet run is a Chrome viewport with touch."
+    ],
+    "mode": "The installed browser programs in their headless mode with a new empty profile; the user's own browser profiles and installations were not used or changed.",
+    "browsers": [
+      {
+        "id": "chromium-older",
+        "label": "Extra: older Chromium already on this computer",
+        "version": "151.0.7922.34",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.0.0 Safari/537.36",
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        }
+      },
+      {
+        "id": "edge",
+        "label": "Edge (installed)",
+        "version": "159.0.4402.78",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0",
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        }
+      },
+      {
+        "id": "chrome-tablet",
+        "label": "Chrome (installed), tablet 768 x 1024 with touch",
+        "version": "159.0.8154.108",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "viewport": {
+          "width": 768,
+          "height": 1024
+        }
+      },
+      {
+        "id": "chrome",
+        "label": "Chrome (installed)",
+        "version": "159.0.8154.108",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        }
+      }
+    ]
+  },
+  "checks": [
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): sign-in keeps the session in an HttpOnly, SameSite cookie that page scripts cannot read",
+      "pass": true,
+      "detail": "[{\"name\":\"iti_session\",\"httpOnly\":true,\"sameSite\":\"Lax\",\"secure\":false}]"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: sign-in keeps the session in an HttpOnly, SameSite cookie that page scripts cannot read",
+      "pass": true,
+      "detail": "[{\"name\":\"iti_session\",\"httpOnly\":true,\"sameSite\":\"Lax\",\"secure\":false}]"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): sign-in keeps the session in an HttpOnly, SameSite cookie that page scripts cannot read",
+      "pass": true,
+      "detail": "[{\"name\":\"iti_session\",\"httpOnly\":true,\"sameSite\":\"Lax\",\"secure\":false}]"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): a reload and a second tab stay signed in",
+      "pass": true,
+      "detail": "http://127.0.0.1:8149/app/admissions"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: sign-in keeps the session in an HttpOnly, SameSite cookie that page scripts cannot read",
+      "pass": true,
+      "detail": "[{\"name\":\"iti_session\",\"httpOnly\":true,\"sameSite\":\"Lax\",\"secure\":false}]"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): a reload and a second tab stay signed in",
+      "pass": true,
+      "detail": "http://127.0.0.1:8149/app/admissions"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: a reload and a second tab stay signed in",
+      "pass": true,
+      "detail": "http://127.0.0.1:8149/app/admissions"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: a reload and a second tab stay signed in",
+      "pass": true,
+      "detail": "http://127.0.0.1:8149/app/admissions"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): list and record open; the dialog holds the focus and gives it back to its button",
+      "pass": true,
+      "detail": "{\"rows\":23,\"modal\":\"true\",\"focusInside\":true,\"focus\":\"BUTTON\",\"focusAfterClose\":\"View application\"}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): list and record open; the dialog holds the focus and gives it back to its button",
+      "pass": true,
+      "detail": "{\"rows\":23,\"modal\":\"true\",\"focusInside\":true,\"focus\":\"BUTTON\",\"focusAfterClose\":\"View application\"}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: list and record open; the dialog holds the focus and gives it back to its button",
+      "pass": true,
+      "detail": "{\"rows\":23,\"modal\":\"true\",\"focusInside\":true,\"focus\":\"BUTTON\",\"focusAfterClose\":\"View application\"}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: list and record open; the dialog holds the focus and gives it back to its button",
+      "pass": true,
+      "detail": "{\"rows\":23,\"modal\":\"true\",\"focusInside\":true,\"focus\":\"BUTTON\",\"focusAfterClose\":\"View application\"}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): admission save - completed, and the typed dates are stored unchanged",
+      "pass": true,
+      "detail": "2004-01-01 | 2026-12-23 | PENDING | Browser Trainee B"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): admission save - completed, and the typed dates are stored unchanged",
+      "pass": true,
+      "detail": "2004-01-01 | 2026-12-23 | PENDING | Browser Trainee A"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: admission save - completed, and the typed dates are stored unchanged",
+      "pass": true,
+      "detail": "2004-01-01 | 2026-12-23 | PENDING | Browser Trainee C"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: admission save - completed, and the typed dates are stored unchanged",
+      "pass": true,
+      "detail": "2004-01-01 | 2026-12-23 | PENDING | Browser Trainee D"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): approval - completed with a provisional enrollment",
+      "pass": true,
+      "detail": "enrollment 11"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: approval - completed with a provisional enrollment",
+      "pass": true,
+      "detail": "enrollment 12"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): approval - completed with a provisional enrollment",
+      "pass": true,
+      "detail": "enrollment 13"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: approval - completed with a provisional enrollment",
+      "pass": true,
+      "detail": "enrollment 14"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): cash payment - completed with one receipt and the chosen due date",
+      "pass": true,
+      "detail": "100.00,CASH,POSTED,RCT/TEST001/2026-27/000004 | due 2027-01-22"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: cash payment - completed with one receipt and the chosen due date",
+      "pass": true,
+      "detail": "100.00,CASH,POSTED,RCT/TEST001/2026-27/000005 | due 2027-01-22"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): cash payment - completed with one receipt and the chosen due date",
+      "pass": true,
+      "detail": "100.00,CASH,POSTED,RCT/TEST001/2026-27/000006 | due 2027-01-22"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: cash payment - completed with one receipt and the chosen due date",
+      "pass": true,
+      "detail": "100.00,CASH,POSTED,RCT/TEST001/2026-27/000007 | due 2027-01-22"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): main exam attempt - completed with every paper and the typed dates",
+      "pass": true,
+      "detail": "MAIN,PASS,2026-02-15,2026-03-01,6"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: main exam attempt - completed with every paper and the typed dates",
+      "pass": true,
+      "detail": "MAIN,PASS,2026-02-15,2026-03-01,6"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): main exam attempt - completed with every paper and the typed dates",
+      "pass": true,
+      "detail": "MAIN,PASS,2026-02-15,2026-03-01,6"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): certificate draft - saved and shown again in its form",
+      "pass": true,
+      "detail": "{\"shown\":\"DRAFT-2\",\"row\":\"NOT_ISSUED,DRAFT-2\",\"modal\":\"true\",\"focusInside\":true,\"focus\":\"BUTTON\"}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: main exam attempt - completed with every paper and the typed dates",
+      "pass": true,
+      "detail": "MAIN,PASS,2026-02-15,2026-03-01,6"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): receipt print - opens the receipt, calls print once and gives a real printed page",
+      "pass": true,
+      "detail": "{\"printCalls\":1,\"pdfBytes\":34253,\"pages\":1}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: certificate draft - saved and shown again in its form",
+      "pass": true,
+      "detail": "{\"shown\":\"DRAFT-3\",\"row\":\"NOT_ISSUED,DRAFT-3\",\"modal\":\"true\",\"focusInside\":true,\"focus\":\"BUTTON\"}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): certificate draft - saved and shown again in its form",
+      "pass": true,
+      "detail": "{\"shown\":\"DRAFT-1\",\"row\":\"NOT_ISSUED,DRAFT-1\",\"modal\":\"true\",\"focusInside\":true,\"focus\":\"BUTTON\"}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: receipt print - opens the receipt, calls print once and gives a real printed page",
+      "pass": true,
+      "detail": "{\"printCalls\":1,\"pdfBytes\":34239,\"pages\":1}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): download - the CSV template arrives complete, as UTF-8",
+      "pass": true,
+      "detail": "{\"file\":\"admission-import-template.csv\",\"bytes\":1762,\"columns\":93}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): receipt print - opens the receipt, calls print once and gives a real printed page",
+      "pass": true,
+      "detail": "{\"printCalls\":1,\"pdfBytes\":34239,\"pages\":1}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): CSRF - every save of the page carried its token and a write without it is refused",
+      "pass": true,
+      "detail": "{\"refusedWith\":403,\"writes\":5,\"withoutToken\":[]}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Edge (installed): no page or console error and no failed API call",
+      "pass": true,
+      "detail": "{\"console\":[],\"api\":[]}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: certificate draft - saved and shown again in its form",
+      "pass": true,
+      "detail": "{\"shown\":\"DRAFT-4\",\"row\":\"NOT_ISSUED,DRAFT-4\",\"modal\":\"true\",\"focusInside\":true,\"focus\":\"BUTTON\"}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: download - the CSV template arrives complete, as UTF-8",
+      "pass": true,
+      "detail": "{\"file\":\"admission-import-template.csv\",\"bytes\":1762,\"columns\":93}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: CSRF - every save of the page carried its token and a write without it is refused",
+      "pass": true,
+      "detail": "{\"refusedWith\":403,\"writes\":5,\"withoutToken\":[]}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed), tablet 768 x 1024 with touch: no page or console error and no failed API call",
+      "pass": true,
+      "detail": "{\"console\":[],\"api\":[]}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): download - the CSV template arrives complete, as UTF-8",
+      "pass": true,
+      "detail": "{\"file\":\"admission-import-template.csv\",\"bytes\":1762,\"columns\":93}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): CSRF - every save of the page carried its token and a write without it is refused",
+      "pass": true,
+      "detail": "{\"refusedWith\":403,\"writes\":5,\"withoutToken\":[]}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Chrome (installed): no page or console error and no failed API call",
+      "pass": true,
+      "detail": "{\"console\":[],\"api\":[]}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: receipt print - opens the receipt, calls print once and gives a real printed page",
+      "pass": true,
+      "detail": "{\"printCalls\":1,\"pdfBytes\":34235,\"pages\":1}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: download - the CSV template arrives complete, as UTF-8",
+      "pass": true,
+      "detail": "{\"file\":\"admission-import-template.csv\",\"bytes\":1762,\"columns\":93}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: CSRF - every save of the page carried its token and a write without it is refused",
+      "pass": true,
+      "detail": "{\"refusedWith\":403,\"writes\":5,\"withoutToken\":[]}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Extra: older Chromium already on this computer: no page or console error and no failed API call",
+      "pass": true,
+      "detail": "{\"console\":[],\"api\":[]}"
+    },
+    {
+      "caseId": "UX-005",
+      "name": "Dates and times are written the same way in every browser",
+      "pass": true,
+      "detail": "{\"edge\":{\"cells\":[\"RCT/TEST001/2026-27/000007\",\"2026-12-23 04:33 IST\"],\"receiptDate\":\"26-27/000007\"},\"chrome-tablet\":{\"cells\":[\"RCT/TEST001/2026-27/000007\",\"2026-12-23 04:33 IST\"],\"receiptDate\":\"26-27/000007\"},\"chrome\":{\"cells\":[\"RCT/TEST001/2026-27/000007\",\"2026-12-23 04:33 IST\"],\"receiptDate\":\"26-27/000007\"},\"chromium-older\":{\"cells\":[\"RCT/TEST001/2026-27/000007\",\"2026-12-23 04:33 IST\"],\"receiptDate\":\"26-27/000007\"}}"
+    }
+  ]
+}

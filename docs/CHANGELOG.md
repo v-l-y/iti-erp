@@ -2,6 +2,15 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 23 December 2026 — Keyboard, small-screen, slow-connection and simultaneous-work fixes
+
+- **Keyboard:** the first Tab stop of every workspace page is "Skip to main content". When a form closes, is discarded, is saved or is refused by the server, the focus goes back to the button that opened it or to the error message, and a focused control no longer hides under the top bar.
+- **Small screens:** the Actions column of a register scrolls with the table below 992 px instead of covering it; the marks fields of the exam form no longer overlap; long buttons wrap inside the admission form.
+- **Searched lists:** the whole list arriving late no longer replaces the result of a search.
+- **Record payment:** posting before the charges of the account have loaded waits for them instead of saying that the amount is more than the outstanding charges.
+- **Work at the same moment:** saving an admission no longer makes a payment, result or approval of another trainee fail with a server error. Finding the next application, payment or receipt number locks only that number, not every record of the institute.
+- **QA:** Cycle 2 is complete (212 of 212 cases Pass, 33 of 33 controls Met). Production Go/No-Go remains NOT APPROVED.
+
 ## 22 December 2026 — Batch and Course Year plan review fixes
 
 - **Seeded calendars:** the test seed's 2025 and 2026 REGULAR intakes now each cover one course year (ending 29 May 2026 and 29 May 2027). Previously they carried the whole two-year span, so a two-year trade's First Year plan ended a year too late and activating the next session's REGULAR intake was refused with `COURSE_YEAR_SEQUENCE_INVALID`.

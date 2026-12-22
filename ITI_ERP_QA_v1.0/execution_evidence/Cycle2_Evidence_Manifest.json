@@ -3,69 +3,71 @@
   "date": "2026-12-23",
   "database_server": "MariaDB 10.4.32 port 3307",
   "php": "8.3.33",
-  "candidate": "b362565 baseline + uncommitted QA working-tree fixes (AdmissionForm.php, AdmissionReview.php, ExaminationApi.php, frontend/tests/e2e-api.mjs)",
+  "candidate": "Groups acad_adm, core, exam, fees, student_ops: b362565 + the fixes later committed in c60289e; UX groups: c60289e + the screen fixes committed in 482c9a7; ux_browsers and ux_performance also with the numbering fix committed in df837e4",
   "provenance": {
     "baselineCommit": "b362565",
-    "workingTreeState": "dirty at evidence capture; QA fixes in AdmissionForm.php, AdmissionReview.php and ExaminationApi.php were uncommitted when the probes ran",
+    "workingTreeState": "The probes ran before their fixes were committed; the first five groups match c60289e and the UX groups match 482c9a7 and df837e4",
     "evidenceJsonFields": "The Cycle 2 evidence JSON files record group, database, generatedAt, summary, checks and cases; they do not embed a commit or candidate field. Candidate provenance is recorded here and in Cycle2_Execution_Report_2026-12-23.md.",
     "isolation": "Each group ran against its own disposable local clone (iti_erp_test_qa2212z*) reset from .qa_work/base-z.sql where applicable; synthetic records only; no production data or system accessed.",
-    "rerunNote": "cycle2_acad_adm_run2.json supersedes the retired incomplete cycle2_acad_adm_run1.json after ADM-031 HTML-escape assertion and ADM-036 subject-marks fixture corrections; complete 41/41 rerun."
+    "rerunNote": "cycle2_acad_adm_run2.json supersedes the retired incomplete cycle2_acad_adm_run1.json after ADM-031 HTML-escape assertion and ADM-036 subject-marks fixture corrections; complete 41/41 rerun.",
+    "uxNote": "The browser matrix and the performance limits were decided by Claude under the user's delegation, 23-Dec-2026 IST, before the measurements; they are not a signed Product Owner approval."
   },
   "result": {
     "cycle2RemainingScope": 74,
-    "cycle2Executed": 70,
-    "cycle2Passed": 70,
+    "cycle2Executed": 74,
+    "cycle2Passed": 74,
     "cycle2Failed": 0,
-    "cycle2NotRun": 4,
+    "cycle2NotRun": 0,
     "cycle2ByPriority": {
       "P1": {
-        "Pass": 61,
-        "NotRun": 1
+        "Pass": 62
       },
       "P2": {
-        "Pass": 9,
-        "NotRun": 3
+        "Pass": 12
       }
     },
     "checks": {
-      "total": 188,
-      "passed": 188,
+      "total": 412,
+      "passed": 412,
       "failed": 0
     },
     "cumulative": {
       "total": 212,
-      "Pass": 208,
+      "Pass": 212,
       "Fail": 0,
-      "NotRun": 4,
+      "NotRun": 0,
       "byPriority": {
         "P0": {
           "Pass": 115
         },
         "P1": {
-          "Pass": 81,
-          "NotRun": 1
+          "Pass": 82
         },
         "P2": {
-          "Pass": 12,
-          "NotRun": 3
+          "Pass": 15
         }
       }
     },
     "controls": {
-      "Met": 31,
-      "Partial": 2,
-      "partialControls": [
-        "RC-23",
-        "RC-32"
-      ]
+      "Met": 33,
+      "Partial": 0,
+      "partialControls": []
     },
-    "notRunCases": [
-      "UX-001",
-      "UX-003",
-      "UX-005",
-      "UX-006"
-    ],
-    "openDefects": []
+    "notRunCases": [],
+    "openDefects": [],
+    "fixedDefects": [
+      "QA-C2-001",
+      "QA-C2-002",
+      "QA-C2-003",
+      "QA-C2-004",
+      "QA-C2-005",
+      "QA-C2-006",
+      "QA-C2-007",
+      "QA-C2-008",
+      "QA-C2-009",
+      "QA-C2-010",
+      "QA-C2-011"
+    ]
   },
   "groups": [
     {
@@ -117,12 +119,52 @@
       "checks": 15,
       "passed": 15,
       "failed": 0
+    },
+    {
+      "group": "ux_keyboard",
+      "file": "cycle2_ux_keyboard_run1.json",
+      "database": "iti_erp_test_qa2212zux",
+      "generatedAt": "2026-12-22T23:30:41.409Z",
+      "cases": 1,
+      "checks": 47,
+      "passed": 47,
+      "failed": 0
+    },
+    {
+      "group": "ux_reflow",
+      "file": "cycle2_ux_reflow_run1.json",
+      "database": "iti_erp_test_qa2212zuxdev",
+      "generatedAt": "2026-12-22T22:31:39.517Z",
+      "cases": 1,
+      "checks": 115,
+      "passed": 115,
+      "failed": 0
+    },
+    {
+      "group": "ux_browsers",
+      "file": "cycle2_ux_browsers_run1.json",
+      "database": "iti_erp_test_qa2212zuxb",
+      "generatedAt": "2026-12-22T23:04:08.040Z",
+      "cases": 1,
+      "checks": 49,
+      "passed": 49,
+      "failed": 0
+    },
+    {
+      "group": "ux_performance",
+      "file": "cycle2_ux_performance_run1.json",
+      "database": "iti_erp_test_qa2212zup",
+      "generatedAt": "2026-12-22T23:27:31.143Z",
+      "cases": 1,
+      "checks": 13,
+      "passed": 13,
+      "failed": 0
     }
   ],
   "decision": {
-    "cycle2Status": "Executed for 70/74 remaining P1/P2 cases; 70 Pass, 0 Fail, 4 UX Not Run; no Cycle 2 product defects",
+    "cycle2Status": "Executed for 74/74 remaining P1/P2 cases; 74 Pass, 0 Fail; 11 product defects found, fixed and retested",
     "productionGoNoGo": "NOT APPROVED",
-    "note": "Cycle1 conditional approvals covered Cycle1 closure only. Cycle2 has no production sign-off; UX-001/003/005/006, production operational rehearsal/master pre-check and a separate production decision remain required."
+    "note": "Cycle1 conditional approvals covered Cycle1 closure only. Cycle2 has no production sign-off; human sign-offs, production operational rehearsal/master pre-check and a separate production decision remain required. The browser matrix and the performance limits were decided by Claude under the user's delegation, 23-Dec-2026 IST, before the measurements; they are not a signed Product Owner approval."
   },
   "evidenceFiles": [
     {
@@ -152,45 +194,165 @@
     },
     {
       "name": "Cycle2_Execution_Report_2026-12-23.md",
-      "bytes": 6700,
-      "sha256": "38ab4d60ffd879dafa5f370517d99a372f8a49ff1950fd0371a7856a9be5eebe"
+      "bytes": 14850,
+      "sha256": "ebade3d991b47bdcd5c270945dc3a37bdcf951bd81afa61c42d85b3a0e549169"
     },
     {
       "name": "remaining-scope-and-control-gaps.json",
-      "bytes": 23415,
-      "sha256": "4846a25be5069eabff0cea96dfe5a35c74d86c0286d9dd117b7cbb2b6bbdb090"
+      "bytes": 25767,
+      "sha256": "72f33f8a81152afbcd76d48f64a8f726e74b091cebcab3567430f973239f7c1d"
     },
     {
       "name": "Cycle1_Remaining_Scope_and_Control_Gaps.json",
       "bytes": 59486,
       "sha256": "e0921be27298c5bb9a55f0b8b794fb7e1c17873d13c4d6bb920e33346bba8b23"
+    },
+    {
+      "name": "cycle2_ux_browsers_run1.json",
+      "bytes": 20630,
+      "sha256": "7b26cfb38b40489b01a757a76af56199f6fbf8d726867c0e5cf79d39088626e4"
+    },
+    {
+      "name": "cycle2_ux_keyboard_before.json",
+      "bytes": 16201,
+      "sha256": "b6fc01911389fd68b9ddbdc055a4cd03796610adf2b380b8f18db212ee7b00f2"
+    },
+    {
+      "name": "cycle2_ux_keyboard_run1.json",
+      "bytes": 18360,
+      "sha256": "65cf136b7c7e57cda58d13031e229e4a3cfbbc9e5cf8d4ec0231ced47eeb5098"
+    },
+    {
+      "name": "cycle2_ux_performance_before.json",
+      "bytes": 18161,
+      "sha256": "7ff67fed3534c1d30df16efef9762c1ce9ce5aa994462fb165b90e568a8ae835"
+    },
+    {
+      "name": "cycle2_ux_performance_run1.json",
+      "bytes": 16728,
+      "sha256": "8c69ea852a0d2a215d2baa552715802c55f6e031b7cc5cedecc5dd0f3090de9d"
+    },
+    {
+      "name": "cycle2_ux_reflow_before.json",
+      "bytes": 52364,
+      "sha256": "9df7af72595b610a74ffc5ebee0c51ca833137b48061d78e988c668a8e33baa8"
+    },
+    {
+      "name": "cycle2_ux_reflow_run1.json",
+      "bytes": 48578,
+      "sha256": "9a617f04f60d2c5bddbdcf9f90d2884c2423241df0a949411fdb9e940d27d4c9"
+    },
+    {
+      "name": "ux001-admission-error-summary.png",
+      "bytes": 128688,
+      "sha256": "cbea1340e606df97f0a6768448d9b4f982fe6e725e952d9248b270b06b43105d"
+    },
+    {
+      "name": "ux001-admission-filled.png",
+      "bytes": 117798,
+      "sha256": "3af36e12cd14adf36c132d84dbf2ad784b1d1b06afc09a3e26af0508f7bd700d"
+    },
+    {
+      "name": "ux001-approval.png",
+      "bytes": 94423,
+      "sha256": "c1d7a0f6b130587352f1896194eff4b2a3d2abc8f238657644de3f267fa282c3"
+    },
+    {
+      "name": "ux001-exam.png",
+      "bytes": 93799,
+      "sha256": "2d7770a0c4b39cfa52eb76c8c030b45e2c0f2e344b4e2e7618a4b0bbc352e62c"
+    },
+    {
+      "name": "ux001-login-focus.png",
+      "bytes": 50723,
+      "sha256": "880c1f0bd6850bedc2c32e94f8935ed3226e055d9fa5600eb3004e19f6cdc8fd"
+    },
+    {
+      "name": "ux001-payment.png",
+      "bytes": 79595,
+      "sha256": "362335d7928de05f5beaef62d1f36dc5e2cd77e552c48748d0dd463539012c27"
+    },
+    {
+      "name": "ux001-skip-link.png",
+      "bytes": 99887,
+      "sha256": "698f002921e36c120a1f1fc6a244c6784007cbb4540ebd546971492895cc4355"
+    },
+    {
+      "name": "ux003-320-admission-form-error.png",
+      "bytes": 40406,
+      "sha256": "a54629352b291d77a5981332edd38a9fb84f7399b115690f536e2ae28fcc4120"
+    },
+    {
+      "name": "ux003-320-admission-register.png",
+      "bytes": 32110,
+      "sha256": "e082f49515051d59bf539b250ce31724c9154687b3b14f1fd21d0512ac6fdb15"
+    },
+    {
+      "name": "ux003-320-menu.png",
+      "bytes": 20964,
+      "sha256": "c66d908a883ae5291064f53c86abe7ca3cd781767bcd98af5bfc890c1699251a"
+    },
+    {
+      "name": "ux003-400-payment-form-error.png",
+      "bytes": 42586,
+      "sha256": "20ade89acdd1d07c250abdf5d734535c2ef3389255b1bcbab3368492a31bced0"
+    },
+    {
+      "name": "ux003-tablet-exam-form-error.png",
+      "bytes": 52755,
+      "sha256": "0a6b1b766fe1bc87d271c2dc4ff1817dbf8f67ebd70cf1f278aba8e84a3d577e"
+    },
+    {
+      "name": "ux003-tablet-fee-accounts.png",
+      "bytes": 93729,
+      "sha256": "e2dd3ff9b1bab9c08db01723d6391b83559c933f2778f07bb26015d3b375d0c6"
+    },
+    {
+      "name": "ux003-zoom200-admission-form-error.png",
+      "bytes": 105856,
+      "sha256": "09623384c81625762f59350a112fabcc14fd0cbe65e190fec54bf35fc28f236e"
+    },
+    {
+      "name": "ux005-chrome-payment.png",
+      "bytes": 110923,
+      "sha256": "efb7509fb6b6970ac43019798749e3ddfec1ebc73b3b6cac076b7a7a275f6c59"
+    },
+    {
+      "name": "ux005-chrome-tablet-payment.png",
+      "bytes": 84715,
+      "sha256": "c2c9d2c4aef9b0837ed11a2dedc6037be0db4f345d277bebb5a4df8265eab117"
+    },
+    {
+      "name": "ux005-edge-payment.png",
+      "bytes": 110667,
+      "sha256": "37ff17bc48783c1b30678713c9d8cd77d0190336cf103fcb38f5b812e8899e39"
     }
   ],
   "deliverables": [
     {
       "name": "ITI_ERP_QA_v1.0/ITI_ERP_Execution_Record_Cycle2_2026-12-23.xlsx",
-      "bytes": 174996,
-      "sha256": "6eef86dec29993215753578000bda88bba0a55ff7b92fd22a6a22fd34ea97d21"
+      "bytes": 180852,
+      "sha256": "b524bf7338e977ef397e6f2c28192dee8d110c434c8c4b976afa5574e7b8b785"
     },
     {
       "name": "ITI_ERP_QA_v1.0/Cycle2_Case_Outcomes_2026-12-23.csv",
-      "bytes": 26196,
-      "sha256": "c4810195019ae17d53e5537941acbee9b6af61d32f2e3da1a24ae6cf92dd7399"
+      "bytes": 49261,
+      "sha256": "bff05889cd98fa9238d7bb06fbd92dffff345f52b641c14bc56ba6b461686152"
     },
     {
       "name": "ITI_ERP_QA_v1.0/README.md",
-      "bytes": 10838,
-      "sha256": "648e35a4158da0b649ff736a6d9e378a5c8a8aa98ec7953ac4d36b95da613e23"
+      "bytes": 10960,
+      "sha256": "a1be652739343e7f05c5dfcfd311ca9b609fe9ec1d983a1904154bd533a30bf0"
     },
     {
       "name": "docs/qa/README.md",
-      "bytes": 1949,
-      "sha256": "b83ec3cafc2bdf6b8b0323bfd2a773c674b9b4cf1d5b10276f491c6fc007d60f"
+      "bytes": 2097,
+      "sha256": "38cbac5cb34ed40bfa16e6a3be1ba80b612fcbfca23491c7460bfc5870f1964f"
     },
     {
       "name": "docs/qa/_source/apply_cycle2_results.py",
-      "bytes": 16005,
-      "sha256": "f5f0806f59b9748bb343478a791062eda787ea11bb6672a9362adb99b3e19975"
+      "bytes": 23440,
+      "sha256": "5b852411389994049174b59a3fe394665c4ab51b9182cab7e8005e6b654176f3"
     },
     {
       "name": "docs/qa/_source/cycle2_acad_adm_probe.mjs",
@@ -244,8 +406,53 @@
     },
     {
       "name": "docs/qa/_source/CYCLE2_ENV.md",
-      "bytes": 6448,
-      "sha256": "c1e7c1bed2991309c3ee1b056eb3803a38f0825fe4c9566fabec95e29a1d5647"
+      "bytes": 6984,
+      "sha256": "f16d778f074c2aee48397296761fe4776d48d7dc267ee687d6adb7b14f54df87"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_ux_browsers_probe.mjs",
+      "bytes": 11242,
+      "sha256": "fb6b5b9dc4c54831d631194b94195d951451d672db00b44063ddebc424438fee"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_ux_dataset.mjs",
+      "bytes": 9971,
+      "sha256": "315a6962f45a760d26d9a4660b4b19ffead3b7b6166b09c0176134c2f6e3e8e9"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_ux_journey.mjs",
+      "bytes": 8918,
+      "sha256": "07817cbdeaed47a30206878bc94e38eaac46504f63f4ac429166ce26689e1ee4"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_ux_keyboard_probe.mjs",
+      "bytes": 26864,
+      "sha256": "7377e0c77720f15988dcf93158c90232cd6412f247ac167736d9a2cf153dc857"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_ux_keys.mjs",
+      "bytes": 6424,
+      "sha256": "e3846fc70a8af75108ab5aa39e8ba37d8c412efa525349b3576cdc20bf91d5ff"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_ux_lib.mjs",
+      "bytes": 6035,
+      "sha256": "948a3a949300c9971fb8ae77ed044998a9e384af4461819fd00c8b18d3b8b24b"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_ux_performance_probe.mjs",
+      "bytes": 18420,
+      "sha256": "a69a04f3da8d919fed05dbcb9f3e60adc9a0f4ca408f03eec6bb776a7220bb4c"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_ux_reflow_probe.mjs",
+      "bytes": 12592,
+      "sha256": "ea61e728fef07dd85c4ca6db137939712b8a0b0368bd9ef7241fa6cdd29f1f2e"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_ux_run.ps1",
+      "bytes": 6144,
+      "sha256": "703ef967f2665fc9555cb03b16072dcc8a2f6d6e62f63619d21f5a9700b22f92"
     }
   ]
 }

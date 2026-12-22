@@ -1,0 +1,554 @@
+{
+  "group": "ux_performance",
+  "database": "iti_erp_test_qa2212zup",
+  "apiBase": "http://127.0.0.1:8150",
+  "generatedAt": "2026-12-22T23:27:31.143Z",
+  "summary": {
+    "total": 13,
+    "passed": 13,
+    "failed": 0
+  },
+  "cases": {
+    "UX-006": {
+      "pass": true,
+      "checks": 13,
+      "names": [
+        "One user: 40 calls of each critical API path all succeed",
+        "One user: API P95 under 1000 ms on every critical path",
+        "One user: critical page ready under 3000 ms (P95 of 30 openings)",
+        "Every page opening got ready, alone and during the load",
+        "20 users worked for at least 15 minutes with reads and writes",
+        "20 users: no API 5xx, no timeout and no refused call",
+        "20 users: API P95 under 1000 ms on every path",
+        "20 users: critical page ready under 3000 ms (P95)",
+        "No deadlock and no lock timeout in the database during the load",
+        "Recovery: right after the load one user gets the list within the limit again",
+        "Every confirmed write is in the database exactly once",
+        "Money, numbers and seats agree after the load (every count is 0)",
+        "The web server log has no PHP error"
+      ]
+    }
+  },
+  "facts": {
+    "dataset": {
+      "students": 1845,
+      "admissions": 1847,
+      "enrollments": 922,
+      "batches": 117,
+      "student_fee_accounts": 916,
+      "student_fee_charges": 1832,
+      "fee_payments": 915,
+      "fee_receipts": 915,
+      "student_fee_ledger_entries": 2748,
+      "student_exam_attempts": 457,
+      "student_exam_subject_results": 1828,
+      "users": 17
+    },
+    "limits": {
+      "apiP95Ms": 1000,
+      "pageReadyP95Ms": 3000,
+      "users": 20,
+      "minutes": 15,
+      "decidedBy": "Claude under the user's delegation, 23-Dec-2026 IST, before any UX-006 measurement; not a signed Product Owner approval"
+    },
+    "setup": {
+      "computer": "Intel(R) Core(TM) i5-1035G1 CPU @ 1.00GHz, 8 threads, 8 GB RAM, Windows 10 Home Single Language",
+      "server": "Separate Apache 2.4.58 (64 threads) with PHP 8.3.33 as a module and no opcache, production frontend build, one origin; XAMPP configuration not changed",
+      "database": "MariaDB 10.4.32-MariaDB of the local XAMPP with its default settings (innodb_buffer_pool_size 16 MB)",
+      "client": "Load generator, browser, web server and database share this one computer; no network delay",
+      "freeMemoryMbAtStart": 1063
+    },
+    "profile": {
+      "users": 20,
+      "minutes": 15,
+      "thinkTimeMs": [
+        1000,
+        3000
+      ],
+      "sessions": "5 sessions of the Principal and 15 Administrator accounts",
+      "mix": "reads 80%: admission list 20, admission detail 10, fee-account list 12, fee-account detail 8, receipts 8, enrollments 6, exam records 6, batches 5, dashboard 5; writes 20%: admission 6, payment 7 (half cash), result 4, approval 3 (Principal; an Administrator saves an admission instead)"
+    },
+    "singleUserApi": {
+      "admission list": {
+        "n": 40,
+        "p50": 180,
+        "p95": 221,
+        "p99": 227,
+        "max": 227
+      },
+      "admission search": {
+        "n": 40,
+        "p50": 122,
+        "p95": 156,
+        "p99": 174,
+        "max": 174
+      },
+      "admission detail": {
+        "n": 40,
+        "p50": 105,
+        "p95": 131,
+        "p99": 140,
+        "max": 140
+      },
+      "fee-account list": {
+        "n": 40,
+        "p50": 121,
+        "p95": 154,
+        "p99": 173,
+        "max": 173
+      },
+      "fee-account detail": {
+        "n": 40,
+        "p50": 118,
+        "p95": 155,
+        "p99": 161,
+        "max": 161
+      },
+      "receipt list": {
+        "n": 40,
+        "p50": 114,
+        "p95": 142,
+        "p99": 162,
+        "max": 162
+      },
+      "enrollment list": {
+        "n": 40,
+        "p50": 139,
+        "p95": 163,
+        "p99": 177,
+        "max": 177
+      },
+      "exam records": {
+        "n": 40,
+        "p50": 130,
+        "p95": 161,
+        "p99": 165,
+        "max": 165
+      },
+      "batch list": {
+        "n": 40,
+        "p50": 115,
+        "p95": 153,
+        "p99": 162,
+        "max": 162
+      },
+      "dashboard": {
+        "n": 40,
+        "p50": 146,
+        "p95": 180,
+        "p99": 202,
+        "max": 202
+      },
+      "admission save": {
+        "n": 40,
+        "p50": 114,
+        "p95": 131,
+        "p99": 161,
+        "max": 161
+      },
+      "approval": {
+        "n": 40,
+        "p50": 108,
+        "p95": 142,
+        "p99": 146,
+        "max": 146
+      },
+      "payment UPI": {
+        "n": 40,
+        "p50": 104,
+        "p95": 150,
+        "p99": 179,
+        "max": 179
+      },
+      "payment cash": {
+        "n": 40,
+        "p50": 114,
+        "p95": 138,
+        "p99": 161,
+        "max": 161
+      },
+      "result entry": {
+        "n": 40,
+        "p50": 97,
+        "p95": 135,
+        "p99": 149,
+        "max": 149
+      }
+    },
+    "hangingPages": [],
+    "singleUserPages": {
+      "Overview": {
+        "n": 30,
+        "p50": 672,
+        "p95": 773,
+        "p99": 822,
+        "max": 822
+      },
+      "Admission register": {
+        "n": 30,
+        "p50": 1086,
+        "p95": 1166,
+        "p99": 1265,
+        "max": 1265
+      },
+      "Admission review": {
+        "n": 30,
+        "p50": 982,
+        "p95": 1117,
+        "p99": 1133,
+        "max": 1133
+      },
+      "Enrollment register": {
+        "n": 30,
+        "p50": 1054,
+        "p95": 1167,
+        "p99": 1300,
+        "max": 1300
+      },
+      "Fee accounts": {
+        "n": 30,
+        "p50": 901,
+        "p95": 1017,
+        "p99": 1034,
+        "max": 1034
+      },
+      "Receipt register": {
+        "n": 30,
+        "p50": 1067,
+        "p95": 1398,
+        "p99": 1401,
+        "max": 1401
+      },
+      "Exam register": {
+        "n": 30,
+        "p50": 1034,
+        "p95": 1316,
+        "p99": 1344,
+        "max": 1344
+      },
+      "Admission details dialog": {
+        "n": 30,
+        "p50": 243,
+        "p95": 359,
+        "p99": 491,
+        "max": 491
+      }
+    },
+    "loadStarted": "2026-12-22T23:11:53.429Z",
+    "load": {
+      "minutes": 15.05,
+      "requests": 8223,
+      "requestsPerSecond": 9.1,
+      "savedWrites": {
+        "admission": 684,
+        "approval": 59,
+        "payment": 582,
+        "result": 307
+      },
+      "all": {
+        "n": 8223,
+        "p50": 168,
+        "p95": 278,
+        "p99": 350,
+        "max": 674
+      },
+      "byPath": {
+        "admission search": {
+          "n": 466,
+          "p50": 173,
+          "p95": 258,
+          "p99": 340,
+          "max": 442
+        },
+        "admission list": {
+          "n": 1118,
+          "p50": 218,
+          "p95": 329,
+          "p99": 403,
+          "max": 674
+        },
+        "fee-account list": {
+          "n": 1016,
+          "p50": 166,
+          "p95": 255,
+          "p99": 311,
+          "max": 590
+        },
+        "payment cash": {
+          "n": 259,
+          "p50": 157,
+          "p95": 225,
+          "p99": 305,
+          "max": 429
+        },
+        "exam records": {
+          "n": 507,
+          "p50": 195,
+          "p95": 271,
+          "p99": 340,
+          "max": 429
+        },
+        "dashboard": {
+          "n": 417,
+          "p50": 214,
+          "p95": 313,
+          "p99": 448,
+          "max": 519
+        },
+        "admission detail": {
+          "n": 813,
+          "p50": 123,
+          "p95": 174,
+          "p99": 215,
+          "max": 316
+        },
+        "receipt list": {
+          "n": 635,
+          "p50": 160,
+          "p95": 232,
+          "p99": 324,
+          "max": 470
+        },
+        "fee-account detail": {
+          "n": 660,
+          "p50": 156,
+          "p95": 233,
+          "p99": 335,
+          "max": 431
+        },
+        "enrollment list": {
+          "n": 518,
+          "p50": 192,
+          "p95": 292,
+          "p99": 356,
+          "max": 449
+        },
+        "batch list": {
+          "n": 441,
+          "p50": 157,
+          "p95": 229,
+          "p99": 305,
+          "max": 389
+        },
+        "payment UPI": {
+          "n": 323,
+          "p50": 154,
+          "p95": 240,
+          "p99": 313,
+          "max": 462
+        },
+        "result entry": {
+          "n": 307,
+          "p50": 130,
+          "p95": 185,
+          "p99": 212,
+          "max": 292
+        },
+        "admission save": {
+          "n": 684,
+          "p50": 155,
+          "p95": 227,
+          "p99": 335,
+          "max": 429
+        },
+        "approval": {
+          "n": 59,
+          "p50": 137,
+          "p95": 215,
+          "p99": 308,
+          "max": 308
+        }
+      },
+      "pages": {
+        "Overview": {
+          "n": 48,
+          "p50": 910,
+          "p95": 1194,
+          "p99": 1307,
+          "max": 1307
+        },
+        "Admission register": {
+          "n": 47,
+          "p50": 1226,
+          "p95": 1662,
+          "p99": 2005,
+          "max": 2005
+        },
+        "Admission review": {
+          "n": 47,
+          "p50": 1146,
+          "p95": 1601,
+          "p99": 1856,
+          "max": 1856
+        },
+        "Enrollment register": {
+          "n": 47,
+          "p50": 1306,
+          "p95": 1717,
+          "p99": 1841,
+          "max": 1841
+        },
+        "Fee accounts": {
+          "n": 47,
+          "p50": 1041,
+          "p95": 1481,
+          "p99": 1669,
+          "max": 1669
+        },
+        "Receipt register": {
+          "n": 47,
+          "p50": 1298,
+          "p95": 1765,
+          "p99": 1963,
+          "max": 1963
+        },
+        "Exam register": {
+          "n": 47,
+          "p50": 1203,
+          "p95": 1503,
+          "p99": 1859,
+          "max": 1859
+        }
+      },
+      "p95ByMinute": [
+        255,
+        258,
+        332,
+        321,
+        310,
+        342,
+        231,
+        233,
+        240,
+        244,
+        247,
+        247,
+        253,
+        246,
+        251,
+        176
+      ],
+      "errors": 0,
+      "errorRatePercent": 0,
+      "freeMemoryMbAtEnd": 809
+    },
+    "database": {
+      "deadlocks": 0,
+      "lockTimeouts": 0,
+      "rowLockWaits": 103,
+      "rowLockWaitMsTotal": 1722,
+      "longestRowLockMs": 1712,
+      "slowQueries": 0,
+      "abortedClients": 0,
+      "mostConnections": 24,
+      "note": "Counters of the whole local MariaDB server during the load"
+    },
+    "afterLoad": {
+      "n": 30,
+      "p50": 170,
+      "p95": 213,
+      "p99": 217,
+      "max": 217
+    },
+    "bottlenecks": {
+      "signInOneByOne": {
+        "n": 30,
+        "p50": 563,
+        "p95": 705,
+        "p99": 712,
+        "max": 712
+      },
+      "signIn8AtTheSameMoment": {
+        "signedIn": 8,
+        "refused429": 0,
+        "longestMs": 3886
+      },
+      "signIn20AtTheSameMoment": {
+        "signedIn": 11,
+        "refused429": 9,
+        "longestMs": 5482
+      },
+      "unpagedLists": "The enrollment and exam-record lists answer with every record of the institute in one response"
+    }
+  },
+  "checks": [
+    {
+      "caseId": "UX-006",
+      "name": "One user: 40 calls of each critical API path all succeed",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "One user: API P95 under 1000 ms on every critical path",
+      "pass": true,
+      "detail": "{\"admission list\":\"P50 180 / P95 221 / P99 227\",\"admission search\":\"P50 122 / P95 156 / P99 174\",\"admission detail\":\"P50 105 / P95 131 / P99 140\",\"fee-account list\":\"P50 121 / P95 154 / P99 173\",\"fee-account detail\":\"P50 118 / P95 155 / P99 161\",\"receipt list\":\"P50 114 / P95 142 / P99 162\",\"enrollment list\":\"P50 139 / P95 163 / P99 177\",\"exam records\":\"P50 130 / P95 161 / P99 165\",\"batch list\":\"P50 115 / P95 153 / P99 162\",\"dashboard\":\"P50 146 / P95 180 / P99 202\",\"admission save\":\"P50 114 / P95 131 / P99 161\",\"approval\":\"P50 108 / P95 142 / P99 146\",\"payment UPI\":\"P50 104 / P95 150 / P99 179\",\"payment cash\":\"P50 114 / P95 138 / P99 161\",\"result entry\":\"P50 97 / P95 135 / P99 149\"}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "One user: critical page ready under 3000 ms (P95 of 30 openings)",
+      "pass": true,
+      "detail": "{\"Overview\":\"P50 672 / P95 773 / P99 822\",\"Admission register\":\"P50 1086 / P95 1166 / P99 1265\",\"Admission review\":\"P50 982 / P95 1117 / P99 1133\",\"Enrollment register\":\"P50 1054 / P95 1167 / P99 1300\",\"Fee accounts\":\"P50 901 / P95 1017 / P99 1034\",\"Receipt register\":\"P50 1067 / P95 1398 / P99 1401\",\"Exam register\":\"P50 1034 / P95 1316 / P99 1344\",\"Admission details dialog\":\"P50 243 / P95 359 / P99 491\"}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "Every page opening got ready, alone and during the load",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "20 users worked for at least 15 minutes with reads and writes",
+      "pass": true,
+      "detail": "{\"minutes\":15.05,\"requests\":8223,\"perSecond\":9.1,\"savedWrites\":{\"admission\":684,\"approval\":59,\"payment\":582,\"result\":307}}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "20 users: no API 5xx, no timeout and no refused call",
+      "pass": true,
+      "detail": "{\"errors\":0,\"first\":[]}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "20 users: API P95 under 1000 ms on every path",
+      "pass": true,
+      "detail": "{\"admission search\":\"n 466 P50 173 / P95 258 / P99 340\",\"admission list\":\"n 1118 P50 218 / P95 329 / P99 403\",\"fee-account list\":\"n 1016 P50 166 / P95 255 / P99 311\",\"payment cash\":\"n 259 P50 157 / P95 225 / P99 305\",\"exam records\":\"n 507 P50 195 / P95 271 / P99 340\",\"dashboard\":\"n 417 P50 214 / P95 313 / P99 448\",\"admission detail\":\"n 813 P50 123 / P95 174 / P99 215\",\"receipt list\":\"n 635 P50 160 / P95 232 / P99 324\",\"fee-account detail\":\"n 660 P50 156 / P95 233 / P99 335\",\"enrollment list\":\"n 518 P50 192 / P95 292 / P99 356\",\"batch list\":\"n 441 P50 157 / P95 229 / P99 305\",\"payment UPI\":\"n 323 P50 154 / P95 240 / P99 313\",\"result entry\":\"n 307 P50 130 / P95 185 / P99 212\",\"admission save\":\"n 684 P50 155 / P95 227 / P99 335\",\"approval\":\"n 59 P50 137 / P95 215 / P99 308\"}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "20 users: critical page ready under 3000 ms (P95)",
+      "pass": true,
+      "detail": "{\"Overview\":\"n 48 P50 910 / P95 1194\",\"Admission register\":\"n 47 P50 1226 / P95 1662\",\"Admission review\":\"n 47 P50 1146 / P95 1601\",\"Enrollment register\":\"n 47 P50 1306 / P95 1717\",\"Fee accounts\":\"n 47 P50 1041 / P95 1481\",\"Receipt register\":\"n 47 P50 1298 / P95 1765\",\"Exam register\":\"n 47 P50 1203 / P95 1503\"}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "No deadlock and no lock timeout in the database during the load",
+      "pass": true,
+      "detail": "{\"deadlocks\":0,\"lockTimeouts\":0,\"rowLockWaits\":103,\"rowLockWaitMsTotal\":1722,\"longestRowLockMs\":1712,\"slowQueries\":0,\"abortedClients\":0,\"mostConnections\":24,\"note\":\"Counters of the whole local MariaDB server during the load\"}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "Recovery: right after the load one user gets the list within the limit again",
+      "pass": true,
+      "detail": "{\"n\":30,\"p50\":170,\"p95\":213,\"p99\":217,\"max\":217}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "Every confirmed write is in the database exactly once",
+      "pass": true,
+      "detail": "{\"confirmed\":{\"admission\":684,\"approval\":59,\"payment\":582,\"result\":307},\"newRows\":{\"admissions\":684,\"enrollments\":59,\"fee_payments\":582,\"fee_receipts\":582,\"student_exam_attempts\":307}}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "Money, numbers and seats agree after the load (every count is 0)",
+      "pass": true,
+      "detail": "{\"receipts that differ from their payment (amount, account or missing)\":0,\"payments that differ from their allocations\":0,\"payments that differ from their ledger entry\":0,\"charges that differ from their ledger entry\":0,\"charges paid above their amount\":0,\"cash payments without the same drawer movement\":0,\"duplicate receipt numbers\":0,\"duplicate payment numbers\":0,\"duplicate application numbers\":0,\"batches above their seats\":0,\"approved applications without exactly one enrollment\":0,\"enrollments without a fee account although the trade has a structure\":0,\"exam attempts without their papers\":0,\"two first attempts of one trainee and year\":0}"
+    },
+    {
+      "caseId": "UX-006",
+      "name": "The web server log has no PHP error",
+      "pass": true,
+      "detail": "0 lines"
+    }
+  ]
+}

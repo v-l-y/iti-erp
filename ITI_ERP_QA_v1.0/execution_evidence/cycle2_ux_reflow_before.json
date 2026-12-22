@@ -1,0 +1,860 @@
+{
+  "group": "ux_reflow",
+  "database": "iti_erp_test_qa2212zuxr",
+  "apiBase": "http://127.0.0.1:8148",
+  "generatedAt": "2026-12-22T21:37:23.541Z",
+  "summary": {
+    "total": 115,
+    "passed": 98,
+    "failed": 17
+  },
+  "cases": {
+    "UX-003": {
+      "pass": false,
+      "checks": 115,
+      "names": [
+        "320 CSS px: sign-in page - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: sign-in page - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: sign-in page - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: sign-in page - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: sign-in - completed",
+        "400 CSS px: navigation drawer - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: sign-in - completed",
+        "400 CSS px: menu - opens a page and closes",
+        "200% zoom of 1366 x 768: navigation drawer - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: sign-in - completed",
+        "200% zoom of 1366 x 768: menu - opens a page and closes",
+        "320 CSS px: navigation drawer - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: sign-in - completed",
+        "320 CSS px: menu - opens a page and closes",
+        "400 CSS px: Admission register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Admission register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Admission review register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Admission register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Admission review register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Admission register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Enrollment register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Admission review register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Enrollment register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Admission review register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Fee accounts - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Enrollment register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Fee accounts - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Enrollment register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Receipt register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Receipt register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Fee accounts - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Fee accounts - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Fee ledger - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Fee ledger - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Receipt register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Receipt register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Exam register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Fee ledger - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Exam register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Fee ledger - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Certificate register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Exam register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Certificate register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Exam register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Batch register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Batch register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Certificate register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Certificate register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Admission report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Admission report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Batch register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Batch register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Fee report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Fee report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Admission report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Admission report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Academic report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Academic report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Fee report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Fee report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Academic report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Academic report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Admission form - a refused save shows its message in view and the error focus lands on a visible field",
+        "400 CSS px: Admission form - a refused save shows its message in view and the error focus lands on a visible field",
+        "200% zoom of 1366 x 768: Admission form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Admission form - a refused save shows its message in view and the error focus lands on a visible field",
+        "400 CSS px: Admission form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Admission form - a refused save shows its message in view and the error focus lands on a visible field",
+        "320 CSS px: Admission form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Admission form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: admission - completed and saved",
+        "400 CSS px: admission - completed and saved",
+        "200% zoom of 1366 x 768: application details - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: admission - completed and saved",
+        "tablet 768 x 1024: admission - completed and saved",
+        "400 CSS px: application details - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: application details - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: application details - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: approval - completed",
+        "400 CSS px: approval - completed",
+        "320 CSS px: approval - completed",
+        "tablet 768 x 1024: approval - completed",
+        "200% zoom of 1366 x 768: payment - completed with a receipt",
+        "400 CSS px: payment - completed with a receipt",
+        "200% zoom of 1366 x 768: Payment form - a refused save shows its message in view and the error focus lands on a visible field",
+        "320 CSS px: payment - completed with a receipt",
+        "200% zoom of 1366 x 768: Payment form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Payment form - a refused save shows its message in view and the error focus lands on a visible field",
+        "400 CSS px: Payment form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: payment - completed with a receipt",
+        "320 CSS px: Payment form - a refused save shows its message in view and the error focus lands on a visible field",
+        "200% zoom of 1366 x 768: Exam form - a refused save shows its message in view and the error focus lands on a visible field",
+        "320 CSS px: Payment form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: Exam form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Exam form - a refused save shows its message in view and the error focus lands on a visible field",
+        "tablet 768 x 1024: Payment form - a refused save shows its message in view and the error focus lands on a visible field",
+        "tablet 768 x 1024: Payment form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: Exam form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: Exam form - a refused save shows its message in view and the error focus lands on a visible field",
+        "320 CSS px: Exam form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: Exam form - a refused save shows its message in view and the error focus lands on a visible field",
+        "tablet 768 x 1024: Exam form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "200% zoom of 1366 x 768: exam entry - completed",
+        "400 CSS px: exam entry - completed",
+        "320 CSS px: exam entry - completed",
+        "200% zoom of 1366 x 768: certificate draft form - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: exam entry - completed",
+        "200% zoom of 1366 x 768: certificate draft - completed and shown",
+        "400 CSS px: certificate draft form - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "400 CSS px: certificate draft - completed and shown",
+        "320 CSS px: certificate draft form - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "320 CSS px: certificate draft - completed and shown",
+        "tablet 768 x 1024: certificate draft form - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+        "tablet 768 x 1024: certificate draft - completed and shown",
+        "No page error and no API 5xx in any viewport"
+      ]
+    }
+  },
+  "facts": {
+    "viewports": [
+      {
+        "id": "320",
+        "label": "320 CSS px",
+        "width": 320,
+        "height": 640,
+        "scale": 1
+      },
+      {
+        "id": "400",
+        "label": "400 CSS px",
+        "width": 400,
+        "height": 800,
+        "scale": 1
+      },
+      {
+        "id": "tablet",
+        "label": "tablet 768 x 1024",
+        "width": 768,
+        "height": 1024,
+        "scale": 1
+      },
+      {
+        "id": "zoom200",
+        "label": "200% zoom of 1366 x 768",
+        "width": 683,
+        "height": 384,
+        "scale": 2
+      }
+    ],
+    "browser": "Chromium 159.0.8154.6 (headless)",
+    "zoomMethod": "200% zoom is a 683 x 384 CSS px viewport at device scale factor 2, the layout a 1366 x 768 window has at 200%."
+  },
+  "checks": [
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: sign-in page - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":10,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: sign-in page - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":10,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: sign-in page - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":10,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: sign-in page - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":10,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: sign-in - completed",
+      "pass": true,
+      "detail": "http://127.0.0.1:8148/app"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: navigation drawer - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":18,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: sign-in - completed",
+      "pass": true,
+      "detail": "http://127.0.0.1:8148/app"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: menu - opens a page and closes",
+      "pass": true,
+      "detail": "http://127.0.0.1:8148/app/fees?tab=accounts"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: navigation drawer - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":18,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: sign-in - completed",
+      "pass": true,
+      "detail": "http://127.0.0.1:8148/app"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: menu - opens a page and closes",
+      "pass": true,
+      "detail": "http://127.0.0.1:8148/app/fees?tab=accounts"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: navigation drawer - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":18,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: sign-in - completed",
+      "pass": true,
+      "detail": "http://127.0.0.1:8148/app"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: menu - opens a page and closes",
+      "pass": true,
+      "detail": "http://127.0.0.1:8148/app/fees?tab=accounts"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Admission register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":12,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Application Number\",\"column never readable: Full Name\",\"column never readable: Batch Code\",\"column never readable: State Registration Number\",\"column never readable: Admitted On\",\"column never readable: Admission Status\",\"column never readable: Portal Status\",\"column never readable: Pending details\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Admission register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":12,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Admission review register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":12,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Application Number\",\"column never readable: Full Name\",\"column never readable: Batch Code\",\"column never readable: Admitted On\",\"column never readable: Admission Status\",\"column never readable: Portal Status\",\"column never readable: Decision Note\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Admission register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":28,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Application Number\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Admission review register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":12,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Admission register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":12,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Application Number\",\"column never readable: Full Name\",\"column never readable: Batch Code\",\"column never readable: State Registration Number\",\"column never readable: Admitted On\",\"column never readable: Admission Status\",\"column never readable: Portal Status\",\"column never readable: Prn\",\"column never readable: Pending details\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Enrollment register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":9,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Full Name\",\"column never readable: State Registration Number\",\"column never readable: Batch Code\",\"column never readable: Trade Name\",\"column never readable: Shift Name\",\"column never readable: Portal Status\",\"column never readable: Portal Return Stage\",\"column never readable: Status\",\"column never readable: Confirmed At\",\"column never readable: Confirmed by\",\"column never readable: Fee account\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Admission review register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":28,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Application Number\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Enrollment register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":9,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Admission review register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":12,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Application Number\",\"column never readable: Full Name\",\"column never readable: Batch Code\",\"column never readable: Admitted On\",\"column never readable: Admission Status\",\"column never readable: Portal Status\",\"column never readable: Prn\",\"column never readable: Decision Note\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Fee accounts - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":22,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Full Name\",\"column never readable: Application Number\",\"column never readable: Batch Code\",\"column never readable: Balance\",\"column never readable: Next Due Date\",\"column never readable: Account Status\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Enrollment register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":25,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: State Registration Number\",\"column never readable: Confirmed At\",\"column never readable: Confirmed by\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Fee accounts - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":22,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Enrollment register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":9,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Id\",\"column never readable: Full Name\",\"column never readable: Prn\",\"column never readable: State Registration Number\",\"column never readable: Batch Code\",\"column never readable: Trade Name\",\"column never readable: Shift Name\",\"column never readable: Portal Status\",\"column never readable: Portal Return Stage\",\"column never readable: Status\",\"column never readable: Confirmed At\",\"column never readable: Confirmed by\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Receipt register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":21,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Receipt register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":21,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Fee accounts - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":38,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Application Number\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Fee accounts - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":22,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Full Name\",\"column never readable: Application Number\",\"column never readable: Batch Code\",\"column never readable: Balance\",\"column never readable: Next Due Date\",\"column never readable: Account Status\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Fee ledger - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":21,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Fee ledger - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":21,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Receipt register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":37,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Receipt register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":21,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Receipt Number\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Exam register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":16,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Fee ledger - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":21,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Exam register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":16,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Fee ledger - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":37,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Certificate register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":16,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Exam register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":16,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Certificate register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":16,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Exam register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":32,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Batch register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":13,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Batch register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":13,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Certificate register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":16,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Certificate register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":32,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Admission report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":12,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Admission report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":12,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Batch register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":13,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[\"column never readable: Trade\",\"column never readable: Shift\",\"column never readable: Unit\",\"column never readable: Session Code\",\"column never readable: Duration\",\"column never readable: Batch Code\",\"column never readable: Seats\",\"column never readable: Approved Admissions\",\"column never readable: Seats Occupied\",\"column never readable: Admission Status\",\"column never readable: Batch Status\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Batch register - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":29,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Fee report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":15,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Fee report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":15,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Admission report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":12,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Admission report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":28,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Academic report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":14,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Academic report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":14,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Fee report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":15,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Fee report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":31,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Academic report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":14,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Academic report - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":30,\"tables\":1,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Admission form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":190,\"inView\":true,\"text\":\"10 fields to fix / 10 खाने ठीक करें\\nBatch / बैच: This field is required / यह खाना ज़रूरी ह\"},\"focus\":{\"id\":\"application-batch_id\",\"visible\":true}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Admission form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":253,\"inView\":true,\"text\":\"10 fields to fix / 10 खाने ठीक करें\\nBatch / बैच: This field is required / यह खाना ज़रूरी ह\"},\"focus\":{\"id\":\"application-batch_id\",\"visible\":true}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Admission form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":201,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Admission form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":307,\"inView\":true,\"text\":\"10 fields to fix / 10 खाने ठीक करें\\nBatch / बैच: This field is required / यह खाना ज़रूरी ह\"},\"focus\":{\"id\":\"application-batch_id\",\"visible\":true}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Admission form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":201,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[\"text cut: Add higher qualification (optional) / ऊँची योग्यता -13..437 in 29..371\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Admission form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":222,\"inView\":true,\"text\":\"10 fields to fix / 10 खाने ठीक करें\\nBatch / बैच: This field is required / यह खाना ज़रूरी ह\"},\"focus\":{\"id\":\"application-batch_id\",\"visible\":true}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Admission form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":201,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[\"text cut: Add higher qualification (optional) / ऊँची योग्यता -53..397 in 27..293\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Admission form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":201,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: admission - completed and saved",
+      "pass": true,
+      "detail": "admission 24"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: admission - completed and saved",
+      "pass": true,
+      "detail": "admission 25"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: application details - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":9,\"tables\":2,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: admission - completed and saved",
+      "pass": true,
+      "detail": "admission 26"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: admission - completed and saved",
+      "pass": true,
+      "detail": "admission 27"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: application details - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":9,\"tables\":2,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: application details - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":9,\"tables\":2,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: application details - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":9,\"tables\":2,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: approval - completed",
+      "pass": true,
+      "detail": "enrollment 11"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: approval - completed",
+      "pass": true,
+      "detail": "enrollment 12"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: approval - completed",
+      "pass": true,
+      "detail": "enrollment 13"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: approval - completed",
+      "pass": true,
+      "detail": "enrollment 14"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: payment - completed with a receipt",
+      "pass": true,
+      "detail": "100.00,CASH,POSTED,RCT/TEST001/2026-27/000004"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: payment - completed with a receipt",
+      "pass": true,
+      "detail": "100.00,CASH,POSTED,RCT/TEST001/2026-27/000005"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Payment form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":211,\"inView\":true,\"text\":\"2 fields to fix\\nPayment amount (₹): This field is required\\nPayment method: This field is r\"},\"focus\":{\"id\":\"payments-amount\",\"visible\":true}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: payment - completed with a receipt",
+      "pass": true,
+      "detail": "100.00,CASH,POSTED,RCT/TEST001/2026-27/000006"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Payment form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":34,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Payment form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":295,\"inView\":true,\"text\":\"2 fields to fix\\nPayment amount (₹): This field is required\\nPayment method: This field is r\"},\"focus\":{\"id\":\"payments-amount\",\"visible\":true}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Payment form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":34,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: payment - completed with a receipt",
+      "pass": true,
+      "detail": "100.00,CASH,POSTED,RCT/TEST001/2026-27/000007"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Payment form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":329,\"inView\":true,\"text\":\"2 fields to fix\\nPayment amount (₹): This field is required\\nPayment method: This field is r\"},\"focus\":{\"id\":\"payments-amount\",\"visible\":true}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Exam form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":305,\"inView\":true,\"text\":\"Choose an enrollment.\"},\"focus\":{\"visible\":true,\"id\":\"no link: the message stands above the buttons\"}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Payment form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":34,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: Exam form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":62,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Exam form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":700,\"inView\":true,\"text\":\"Choose an enrollment.\"},\"focus\":{\"visible\":true,\"id\":\"no link: the message stands above the buttons\"}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Payment form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":243,\"inView\":true,\"text\":\"2 fields to fix\\nPayment amount (₹): This field is required\\nPayment method: This field is r\"},\"focus\":{\"id\":\"payments-amount\",\"visible\":true}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Payment form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":34,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: Exam form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":62,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Exam form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":548,\"inView\":true,\"text\":\"Choose an enrollment.\"},\"focus\":{\"visible\":true,\"id\":\"no link: the message stands above the buttons\"}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: Exam form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":62,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Exam form - a refused save shows its message in view and the error focus lands on a visible field",
+      "pass": true,
+      "detail": "{\"seen\":{\"top\":913,\"inView\":true,\"text\":\"Choose an enrollment.\"},\"focus\":{\"visible\":true,\"id\":\"no link: the message stands above the buttons\"}}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: Exam form with its errors - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": false,
+      "detail": "{\"items\":62,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[\"field partly covered: max-0 by INPUT#marks-0\",\"field partly covered: marks-0 by SPAN#result-0\",\"field partly covered: max-1 by INPUT#marks-1\",\"field partly covered: marks-1 by SPAN#result-1\",\"field partly covered: max-2 by INPUT#marks-2\",\"field partly covered: marks-2 by SPAN#result-2\",\"field partly covered: max-3 by INPUT#marks-3\",\"field partly covered: marks-3 by SPAN#result-3\"]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: exam entry - completed",
+      "pass": true,
+      "detail": "MAIN,PASS,2026-02-15,2026-03-01,6"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: exam entry - completed",
+      "pass": true,
+      "detail": "MAIN,PASS,2026-02-15,2026-03-01,6"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: exam entry - completed",
+      "pass": true,
+      "detail": "MAIN,PASS,2026-02-15,2026-03-01,6"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: certificate draft form - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":12,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: exam entry - completed",
+      "pass": true,
+      "detail": "MAIN,PASS,2026-02-15,2026-03-01,6"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "200% zoom of 1366 x 768: certificate draft - completed and shown",
+      "pass": true,
+      "detail": "{\"shown\":\"DRAFT-4\",\"row\":\"NOT_ISSUED,DRAFT-4\"}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: certificate draft form - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":12,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "400 CSS px: certificate draft - completed and shown",
+      "pass": true,
+      "detail": "{\"shown\":\"DRAFT-2\",\"row\":\"NOT_ISSUED,DRAFT-2\"}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: certificate draft form - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":12,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "320 CSS px: certificate draft - completed and shown",
+      "pass": true,
+      "detail": "{\"shown\":\"DRAFT-1\",\"row\":\"NOT_ISSUED,DRAFT-1\"}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: certificate draft form - nothing cut off, covered or outside the screen, and every table column and row action can be reached",
+      "pass": true,
+      "detail": "{\"items\":12,\"tables\":0,\"sidewaysPageScroll\":false,\"problems\":[]}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "tablet 768 x 1024: certificate draft - completed and shown",
+      "pass": true,
+      "detail": "{\"shown\":\"DRAFT-3\",\"row\":\"NOT_ISSUED,DRAFT-3\"}"
+    },
+    {
+      "caseId": "UX-003",
+      "name": "No page error and no API 5xx in any viewport",
+      "pass": true,
+      "detail": "[]"
+    }
+  ]
+}
