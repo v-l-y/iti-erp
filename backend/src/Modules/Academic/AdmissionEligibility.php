@@ -108,11 +108,14 @@ final class AdmissionEligibility
         if ($sessionCode !== $expectedCode) {
             ApiResponse::error('DGT_SESSION_ELIGIBILITY_FAILED', 'Session code must match the selected batch academic session.', 422);
         }
+        // Signed rule RCARD-03 (22-Dec-2026): minimum 14 completed years is inclusive on the
+        // session cut-off date. A trainee whose 14th birthday falls on the cut-off is eligible;
+        // only a later birth date fails the SIDH session-age gate.
         $cutoff = [2025 => '2011-09-01', 2026 => '2012-08-17'][$year] ?? null;
         if ($cutoff !== null) {
-            if ($birthDate >= $cutoff) {
+            if ($birthDate > $cutoff) {
                 ApiResponse::error('DGT_SESSION_ELIGIBILITY_FAILED',
-                    "CTS Session {$year} requires session code {$expectedCode} and a birth date before {$cutoff}.", 422);
+                    "CTS Session {$year} requires session code {$expectedCode} and a birth date on or before {$cutoff} (at least 14 completed years on the cut-off date).", 422);
             }
         }
         // Minimum age for every session is the trade's DGT minimum age on the session start date (requireTradeEntry).
