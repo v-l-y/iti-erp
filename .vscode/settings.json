@@ -1,0 +1,6 @@
+{
+  // All SQL in this project is MySQL/MariaDB. The MSSQL extension otherwise parses every .sql file
+  // as T-SQL and reports false syntax errors for INSERT IGNORE, CURDATE(), DATE_SUB and similar syntax.
+  "mssql.intelliSense.enableIntelliSense": false,
+  "mssql.intelliSense.enableErrorChecking": false
+}
