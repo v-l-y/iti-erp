@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import RecordDraft from '../components/RecordDraft.vue'
 import { apiGet, apiMutate } from '../lib/api'
+import { focusLostToError } from '../lib/focus'
 import { field, text } from '../lib/fields'
 import { can, refreshSession, session } from '../lib/session'
 const route = useRoute()
@@ -62,6 +63,7 @@ async function save() {
     error.value = cause.message
   } finally {
     saving.value = false
+    focusLostToError()
   }
 }
 </script>

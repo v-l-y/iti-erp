@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { apiLogin, apiMutate, apiPost } from '../lib/api'
 import { refreshSession } from '../lib/session'
 import { SUPPORT_EMAIL } from '../lib/support'
+import { focusLostToError } from '../lib/focus'
 
 const route = useRoute()
 const router = useRouter()
@@ -101,6 +102,7 @@ async function submit() {
     errorMessage.value = error.message || 'The request could not be completed.'
   } finally {
     busy.value = false
+    focusLostToError()
   }
 }
 </script>

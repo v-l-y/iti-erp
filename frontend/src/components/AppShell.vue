@@ -17,6 +17,7 @@ const visibleNavigationGroups = computed(() => navigationGroups
   .map(group => ({ ...group, items: group.items.filter(item => previewMode.value || (canSee(item) && !(item.staffOnly && session.role === 'STUDENT'))) }))
   .filter(group => group.items.length))
 const mobileOpen = ref(false)
+const mainContent = ref(null)
 const switchingInstitute = ref(false)
 const signingOut = ref(false)
 const signOutError = ref('')
@@ -97,6 +98,7 @@ async function signOut() {
 
 <template>
   <div class="flex min-h-screen">
+    <a href="#main-content" class="skip-link fixed top-0 left-0 m-2 px-3 py-2 border-round bg-primary text-primary-contrast" @click.prevent="mainContent.focus()">Skip to main content</a>
     <aside class="hidden md:flex flex-column surface-card border-right-1 surface-border" style="width: 18rem; position: sticky; top: 0; max-height: 100vh; overflow-y: auto;" aria-label="Main navigation">
       <div class="flex align-items-center gap-2 px-3 py-3 border-bottom-1 surface-border">
         <i class="pi pi-building text-2xl text-primary" aria-hidden="true"></i>
@@ -209,7 +211,7 @@ async function signOut() {
         </div>
       </header>
 
-      <main id="main-content" class="flex-1 p-3 md:p-4">
+      <main id="main-content" ref="mainContent" tabindex="-1" class="flex-1 p-3 md:p-4">
         <Message v-if="signOutError" severity="error" class="error-notice" :closable="false">{{ signOutError }}</Message>
         <Message v-if="previewMode" severity="info" :closable="false" class="mb-3">
           <span><i class="pi pi-info-circle mr-2" aria-hidden="true"></i>Blueprint UI preview. Forms can be reviewed locally; no records are submitted or persisted.</span>

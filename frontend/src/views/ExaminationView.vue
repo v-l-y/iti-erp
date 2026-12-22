@@ -5,6 +5,7 @@ import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { formatIst, rupee } from '../lib/datetime'
 import { codeLabel } from '../lib/labels'
+import { focusLostToError } from '../lib/focus'
 
 const activeTab = ref('attempts')
 const enrollments = ref([])
@@ -233,6 +234,7 @@ async function submitCorrection() {
     error.value = cause.message
   } finally {
     correctionSaving.value = false
+    focusLostToError()
   }
 }
 
@@ -314,6 +316,7 @@ async function submit() {
     error.value = cause.message
   } finally {
     saving.value = false
+    focusLostToError()
   }
 }
 </script>
@@ -465,7 +468,7 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="exam-attendance">Attendance (%)</label>
-            <InputNumber input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2" />
+            <InputNumber fluid input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2" />
             <small class="text-color-secondary">Required for regular trainees' main attempt; AITT needs at least 80%.</small>
           </div>
           <div v-if="isPrincipal && form.attendance_percentage != null && form.attendance_percentage < 80" class="col-12 md:col-6 flex flex-column gap-2">
@@ -494,23 +497,23 @@ async function submit() {
             <Button label="Add subject" icon="pi pi-plus" severity="secondary" type="button" @click="addSubject()" />
           </div>
           <div v-for="(subject, index) in form.subjects" :key="index" class="grid align-items-end surface-50 border-round p-3">
-            <div class="col-12 md:col-3 flex flex-column gap-2">
+            <div class="col-12 md:col-4 flex flex-column gap-2">
               <label :for="`subject-${index}`">Subject / paper</label>
               <Select :input-id="`subject-${index}`" aria-label="Subject / paper" v-model="subject.subject_name" :options="ctsSubjects" placeholder="Choose subject" />
             </div>
             <div class="col-12 md:col-2 flex flex-column gap-2">
               <label :for="`max-${index}`">Maximum marks</label>
-              <InputNumber :input-id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2" />
+              <InputNumber fluid :input-id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2" />
             </div>
             <div class="col-12 md:col-2 flex flex-column gap-2">
               <label :for="`marks-${index}`">Marks obtained</label>
-              <InputNumber :input-id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status === 'ABSENT'" />
+              <InputNumber fluid :input-id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status === 'ABSENT'" />
             </div>
             <div class="col-12 md:col-3 flex flex-column gap-2">
               <label :for="`result-${index}`">Result</label>
               <Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="['PASS','FAIL','ABSENT']" placeholder="Declared result" />
             </div>
-            <div class="col-12 md:col-2 flex">
+            <div class="col-12 md:col-1 flex">
               <Button v-if="form.subjects.length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index + 1}`" @click="form.subjects.splice(index, 1)" />
             </div>
           </div>
@@ -558,11 +561,11 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-maximum">Maximum marks</label>
-            <InputNumber input-id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2" />
+            <InputNumber fluid input-id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2" />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-marks">Marks obtained</label>
-            <InputNumber input-id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status === 'ABSENT'" />
+            <InputNumber fluid input-id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status === 'ABSENT'" />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-overall">Overall result</label>

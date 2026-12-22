@@ -10,6 +10,8 @@
 }
 
 html {
+  /* A control reached with the keyboard stops below the sticky top bar (two lines on a phone), not under it. */
+  scroll-padding-top: 7rem;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -28,6 +30,15 @@ body {
   line-height: 1.5;
 }
 
+/* The first Tab stop of the workspace: shown only while it has the keyboard focus. */
+.skip-link {
+  z-index: 20;
+}
+
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
+}
+
 /* Keeps the row's name in view while a wide table scrolls sideways. Narrow screens have no room for it beside the
    fixed Actions column. */
 @media (min-width: 1200px) {
@@ -40,5 +51,12 @@ body {
 
   .p-datatable th.pinned-first-column {
     background: var(--p-datatable-header-cell-background);
+  }
+}
+
+/* On phones and tablets a fixed Actions column covers most of the table, so there it scrolls with the other columns. */
+@media (max-width: 991px) {
+  .p-datatable .p-datatable-frozen-column {
+    position: static !important;
   }
 }

@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { formatIst } from '../lib/datetime'
+import { focusLostToError } from '../lib/focus'
 import { formatDetail, humanize } from '../lib/recordText'
 import { codeLabel, isStatusColumn, statusSeverity } from '../lib/labels'
 import Menu from 'primevue/menu'
@@ -243,10 +244,11 @@ async function loadRecords() {
     const resultByPath = Object.fromEntries(paths.map((path, index) => [path, responses[index].value]))
     const failedLookup = responses.find(result => result.status === 'rejected')
     if (failedLookup) apiError.value = failedLookup.reason.message
-    records.value = Array.isArray(resultByPath[recordsPath]?.data) ? resultByPath[recordsPath].data : []
-    totalRecords.value = Number(resultByPath[recordsPath]?.total ?? records.value.length)
-    pagedQuery = searchText.value.trim()
-    pagedOffset = firstRow.value
+    // This is the unfiltered first page. It must not replace the result of a search typed or restored meanwhile.
+    if (pendingQuery === null && pagedQuery === '') {
+      records.value = Array.isArray(resultByPath[recordsPath]?.data) ? resultByPath[recordsPath].data : []
+      totalRecords.value = Number(resultByPath[recordsPath]?.total ?? records.value.length)
+    }
     for (const item of dynamicFields) {
       const source = item.optionsFrom
       const path = typeof source.endpoint === 'function' ? source.endpoint(session.activeInstitute?.id) : source.endpoint
@@ -264,7 +266,7 @@ async function loadRecords() {
       ? 'You do not have permission to view this register in this institute. Ask the Principal to grant the matching view permission.'
       : error.message
   } finally {
-    if (version === loadVersion) loading.value = false
+    if (version === loadVersion && pendingQuery === null) loading.value = false
   }
 }
 function optionsFor(field) {
@@ -304,9 +306,14 @@ async function loadDependentOptions(field) {
     if (isCurrent()) apiError.value = error.message
   }
 }
+const dependentLoads = new Set()
 async function loadDependentOptionsFor(changedField) {
   for (const candidate of section.value.fields) {
-    if (candidate.loadOptionsFrom?.accountField === changedField.name) await loadDependentOptions(candidate)
+    if (candidate.loadOptionsFrom?.accountField !== changedField.name) continue
+    const load = loadDependentOptions(candidate)
+    dependentLoads.add(load)
+    await load
+    dependentLoads.delete(load)
   }
 }
 watch(() => section.value.fields.filter(field => field.dependentOptions).map(field => ({
@@ -349,10 +356,34 @@ function visibleActions(row) {
   return (section.value.rowActions || []).filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(row)))
 }
 function openActionMenu(event, row) {
-  actionMenuItems.value = visibleActions(row).slice(1).map(action => ({ label: action.label, icon: action.icon, command: () => doAction(row, action) }))
+  const moreButton = event.currentTarget
+  actionMenuItems.value = visibleActions(row).slice(1).map(action => ({ label: action.label, icon: action.icon, command: () => doAction(row, action, moreButton) }))
   actionMenu.value.toggle(event)
 }
-function doAction(row, action) {
+// Saving, or a form of another section, reloads this list and replaces the button that was used. The keyboard focus
+// then goes to the same place in the same row, or to the page content when the row has left the list.
+let rowTrigger = null
+const returning = ref(false)
+const rowButtons = id => [...document.querySelectorAll(`[data-row-actions="${id}"] button`)]
+const rowActionOpen = computed(() => dialogVisible.value || detailVisible.value || actionDialogVisible.value || actionConfirmVisible.value || actionPromptVisible.value || actionSaving.value)
+function restoreRowFocus() {
+  if (!rowTrigger) return
+  if (rowActionOpen.value) { rowTrigger.used = true; return }
+  if (!rowTrigger.used) return
+  const focused = document.activeElement
+  if (focused === rowTrigger.button) return
+  // The focus has moved on by itself; a closing dialog still holds it for a moment.
+  if (focused !== document.body && !focused.closest('[role=dialog]')) { rowTrigger = null; return }
+  if (loading.value || returning.value || (serverPaged.value && searchText.value.trim() !== pagedQuery)) return
+  // A closing dialog keeps the focus inside itself until it is gone.
+  if (document.querySelector('[role=dialog]')) { setTimeout(restoreRowFocus, 50); return }
+  const buttons = rowButtons(rowTrigger.id)
+  ;(buttons[Math.min(rowTrigger.index, buttons.length - 1)] || document.getElementById('main-content'))?.focus()
+  rowTrigger = null
+}
+watch([loading, returning, rowActionOpen], restoreRowFocus, { flush: 'post' })
+function doAction(row, action, button) {
+  rowTrigger = button ? { id: row.id, button, index: rowButtons(row.id).indexOf(button) } : null
   if (action.run) return action.run(row)
   if (action.to) return router.push(action.to(row))
   if (action.section) return openSectionForm(action.section, action.openForm?.(row) || {}, row)
@@ -382,12 +413,14 @@ watch(dialogVisible, async open => {
   if (open || !returnSection.value) return
   const back = returnSection.value
   returnSection.value = null
+  returning.value = true
   await nextTick()
   const kept = notice.value
   await router.replace({ query: { ...route.query, tab: back.id } })
   await nextTick()
   notice.value = kept
   searchText.value = back.search
+  returning.value = false
 })
 // Server-searched pickers: up to 20 matches per query; the chosen record is kept so the field always shows it.
 const SEARCH_LIMIT = 20
@@ -520,6 +553,13 @@ async function focusFirstError() {
 }
 async function submitForm() {
   if (saving.value || !canCreate.value) return
+  // The checks need the charges of the chosen account; saving waits for them instead of judging an empty list.
+  if (dependentLoads.size) {
+    saving.value = true
+    await Promise.all(dependentLoads)
+    saving.value = false
+    if (!dialogVisible.value) return
+  }
   if (!validate()) { await focusFirstError(); return }
   if (!endpoint.value || previewMode.value) return
   saving.value = true
@@ -559,6 +599,7 @@ async function submitForm() {
     if (errorCount.value || apiError.value) await focusFirstError()
   } finally {
     saving.value = false
+    focusLostToError()
   }
 }
 async function runAction(row, action) {
@@ -699,6 +740,7 @@ async function submitRowAction(row, action, dueDate = null, promptedValue = unde
     apiError.value = error.message
   } finally {
     actionSaving.value = false
+    focusLostToError()
   }
 }
 
@@ -792,11 +834,11 @@ async function submitActionDueDate() {
           </Column>
           <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right">
             <template #body="{ data }">
-              <div class="flex align-items-center gap-2">
+              <div class="flex align-items-center gap-2" :data-row-actions="data.id">
                 <template v-for="(action, index) in visibleActions(data)" :key="action.label">
                   <template v-if="index === 0 || visibleActions(data).length <= 2">
                     <Button v-if="action.to" :label="action.label" size="small" severity="secondary" @click="router.push(action.to(data))" />
-                    <Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="doAction(data, action)" />
+                    <Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="doAction(data, action, $event.currentTarget)" />
                   </template>
                 </template>
                 <Button v-if="visibleActions(data).length > 2" label="More" icon="pi pi-angle-down" icon-pos="right" size="small" severity="secondary" text aria-haspopup="true" :aria-label="`More actions`" @click="openActionMenu($event, data)" />

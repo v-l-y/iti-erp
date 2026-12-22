@@ -3,6 +3,7 @@ import { permissionChoices, principalPermissionChoices, studentPermissionChoices
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
+import { focusLostToError } from '../lib/focus'
 import { can, session } from '../lib/session'
 import { formatIst } from '../lib/datetime'
 
@@ -108,7 +109,7 @@ async function grantAdministrator() {
     }
     await loadMemberships()
   } catch (cause) { error.value = cause.message }
-  finally { saving.value = false }
+  finally { saving.value = false; focusLostToError() }
 }
 async function invitePrincipal() {
   error.value = ''
@@ -124,7 +125,7 @@ async function invitePrincipal() {
     principalDialog.value = false
     await loadMemberships()
   } catch (cause) { error.value = cause.message }
-  finally { saving.value = false }
+  finally { saving.value = false; focusLostToError() }
 }
 
 async function copyCredentialPassword() {
@@ -151,7 +152,7 @@ async function revokeMembership() {
     notice.value = role === 'STUDENT' ? 'Student access revoked.' : 'Administrator access revoked.'
     await loadMemberships()
   } catch (cause) { error.value = cause.message }
-  finally { saving.value = false }
+  finally { saving.value = false; focusLostToError() }
 }
 async function openPermissions(membership) {
   error.value = ''
@@ -164,7 +165,7 @@ async function openPermissions(membership) {
     if (!editingPermissions.value.includes(required)) editingPermissions.value.push(required)
     permissionsDialog.value = true
   } catch (cause) { error.value = cause.message }
-  finally { saving.value = false }
+  finally { saving.value = false; focusLostToError() }
 }
 async function savePermissions() {
   if (!editingMembership.value) return
@@ -176,7 +177,7 @@ async function savePermissions() {
     notice.value = `Permissions updated for ${editingMembership.value.username}.`
     await loadMemberships()
   } catch (cause) { error.value = cause.message }
-  finally { saving.value = false }
+  finally { saving.value = false; focusLostToError() }
 }
 </script>
 

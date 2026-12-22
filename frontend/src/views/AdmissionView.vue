@@ -12,6 +12,7 @@ import { field, select, text } from '../lib/fields'
 import { eligibilityNeedsFreshVerification, notes, validateApplication, yesNoOptions } from '../lib/admissionRules'
 import { codeLabel } from '../lib/labels'
 import { rupee } from '../lib/datetime'
+import { focusLostToError } from '../lib/focus'
 import RecordDraft from '../components/RecordDraft.vue'
 
 const route = useRoute()
@@ -93,6 +94,7 @@ async function createStudentLogin() {
     studentLoginError.value = error.message || 'The student login could not be created.'
   } finally {
     studentLoginSaving.value = false
+    focusLostToError()
   }
 }
 

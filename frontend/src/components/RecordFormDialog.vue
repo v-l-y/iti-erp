@@ -60,6 +60,12 @@ function isRowCellInvalid(fieldName, rowIndex, colName) {
 // A long form (section.confirmDiscard) asks before Cancel, X or Escape throws away what was filled in. The form as it
 // was before the first click or key is kept, so values loaded by the form itself do not count as filled in.
 const discardVisible = ref(false)
+// The form closes after the question has gone: each dialog hands the focus back to what opened it, in that order.
+let discarding = false
+function afterDiscardQuestion() {
+  if (discarding) visible.value = false
+  discarding = false
+}
 let baseline = null
 let discardAskedAt = 0
 function markBaseline() { baseline ??= JSON.stringify(props.form) }
@@ -146,6 +152,7 @@ function scrollToField(name) {
         </ul>
         <Button
           v-if="errorList.length > listedErrors.length"
+          :pt="{ root: { class: 'white-space-normal' } }"
           :label="tr(`Show the other ${errorList.length - listedErrors.length} fields`)"
           severity="danger"
           text
@@ -241,7 +248,7 @@ function scrollToField(name) {
                   </div>
                 </div>
               </fieldset>
-              <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
+              <Button v-if="!field.fixedRows" :pt="{ root: { class: 'white-space-normal' } }" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>
             <div v-else-if="field.type==='rows'" :id="section.id+'-'+field.name" class="flex flex-column gap-2" role="group" :aria-labelledby="section.id + '-label-' + field.name">
               <div class="grid text-xs font-semibold text-color-secondary w-full min-w-0" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name" class="col min-w-0">{{ column.label }}</span><span class="col-fixed"></span></div>
@@ -264,7 +271,7 @@ function scrollToField(name) {
                     <InputText v-else v-model="item[detail.name]" :id="cellId(field, item, detail)" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" /></div>
                 </div>
               </div>
-              <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
+              <Button v-if="!field.fixedRows" :pt="{ root: { class: 'white-space-normal' } }" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
             </div>
             <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
             <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
@@ -341,7 +348,7 @@ function scrollToField(name) {
                 </div>
               </div>
             </fieldset>
-            <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
+            <Button v-if="!field.fixedRows" :pt="{ root: { class: 'white-space-normal' } }" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
           </div>
           <div v-else-if="field.type==='rows'" :id="section.id+'-'+field.name" class="flex flex-column gap-2" role="group" :aria-labelledby="section.id + '-label-' + field.name">
             <div class="grid text-xs font-semibold text-color-secondary w-full min-w-0" :style="rowsGrid(field)" aria-hidden="true"><span v-for="column in field.columns" :key="column.name" class="col min-w-0">{{ column.label }}</span><span class="col-fixed"></span></div>
@@ -364,7 +371,7 @@ function scrollToField(name) {
                   <InputText v-else v-model="item[detail.name]" :id="cellId(field, item, detail)" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" /></div>
               </div>
             </div>
-            <Button v-if="!field.fixedRows" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
+            <Button v-if="!field.fixedRows" :pt="{ root: { class: 'white-space-normal' } }" :label="field.addLabel || 'Add row'" icon="pi pi-plus" severity="secondary" type="button" :disabled="Boolean(field.maxRows) && form[field.name].length >= field.maxRows" @click="form[field.name].push(field.newRow())" />
           </div>
           <DatePicker v-else-if="field.type==='date'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" date-format="dd/mm/yy" @input="checkTypedDate(field.name, $event)" @update:model-value="delete invalidDates[field.name]" show-icon :invalid="Boolean(errors[field.name])" :pt="{ pcInputText: { root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } } }" />
           <InputText v-else :id="section.id+'-'+field.name" v-model="form[field.name]" :type="field.type||'text'" :autocomplete="field.type==='email'?'email':'off'" :placeholder="field.placeholder||undefined" :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :invalid="Boolean(errors[field.name])" :aria-describedby="describedBy(field)" :aria-required="isRequired(field) || undefined" />
@@ -399,11 +406,11 @@ function scrollToField(name) {
     </template>
   </Dialog>
 
-  <Dialog v-model:visible="discardVisible" modal :header="tr('Close without saving?')" :style="{ width: 'min(480px, 95vw)' }">
+  <Dialog v-model:visible="discardVisible" @after-hide="afterDiscardQuestion" modal :header="tr('Close without saving?')" :style="{ width: 'min(480px, 95vw)' }">
     <p class="mt-0">{{ tr('What you filled in this form will be lost.') }}</p>
     <div class="flex flex-wrap justify-content-end gap-2">
       <Button :label="tr('Keep filling')" autofocus type="button" @click="discardVisible = false" />
-      <Button :label="tr('Close without saving')" severity="danger" type="button" @click="discardVisible = false; visible = false" />
+      <Button :label="tr('Close without saving')" severity="danger" type="button" @click="discarding = true; discardVisible = false" />
     </div>
   </Dialog>
 </template>
