@@ -9,6 +9,10 @@ final class HealthController
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
 
+        // QA-C1-004: monitoring needs a data-path readiness signal, not liveness only.
+        // A failure here is handled by ApiErrorHandler as a sanitized 503 SERVICE_UNAVAILABLE.
+        Database::connection()->query('SELECT 1')->fetchColumn();
+
         $health = ['status' => 'ok'];
         $database = self::testDatabaseName($request);
         if ($database !== null) {
