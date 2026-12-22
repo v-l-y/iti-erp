@@ -18,7 +18,7 @@ INSERT IGNORE INTO cts_trades (trade_name, dgt_trade_code, trade_code, duration_
 ('Fitter', 'DGT/1002', '1002', 24, 20,
  '10th class examination passed with Science and Mathematics', 'Science and Mathematics', 14, NULL,
  '10TH', 'SCIENCE_MATHEMATICS', 'ACTIVE'),
-('Data Entry Operator', 'DGT/2001', '2001', 6, 24,
+('Data Entry Operator', 'DGT/2015', '2015', 6, 24,
  '10th class examination passed', NULL, 14, NULL,
  '10TH', 'ANY', 'ACTIVE');
 
