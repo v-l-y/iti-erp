@@ -120,6 +120,9 @@ final class AdmissionApplications extends ApiModule
                 $this->requireAadhaarOnRecord($student, null);
                 // UID is an identity signal. An explicit reuse is required when it already exists.
                 $this->requireUniqueUid($instituteId, $admission['aadhaar_lookup_hashes'] ?? [], null);
+                // The number is taken before the first insert: an insert shares the institute row, and asking for the
+                // number's exclusive lock on it afterwards deadlocks with a payment that is already waiting for it.
+                $applicationNumber = $this->nextApplicationNumber($instituteId, (int) $batchRow['dgt_session']);
                 // Column names come from validateAdmissionPayload's fixed keys, never from the request.
                 // Quota fields belong in admissions table, not students table.
                 $studentForInsert = $student;
@@ -131,6 +134,7 @@ final class AdmissionApplications extends ApiModule
                 $insertStudent->execute([$instituteId, ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($studentForInsert))]);
                 $studentId = (int) $pdo->lastInsertId();
             }
+            $applicationNumber ??= $this->nextApplicationNumber($instituteId, (int) $batchRow['dgt_session']);
             $qualificationIds = $this->qualificationRecords->saveQualifications($instituteId, $studentId, $admission['qualifications'], $actorId, null);
             $this->checks->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], null);
             $extra = $admission['admission_extra'];
@@ -142,7 +146,6 @@ final class AdmissionApplications extends ApiModule
                  quota_type_applied, non_domicile_quota_flag, created_by, " . implode(', ', array_keys($extra)) . ")
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?" . str_repeat(', ?', count($extra)) . ")"
             );
-            $applicationNumber = $this->nextApplicationNumber($instituteId, (int) $batchRow['dgt_session']);
             $insertAdmission->execute([
                 $instituteId, $studentId, $batchId, $applicationNumber, $admittedOn,
                 $traineeType, (int) $dual, $qualificationIds[$admission['eligibility_qualification']], (int) $admission['admission_undertaking'],

@@ -40,13 +40,11 @@ final class DocumentNumber
         $prefix = $series . '/' . $misCode . '/';
         $legacyPrefix = $series . '-';
         // Only numbers of the exact issued shapes count, so a hand-typed "PAY-2026/7" cannot derail the series.
-        // FOR UPDATE makes these locking reads: they see the latest committed rows, not the snapshot an earlier
-        // plain SELECT in this transaction fixed before the institute lock was granted (REPEATABLE READ).
         $serial = max(
             self::lastSerial($pdo, $table, $column, $instituteId, $prefix, '[0-9]+'),
             self::lastSerial($pdo, $table, $column, $instituteId, $legacyPrefix, '[0-9]+')
-        ) + 1;
-        return $prefix . str_pad((string) $serial, self::DIGITS, '0', STR_PAD_LEFT);
+        );
+        return self::firstFree($pdo, $table, $column, $instituteId, $prefix, $serial, self::DIGITS);
     }
 
     /**
@@ -64,14 +62,13 @@ final class DocumentNumber
         $year = (string) $sessionYear;
         $prefix = "APP/{$misCode}/{$year}/";
 
-        // Locking reads, so the number never depends on the transaction's snapshot (REPEATABLE READ).
         $serial = self::lastSerial($pdo, 'admissions', 'application_number', $instituteId, $prefix, '[0-9]{5,}');
         $serial = max(
             $serial,
             self::lastSerial($pdo, 'admissions', 'application_number', $instituteId, "APP/{$mis4}/{$year}/", '[0-9]{5,}'),
             self::lastSerial($pdo, 'admissions', 'application_number', $instituteId, "APP/{$year}/", '[0-9]{5,}')
         );
-        return $prefix . str_pad((string) ($serial + 1), 5, '0', STR_PAD_LEFT);
+        return self::firstFree($pdo, 'admissions', 'application_number', $instituteId, $prefix, $serial, 5);
     }
 
     /**
@@ -95,12 +92,11 @@ final class DocumentNumber
         $mis4 = substr($misCode, -4);
         $prefix = "RCT/{$misCode}/{$fy}/";
 
-        // Locking read, so the number never depends on the transaction's snapshot (REPEATABLE READ).
         $serial = max(
             self::lastSerial($pdo, 'fee_receipts', 'receipt_number', $instituteId, $prefix, '[0-9]{6,}'),
             self::lastSerial($pdo, 'fee_receipts', 'receipt_number', $instituteId, "RCT/{$mis4}/{$fy}/", '[0-9]{6,}')
         );
-        return $prefix . str_pad((string) ($serial + 1), 6, '0', STR_PAD_LEFT);
+        return self::firstFree($pdo, 'fee_receipts', 'receipt_number', $instituteId, $prefix, $serial, 6);
     }
 
     /** Lock the institute row and read its globally unique, read-only MIS code. */
@@ -115,7 +111,32 @@ final class DocumentNumber
         return $misCode;
     }
 
-    /** Highest serial after the given exact prefix among this institute's rows, using a locking read. */
+    /**
+     * The first number after the given serial that no record has yet. The serial comes from the transaction's snapshot
+     * (REPEATABLE READ), which can miss numbers committed just before the institute lock was granted. The locking read
+     * of each candidate sees them, and locks that one number instead of every record of the institute.
+     */
+    private static function firstFree(
+        PDO $pdo,
+        string $table,
+        string $column,
+        int $instituteId,
+        string $prefix,
+        int $lastSerial,
+        int $digits
+    ): string {
+        $taken = $pdo->prepare("SELECT 1 FROM {$table} WHERE institute_id = ? AND {$column} = ? FOR UPDATE");
+        do {
+            $number = $prefix . str_pad((string) ++$lastSerial, $digits, '0', STR_PAD_LEFT);
+            $taken->execute([$instituteId, $number]);
+        } while ($taken->fetchColumn() !== false);
+        return $number;
+    }
+
+    /**
+     * Highest serial after the given exact prefix among this institute's rows. A plain read: locking all these rows
+     * deadlocks with the payments, results and decisions being saved for other trainees at the same moment.
+     */
     private static function lastSerial(
         PDO $pdo,
         string $table,
@@ -126,7 +147,7 @@ final class DocumentNumber
     ): int {
         $statement = $pdo->prepare(
             "SELECT MAX(CAST(SUBSTRING({$column}, ?) AS UNSIGNED)) FROM {$table}
-             WHERE institute_id = ? AND {$column} REGEXP ? FOR UPDATE"
+             WHERE institute_id = ? AND {$column} REGEXP ?"
         );
         $statement->execute([
             strlen($prefix) + 1,
