@@ -1,0 +1,45 @@
+{
+  "startedAt": "2026-12-22T13:23:48.997Z",
+  "finishedAt": "2026-12-22T13:23:55.293Z",
+  "rehearsal": "database endpoint unreachable then restored on same API port",
+  "database": "iti_erp_test_qa2212y",
+  "apiPort": 8082,
+  "simulatedInvalidDbPort": 3399,
+  "checks": {
+    "unavailableDataPathSanitized": true,
+    "noSessionIssuedWhileDbDown": true,
+    "serviceUnavailableStatus": 503,
+    "serviceUnavailableBody": {
+      "error": {
+        "code": "SERVICE_UNAVAILABLE",
+        "message": "The data service is temporarily unavailable."
+      },
+      "request_id": "e13d1254ff995db2"
+    },
+    "stackTraceOrPathInResponse": false,
+    "secretLikeTextInResponse": false,
+    "healthEndpointStatusWhileDbDown": 503,
+    "healthStillLivenessOkWithoutDatabase": false,
+    "healthReadinessReturnsSanitized503": true,
+    "healthOutageBody": {
+      "error": {
+        "code": "SERVICE_UNAVAILABLE",
+        "message": "The data service is temporarily unavailable."
+      },
+      "request_id": "f1d7189128a7cc6b"
+    },
+    "healthReadinessObservation": "DB-aware /api/health returned sanitized 503 SERVICE_UNAVAILABLE when DB was unreachable; healthy DB returns status ok.",
+    "serverSideErrorLogObserved": true,
+    "serverSideLogHasDriverContext": true,
+    "recovery": {
+      "healthStatus": 200,
+      "login": {
+        "status": 200,
+        "userId": 1
+      },
+      "admissionsListStatus": 200,
+      "recovered": true
+    }
+  },
+  "recovered": true
+}

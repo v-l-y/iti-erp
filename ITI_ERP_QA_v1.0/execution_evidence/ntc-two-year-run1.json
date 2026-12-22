@@ -1,0 +1,25 @@
+{
+  "executedAt": "2026-12-22T05:38:33.853Z",
+  "database": "iti_erp_test_qa2212o",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "facts": {
+    "enrollmentId": 11,
+    "tradeId": 3,
+    "originalDurationMonths": 6,
+    "afterYear1": {
+      "statusAfter1": "ACTIVE",
+      "certCountAfter1": 0,
+      "completion1": "409/COURSE_RESULTS_INCOMPLETE"
+    }
+  },
+  "results": [
+    {
+      "caseId": "CERT-008",
+      "name": "Two-year completion/NTC waits for passing results in both course years; year-1-only blocked, both years completes and issues",
+      "pass": true,
+      "detail": "year1=201, completeAfterYear1=409/COURSE_RESULTS_INCOMPLETE, statusAfter1=ACTIVE, certRows=0, issueActive1=409/ENROLLMENT_NOT_COMPLETED, year2=201, issueActive2=409/ENROLLMENT_NOT_COMPLETED, completeBoth=200, statusAfterBoth=COMPLETED, certPending=NOT_ISSUED, issueFinal=201/ISSUED, certFinal=ISSUED/QANTC-6181BABF, years=1:PASS\r, 2:PASS"
+    }
+  ]
+}

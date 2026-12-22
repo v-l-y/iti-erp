@@ -1,0 +1,260 @@
+{
+  "group": "student_ops",
+  "database": "iti_erp_test_qa2212zstu",
+  "apiBase": "http://127.0.0.1:8132",
+  "apiBase2": "http://127.0.0.1:18332",
+  "outageBase": "http://127.0.0.1:8135",
+  "generatedAt": "2026-12-22T16:47:15.872Z",
+  "checks": [
+    {
+      "caseId": "STU-001",
+      "name": "Pending admission, unknown application number and an actor without student-account permission are refused with no user, membership, link or outbox row",
+      "pass": true,
+      "detail": "pending=422/ADMISSION_NOT_APPROVED, unknown=404/STUDENT_NOT_FOUND, admin=403/INSTITUTE_ACCESS_DENIED, snapshot unchanged=true"
+    },
+    {
+      "caseId": "STU-001",
+      "name": "Approved admission creates an INVITED login on the trainee registered email with an active STUDENT membership, permission list, link and queued activation; repeating it is ACCOUNT_CONFLICT",
+      "pass": true,
+      "detail": "created=qa_c2_t10_xrmdp:201/HTTP_201, qa_c2_t11_xrmdp:201/HTTP_201, qa_c2_t12_xrmdp:201/HTTP_201, qa_c2_t01_xrmdp:201/HTTP_201, qa_c2_t16_xrmdp:201/HTTP_201; t10={\"id\":3,\"email\":\"q26.trainee1797946592164@test.local\",\"user_status\":\"INVITED\",\"must_change_password\":0,\"sid\":10,\"s_user\":3,\"mid\":3,\"m_status\":\"ACTIVE\"} perms=6; dup=409/ACCOUNT_CONFLICT"
+    },
+    {
+      "caseId": "STU-005",
+      "name": "Activation queues one STUDENT_ACTIVATION email to the registered address with a 24-hour single-use token whose raw value is not stored; weak password is refused, valid Unicode-capable password activates once and replay is INVALID_INVITATION; an expired token is refused",
+      "pass": true,
+      "detail": "outbox=STUDENT_ACTIVATION/PENDING/q26.trainee1797946592164@test.local ttlHours=23; weak=422/PASSWORD_POLICY_FAILED; act=200/HTTP_200 user=ACTIVE; replay=400/INVALID_INVITATION; expired=400/INVALID_INVITATION user11=INVITED; hash=$argon2id$... tokenStoredRaw=false auditEvents=6"
+    },
+    {
+      "caseId": "STU-005",
+      "name": "Student login endpoint creates a session for the activated trainee; profile returns the trainee own record and no secret fields; after logout the old cookie cannot access profile or /api/me",
+      "pass": true,
+      "detail": "login=200/HTTP_200 cookieSet=true; profile=200/student=10; admission=200/HTTP_200; me=200/HTTP_200; logout=200/HTTP_200; replayProfile=401/UNAUTHENTICATED; replayMe=401/UNAUTHENTICATED"
+    },
+    {
+      "caseId": "STU-008",
+      "name": "Attempts for pending, correction-required, withdrawn and rejected admissions are refused with ADMISSION_NOT_APPROVED and no user, membership, link or outbox row is created",
+      "pass": true,
+      "detail": "decisions rej=200/HTTP_200 wdr=200/HTTP_200 states={\"2\":\"REJECTED\",\"3\":\"WITHDRAWN\",\"23\":\"CORRECTION_REQUIRED\"}; pending=422/ADMISSION_NOT_APPROVED corr=422/ADMISSION_NOT_APPROVED rejected=422/ADMISSION_NOT_APPROVED withdrawn=422/ADMISSION_NOT_APPROVED; snapshot unchanged=true links=0"
+    },
+    {
+      "caseId": "STU-006",
+      "name": "Revoking an active membership immediately blocks every portal read on the old session (and a new login session gets no portal read); revoking an invited student invalidates the pending invitation; Student row stays linked and membership history remains with a MEMBERSHIP_REVOKED audit row",
+      "pass": true,
+      "detail": "rev12=200/HTTP_200 act12=400/INVALID_INVITATION m12={\"status\":\"REVOKED\",\"revoked_reason\":\"QA C2 revoke before activation\",\"user_status\":\"INVITED\",\"linked_user\":5} audit+2; rev10=200/HTTP_200; after: profile=404/INSTITUTE_NOT_FOUND admission=403/STUDENT_ROLE_REQUIRED fees=403/STUDENT_ROLE_REQUIRED results=403/STUDENT_ROLE_REQUIRED certs=403/STUDENT_ROLE_REQUIRED me=200/HTTP_200; relogin=200/HTTP_200 newSessionProfile=404/INSTITUTE_NOT_FOUND fees=403/STUDENT_ROLE_REQUIRED; student10 linked=true"
+    },
+    {
+      "caseId": "STU-007",
+      "name": "A valid staff payment and certificate draft on trainee A appear in A own portal after reload (balance, payment history, certificate) and never in trainee B portal; B sees only its own certificate and exam result; A sees no other trainee result",
+      "pass": true,
+      "detail": "activations=200/HTTP_200,200/HTTP_200; pay=201/HTTP_201 no=PAY/TEST001/000004; draft=201/HTTP_201; A balance 1980->1930; A pays 3->4 hasNew=true; A certs 0->1; B fees=1 pays=0 certs=1 hasDraft=false exams=1; A exams=0"
+    },
+    {
+      "caseId": "SEC-006",
+      "name": "Session cookie is opaque and high-entropy, HttpOnly, SameSite=Lax, Path=/ (Secure + __Host- outside local testing), server stores only its SHA-256 hash, API responses are JSON with Cache-Control no-store and no password/hash, and frontend code never stores tokens in localStorage/sessionStorage",
+      "pass": true,
+      "detail": "cookie=expires=Wed, 23 Dec 2026 04:46:46 GMT;Max-Age=43200;path=/;HttpOnly;SameSite=Lax name=iti_session len=43 unique=true; cache=no-store ct=application/json; charset=utf-8; errCache=profile:401/no-store/application/json; charset=utf-8; sessionHashMatched=true rawStored=0; frontendStorageHits=0; evilOriginACAO=null"
+    },
+    {
+      "caseId": "SEC-007",
+      "name": "Malformed JSON, scalar/list JSON, oversized payloads, wrong methods, invalid path IDs, invalid paging/filter values and missing permissions return JSON client errors with no stack trace, SQL, path or secret, responses are no-store, and no data changes",
+      "pass": true,
+      "detail": "malformed=400/INVALID_JSON scalar=400/INVALID_JSON list=400/INVALID_JSON big=413/PAYLOAD_TOO_LARGE del=405/METHOD_NOT_ALLOWED getDecision=404/NOT_FOUND inst0=404/NOT_FOUND id=404/ADMISSION_NOT_FOUND limit0=422/VALIDATION_FAILED limit101=422/VALIDATION_FAILED offset=422/VALIDATION_FAILED q=422/VALIDATION_FAILED filter=422/VALIDATION_FAILED many=422/VALIDATION_FAILED denied=403/INSTITUTE_ACCESS_DENIED badStudent=422/VALIDATION_FAILED; sanitized=true snapshotUnchanged=true"
+    },
+    {
+      "caseId": "SEC-009",
+      "name": "The /ui preview route exists only in a development build and requires authentication; no backend /ui route exists, unauthenticated preview data calls and limited-role calls are refused, and probing preview routes changes no rows",
+      "pass": true,
+      "detail": "routerDevOnlyRequiresAuth=true; GET /ui=404/NOT_FOUND POST /ui=404/NOT_FOUND; anon profile=401/UNAUTHENTICATED report=401/UNAUTHENTICATED admissions=401/UNAUTHENTICATED; admin audit-report=403/INSTITUTE_ACCESS_DENIED; snapshotUnchanged=true"
+    },
+    {
+      "caseId": "RPT-001",
+      "name": "Admissions, enrollments and fee-account registers page through every matching row once with total equal to the database; search works for mobile, PRN, SRN, application number and batch code; filters reconcile; invalid paging/filter values are 422; another institute is refused",
+      "pass": true,
+      "detail": "admissions total=23 paged=23 unique=23 totalsOk=true; approved=10/10 pending=10/10; search mobile=1 prn=1 srn=1 app=1 batchTotal=22; combo=1; enrollments=10/10/10 search=1; feeAccounts=4/4/4 search=1 due=4/4; otherInstitute=403/INSTITUTE_ACCESS_DENIED,403/INSTITUTE_ACCESS_DENIED"
+    },
+    {
+      "caseId": "RPT-004",
+      "name": "Report sections follow permissions: with only institute.view the Admin sees batch structure but no admission/exam/certificate/fee aggregates and admission-report/audit-report are 403; each added grant reveals only its section; removing a grant hides it again; missing institute.view blocks every report; audit-report needs users.manage (Principal sees it)",
+      "pass": true,
+      "detail": "perms=9 onlyView=200/HTTP_200 hidden1=true (ac1=200/HTTP_200 ar1=403/INSTITUTE_ACCESS_DENIED au1=403/INSTITUTE_ACCESS_DENIED); addAdm=200/HTTP_200 revealed2=true (ac2=200/HTTP_200 ar2=200/HTTP_200 au2=403/INSTITUTE_ACCESS_DENIED); addExam=200/HTTP_200 revealed3=true; removeAdm=200/HTTP_200 hidden4=true (ac4=200/HTTP_200 ar4=403/INSTITUTE_ACCESS_DENIED); noInstituteView: ac5=403/INSTITUTE_ACCESS_DENIED ar5=403/INSTITUTE_ACCESS_DENIED au5=403/INSTITUTE_ACCESS_DENIED; restore=200/HTTP_200 restoredOk=true; principalAudit=200/HTTP_200"
+    },
+    {
+      "caseId": "OPS-004",
+      "name": "The upgrade tool refuses a QA/test database outside the explicit allow-list (preview and --apply) and changes nothing there; the allow-list accepts only the named isolated test databases and --apply is required; a preview against the accepted test target passes the guard and names its target before any write, and docs name the isolated test apply path",
+      "pass": true,
+      "detail": "qaDbExit=255 applyExit=255 refusedWithMessage=true; allowListTargetLine=true previewExit=255 guardPassedOnAcceptedTarget=true; localUnchanged=true"
+    },
+    {
+      "caseId": "OPS-008",
+      "name": "Global master and academic intake CLIs show help, reject invalid create/update/status values and any delete action with non-zero exit, keep every row unchanged, and a valid fixture is visible through the API",
+      "pass": true,
+      "detail": "global: help=0 listTrade=0 listShift=0 year=1 del=1 status=1 shiftCreate=1 tradeCreate=1 entry=1; intake: help=0 list=0 cliCount=5 apiCount=5 pattern=1 dates=1 del=1 status=1 update=1; rowsUnchanged=true"
+    },
+    {
+      "caseId": "OPS-007",
+      "name": "With the database unreachable, health and every data request fail closed with a sanitized 503 SERVICE_UNAVAILABLE, no session cookie is issued, no partial payment rows appear; after the database is reachable again the same idempotent payment posts exactly once with its receipt and audit, and repeats replay",
+      "pass": true,
+      "detail": "outage: health=503 login=503/SERVICE_UNAVAILABLE list=503/SERVICE_UNAVAILABLE account=503/SERVICE_UNAVAILABLE pay=503/SERVICE_UNAVAILABLE noCookie=true sanitized=true rowsUnchanged=true; recovery: retry=201/HTTP_201 replay=200/HTTP_200 replayed=true posted=1 {\"status\":\"POSTED\",\"amount\":\"1.00\",\"receipts\":1} accountAfter=200"
+    }
+  ],
+  "summary": {
+    "total": 15,
+    "passed": 15,
+    "failed": 0
+  },
+  "cases": {
+    "STU-001": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Pending admission, unknown application number and an actor without student-account permission are refused with no user, membership, link or outbox row — pending=422/ADMISSION_NOT_APPROVED, unknown=404/STUDENT_NOT_FOUND, admin=403/INSTITUTE_ACCESS_DENIED, snapshot unchanged=true",
+        "PASS Approved admission creates an INVITED login on the trainee registered email with an active STUDENT membership, permission list, link and queued activation; repeating it is ACCOUNT_CONFLICT — created=qa_c2_t10_xrmdp:201/HTTP_201, qa_c2_t11_xrmdp:201/HTTP_201, qa_c2_t12_xrmdp:201/HTTP_201, qa_c2_t01_xrmdp:201/HTTP_201, qa_c2_t16_xrmdp:201/HTTP_201; t10={\"id\":3,\"email\":\"q26.trainee1797946592164@test.local\",\"user_status\":\"INVITED\",\"must_change_password\":0,\"sid\":10,\"s_user\":3,\"mid\":3,\"m_status\":\"ACTIVE\"} perms=6; dup=409/ACCOUNT_CONFLICT"
+      ]
+    },
+    "STU-005": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Activation queues one STUDENT_ACTIVATION email to the registered address with a 24-hour single-use token whose raw value is not stored; weak password is refused, valid Unicode-capable password activates once and replay is INVALID_INVITATION; an expired token is refused — outbox=STUDENT_ACTIVATION/PENDING/q26.trainee1797946592164@test.local ttlHours=23; weak=422/PASSWORD_POLICY_FAILED; act=200/HTTP_200 user=ACTIVE; replay=400/INVALID_INVITATION; expired=400/INVALID_INVITATION user11=INVITED; hash=$argon2id$... tokenStoredRaw=false auditEvents=6",
+        "PASS Student login endpoint creates a session for the activated trainee; profile returns the trainee own record and no secret fields; after logout the old cookie cannot access profile or /api/me — login=200/HTTP_200 cookieSet=true; profile=200/student=10; admission=200/HTTP_200; me=200/HTTP_200; logout=200/HTTP_200; replayProfile=401/UNAUTHENTICATED; replayMe=401/UNAUTHENTICATED"
+      ]
+    },
+    "STU-008": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Attempts for pending, correction-required, withdrawn and rejected admissions are refused with ADMISSION_NOT_APPROVED and no user, membership, link or outbox row is created — decisions rej=200/HTTP_200 wdr=200/HTTP_200 states={\"2\":\"REJECTED\",\"3\":\"WITHDRAWN\",\"23\":\"CORRECTION_REQUIRED\"}; pending=422/ADMISSION_NOT_APPROVED corr=422/ADMISSION_NOT_APPROVED rejected=422/ADMISSION_NOT_APPROVED withdrawn=422/ADMISSION_NOT_APPROVED; snapshot unchanged=true links=0"
+      ]
+    },
+    "STU-006": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Revoking an active membership immediately blocks every portal read on the old session (and a new login session gets no portal read); revoking an invited student invalidates the pending invitation; Student row stays linked and membership history remains with a MEMBERSHIP_REVOKED audit row — rev12=200/HTTP_200 act12=400/INVALID_INVITATION m12={\"status\":\"REVOKED\",\"revoked_reason\":\"QA C2 revoke before activation\",\"user_status\":\"INVITED\",\"linked_user\":5} audit+2; rev10=200/HTTP_200; after: profile=404/INSTITUTE_NOT_FOUND admission=403/STUDENT_ROLE_REQUIRED fees=403/STUDENT_ROLE_REQUIRED results=403/STUDENT_ROLE_REQUIRED certs=403/STUDENT_ROLE_REQUIRED me=200/HTTP_200; relogin=200/HTTP_200 newSessionProfile=404/INSTITUTE_NOT_FOUND fees=403/STUDENT_ROLE_REQUIRED; student10 linked=true"
+      ]
+    },
+    "STU-007": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS A valid staff payment and certificate draft on trainee A appear in A own portal after reload (balance, payment history, certificate) and never in trainee B portal; B sees only its own certificate and exam result; A sees no other trainee result — activations=200/HTTP_200,200/HTTP_200; pay=201/HTTP_201 no=PAY/TEST001/000004; draft=201/HTTP_201; A balance 1980->1930; A pays 3->4 hasNew=true; A certs 0->1; B fees=1 pays=0 certs=1 hasDraft=false exams=1; A exams=0"
+      ]
+    },
+    "SEC-006": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Session cookie is opaque and high-entropy, HttpOnly, SameSite=Lax, Path=/ (Secure + __Host- outside local testing), server stores only its SHA-256 hash, API responses are JSON with Cache-Control no-store and no password/hash, and frontend code never stores tokens in localStorage/sessionStorage — cookie=expires=Wed, 23 Dec 2026 04:46:46 GMT;Max-Age=43200;path=/;HttpOnly;SameSite=Lax name=iti_session len=43 unique=true; cache=no-store ct=application/json; charset=utf-8; errCache=profile:401/no-store/application/json; charset=utf-8; sessionHashMatched=true rawStored=0; frontendStorageHits=0; evilOriginACAO=null"
+      ]
+    },
+    "SEC-007": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Malformed JSON, scalar/list JSON, oversized payloads, wrong methods, invalid path IDs, invalid paging/filter values and missing permissions return JSON client errors with no stack trace, SQL, path or secret, responses are no-store, and no data changes — malformed=400/INVALID_JSON scalar=400/INVALID_JSON list=400/INVALID_JSON big=413/PAYLOAD_TOO_LARGE del=405/METHOD_NOT_ALLOWED getDecision=404/NOT_FOUND inst0=404/NOT_FOUND id=404/ADMISSION_NOT_FOUND limit0=422/VALIDATION_FAILED limit101=422/VALIDATION_FAILED offset=422/VALIDATION_FAILED q=422/VALIDATION_FAILED filter=422/VALIDATION_FAILED many=422/VALIDATION_FAILED denied=403/INSTITUTE_ACCESS_DENIED badStudent=422/VALIDATION_FAILED; sanitized=true snapshotUnchanged=true"
+      ]
+    },
+    "SEC-009": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS The /ui preview route exists only in a development build and requires authentication; no backend /ui route exists, unauthenticated preview data calls and limited-role calls are refused, and probing preview routes changes no rows — routerDevOnlyRequiresAuth=true; GET /ui=404/NOT_FOUND POST /ui=404/NOT_FOUND; anon profile=401/UNAUTHENTICATED report=401/UNAUTHENTICATED admissions=401/UNAUTHENTICATED; admin audit-report=403/INSTITUTE_ACCESS_DENIED; snapshotUnchanged=true"
+      ]
+    },
+    "RPT-001": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Admissions, enrollments and fee-account registers page through every matching row once with total equal to the database; search works for mobile, PRN, SRN, application number and batch code; filters reconcile; invalid paging/filter values are 422; another institute is refused — admissions total=23 paged=23 unique=23 totalsOk=true; approved=10/10 pending=10/10; search mobile=1 prn=1 srn=1 app=1 batchTotal=22; combo=1; enrollments=10/10/10 search=1; feeAccounts=4/4/4 search=1 due=4/4; otherInstitute=403/INSTITUTE_ACCESS_DENIED,403/INSTITUTE_ACCESS_DENIED"
+      ]
+    },
+    "RPT-004": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Report sections follow permissions: with only institute.view the Admin sees batch structure but no admission/exam/certificate/fee aggregates and admission-report/audit-report are 403; each added grant reveals only its section; removing a grant hides it again; missing institute.view blocks every report; audit-report needs users.manage (Principal sees it) — perms=9 onlyView=200/HTTP_200 hidden1=true (ac1=200/HTTP_200 ar1=403/INSTITUTE_ACCESS_DENIED au1=403/INSTITUTE_ACCESS_DENIED); addAdm=200/HTTP_200 revealed2=true (ac2=200/HTTP_200 ar2=200/HTTP_200 au2=403/INSTITUTE_ACCESS_DENIED); addExam=200/HTTP_200 revealed3=true; removeAdm=200/HTTP_200 hidden4=true (ac4=200/HTTP_200 ar4=403/INSTITUTE_ACCESS_DENIED); noInstituteView: ac5=403/INSTITUTE_ACCESS_DENIED ar5=403/INSTITUTE_ACCESS_DENIED au5=403/INSTITUTE_ACCESS_DENIED; restore=200/HTTP_200 restoredOk=true; principalAudit=200/HTTP_200"
+      ]
+    },
+    "OPS-004": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS The upgrade tool refuses a QA/test database outside the explicit allow-list (preview and --apply) and changes nothing there; the allow-list accepts only the named isolated test databases and --apply is required; a preview against the accepted test target passes the guard and names its target before any write, and docs name the isolated test apply path — qaDbExit=255 applyExit=255 refusedWithMessage=true; allowListTargetLine=true previewExit=255 guardPassedOnAcceptedTarget=true; localUnchanged=true"
+      ]
+    },
+    "OPS-008": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Global master and academic intake CLIs show help, reject invalid create/update/status values and any delete action with non-zero exit, keep every row unchanged, and a valid fixture is visible through the API — global: help=0 listTrade=0 listShift=0 year=1 del=1 status=1 shiftCreate=1 tradeCreate=1 entry=1; intake: help=0 list=0 cliCount=5 apiCount=5 pattern=1 dates=1 del=1 status=1 update=1; rowsUnchanged=true"
+      ]
+    },
+    "OPS-007": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS With the database unreachable, health and every data request fail closed with a sanitized 503 SERVICE_UNAVAILABLE, no session cookie is issued, no partial payment rows appear; after the database is reachable again the same idempotent payment posts exactly once with its receipt and audit, and repeats replay — outage: health=503 login=503/SERVICE_UNAVAILABLE list=503/SERVICE_UNAVAILABLE account=503/SERVICE_UNAVAILABLE pay=503/SERVICE_UNAVAILABLE noCookie=true sanitized=true rowsUnchanged=true; recovery: retry=201/HTTP_201 replay=200/HTTP_200 replayed=true posted=1 {\"status\":\"POSTED\",\"amount\":\"1.00\",\"receipts\":1} accountAfter=200"
+      ]
+    }
+  },
+  "facts": {
+    "accounts": {
+      "t10": {
+        "userId": 3,
+        "membershipId": 3,
+        "studentId": 10,
+        "email": "q26.trainee1797946592164@test.local"
+      },
+      "t11": {
+        "userId": 4,
+        "membershipId": 4,
+        "studentId": 11,
+        "email": "q27.trainee1797946592164@test.local"
+      },
+      "t12": {
+        "userId": 5,
+        "membershipId": 5,
+        "studentId": 12,
+        "email": "q28.trainee1797946592164@test.local"
+      },
+      "t01": {
+        "userId": 6,
+        "membershipId": 6,
+        "studentId": 1,
+        "email": "trainee1797946592164@test.local"
+      },
+      "t16": {
+        "userId": 7,
+        "membershipId": 7,
+        "studentId": 16,
+        "email": "finished992781700@test.local"
+      }
+    }
+  }
+}

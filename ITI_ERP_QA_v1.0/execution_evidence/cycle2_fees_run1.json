@@ -1,0 +1,918 @@
+{
+  "group": "fees",
+  "database": "iti_erp_test_qa2212zfees",
+  "apiBase": "http://127.0.0.1:8123",
+  "apiBase2": "http://127.0.0.1:8133",
+  "sqlBridge": "http://127.0.0.1:8199",
+  "generatedAt": "2026-12-22T14:01:12.605Z",
+  "suffix": "0fec8809",
+  "casesRun": [
+    "FEE-001",
+    "FEE-003",
+    "FEE-035",
+    "FEE-010",
+    "FEE-015",
+    "FEE-016",
+    "FEE-008",
+    "FEE-031",
+    "FEE-032",
+    "FEE-022",
+    "FEE-029"
+  ],
+  "checks": [
+    {
+      "caseId": "FEE-001",
+      "name": "Principal creates ACTIVE fee heads with distinct codes",
+      "pass": true,
+      "detail": "createA=201/HTTP_201 id=5, createB=201/HTTP_201 id=6, readBack A=ACTIVE/QAC2A0FEC8809 B=ACTIVE/QAC2B0FEC8809"
+    },
+    {
+      "caseId": "FEE-001",
+      "name": "Created head fields persist (code/name/description/status)",
+      "pass": true,
+      "detail": "A={\"id\":5,\"head_code\":\"QAC2A0FEC8809\",\"head_name\":\"QA C2 Fee Head A 0fec8809\",\"description\":\"Cycle 2 QA head A description\",\"status\":\"ACTIVE\"}, B.code=QAC2B0FEC8809"
+    },
+    {
+      "caseId": "FEE-001",
+      "name": "Administrator with fees.manage cannot create a head",
+      "pass": true,
+      "detail": "adminCreate=403/INSTITUTE_ACCESS_DENIED, heads before/after=4/4"
+    },
+    {
+      "caseId": "FEE-001",
+      "name": "Duplicate head code (case-insensitive) is rejected",
+      "pass": true,
+      "detail": "duplicate=409/FEE_HEAD_EXISTS, heads=4"
+    },
+    {
+      "caseId": "FEE-001",
+      "name": "Blank/malformed head code or name and over-long fields are rejected with no head created",
+      "pass": true,
+      "detail": "blank code=422/VALIDATION_FAILED, blank name=422/VALIDATION_FAILED, 41-char code=422/VALIDATION_FAILED, 151-char name=422/VALIDATION_FAILED, 501-char description=422/VALIDATION_FAILED, heads=4"
+    },
+    {
+      "caseId": "FEE-001",
+      "name": "Administrator cannot edit or deactivate a head",
+      "pass": true,
+      "detail": "adminEdit=403/INSTITUTE_ACCESS_DENIED, adminDeactivate=403/INSTITUTE_ACCESS_DENIED, stored=QA C2 Fee Head A 0fec8809/ACTIVE"
+    },
+    {
+      "caseId": "FEE-001",
+      "name": "Principal edit of name/description persists and is audited",
+      "pass": true,
+      "detail": "edit=200/HTTP_200, name=QA C2 Fee Head A renamed 0fec8809, desc=Cycle 2 QA head A edited, FEE_HEAD_UPDATED count(+)=1"
+    },
+    {
+      "caseId": "FEE-001",
+      "name": "Principal deactivates then reactivates a head; each state change is audited",
+      "pass": true,
+      "detail": "deactivate=200/HTTP_200 seen=INACTIVE, reactivate=200/HTTP_200 seen=ACTIVE, FEE_HEAD_UPDATED total this run=3"
+    },
+    {
+      "caseId": "FEE-001",
+      "name": "Fee-head creation and updates are attributed to the Principal in the audit report",
+      "pass": true,
+      "detail": "FEE_HEAD_CREATED this run=2 actors=qaprincipal"
+    },
+    {
+      "caseId": "FEE-001",
+      "name": "No hard delete of a used head is exposed; attempts are refused and the head remains",
+      "pass": true,
+      "detail": "DELETE=405/METHOD_NOT_ALLOWED, POST delete=404/NOT_FOUND, nested=404/NOT_FOUND, head still listed=true"
+    },
+    {
+      "caseId": "FEE-003",
+      "name": "Draft saves with auto version; nonnegative decimal and zero amounts are preserved",
+      "pass": true,
+      "detail": "create=201/HTTP_201 id=3 version=3 (max was 2), total=120.50, items=[{\"fee_head_id\":2,\"head_code\":\"CAUTION\",\"head_name\":\"Caution Money\",\"amount\":\"0.00\"},{\"fee_head_id\":1,\"head_code\":\"TUITION\",\"head_name\":\"Tuition Fee\",\"amount\":\"120.50\"}]"
+    },
+    {
+      "caseId": "FEE-003",
+      "name": "Negative/non-numeric/3-decimal, foreign-head, inactive-head and duplicate-head drafts are refused",
+      "pass": true,
+      "detail": "neg=422/VALIDATION_FAILED, alpha=422/VALIDATION_FAILED, 3dp=422/VALIDATION_FAILED, foreignHead#8=422/VALIDATION_FAILED, inactiveHead#6=422/VALIDATION_FAILED, dupHead=422/VALIDATION_FAILED, structures=2->3"
+    },
+    {
+      "caseId": "FEE-003",
+      "name": "A manually supplied version_no cannot duplicate an existing trade version",
+      "pass": true,
+      "detail": "supplied version=2 -> 409/FEE_STRUCTURE_EXISTS, structures still 3"
+    },
+    {
+      "caseId": "FEE-003",
+      "name": "Changing the CTS trade of a saved draft is refused (FEE_STRUCTURE_TRADE_IMMUTABLE)",
+      "pass": true,
+      "detail": "update trade 3->1: 422/FEE_STRUCTURE_TRADE_IMMUTABLE, stored trade=3, name unchanged=true"
+    },
+    {
+      "caseId": "FEE-003",
+      "name": "A same-trade draft update persists (lines replaced, version kept)",
+      "pass": true,
+      "detail": "update=200/HTTP_200, name=QA C2 Zero-item draft edited 0fec8809, total=150.25, lines=2"
+    },
+    {
+      "caseId": "FEE-003",
+      "name": "A DRAFT can be deleted by fees.manage and is gone afterwards",
+      "pass": true,
+      "detail": "create=201/HTTP_201 id=11, delete=200/HTTP_200, still listed=false"
+    },
+    {
+      "caseId": "FEE-003",
+      "name": "Activating the draft with a zero item: zero line is skipped in posted charges and ledger",
+      "pass": true,
+      "detail": "activate=200/HTTP_200, D0=ACTIVE, FS-FLOW=INACTIVE, openAcct#6=201/HTTP_201, charges=Tuition Fee:150.25, ledgerCHARGE=1, balance=150.25"
+    },
+    {
+      "caseId": "FEE-003",
+      "name": "Only a DRAFT may be deleted/edited: an activated structure refuses update/delete/withdraw",
+      "pass": true,
+      "detail": "update=409/INVALID_FEE_STRUCTURE_STATE, delete=409/INVALID_FEE_STRUCTURE_STATE, withdraw=409/INVALID_FEE_STRUCTURE_STATE, D0 still ACTIVE=true"
+    },
+    {
+      "caseId": "FEE-003",
+      "name": "A second valid draft auto-versions after the first and activates, retiring the previous ACTIVE structure",
+      "pass": true,
+      "detail": "D1=12 v=4, activate=200/HTTP_200, ACTIVE(trade3)=12:v4, D0=INACTIVE"
+    },
+    {
+      "caseId": "FEE-035",
+      "name": "Deactivating a head leaves existing ACTIVE/superseded structure lines and amounts unchanged",
+      "pass": true,
+      "detail": "head=INACTIVE, D1=ACTIVE/500.00, D1 items=[\"CAUTION:200.00\",\"TUITION:300.00\"], FS-FLOW items unchanged=true"
+    },
+    {
+      "caseId": "FEE-035",
+      "name": "Existing posted charges keep the inactive head and their amounts (no historical rewrite)",
+      "pass": true,
+      "detail": "acct#6 charges=Tuition Fee:150.25, balance=150.25; acct#1 balance=1980.00"
+    },
+    {
+      "caseId": "FEE-035",
+      "name": "A new draft cannot be created with an inactive fee head",
+      "pass": true,
+      "detail": "create=422/VALIDATION_FAILED message=\"Fee head is not active in this institute.\", structures=4->4"
+    },
+    {
+      "caseId": "FEE-035",
+      "name": "Editing an existing draft to keep/use the inactive head is refused and the draft lines are rolled back intact",
+      "pass": true,
+      "detail": "update draft#2=422/VALIDATION_FAILED, lines still=[\"CAUTION:1000.00\",\"TUITION:1000.00\"]"
+    },
+    {
+      "caseId": "FEE-035",
+      "name": "Activating a draft that uses an inactive head is refused with FEE_STRUCTURE_HEAD_INACTIVE (nothing changes)",
+      "pass": true,
+      "detail": "activate draft#2=422/FEE_STRUCTURE_HEAD_INACTIVE, draft still DRAFT=DRAFT, D1 still ACTIVE=ACTIVE"
+    },
+    {
+      "caseId": "FEE-035",
+      "name": "Reactivation restores use for new drafts (draft created and activated with both heads)",
+      "pass": true,
+      "detail": "head=200/ACTIVE, new draft#14=201/HTTP_201 v=5, activate=200/HTTP_200, ACTIVE lines=[\"CAUTION:200.00\",\"TUITION:400.00\"]"
+    },
+    {
+      "caseId": "FEE-010",
+      "name": "Valid UPI payment with a unique reference succeeds with no drawer open; no drawer session/movement is attached",
+      "pass": true,
+      "detail": "pay=201/HTTP_201 id=4 receipt=RCT/TEST001/2026-27/000004, openDrawers before/after=0/0, payment.cash_drawer_session_id=null, movements=0, sessions 2->2, balance 1980.00->1975.00"
+    },
+    {
+      "caseId": "FEE-010",
+      "name": "UPI method/reference are recorded consistently in payment, receipt and ledger",
+      "pass": true,
+      "detail": "payment=UPI/QAUPI0FEC8809, receipt=UPI/QAUPI0FEC8809/5.00, ledger credit=5.00"
+    },
+    {
+      "caseId": "FEE-010",
+      "name": "Blank reference is refused for UPI, bank transfer, card and cheque; nothing posts",
+      "pass": true,
+      "detail": "UPI=422/PAYMENT_REFERENCE_REQUIRED, BANK_TRANSFER=422/PAYMENT_REFERENCE_REQUIRED, CARD=422/PAYMENT_REFERENCE_REQUIRED, CHEQUE=422/PAYMENT_REFERENCE_REQUIRED, snapshot unchanged=true (bal=1975.00)"
+    },
+    {
+      "caseId": "FEE-010",
+      "name": "Valid bank/card/cheque non-cash payments succeed while a drawer is open but attach no drawer session and add no movement",
+      "pass": true,
+      "detail": "BANK_TRANSFER=201/HTTP_201/RCT/TEST001/2026-27/000005, CARD=201/HTTP_201/RCT/TEST001/2026-27/000006, CHEQUE=201/HTTP_201/RCT/TEST001/2026-27/000007, drawerSessions null on payments=true, movements for payments=0, drawer#3 movements=0, opening=10000.00"
+    },
+    {
+      "caseId": "FEE-010",
+      "name": "A reference reused within its own method is refused and nothing posts",
+      "pass": true,
+      "detail": "dupUPI=409/DUPLICATE_PAYMENT_REFERENCE, dupBANK=409/DUPLICATE_PAYMENT_REFERENCE, dupCARD=409/DUPLICATE_PAYMENT_REFERENCE, msg=\"This reference is already recorded on receipt RCT/TEST001/2026-27/000004.\", snapshot unchanged=true"
+    },
+    {
+      "caseId": "FEE-010",
+      "name": "Reference uniqueness is per method: the same text posts once on another method, then is refused again within each method",
+      "pass": true,
+      "detail": "cross(BANK with UPI ref)=201/HTTP_201, againUPI=409/DUPLICATE_PAYMENT_REFERENCE, againBANK=409/DUPLICATE_PAYMENT_REFERENCE, balance=1967.50, drawer movements total=0"
+    },
+    {
+      "caseId": "FEE-015",
+      "name": "Future payment_date is refused PAYMENT_DATE_IN_FUTURE; a date before the lower bound is refused PAYMENT_DATE_BEFORE_ACCOUNT_OPENED; nothing posts",
+      "pass": true,
+      "detail": "future(2026-12-23)=422/PAYMENT_DATE_IN_FUTURE, beforeOpened(2025-03-31; openedOn 2025-04-01)=422/PAYMENT_DATE_BEFORE_ACCOUNT_OPENED, invalid=422/VALIDATION_FAILED, snapshot unchanged=true"
+    },
+    {
+      "caseId": "FEE-015",
+      "name": "Back-dated payment uses the chosen date for payment_date, ledger posted_at and receipt issued_at (IST calendar date)",
+      "pass": true,
+      "detail": "pay=201/HTTP_201 payment_date=2026-06-15 14:00:47 (IST 2026-06-15), ledger posted_at=2026-06-15 14:00:47 (IST 2026-06-15), receipt issued_at=2026-06-15 14:00:47 (IST 2026-06-15), chosen=2026-06-15"
+    },
+    {
+      "caseId": "FEE-015",
+      "name": "Back-dated cash payment: payment/ledger/receipt use the chosen date, while the drawer movement created_at records the actual posting time",
+      "pass": true,
+      "detail": "pay=201/HTTP_201, payment_date=2026-06-16 14:00:47, ledger=2026-06-16 14:00:47, receipt=2026-06-16 14:00:47, movement.created_at=2026-12-22 19:30:47 (local DB time vs today 2026-12-22), chosen=2026-06-16"
+    },
+    {
+      "caseId": "FEE-015",
+      "name": "A payment with no payment_date defaults to India today and carries the Indian financial-year receipt prefix",
+      "pass": true,
+      "detail": "pay=201/HTTP_201, payment_date=2026-12-22 14:00:47 (IST 2026-12-22), receipt=RCT/TEST001/2026-27/000011, expectedPrefix=RCT/TEST001/2026-27/"
+    },
+    {
+      "caseId": "FEE-015",
+      "name": "Back-dated drawer-timestamp policy is raised in the documented notes as pending owner confirmation (OI-13), not silently assumed",
+      "pass": true,
+      "detail": "API_CONTRACT note=true, CHANGELOG note=true"
+    },
+    {
+      "caseId": "FEE-016",
+      "name": "31-Mar payments use the Indian FY 2025-26 receipt series, starting at 000001 and incrementing; PAY numbers continue with MIS code",
+      "pass": true,
+      "detail": "31-Mar A=RCT/TEST001/2025-26/000001/PAY/TEST001/000012, B=RCT/TEST001/2025-26/000002/PAY/TEST001/000013; FY2025-26 receipts before=0, maxPay was 11 (prefix PAY/TEST001/)"
+    },
+    {
+      "caseId": "FEE-016",
+      "name": "01-Apr payment moves to the 2026-27 receipt series; 31-Mar keeps counting its own 2025-26 series (separate FY counters)",
+      "pass": true,
+      "detail": "01-Apr=RCT/TEST001/2026-27/000012/PAY/TEST001/000014 (2026-27 max was 11), 31-Mar C=RCT/TEST001/2025-26/000003/PAY/TEST001/000015"
+    },
+    {
+      "caseId": "FEE-016",
+      "name": "Two concurrent posts (different sessions/servers/accounts) get distinct consecutive PAY and receipt numbers without duplicates",
+      "pass": true,
+      "detail": "A=201/HTTP_201 PAY/TEST001/000017/RCT/TEST001/2026-27/000014, B=201/HTTP_201 PAY/TEST001/000016/RCT/TEST001/2026-27/000013, expected PAY 16/17, RCT 13/14, unique pay=true, unique rcpt=true"
+    },
+    {
+      "caseId": "FEE-016",
+      "name": "A client-supplied receipt/payment number cannot become authoritative: server numbers are issued, distinct and stored",
+      "pass": true,
+      "detail": "client receipt_number=QA-CLIENT-RCT-999 -> RCT/TEST001/2026-27/000015 & RCT/TEST001/2026-27/000016; payment_number -> PAY/TEST001/000018 & PAY/TEST001/000019; client value rows stored=0/0"
+    },
+    {
+      "caseId": "FEE-016",
+      "name": "A failure after number allocation rolls the whole payment back; the rolled-back numbers are reused (no gap, no duplicate)",
+      "pass": true,
+      "detail": "trigger=1, forced failure=500/INTERNAL_ERROR, rollback snapshot equal=true, failed key rows=0; next=PAY/TEST001/000020/RCT/TEST001/2026-27/000017 (expected PAY/TEST001/000020 / RCT/TEST001/2026-27/000017)"
+    },
+    {
+      "caseId": "FEE-016",
+      "name": "Optional receipt_book_number is stored as a non-unique cross-reference",
+      "pass": true,
+      "detail": "two receipts RCT/TEST001/2026-27/000018 & RCT/TEST001/2026-27/000019 both carry book=QAC2BOOK0FEC8809; DB rows=2; receipt_book_number index=[]"
+    },
+    {
+      "caseId": "FEE-016",
+      "name": "Institute-wide PAY and per-FY receipt series are gapless, unique and MIS-coded after the concurrency/rollback steps",
+      "pass": true,
+      "detail": "PAY serials 1..22 n=22 gapFree=true; RCT 2026-27 1..19 n=19 gapFree=true; RCT 2025-26 1,2,3; unique=true"
+    },
+    {
+      "caseId": "FEE-008",
+      "name": "Precondition: enrollment 3 has no fee account before the concurrent open",
+      "pass": true,
+      "detail": "GET enrollment 3 fee-account=404/FEE_ACCOUNT_NOT_FOUND"
+    },
+    {
+      "caseId": "FEE-008",
+      "name": "Two simultaneous open-account calls: exactly one account (201), the other is a clean duplicate error (409), no extra rows",
+      "pass": true,
+      "detail": "statuses=201/409, winner id=7, loser=409/FEE_ACCOUNT_EXISTS, structure#14 (expected 14), charges=2 (400.00+200.00), ledger CHARGE=2, balance=600.00, FEE_ACCOUNT_OPENED delta=1"
+    },
+    {
+      "caseId": "FEE-008",
+      "name": "Retrying the open-account call after the duplicate response is refused and creates nothing",
+      "pass": true,
+      "detail": "retry=409/FEE_ACCOUNT_EXISTS, accounts for enrollment 3=1, charges=2"
+    },
+    {
+      "caseId": "FEE-008",
+      "name": "Approving an already-approved admission again is refused (domain retry) with no new enrollment/account",
+      "pass": true,
+      "detail": "repeat approval admission 12=409/INVALID_ADMISSION_TRANSITION, enrollments 10->10, accounts 7->7"
+    },
+    {
+      "caseId": "FEE-008",
+      "name": "Approval/open race: two simultaneous approvals of one PENDING admission produce one enrollment, one account with one charge set and one matching ledger set",
+      "pass": true,
+      "detail": "approve statuses=200/409, loser=409/INVALID_ADMISSION_TRANSITION, winner fee_account={\"status\":\"OPENED\",\"enrollment_id\":11,\"id\":10}, enrollments=1, account=10 charges=2 ledger=2"
+    },
+    {
+      "caseId": "FEE-008",
+      "name": "A forced failure while inserting the first charge rolls back the account insert, charges, ledger and audit; the enrollment stays retryable",
+      "pass": true,
+      "detail": "trigger=1, forced open=500/INTERNAL_ERROR, counts before={\"acct\":8,\"charges\":15,\"ledger\":38,\"openAudit\":3} after={\"acct\":8,\"charges\":15,\"ledger\":38,\"openAudit\":3}, enrollment 4 fee-account=404/FEE_ACCOUNT_NOT_FOUND"
+    },
+    {
+      "caseId": "FEE-008",
+      "name": "After the rollback the same enrollment can be opened successfully exactly once",
+      "pass": true,
+      "detail": "retry=201/HTTP_201 acct#12, charges=2, ledger=2, balance=600.00, accounts for enrollment 4=1"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "Closing an account with a nonzero ledger balance is refused and leaves it OPEN",
+      "pass": true,
+      "detail": "close with balance 2000.00: 409/FEE_ACCOUNT_BALANCE_INVALID, status=OPEN"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "Settling the account in full clears its balance and next due date",
+      "pass": true,
+      "detail": "settle=201/HTTP_201, balance=0.00, next_due_date=null"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "Closing a zero-balance account that still has a next due date is refused (due date must be cleared)",
+      "pass": true,
+      "detail": "balance=0.00 due=2027-01-15 fixture -> close=409/FEE_ACCOUNT_BALANCE_INVALID, status=OPEN"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "A settled, no-due account closes; while CLOSED new postings are rejected and nothing changes",
+      "pass": true,
+      "detail": "close=200/HTTP_200 -> CLOSED; payment on closed=409/FEE_ACCOUNT_CLOSED; waiver on closed=409/FEE_ACCOUNT_UNAVAILABLE; ledger entries 3->3"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "Reopen requires fees.sensitive and a reason; a due date on a settled account is refused DUE_DATE_BALANCE_MISMATCH",
+      "pass": true,
+      "detail": "admin=403/INSTITUTE_ACCESS_DENIED, blankReason=422/VALIDATION_FAILED, dateOnSettled=409/DUE_DATE_BALANCE_MISMATCH, status still=CLOSED"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "Principal reopens the settled account with a reason: OPEN with no due date; the reason is recorded in history and audited",
+      "pass": true,
+      "detail": "reopen=200/HTTP_200, status=OPEN, next_due_date=null, history={\"id\":4,\"payment_id\":null,\"previous_due_date\":null,\"next_due_date\":null,\"change_source\":\"MANUAL\",\"reason\":\"QA C2 reopen settled account with reason\",\"updated_by\":\"qaprincipal\",\"created_at\":\"2026-12-22 14:00:52\"}, audit closed/reopened=1/1"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "A reopened settled account still rejects a due date (DUE_DATE_BALANCE_MISMATCH)",
+      "pass": true,
+      "detail": "due-date on settled=409/DUE_DATE_BALANCE_MISMATCH, next_due_date=null"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "Legacy CLOSED-with-debit: reopen needs Principal + valid due date (NEXT_DUE_DATE_REQUIRED / date bounds); refusals keep it CLOSED",
+      "pass": true,
+      "detail": "legacy balance=1999.00; admin=403/INSTITUTE_ACCESS_DENIED, noDate=422/NEXT_DUE_DATE_REQUIRED, earlyDate=422/DUE_DATE_BEFORE_ACCOUNT_OPENED, invalidDate=422/VALIDATION_FAILED, status=CLOSED"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "Legacy outstanding account reopens with a valid due date; the balance is preserved and the reason is in the due-date history",
+      "pass": true,
+      "detail": "reopen=200/HTTP_200, status=OPEN, due=2027-03-31, balance=1999.00, history={\"id\":5,\"payment_id\":null,\"previous_due_date\":null,\"next_due_date\":\"2027-03-31\",\"change_source\":\"MANUAL\",\"reason\":\"QA C2 reopen legacy closed account carrying a debit\",\"updated_by\":\"qaprincipal\",\"created_at\":\"2026-12-22 14:00:53\"}, reopenAgain=409/FEE_ACCOUNT_STATE_INVALID"
+    },
+    {
+      "caseId": "FEE-031",
+      "name": "A reopened account accepts new postings again (balance/ledger move by the posted amount only)",
+      "pass": true,
+      "detail": "payment after reopen=201/HTTP_201, balance 1999.00->1998.00, due=2027-03-31"
+    },
+    {
+      "caseId": "FEE-032",
+      "name": "Receipt snapshot exactly matches the posted payment at issuance (amount, method, reference, date, book number, payment link) for cash and non-cash",
+      "pass": true,
+      "detail": "UPI rc=RCT/TEST001/2026-27/000022 amount=30.00/30.00 method=UPI/UPI ref=QASNAP0FEC8809/QASNAP0FEC8809 issued=2026-12-22 14:00:54/2026-12-22 14:00:54 book=QAC2SNAP0FEC8809/QAC2SNAP0FEC8809 issued_by=admin_9948f3b0; CASH rc=RCT/TEST001/2026-27/000023 amount=25.00/25.00 book=QAC2SNAP0FEC8809"
+    },
+    {
+      "caseId": "FEE-032",
+      "name": "Concurrent reads/prints of the receipt return the identical snapshot",
+      "pass": true,
+      "detail": "6 parallel GETs on both servers; all equal=true"
+    },
+    {
+      "caseId": "FEE-032",
+      "name": "After reversal the original receipt keeps every snapshot field; it becomes VOID with reason/void time and audit, and the original payment keeps its values with status REVERSED",
+      "pass": true,
+      "detail": "receipt RCT/TEST001/2026-27/000022: status ISSUED->VOID, snapshot unchanged=true, voided_at=2026-12-22 14:00:55, void_reason=\"QA C2 receipt snapshot reversal reason\", payment status=REVERSED, reversal ledger=30.00, untouched cash receipt=ISSUED"
+    },
+    {
+      "caseId": "FEE-032",
+      "name": "Audit records the void-causing reversal execution (actor Preserved with the original)",
+      "pass": true,
+      "detail": "FEE_REVERSAL_EXECUTED events this run=1"
+    },
+    {
+      "caseId": "FEE-032",
+      "name": "Receipt and payment reports link the VOID receipt to its original payment/number without losing evidence",
+      "pass": true,
+      "detail": "receipt registry: VOID payment#26 PAY/TEST001/000025 RCT/TEST001/2026-27/000022 30.00; payment registry: status=REVERSED receipt=RCT/TEST001/2026-27/000022/VOID void_reason=\"QA C2 receipt snapshot reversal reason\""
+    },
+    {
+      "caseId": "FEE-032",
+      "name": "No normal API can edit/delete a historical receipt/payment snapshot, rewrite a number, or re-void a receipt",
+      "pass": true,
+      "detail": "12 mutation attempts all 4xx=true: PUT /fee-receipts/25=405/METHOD_NOT_ALLOWED; PATCH /fee-receipts/25=405/METHOD_NOT_ALLOWED; DELETE /fee-receipts/25=405/METHOD_NOT_ALLOWED; POST /fee-receipts/25/update=404/NOT_FOUND; POST /fee-receipts/25/void=404/NOT_FOUND; PUT /fee-accounts/1/receipts=405/METHOD_NOT_ALLOWED; POST /fee-accounts/1/receipts=404/NOT_FOUND; PUT /fee-payments/26=405/METHOD_NOT_ALLOWED; PATCH /fee-payments/26=405/METHOD_NOT_ALLOWED; DELETE /fee-payments/26=405/METHOD_NOT_ALLOWED; POST /fee-accounts/1/payments/26/update=404/NOT_FOUND; DELETE /fee-accounts/1/payments/26=405/METHOD_NOT_ALLOWED; snapshot unchanged=true"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "Cancelling a PENDING refund: admin refused (403), blank reason refused (422), Principal with reason succeeds",
+      "pass": true,
+      "detail": "admin=403/INSTITUTE_ACCESS_DENIED, blank=422/VALIDATION_FAILED, principal=200/HTTP_200; status PENDING->CANCELLED"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "Refund cancellation history records actor, reason and time",
+      "pass": true,
+      "detail": "cancelled_by=1 (principal 1), cancelled_reason=\"QA C2 refund R1 cancelled by Principal\", cancelled_at=2026-12-22 14:00:58, FEE_REFUND_CANCELLED events=1"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "The refund registry shows the CANCELLED state and its reason",
+      "pass": true,
+      "detail": "registry: CANCELLED reason=\"QA C2 refund R1 cancelled by Principal\""
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "A cancelled refund cannot be approved, paid or cancelled again and does not alter ledger/drawer/balance",
+      "pass": true,
+      "detail": "pay=409/REFUND_STATE_INVALID, approve=409/REFUND_STATE_INVALID, cancelAgain=409/REFUND_NOT_CANCELLABLE, ledger/moves {\"rows\":47,\"moves\":4}->{\"rows\":47,\"moves\":4}, balance=-300.00"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "An APPROVED-but-unexecuted refund can be cancelled by the Principal with a reason",
+      "pass": true,
+      "detail": "approve=200/HTTP_200 -> APPROVED; cancel=200/HTTP_200 -> CANCELLED, cancelled_by=1, reason=\"QA C2 approved-unexecuted refund R2 cancelled by Principal\", at=2026-12-22 14:00:59"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "A cancelled approved refund cannot be paid afterwards and alters nothing",
+      "pass": true,
+      "detail": "pay cancelled-approved refund=409/REFUND_STATE_INVALID, ledger/moves unchanged=true, balance=-300.00"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "An executed (PAID) refund cannot be cancelled or altered, by Principal or Admin; the payout stays on the ledger/drawer",
+      "pass": true,
+      "detail": "approve=200/HTTP_200, pay=200/HTTP_200 -> PAID; principal cancel=409/REFUND_NOT_CANCELLABLE, admin cancel=403/INSTITUTE_ACCESS_DENIED, still=PAID, ledger REFUND=100, drawer REFUND_OUT=100, balance=-200.00"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "Cancelling a PENDING reversal: admin refused (403), blank reason refused (422), Principal with reason succeeds and history records actor/reason/time",
+      "pass": true,
+      "detail": "admin=403/INSTITUTE_ACCESS_DENIED, blank=422/VALIDATION_FAILED, principal=200/HTTP_200; PENDING->CANCELLED, by=1, reason=\"QA C2 reversal V1 cancelled by Principal\", at=2026-12-22 14:01:02"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "A cancelled reversal cannot be executed/approved/cancelled again; the original payment, receipt, ledger and drawer stay untouched",
+      "pass": true,
+      "detail": "execute=409/REVERSAL_STATE_INVALID, approve=409/REVERSAL_STATE_INVALID, cancelAgain=409/REVERSAL_NOT_CANCELLABLE, payment=POSTED, receipt=ISSUED, ledger/moves unchanged=true, balance=1927.50"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "An APPROVED-but-unexecuted reversal can be cancelled by the Principal with a reason (actor/reason/time recorded)",
+      "pass": true,
+      "detail": "request=201/HTTP_201, approve=200/HTTP_200 -> APPROVED, cancel=200/HTTP_200 -> CANCELLED, by=1, reason=\"QA C2 approved-unexecuted reversal V2 cancelled by Principal\", at=2026-12-22 14:01:04"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "A cancelled approved reversal cannot be executed and alters nothing",
+      "pass": true,
+      "detail": "execute=409/REVERSAL_STATE_INVALID, payment=POSTED, receipt=ISSUED, ledger/moves unchanged=true, balance=1927.50"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "An executed reversal cannot be cancelled (Principal 409 REVERSAL_NOT_CANCELLABLE, Admin 403); it stays EXECUTED and ledger/drawer/balance are unchanged",
+      "pass": true,
+      "detail": "request=201/HTTP_201, approve=200/HTTP_200, execute=200/HTTP_200 -> EXECUTED; principal cancel=409/REVERSAL_NOT_CANCELLABLE, admin cancel=403/INSTITUTE_ACCESS_DENIED, still=EXECUTED; payment=REVERSED, receipt=VOID, ledger/moves unchanged=true, balance=1932.50"
+    },
+    {
+      "caseId": "FEE-022",
+      "name": "Cancellation audit trail exists for every cancelled refund/reversal (two of each, actor = Principal)",
+      "pass": true,
+      "detail": "cancelled refunds by principal=2, reversals=2, audit FEE_REFUND_CANCELLED=2, FEE_REVERSAL_CANCELLED=2"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "Bulk fee endpoints require an authenticated session (401) and fees.manage remains the queue/process gate",
+      "pass": true,
+      "detail": "unauth list=401, unauth queue=401, admin list=200"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "A mixed valid/invalid batch is refused up-front (BULK_ROWS_INVALID) naming the bad rows; nothing is queued or posted",
+      "pass": true,
+      "detail": "mixed=422/BULK_ROWS_INVALID, flagged rows=[2,3,4], operations=3, balance=1998.00"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "A bulk batch containing a closed account is refused up-front without queueing or posting",
+      "pass": true,
+      "detail": "closed-row batch=422/BULK_ROWS_INVALID, rows=[{\"row\":2,\"message\":\"Row 2 (Awaited Pwd Trainee): the fee account is closed; the amount is more than the balance of Rs. 0.00.\"}], operations=3"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "A valid bulk payment batch processes COMPLETED: same FeePosting rules (HTTP 201-equivalent rows, server numbering, limits)",
+      "pass": true,
+      "detail": "queue=201/HTTP_201 op#4; pending items=2; process=200/HTTP_200 {\"status\":\"COMPLETED\",\"successful\":2,\"failed\":0}; final=COMPLETED succ=2 fail=0; items=[{\"pay\":\"PAY/TEST001/000031\",\"rcpt\":\"RCT/TEST001/2026-27/000028\",\"id\":32},{\"pay\":\"PAY/TEST001/000032\",\"rcpt\":\"RCT/TEST001/2026-27/000029\",\"id\":33}]; expected PAY 31/32, RCT 28/29"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "Bulk payments post the same ledger receipts and cash-drawer movement as single postings (cash row only), balance reduced once per row",
+      "pass": true,
+      "detail": "pays=[{\"id\":32,\"amount\":\"10.00\",\"payment_method\":\"CASH\",\"reference_number\":null,\"cash_drawer_session_id\":3},{\"id\":33,\"amount\":\"20.00\",\"payment_method\":\"UPI\",\"reference_number\":\"QABULK0FEC8809\",\"cash_drawer_session_id\":null}], receipts=2, ledger credits=10.00+20.00, movements=[{\"source_type\":\"PAYMENT\",\"source_id\":32,\"movement_type\":\"PAYMENT_IN\",\"amount\":\"10.00\",\"cash_drawer_session_id\":3}] (expected one PAYMENT_IN 10.00 for cash payment#32), balance 1998.00->1968.00, due=2027-03-31"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "Bulk start markers, per-row postings and the process run are audited under the actor",
+      "pass": true,
+      "detail": "BULK_PAYMENT_POSTING_STARTED 2->3; BULK_OPERATION_PROCESSED by admin this run=1"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "Retrying a processed bulk operation is refused and posts nothing again (idempotent at the operation/row level)",
+      "pass": true,
+      "detail": "reprocess=409/INVALID_OPERATION_STATE, balance unchanged=1968.00, each row payment still single=32,33"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "A runtime-invalid bulk row is atomic on its own (documented per-row queue grouping -> status PARTIAL): the bad row posts no payment/receipt/ledger and consumes no number; the valid row commits once",
+      "pass": true,
+      "detail": "op#5 queued=201/HTTP_201, process=200/HTTP_200 {\"status\":\"PARTIAL\",\"successful\":1,\"failed\":1}; row1=SUCCESS PAY/TEST001/000033/RCT/TEST001/2026-27/000030; row2=FAILED msg=\"This reference is already recorded on receipt RCT/TEST001/2026-27/000030.\"; pay/rct/ledger deltas=1/1/1; failed-key rows=0; balance 1968.00->1963.00"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "A bulk waiver creates the same pending waiver request (server WVR number, audited start, bulk marker) without moving the ledger until Principal approval",
+      "pass": true,
+      "detail": "queue=201/HTTP_201 op#6, process=200/HTTP_200 {\"status\":\"COMPLETED\",\"successful\":1,\"failed\":0}, waiver#2 WVR/TEST001/000002 status=PENDING, reason=\"QA C2 bulk waiver request\n\nBulk request [bulk-op:6;item:9]\", balance unchanged 1963.00->1963.00"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "A bulk-created waiver still needs the Principal (Admin 403), then posts a WAIVER ledger credit like a single waiver",
+      "pass": true,
+      "detail": "admin approve=403/INSTITUTE_ACCESS_DENIED, principal approve=200/HTTP_200, balance 1963.00->1863.00, WAIVER ledger 100, due=2027-03-31"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "A bulk refund creates the same pending refund request against verified credit (server RFD number, bulk marker); nothing pays out before approval",
+      "pass": true,
+      "detail": "queue=201/HTTP_201 op#7, process=200/HTTP_200 {\"status\":\"COMPLETED\",\"successful\":1,\"failed\":0}, refund#4 RFD/TEST001/000004 status=PENDING, reason=\"QA C2 bulk refund request\n\nBulk request [bulk-op:7;item:10]\", balance unchanged -200.00->-200.00"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "A bulk-created refund is approved by the Principal then paid with the same ledger debit as a single refund",
+      "pass": true,
+      "detail": "approve=200/HTTP_200, pay=200/HTTP_200, balance -200.00->-150.00, REFUND ledger 50"
+    },
+    {
+      "caseId": "FEE-029",
+      "name": "Every bulk start is audited (payment, waiver, refund) and the bulk-item markers are stored on the created requests",
+      "pass": true,
+      "detail": "audit start events this run={\"BULK_PAYMENT_POSTING_STARTED\":2,\"BULK_REFUND_REQUEST_STARTED\":1,\"BULK_WAIVER_REQUEST_STARTED\":1}; waiver marker=true, refund marker=true"
+    }
+  ],
+  "summary": {
+    "total": 92,
+    "passed": 92,
+    "failed": 0
+  },
+  "cases": {
+    "FEE-001": {
+      "pass": true,
+      "checks": 10,
+      "passed": 10,
+      "failed": 0,
+      "evidence": [
+        "PASS Principal creates ACTIVE fee heads with distinct codes — createA=201/HTTP_201 id=5, createB=201/HTTP_201 id=6, readBack A=ACTIVE/QAC2A0FEC8809 B=ACTIVE/QAC2B0FEC8809",
+        "PASS Created head fields persist (code/name/description/status) — A={\"id\":5,\"head_code\":\"QAC2A0FEC8809\",\"head_name\":\"QA C2 Fee Head A 0fec8809\",\"description\":\"Cycle 2 QA head A description\",\"status\":\"ACTIVE\"}, B.code=QAC2B0FEC8809",
+        "PASS Administrator with fees.manage cannot create a head — adminCreate=403/INSTITUTE_ACCESS_DENIED, heads before/after=4/4",
+        "PASS Duplicate head code (case-insensitive) is rejected — duplicate=409/FEE_HEAD_EXISTS, heads=4",
+        "PASS Blank/malformed head code or name and over-long fields are rejected with no head created — blank code=422/VALIDATION_FAILED, blank name=422/VALIDATION_FAILED, 41-char code=422/VALIDATION_FAILED, 151-char name=422/VALIDATION_FAILED, 501-char description=422/VALIDATION_FAILED, heads=4",
+        "PASS Administrator cannot edit or deactivate a head — adminEdit=403/INSTITUTE_ACCESS_DENIED, adminDeactivate=403/INSTITUTE_ACCESS_DENIED, stored=QA C2 Fee Head A 0fec8809/ACTIVE",
+        "PASS Principal edit of name/description persists and is audited — edit=200/HTTP_200, name=QA C2 Fee Head A renamed 0fec8809, desc=Cycle 2 QA head A edited, FEE_HEAD_UPDATED count(+)=1",
+        "PASS Principal deactivates then reactivates a head; each state change is audited — deactivate=200/HTTP_200 seen=INACTIVE, reactivate=200/HTTP_200 seen=ACTIVE, FEE_HEAD_UPDATED total this run=3",
+        "PASS Fee-head creation and updates are attributed to the Principal in the audit report — FEE_HEAD_CREATED this run=2 actors=qaprincipal",
+        "PASS No hard delete of a used head is exposed; attempts are refused and the head remains — DELETE=405/METHOD_NOT_ALLOWED, POST delete=404/NOT_FOUND, nested=404/NOT_FOUND, head still listed=true"
+      ],
+      "failedChecks": []
+    },
+    "FEE-003": {
+      "pass": true,
+      "checks": 9,
+      "passed": 9,
+      "failed": 0,
+      "evidence": [
+        "PASS Draft saves with auto version; nonnegative decimal and zero amounts are preserved — create=201/HTTP_201 id=3 version=3 (max was 2), total=120.50, items=[{\"fee_head_id\":2,\"head_code\":\"CAUTION\",\"head_name\":\"Caution Money\",\"amount\":\"0.00\"},{\"fee_head_id\":1,\"head_code\":\"TUITION\",\"head_name\":\"Tuition Fee\",\"amount\":\"120.50\"}]",
+        "PASS Negative/non-numeric/3-decimal, foreign-head, inactive-head and duplicate-head drafts are refused — neg=422/VALIDATION_FAILED, alpha=422/VALIDATION_FAILED, 3dp=422/VALIDATION_FAILED, foreignHead#8=422/VALIDATION_FAILED, inactiveHead#6=422/VALIDATION_FAILED, dupHead=422/VALIDATION_FAILED, structures=2->3",
+        "PASS A manually supplied version_no cannot duplicate an existing trade version — supplied version=2 -> 409/FEE_STRUCTURE_EXISTS, structures still 3",
+        "PASS Changing the CTS trade of a saved draft is refused (FEE_STRUCTURE_TRADE_IMMUTABLE) — update trade 3->1: 422/FEE_STRUCTURE_TRADE_IMMUTABLE, stored trade=3, name unchanged=true",
+        "PASS A same-trade draft update persists (lines replaced, version kept) — update=200/HTTP_200, name=QA C2 Zero-item draft edited 0fec8809, total=150.25, lines=2",
+        "PASS A DRAFT can be deleted by fees.manage and is gone afterwards — create=201/HTTP_201 id=11, delete=200/HTTP_200, still listed=false",
+        "PASS Activating the draft with a zero item: zero line is skipped in posted charges and ledger — activate=200/HTTP_200, D0=ACTIVE, FS-FLOW=INACTIVE, openAcct#6=201/HTTP_201, charges=Tuition Fee:150.25, ledgerCHARGE=1, balance=150.25",
+        "PASS Only a DRAFT may be deleted/edited: an activated structure refuses update/delete/withdraw — update=409/INVALID_FEE_STRUCTURE_STATE, delete=409/INVALID_FEE_STRUCTURE_STATE, withdraw=409/INVALID_FEE_STRUCTURE_STATE, D0 still ACTIVE=true",
+        "PASS A second valid draft auto-versions after the first and activates, retiring the previous ACTIVE structure — D1=12 v=4, activate=200/HTTP_200, ACTIVE(trade3)=12:v4, D0=INACTIVE"
+      ],
+      "failedChecks": []
+    },
+    "FEE-035": {
+      "pass": true,
+      "checks": 6,
+      "passed": 6,
+      "failed": 0,
+      "evidence": [
+        "PASS Deactivating a head leaves existing ACTIVE/superseded structure lines and amounts unchanged — head=INACTIVE, D1=ACTIVE/500.00, D1 items=[\"CAUTION:200.00\",\"TUITION:300.00\"], FS-FLOW items unchanged=true",
+        "PASS Existing posted charges keep the inactive head and their amounts (no historical rewrite) — acct#6 charges=Tuition Fee:150.25, balance=150.25; acct#1 balance=1980.00",
+        "PASS A new draft cannot be created with an inactive fee head — create=422/VALIDATION_FAILED message=\"Fee head is not active in this institute.\", structures=4->4",
+        "PASS Editing an existing draft to keep/use the inactive head is refused and the draft lines are rolled back intact — update draft#2=422/VALIDATION_FAILED, lines still=[\"CAUTION:1000.00\",\"TUITION:1000.00\"]",
+        "PASS Activating a draft that uses an inactive head is refused with FEE_STRUCTURE_HEAD_INACTIVE (nothing changes) — activate draft#2=422/FEE_STRUCTURE_HEAD_INACTIVE, draft still DRAFT=DRAFT, D1 still ACTIVE=ACTIVE",
+        "PASS Reactivation restores use for new drafts (draft created and activated with both heads) — head=200/ACTIVE, new draft#14=201/HTTP_201 v=5, activate=200/HTTP_200, ACTIVE lines=[\"CAUTION:200.00\",\"TUITION:400.00\"]"
+      ],
+      "failedChecks": []
+    },
+    "FEE-010": {
+      "pass": true,
+      "checks": 6,
+      "passed": 6,
+      "failed": 0,
+      "evidence": [
+        "PASS Valid UPI payment with a unique reference succeeds with no drawer open; no drawer session/movement is attached — pay=201/HTTP_201 id=4 receipt=RCT/TEST001/2026-27/000004, openDrawers before/after=0/0, payment.cash_drawer_session_id=null, movements=0, sessions 2->2, balance 1980.00->1975.00",
+        "PASS UPI method/reference are recorded consistently in payment, receipt and ledger — payment=UPI/QAUPI0FEC8809, receipt=UPI/QAUPI0FEC8809/5.00, ledger credit=5.00",
+        "PASS Blank reference is refused for UPI, bank transfer, card and cheque; nothing posts — UPI=422/PAYMENT_REFERENCE_REQUIRED, BANK_TRANSFER=422/PAYMENT_REFERENCE_REQUIRED, CARD=422/PAYMENT_REFERENCE_REQUIRED, CHEQUE=422/PAYMENT_REFERENCE_REQUIRED, snapshot unchanged=true (bal=1975.00)",
+        "PASS Valid bank/card/cheque non-cash payments succeed while a drawer is open but attach no drawer session and add no movement — BANK_TRANSFER=201/HTTP_201/RCT/TEST001/2026-27/000005, CARD=201/HTTP_201/RCT/TEST001/2026-27/000006, CHEQUE=201/HTTP_201/RCT/TEST001/2026-27/000007, drawerSessions null on payments=true, movements for payments=0, drawer#3 movements=0, opening=10000.00",
+        "PASS A reference reused within its own method is refused and nothing posts — dupUPI=409/DUPLICATE_PAYMENT_REFERENCE, dupBANK=409/DUPLICATE_PAYMENT_REFERENCE, dupCARD=409/DUPLICATE_PAYMENT_REFERENCE, msg=\"This reference is already recorded on receipt RCT/TEST001/2026-27/000004.\", snapshot unchanged=true",
+        "PASS Reference uniqueness is per method: the same text posts once on another method, then is refused again within each method — cross(BANK with UPI ref)=201/HTTP_201, againUPI=409/DUPLICATE_PAYMENT_REFERENCE, againBANK=409/DUPLICATE_PAYMENT_REFERENCE, balance=1967.50, drawer movements total=0"
+      ],
+      "failedChecks": []
+    },
+    "FEE-015": {
+      "pass": true,
+      "checks": 5,
+      "passed": 5,
+      "failed": 0,
+      "evidence": [
+        "PASS Future payment_date is refused PAYMENT_DATE_IN_FUTURE; a date before the lower bound is refused PAYMENT_DATE_BEFORE_ACCOUNT_OPENED; nothing posts — future(2026-12-23)=422/PAYMENT_DATE_IN_FUTURE, beforeOpened(2025-03-31; openedOn 2025-04-01)=422/PAYMENT_DATE_BEFORE_ACCOUNT_OPENED, invalid=422/VALIDATION_FAILED, snapshot unchanged=true",
+        "PASS Back-dated payment uses the chosen date for payment_date, ledger posted_at and receipt issued_at (IST calendar date) — pay=201/HTTP_201 payment_date=2026-06-15 14:00:47 (IST 2026-06-15), ledger posted_at=2026-06-15 14:00:47 (IST 2026-06-15), receipt issued_at=2026-06-15 14:00:47 (IST 2026-06-15), chosen=2026-06-15",
+        "PASS Back-dated cash payment: payment/ledger/receipt use the chosen date, while the drawer movement created_at records the actual posting time — pay=201/HTTP_201, payment_date=2026-06-16 14:00:47, ledger=2026-06-16 14:00:47, receipt=2026-06-16 14:00:47, movement.created_at=2026-12-22 19:30:47 (local DB time vs today 2026-12-22), chosen=2026-06-16",
+        "PASS A payment with no payment_date defaults to India today and carries the Indian financial-year receipt prefix — pay=201/HTTP_201, payment_date=2026-12-22 14:00:47 (IST 2026-12-22), receipt=RCT/TEST001/2026-27/000011, expectedPrefix=RCT/TEST001/2026-27/",
+        "PASS Back-dated drawer-timestamp policy is raised in the documented notes as pending owner confirmation (OI-13), not silently assumed — API_CONTRACT note=true, CHANGELOG note=true"
+      ],
+      "failedChecks": []
+    },
+    "FEE-016": {
+      "pass": true,
+      "checks": 7,
+      "passed": 7,
+      "failed": 0,
+      "evidence": [
+        "PASS 31-Mar payments use the Indian FY 2025-26 receipt series, starting at 000001 and incrementing; PAY numbers continue with MIS code — 31-Mar A=RCT/TEST001/2025-26/000001/PAY/TEST001/000012, B=RCT/TEST001/2025-26/000002/PAY/TEST001/000013; FY2025-26 receipts before=0, maxPay was 11 (prefix PAY/TEST001/)",
+        "PASS 01-Apr payment moves to the 2026-27 receipt series; 31-Mar keeps counting its own 2025-26 series (separate FY counters) — 01-Apr=RCT/TEST001/2026-27/000012/PAY/TEST001/000014 (2026-27 max was 11), 31-Mar C=RCT/TEST001/2025-26/000003/PAY/TEST001/000015",
+        "PASS Two concurrent posts (different sessions/servers/accounts) get distinct consecutive PAY and receipt numbers without duplicates — A=201/HTTP_201 PAY/TEST001/000017/RCT/TEST001/2026-27/000014, B=201/HTTP_201 PAY/TEST001/000016/RCT/TEST001/2026-27/000013, expected PAY 16/17, RCT 13/14, unique pay=true, unique rcpt=true",
+        "PASS A client-supplied receipt/payment number cannot become authoritative: server numbers are issued, distinct and stored — client receipt_number=QA-CLIENT-RCT-999 -> RCT/TEST001/2026-27/000015 & RCT/TEST001/2026-27/000016; payment_number -> PAY/TEST001/000018 & PAY/TEST001/000019; client value rows stored=0/0",
+        "PASS A failure after number allocation rolls the whole payment back; the rolled-back numbers are reused (no gap, no duplicate) — trigger=1, forced failure=500/INTERNAL_ERROR, rollback snapshot equal=true, failed key rows=0; next=PAY/TEST001/000020/RCT/TEST001/2026-27/000017 (expected PAY/TEST001/000020 / RCT/TEST001/2026-27/000017)",
+        "PASS Optional receipt_book_number is stored as a non-unique cross-reference — two receipts RCT/TEST001/2026-27/000018 & RCT/TEST001/2026-27/000019 both carry book=QAC2BOOK0FEC8809; DB rows=2; receipt_book_number index=[]",
+        "PASS Institute-wide PAY and per-FY receipt series are gapless, unique and MIS-coded after the concurrency/rollback steps — PAY serials 1..22 n=22 gapFree=true; RCT 2026-27 1..19 n=19 gapFree=true; RCT 2025-26 1,2,3; unique=true"
+      ],
+      "failedChecks": []
+    },
+    "FEE-008": {
+      "pass": true,
+      "checks": 7,
+      "passed": 7,
+      "failed": 0,
+      "evidence": [
+        "PASS Precondition: enrollment 3 has no fee account before the concurrent open — GET enrollment 3 fee-account=404/FEE_ACCOUNT_NOT_FOUND",
+        "PASS Two simultaneous open-account calls: exactly one account (201), the other is a clean duplicate error (409), no extra rows — statuses=201/409, winner id=7, loser=409/FEE_ACCOUNT_EXISTS, structure#14 (expected 14), charges=2 (400.00+200.00), ledger CHARGE=2, balance=600.00, FEE_ACCOUNT_OPENED delta=1",
+        "PASS Retrying the open-account call after the duplicate response is refused and creates nothing — retry=409/FEE_ACCOUNT_EXISTS, accounts for enrollment 3=1, charges=2",
+        "PASS Approving an already-approved admission again is refused (domain retry) with no new enrollment/account — repeat approval admission 12=409/INVALID_ADMISSION_TRANSITION, enrollments 10->10, accounts 7->7",
+        "PASS Approval/open race: two simultaneous approvals of one PENDING admission produce one enrollment, one account with one charge set and one matching ledger set — approve statuses=200/409, loser=409/INVALID_ADMISSION_TRANSITION, winner fee_account={\"status\":\"OPENED\",\"enrollment_id\":11,\"id\":10}, enrollments=1, account=10 charges=2 ledger=2",
+        "PASS A forced failure while inserting the first charge rolls back the account insert, charges, ledger and audit; the enrollment stays retryable — trigger=1, forced open=500/INTERNAL_ERROR, counts before={\"acct\":8,\"charges\":15,\"ledger\":38,\"openAudit\":3} after={\"acct\":8,\"charges\":15,\"ledger\":38,\"openAudit\":3}, enrollment 4 fee-account=404/FEE_ACCOUNT_NOT_FOUND",
+        "PASS After the rollback the same enrollment can be opened successfully exactly once — retry=201/HTTP_201 acct#12, charges=2, ledger=2, balance=600.00, accounts for enrollment 4=1"
+      ],
+      "failedChecks": []
+    },
+    "FEE-031": {
+      "pass": true,
+      "checks": 10,
+      "passed": 10,
+      "failed": 0,
+      "evidence": [
+        "PASS Closing an account with a nonzero ledger balance is refused and leaves it OPEN — close with balance 2000.00: 409/FEE_ACCOUNT_BALANCE_INVALID, status=OPEN",
+        "PASS Settling the account in full clears its balance and next due date — settle=201/HTTP_201, balance=0.00, next_due_date=null",
+        "PASS Closing a zero-balance account that still has a next due date is refused (due date must be cleared) — balance=0.00 due=2027-01-15 fixture -> close=409/FEE_ACCOUNT_BALANCE_INVALID, status=OPEN",
+        "PASS A settled, no-due account closes; while CLOSED new postings are rejected and nothing changes — close=200/HTTP_200 -> CLOSED; payment on closed=409/FEE_ACCOUNT_CLOSED; waiver on closed=409/FEE_ACCOUNT_UNAVAILABLE; ledger entries 3->3",
+        "PASS Reopen requires fees.sensitive and a reason; a due date on a settled account is refused DUE_DATE_BALANCE_MISMATCH — admin=403/INSTITUTE_ACCESS_DENIED, blankReason=422/VALIDATION_FAILED, dateOnSettled=409/DUE_DATE_BALANCE_MISMATCH, status still=CLOSED",
+        "PASS Principal reopens the settled account with a reason: OPEN with no due date; the reason is recorded in history and audited — reopen=200/HTTP_200, status=OPEN, next_due_date=null, history={\"id\":4,\"payment_id\":null,\"previous_due_date\":null,\"next_due_date\":null,\"change_source\":\"MANUAL\",\"reason\":\"QA C2 reopen settled account with reason\",\"updated_by\":\"qaprincipal\",\"created_at\":\"2026-12-22 14:00:52\"}, audit closed/reopened=1/1",
+        "PASS A reopened settled account still rejects a due date (DUE_DATE_BALANCE_MISMATCH) — due-date on settled=409/DUE_DATE_BALANCE_MISMATCH, next_due_date=null",
+        "PASS Legacy CLOSED-with-debit: reopen needs Principal + valid due date (NEXT_DUE_DATE_REQUIRED / date bounds); refusals keep it CLOSED — legacy balance=1999.00; admin=403/INSTITUTE_ACCESS_DENIED, noDate=422/NEXT_DUE_DATE_REQUIRED, earlyDate=422/DUE_DATE_BEFORE_ACCOUNT_OPENED, invalidDate=422/VALIDATION_FAILED, status=CLOSED",
+        "PASS Legacy outstanding account reopens with a valid due date; the balance is preserved and the reason is in the due-date history — reopen=200/HTTP_200, status=OPEN, due=2027-03-31, balance=1999.00, history={\"id\":5,\"payment_id\":null,\"previous_due_date\":null,\"next_due_date\":\"2027-03-31\",\"change_source\":\"MANUAL\",\"reason\":\"QA C2 reopen legacy closed account carrying a debit\",\"updated_by\":\"qaprincipal\",\"created_at\":\"2026-12-22 14:00:53\"}, reopenAgain=409/FEE_ACCOUNT_STATE_INVALID",
+        "PASS A reopened account accepts new postings again (balance/ledger move by the posted amount only) — payment after reopen=201/HTTP_201, balance 1999.00->1998.00, due=2027-03-31"
+      ],
+      "failedChecks": []
+    },
+    "FEE-032": {
+      "pass": true,
+      "checks": 6,
+      "passed": 6,
+      "failed": 0,
+      "evidence": [
+        "PASS Receipt snapshot exactly matches the posted payment at issuance (amount, method, reference, date, book number, payment link) for cash and non-cash — UPI rc=RCT/TEST001/2026-27/000022 amount=30.00/30.00 method=UPI/UPI ref=QASNAP0FEC8809/QASNAP0FEC8809 issued=2026-12-22 14:00:54/2026-12-22 14:00:54 book=QAC2SNAP0FEC8809/QAC2SNAP0FEC8809 issued_by=admin_9948f3b0; CASH rc=RCT/TEST001/2026-27/000023 amount=25.00/25.00 book=QAC2SNAP0FEC8809",
+        "PASS Concurrent reads/prints of the receipt return the identical snapshot — 6 parallel GETs on both servers; all equal=true",
+        "PASS After reversal the original receipt keeps every snapshot field; it becomes VOID with reason/void time and audit, and the original payment keeps its values with status REVERSED — receipt RCT/TEST001/2026-27/000022: status ISSUED->VOID, snapshot unchanged=true, voided_at=2026-12-22 14:00:55, void_reason=\"QA C2 receipt snapshot reversal reason\", payment status=REVERSED, reversal ledger=30.00, untouched cash receipt=ISSUED",
+        "PASS Audit records the void-causing reversal execution (actor Preserved with the original) — FEE_REVERSAL_EXECUTED events this run=1",
+        "PASS Receipt and payment reports link the VOID receipt to its original payment/number without losing evidence — receipt registry: VOID payment#26 PAY/TEST001/000025 RCT/TEST001/2026-27/000022 30.00; payment registry: status=REVERSED receipt=RCT/TEST001/2026-27/000022/VOID void_reason=\"QA C2 receipt snapshot reversal reason\"",
+        "PASS No normal API can edit/delete a historical receipt/payment snapshot, rewrite a number, or re-void a receipt — 12 mutation attempts all 4xx=true: PUT /fee-receipts/25=405/METHOD_NOT_ALLOWED; PATCH /fee-receipts/25=405/METHOD_NOT_ALLOWED; DELETE /fee-receipts/25=405/METHOD_NOT_ALLOWED; POST /fee-receipts/25/update=404/NOT_FOUND; POST /fee-receipts/25/void=404/NOT_FOUND; PUT /fee-accounts/1/receipts=405/METHOD_NOT_ALLOWED; POST /fee-accounts/1/receipts=404/NOT_FOUND; PUT /fee-payments/26=405/METHOD_NOT_ALLOWED; PATCH /fee-payments/26=405/METHOD_NOT_ALLOWED; DELETE /fee-payments/26=405/METHOD_NOT_ALLOWED; POST /fee-accounts/1/payments/26/update=404/NOT_FOUND; DELETE /fee-accounts/1/payments/26=405/METHOD_NOT_ALLOWED; snapshot unchanged=true"
+      ],
+      "failedChecks": []
+    },
+    "FEE-022": {
+      "pass": true,
+      "checks": 13,
+      "passed": 13,
+      "failed": 0,
+      "evidence": [
+        "PASS Cancelling a PENDING refund: admin refused (403), blank reason refused (422), Principal with reason succeeds — admin=403/INSTITUTE_ACCESS_DENIED, blank=422/VALIDATION_FAILED, principal=200/HTTP_200; status PENDING->CANCELLED",
+        "PASS Refund cancellation history records actor, reason and time — cancelled_by=1 (principal 1), cancelled_reason=\"QA C2 refund R1 cancelled by Principal\", cancelled_at=2026-12-22 14:00:58, FEE_REFUND_CANCELLED events=1",
+        "PASS The refund registry shows the CANCELLED state and its reason — registry: CANCELLED reason=\"QA C2 refund R1 cancelled by Principal\"",
+        "PASS A cancelled refund cannot be approved, paid or cancelled again and does not alter ledger/drawer/balance — pay=409/REFUND_STATE_INVALID, approve=409/REFUND_STATE_INVALID, cancelAgain=409/REFUND_NOT_CANCELLABLE, ledger/moves {\"rows\":47,\"moves\":4}->{\"rows\":47,\"moves\":4}, balance=-300.00",
+        "PASS An APPROVED-but-unexecuted refund can be cancelled by the Principal with a reason — approve=200/HTTP_200 -> APPROVED; cancel=200/HTTP_200 -> CANCELLED, cancelled_by=1, reason=\"QA C2 approved-unexecuted refund R2 cancelled by Principal\", at=2026-12-22 14:00:59",
+        "PASS A cancelled approved refund cannot be paid afterwards and alters nothing — pay cancelled-approved refund=409/REFUND_STATE_INVALID, ledger/moves unchanged=true, balance=-300.00",
+        "PASS An executed (PAID) refund cannot be cancelled or altered, by Principal or Admin; the payout stays on the ledger/drawer — approve=200/HTTP_200, pay=200/HTTP_200 -> PAID; principal cancel=409/REFUND_NOT_CANCELLABLE, admin cancel=403/INSTITUTE_ACCESS_DENIED, still=PAID, ledger REFUND=100, drawer REFUND_OUT=100, balance=-200.00",
+        "PASS Cancelling a PENDING reversal: admin refused (403), blank reason refused (422), Principal with reason succeeds and history records actor/reason/time — admin=403/INSTITUTE_ACCESS_DENIED, blank=422/VALIDATION_FAILED, principal=200/HTTP_200; PENDING->CANCELLED, by=1, reason=\"QA C2 reversal V1 cancelled by Principal\", at=2026-12-22 14:01:02",
+        "PASS A cancelled reversal cannot be executed/approved/cancelled again; the original payment, receipt, ledger and drawer stay untouched — execute=409/REVERSAL_STATE_INVALID, approve=409/REVERSAL_STATE_INVALID, cancelAgain=409/REVERSAL_NOT_CANCELLABLE, payment=POSTED, receipt=ISSUED, ledger/moves unchanged=true, balance=1927.50",
+        "PASS An APPROVED-but-unexecuted reversal can be cancelled by the Principal with a reason (actor/reason/time recorded) — request=201/HTTP_201, approve=200/HTTP_200 -> APPROVED, cancel=200/HTTP_200 -> CANCELLED, by=1, reason=\"QA C2 approved-unexecuted reversal V2 cancelled by Principal\", at=2026-12-22 14:01:04",
+        "PASS A cancelled approved reversal cannot be executed and alters nothing — execute=409/REVERSAL_STATE_INVALID, payment=POSTED, receipt=ISSUED, ledger/moves unchanged=true, balance=1927.50",
+        "PASS An executed reversal cannot be cancelled (Principal 409 REVERSAL_NOT_CANCELLABLE, Admin 403); it stays EXECUTED and ledger/drawer/balance are unchanged — request=201/HTTP_201, approve=200/HTTP_200, execute=200/HTTP_200 -> EXECUTED; principal cancel=409/REVERSAL_NOT_CANCELLABLE, admin cancel=403/INSTITUTE_ACCESS_DENIED, still=EXECUTED; payment=REVERSED, receipt=VOID, ledger/moves unchanged=true, balance=1932.50"
+      ],
+      "failedChecks": []
+    },
+    "FEE-029": {
+      "pass": true,
+      "checks": 13,
+      "passed": 13,
+      "failed": 0,
+      "evidence": [
+        "PASS Bulk fee endpoints require an authenticated session (401) and fees.manage remains the queue/process gate — unauth list=401, unauth queue=401, admin list=200",
+        "PASS A mixed valid/invalid batch is refused up-front (BULK_ROWS_INVALID) naming the bad rows; nothing is queued or posted — mixed=422/BULK_ROWS_INVALID, flagged rows=[2,3,4], operations=3, balance=1998.00",
+        "PASS A bulk batch containing a closed account is refused up-front without queueing or posting — closed-row batch=422/BULK_ROWS_INVALID, rows=[{\"row\":2,\"message\":\"Row 2 (Awaited Pwd Trainee): the fee account is closed; the amount is more than the balance of Rs. 0.00.\"}], operations=3",
+        "PASS A valid bulk payment batch processes COMPLETED: same FeePosting rules (HTTP 201-equivalent rows, server numbering, limits) — queue=201/HTTP_201 op#4; pending items=2; process=200/HTTP_200 {\"status\":\"COMPLETED\",\"successful\":2,\"failed\":0}; final=COMPLETED succ=2 fail=0; items=[{\"pay\":\"PAY/TEST001/000031\",\"rcpt\":\"RCT/TEST001/2026-27/000028\",\"id\":32},{\"pay\":\"PAY/TEST001/000032\",\"rcpt\":\"RCT/TEST001/2026-27/000029\",\"id\":33}]; expected PAY 31/32, RCT 28/29",
+        "PASS Bulk payments post the same ledger receipts and cash-drawer movement as single postings (cash row only), balance reduced once per row — pays=[{\"id\":32,\"amount\":\"10.00\",\"payment_method\":\"CASH\",\"reference_number\":null,\"cash_drawer_session_id\":3},{\"id\":33,\"amount\":\"20.00\",\"payment_method\":\"UPI\",\"reference_number\":\"QABULK0FEC8809\",\"cash_drawer_session_id\":null}], receipts=2, ledger credits=10.00+20.00, movements=[{\"source_type\":\"PAYMENT\",\"source_id\":32,\"movement_type\":\"PAYMENT_IN\",\"amount\":\"10.00\",\"cash_drawer_session_id\":3}] (expected one PAYMENT_IN 10.00 for cash payment#32), balance 1998.00->1968.00, due=2027-03-31",
+        "PASS Bulk start markers, per-row postings and the process run are audited under the actor — BULK_PAYMENT_POSTING_STARTED 2->3; BULK_OPERATION_PROCESSED by admin this run=1",
+        "PASS Retrying a processed bulk operation is refused and posts nothing again (idempotent at the operation/row level) — reprocess=409/INVALID_OPERATION_STATE, balance unchanged=1968.00, each row payment still single=32,33",
+        "PASS A runtime-invalid bulk row is atomic on its own (documented per-row queue grouping -> status PARTIAL): the bad row posts no payment/receipt/ledger and consumes no number; the valid row commits once — op#5 queued=201/HTTP_201, process=200/HTTP_200 {\"status\":\"PARTIAL\",\"successful\":1,\"failed\":1}; row1=SUCCESS PAY/TEST001/000033/RCT/TEST001/2026-27/000030; row2=FAILED msg=\"This reference is already recorded on receipt RCT/TEST001/2026-27/000030.\"; pay/rct/ledger deltas=1/1/1; failed-key rows=0; balance 1968.00->1963.00",
+        "PASS A bulk waiver creates the same pending waiver request (server WVR number, audited start, bulk marker) without moving the ledger until Principal approval — queue=201/HTTP_201 op#6, process=200/HTTP_200 {\"status\":\"COMPLETED\",\"successful\":1,\"failed\":0}, waiver#2 WVR/TEST001/000002 status=PENDING, reason=\"QA C2 bulk waiver request\n\nBulk request [bulk-op:6;item:9]\", balance unchanged 1963.00->1963.00",
+        "PASS A bulk-created waiver still needs the Principal (Admin 403), then posts a WAIVER ledger credit like a single waiver — admin approve=403/INSTITUTE_ACCESS_DENIED, principal approve=200/HTTP_200, balance 1963.00->1863.00, WAIVER ledger 100, due=2027-03-31",
+        "PASS A bulk refund creates the same pending refund request against verified credit (server RFD number, bulk marker); nothing pays out before approval — queue=201/HTTP_201 op#7, process=200/HTTP_200 {\"status\":\"COMPLETED\",\"successful\":1,\"failed\":0}, refund#4 RFD/TEST001/000004 status=PENDING, reason=\"QA C2 bulk refund request\n\nBulk request [bulk-op:7;item:10]\", balance unchanged -200.00->-200.00",
+        "PASS A bulk-created refund is approved by the Principal then paid with the same ledger debit as a single refund — approve=200/HTTP_200, pay=200/HTTP_200, balance -200.00->-150.00, REFUND ledger 50"
+      ],
+      "failedChecks": []
+    }
+  },
+  "facts": {
+    "database": "iti_erp_test_qa2212zfees",
+    "baseline": {
+      "accounts": 4,
+      "heads": 2,
+      "structures": 2,
+      "payments": 3,
+      "receipts": 3,
+      "refunds": 0,
+      "maxAudit": "94",
+      "institutes": 1,
+      "triggers": 0
+    },
+    "auditBase": 94,
+    "todayIst": "2026-12-22",
+    "principalId": 1,
+    "adminId": 2,
+    "misCode": "TEST001",
+    "dateAcct": 5,
+    "dateAcctOpening": {
+      "created_at": "2025-03-31 22:30:00",
+      "next_due_date": "2027-06-30",
+      "balance": "2000.00"
+    },
+    "headA": {
+      "id": 5,
+      "head_code": "QAC2A0FEC8809",
+      "head_name": "QA C2 Fee Head A 0fec8809",
+      "description": "Cycle 2 QA head A description",
+      "status": "ACTIVE"
+    },
+    "headB": {
+      "id": 6,
+      "head_code": "QAC2B0FEC8809",
+      "head_name": "QA C2 Fee Head B 0fec8809",
+      "description": "Cycle 2 QA head B description",
+      "status": "ACTIVE"
+    },
+    "headsAfter001": [
+      {
+        "id": 2,
+        "head_code": "CAUTION",
+        "head_name": "Caution Money",
+        "description": "Caution Money",
+        "status": "ACTIVE"
+      },
+      {
+        "id": 5,
+        "head_code": "QAC2A0FEC8809",
+        "head_name": "QA C2 Fee Head A renamed 0fec8809",
+        "description": "Cycle 2 QA head A edited",
+        "status": "ACTIVE"
+      },
+      {
+        "id": 6,
+        "head_code": "QAC2B0FEC8809",
+        "head_name": "QA C2 Fee Head B 0fec8809",
+        "description": "Cycle 2 QA head B description",
+        "status": "ACTIVE"
+      },
+      {
+        "id": 1,
+        "head_code": "TUITION",
+        "head_name": "Tuition Fee",
+        "description": "Tuition Fee",
+        "status": "ACTIVE"
+      }
+    ],
+    "headTuitionId": 1,
+    "headCautionId": 2,
+    "D0": 3,
+    "foreignHeadId": 8,
+    "zeroAcct": 6,
+    "D1": 12,
+    "feeHeadTuitionBefore": {
+      "id": 1,
+      "head_code": "TUITION",
+      "head_name": "Tuition Fee",
+      "description": "Tuition Fee",
+      "status": "ACTIVE"
+    },
+    "D2": 14,
+    "activeStructure": {
+      "id": 14,
+      "total": "600.00",
+      "lines": [
+        {
+          "fee_head_id": 2,
+          "head_code": "CAUTION",
+          "head_name": "Caution Money",
+          "amount": "200.00"
+        },
+        {
+          "fee_head_id": 1,
+          "head_code": "TUITION",
+          "head_name": "Tuition Fee",
+          "amount": "400.00"
+        }
+      ]
+    },
+    "snapAfterFEE010": {
+      "bal": "1975.00",
+      "pays": 4,
+      "rcpts": 4,
+      "ledger": 16
+    },
+    "drawerId": 3,
+    "balanceAfterFEE010": "1967.50",
+    "balanceAfterFEE015": "1969.00",
+    "maxPayAfterFEE016": 22,
+    "maxRc2627AfterFEE016": 19,
+    "acct3": 7,
+    "acct4": 12,
+    "acct3BeforeClose": {
+      "status": "OPEN",
+      "balance": "2000.00",
+      "due": null
+    },
+    "fee032": {
+      "s1Id": 26,
+      "s2Id": 27,
+      "rc1Id": 25,
+      "rc2Id": 26,
+      "rc1Number": "RCT/TEST001/2026-27/000022",
+      "rc2Number": "RCT/TEST001/2026-27/000023",
+      "pm1Number": "PAY/TEST001/000025"
+    },
+    "acct2CreditEstablished": "-300.00",
+    "refundR1": {
+      "id": 1,
+      "refund_number": "RFD/TEST001/000001",
+      "status": "PENDING"
+    },
+    "refundR2": {
+      "id": 2,
+      "refund_number": "RFD/TEST001/000002",
+      "status": "PENDING"
+    },
+    "refundR3": {
+      "id": 3,
+      "refund_number": "RFD/TEST001/000003",
+      "status": "PENDING"
+    },
+    "acct2BalanceAfterFEE022": "-200.00",
+    "bulkOpId": 4
+  }
+}

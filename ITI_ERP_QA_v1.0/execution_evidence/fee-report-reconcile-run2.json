@@ -1,0 +1,185 @@
+{
+  "executedAt": "2026-12-22T05:52:32.621Z",
+  "database": "iti_erp_test_qa2212q",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "facts": {
+    "accountCount": 5,
+    "report": {
+      "overall": {
+        "total_accounts": 5,
+        "open_accounts": "5",
+        "closed_accounts": "0",
+        "total_outstanding": "9980.00",
+        "total_credit": "0.00",
+        "pending_structure": 5
+      },
+      "monthly_collections": [
+        {
+          "month": "2026-12",
+          "payment_count": 2,
+          "collected_amount": "20.00",
+          "cash_amount": "0.00",
+          "upi_amount": "20.00",
+          "bank_amount": "0.00",
+          "card_amount": "0.00",
+          "cheque_amount": "0.00",
+          "other_amount": "0.00"
+        }
+      ],
+      "by_batch": [
+        {
+          "batch_id": 1,
+          "batch_code": "2001-U1-S1-2026-I",
+          "trade_name": "Data Entry Operator",
+          "dgt_trade_code": "DGT/2001",
+          "shift_name": "Shift 1",
+          "unit_number": 1,
+          "accounts": 5,
+          "open_accounts": "5",
+          "outstanding": "9980.00",
+          "credit_balance": "0.00"
+        }
+      ],
+      "aging": {
+        "no_due_date": "3",
+        "overdue": "0",
+        "due_today": "0",
+        "due_this_week": "0",
+        "due_this_month": "1",
+        "due_later": "1"
+      },
+      "waivers": {
+        "total": 1,
+        "pending": "1",
+        "approved": "0",
+        "rejected": "0",
+        "approved_amount": "0.00"
+      },
+      "refunds": {
+        "total": 1,
+        "pending": "0",
+        "approved": "0",
+        "paid": "1",
+        "rejected": "0",
+        "approved_amount": "500.00",
+        "paid_amount": "500.00"
+      },
+      "reversals": {
+        "total": 2,
+        "pending": "0",
+        "approved": "0",
+        "executed": "2",
+        "rejected": "0",
+        "reversed_amount": "4000.00"
+      },
+      "cash_drawers": {
+        "open_drawers": "1",
+        "closed_drawers": "2",
+        "total_opening": "1000.00",
+        "total_expected_closing": "3000.00",
+        "total_actual_closing": "2000.00",
+        "total_difference": "-1000.00"
+      },
+      "fee_heads": [
+        {
+          "head_code": "CAUTION",
+          "head_name": "Caution Money",
+          "charge_count": 5,
+          "charged_total": "5000.00",
+          "paid_total": "0.00",
+          "waived_total": "0.00",
+          "adjusted_total": "0.00",
+          "refunded_total": "0.00",
+          "outstanding_total": "5000.00"
+        },
+        {
+          "head_code": "TUITION",
+          "head_name": "Tuition Fee",
+          "charge_count": 5,
+          "charged_total": "5000.00",
+          "paid_total": "20.00",
+          "waived_total": "0.00",
+          "adjusted_total": "-500.00",
+          "refunded_total": "500.00",
+          "outstanding_total": "4980.00"
+        }
+      ],
+      "recent_receipts": [
+        {
+          "id": 4,
+          "receipt_number": "RCT/TEST001/2026-27/000004",
+          "receipt_book_number": null,
+          "received_amount": "2000.00",
+          "payment_method": "UPI",
+          "issued_at": "2026-12-22 05:44:04",
+          "status": "VOID",
+          "full_name": "QA Refund Reversal Trainee",
+          "payment_number": "PAY/TEST001/000004"
+        },
+        {
+          "id": 3,
+          "receipt_number": "RCT/TEST001/2026-27/000003",
+          "receipt_book_number": null,
+          "received_amount": "10.00",
+          "payment_method": "UPI",
+          "issued_at": "2026-12-22 05:43:26",
+          "status": "ISSUED",
+          "full_name": "Test Trainee",
+          "payment_number": "PAY/TEST001/000003"
+        },
+        {
+          "id": 2,
+          "receipt_number": "RCT/TEST001/2026-27/000002",
+          "receipt_book_number": null,
+          "received_amount": "10.00",
+          "payment_method": "UPI",
+          "issued_at": "2026-12-22 05:43:26",
+          "status": "ISSUED",
+          "full_name": "Test Trainee",
+          "payment_number": "PAY/TEST001/000002"
+        },
+        {
+          "id": 1,
+          "receipt_number": "RCT/TEST001/2026-27/000001",
+          "receipt_book_number": "BK-E2E-01",
+          "received_amount": "2000.00",
+          "payment_method": "CASH",
+          "issued_at": "2026-12-22 05:43:24",
+          "status": "VOID",
+          "full_name": "Test Trainee",
+          "payment_number": "PAY/TEST001/000001"
+        }
+      ]
+    },
+    "paymentStatusCounts": {
+      "REVERSED": {
+        "count": 2,
+        "amount": "4000.00"
+      },
+      "POSTED": {
+        "count": 2,
+        "amount": "20.00"
+      }
+    },
+    "receiptStatusCounts": {
+      "VOID": {
+        "count": 2,
+        "amount": "4000.00"
+      },
+      "ISSUED": {
+        "count": 2,
+        "amount": "20.00"
+      }
+    }
+  },
+  "results": [
+    {
+      "caseId": "FEE-030",
+      "name": "Fee report and registers reconcile to posted ledger, receipts, allocations, payments, refunds/reversals and drawers; void/reversed visible; pagination disjoint",
+      "pass": true,
+      "detail": "accounts=5 perAccountLedgerOk=true, reportOutstanding=9980.00 ledgerPositive=9980.00 credit=0.00/0.00, payments=[\"REVERSED:2@4000.00\",\"POSTED:2@20.00\"], receipts=[\"VOID:2@4000.00\",\"ISSUED:2@20.00\"], postedPayments=20.00 postedAllocations=20.00 unallocatedPosted=0, refundsApi=1/1/500.00 refundsSql=1/0/0/1, reversalsApi=2/2/4000.00 reversalsSql=2/0/0/2, drawers=#1 CLOSED opening=1000.00 net=2000.00 expectedStored=3000.00 computed=3000.00 actual=2000.00 diff=-1000.00\r ; #2 CLOSED opening=2000.00 net=-2000.00 expectedStored=0.00 computed=0.00 actual=0.00 diff=0.00\r ; #3 OPEN opening=1000.00 liveExpected=500.00, drawerReport=1/2/1000.00/3000.00/2000.00/-1000.00, headCharged=10000.00 sqlCharged=10000.00 headOutstanding=9980.00, monthly=2@20.00, pendingStructure=5/5, pagination=2+2 unique=4, recentVoid=true"
+    }
+  ]
+}

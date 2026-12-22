@@ -1,0 +1,40 @@
+﻿{
+    "checkedAt":  "2026-12-22T11:42:38",
+    "database":  "iti_erp_test_qa2212t",
+    "apiSuite":  "api-suite-run17-wildcard-t.log",
+    "apiSuitePassed":  494,
+    "hypothesisCorrected":  "Initial q=_ 23-row result was caused by literal underscores in searchable portal_status values, not an unescaped SQL wildcard.",
+    "observations":  [
+                         {
+                             "q":  "_",
+                             "apiTotal":  23,
+                             "rowsWithSearchablePortalStatusUnderscore":  23,
+                             "explanation":  "all 23 rows have portal_status NOT_TRACKED, DET_UPLOADED or SIDH_VERIFIED, each containing a literal underscore"
+                         },
+                         {
+                             "q":  "__",
+                             "apiTotal":  0,
+                             "expectedIfWildcard":  "23",
+                             "conclusion":  "underscore is escaped to literal; wildcard hypothesis rejected"
+                         },
+                         {
+                             "q":  "_T_",
+                             "apiTotal":  0,
+                             "expectedIfWildcard":  "20 NOT_TRACKED rows if wildcard",
+                             "conclusion":  "literal matching"
+                         },
+                         {
+                             "q":  "NOT_TRACKED",
+                             "apiTotal":  20
+                         },
+                         {
+                             "q":  "NOTXTRACKED",
+                             "apiTotal":  0
+                         },
+                         {
+                             "q":  "%",
+                             "apiTotal":  0
+                         }
+                     ],
+    "conclusion":  "No product defect. SEC-004 remains Pass; remove earlier non-blocking wildcard observation."
+}

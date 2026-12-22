@@ -122,6 +122,7 @@ backend/query_user_details.php
 backend/verify_password_direct.php
 .playwright-mcp/
 **/audit-screenshots/
+.qa_work/
 
 # The repo root has no npm package; only frontend/ does
 /package.json

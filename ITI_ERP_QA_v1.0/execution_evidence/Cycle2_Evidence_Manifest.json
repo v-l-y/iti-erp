@@ -1,0 +1,251 @@
+{
+  "cycle": "CYC-02",
+  "date": "2026-12-23",
+  "database_server": "MariaDB 10.4.32 port 3307",
+  "php": "8.3.33",
+  "candidate": "b362565 baseline + uncommitted QA working-tree fixes (AdmissionForm.php, AdmissionReview.php, ExaminationApi.php, frontend/tests/e2e-api.mjs)",
+  "provenance": {
+    "baselineCommit": "b362565",
+    "workingTreeState": "dirty at evidence capture; QA fixes in AdmissionForm.php, AdmissionReview.php and ExaminationApi.php were uncommitted when the probes ran",
+    "evidenceJsonFields": "The Cycle 2 evidence JSON files record group, database, generatedAt, summary, checks and cases; they do not embed a commit or candidate field. Candidate provenance is recorded here and in Cycle2_Execution_Report_2026-12-23.md.",
+    "isolation": "Each group ran against its own disposable local clone (iti_erp_test_qa2212z*) reset from .qa_work/base-z.sql where applicable; synthetic records only; no production data or system accessed.",
+    "rerunNote": "cycle2_acad_adm_run2.json supersedes the retired incomplete cycle2_acad_adm_run1.json after ADM-031 HTML-escape assertion and ADM-036 subject-marks fixture corrections; complete 41/41 rerun."
+  },
+  "result": {
+    "cycle2RemainingScope": 74,
+    "cycle2Executed": 70,
+    "cycle2Passed": 70,
+    "cycle2Failed": 0,
+    "cycle2NotRun": 4,
+    "cycle2ByPriority": {
+      "P1": {
+        "Pass": 61,
+        "NotRun": 1
+      },
+      "P2": {
+        "Pass": 9,
+        "NotRun": 3
+      }
+    },
+    "checks": {
+      "total": 188,
+      "passed": 188,
+      "failed": 0
+    },
+    "cumulative": {
+      "total": 212,
+      "Pass": 208,
+      "Fail": 0,
+      "NotRun": 4,
+      "byPriority": {
+        "P0": {
+          "Pass": 115
+        },
+        "P1": {
+          "Pass": 81,
+          "NotRun": 1
+        },
+        "P2": {
+          "Pass": 12,
+          "NotRun": 3
+        }
+      }
+    },
+    "controls": {
+      "Met": 31,
+      "Partial": 2,
+      "partialControls": [
+        "RC-23",
+        "RC-32"
+      ]
+    },
+    "notRunCases": [
+      "UX-001",
+      "UX-003",
+      "UX-005",
+      "UX-006"
+    ],
+    "openDefects": []
+  },
+  "groups": [
+    {
+      "group": "acad_adm",
+      "file": "cycle2_acad_adm_run2.json",
+      "database": "iti_erp_test_qa2212zacad",
+      "generatedAt": "2026-12-22T19:43:08.376Z",
+      "cases": 21,
+      "checks": 41,
+      "passed": 41,
+      "failed": 0
+    },
+    {
+      "group": "core",
+      "file": "cycle2_core_run1.json",
+      "database": "iti_erp_test_qa2212zcore",
+      "generatedAt": "2026-12-22T14:57:21.500Z",
+      "cases": 14,
+      "checks": 29,
+      "passed": 29,
+      "failed": 0
+    },
+    {
+      "group": "exam_sidh_cert",
+      "file": "cycle2_exam_run1.json",
+      "database": "iti_erp_test_qa2212zexam",
+      "generatedAt": "2026-12-22T18:07:24.899Z",
+      "cases": 11,
+      "checks": 11,
+      "passed": 11,
+      "failed": 0
+    },
+    {
+      "group": "fees",
+      "file": "cycle2_fees_run1.json",
+      "database": "iti_erp_test_qa2212zfees",
+      "generatedAt": "2026-12-22T14:01:12.605Z",
+      "cases": 11,
+      "checks": 92,
+      "passed": 92,
+      "failed": 0
+    },
+    {
+      "group": "student_ops",
+      "file": "cycle2_student_ops_run1.json",
+      "database": "iti_erp_test_qa2212zstu",
+      "generatedAt": "2026-12-22T16:47:15.872Z",
+      "cases": 13,
+      "checks": 15,
+      "passed": 15,
+      "failed": 0
+    }
+  ],
+  "decision": {
+    "cycle2Status": "Executed for 70/74 remaining P1/P2 cases; 70 Pass, 0 Fail, 4 UX Not Run; no Cycle 2 product defects",
+    "productionGoNoGo": "NOT APPROVED",
+    "note": "Cycle1 conditional approvals covered Cycle1 closure only. Cycle2 has no production sign-off; UX-001/003/005/006, production operational rehearsal/master pre-check and a separate production decision remain required."
+  },
+  "evidenceFiles": [
+    {
+      "name": "cycle2_acad_adm_run2.json",
+      "bytes": 40173,
+      "sha256": "2805f151400d5d2c3641054fc97dad05864d5d6f9a3f6739061ef4310c21c7a1"
+    },
+    {
+      "name": "cycle2_core_run1.json",
+      "bytes": 23605,
+      "sha256": "d66d2233f0bfc0db86a8cbf4672064671d42710871523107b297cbd1cbea59f4"
+    },
+    {
+      "name": "cycle2_exam_run1.json",
+      "bytes": 19856,
+      "sha256": "243e609c4be9f215578878a45e6f6e424fbeb5755ff503205d9b255cad970a29"
+    },
+    {
+      "name": "cycle2_fees_run1.json",
+      "bytes": 63329,
+      "sha256": "6875231e611b0a1e70a540a078b158227b146885baafd72559fc210f718a1cbf"
+    },
+    {
+      "name": "cycle2_student_ops_run1.json",
+      "bytes": 21131,
+      "sha256": "07750b1576fd09a55af2e88d068d343e667c5cdfef823a75526f2e71e9c00254"
+    },
+    {
+      "name": "Cycle2_Execution_Report_2026-12-23.md",
+      "bytes": 6700,
+      "sha256": "38ab4d60ffd879dafa5f370517d99a372f8a49ff1950fd0371a7856a9be5eebe"
+    },
+    {
+      "name": "remaining-scope-and-control-gaps.json",
+      "bytes": 23415,
+      "sha256": "4846a25be5069eabff0cea96dfe5a35c74d86c0286d9dd117b7cbb2b6bbdb090"
+    },
+    {
+      "name": "Cycle1_Remaining_Scope_and_Control_Gaps.json",
+      "bytes": 59486,
+      "sha256": "e0921be27298c5bb9a55f0b8b794fb7e1c17873d13c4d6bb920e33346bba8b23"
+    }
+  ],
+  "deliverables": [
+    {
+      "name": "ITI_ERP_QA_v1.0/ITI_ERP_Execution_Record_Cycle2_2026-12-23.xlsx",
+      "bytes": 174996,
+      "sha256": "6eef86dec29993215753578000bda88bba0a55ff7b92fd22a6a22fd34ea97d21"
+    },
+    {
+      "name": "ITI_ERP_QA_v1.0/Cycle2_Case_Outcomes_2026-12-23.csv",
+      "bytes": 26196,
+      "sha256": "c4810195019ae17d53e5537941acbee9b6af61d32f2e3da1a24ae6cf92dd7399"
+    },
+    {
+      "name": "ITI_ERP_QA_v1.0/README.md",
+      "bytes": 10838,
+      "sha256": "648e35a4158da0b649ff736a6d9e378a5c8a8aa98ec7953ac4d36b95da613e23"
+    },
+    {
+      "name": "docs/qa/README.md",
+      "bytes": 1949,
+      "sha256": "b83ec3cafc2bdf6b8b0323bfd2a773c674b9b4cf1d5b10276f491c6fc007d60f"
+    },
+    {
+      "name": "docs/qa/_source/apply_cycle2_results.py",
+      "bytes": 16005,
+      "sha256": "f5f0806f59b9748bb343478a791062eda787ea11bb6672a9362adb99b3e19975"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_acad_adm_probe.mjs",
+      "bytes": 104413,
+      "sha256": "421c7df455e103ead0313a6fdb28ea26bd45fb01b2a818e8eecdf4bcdcf1e9ab"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_acad_adm_run.ps1",
+      "bytes": 4445,
+      "sha256": "9dd2c6d25c9565b2f36607035ad81d5248a4638b83c52c280af51ada89580709"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_core_probe.mjs",
+      "bytes": 61200,
+      "sha256": "cd713629e8196b3d49a961ed9e2139345c6bc8d599d48c9a79fd19048519543c"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_core_run.ps1",
+      "bytes": 3363,
+      "sha256": "a093c6db4e75a055f84723f5df6e985e2fd786c806a1f2f0cfb7f148a81639e3"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_exam_probe.mjs",
+      "bytes": 56437,
+      "sha256": "75dd7d45adf4bb5fd9891a353a75750a4985ed9ba79edb7e677c696e940b099b"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_exam_run.ps1",
+      "bytes": 3783,
+      "sha256": "c2d0d6510c2f27e6a6fb2d6fa0aa86bcd0447845e05df91cc63a43c368146d53"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_fees_probe.mjs",
+      "bytes": 146792,
+      "sha256": "3fedc011e78c27564497629441c772ea37676ba3dc26edaf44c2cb4b6ddb05e8"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_fees_run.ps1",
+      "bytes": 3337,
+      "sha256": "c8480c577c15973d45d38ece24abcc6390a4f91a2ec6bde0fa0229903da0bc70"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_student_ops_probe.mjs",
+      "bytes": 63840,
+      "sha256": "62be68336950123f8f8a57b0ba6510b24b3a41905b71eaaaa239bec659ef359c"
+    },
+    {
+      "name": "docs/qa/_source/cycle2_student_ops_run.ps1",
+      "bytes": 4347,
+      "sha256": "57fe479d40c27a848113c40e8b996e5b191c546a80f9ee0f8058330ab84beff9"
+    },
+    {
+      "name": "docs/qa/_source/CYCLE2_ENV.md",
+      "bytes": 6448,
+      "sha256": "c1e7c1bed2991309c3ee1b056eb3803a38f0825fe4c9566fabec95e29a1d5647"
+    }
+  ]
+}

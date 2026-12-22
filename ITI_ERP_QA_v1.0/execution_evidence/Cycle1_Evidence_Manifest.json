@@ -1,0 +1,510 @@
+{
+  "cycle": "CYC-01",
+  "date": "2026-12-22",
+  "database_server": "MariaDB 10.4.32 port 3307",
+  "php": "8.3.33",
+  "candidate": "4373cb9 + 67c8a2a + 79d23a5 + 2c219e4 + b362565",
+  "ruleCardStatus": "APPROVED by Compliance & Product Owner (user-supplied ITIERP-QA-RC-001, 22-Dec-2026); QA Lead and Security/Privacy Reviewer pending",
+  "result": "Cycle1 closure conditionally approved via user-supplied sole-owner approvals (22-Dec-2026) - production NOT approved; P0 115/115 Pass; overall138 Pass/0 Fail/74 NotRun; controls 2/33 fullyMet,31Partial; QA-C1-004 fixed b362565 and retested Closed on QA evidence; remaining74 P1/P2 and production rehearsal deferred Cycle2/pre-production",
+  "evidenceFiles": [
+    {
+      "name": "aadhaar-vault-run1.log",
+      "bytes": 2426,
+      "sha256": "9adc03a21fb503da3d2d52697142f272d71d6c098e6b61488dcfd26027f5f01d"
+    },
+    {
+      "name": "admission-client-run1.log",
+      "bytes": 288,
+      "sha256": "b35bd991ad11137cea3938eddd033f09533a900f03f34bd559da83ece1705c1b"
+    },
+    {
+      "name": "admission-depth-run3.json",
+      "bytes": 4305,
+      "sha256": "36fdbdccf4dee23e8a2e3343099455c97c2fda77645c48f7269c4ccb9a703f51"
+    },
+    {
+      "name": "admission-review-db-run1.log",
+      "bytes": 1650,
+      "sha256": "1423b10551cc21610593bbede95a76f704f04a45995c64263bea9a2fb3158d63"
+    },
+    {
+      "name": "api-suite-run1-check-index.txt",
+      "bytes": 24713,
+      "sha256": "f2937d660ca874c434e9d67d8f2f0036154b66dd369cf427eb2a73c7cc186308"
+    },
+    {
+      "name": "api-suite-run1.log",
+      "bytes": 253664,
+      "sha256": "00b7b64d62f86cfb41e1ca1aa30c02998b8f23117eeddf97a7cf84965f293b7e"
+    },
+    {
+      "name": "api-suite-run10-handover-m.log",
+      "bytes": 253660,
+      "sha256": "8a909843c487d678e424fd6f3491ae65e57948b828a4e9b308a13afb90d61518"
+    },
+    {
+      "name": "api-suite-run11-calendar-n.log",
+      "bytes": 253664,
+      "sha256": "09ce0cc5fb09901a71ef3671f13fe20e304aaa0ba34ee84f3676ed26138dbb1c"
+    },
+    {
+      "name": "api-suite-run12-ntc-o.log",
+      "bytes": 253660,
+      "sha256": "e243b93910fbd29cf6b0cd3f468841addadf8c0d51aab7a85b60957c8e4add46"
+    },
+    {
+      "name": "api-suite-run13-recovery-p.log",
+      "bytes": 253664,
+      "sha256": "b02bd7f6af75af1fe3f500271d9893446c4b3e7ef24221226830dcdb5982212a"
+    },
+    {
+      "name": "api-suite-run14-reversal-q.log",
+      "bytes": 253664,
+      "sha256": "9fef2153f421804f46bf589a7681ab3f327a164ab63e090e154e27e91a9ae4cf"
+    },
+    {
+      "name": "api-suite-run15-adm026-r.log",
+      "bytes": 253664,
+      "sha256": "1cb98d8af813e58acbaa271a0f5951c5542aaf9d2dbcd266da6a33ba09a10850"
+    },
+    {
+      "name": "api-suite-run16-sec004-s.log",
+      "bytes": 253660,
+      "sha256": "a07820fe68708b38bd8692b4ca7948cc9c25d55ba807880e7c071bd8a287528d"
+    },
+    {
+      "name": "api-suite-run17-wildcard-t.log",
+      "bytes": 253664,
+      "sha256": "8f96e4629f6610a777c5ee158380afe48df782705478cdbcf6910f72b09a329b"
+    },
+    {
+      "name": "api-suite-run18-approved-u.log",
+      "bytes": 253660,
+      "sha256": "19c838bd380f56ec88522f09f8b3ba185bd49ac57fed994e35545b718ed42675"
+    },
+    {
+      "name": "api-suite-run19-post-rulefix-u.log",
+      "bytes": 253664,
+      "sha256": "264cb374846d43d3e09a0c9da9ce78f042fd7d9e8fef0c2860e4c893e80c48fa"
+    },
+    {
+      "name": "api-suite-run2-postfix.log",
+      "bytes": 253660,
+      "sha256": "30d19c840dcc35b0dd06a6f1c853bf16034dc6f181aaf966bef90408e85a1943"
+    },
+    {
+      "name": "api-suite-run20-healthfix-y.log",
+      "bytes": 253664,
+      "sha256": "8900cf222b2af15c578e85aff046667cd8f926492c1c7e2e4498de4f79be4197"
+    },
+    {
+      "name": "api-suite-run3-depth-g.log",
+      "bytes": 253660,
+      "sha256": "177d91d134110a9cc2f32f7ab7dada1fe97ddce26cdef9b8cf03e39e163949c6"
+    },
+    {
+      "name": "api-suite-run4-depth-g2.log",
+      "bytes": 253658,
+      "sha256": "b4cb56c64d71f18307b34eabe7f21c4a36bfa627bb535177ae07085d1775e4b8"
+    },
+    {
+      "name": "api-suite-run5-exam-h.log",
+      "bytes": 253664,
+      "sha256": "8b29257019fc3b563b78e49f063a0de7572cade50bb94d019fd205c6e8fa893f"
+    },
+    {
+      "name": "api-suite-run6-admission-i.log",
+      "bytes": 253660,
+      "sha256": "ff41dc183cb53cc19601f5bcc771eb34e4c35c695bf1e5f9b44b644f587501aa"
+    },
+    {
+      "name": "api-suite-run7-sidh-j.log",
+      "bytes": 253664,
+      "sha256": "bdaf3e82b90621ff43a671d42644ad48bef9986618087f23221d0348a46a2095"
+    },
+    {
+      "name": "api-suite-run8-misc-k.log",
+      "bytes": 253664,
+      "sha256": "054c77eeafb48df359fa635455652b6548583600bbdf20ab850c121f57f55adc"
+    },
+    {
+      "name": "api-suite-run9-feelife-l.log",
+      "bytes": 253660,
+      "sha256": "fdfb927cdc3ea0e33b2ccc06f3e863bcc5f10e23675adb48bd748f19fce7f869"
+    },
+    {
+      "name": "approval-failures-run1.json",
+      "bytes": 1751,
+      "sha256": "93cc30ae8299c7fca64fb52b2fee592bba7b60ed2de47fd91a492923a4fbe071"
+    },
+    {
+      "name": "approved-rule-cards-run3.json",
+      "bytes": 4830,
+      "sha256": "3590d407830646034c03fb63db6b65ce4be054891d31927544fa0cfd50e3ecb3"
+    },
+    {
+      "name": "approved-rule-cards-run4.json",
+      "bytes": 4727,
+      "sha256": "14ea17f37ed77396fececf334e6b60412b5dc2a54ffee8228d31562e38d209cd"
+    },
+    {
+      "name": "auth-security-run1.log",
+      "bytes": 15172,
+      "sha256": "0f5ee2e58b08ceea63c25bd54fb064930f9923307c635e972d28b08340a32bab"
+    },
+    {
+      "name": "calendar-itsu-run1.json",
+      "bytes": 848,
+      "sha256": "157ddef7b94dbd1240fc46604a164ceb65830594778682d9f3e13c5c91b40c37"
+    },
+    {
+      "name": "Cycle1_Execution_Report_2026-12-22.md",
+      "bytes": 52905,
+      "sha256": "92f043db11e3950d1513a0eba3f8561a3d93b0756defbe959b085baab073b704"
+    },
+    {
+      "name": "Cycle1_Remaining_Work_Handoff.md",
+      "bytes": 6576,
+      "sha256": "c6adec457d0c2bb4e5829c8dae565b82cd904b7ab4029e818c6d5f9f8ee8c1bb"
+    },
+    {
+      "name": "Cycle1_Signoff_and_Residual_Risk_Packet.md",
+      "bytes": 10752,
+      "sha256": "6714431eec1be412168a232995f16e4429178b1f36e4d799687e2d0a521f3945"
+    },
+    {
+      "name": "env-guard-run1.log",
+      "bytes": 2084,
+      "sha256": "2aabfa7da788231cfef02ba7f2a382a47beb2b5a010816bca7ee08db549ee56d"
+    },
+    {
+      "name": "exam-depth-run2.json",
+      "bytes": 5164,
+      "sha256": "03aee161326324842041429373a2b0038199e1b9ad60ecf742a686a0d0479cab"
+    },
+    {
+      "name": "fee-depth-run1.json",
+      "bytes": 4624,
+      "sha256": "98fb82f825bf58a76f77dfe04b3f82d4fb4834f9c9c695cfff83ee82b49c6f9a"
+    },
+    {
+      "name": "fee-lifecycle-run2.json",
+      "bytes": 2067,
+      "sha256": "ad670f04ec696e3260002a17ccdb17da95a386be66793d1f2036021fc21c7199"
+    },
+    {
+      "name": "fee-recovery-run1.json",
+      "bytes": 834,
+      "sha256": "5f4f368dbe485705564d84d04cb6b0aab4518f0ccde2d8285aec1b21c44fdf58"
+    },
+    {
+      "name": "fee-report-reconcile-run2.json",
+      "bytes": 5898,
+      "sha256": "7463cd12b65f7d233fe44e99b61763be6e6fa9a3fab3830c5000f77a898dc980"
+    },
+    {
+      "name": "fee-reversal-refund-run1.json",
+      "bytes": 1067,
+      "sha256": "6513b27f33c4d471f0ca718ed6b8ebeb1a27761d9ea168f004702195d6bb2322"
+    },
+    {
+      "name": "handover-audit-run3.json",
+      "bytes": 1269,
+      "sha256": "4da52875cdb0adcd15014ff9339609c84eac5d23600371c1e1a305146718b2bf"
+    },
+    {
+      "name": "misc-extra-run2.json",
+      "bytes": 1604,
+      "sha256": "182ef6645fa54983e9ab554e3470cb91061c859516d480bcf479491b8fe794f0"
+    },
+    {
+      "name": "ntc-two-year-run1.json",
+      "bytes": 939,
+      "sha256": "ddb8d3798938d20f946d6d4f06da6753a32ebaadfb6bff2f9170851799cc5332"
+    },
+    {
+      "name": "ops-002-apply-schema-refusal.log",
+      "bytes": 1060,
+      "sha256": "7c0a8428231edb3192b112b53f1bcddf66c215473be8b8f2a256492029d4ed34"
+    },
+    {
+      "name": "ops-002-schema-preflight.log",
+      "bytes": 6194,
+      "sha256": "51a363b1ead9cbbd22a0d1d432744dd439ebbdaeac09ac10c380cff021a2e4af"
+    },
+    {
+      "name": "ops-003-x-after.log",
+      "bytes": 6194,
+      "sha256": "51a363b1ead9cbbd22a0d1d432744dd439ebbdaeac09ac10c380cff021a2e4af"
+    },
+    {
+      "name": "ops-003-x-apply1.log",
+      "bytes": 336,
+      "sha256": "872e277cf1621723abee63a0ae4452260671126e84a91d0062b15b8a2adacaac"
+    },
+    {
+      "name": "ops-003-x-apply2-rerun.log",
+      "bytes": 168,
+      "sha256": "c1ae04ad684389706bbf02c9ac5b987c7570302d51d4ec1121d3bc61787a59ab"
+    },
+    {
+      "name": "ops-003-x-preflight.log",
+      "bytes": 6336,
+      "sha256": "9864936f283cb1c087a910ed40941adc51aeeb916236b1596f2848df7cc77907"
+    },
+    {
+      "name": "ops-003-x-wrong-target.log",
+      "bytes": 962,
+      "sha256": "938ad9f5886f9c4b99a1976ef84ff2e6d1b6fa9e5dde563ba6bce935f812be15"
+    },
+    {
+      "name": "ops-backup-restore-run1.json",
+      "bytes": 5134,
+      "sha256": "fc3078e3c9ffc39295fe41d871c46ae7cecf72c660d42db0a3315a90d02388ef"
+    },
+    {
+      "name": "ops-db-outage-run1.json",
+      "bytes": 1270,
+      "sha256": "0728a67015b89094f4e0f5ae96deb174cb9e13aad9197a4cb816f52b85417ccd"
+    },
+    {
+      "name": "ops-db-outage-run2-healthfix.json",
+      "bytes": 1471,
+      "sha256": "eb2f2242f687ad63cbcbf260942c592a6c4217b43f93e8d95550da1ca81aa7bf"
+    },
+    {
+      "name": "ops-outbox-retry-run1.json",
+      "bytes": 3337,
+      "sha256": "b924376b6332a4822ab468f20588545f3c0cc725bd2a4dd9a97c2054b0e05603"
+    },
+    {
+      "name": "ops-readiness-summary.json",
+      "bytes": 3693,
+      "sha256": "1f0999e400735ce8a730878b8307f838bff9508aae9f0f83fa1d4636e15c19eb"
+    },
+    {
+      "name": "ops-restore-schema-preflight.log",
+      "bytes": 3095,
+      "sha256": "7b7550abda9b71f4c650d5a81933323b53ba9a4e396813f6cfb656ab2190990a"
+    },
+    {
+      "name": "ops-schema-parity.log",
+      "bytes": 82,
+      "sha256": "48ed99a65f832101a06d7702235ee5db2c506e08733c1524ebc6bdd2e9a497cb"
+    },
+    {
+      "name": "ops-upgrade-data-preservation.json",
+      "bytes": 710,
+      "sha256": "a4ab919d39872ef72b4280d02124535116ea88c5b247065b25db2e197c8530b7"
+    },
+    {
+      "name": "ops-upgrade-migrate-apply.log",
+      "bytes": 336,
+      "sha256": "b8375fe2b3cb42ec5fe59025e2b321db1ac4996d3c056a98e515f29bfda8aa5b"
+    },
+    {
+      "name": "ops-upgrade-migrate-preview.log",
+      "bytes": 360,
+      "sha256": "c3589abe5962dfa54f0166d859986aa1e246872cb4d036a459a1814eaadc806d"
+    },
+    {
+      "name": "ops-upgrade-preflight-after.log",
+      "bytes": 6194,
+      "sha256": "51a363b1ead9cbbd22a0d1d432744dd439ebbdaeac09ac10c380cff021a2e4af"
+    },
+    {
+      "name": "ops-upgrade-preflight-baseline.log",
+      "bytes": 6336,
+      "sha256": "9864936f283cb1c087a910ed40941adc51aeeb916236b1596f2848df7cc77907"
+    },
+    {
+      "name": "ops-upgrade-w-after.log",
+      "bytes": 6194,
+      "sha256": "51a363b1ead9cbbd22a0d1d432744dd439ebbdaeac09ac10c380cff021a2e4af"
+    },
+    {
+      "name": "ops-upgrade-w-migrate.log",
+      "bytes": 336,
+      "sha256": "1c2464311c42fee9a476e9f814443b96830dfa7f925240fdf347555a7c16dc44"
+    },
+    {
+      "name": "ops-upgrade-w-prebackup.json",
+      "bytes": 715,
+      "sha256": "010458af0b2baba96397a8059aba843c889314410e985052ef586902194bc427"
+    },
+    {
+      "name": "ops-upgrade-w-preflight.log",
+      "bytes": 6336,
+      "sha256": "9864936f283cb1c087a910ed40941adc51aeeb916236b1596f2848df7cc77907"
+    },
+    {
+      "name": "ops-upgraded-api-run1.log",
+      "bytes": 253664,
+      "sha256": "8ab1368cc98de9817d7dffe51332e86538af6d809633da8f343b44c6f15a199c"
+    },
+    {
+      "name": "outbox-worker-run1.log",
+      "bytes": 3134,
+      "sha256": "3389d69d44f7a2700db5076be8d9dd87c788748ed54689007b5704e4b24f2631"
+    },
+    {
+      "name": "p0-targeted-probes-run1.json",
+      "bytes": 1315,
+      "sha256": "351292dfaea5341ee9bd1502540859f2c20d13511883ad71c1785686cb71ccae"
+    },
+    {
+      "name": "p0-targeted-probes-run2.json",
+      "bytes": 1416,
+      "sha256": "5ac5185ac0b0c4cfe40847886b748ef1aabdb4093abf2f624ae525ff81eb8c33"
+    },
+    {
+      "name": "p0-targeted-probes-run3-postfix.json",
+      "bytes": 1346,
+      "sha256": "60f796f35cad4b2e62a562964768089c231602e9bfe29474658bff7baa6f05f3"
+    },
+    {
+      "name": "permission-policy-run1.log",
+      "bytes": 37116,
+      "sha256": "3acfa29ecae49b31ba131cf4b6d0d98cefe7d26d05999fb1a210d8c8772a720f"
+    },
+    {
+      "name": "php-api-stderr.log",
+      "bytes": 258,
+      "sha256": "ea6170ef82befff174683eca9a961433f4b42e3109f6701d4bcce434db096220"
+    },
+    {
+      "name": "php-api-stdout.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "Cycle1_Remaining_Scope_and_Control_Gaps.json",
+      "bytes": 59486,
+      "sha256": "e0921be27298c5bb9a55f0b8b794fb7e1c17873d13c4d6bb920e33346bba8b23"
+    },
+    {
+      "name": "Rule_Card_and_Decision_Pack_v1.0.md",
+      "bytes": 6737,
+      "sha256": "1c3412d218066d816f311845d07009ea3e1cd0e0e3ea3246a1db48d2f555ca8e"
+    },
+    {
+      "name": "sec004-admission-detail-rendered.png",
+      "bytes": 148753,
+      "sha256": "1e1a4f956de790455140395481b666658c2e03ec38b6db168146723a32d9379a"
+    },
+    {
+      "name": "sec004-charge-adjustments-rendered.png",
+      "bytes": 121664,
+      "sha256": "ab4cb3c04e0d25e2a0bbc257a4b0b859511b53cbbab6c3ddd670097567e18509"
+    },
+    {
+      "name": "sec004-run2.json",
+      "bytes": 2319,
+      "sha256": "6793e155399f1ec97fcaa1f67f94effe5e204534bd5b015a925d7c6b707cf194"
+    },
+    {
+      "name": "secrets-log-run1.json",
+      "bytes": 1110,
+      "sha256": "a4c9e98f2743d0f43073da3b39a998868575138f2b9ec9d4791bb4dac0bfb839"
+    },
+    {
+      "name": "security-privacy-run4.json",
+      "bytes": 1006,
+      "sha256": "750281e7eeefedad30e774f9c1e727cb42e05842b73744da218ee15569db0445"
+    },
+    {
+      "name": "sidh-auth-core-run2.json",
+      "bytes": 1835,
+      "sha256": "1ff36a271d51acbd325e728f9f20591c7d3cc5d24a320083a8e65883a0a447d8"
+    },
+    {
+      "name": "student-role-run1.log",
+      "bytes": 42488,
+      "sha256": "c3bb0b1de3a584c91d73fe028c8e6e90476c61791ef763e68bcd512eebe9addb"
+    },
+    {
+      "name": "ui-suite-run1.log",
+      "bytes": 30596,
+      "sha256": "ca9d1a6a5f8d300630838c36ca9cb94bc1548e2abfc560e8b73eca4736b39f4e"
+    },
+    {
+      "name": "ui-suite-run2-fresh-fixture.log",
+      "bytes": 25966,
+      "sha256": "f773d9da2cb57f888be8e8abe81d615ba3c8f868862783e12d26871827ea2f19"
+    },
+    {
+      "name": "wildcard-search-rootcause-check.json",
+      "bytes": 1940,
+      "sha256": "689f49bae91d6dff56794721dfde36e712547323e2970a6694d3a599ef3776a5"
+    }
+  ],
+  "nextScope": {
+    "P1_P2_NotRun": 97,
+    "controlsMet": 1,
+    "controlsPartial": 32,
+    "humanSignoffs": "pending blank — QA Lead, Security/Privacy Reviewer, Engineering/Release Manager, UAT Representative",
+    "residualRiskAcceptance": "pending — RR-01..09 open in Cycle1_Signoff_and_Residual_Risk_Packet.md"
+  },
+  "p1p2Tranche": {
+    "Pass": 138,
+    "Fail": 0,
+    "NotRun": 74,
+    "controlsFull": 2,
+    "controlsPartial": 31,
+    "openDefects": []
+  },
+  "handoff": "Cycle1_Remaining_Work_Handoff.md",
+  "decision": {
+    "cycle1Closure": "Conditionally approved via user-supplied sole-owner approvals dated 22-Dec-2026",
+    "roles": [
+      {
+        "role": "QA Lead",
+        "name": "Varun Lal Yadav",
+        "decision": "Approved (Conditional)"
+      },
+      {
+        "role": "Security/Privacy Reviewer",
+        "name": "Varun Lal Yadav",
+        "decision": "Approved (Conditional)"
+      },
+      {
+        "role": "Engineering/Release Manager",
+        "name": "Varun Lal Yadav",
+        "decision": "Approved (Conditional)"
+      },
+      {
+        "role": "UAT Representative",
+        "name": "Varun Lal Yadav",
+        "decision": "Approved (Conditional)"
+      }
+    ],
+    "residualRiskAcceptance": "Conditional (Cycle1 closure only); remaining 74 P1/P2 cases and QA-C1-004 deferred to Cycle2/pre-production check",
+    "productionGoNoGo": "NOT APPROVED / deferred",
+    "provenance": "user-supplied typed sign-off 22-Dec-2026; stated sole owner; QA did not self-sign or independently verify authority"
+  },
+  "qaC1_004": {
+    "case": "OPS-009",
+    "defect": "QA-C1-004",
+    "severity": "S3",
+    "priority": "P2",
+    "fixCommit": "b362565",
+    "status": "Closed on QA evidence",
+    "regression": "api-suite-run20-healthfix-y.log",
+    "passed": 494,
+    "failed": 0,
+    "retest": "ops-db-outage-run2-healthfix.json",
+    "behavior": {
+      "healthy": 200,
+      "dbDownHealth": 503,
+      "dbDownLogin": 503,
+      "recovered": true
+    },
+    "fixDecision": "QA technical decision: made /api/health DB-aware instead of relying on risk deferral"
+  },
+  "postCycle2Update": {
+    "date": "2026-12-23",
+    "note": "Hashes refreshed after adding post-Cycle-2 update banners to Cycle1 report/handoff/signoff, correcting ops-readiness-summary health guidance, and archiving the Cycle1 74-case gap matrix as Cycle1_Remaining_Scope_and_Control_Gaps.json. Cycle1 results remain the historical baseline (138 Pass / 0 Fail / 74 Not Run; 2/33 controls Met). Current Cycle2 status is in Cycle2_Evidence_Manifest.json and Cycle2_Execution_Report_2026-12-23.md.",
+    "cycle2Report": "Cycle2_Execution_Report_2026-12-23.md",
+    "cycle2Manifest": "Cycle2_Evidence_Manifest.json"
+  }
+}

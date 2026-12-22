@@ -1,0 +1,17 @@
+{
+  "rehearsal": "prior baseline seed rows preserved by migrations (semantic columns; volatile created_at/updated_at and auto-increment excluded)",
+  "baselineDatabase": "iti_erp_test_qa2212vbase",
+  "upgradedDatabase": "iti_erp_test_qa2212v",
+  "tablesCompared": 58,
+  "nonEmptyTables": {
+    "academic_intakes": 4,
+    "academic_sessions": 2,
+    "cts_trades": 3,
+    "roles": 3,
+    "shifts": 3
+  },
+  "differingTables": {},
+  "preserved": true,
+  "rawChecksumNote": "CHECKSUM TABLE differed for tables with volatile timestamp columns; row counts matched and semantic hashes match",
+  "migrationsApplied": "0001_widen_application_number, 0002_bulk_operation_cancelled, baseline_2026_12_19"
+}

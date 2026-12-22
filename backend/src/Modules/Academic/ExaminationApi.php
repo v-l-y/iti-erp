@@ -488,7 +488,7 @@ final class ExaminationApi extends ApiModule
         $date = $body['issued_on'] ?? null;
         if ($date !== null && DateValue::isValid($date)
             && $date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
-            ApiResponse::error('VALIDATION_FAILED', 'The certificate issue date cannot be in the future.', 422,
+            ApiResponse::error('CERTIFICATE_DATE_INVALID', 'The certificate issue date cannot be in the future.', 422,
                 ['fields' => ['issued_on' => 'The certificate issue date cannot be in the future.']]);
         }
         if (strlen($number) > 100 || ($date !== null && !DateValue::isValid($date))) {
@@ -537,7 +537,7 @@ final class ExaminationApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Enter a valid certificate issue date.', 422, ['fields' => ['issued_on' => 'Enter a valid certificate issue date.']]);
         }
         if ($date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
-            ApiResponse::error('VALIDATION_FAILED', 'The certificate issue date cannot be in the future.', 422,
+            ApiResponse::error('CERTIFICATE_DATE_INVALID', 'The certificate issue date cannot be in the future.', 422,
                 ['fields' => ['issued_on' => 'The certificate issue date cannot be in the future.']]);
         }
         if ($remarks !== null && strlen($remarks) > 500) {

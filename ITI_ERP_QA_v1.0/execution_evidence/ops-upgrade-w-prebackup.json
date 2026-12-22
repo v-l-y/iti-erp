@@ -1,0 +1,22 @@
+{
+  "rehearsal": "backup immediately before upgrade on disposable baseline copy",
+  "database": "iti_erp_test_qa2212w",
+  "backup": {
+    "method": "mysqldump --single-transaction --routines --triggers --no-tablespaces then gzip",
+    "gzipBytes": 14783,
+    "uncompressedBytes": 123128,
+    "sha256": "4bfb9177150012c1486f2935c1f116839b014b838f6b588f3e5a5c8c5ad47952",
+    "gzipDecompressVerified": true,
+    "restoreProofSqlContainsBaseTables": true,
+    "temporaryFileRemoved": true
+  },
+  "preUpgradeSeedCounts": {
+    "academic_intakes": 4,
+    "cts_trades": 3,
+    "schemaMigrationRows": 1
+  },
+  "preUpgradeSchema": {
+    "applicationNumberType": "varchar(30)",
+    "bulkStatusEnumLacksCancelled": true
+  }
+}

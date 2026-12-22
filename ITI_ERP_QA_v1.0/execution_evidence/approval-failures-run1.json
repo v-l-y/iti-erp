@@ -1,0 +1,42 @@
+{
+  "executedAt": "2026-12-22T05:57:09.914Z",
+  "database": "iti_erp_test_qa2212r",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "facts": {
+    "admissionId": 24,
+    "before": {
+      "enrollments": 10,
+      "feeAccounts": 4,
+      "certificates": 1
+    },
+    "afterSuccess": {
+      "status": "APPROVED",
+      "linked": {
+        "enrollments": 1,
+        "feeAccounts": 1,
+        "certificates": 0
+      },
+      "global": {
+        "enrollments": 11,
+        "feeAccounts": 5,
+        "certificates": 1
+      },
+      "batch": {
+        "approved": 10,
+        "occupied": 7,
+        "released": 3,
+        "capacity": 24
+      }
+    }
+  },
+  "results": [
+    {
+      "caseId": "ADM-026",
+      "name": "Failed approval paths (unauthorized, invalid choice, missing record, duplicate approval, ended enrollment; plus earlier closed-date and capacity refusals) leave no business side effects",
+      "pass": true,
+      "detail": "unauthorized=403/INSTITUTE_ACCESS_DENIED linkedAfter={\"enrollments\":0,\"feeAccounts\":0,\"certificates\":0} countsUnchanged=true, invalidChoice=422/VALIDATION_FAILED status=PENDING linked={\"enrollments\":0,\"feeAccounts\":0,\"certificates\":0}, missing=404/ADMISSION_NOT_FOUND, controlApproval=200 linked={\"enrollments\":1,\"feeAccounts\":1,\"certificates\":0} batch={\"approved\":10,\"occupied\":7,\"released\":3,\"capacity\":24}, duplicateApproval=409/INVALID_ADMISSION_TRANSITION unchanged=true, endedEnrollmentApproval=409/INVALID_ADMISSION_TRANSITION admission=17 linked={\"enrollments\":1,\"feeAccounts\":1,\"certificates\":0} unchanged=true; prior direct evidence: ADM-016 closed-date approval left PENDING/no enrollment, ADM-021 capacity loser returned SEAT_CAPACITY_REACHED/no enrollment"
+    }
+  ]
+}

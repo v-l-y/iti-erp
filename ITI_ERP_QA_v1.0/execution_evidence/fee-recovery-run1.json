@@ -1,0 +1,23 @@
+{
+  "executedAt": "2026-12-22T05:41:09.446Z",
+  "database": "iti_erp_test_qa2212p",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "facts": {
+    "tradeId": 4,
+    "batchId": 4,
+    "enrollmentId": 11,
+    "oldStructureId": 3,
+    "newStructureId": 4,
+    "feeAccountId": 5
+  },
+  "results": [
+    {
+      "caseId": "FEE-007",
+      "name": "Missing fee structure defers account opening; later recovery selects original admission-date structure/rate, not newer current rate",
+      "pass": true,
+      "detail": "approvalFeeStatus=PENDING_STRUCTURE, enrollmentStatus=PROVISIONAL, accountCountBefore/After=0/1, oldStructure=3 (from 2026-12-01 @1000), newCurrent=4 (from 2026-12-20 @1500), recovery=201/HTTP_201, account=5, pinnedStructure=3, charges=[\"1000.00\",\"1000.00\"], balance=2000.00, repeat=409/FEE_ACCOUNT_EXISTS"
+    }
+  ]
+}

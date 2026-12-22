@@ -1,0 +1,25 @@
+{
+  "executedAt": "2026-12-22T05:32:48.283Z",
+  "database": "iti_erp_test_qa2212m",
+  "total": 2,
+  "passed": 2,
+  "failed": 0,
+  "facts": {
+    "newUserId": 3,
+    "oldPrincipalMembership": 1
+  },
+  "results": [
+    {
+      "caseId": "RPT-005",
+      "name": "Audit report requires users.manage; limited Principal-auditor cannot see fee/exam/cert domains or query them; allowed domain still readable",
+      "pass": true,
+      "detail": "noUsersManage=403/INSTITUTE_ACCESS_DENIED, principalBaseFeeEvents=20, limitedStatus=200, limitedTotal=54, leakedLogs=0, leakedSummary=0, hiddenEventQuery=0, allowedAdmissionQuery=9, sensitiveSections=0/0/0, restored=403, tempRevoked=19"
+    },
+    {
+      "caseId": "AUTH-013",
+      "name": "Principal handover stays pending until acceptance; invalid token changes nothing; valid acceptance atomically revokes old, grants new, clears pending, old loses access",
+      "pass": true,
+      "detail": "cliToken=true, pendingBefore=1/20, oldActiveBefore=1, newUserBefore=INVITED, badActivate=400/INVALID_INVITATION, afterBadOldActive=1/pending=1/new=INVITED/activePrincipals=1, activate=200/HTTP_200, activePrincipalsAfter=1, newMembership=ACTIVE, oldMembership=REVOKED, pendingAfter=0, newLogin=200, oldAccessAfter=403"
+    }
+  ]
+}

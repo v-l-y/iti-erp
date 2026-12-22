@@ -608,6 +608,9 @@ async function testAdmissionFlow() {
   // Admission form review (11 Dec 2026): maths/science result, minor's APAAR consent form, undertakings, residential certificate.
   const another = (change = {}, student = {}) => saveAdmission({ ...admissionBody, ...change,
     student: { ...admissionBody.student, mobile_number: '7' + String(uniqueSuffix + ++trainee).slice(-9), email: `q${trainee}.${email}`, ...student } });
+  const badMobile = await another({}, { mobile_number: '5876543210' });
+  assert(badMobile.status === 422 && Boolean((badMobile.data?.error?.details?.fields ?? badMobile.data?.error?.fields)?.mobile_number),
+    'Mobile number starting below 6 is refused with a field error', JSON.stringify(badMobile.data));
   const inflatedHighest = await another({}, { highest_qualification: 'GRADUATE_AND_ABOVE' });
   assertStatus(inflatedHighest, 422, 'Highest qualification above every recorded card is refused');
   assertErrorCode(inflatedHighest, 'HIGHEST_QUALIFICATION_MISMATCH', 'Highest qualification mismatch is named');
@@ -803,6 +806,10 @@ async function testAdmissionFlow() {
   });
   assertStatus(portal, 200, 'Portal status DET_UPLOADED');
   assert(portal.data.portal_status === 'DET_UPLOADED', 'Portal DET_UPLOADED');
+  const lockedEmail = await withCsrf(adminSession.cookie, adminSession.csrf,
+    `/api/institutes/${instituteId}/admissions/${admissionId}/email`, { email: `locked${Date.now()}@test.local` });
+  assertStatus(lockedEmail, 409, 'Add email refused after DET upload');
+  assertErrorCode(lockedEmail, 'OFFICIAL_ADMISSION_LOCKED', 'Add email after DET upload is locked');
   const afterDet = (await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } })).data.data.find(e => e.id === enr.id);
   assert(afterDet?.status === 'PROVISIONAL', 'DET upload/SRN keeps enrollment PROVISIONAL');
   const pendingAfterDet = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers: { Cookie: adminSession.cookie } });
@@ -1304,6 +1311,11 @@ async function testExamCertificate() {
   const certDraftDate = new Date(resultDeclaredStr);
   certDraftDate.setDate(certDraftDate.getDate() + 1);
   const certDraftDateStr = certDraftDate.toISOString().split('T')[0];
+  const futureDraft = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate`, {
+    certificate_number: 'DRAFT-NTC-FUTURE', issued_on: dayAfter(today, 30), remarks: 'Future'
+  });
+  assertStatus(futureDraft, 422, 'Future certificate draft date refused');
+  assertErrorCode(futureDraft, 'CERTIFICATE_DATE_INVALID', 'Future draft date uses certificate date code');
   const certDraft = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate`, {
     certificate_number: 'DRAFT-NTC-001', issued_on: certDraftDateStr, remarks: 'Draft'
   });
@@ -1352,6 +1364,7 @@ async function testExamCertificate() {
   });
   assert(futureIssue.status === 422 && /cannot be in the future/.test(futureIssue.data?.error?.message || ''),
     'A future certificate issue date is refused with a specific message', JSON.stringify(futureIssue.data));
+  assertErrorCode(futureIssue, 'CERTIFICATE_DATE_INVALID', 'Future certificate issue date uses certificate date code');
   const issue = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate/issue`, {
     certificate_number: uniqueNtc, issued_on: issueDateStr, remarks: 'Issued'
   });

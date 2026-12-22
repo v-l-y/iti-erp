@@ -1,0 +1,24 @@
+{
+  "executedAt": "2026-12-22T05:35:33.379Z",
+  "database": "iti_erp_test_qa2212n",
+  "total": 2,
+  "passed": 2,
+  "failed": 0,
+  "facts": {
+    "overlapIntakeId": 6
+  },
+  "results": [
+    {
+      "caseId": "ACA-007",
+      "name": "Calendar amendment keeps old/new date versions with reason and scope is limited to the affected intake",
+      "pass": true,
+      "detail": "historyRows=2, keys=2026:BATCH_II, distinctIntakesChanged=1, changedIntake=4, newest=2027-04-15->2026-09-30, current=2026-09-30, reason=\"E2E: restore the closing date\""
+    },
+    {
+      "caseId": "ACA-017",
+      "name": "Occupied ITSU is refused for overlapping two-year training, including the planned second course year",
+      "pass": true,
+      "detail": "overlap=409/ITSU_OCCUPIED, existingTwoYearCourseYears=1, newIntake=6, batchesBefore/After=0/0"
+    }
+  ]
+}

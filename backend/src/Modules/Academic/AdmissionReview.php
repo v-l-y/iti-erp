@@ -326,13 +326,18 @@ final class AdmissionReview extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $row = $pdo->prepare('SELECT a.student_id, a.admission_status, st.email FROM admissions a
+            $row = $pdo->prepare('SELECT a.student_id, a.admission_status, a.portal_status, a.prn, st.email FROM admissions a
                 JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
             $row->execute([$instituteId, $admissionId]);
             $admission = $row->fetch();
             if (!$admission) {
                 $pdo->rollBack();
                 ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
+            }
+            // The email is an upload field: it can be added only before the first DET upload / PRN lock.
+            if ($admission['prn'] !== null || !in_array($admission['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true)) {
+                $pdo->rollBack();
+                ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'An email can be added only before the DET upload. Resolve it through Bihar DET or SIDH.', 409);
             }
             if ($admission['email'] !== null || !in_array($admission['admission_status'], ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)) {
                 $pdo->rollBack();

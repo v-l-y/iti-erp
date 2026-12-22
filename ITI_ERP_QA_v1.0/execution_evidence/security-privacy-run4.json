@@ -1,0 +1,27 @@
+{
+  "executedAt": "2026-12-22T04:58:34.700Z",
+  "database": "iti_erp_test_qa2212g",
+  "total": 3,
+  "passed": 3,
+  "failed": 0,
+  "results": [
+    {
+      "caseId": "SEC-010",
+      "name": "Full Aadhaar is Principal-only, audited, encrypted and masked elsewhere",
+      "pass": true,
+      "detail": "admission=18, adminRead=403/INSTITUTE_ACCESS_DENIED, principalRead=200/HTTP_200, returnedDigits=12, rawInListOrDetail=false, maskedInDetail=true, auditBefore=1, auditAfter=2"
+    },
+    {
+      "caseId": "SEC-010",
+      "name": "Aadhaar at rest is not plaintext; only last four and keyed hash are exposed",
+      "pass": true,
+      "detail": "cipherLength=56, cipherIsPlain=false, last4Match=true, hashSha256Format=true"
+    },
+    {
+      "caseId": "SEC-008",
+      "name": "Synthetic password is one-way hashed; raw session cookie is not stored in plaintext columns",
+      "pass": true,
+      "detail": "passwordHashAlgorithm=argon2id, sha256SessionHashFound=1, rawCookieColumnMatches=0"
+    }
+  ]
+}

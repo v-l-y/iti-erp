@@ -1,0 +1,43 @@
+{
+  "executedAt": "2026-12-22T04:46:00.981Z",
+  "apiBase": "http://127.0.0.1:8083",
+  "database": "iti_erp_test_qa2212b",
+  "instituteId": 1,
+  "total": 4,
+  "passed": 3,
+  "failed": 1,
+  "results": [
+    {
+      "caseId": "AUTH-004",
+      "name": "Second first-institute setup refused",
+      "pass": true,
+      "expected": "4xx + BOOTSTRAP_ALREADY_USED/BOOTSTRAP_NOT_AUTHORIZED",
+      "actual": "HTTP 403 BOOTSTRAP_NOT_AUTHORIZED",
+      "evidence": ""
+    },
+    {
+      "caseId": "CORE-005",
+      "name": "PENDING unit cannot create ITSU",
+      "pass": true,
+      "expected": "unit=PENDING + 4xx AFFILIATION_REQUIRED/TRADE_UNIT_NOT_ELIGIBLE",
+      "actual": "unit=PENDING, HTTP 422 TRADE_UNIT_NOT_ELIGIBLE",
+      "evidence": ""
+    },
+    {
+      "caseId": "ACA-012",
+      "name": "Open batch cannot be closed",
+      "pass": true,
+      "expected": "409 BATCH_HAS_OPEN_TRAINEES + batch remains ACTIVE",
+      "actual": "HTTP 409 BATCH_HAS_OPEN_TRAINEES, status=ACTIVE",
+      "evidence": "batch=1, pending=undefined, approved=9, occupied=6"
+    },
+    {
+      "caseId": "ACA-011",
+      "name": "ACTIVE -> PLANNED lifecycle transition refused",
+      "pass": false,
+      "expected": "4xx INVALID_BATCH_TRANSITION",
+      "actual": "HTTP 422 VALIDATION_FAILED",
+      "evidence": "batch=1"
+    }
+  ]
+}

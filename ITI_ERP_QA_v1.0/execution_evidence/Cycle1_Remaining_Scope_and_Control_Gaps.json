@@ -1,0 +1,1809 @@
+{
+  "totalRemaining": 74,
+  "byPriority": {
+    "P1": 62,
+    "P2": 12
+  },
+  "byModule": {
+    "Academic intake, batch & course year": {
+      "count": 10,
+      "priorities": {
+        "P1": 10
+      },
+      "cases": [
+        {
+          "id": "ACA-001",
+          "priority": "P1",
+          "title": "Official session year and code are unique and not derived",
+          "controls": "RC-04",
+          "e2e": "E2E-04"
+        },
+        {
+          "id": "ACA-002",
+          "priority": "P1",
+          "title": "Institutes cannot create or amend global calendars over HTTP",
+          "controls": "RC-04; RC-01",
+          "e2e": "E2E-04"
+        },
+        {
+          "id": "ACA-003",
+          "priority": "P1",
+          "title": "One intake per session and training pattern",
+          "controls": "RC-04",
+          "e2e": "E2E-04; E2E-25"
+        },
+        {
+          "id": "ACA-004",
+          "priority": "P1",
+          "title": "Required intake fields and official source reference are enforced",
+          "controls": "RC-04",
+          "e2e": "E2E-04"
+        },
+        {
+          "id": "ACA-006",
+          "priority": "P1",
+          "title": "Intake training period cannot exceed its one-year calendar role",
+          "controls": "RC-04; RC-05",
+          "e2e": "E2E-04; E2E-24"
+        },
+        {
+          "id": "ACA-008",
+          "priority": "P1",
+          "title": "Intake status controls creation and is audited",
+          "controls": "RC-04; RC-05",
+          "e2e": "E2E-04; E2E-05"
+        },
+        {
+          "id": "ACA-010",
+          "priority": "P1",
+          "title": "Batch code generation is unique and concurrency-safe",
+          "controls": "RC-05; RC-23",
+          "e2e": "E2E-05; E2E-09"
+        },
+        {
+          "id": "ACA-015",
+          "priority": "P1",
+          "title": "Course-year training-date changes are validated and versioned",
+          "controls": "RC-05; RC-27",
+          "e2e": "E2E-05; E2E-24"
+        },
+        {
+          "id": "ACA-016",
+          "priority": "P1",
+          "title": "Activating a later calendar initializes only untouched planned course years",
+          "controls": "RC-04; RC-05; RC-27",
+          "e2e": "E2E-05; E2E-24"
+        },
+        {
+          "id": "ACA-018",
+          "priority": "P1",
+          "title": "Admission open/closed boundary uses IST business date",
+          "controls": "RC-04; RC-06; RC-32",
+          "e2e": "E2E-04; E2E-06"
+        }
+      ]
+    },
+    "Admission & enrollment": {
+      "count": 11,
+      "priorities": {
+        "P1": 9,
+        "P2": 2
+      },
+      "cases": [
+        {
+          "id": "ADM-004",
+          "priority": "P1",
+          "title": "Name, mobile and PIN format validation rejects malformed input",
+          "controls": "RC-09",
+          "e2e": "E2E-06"
+        },
+        {
+          "id": "ADM-007",
+          "priority": "P1",
+          "title": "APAAR ID requires separate valid consent",
+          "controls": "RC-09; RC-28; RC-14",
+          "e2e": "E2E-06; E2E-11"
+        },
+        {
+          "id": "ADM-011",
+          "priority": "P2",
+          "title": "Address, correspondence and PIN rules are applied without inventing data",
+          "controls": "RC-09; RC-14; RC-32",
+          "e2e": "E2E-06"
+        },
+        {
+          "id": "ADM-023",
+          "priority": "P1",
+          "title": "Review decisions require notes and follow controlled statuses",
+          "controls": "RC-11; RC-14; RC-15; RC-27",
+          "e2e": "E2E-08"
+        },
+        {
+          "id": "ADM-027",
+          "priority": "P1",
+          "title": "Re-admission links a returning trainee without auto-merging other people",
+          "controls": "RC-09; RC-14; RC-15; RC-27",
+          "e2e": "E2E-12"
+        },
+        {
+          "id": "ADM-031",
+          "priority": "P1",
+          "title": "View/print admission form matches nine sections, SIDH checklist order and document checklist",
+          "controls": "RC-14; RC-28; RC-32; RC-13",
+          "e2e": "E2E-06; E2E-27"
+        },
+        {
+          "id": "ADM-032",
+          "priority": "P1",
+          "title": "Batch picker offers only open, eligible, vacant batches; server still authoritative",
+          "controls": "RC-05; RC-06; RC-01; RC-32",
+          "e2e": "E2E-06; E2E-26"
+        },
+        {
+          "id": "ADM-033",
+          "priority": "P1",
+          "title": "Document checklist and inapplicable certificate details behave correctly",
+          "controls": "RC-07; RC-14; RC-32",
+          "e2e": "E2E-06"
+        },
+        {
+          "id": "ADM-034",
+          "priority": "P2",
+          "title": "Pending-details counts and labels cover only editable admissions",
+          "controls": "RC-14; RC-31",
+          "e2e": "E2E-06; E2E-27"
+        },
+        {
+          "id": "ADM-036",
+          "priority": "P1",
+          "title": "Only one active enrollment per intended trainee/program is maintained",
+          "controls": "RC-11; RC-15; RC-23",
+          "e2e": "E2E-09; E2E-12"
+        },
+        {
+          "id": "ADM-037",
+          "priority": "P1",
+          "title": "Long-form errors preserve input and focus the first invalid field",
+          "controls": "RC-32",
+          "e2e": "E2E-06"
+        }
+      ]
+    },
+    "Authentication & access": {
+      "count": 2,
+      "priorities": {
+        "P1": 2
+      },
+      "cases": [
+        {
+          "id": "AUTH-009",
+          "priority": "P1",
+          "title": "Password policy boundaries are enforced",
+          "controls": "RC-29",
+          "e2e": "E2E-01; E2E-02"
+        },
+        {
+          "id": "AUTH-012",
+          "priority": "P1",
+          "title": "Only one active Administrator; replacement needs revocation",
+          "controls": "RC-01; RC-29; RC-27",
+          "e2e": "E2E-02"
+        }
+      ]
+    },
+    "Certificate / NTC tracking": {
+      "count": 2,
+      "priorities": {
+        "P1": 2
+      },
+      "cases": [
+        {
+          "id": "CERT-009",
+          "priority": "P1",
+          "title": "NTC issue-date boundaries follow latest result and current IST date",
+          "controls": "RC-20; RC-17; RC-32",
+          "e2e": "E2E-23"
+        },
+        {
+          "id": "CERT-010",
+          "priority": "P1",
+          "title": "NTC tracking UI/print does not impersonate an official DGT/NCVET certificate",
+          "controls": "RC-21; RC-33; RC-32",
+          "e2e": "E2E-23; E2E-30"
+        }
+      ]
+    },
+    "DET / SIDH tracking": {
+      "count": 5,
+      "priorities": {
+        "P1": 4,
+        "P2": 1
+      },
+      "cases": [
+        {
+          "id": "SIDH-008",
+          "priority": "P1",
+          "title": "Portal history is append-only and captures actor, time, state, stage and references",
+          "controls": "RC-27; RC-12; RC-32",
+          "e2e": "E2E-10; E2E-27"
+        },
+        {
+          "id": "SIDH-011",
+          "priority": "P1",
+          "title": "Add-email action records a missing trainee email uniquely and only before upload",
+          "controls": "RC-09; RC-14; RC-27",
+          "e2e": "E2E-10"
+        },
+        {
+          "id": "SIDH-012",
+          "priority": "P1",
+          "title": "Trusted SIDH sync entry point applies the same gates as manual recording",
+          "controls": "RC-12; RC-14; RC-13",
+          "e2e": "E2E-10; E2E-30"
+        },
+        {
+          "id": "SIDH-013",
+          "priority": "P2",
+          "title": "Legacy SENT_BACK without return source is preserved as UNKNOWN, never guessed",
+          "controls": "RC-27; RC-12",
+          "e2e": "E2E-10; E2E-28"
+        },
+        {
+          "id": "SIDH-014",
+          "priority": "P1",
+          "title": "No unapproved SIDH export, upload or 23rd-field claim is exposed",
+          "controls": "RC-13; RC-33; RC-04",
+          "e2e": "E2E-30"
+        }
+      ]
+    },
+    "Examination": {
+      "count": 4,
+      "priorities": {
+        "P1": 3,
+        "P2": 1
+      },
+      "cases": [
+        {
+          "id": "EXAM-002",
+          "priority": "P1",
+          "title": "Course year must exist and be valid for the trade duration",
+          "controls": "RC-17; RC-16; RC-05",
+          "e2e": "E2E-20; E2E-24; E2E-25"
+        },
+        {
+          "id": "EXAM-011",
+          "priority": "P1",
+          "title": "Supplementary attempt covers each outstanding paper once and no passed paper",
+          "controls": "RC-17; RC-18",
+          "e2e": "E2E-21"
+        },
+        {
+          "id": "EXAM-020",
+          "priority": "P2",
+          "title": "Future-result and timezone boundaries use Asia/Kolkata correctly",
+          "controls": "RC-17; RC-32",
+          "e2e": "E2E-20; E2E-27"
+        },
+        {
+          "id": "EXAM-022",
+          "priority": "P1",
+          "title": "Attempt/subject save is atomic including correction transactions",
+          "controls": "RC-17; RC-18; RC-19; RC-23",
+          "e2e": "E2E-20; E2E-22"
+        }
+      ]
+    },
+    "Fee management": {
+      "count": 11,
+      "priorities": {
+        "P1": 11
+      },
+      "cases": [
+        {
+          "id": "FEE-001",
+          "priority": "P1",
+          "title": "Only Principal-authorised staff define and deactivate fee heads",
+          "controls": "RC-24; RC-27; RC-01",
+          "e2e": "E2E-14"
+        },
+        {
+          "id": "FEE-003",
+          "priority": "P1",
+          "title": "Draft structure validation covers heads, amounts, version and trade immutability",
+          "controls": "RC-22; RC-23; RC-24",
+          "e2e": "E2E-14"
+        },
+        {
+          "id": "FEE-008",
+          "priority": "P1",
+          "title": "Concurrent opening/retry cannot create duplicate accounts",
+          "controls": "RC-23; RC-22",
+          "e2e": "E2E-08; E2E-15"
+        },
+        {
+          "id": "FEE-010",
+          "priority": "P1",
+          "title": "Non-cash methods need unique references and never touch a cash drawer",
+          "controls": "RC-23; RC-26",
+          "e2e": "E2E-15"
+        },
+        {
+          "id": "FEE-015",
+          "priority": "P1",
+          "title": "Payment date rules and back-dated accounting are handled consistently",
+          "controls": "RC-23; RC-26; RC-32",
+          "e2e": "E2E-15"
+        },
+        {
+          "id": "FEE-016",
+          "priority": "P1",
+          "title": "Receipt and payment numbering use institute MIS/FY series correctly under concurrency",
+          "controls": "RC-23; RC-27; RC-32",
+          "e2e": "E2E-15"
+        },
+        {
+          "id": "FEE-022",
+          "priority": "P1",
+          "title": "Principal can cancel only unexecuted refunds/reversals with a reason",
+          "controls": "RC-24; RC-25; RC-27",
+          "e2e": "E2E-17"
+        },
+        {
+          "id": "FEE-029",
+          "priority": "P1",
+          "title": "Bulk fee operations use the same posting, limits, numbering and atomicity",
+          "controls": "RC-23; RC-25; RC-26; RC-24; RC-27",
+          "e2e": "E2E-15; E2E-16; E2E-17"
+        },
+        {
+          "id": "FEE-031",
+          "priority": "P1",
+          "title": "Account close/reopen rules preserve balance/due-date invariants",
+          "controls": "RC-23; RC-24; RC-27",
+          "e2e": "E2E-15; E2E-18"
+        },
+        {
+          "id": "FEE-032",
+          "priority": "P1",
+          "title": "Receipt and payment snapshots are immutable and voiding preserves evidence",
+          "controls": "RC-23; RC-27",
+          "e2e": "E2E-15; E2E-17; E2E-27"
+        },
+        {
+          "id": "FEE-035",
+          "priority": "P1",
+          "title": "Deactivating a fee head does not change already-posted structures or charges",
+          "controls": "RC-22; RC-23; RC-24",
+          "e2e": "E2E-14"
+        }
+      ]
+    },
+    "Institute & core masters": {
+      "count": 12,
+      "priorities": {
+        "P1": 9,
+        "P2": 3
+      },
+      "cases": [
+        {
+          "id": "CORE-001",
+          "priority": "P1",
+          "title": "Shared CTS trades and shifts are trusted-operator maintained and read-only to institutes",
+          "controls": "RC-03; RC-04; RC-27",
+          "e2e": "E2E-03"
+        },
+        {
+          "id": "CORE-003",
+          "priority": "P1",
+          "title": "Inactive trade or shift blocks new mapping while history remains readable",
+          "controls": "RC-03",
+          "e2e": "E2E-03"
+        },
+        {
+          "id": "CORE-004",
+          "priority": "P1",
+          "title": "Trade unit number is unique within an institute, not globally",
+          "controls": "RC-03; RC-05",
+          "e2e": "E2E-03; E2E-26"
+        },
+        {
+          "id": "CORE-006",
+          "priority": "P1",
+          "title": "Affiliation change requires reason and preserves history; suspended/deaffiliated units are blocked",
+          "controls": "RC-03; RC-27",
+          "e2e": "E2E-03"
+        },
+        {
+          "id": "CORE-007",
+          "priority": "P1",
+          "title": "ITSU creation validates unit, trade and shift and prevents duplicates",
+          "controls": "RC-03; RC-05",
+          "e2e": "E2E-03"
+        },
+        {
+          "id": "CORE-008",
+          "priority": "P1",
+          "title": "Inactive ITSU blocks new batches but preserves existing academic history",
+          "controls": "RC-03; RC-05",
+          "e2e": "E2E-03; E2E-05"
+        },
+        {
+          "id": "CORE-009",
+          "priority": "P2",
+          "title": "Operational records are deactivated or ended, not permanently deleted",
+          "controls": "RC-27; RC-24; RC-33",
+          "e2e": "E2E-03; E2E-30"
+        },
+        {
+          "id": "CORE-011",
+          "priority": "P1",
+          "title": "Institute profile read/edit permissions and audit work as specified",
+          "controls": "RC-01; RC-02; RC-27",
+          "e2e": "E2E-03"
+        },
+        {
+          "id": "CORE-013",
+          "priority": "P1",
+          "title": "Batch capacity derives only from CTS unit strength",
+          "controls": "RC-05; RC-33",
+          "e2e": "E2E-03; E2E-05; E2E-09"
+        },
+        {
+          "id": "CORE-014",
+          "priority": "P2",
+          "title": "Removed admission import and seat-matrix artefacts are absent",
+          "controls": "RC-33; RC-27",
+          "e2e": "E2E-03; E2E-30"
+        },
+        {
+          "id": "CORE-015",
+          "priority": "P1",
+          "title": "Trade duration and pattern rules stay aligned with master data",
+          "controls": "RC-04; RC-05; RC-07",
+          "e2e": "E2E-05; E2E-24; E2E-25"
+        },
+        {
+          "id": "CORE-016",
+          "priority": "P2",
+          "title": "Concurrent duplicate unit/ITSU creates leave one valid record",
+          "controls": "RC-03; RC-23; RC-27",
+          "e2e": "E2E-03; E2E-09"
+        }
+      ]
+    },
+    "Operations, backup & recovery": {
+      "count": 3,
+      "priorities": {
+        "P1": 2,
+        "P2": 1
+      },
+      "cases": [
+        {
+          "id": "OPS-004",
+          "priority": "P1",
+          "title": "Administrator-policy migration remains isolated and production rollout is blocked pending approval",
+          "controls": "RC-30; RC-24",
+          "e2e": "E2E-28"
+        },
+        {
+          "id": "OPS-007",
+          "priority": "P1",
+          "title": "Database unavailability fails safely and recovers without partial writes",
+          "controls": "RC-30; RC-23; RC-29",
+          "e2e": "E2E-29"
+        },
+        {
+          "id": "OPS-008",
+          "priority": "P2",
+          "title": "Trusted academic/global master CLIs reject unverified or unsafe data",
+          "controls": "RC-04; RC-27; RC-30",
+          "e2e": "E2E-04; E2E-28"
+        }
+      ]
+    },
+    "Registers, reports & audit": {
+      "count": 2,
+      "priorities": {
+        "P1": 2
+      },
+      "cases": [
+        {
+          "id": "RPT-001",
+          "priority": "P1",
+          "title": "Register pagination, search and status filters reconcile to source data",
+          "controls": "RC-31",
+          "e2e": "E2E-27"
+        },
+        {
+          "id": "RPT-004",
+          "priority": "P1",
+          "title": "Report sections/counts require both institute.view and the relevant domain grant",
+          "controls": "RC-01; RC-31; RC-24",
+          "e2e": "E2E-26; E2E-27"
+        }
+      ]
+    },
+    "Security & privacy": {
+      "count": 3,
+      "priorities": {
+        "P1": 3
+      },
+      "cases": [
+        {
+          "id": "SEC-006",
+          "priority": "P1",
+          "title": "Session cookies and sensitive responses resist theft and caching",
+          "controls": "RC-29; RC-28",
+          "e2e": "E2E-26"
+        },
+        {
+          "id": "SEC-007",
+          "priority": "P1",
+          "title": "Malformed requests and framework failures fail closed without sensitive output",
+          "controls": "RC-29; RC-28",
+          "e2e": "E2E-26"
+        },
+        {
+          "id": "SEC-009",
+          "priority": "P1",
+          "title": "Public preview `/ui` cannot save or serve protected real data",
+          "controls": "RC-29; RC-01; RC-28",
+          "e2e": "E2E-30"
+        }
+      ]
+    },
+    "Student portal": {
+      "count": 5,
+      "priorities": {
+        "P1": 4,
+        "P2": 1
+      },
+      "cases": [
+        {
+          "id": "STU-001",
+          "priority": "P1",
+          "title": "Student account is provisioned only for an approved admission through authorised staff",
+          "controls": "RC-01; RC-24; RC-29",
+          "e2e": "E2E-31"
+        },
+        {
+          "id": "STU-005",
+          "priority": "P1",
+          "title": "Student activation, first login and logout follow the secure invitation flow",
+          "controls": "RC-29; RC-27",
+          "e2e": "E2E-31; E2E-29"
+        },
+        {
+          "id": "STU-006",
+          "priority": "P1",
+          "title": "Revoking Student membership cuts access immediately and cancels pending activation",
+          "controls": "RC-29; RC-01; RC-27",
+          "e2e": "E2E-31"
+        },
+        {
+          "id": "STU-007",
+          "priority": "P2",
+          "title": "Student portal reflects staff-side record changes without stale cross-student state",
+          "controls": "RC-31; RC-28; RC-32",
+          "e2e": "E2E-31; E2E-27"
+        },
+        {
+          "id": "STU-008",
+          "priority": "P1",
+          "title": "Student account creation and activation are not available before local approval",
+          "controls": "RC-01; RC-14",
+          "e2e": "E2E-31"
+        }
+      ]
+    },
+    "Usability, accessibility & NFR": {
+      "count": 4,
+      "priorities": {
+        "P1": 1,
+        "P2": 3
+      },
+      "cases": [
+        {
+          "id": "UX-001",
+          "priority": "P1",
+          "title": "Critical journeys are keyboard operable with visible focus",
+          "controls": "RC-32",
+          "e2e": "E2E-06"
+        },
+        {
+          "id": "UX-003",
+          "priority": "P2",
+          "title": "200% zoom and narrow viewport do not block critical tasks",
+          "controls": "RC-32",
+          "e2e": "E2E-06; E2E-15"
+        },
+        {
+          "id": "UX-005",
+          "priority": "P2",
+          "title": "Supported browser/device matrix completes critical smoke paths",
+          "controls": "RC-32",
+          "e2e": "E2E-06; E2E-15; E2E-20"
+        },
+        {
+          "id": "UX-006",
+          "priority": "P2",
+          "title": "Critical-path performance and stability meet agreed service targets",
+          "controls": "RC-32; RC-23",
+          "e2e": "E2E-09; E2E-15; E2E-27"
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "AUTH-009",
+      "priority": "P1",
+      "module": "Authentication & access",
+      "title": "Password policy boundaries are enforced",
+      "controls": "RC-29"
+    },
+    {
+      "id": "AUTH-012",
+      "priority": "P1",
+      "module": "Authentication & access",
+      "title": "Only one active Administrator; replacement needs revocation",
+      "controls": "RC-01; RC-29; RC-27"
+    },
+    {
+      "id": "CORE-001",
+      "priority": "P1",
+      "module": "Institute & core masters",
+      "title": "Shared CTS trades and shifts are trusted-operator maintained and read-only to institutes",
+      "controls": "RC-03; RC-04; RC-27"
+    },
+    {
+      "id": "CORE-003",
+      "priority": "P1",
+      "module": "Institute & core masters",
+      "title": "Inactive trade or shift blocks new mapping while history remains readable",
+      "controls": "RC-03"
+    },
+    {
+      "id": "CORE-004",
+      "priority": "P1",
+      "module": "Institute & core masters",
+      "title": "Trade unit number is unique within an institute, not globally",
+      "controls": "RC-03; RC-05"
+    },
+    {
+      "id": "CORE-006",
+      "priority": "P1",
+      "module": "Institute & core masters",
+      "title": "Affiliation change requires reason and preserves history; suspended/deaffiliated units are blocked",
+      "controls": "RC-03; RC-27"
+    },
+    {
+      "id": "CORE-007",
+      "priority": "P1",
+      "module": "Institute & core masters",
+      "title": "ITSU creation validates unit, trade and shift and prevents duplicates",
+      "controls": "RC-03; RC-05"
+    },
+    {
+      "id": "CORE-008",
+      "priority": "P1",
+      "module": "Institute & core masters",
+      "title": "Inactive ITSU blocks new batches but preserves existing academic history",
+      "controls": "RC-03; RC-05"
+    },
+    {
+      "id": "CORE-009",
+      "priority": "P2",
+      "module": "Institute & core masters",
+      "title": "Operational records are deactivated or ended, not permanently deleted",
+      "controls": "RC-27; RC-24; RC-33"
+    },
+    {
+      "id": "CORE-011",
+      "priority": "P1",
+      "module": "Institute & core masters",
+      "title": "Institute profile read/edit permissions and audit work as specified",
+      "controls": "RC-01; RC-02; RC-27"
+    },
+    {
+      "id": "CORE-013",
+      "priority": "P1",
+      "module": "Institute & core masters",
+      "title": "Batch capacity derives only from CTS unit strength",
+      "controls": "RC-05; RC-33"
+    },
+    {
+      "id": "CORE-014",
+      "priority": "P2",
+      "module": "Institute & core masters",
+      "title": "Removed admission import and seat-matrix artefacts are absent",
+      "controls": "RC-33; RC-27"
+    },
+    {
+      "id": "CORE-015",
+      "priority": "P1",
+      "module": "Institute & core masters",
+      "title": "Trade duration and pattern rules stay aligned with master data",
+      "controls": "RC-04; RC-05; RC-07"
+    },
+    {
+      "id": "CORE-016",
+      "priority": "P2",
+      "module": "Institute & core masters",
+      "title": "Concurrent duplicate unit/ITSU creates leave one valid record",
+      "controls": "RC-03; RC-23; RC-27"
+    },
+    {
+      "id": "ACA-001",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "Official session year and code are unique and not derived",
+      "controls": "RC-04"
+    },
+    {
+      "id": "ACA-002",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "Institutes cannot create or amend global calendars over HTTP",
+      "controls": "RC-04; RC-01"
+    },
+    {
+      "id": "ACA-003",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "One intake per session and training pattern",
+      "controls": "RC-04"
+    },
+    {
+      "id": "ACA-004",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "Required intake fields and official source reference are enforced",
+      "controls": "RC-04"
+    },
+    {
+      "id": "ACA-006",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "Intake training period cannot exceed its one-year calendar role",
+      "controls": "RC-04; RC-05"
+    },
+    {
+      "id": "ACA-008",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "Intake status controls creation and is audited",
+      "controls": "RC-04; RC-05"
+    },
+    {
+      "id": "ACA-010",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "Batch code generation is unique and concurrency-safe",
+      "controls": "RC-05; RC-23"
+    },
+    {
+      "id": "ACA-015",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "Course-year training-date changes are validated and versioned",
+      "controls": "RC-05; RC-27"
+    },
+    {
+      "id": "ACA-016",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "Activating a later calendar initializes only untouched planned course years",
+      "controls": "RC-04; RC-05; RC-27"
+    },
+    {
+      "id": "ACA-018",
+      "priority": "P1",
+      "module": "Academic intake, batch & course year",
+      "title": "Admission open/closed boundary uses IST business date",
+      "controls": "RC-04; RC-06; RC-32"
+    },
+    {
+      "id": "ADM-004",
+      "priority": "P1",
+      "module": "Admission & enrollment",
+      "title": "Name, mobile and PIN format validation rejects malformed input",
+      "controls": "RC-09"
+    },
+    {
+      "id": "ADM-007",
+      "priority": "P1",
+      "module": "Admission & enrollment",
+      "title": "APAAR ID requires separate valid consent",
+      "controls": "RC-09; RC-28; RC-14"
+    },
+    {
+      "id": "ADM-011",
+      "priority": "P2",
+      "module": "Admission & enrollment",
+      "title": "Address, correspondence and PIN rules are applied without inventing data",
+      "controls": "RC-09; RC-14; RC-32"
+    },
+    {
+      "id": "ADM-023",
+      "priority": "P1",
+      "module": "Admission & enrollment",
+      "title": "Review decisions require notes and follow controlled statuses",
+      "controls": "RC-11; RC-14; RC-15; RC-27"
+    },
+    {
+      "id": "ADM-027",
+      "priority": "P1",
+      "module": "Admission & enrollment",
+      "title": "Re-admission links a returning trainee without auto-merging other people",
+      "controls": "RC-09; RC-14; RC-15; RC-27"
+    },
+    {
+      "id": "ADM-031",
+      "priority": "P1",
+      "module": "Admission & enrollment",
+      "title": "View/print admission form matches nine sections, SIDH checklist order and document checklist",
+      "controls": "RC-14; RC-28; RC-32; RC-13"
+    },
+    {
+      "id": "ADM-032",
+      "priority": "P1",
+      "module": "Admission & enrollment",
+      "title": "Batch picker offers only open, eligible, vacant batches; server still authoritative",
+      "controls": "RC-05; RC-06; RC-01; RC-32"
+    },
+    {
+      "id": "ADM-033",
+      "priority": "P1",
+      "module": "Admission & enrollment",
+      "title": "Document checklist and inapplicable certificate details behave correctly",
+      "controls": "RC-07; RC-14; RC-32"
+    },
+    {
+      "id": "ADM-034",
+      "priority": "P2",
+      "module": "Admission & enrollment",
+      "title": "Pending-details counts and labels cover only editable admissions",
+      "controls": "RC-14; RC-31"
+    },
+    {
+      "id": "ADM-036",
+      "priority": "P1",
+      "module": "Admission & enrollment",
+      "title": "Only one active enrollment per intended trainee/program is maintained",
+      "controls": "RC-11; RC-15; RC-23"
+    },
+    {
+      "id": "ADM-037",
+      "priority": "P1",
+      "module": "Admission & enrollment",
+      "title": "Long-form errors preserve input and focus the first invalid field",
+      "controls": "RC-32"
+    },
+    {
+      "id": "SIDH-008",
+      "priority": "P1",
+      "module": "DET / SIDH tracking",
+      "title": "Portal history is append-only and captures actor, time, state, stage and references",
+      "controls": "RC-27; RC-12; RC-32"
+    },
+    {
+      "id": "SIDH-011",
+      "priority": "P1",
+      "module": "DET / SIDH tracking",
+      "title": "Add-email action records a missing trainee email uniquely and only before upload",
+      "controls": "RC-09; RC-14; RC-27"
+    },
+    {
+      "id": "SIDH-012",
+      "priority": "P1",
+      "module": "DET / SIDH tracking",
+      "title": "Trusted SIDH sync entry point applies the same gates as manual recording",
+      "controls": "RC-12; RC-14; RC-13"
+    },
+    {
+      "id": "SIDH-013",
+      "priority": "P2",
+      "module": "DET / SIDH tracking",
+      "title": "Legacy SENT_BACK without return source is preserved as UNKNOWN, never guessed",
+      "controls": "RC-27; RC-12"
+    },
+    {
+      "id": "SIDH-014",
+      "priority": "P1",
+      "module": "DET / SIDH tracking",
+      "title": "No unapproved SIDH export, upload or 23rd-field claim is exposed",
+      "controls": "RC-13; RC-33; RC-04"
+    },
+    {
+      "id": "FEE-001",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Only Principal-authorised staff define and deactivate fee heads",
+      "controls": "RC-24; RC-27; RC-01"
+    },
+    {
+      "id": "FEE-003",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Draft structure validation covers heads, amounts, version and trade immutability",
+      "controls": "RC-22; RC-23; RC-24"
+    },
+    {
+      "id": "FEE-008",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Concurrent opening/retry cannot create duplicate accounts",
+      "controls": "RC-23; RC-22"
+    },
+    {
+      "id": "FEE-010",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Non-cash methods need unique references and never touch a cash drawer",
+      "controls": "RC-23; RC-26"
+    },
+    {
+      "id": "FEE-015",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Payment date rules and back-dated accounting are handled consistently",
+      "controls": "RC-23; RC-26; RC-32"
+    },
+    {
+      "id": "FEE-016",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Receipt and payment numbering use institute MIS/FY series correctly under concurrency",
+      "controls": "RC-23; RC-27; RC-32"
+    },
+    {
+      "id": "FEE-022",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Principal can cancel only unexecuted refunds/reversals with a reason",
+      "controls": "RC-24; RC-25; RC-27"
+    },
+    {
+      "id": "FEE-029",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Bulk fee operations use the same posting, limits, numbering and atomicity",
+      "controls": "RC-23; RC-25; RC-26; RC-24; RC-27"
+    },
+    {
+      "id": "FEE-031",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Account close/reopen rules preserve balance/due-date invariants",
+      "controls": "RC-23; RC-24; RC-27"
+    },
+    {
+      "id": "FEE-032",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Receipt and payment snapshots are immutable and voiding preserves evidence",
+      "controls": "RC-23; RC-27"
+    },
+    {
+      "id": "FEE-035",
+      "priority": "P1",
+      "module": "Fee management",
+      "title": "Deactivating a fee head does not change already-posted structures or charges",
+      "controls": "RC-22; RC-23; RC-24"
+    },
+    {
+      "id": "EXAM-002",
+      "priority": "P1",
+      "module": "Examination",
+      "title": "Course year must exist and be valid for the trade duration",
+      "controls": "RC-17; RC-16; RC-05"
+    },
+    {
+      "id": "EXAM-011",
+      "priority": "P1",
+      "module": "Examination",
+      "title": "Supplementary attempt covers each outstanding paper once and no passed paper",
+      "controls": "RC-17; RC-18"
+    },
+    {
+      "id": "EXAM-020",
+      "priority": "P2",
+      "module": "Examination",
+      "title": "Future-result and timezone boundaries use Asia/Kolkata correctly",
+      "controls": "RC-17; RC-32"
+    },
+    {
+      "id": "EXAM-022",
+      "priority": "P1",
+      "module": "Examination",
+      "title": "Attempt/subject save is atomic including correction transactions",
+      "controls": "RC-17; RC-18; RC-19; RC-23"
+    },
+    {
+      "id": "CERT-009",
+      "priority": "P1",
+      "module": "Certificate / NTC tracking",
+      "title": "NTC issue-date boundaries follow latest result and current IST date",
+      "controls": "RC-20; RC-17; RC-32"
+    },
+    {
+      "id": "CERT-010",
+      "priority": "P1",
+      "module": "Certificate / NTC tracking",
+      "title": "NTC tracking UI/print does not impersonate an official DGT/NCVET certificate",
+      "controls": "RC-21; RC-33; RC-32"
+    },
+    {
+      "id": "STU-001",
+      "priority": "P1",
+      "module": "Student portal",
+      "title": "Student account is provisioned only for an approved admission through authorised staff",
+      "controls": "RC-01; RC-24; RC-29"
+    },
+    {
+      "id": "STU-005",
+      "priority": "P1",
+      "module": "Student portal",
+      "title": "Student activation, first login and logout follow the secure invitation flow",
+      "controls": "RC-29; RC-27"
+    },
+    {
+      "id": "STU-006",
+      "priority": "P1",
+      "module": "Student portal",
+      "title": "Revoking Student membership cuts access immediately and cancels pending activation",
+      "controls": "RC-29; RC-01; RC-27"
+    },
+    {
+      "id": "STU-007",
+      "priority": "P2",
+      "module": "Student portal",
+      "title": "Student portal reflects staff-side record changes without stale cross-student state",
+      "controls": "RC-31; RC-28; RC-32"
+    },
+    {
+      "id": "STU-008",
+      "priority": "P1",
+      "module": "Student portal",
+      "title": "Student account creation and activation are not available before local approval",
+      "controls": "RC-01; RC-14"
+    },
+    {
+      "id": "SEC-006",
+      "priority": "P1",
+      "module": "Security & privacy",
+      "title": "Session cookies and sensitive responses resist theft and caching",
+      "controls": "RC-29; RC-28"
+    },
+    {
+      "id": "SEC-007",
+      "priority": "P1",
+      "module": "Security & privacy",
+      "title": "Malformed requests and framework failures fail closed without sensitive output",
+      "controls": "RC-29; RC-28"
+    },
+    {
+      "id": "SEC-009",
+      "priority": "P1",
+      "module": "Security & privacy",
+      "title": "Public preview `/ui` cannot save or serve protected real data",
+      "controls": "RC-29; RC-01; RC-28"
+    },
+    {
+      "id": "RPT-001",
+      "priority": "P1",
+      "module": "Registers, reports & audit",
+      "title": "Register pagination, search and status filters reconcile to source data",
+      "controls": "RC-31"
+    },
+    {
+      "id": "RPT-004",
+      "priority": "P1",
+      "module": "Registers, reports & audit",
+      "title": "Report sections/counts require both institute.view and the relevant domain grant",
+      "controls": "RC-01; RC-31; RC-24"
+    },
+    {
+      "id": "OPS-004",
+      "priority": "P1",
+      "module": "Operations, backup & recovery",
+      "title": "Administrator-policy migration remains isolated and production rollout is blocked pending approval",
+      "controls": "RC-30; RC-24"
+    },
+    {
+      "id": "OPS-007",
+      "priority": "P1",
+      "module": "Operations, backup & recovery",
+      "title": "Database unavailability fails safely and recovers without partial writes",
+      "controls": "RC-30; RC-23; RC-29"
+    },
+    {
+      "id": "OPS-008",
+      "priority": "P2",
+      "module": "Operations, backup & recovery",
+      "title": "Trusted academic/global master CLIs reject unverified or unsafe data",
+      "controls": "RC-04; RC-27; RC-30"
+    },
+    {
+      "id": "UX-001",
+      "priority": "P1",
+      "module": "Usability, accessibility & NFR",
+      "title": "Critical journeys are keyboard operable with visible focus",
+      "controls": "RC-32"
+    },
+    {
+      "id": "UX-003",
+      "priority": "P2",
+      "module": "Usability, accessibility & NFR",
+      "title": "200% zoom and narrow viewport do not block critical tasks",
+      "controls": "RC-32"
+    },
+    {
+      "id": "UX-005",
+      "priority": "P2",
+      "module": "Usability, accessibility & NFR",
+      "title": "Supported browser/device matrix completes critical smoke paths",
+      "controls": "RC-32"
+    },
+    {
+      "id": "UX-006",
+      "priority": "P2",
+      "module": "Usability, accessibility & NFR",
+      "title": "Critical-path performance and stability meet agreed service targets",
+      "controls": "RC-32; RC-23"
+    }
+  ],
+  "controls": [
+    {
+      "control": "RC-01",
+      "domain": "Access & tenant boundary",
+      "statement": "Every institute action requires an active membership and the explicit permission for that membership; role names alone confer nothing; grants never cross institutes; Administrators cannot hold Principal-only authority.",
+      "linkedCases": 34,
+      "statusCounts": {
+        "Pass": 24,
+        "Not Run": 10
+      },
+      "notRun": [
+        "AUTH-012",
+        "CORE-011",
+        "ACA-002",
+        "ADM-032",
+        "FEE-001",
+        "STU-001",
+        "STU-006",
+        "STU-008",
+        "SEC-009",
+        "RPT-004"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-02",
+      "domain": "Institute identity & bootstrap",
+      "statement": "The one-time Principal bootstrap is single-use, time-limited and atomic; the ITI MIS code is required, unique, A-Z/0-9 only and immutable after setup.",
+      "linkedCases": 6,
+      "statusCounts": {
+        "Pass": 5,
+        "Not Run": 1
+      },
+      "notRun": [
+        "CORE-011"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-03",
+      "domain": "Affiliation & ITSU eligibility",
+      "statement": "New ITSU, batch and admission actions require an active affiliated trade unit with an order reference, an active trade/shift and an active eligible ITSU. Affiliation changes require a reason and preserve history.",
+      "linkedCases": 10,
+      "statusCounts": {
+        "Not Run": 7,
+        "Pass": 3
+      },
+      "notRun": [
+        "CORE-001",
+        "CORE-003",
+        "CORE-004",
+        "CORE-006",
+        "CORE-007",
+        "CORE-008",
+        "CORE-016"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-04",
+      "domain": "Calendar & intake control",
+      "statement": "Sessions and intakes use official codes/dates and order references; opening dates are never invented; intakes are pattern-specific; amendments are versioned and scoped; only ACTIVE intakes support batches.",
+      "linkedCases": 17,
+      "statusCounts": {
+        "Not Run": 12,
+        "Pass": 5
+      },
+      "notRun": [
+        "CORE-001",
+        "CORE-015",
+        "ACA-001",
+        "ACA-002",
+        "ACA-003",
+        "ACA-004",
+        "ACA-006",
+        "ACA-008",
+        "ACA-016",
+        "ACA-018",
+        "SIDH-014",
+        "OPS-008"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-05",
+      "domain": "Batch & course-year integrity",
+      "statement": "A batch is bound to one institute, one eligible ITSU and one compatible ACTIVE intake; capacity equals CTS unit strength; lifecycle and course-year rows/dates are controlled and never silently overwritten.",
+      "linkedCases": 25,
+      "statusCounts": {
+        "Not Run": 12,
+        "Pass": 13
+      },
+      "notRun": [
+        "CORE-004",
+        "CORE-007",
+        "CORE-008",
+        "CORE-013",
+        "CORE-015",
+        "ACA-006",
+        "ACA-008",
+        "ACA-010",
+        "ACA-015",
+        "ACA-016",
+        "ADM-032",
+        "EXAM-002"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-06",
+      "domain": "Admission window",
+      "statement": "The actual admission date is non-future and falls within the intake's known opening date and effective closing date; closed-intake and late-data-entry paths are refused; the rule is rechecked on correction and approval.",
+      "linkedCases": 8,
+      "statusCounts": {
+        "Pass": 6,
+        "Not Run": 2
+      },
+      "notRun": [
+        "ACA-018",
+        "ADM-032"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-07",
+      "domain": "Entry qualification",
+      "statement": "The trade's approved curriculum entry rule is enforced against the eligibility qualification record, including Science and Mathematics, same-sector vocational or equivalence conditions; uncertain equivalence is verified by the Principal; 'appearing' cannot be approved.",
+      "linkedCases": 12,
+      "statusCounts": {
+        "Pass": 10,
+        "Not Run": 2
+      },
+      "notRun": [
+        "CORE-015",
+        "ADM-033"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-08",
+      "domain": "Age & session code",
+      "statement": "Trade minimum and any maximum age are applied on the session start date; notified session cut-offs and official session codes (2025/82025 and 2026/82026) are enforced; unnotified cut-offs are never invented.",
+      "linkedCases": 4,
+      "statusCounts": {
+        "Pass": 4
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-09",
+      "domain": "Candidate identity & contact quality",
+      "statement": "Mobile, email and SRN are valid and unique when recorded across the shared ERP database; Aadhaar is optional, Verhoeff-valid and unique within an institute; names follow the notified character rules; email is required before portal upload.",
+      "linkedCases": 12,
+      "statusCounts": {
+        "Pass": 7,
+        "Not Run": 5
+      },
+      "notRun": [
+        "ADM-004",
+        "ADM-007",
+        "ADM-011",
+        "ADM-027",
+        "SIDH-011"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-10",
+      "domain": "Reservation & trainee type",
+      "statement": "SIDH category and EWS answer are logically consistent; the separately recorded Bihar category follows female-only RCG, SC/ST agreement, EWS/General and domicile rules; BC/EBC and OBC are not converted; trainee type never derives a quota.",
+      "linkedCases": 4,
+      "statusCounts": {
+        "Pass": 4
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-11",
+      "domain": "Approval / enrollment separation",
+      "statement": "Local approval checks legal eligibility and capacity under a lock, occupies the seat and creates a PROVISIONAL enrollment atomically; only SIDH_VERIFIED with an official PRN changes it to ACTIVE; local approval never implies portal verification.",
+      "linkedCases": 15,
+      "statusCounts": {
+        "Pass": 13,
+        "Not Run": 2
+      },
+      "notRun": [
+        "ADM-023",
+        "ADM-036"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-12",
+      "domain": "DET / SIDH stage register",
+      "statement": "Portal status follows NOT_TRACKED \u2192 DET_UPLOADED (SRN) \u2192 SIDH_VERIFIED (PRN), with a sourced SENT_BACK branch; official IDs are never generated and become immutable; append-only history and official locks apply.",
+      "linkedCases": 13,
+      "statusCounts": {
+        "Pass": 10,
+        "Not Run": 3
+      },
+      "notRun": [
+        "SIDH-008",
+        "SIDH-012",
+        "SIDH-013"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-13",
+      "domain": "External-portal boundary",
+      "statement": "The ERP records observed DET/SIDH state only. It does not login to, upload to, or generate an export for SIDH unless an official mapping/format is approved; the 22-vs-23 field and TraineeType mapping remain OPEN.",
+      "linkedCases": 4,
+      "statusCounts": {
+        "Not Run": 3,
+        "Pass": 1
+      },
+      "notRun": [
+        "ADM-031",
+        "SIDH-012",
+        "SIDH-014"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-14",
+      "domain": "Admission data completion & locking",
+      "statement": "Optional details may be awaited for approval, but upload gates require email, both signed undertakings and accepted declaration; approved edits keep admission/enrollment/fee state; official uploads lock local edits except after SENT_BACK; recorded Aadhaar cannot be cleared.",
+      "linkedCases": 27,
+      "statusCounts": {
+        "Pass": 17,
+        "Not Run": 10
+      },
+      "notRun": [
+        "ADM-007",
+        "ADM-011",
+        "ADM-023",
+        "ADM-027",
+        "ADM-031",
+        "ADM-033",
+        "ADM-034",
+        "SIDH-011",
+        "SIDH-012",
+        "STU-008"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-15",
+      "domain": "Enrollment lifecycle & seat release",
+      "statement": "Completion requires confirmed ACTIVE status and latest PASS in every required course year; withdrawal/cancellation need reasons; seat/ITICAT-roll release occurs only while admissions are open and is not recalculated later; ended records are retained.",
+      "linkedCases": 15,
+      "statusCounts": {
+        "Pass": 12,
+        "Not Run": 3
+      },
+      "notRun": [
+        "ADM-023",
+        "ADM-027",
+        "ADM-036"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-16",
+      "domain": "Examination eligibility & attendance",
+      "statement": "AITT records attach only to a SIDH-confirmed ACTIVE enrollment with PRN and approved admission; regular main attempts need attendance of at least 80% unless the Principal records a relaxation; other roles cannot relax it.",
+      "linkedCases": 7,
+      "statusCounts": {
+        "Pass": 6,
+        "Not Run": 1
+      },
+      "notRun": [
+        "EXAM-002"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-17",
+      "domain": "Exam chronology & attempts",
+      "statement": "AITT is after course-year training end; results are declared outcomes on/after exam date and not in the future; supplementary follows the prior result; attempt numbering is unique; main plus at most three supplementary attempts; prior outcomes remain.",
+      "linkedCases": 14,
+      "statusCounts": {
+        "Not Run": 5,
+        "Pass": 9
+      },
+      "notRun": [
+        "EXAM-002",
+        "EXAM-011",
+        "EXAM-020",
+        "EXAM-022",
+        "CERT-009"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-18",
+      "domain": "CTS assessment rules",
+      "statement": "Required CTS subjects are recorded for each main attempt; pass marks are 60% for Trade Practical and Formative Assessment and 33% for other applicable subjects; overall PASS is consistent with every subject result; failed papers stay identifiable.",
+      "linkedCases": 9,
+      "statusCounts": {
+        "Pass": 7,
+        "Not Run": 2
+      },
+      "notRun": [
+        "EXAM-011",
+        "EXAM-022"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-19",
+      "domain": "Result correction control",
+      "statement": "Only the latest attempt on an active/completed enrollment before certificate issue can be corrected, with Principal authority, reason, recalculated outcome and before/after snapshots; a correction to fail/absent reopens COMPLETED as ACTIVE.",
+      "linkedCases": 5,
+      "statusCounts": {
+        "Pass": 4,
+        "Not Run": 1
+      },
+      "notRun": [
+        "EXAM-022"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-20",
+      "domain": "Completion & NTC eligibility",
+      "statement": "Completion creates a NOT_ISSUED NTC tracking record; issue requires COMPLETED enrollment, PASS in every required course year, a valid non-future issue date not before results, a globally unique number and Principal authority; fee dues never block.",
+      "linkedCases": 11,
+      "statusCounts": {
+        "Pass": 10,
+        "Not Run": 1
+      },
+      "notRun": [
+        "CERT-009"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-21",
+      "domain": "NTC record integrity",
+      "statement": "The ERP tracks the official NTC; it does not issue or fabricate the certificate. Draft and official fields/actors are separate, issued data is immutable, no certificate is deleted, and no unapproved authority fields/IDs are invented.",
+      "linkedCases": 8,
+      "statusCounts": {
+        "Pass": 7,
+        "Not Run": 1
+      },
+      "notRun": [
+        "CERT-010"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-22",
+      "domain": "Fee applicability & historical rate",
+      "statement": "A fee structure applies by institute + CTS trade, never by academic year/batch; the structure in force on the admission date is pinned; late recovery uses the same historical rule; no silent repricing; fee dues do not block exams or NTC.",
+      "linkedCases": 16,
+      "statusCounts": {
+        "Pass": 13,
+        "Not Run": 3
+      },
+      "notRun": [
+        "FEE-003",
+        "FEE-008",
+        "FEE-035"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-23",
+      "domain": "Financial posting integrity",
+      "statement": "All postings use decimal money and server numbers; allocations cannot exceed source/charge/ledger limits; the ledger is the accounting source; idempotency, account locks and transactions prevent duplicates, partial postings and overpayment; receipts are immutable snapshots.",
+      "linkedCases": 42,
+      "statusCounts": {
+        "Not Run": 15,
+        "Pass": 27
+      },
+      "notRun": [
+        "CORE-016",
+        "ACA-010",
+        "ADM-036",
+        "FEE-003",
+        "FEE-008",
+        "FEE-010",
+        "FEE-015",
+        "FEE-016",
+        "FEE-029",
+        "FEE-031",
+        "FEE-032",
+        "FEE-035",
+        "EXAM-022",
+        "OPS-007",
+        "UX-006"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-24",
+      "domain": "Financial authority & segregation",
+      "statement": "Draft/collect/request actions need fees.manage; activation, waiver/adjustment/refund/reversal approval, fee heads, due-date changes and sensitive account actions need the relevant Principal-only grant. View and operate grants are independent.",
+      "linkedCases": 31,
+      "statusCounts": {
+        "Pass": 21,
+        "Not Run": 10
+      },
+      "notRun": [
+        "CORE-009",
+        "FEE-001",
+        "FEE-003",
+        "FEE-022",
+        "FEE-029",
+        "FEE-031",
+        "FEE-035",
+        "STU-001",
+        "RPT-004",
+        "OPS-004"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-25",
+      "domain": "Waiver, adjustment, reversal & refund",
+      "statement": "Waivers apply to unpaid liability across all heads; adjustments are capped by remaining liability; reversals are once per payment and restore dues; refunds require verified net credit and are posted only when paid; cancellation needs authority/reason; no negative credit.",
+      "linkedCases": 10,
+      "statusCounts": {
+        "Pass": 8,
+        "Not Run": 2
+      },
+      "notRun": [
+        "FEE-022",
+        "FEE-029"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-26",
+      "domain": "Cash drawer control",
+      "statement": "Cash needs an OPEN drawer of the collector; movements are source-linked; non-cash ignores drawers; cash cannot exceed available drawer balance; closing reconciles count/difference; adjustments need reasons; closed drawers reject movements.",
+      "linkedCases": 11,
+      "statusCounts": {
+        "Pass": 8,
+        "Not Run": 3
+      },
+      "notRun": [
+        "FEE-010",
+        "FEE-015",
+        "FEE-029"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-27",
+      "domain": "Audit, history & accountability",
+      "statement": "Sensitive actions and state transitions preserve actor, time, before/after or source evidence; histories are append-only and institute-scoped; audit visibility is filtered by domain authority; no silent deletion or overwriting.",
+      "linkedCases": 72,
+      "statusCounts": {
+        "Pass": 49,
+        "Not Run": 23
+      },
+      "notRun": [
+        "AUTH-012",
+        "CORE-001",
+        "CORE-006",
+        "CORE-009",
+        "CORE-011",
+        "CORE-014",
+        "CORE-016",
+        "ACA-015",
+        "ACA-016",
+        "ADM-023",
+        "ADM-027",
+        "SIDH-008",
+        "SIDH-011",
+        "SIDH-013",
+        "FEE-001",
+        "FEE-016",
+        "FEE-022",
+        "FEE-029",
+        "FEE-031",
+        "FEE-032",
+        "STU-005",
+        "STU-006",
+        "OPS-008"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-28",
+      "domain": "Aadhaar & privacy by design",
+      "statement": "Aadhaar is encrypted at rest (AES-256-GCM), masked in lists/details/prints, readable in full only by the Principal with audit, and absent from logs/exports/notifications. Data is minimised and test data is synthetic.",
+      "linkedCases": 20,
+      "statusCounts": {
+        "Pass": 14,
+        "Not Run": 6
+      },
+      "notRun": [
+        "ADM-007",
+        "ADM-031",
+        "STU-007",
+        "SEC-006",
+        "SEC-007",
+        "SEC-009"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-29",
+      "domain": "Authentication & session security",
+      "statement": "Passwords meet the 12-Unicode-character policy; tokens are hashed and single-use; session idle/absolute expiry, temporary-password gating, reset/invite expiry, CSRF/Origin checks, rate limiting and session invalidation on reset/role revocation work as specified.",
+      "linkedCases": 28,
+      "statusCounts": {
+        "Pass": 19,
+        "Not Run": 9
+      },
+      "notRun": [
+        "AUTH-009",
+        "AUTH-012",
+        "STU-001",
+        "STU-005",
+        "STU-006",
+        "SEC-006",
+        "SEC-007",
+        "SEC-009",
+        "OPS-007"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-30",
+      "domain": "Upgrade, recovery & operations",
+      "statement": "Fresh schema is applied only to an empty database; upgrades are preflighted, backed up, confirmation-gated and safe to rerun; production-only migrations stay gated; backup/restore and the outbox worker preserve data and recover cleanly.",
+      "linkedCases": 9,
+      "statusCounts": {
+        "Pass": 6,
+        "Not Run": 3
+      },
+      "notRun": [
+        "OPS-004",
+        "OPS-007",
+        "OPS-008"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-31",
+      "domain": "Register & report correctness",
+      "statement": "Server-side paging/search/filter totals reconcile to source data; list payloads are minimised; domain-scoped reports/audit omit or include data strictly by the caller's grants; no phantom, duplicated or leaked records.",
+      "linkedCases": 12,
+      "statusCounts": {
+        "Pass": 8,
+        "Not Run": 4
+      },
+      "notRun": [
+        "ADM-034",
+        "STU-007",
+        "RPT-001",
+        "RPT-004"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-32",
+      "domain": "Usability & accessibility baseline",
+      "statement": "Critical journeys support keyboard use, visible focus, programmatic labels and error association; errors focus the first invalid field; 200% zoom/small screens do not block completion; timestamps are IST and critical journeys show no console/API 5xx.",
+      "linkedCases": 22,
+      "statusCounts": {
+        "Not Run": 17,
+        "Pass": 5
+      },
+      "notRun": [
+        "ACA-018",
+        "ADM-011",
+        "ADM-031",
+        "ADM-032",
+        "ADM-033",
+        "ADM-037",
+        "SIDH-008",
+        "FEE-015",
+        "FEE-016",
+        "EXAM-020",
+        "CERT-009",
+        "CERT-010",
+        "STU-007",
+        "UX-001",
+        "UX-003",
+        "UX-005",
+        "UX-006"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-33",
+      "domain": "Approved scope guard",
+      "statement": "Seat matrix, instructor/IPRN management, legacy source-list import, document upload, mobile OTP, automatic portal upload and unapproved exports are outside current scope; the product must not imply they exist or accept fabricated official IDs.",
+      "linkedCases": 7,
+      "statusCounts": {
+        "Not Run": 5,
+        "Pass": 2
+      },
+      "notRun": [
+        "CORE-009",
+        "CORE-013",
+        "CORE-014",
+        "SIDH-014",
+        "CERT-010"
+      ],
+      "coverage": "Partial"
+    }
+  ],
+  "controlsSummary": {
+    "Partial": 31,
+    "Met": 2
+  },
+  "controlsFullyCovered": [
+    "RC-08",
+    "RC-10"
+  ],
+  "controlsPartial": 31,
+  "failed": [],
+  "conditionalAcceptance": {
+    "suppliedDate": "22-Dec-2026",
+    "signer": "Varun Lal Yadav",
+    "provenance": "user-supplied typed sign-off in session",
+    "roles": [
+      "QA Lead",
+      "Security/Privacy Reviewer",
+      "Engineering/Release Manager",
+      "UAT Representative"
+    ],
+    "decision": "Approved (Conditional) for Cycle1 closure only",
+    "residualRisk": "Conditional acceptance by stated sole owner Varun Lal Yadav for Cycle1 closure; remaining 74 P1/P2 cases and QA-C1-004 deferred to Cycle2/pre-production check",
+    "productionApproval": false,
+    "countsAtAcceptance": {
+      "P0Pass": 115,
+      "Pass": 137,
+      "Fail": 1,
+      "NotRun": 74,
+      "controlsFullyMet": 2,
+      "controlsPartial": 31
+    },
+    "supersededForQAC1_004": "QA-C1-004 subsequently fixed in b362565 and retested on QA evidence; remains closed. Owner's conditional acceptance is historical as supplied; remaining74 NotRun and production rehearsal still deferred."
+  },
+  "qaFix": {
+    "defect": "QA-C1-004",
+    "case": "OPS-009",
+    "commit": "b362565",
+    "status": "Closed on QA evidence",
+    "regression": "api-suite-run20-healthfix-y.log 494/494",
+    "retest": "ops-db-outage-run2-healthfix.json health503 sanitized/recovered"
+  }
+}

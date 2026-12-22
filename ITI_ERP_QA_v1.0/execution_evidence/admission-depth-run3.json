@@ -1,0 +1,104 @@
+{
+  "executedAt": "2026-12-22T05:12:39.522Z",
+  "database": "iti_erp_test_qa2212i",
+  "total": 14,
+  "passed": 14,
+  "failed": 0,
+  "facts": {
+    "batchId": 1,
+    "intakeId": 3,
+    "today": "2026-12-22",
+    "feeEditedEnrollment": 13,
+    "capacityBatchId": 4,
+    "capacityApprovalStatuses": [
+      "200:HTTP_200",
+      "409:SEAT_CAPACITY_REACHED"
+    ]
+  },
+  "results": [
+    {
+      "caseId": "ADM-003",
+      "name": "Missing core identity/qualification refuses; optional awaited details may save",
+      "pass": true,
+      "detail": "validCore=201, missingCoreRejected=6/6, optionalOmittedSaved=201"
+    },
+    {
+      "caseId": "ADM-016",
+      "name": "Admission date before opening/future refused; approval rechecks a now-closed window and creates no enrollment",
+      "pass": true,
+      "detail": "beforeOpen=422/INVALID_ADMISSION_DATE, future=422/INVALID_ADMISSION_DATE, validToday=201, closedApprove=422/INVALID_ADMISSION_DATE, pendingAfter=PENDING, enrollments=0"
+    },
+    {
+      "caseId": "ADM-019",
+      "name": "Closed intake refuses new admission while an existing pending application remains editable",
+      "pass": true,
+      "detail": "closedCreate=409/ADMISSION_CLOSED, pendingCapturedInWindow=201, pendingEditWhileClosed=200/OK"
+    },
+    {
+      "caseId": "ADM-018",
+      "name": "Session code must match selected intake/session",
+      "pass": true,
+      "detail": "staleCode=422/DGT_SESSION_ELIGIBILITY_FAILED"
+    },
+    {
+      "caseId": "ADM-006",
+      "name": "Aadhaar optional, valid received masked, invalid Verhoeff checksum refused",
+      "pass": true,
+      "detail": "validAadhaarSave=201, detailRawLeak=false, maskedEndsLast4=true, invalidChecksum=422/VALIDATION_FAILED"
+    },
+    {
+      "caseId": "ADM-030",
+      "name": "Admission register list omits sensitive identity/contact/address fields; detail keeps Aadhaar masked",
+      "pass": true,
+      "detail": "listKeysChecked=27, forbiddenListKeysPresent=none, rawAadhaarInDetail=false"
+    },
+    {
+      "caseId": "ADM-005",
+      "name": "Duplicate mobile/email globally, SRN at portal upload and Aadhaar within institute are refused",
+      "pass": true,
+      "detail": "{\"mobile\":\"409/MOBILE_IN_USE\",\"email\":\"409/EMAIL_IN_USE\",\"uid\":\"409/STUDENT_REUSE_REQUIRED\"}, srnUploadFirst=200, srnReuse=409/SRN_IN_USE"
+    },
+    {
+      "caseId": "ADM-009",
+      "name": "SIDH category and EWS answer logic enforced",
+      "pass": true,
+      "detail": "generalEws=201/GENERAL/1, obcEws=422/VALIDATION_FAILED, categoryEWS=422/VALIDATION_FAILED, distinctStored=OBC/BC"
+    },
+    {
+      "caseId": "ADM-010",
+      "name": "Bihar reservation/domicile matrix enforced; OBC and BC remain distinct",
+      "pass": true,
+      "detail": "rcgMale=422/STATE_CATEGORY_MISMATCH, scMismatch=422/STATE_CATEGORY_MISMATCH, ewsStateMismatch=422/STATE_CATEGORY_MISMATCH, noDomicile=422/VALIDATION_FAILED, obcBcSaved=201/OBC/BC"
+    },
+    {
+      "caseId": "ADM-012",
+      "name": "Highest qualification cannot exceed the recorded qualification cards",
+      "pass": true,
+      "detail": "inflatedHighest=422/HIGHEST_QUALIFICATION_MISMATCH"
+    },
+    {
+      "caseId": "ADM-035",
+      "name": "Approved edit cannot move admission date to a different applicable fee structure",
+      "pass": true,
+      "detail": "save=201, approve=200, account=7, structure=3/3, dateMove=409/ADMISSION_DATE_FEE_STRUCTURE_MISMATCH"
+    },
+    {
+      "caseId": "ADM-024",
+      "name": "Approved pre-upload edit preserves enrollment, seat and fee account; approved state retained",
+      "pass": true,
+      "detail": "edit=200/HTTP_200, admission=APPROVED, approvalEnrollment=13, feeAccountId=7, feeAccountUnchanged=true"
+    },
+    {
+      "caseId": "ADM-021",
+      "name": "Last-seat approvals never exceed capacity or leak enrollment/fee side effects",
+      "pass": true,
+      "detail": "approvals=200:HTTP_200 / 409:SEAT_CAPACITY_REACHED, enrollments=1, batchApproved=1, occupied=1, capacity=1"
+    },
+    {
+      "caseId": "ADM-029",
+      "name": "WITHDRAWN enrollment cannot return ACTIVE; fee account remains OPEN; exam is refused",
+      "pass": true,
+      "detail": "reactivate=422/VALIDATION_FAILED, feeAccountStatus=OPEN, balance=2000.00, examOnEnded=422/ENROLLMENT_OR_YEAR_INVALID"
+    }
+  ]
+}

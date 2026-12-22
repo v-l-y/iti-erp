@@ -1,0 +1,682 @@
+{
+  "asOf": "2026-12-23",
+  "cycle1Baseline": {
+    "totalRemaining": 74,
+    "byPriority": {
+      "P1": 62,
+      "P2": 12
+    },
+    "controlsSummary": {
+      "Partial": 31,
+      "Met": 2
+    },
+    "controlsFullyCovered": [
+      "RC-08",
+      "RC-10"
+    ]
+  },
+  "cycle2Results": {
+    "date": "2026-12-23",
+    "evidenceFiles": [
+      "cycle2_acad_adm_run2.json",
+      "cycle2_core_run1.json",
+      "cycle2_exam_run1.json",
+      "cycle2_fees_run1.json",
+      "cycle2_student_ops_run1.json"
+    ],
+    "groups": [
+      {
+        "file": "cycle2_acad_adm_run2.json",
+        "group": "acad_adm",
+        "database": "iti_erp_test_qa2212zacad",
+        "generatedAt": "2026-12-22T19:43:08.376Z",
+        "checks": 41,
+        "passed": 41,
+        "failed": 0,
+        "cases": 21
+      },
+      {
+        "file": "cycle2_core_run1.json",
+        "group": "core",
+        "database": "iti_erp_test_qa2212zcore",
+        "generatedAt": "2026-12-22T14:57:21.500Z",
+        "checks": 29,
+        "passed": 29,
+        "failed": 0,
+        "cases": 14
+      },
+      {
+        "file": "cycle2_exam_run1.json",
+        "group": "exam_sidh_cert",
+        "database": "iti_erp_test_qa2212zexam",
+        "generatedAt": "2026-12-22T18:07:24.899Z",
+        "checks": 11,
+        "passed": 11,
+        "failed": 0,
+        "cases": 11
+      },
+      {
+        "file": "cycle2_fees_run1.json",
+        "group": "fees",
+        "database": "iti_erp_test_qa2212zfees",
+        "generatedAt": "2026-12-22T14:01:12.605Z",
+        "checks": 92,
+        "passed": 92,
+        "failed": 0,
+        "cases": 11
+      },
+      {
+        "file": "cycle2_student_ops_run1.json",
+        "group": "student_ops",
+        "database": "iti_erp_test_qa2212zstu",
+        "generatedAt": "2026-12-22T16:47:15.872Z",
+        "checks": 15,
+        "passed": 15,
+        "failed": 0,
+        "cases": 13
+      }
+    ],
+    "checks": {
+      "total": 188,
+      "passed": 188,
+      "failed": 0
+    },
+    "casesExecuted": 70,
+    "casesPassed": 70,
+    "casesFailed": 0,
+    "byPriority": {
+      "P1": 61,
+      "P2": 9
+    },
+    "coveredCases": [
+      "ACA-001",
+      "ACA-002",
+      "ACA-003",
+      "ACA-004",
+      "ACA-006",
+      "ACA-008",
+      "ACA-010",
+      "ACA-015",
+      "ACA-016",
+      "ACA-018",
+      "ADM-004",
+      "ADM-007",
+      "ADM-011",
+      "ADM-023",
+      "ADM-027",
+      "ADM-031",
+      "ADM-032",
+      "ADM-033",
+      "ADM-034",
+      "ADM-036",
+      "ADM-037",
+      "AUTH-009",
+      "AUTH-012",
+      "CERT-009",
+      "CERT-010",
+      "CORE-001",
+      "CORE-003",
+      "CORE-004",
+      "CORE-006",
+      "CORE-007",
+      "CORE-008",
+      "CORE-009",
+      "CORE-011",
+      "CORE-013",
+      "CORE-014",
+      "CORE-015",
+      "CORE-016",
+      "EXAM-002",
+      "EXAM-011",
+      "EXAM-020",
+      "EXAM-022",
+      "FEE-001",
+      "FEE-003",
+      "FEE-008",
+      "FEE-010",
+      "FEE-015",
+      "FEE-016",
+      "FEE-022",
+      "FEE-029",
+      "FEE-031",
+      "FEE-032",
+      "FEE-035",
+      "OPS-004",
+      "OPS-007",
+      "OPS-008",
+      "RPT-001",
+      "RPT-004",
+      "SEC-006",
+      "SEC-007",
+      "SEC-009",
+      "SIDH-008",
+      "SIDH-011",
+      "SIDH-012",
+      "SIDH-013",
+      "SIDH-014",
+      "STU-001",
+      "STU-005",
+      "STU-006",
+      "STU-007",
+      "STU-008"
+    ]
+  },
+  "totalRemaining": 4,
+  "byPriority": {
+    "P1": 1,
+    "P2": 3
+  },
+  "byModule": {
+    "Usability, accessibility & NFR": {
+      "count": 4,
+      "priorities": {
+        "P1": 1,
+        "P2": 3
+      },
+      "cases": [
+        {
+          "id": "UX-001",
+          "priority": "P1",
+          "module": "Usability, accessibility & NFR",
+          "title": "Critical journeys are keyboard operable with visible focus",
+          "controls": "RC-32"
+        },
+        {
+          "id": "UX-003",
+          "priority": "P2",
+          "module": "Usability, accessibility & NFR",
+          "title": "200% zoom and narrow viewport do not block critical tasks",
+          "controls": "RC-32"
+        },
+        {
+          "id": "UX-005",
+          "priority": "P2",
+          "module": "Usability, accessibility & NFR",
+          "title": "Supported browser/device matrix completes critical smoke paths",
+          "controls": "RC-32"
+        },
+        {
+          "id": "UX-006",
+          "priority": "P2",
+          "module": "Usability, accessibility & NFR",
+          "title": "Critical-path performance and stability meet agreed service targets",
+          "controls": "RC-32; RC-23"
+        }
+      ]
+    }
+  },
+  "cases": [
+    {
+      "id": "UX-001",
+      "priority": "P1",
+      "module": "Usability, accessibility & NFR",
+      "title": "Critical journeys are keyboard operable with visible focus",
+      "controls": "RC-32"
+    },
+    {
+      "id": "UX-003",
+      "priority": "P2",
+      "module": "Usability, accessibility & NFR",
+      "title": "200% zoom and narrow viewport do not block critical tasks",
+      "controls": "RC-32"
+    },
+    {
+      "id": "UX-005",
+      "priority": "P2",
+      "module": "Usability, accessibility & NFR",
+      "title": "Supported browser/device matrix completes critical smoke paths",
+      "controls": "RC-32"
+    },
+    {
+      "id": "UX-006",
+      "priority": "P2",
+      "module": "Usability, accessibility & NFR",
+      "title": "Critical-path performance and stability meet agreed service targets",
+      "controls": "RC-32; RC-23"
+    }
+  ],
+  "controls": [
+    {
+      "control": "RC-01",
+      "domain": "Access & tenant boundary",
+      "statement": "Every institute action requires an active membership and the explicit permission for that membership; role names alone confer nothing; grants never cross institutes; Administrators cannot hold Principal-only authority.",
+      "linkedCases": 34,
+      "statusCounts": {
+        "Pass": 34
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-02",
+      "domain": "Institute identity & bootstrap",
+      "statement": "The one-time Principal bootstrap is single-use, time-limited and atomic; the ITI MIS code is required, unique, A-Z/0-9 only and immutable after setup.",
+      "linkedCases": 6,
+      "statusCounts": {
+        "Pass": 6
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-03",
+      "domain": "Affiliation & ITSU eligibility",
+      "statement": "New ITSU, batch and admission actions require an active affiliated trade unit with an order reference, an active trade/shift and an active eligible ITSU. Affiliation changes require a reason and preserve history.",
+      "linkedCases": 10,
+      "statusCounts": {
+        "Pass": 10
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-04",
+      "domain": "Calendar & intake control",
+      "statement": "Sessions and intakes use official codes/dates and order references; opening dates are never invented; intakes are pattern-specific; amendments are versioned and scoped; only ACTIVE intakes support batches.",
+      "linkedCases": 17,
+      "statusCounts": {
+        "Pass": 17
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-05",
+      "domain": "Batch & course-year integrity",
+      "statement": "A batch is bound to one institute, one eligible ITSU and one compatible ACTIVE intake; capacity equals CTS unit strength; lifecycle and course-year rows/dates are controlled and never silently overwritten.",
+      "linkedCases": 25,
+      "statusCounts": {
+        "Pass": 25
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-06",
+      "domain": "Admission window",
+      "statement": "The actual admission date is non-future and falls within the intake's known opening date and effective closing date; closed-intake and late-data-entry paths are refused; the rule is rechecked on correction and approval.",
+      "linkedCases": 8,
+      "statusCounts": {
+        "Pass": 8
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-07",
+      "domain": "Entry qualification",
+      "statement": "The trade's approved curriculum entry rule is enforced against the eligibility qualification record, including Science and Mathematics, same-sector vocational or equivalence conditions; uncertain equivalence is verified by the Principal; 'appearing' cannot be approved.",
+      "linkedCases": 12,
+      "statusCounts": {
+        "Pass": 12
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-08",
+      "domain": "Age & session code",
+      "statement": "Trade minimum and any maximum age are applied on the session start date; notified session cut-offs and official session codes (2025/82025 and 2026/82026) are enforced; unnotified cut-offs are never invented.",
+      "linkedCases": 4,
+      "statusCounts": {
+        "Pass": 4
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-09",
+      "domain": "Candidate identity & contact quality",
+      "statement": "Mobile, email and SRN are valid and unique when recorded across the shared ERP database; Aadhaar is optional, Verhoeff-valid and unique within an institute; names follow the notified character rules; email is required before portal upload.",
+      "linkedCases": 12,
+      "statusCounts": {
+        "Pass": 12
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-10",
+      "domain": "Reservation & trainee type",
+      "statement": "SIDH category and EWS answer are logically consistent; the separately recorded Bihar category follows female-only RCG, SC/ST agreement, EWS/General and domicile rules; BC/EBC and OBC are not converted; trainee type never derives a quota.",
+      "linkedCases": 4,
+      "statusCounts": {
+        "Pass": 4
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-11",
+      "domain": "Approval / enrollment separation",
+      "statement": "Local approval checks legal eligibility and capacity under a lock, occupies the seat and creates a PROVISIONAL enrollment atomically; only SIDH_VERIFIED with an official PRN changes it to ACTIVE; local approval never implies portal verification.",
+      "linkedCases": 15,
+      "statusCounts": {
+        "Pass": 15
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-12",
+      "domain": "DET / SIDH stage register",
+      "statement": "Portal status follows NOT_TRACKED → DET_UPLOADED (SRN) → SIDH_VERIFIED (PRN), with a sourced SENT_BACK branch; official IDs are never generated and become immutable; append-only history and official locks apply.",
+      "linkedCases": 13,
+      "statusCounts": {
+        "Pass": 13
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-13",
+      "domain": "External-portal boundary",
+      "statement": "The ERP records observed DET/SIDH state only. It does not login to, upload to, or generate an export for SIDH unless an official mapping/format is approved; the 22-vs-23 field and TraineeType mapping remain OPEN.",
+      "linkedCases": 4,
+      "statusCounts": {
+        "Pass": 4
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-14",
+      "domain": "Admission data completion & locking",
+      "statement": "Optional details may be awaited for approval, but upload gates require email, both signed undertakings and accepted declaration; approved edits keep admission/enrollment/fee state; official uploads lock local edits except after SENT_BACK; recorded Aadhaar cannot be cleared.",
+      "linkedCases": 27,
+      "statusCounts": {
+        "Pass": 27
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-15",
+      "domain": "Enrollment lifecycle & seat release",
+      "statement": "Completion requires confirmed ACTIVE status and latest PASS in every required course year; withdrawal/cancellation need reasons; seat/ITICAT-roll release occurs only while admissions are open and is not recalculated later; ended records are retained.",
+      "linkedCases": 15,
+      "statusCounts": {
+        "Pass": 15
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-16",
+      "domain": "Examination eligibility & attendance",
+      "statement": "AITT records attach only to a SIDH-confirmed ACTIVE enrollment with PRN and approved admission; regular main attempts need attendance of at least 80% unless the Principal records a relaxation; other roles cannot relax it.",
+      "linkedCases": 7,
+      "statusCounts": {
+        "Pass": 7
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-17",
+      "domain": "Exam chronology & attempts",
+      "statement": "AITT is after course-year training end; results are declared outcomes on/after exam date and not in the future; supplementary follows the prior result; attempt numbering is unique; main plus at most three supplementary attempts; prior outcomes remain.",
+      "linkedCases": 14,
+      "statusCounts": {
+        "Pass": 14
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-18",
+      "domain": "CTS assessment rules",
+      "statement": "Required CTS subjects are recorded for each main attempt; pass marks are 60% for Trade Practical and Formative Assessment and 33% for other applicable subjects; overall PASS is consistent with every subject result; failed papers stay identifiable.",
+      "linkedCases": 9,
+      "statusCounts": {
+        "Pass": 9
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-19",
+      "domain": "Result correction control",
+      "statement": "Only the latest attempt on an active/completed enrollment before certificate issue can be corrected, with Principal authority, reason, recalculated outcome and before/after snapshots; a correction to fail/absent reopens COMPLETED as ACTIVE.",
+      "linkedCases": 5,
+      "statusCounts": {
+        "Pass": 5
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-20",
+      "domain": "Completion & NTC eligibility",
+      "statement": "Completion creates a NOT_ISSUED NTC tracking record; issue requires COMPLETED enrollment, PASS in every required course year, a valid non-future issue date not before results, a globally unique number and Principal authority; fee dues never block.",
+      "linkedCases": 11,
+      "statusCounts": {
+        "Pass": 11
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-21",
+      "domain": "NTC record integrity",
+      "statement": "The ERP tracks the official NTC; it does not issue or fabricate the certificate. Draft and official fields/actors are separate, issued data is immutable, no certificate is deleted, and no unapproved authority fields/IDs are invented.",
+      "linkedCases": 8,
+      "statusCounts": {
+        "Pass": 8
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-22",
+      "domain": "Fee applicability & historical rate",
+      "statement": "A fee structure applies by institute + CTS trade, never by academic year/batch; the structure in force on the admission date is pinned; late recovery uses the same historical rule; no silent repricing; fee dues do not block exams or NTC.",
+      "linkedCases": 16,
+      "statusCounts": {
+        "Pass": 16
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-23",
+      "domain": "Financial posting integrity",
+      "statement": "All postings use decimal money and server numbers; allocations cannot exceed source/charge/ledger limits; the ledger is the accounting source; idempotency, account locks and transactions prevent duplicates, partial postings and overpayment; receipts are immutable snapshots.",
+      "linkedCases": 42,
+      "statusCounts": {
+        "Pass": 41,
+        "Not Run": 1
+      },
+      "notRun": [
+        "UX-006"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-24",
+      "domain": "Financial authority & segregation",
+      "statement": "Draft/collect/request actions need fees.manage; activation, waiver/adjustment/refund/reversal approval, fee heads, due-date changes and sensitive account actions need the relevant Principal-only grant. View and operate grants are independent.",
+      "linkedCases": 31,
+      "statusCounts": {
+        "Pass": 31
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-25",
+      "domain": "Waiver, adjustment, reversal & refund",
+      "statement": "Waivers apply to unpaid liability across all heads; adjustments are capped by remaining liability; reversals are once per payment and restore dues; refunds require verified net credit and are posted only when paid; cancellation needs authority/reason; no negative credit.",
+      "linkedCases": 10,
+      "statusCounts": {
+        "Pass": 10
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-26",
+      "domain": "Cash drawer control",
+      "statement": "Cash needs an OPEN drawer of the collector; movements are source-linked; non-cash ignores drawers; cash cannot exceed available drawer balance; closing reconciles count/difference; adjustments need reasons; closed drawers reject movements.",
+      "linkedCases": 11,
+      "statusCounts": {
+        "Pass": 11
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-27",
+      "domain": "Audit, history & accountability",
+      "statement": "Sensitive actions and state transitions preserve actor, time, before/after or source evidence; histories are append-only and institute-scoped; audit visibility is filtered by domain authority; no silent deletion or overwriting.",
+      "linkedCases": 72,
+      "statusCounts": {
+        "Pass": 72
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-28",
+      "domain": "Aadhaar & privacy by design",
+      "statement": "Aadhaar is encrypted at rest (AES-256-GCM), masked in lists/details/prints, readable in full only by the Principal with audit, and absent from logs/exports/notifications. Data is minimised and test data is synthetic.",
+      "linkedCases": 20,
+      "statusCounts": {
+        "Pass": 20
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-29",
+      "domain": "Authentication & session security",
+      "statement": "Passwords meet the 12-Unicode-character policy; tokens are hashed and single-use; session idle/absolute expiry, temporary-password gating, reset/invite expiry, CSRF/Origin checks, rate limiting and session invalidation on reset/role revocation work as specified.",
+      "linkedCases": 28,
+      "statusCounts": {
+        "Pass": 28
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-30",
+      "domain": "Upgrade, recovery & operations",
+      "statement": "Fresh schema is applied only to an empty database; upgrades are preflighted, backed up, confirmation-gated and safe to rerun; production-only migrations stay gated; backup/restore and the outbox worker preserve data and recover cleanly.",
+      "linkedCases": 9,
+      "statusCounts": {
+        "Pass": 9
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-31",
+      "domain": "Register & report correctness",
+      "statement": "Server-side paging/search/filter totals reconcile to source data; list payloads are minimised; domain-scoped reports/audit omit or include data strictly by the caller's grants; no phantom, duplicated or leaked records.",
+      "linkedCases": 12,
+      "statusCounts": {
+        "Pass": 12
+      },
+      "notRun": [],
+      "coverage": "Met"
+    },
+    {
+      "control": "RC-32",
+      "domain": "Usability & accessibility baseline",
+      "statement": "Critical journeys support keyboard use, visible focus, programmatic labels and error association; errors focus the first invalid field; 200% zoom/small screens do not block completion; timestamps are IST and critical journeys show no console/API 5xx.",
+      "linkedCases": 22,
+      "statusCounts": {
+        "Pass": 18,
+        "Not Run": 4
+      },
+      "notRun": [
+        "UX-001",
+        "UX-003",
+        "UX-005",
+        "UX-006"
+      ],
+      "coverage": "Partial"
+    },
+    {
+      "control": "RC-33",
+      "domain": "Approved scope guard",
+      "statement": "Seat matrix, instructor/IPRN management, legacy source-list import, document upload, mobile OTP, automatic portal upload and unapproved exports are outside current scope; the product must not imply they exist or accept fabricated official IDs.",
+      "linkedCases": 7,
+      "statusCounts": {
+        "Pass": 7
+      },
+      "notRun": [],
+      "coverage": "Met"
+    }
+  ],
+  "controlsSummary": {
+    "Met": 31,
+    "Partial": 2
+  },
+  "controlsFullyCovered": [
+    "RC-01",
+    "RC-02",
+    "RC-03",
+    "RC-04",
+    "RC-05",
+    "RC-06",
+    "RC-07",
+    "RC-08",
+    "RC-09",
+    "RC-10",
+    "RC-11",
+    "RC-12",
+    "RC-13",
+    "RC-14",
+    "RC-15",
+    "RC-16",
+    "RC-17",
+    "RC-18",
+    "RC-19",
+    "RC-20",
+    "RC-21",
+    "RC-22",
+    "RC-24",
+    "RC-25",
+    "RC-26",
+    "RC-27",
+    "RC-28",
+    "RC-29",
+    "RC-30",
+    "RC-31",
+    "RC-33"
+  ],
+  "controlsPartial": 2,
+  "failed": [],
+  "conditionalAcceptance": {
+    "suppliedDate": "22-Dec-2026",
+    "signer": "Varun Lal Yadav",
+    "provenance": "user-supplied typed sign-off in session",
+    "roles": [
+      "QA Lead",
+      "Security/Privacy Reviewer",
+      "Engineering/Release Manager",
+      "UAT Representative"
+    ],
+    "decision": "Approved (Conditional) for Cycle1 closure only",
+    "residualRisk": "Conditional acceptance by stated sole owner Varun Lal Yadav for Cycle1 closure; remaining 74 P1/P2 cases and QA-C1-004 deferred to Cycle2/pre-production check",
+    "productionApproval": false,
+    "countsAtAcceptance": {
+      "P0Pass": 115,
+      "Pass": 137,
+      "Fail": 1,
+      "NotRun": 74,
+      "controlsFullyMet": 2,
+      "controlsPartial": 31
+    },
+    "supersededForQAC1_004": "QA-C1-004 subsequently fixed in b362565 and retested on QA evidence; remains closed. Owner's conditional acceptance is historical as supplied; remaining74 NotRun and production rehearsal still deferred."
+  },
+  "qaFix": {
+    "defect": "QA-C1-004",
+    "case": "OPS-009",
+    "commit": "b362565",
+    "status": "Closed on QA evidence",
+    "regression": "api-suite-run20-healthfix-y.log 494/494",
+    "retest": "ops-db-outage-run2-healthfix.json health503 sanitized/recovered"
+  }
+}

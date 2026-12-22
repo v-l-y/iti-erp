@@ -1,0 +1,522 @@
+
+=== SETUP: Principal Login / First Institute ===
+  Create initial institute
+  Principal /api/me
+  Principal institute — ID=1
+
+=== CREATE ADMINISTRATOR ===
+  Create Administrator
+  Admin change temporary password
+  Administrator ready — membership=2
+
+=== AUTH TESTS ===
+  Valid login
+  Login returns user
+  must_change_password false
+  Invalid credentials rejected
+  Error code INVALID_CREDENTIALS
+  Login failure 1/5 rejected
+  Login failure 1/5 returns INVALID_CREDENTIALS
+  Login failure 2/5 rejected
+  Login failure 2/5 returns INVALID_CREDENTIALS
+  Login failure 3/5 rejected
+  Login failure 3/5 returns INVALID_CREDENTIALS
+  Login failure 4/5 rejected
+  Login failure 4/5 returns INVALID_CREDENTIALS
+  Login failure 5/5 rejected
+  Login failure 5/5 returns INVALID_CREDENTIALS
+  Rate limited after 5 failures
+  Error code LOGIN_RATE_LIMITED
+  CSRF token endpoint
+  CSRF token present
+  /api/me
+  Principal has users.manage
+  Principal has fees.sensitive
+  Role is PRINCIPAL
+
+=== INSTITUTE CORE MASTERS ===
+  GET /api/master/cts-trades
+  Trades array
+  At least one CTS trade
+  GET /api/master/shifts
+  Shifts array
+  GET institute profile
+  MIS code present
+  Update institute profile
+  MIS code read-only rejected
+  Error code MIS_CODE_READ_ONLY
+
+=== TRADE UNIT & ITSU ===
+  List trade units
+  Create trade unit
+  Update affiliation to AFFILIATED
+  Create ITSU
+  List ITSU
+  ITSU in list
+
+=== ACADEMIC INTAKE & BATCH ===
+  Academic sessions
+  Academic intakes
+  Every intake is one course-year calendar (not a two-year span)
+  Create batch PLANNED
+  Activate batch
+  Batch status ACTIVE
+  Course years list
+  Course Year 1 created
+  CY1 CONFIRMED with intake dates
+  Two-year trade and active REGULAR intake available for the plan checks
+  Create a two-year trade unit
+  Affiliate the two-year trade unit
+  Create the two-year ITSU
+  Create the two-year batch
+  Activate the two-year batch
+  Two-year batch has First and Second Year plans
+  First Year takes the one-course-year REGULAR intake dates
+  First Year ends within its session, not at the end of the two-year trade
+  Second Year starts PLANNED with no dates until the next session calendar exists
+  Second Year plan is available for date checks
+  Second Year starting before First Year ends is refused
+  Out-of-order course-year dates return COURSE_YEAR_SEQUENCE_INVALID
+  Update Second Year training dates with a reason
+  Course Year date history
+  Manual date history keeps the previous/new dates, reason and source
+
+=== ADMISSION FLOW (Regulatory Gates) ===
+  Active batch with vacancy — batch_id=1, admission_status=Open
+  Create admission
+  Status PENDING
+  Application number generated
+  Admission detail
+  Qualification saved
+  Admission saved without a Hindi name
+  Neither roll nor certificate number refused
+  Neither roll nor certificate number: error on qualifications
+  Blank roll and certificate number refused
+  Blank roll and certificate number: error on qualifications
+  Certificate number over 50 characters refused
+  Certificate number over 50 characters: error on qualifications
+  CGPA above 10 refused
+  CGPA above 10: error on qualifications
+  CGPA 0 refused
+  CGPA 0: error on qualifications
+  CGPA not a number refused
+  CGPA not a number: error on qualifications
+  CGPA together with marks refused
+  CGPA together with marks: error on qualifications
+  CGPA with certificate number only saved
+  CGPA with certificate number only: stored as given
+  Marks with roll number only saved
+  Marks with roll number only: stored as given
+  Both numbers, no result saved
+  Both numbers, no result: stored as given
+  Unknown result type refused
+  Grade result with marks refused
+  Appearing with marks refused
+  Roll code over 20 characters refused
+  Grade over 20 characters refused
+  Next year for a declared result refused
+  Other without its name refused
+  Grade, roll code and no school saved
+  Grade, roll code and no school: stored as given
+  Appearing next year saved
+  Appearing next year: stored as given
+  Marks with subject marks saved
+  Marks with subject marks: stored as given
+  Highest qualification above every recorded card is refused
+  Highest qualification mismatch is named
+  Mathematics / Science result stored
+  Science result not Yes/No refused
+  Minor with APAAR and no consent form refused
+  Minor with consent form saved
+  Adult with APAAR needs no consent form
+  Unanswered undertaking and medical fields can be saved
+  Approval does not wait for signed undertakings; they can be recorded later
+  Blank medical fitness answer can be saved
+  Approval does not require medical fitness
+  Saved with admission_undertaking No and no residential certificate number
+  Approval succeeds with admission_undertaking No; it can be recorded later
+  Saved with anti_ragging_undertaking No and no residential certificate number
+  Approval succeeds with anti_ragging_undertaking No; it can be recorded later
+  Admission with awaited undertakings and declaration saved
+  Approval still allows awaited undertakings and declaration
+  DET upload waits for both signed undertakings even after approval — {"error":{"code":"UNDERTAKING_REQUIRED","message":"Record the signed admission and anti-ragging undertakings (edit the app
+  Approved admission can record the signed undertakings
+  DET upload waits for the accepted declaration even after approval — {"error":{"code":"DECLARATION_REQUIRED","message":"Record the accepted declaration (edit the application) before the DET /
+  Approved admission can record the accepted declaration
+  DET upload waits for the pending details and names them — {"error":{"code":"DETAILS_PENDING","message":"Complete these details (edit the application) before the DET / SIDH upload: Residentia
+  Approved admission can complete its pending details
+  DET upload succeeds after undertakings, declaration and pending details are recorded
+  Disability Yes can be saved while the PwD category is awaited
+  Pending details list the awaited PwD category
+  Admission list counts the pending details of the row
+  Aadhaar masked
+  Fee structure for the admission trade (setup)
+  Activate fee structure for the admission trade (setup)
+  Approve admission
+  Status APPROVED
+  Fee account response
+  Enrollments list
+  Provisional enrollment created
+  Enrollment PROVISIONAL after institute approval
+  Provisional enrollment is not confirmed yet
+  SIDH verification before DET upload refused
+  DET upload must come before SIDH verification
+  Provisional completion refused
+  Completion needs official PRN confirmation
+  Exam on provisional enrollment refused
+  Only confirmed active enrollment can record an exam
+  Dashboard with provisional enrollment
+  Dashboard counts provisional enrollment separately
+  Editable admission shows its awaited details
+  DET upload refused while admission details are pending
+  Approved admission completes its pending details before DET upload
+  Portal status DET_UPLOADED
+  Portal DET_UPLOADED
+  DET upload/SRN keeps enrollment PROVISIONAL
+  Pending details close when DET upload locks the admission
+  SENT_BACK without source refused
+  SENT_BACK requires DET or SIDH source
+  SENT_BACK with SIDH source recorded
+  Return source SIDH stored
+  SENT_BACK leaves enrollment PROVISIONAL
+  An officially returned admission can be corrected locally — {"ok":true,"admission_status":"APPROVED"}
+  SENT_BACK reopens pending details for correction
+  DET re-upload refused while the returned record has pending details
+  Returned admission completes its pending details
+  DET upload retried after correction
+  Portal status SIDH_VERIFIED
+  PRN recorded
+  Admission detail after SIDH_VERIFIED
+  Verification VERIFIED
+  Enrollment list after SIDH verification
+  PRN confirmation activates enrollment
+  Confirmation timestamp recorded
+  Confirmation actor recorded
+  Official stage is SIDH_VERIFIED
+  Admission report after confirmed enrollment
+  Report counts confirmed active enrollment
+  Report keeps provisional counts separate
+  Report exposes the DET/SIDH official stages
+
+=== EXAM & CERTIFICATE ===
+  Finished-trainee fixture seeded — Finished trainee ready: enrollment 7
+  Trainee admitted in this run has a PRN
+  Exam before training ends refused
+  EXAM_BEFORE_TRAINING_END
+  Result declared in the future refused
+  RESULT_NOT_DECLARED
+  Trainee with finished training
+  Main attempt without all CTS subjects refused
+  Every CTS subject is required on a main attempt
+  A non-engineering trade is not asked for Workshop Calculation and Science or Engineering Drawing — A main attempt must record Employability Skills.
+  Enrollment list carries the admission date
+  Exam dated before the admission date refused
+  Create exam attempt MAIN PASS (four subjects of a non-engineering trade)
+  Exam list
+  One attempt
+  Supplementary not allowed after PASS
+  SUPPLEMENTARY_NOT_ALLOWED
+  Create certificate draft
+  Draft NOT_ISSUED
+  Complete enrollment
+  Enrollment COMPLETED
+  Completed result has its Trade Theory subject row
+  Completed enrollment result can be corrected
+  A failing correction reopens the completed enrollment
+  Correct the reopened result back to PASS
+  Complete the enrollment again after the corrected result
+  A future certificate issue date is refused with a specific message — {"error":{"code":"VALIDATION_FAILED","message":"The certificate issue date cannot be in the future.","details":{"fields":
+  Issue certificate
+  Certificate ISSUED
+  Duplicate NTC rejected
+  Correct error code for duplicate NTC
+
+=== FEES WORKFLOW ===
+  Fee head — Already exists
+  Fee head 2 — Already exists
+  Create fee structure DRAFT
+  Activate fee structure — Already active (idempotent)
+  Fee charges present on account — charges=2
+  Open cash drawer
+  UPI payment without a reference refused
+  Due date before the admission refused
+  Future payment date refused
+  Payment date before the admission refused
+  Record payment
+  Server-issued receipt number (RCT/MIS/FY/serial)
+  Receipt book number recorded
+  Balance 0 after full payment
+  Close cash drawer
+  Reversal request
+  Second open reversal request refused
+  Reversal approve
+  Reopen cash drawer for reversal
+  Reversal execute
+  Reversal EXECUTED
+  Close cash drawer after reversal
+
+=== BULK FEES ===
+  Open fee account with a balance for bulk rows — balance=2000.00
+  Batch with unusable rows refused
+  Error code BULK_ROWS_INVALID
+  Every unusable row is named, including the one above the balance together with earlier rows — Nothing was saved. Row 2: choose the trainee. Row 3 (Test Trainee): enter the amount. Row 4 (Tes
+  Fee accounts can be listed by money due or credit
+  Unknown fee account refused
+  Cash rows need an open drawer
+  Waiver without a reason refused
+  Refund above the available credit refused
+  A refused batch leaves no operation behind
+  Queue a batch payment
+  Queued rows show the trainee before processing
+  Cancel a queued batch
+  Second cancel refused
+  Cancelled batch cannot be processed
+  Cancelled batch stays in the history
+  Rows of a cancelled batch are skipped
+  Cancelled batch posts nothing
+  Queue two payments of one trainee
+  Both payments posted without naming a charge — {"status":"COMPLETED","successful":2,"failed":0}
+  Each row shows its own receipt number
+  Balance reduced once per row
+  Processed batch cannot be cancelled
+  Queue a batch waiver request
+  Batch waiver only creates a request — {"status":"COMPLETED","successful":1,"failed":0}
+
+=== PERMISSION BOUNDARIES ===
+  Admin /api/me
+  Admin role
+  Admin no users.manage
+  Admin no fees.sensitive
+  Admin no admission.review
+  Admin no certificate.issue
+  Admin no batch.status
+  Admin no examination.correct
+  Admin create fee head denied
+  INSTITUTE_ACCESS_DENIED
+  Admin admission.review denied
+  Admin certificate.issue denied
+  Principal users.manage
+  Principal fees.sensitive
+  Principal admission.review
+  Principal certificate.issue
+  Principal batch.status
+  Principal examination.correct
+
+=== REGULATORY GATES ===
+  Error code TRADE_ENTRY_RULES_MISSING — documented
+  Error code TRADE_QUALIFICATION_NOT_MET — documented
+  Error code TRADE_SUBJECTS_NOT_MET — documented
+  Error code TRADE_MINIMUM_AGE_NOT_MET — documented
+  Error code TRADE_MAXIMUM_AGE_EXCEEDED — documented
+  Error code INVALID_ADMISSION_DATE — documented
+  Error code ADMISSION_CLOSED — documented
+  Error code SEAT_CAPACITY_REACHED — documented
+  Error code DGT_SESSION_ELIGIBILITY_FAILED — documented
+  Error code ITSU_OCCUPIED — documented
+  Error code INVALID_TRAINING_PATTERN — documented
+  Error code INVALID_INTAKE_SHIFT — documented
+  Error code PRN_REQUIRED — documented
+  Error code ATTENDANCE_REQUIRED — documented
+  Error code ATTENDANCE_BELOW_80 — documented
+  Error code EXAM_BEFORE_TRAINING_END — documented
+  Error code EXAM_BEFORE_ADMISSION — documented
+  Error code DETAILS_PENDING — documented
+  Error code COURSE_YEAR_DATES_REQUIRED — documented
+  Error code SUPPLEMENTARY_BEFORE_RESULT — documented
+  Error code SUPPLEMENTARY_LIMIT_REACHED — documented
+  Error code SUPPLEMENTARY_SUBJECT_INVALID — documented
+  Error code CTS_SUBJECTS_REQUIRED — documented
+  Error code SUBJECT_NOT_IN_CTS_SCHEME — documented
+  Error code SUBJECT_PASS_MARK_MISMATCH — documented
+  Error code RESULT_NOT_DECLARED — documented
+  Error code RESULT_MISMATCH — documented
+  Error code CERTIFICATE_NOT_ELIGIBLE — documented
+  Error code ENROLLMENT_NOT_COMPLETED — documented
+  Error code CERTIFICATE_NUMBER_IN_USE — documented
+  Error code OFFICIAL_PRN_LOCKED — documented
+  Error code OFFICIAL_SRN_LOCKED — documented
+  Error code APPLICATION_INCOMPLETE — documented
+  Error code ELIGIBILITY_VERIFICATION_REQUIRED — documented
+  Error code STATE_CATEGORY_MISMATCH — documented
+  Error code EMAIL_REQUIRED_FOR_PORTAL — documented
+  Error code SRN_REQUIRED — documented
+  Error code AADHAAR_ON_RECORD — documented
+  Error code DUPLICATE_QUALIFICATION — documented
+  Error code QUALIFICATION_ABOVE_HIGHEST — documented
+  Error code HIGHEST_QUALIFICATION_MISMATCH — documented
+  Error code HIGHEST_QUALIFICATION_NOT_RECORDED — documented
+  Error code SUBJECT_RESULT_REQUIRED — documented
+  Error code APAAR_IN_USE — documented
+  Error code UID_IN_USE — documented
+  Error code MOBILE_IN_USE — documented
+  Error code EMAIL_IN_USE — documented
+  Error code VALIDATION_FAILED — documented
+  Error code PASSWORD_POLICY_FAILED — documented
+  Error code PASSWORD_REUSE — documented
+  Error code PASSWORD_CHANGE_REQUIRED — documented
+  Error code LOGIN_RATE_LIMITED — documented
+  Error code CSRF_FAILED — documented
+  Error code UNAUTHENTICATED — documented
+  Error code INSTITUTE_ACCESS_DENIED — documented
+  Error code PRINCIPAL_REQUIRED — documented
+  Error code ADMINISTRATOR_ALREADY_ACTIVE — documented
+  Error code MEMBERSHIP_NOT_FOUND — documented
+  Error code SELF_REVOCATION_DENIED — documented
+  Error code PRINCIPAL_REVOCATION_DENIED — documented
+  Error code FORBIDDEN — documented
+  Error code NOT_FOUND — documented
+  Error code METHOD_NOT_ALLOWED — documented
+  Error code INTERNAL_ERROR — documented
+  Error code IDEMPOTENCY_CONFLICT — documented
+  Error code PAYMENT_CONFLICT — documented
+  Error code FEE_ACCOUNT_CLOSED — documented
+  Error code FEE_ACCOUNT_UNAVAILABLE — documented
+  Error code NEXT_DUE_DATE_REQUIRED — documented
+  Error code DUE_DATE_CHANGE_FORBIDDEN — documented
+  Error code REFUND_CREDIT_EXCEEDED — documented
+  Error code REFUND_CREDIT_CHANGED — documented
+  Error code REVERSAL_ALREADY_REQUESTED — documented
+  Error code PAYMENT_REFERENCE_REQUIRED — documented
+  Error code DUPLICATE_PAYMENT_REFERENCE — documented
+  Error code DUE_DATE_BEFORE_ACCOUNT_OPENED — documented
+  Error code DUE_DATE_TOO_LATE — documented
+  Error code CASH_DRAWER_INSUFFICIENT — documented
+  Error code REFUND_NOT_CANCELLABLE — documented
+  Error code REVERSAL_NOT_CANCELLABLE — documented
+  Error code DRAWER_NOT_YOURS — documented
+  Error code DRAWER_REASON_REQUIRED — documented
+  Error code CASH_DRAWER_REQUIRED — documented
+  Error code DRAWER_ALREADY_OPEN — documented
+  Error code DRAWER_NOT_OPEN — documented
+  Error code BATCH_NOT_READY — documented
+  Error code BATCH_NOT_FOUND — documented
+  Error code INVALID_BATCH_TRANSITION — documented
+  Error code BATCH_HAS_OPEN_TRAINEES — documented
+  Error code COURSE_YEAR_PLAN_REQUIRED — documented
+  Error code COURSE_RESULTS_INCOMPLETE — documented
+  Error code ENROLLMENT_ALREADY_ENDED — documented
+  Error code ENROLLMENT_TRANSITION_CONFLICT — documented
+  Error code EXAM_ATTEMPT_EXISTS — documented
+  Error code EXAM_ATTEMPT_NOT_FOUND — documented
+  Error code EXAM_SUBJECT_NOT_FOUND — documented
+  Error code EXAM_CORRECTION_UNAVAILABLE — documented
+  Error code EXAM_CORRECTION_NOT_LATEST — documented
+  Error code EXAM_CORRECTION_CERTIFICATE_ISSUED — documented
+  Error code RESULT_DATE_MISMATCH — documented
+  Error code CERTIFICATE_EXISTS — documented
+  Error code CERTIFICATE_DATE_INVALID — documented
+  Error code FEE_STRUCTURE_EXISTS — documented
+  Error code FEE_STRUCTURE_EMPTY — documented
+  Error code FEE_STRUCTURE_NOT_EFFECTIVE — documented
+  Error code INVALID_FEE_STRUCTURE_STATE — documented
+  Error code FEE_HEAD_EXISTS — documented
+  Error code FEE_ACCOUNT_EXISTS — documented
+  Error code FEE_ACCOUNT_NOT_FOUND — documented
+  Error code FEE_ACCOUNT_NOT_ELIGIBLE — documented
+  Error code FEE_STRUCTURE_NOT_APPLICABLE — documented
+  Error code FEE_ACCOUNT_RECOVERY_REASON_REQUIRED — documented
+  Error code ADJUSTMENT_CONFLICT — documented
+  Error code ADJUSTMENT_NOT_PENDING — documented
+  Error code ADJUSTMENT_EXCEEDS_BALANCE — documented
+  Error code WAIVER_NOT_PENDING — documented
+  Error code WAIVER_VALIDATION_FAILED — documented
+  Error code REFUND_STATE_INVALID — documented
+  Error code REVERSAL_STATE_INVALID — documented
+  Error code PAYMENT_NOT_REVERSIBLE — documented
+  Error code ACCOUNT_CONFLICT — documented
+  Error code MIS_CODE_EXISTS — documented
+  Error code MIS_CODE_READ_ONLY — documented
+  Error code BOOTSTRAP_NOT_AUTHORIZED — documented
+  Error code BOOTSTRAP_ALREADY_USED — documented
+  Error code CTS_TRADE_NOT_FOUND — documented
+  Error code SHIFT_NOT_FOUND — documented
+  Error code TRADE_UNIT_EXISTS — documented
+  Error code TRADE_UNIT_NOT_ELIGIBLE — documented
+  Error code ITSU_EXISTS — documented
+  Error code ITSU_NOT_ELIGIBLE — documented
+  Error code ITSU_NOT_FOUND — documented
+  Error code AFFILIATION_UNCHANGED — documented
+  Error code AFFILIATION_REQUIRED — documented
+  Error code CORE_RECORD_NOT_FOUND — documented
+  Error code INTAKE_NOT_ACTIVE — documented
+  Error code DUPLICATE_SUBJECT_RESULT — documented
+  Error code ADMISSION_CONFLICT — documented
+  Error code ADMISSION_DUPLICATE — documented
+  Error code ADMISSION_NOT_FOUND — documented
+  Error code OFFICIAL_ADMISSION_LOCKED — documented
+  Error code INVALID_ADMISSION_TRANSITION — documented
+  Error code INVALID_PORTAL_TRANSITION — documented
+  Error code RETURN_STAGE_REQUIRED — documented
+  Error code PORTAL_APPROVAL_REQUIRED — documented
+  Error code ENROLLMENT_NOT_CONFIRMED — documented
+  Error code STUDENT_NOT_FOUND — documented
+  Error code STUDENT_DETAILS_MISMATCH — documented
+  Error code STUDENT_ADMISSION_EXISTS — documented
+  Error code STUDENT_REUSE_REQUIRED — documented
+  Error code ENROLLMENT_EXISTS — documented
+  Error code ENROLLMENT_NOT_FOUND — documented
+  Error code ENROLLMENT_OR_YEAR_INVALID — documented
+
+=== ADMISSION REVIEW FIXES (report sorting, IST filters, funnel) ===
+  Report sorted ascending request
+  Report sorts application_number ascending on the server
+  Report sorted descending request
+  Report sorts application_number descending on the server
+  Unknown report sort fields fall back safely
+  Open 10th-entry batch for the review-fix fixture
+  Review-fix fixture admission created
+  Review-fix fixture admission approved
+  Review-fix fixture has a provisional enrollment
+  An approved switch to an equivalent qualification needs the Principal certificate check — {"error":{"code":"ELIGIBILITY_VERIFICATION_REQUIRED","message":"Confirm that the vocational subject 
+  The Principal can confirm the equivalent qualification and keep the approval — {"ok":true,"admission_status":"APPROVED"}
+  The confirmed approved edit records the Principal certificate check
+  The Principal can restore the qualification record
+  Restoring a qualification that needs no certificate check clears the old verification
+  An Administrator cannot confirm a changed equivalent qualification — {"error":{"code":"ELIGIBILITY_VERIFICATION_REQUIRED","message":"Only the Principal can confirm a changed vocational, equi
+  An Administrator cannot self-confirm the certificate check — {"error":{"code":"ELIGIBILITY_VERIFICATION_REQUIRED","message":"Only the Principal can confirm a changed vocational, equivalent o
+  Principal cannot save an awaited result on an approved admission — {"error":{"code":"RESULT_AWAITED","message":"The result of the eligibility qualification is awaited. Record the passed resu
+  Administrator cannot save an awaited result on an approved admission — {"error":{"code":"RESULT_AWAITED","message":"The result of the eligibility qualification is awaited. Record the passed 
+  Marks of an approved admission can be corrected
+  An edit keeps the declaration, declarant and place
+  Post-approval enrollment withdrawal recorded
+  Report after post-approval enrollment withdrawal
+  Funnel withdrawn count includes a post-approval enrollment withdrawal
+  Batch funnel withdrawn count includes a post-approval enrollment withdrawal
+  Withdrawal before the closing date frees the seat
+  DET upload is refused after withdrawal
+  Edit is refused after withdrawal
+  A withdrawn admission shows no pending details
+  Awaited PwD category and Aadhaar can be saved without blocking approval
+  Pending PwD admission can be approved
+  Pending PwD admission enrollment can be withdrawn
+  Returning trainee can complete the awaited PwD category while being re-admitted
+  The reused trainee PwD category is saved and no longer pending
+  Shared trainee can complete an awaited Aadhaar by editing the application
+  The shared trainee Aadhaar is saved and no longer pending
+  Aadhaar guard fixture admission created
+  A recorded Aadhaar cannot be silently cleared by choosing the no-Aadhaar route — {"error":{"code":"AADHAAR_ON_RECORD","message":"Aadhaar is already on record and cannot be cleared or changed
+  The rejected clear leaves the recorded Aadhaar intact
+  A recorded Aadhaar can still be explicitly replaced with a new number
+  Replacing the Aadhaar saves the new masked number
+  ITICAT roll-release fixture admission created
+  ITICAT roll-release fixture approved
+  ITICAT roll-release fixture enrollment withdrawn
+  Withdrawing an enrollment releases its ITICAT roll for the same candidate
+  Correction-review fixture admission created
+  Correction-required decision succeeds
+  Correction-required decision returns its status
+  Correction-required admission detail
+  Correction-required decision stores its note and IST decision date
+  Correction-required review history
+  Correction-required decision is recorded in review history
+  Report date filter request
+  Report date filter matches the displayed IST calendar date
+  Report date filter does not use the UTC calendar date
+
+=== INTAKE DATES & FEE BALANCE ===
+  New intake closing after training end refused — Admission closing date cannot be after the training period end date. Check the year against the DGT order.
+  New intake with admission start after end refused — Admission or training date range is invalid.
+  Existing 2026 BATCH_II intake found
+  Existing intake revision with a late closing date is allowed with a warning — Warning: Admission closing date is after the training period end date. Check the year against the DGT order.
+  Intake closing date restored without a warning
+  Enrollments carry the fee balance for the non-blocking fee warnings

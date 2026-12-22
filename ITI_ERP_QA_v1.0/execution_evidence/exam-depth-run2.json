@@ -1,0 +1,122 @@
+{
+  "executedAt": "2026-12-22T05:05:00.645Z",
+  "database": "iti_erp_test_qa2212h",
+  "total": 17,
+  "passed": 17,
+  "failed": 0,
+  "facts": {
+    "trainees": {
+      "tA": 11,
+      "tB": 12,
+      "tD": 13,
+      "tE": 14,
+      "tF": 15
+    },
+    "feeAccountId": 5,
+    "ntcA": "NTC-QA-8f99149b-A"
+  },
+  "results": [
+    {
+      "caseId": "EXAM-004",
+      "name": "Boundary marks below 60/33 with PASS are refused; exact-boundary PASS is accepted separately",
+      "pass": true,
+      "detail": "practical59=422/SUBJECT_PASS_MARK_MISMATCH, formative59=422/SUBJECT_PASS_MARK_MISMATCH, theory32=422/SUBJECT_PASS_MARK_MISMATCH, employability32=422/SUBJECT_PASS_MARK_MISMATCH, attemptsAfter=0"
+    },
+    {
+      "caseId": "EXAM-005",
+      "name": "Overall PASS/FAIL must equal aggregate subject outcome; undeclared outcome refused",
+      "pass": true,
+      "detail": "allPass+overallFail=422/RESULT_MISMATCH, oneFail+overallPass=422/RESULT_MISMATCH, PENDING=422/RESULT_NOT_DECLARED"
+    },
+    {
+      "caseId": "EXAM-003",
+      "name": "Non-engineering main attempt requires the four CTS subjects; missing, unrelated and duplicate subjects refused",
+      "pass": true,
+      "detail": "missing=422/CTS_SUBJECTS_REQUIRED, unrelated=422/SUBJECT_NOT_IN_CTS_SCHEME, duplicate=422/DUPLICATE_SUBJECT_RESULT, attemptsAfter=0"
+    },
+    {
+      "caseId": "EXAM-004",
+      "name": "Exact 60% practical/formative and 33% other-subject PASS boundaries are accepted",
+      "pass": true,
+      "detail": "status=201, attempt=1/MAIN, overall=PASS, subjects=4"
+    },
+    {
+      "caseId": "EXAM-008",
+      "name": "Attendance below 80% blocked for Admin; Principal-only relaxation accepted and recorded",
+      "pass": true,
+      "detail": "adminNoRelax=409/ATTENDANCE_BELOW_80, adminRelax=403/RELAXATION_PRINCIPAL_ONLY, principalRelax=201, storedAttendance=79.99, storedRelaxation=true"
+    },
+    {
+      "caseId": "EXAM-008",
+      "name": "Attendance exactly 80% is accepted for regular main attempt",
+      "pass": true,
+      "detail": "attendance80=201, attempt=1/MAIN"
+    },
+    {
+      "caseId": "EXAM-003",
+      "name": "Science-and-Mathematics fixture main attempt requires Workshop Calculation and Science + Engineering Drawing; six-subject set accepted",
+      "pass": true,
+      "detail": "missingEngineering=422/CTS_SUBJECTS_REQUIRED, sixSubject=201, attempt=1/MAIN; isolated trade flag restored=ANY"
+    },
+    {
+      "caseId": "EXAM-009",
+      "name": "Attempt numbering is server-issued sequentially: MAIN then SUPPLEMENTARY",
+      "pass": true,
+      "detail": "main=201/1/MAIN, supp=201:2/SUPPLEMENTARY, 201:3/SUPPLEMENTARY, 201:4/SUPPLEMENTARY"
+    },
+    {
+      "caseId": "EXAM-010",
+      "name": "Supplementary follows prior declaration date, only after FAIL/ABSENT, max three supplementary attempts",
+      "pass": true,
+      "detail": "early=422/SUPPLEMENTARY_BEFORE_RESULT, supp3=201, supp4=409/SUPPLEMENTARY_LIMIT_REACHED, attempts=4"
+    },
+    {
+      "caseId": "EXAM-012",
+      "name": "Every attempt and subject result is retained as separate immutable history",
+      "pass": true,
+      "detail": "attempts=1:FAIL,2:FAIL,3:FAIL,4:FAIL, mainSubjects=4, latestSubjects=1"
+    },
+    {
+      "caseId": "EXAM-013",
+      "name": "Correction refused for non-latest attempt, provisional enrollment and after certificate issue",
+      "pass": true,
+      "detail": "oldAttempt=409/EXAM_CORRECTION_NOT_LATEST, provisional=409/EXAM_CORRECTION_UNAVAILABLE, issued=409/EXAM_CORRECTION_CERTIFICATE_ISSUED"
+    },
+    {
+      "caseId": "EXAM-014",
+      "name": "Correction requires reason, recalculates aggregate outcome and preserves before/after snapshots",
+      "pass": true,
+      "detail": "noReason=422/VALIDATION_FAILED, toFail=200/FAIL, stored1=FAIL, beforeAfterDifferent=true, correctionReason=true, toPass=200/PASS, corrections=2"
+    },
+    {
+      "caseId": "CERT-001",
+      "name": "Completing a passing enrollment creates exactly one NOT_ISSUED NTC tracking record",
+      "pass": true,
+      "detail": "complete=200, issueStatus=NOT_ISSUED, certificateRows=1"
+    },
+    {
+      "caseId": "CERT-005",
+      "name": "Outstanding institute fees do not block NTC issue; eligible completed record issues successfully",
+      "pass": true,
+      "detail": "issue=201, status=ISSUED, feeReady=true, feeBalance=2000"
+    },
+    {
+      "caseId": "FEE-028",
+      "name": "Outstanding fees did not block valid exam recording, completion or NTC issue",
+      "pass": true,
+      "detail": "feesBefore=2000.00, feesAfter=2000, exam=201, complete=200, issue=201"
+    },
+    {
+      "caseId": "CERT-006",
+      "name": "Issued NTC record cannot be edited as draft or re-issued",
+      "pass": true,
+      "detail": "draftAfterIssue=409/CERTIFICATE_EXISTS, issueAgain=409/CERTIFICATE_EXISTS, storedNumberUnchanged=true"
+    },
+    {
+      "caseId": "CERT-007",
+      "name": "NTC number is unique across enrollments; competing issue attempts create only one ISSUED result",
+      "pass": true,
+      "detail": "duplicateNumber=409/CERTIFICATE_NUMBER_IN_USE, competingStatuses=201/409, storedNumber=NTC-QA-8f99149b-B"
+    }
+  ]
+}

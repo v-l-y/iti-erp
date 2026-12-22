@@ -1,0 +1,80 @@
+{
+  "executedAt": "2026-12-22T06:05:59.651Z",
+  "database": "iti_erp_test_qa2212s",
+  "total": 1,
+  "passed": 1,
+  "failed": 0,
+  "facts": {
+    "totalAdmissions": 23,
+    "searchPayloadResults": [
+      {
+        "payload": "' OR '1'='1' -- ",
+        "status": 200,
+        "total": 0,
+        "bodyOk": true
+      },
+      {
+        "payload": "\" OR 1=1 -- ",
+        "status": 200,
+        "total": 0,
+        "bodyOk": true
+      },
+      {
+        "payload": "\\' OR 1=1 -- ",
+        "status": 200,
+        "total": 0,
+        "bodyOk": true
+      },
+      {
+        "payload": "%' AND '1'='1",
+        "status": 200,
+        "total": 0,
+        "bodyOk": true
+      },
+      {
+        "payload": "<script>alert('q')",
+        "status": 200,
+        "total": 0,
+        "bodyOk": true
+      }
+    ],
+    "wildcardUnderscoreTotal": 23,
+    "adjustmentId": 2,
+    "admissionId": 24,
+    "browser": {
+      "feeRender": {
+        "markerVisible": true,
+        "literalImgText": true,
+        "imgTagCount": 0,
+        "xssGlobals": {
+          "reason": null,
+          "svg": null
+        }
+      },
+      "admissionRender": {
+        "attempted": true,
+        "markerVisible": true,
+        "literalImgText": true,
+        "imgTagCount": 0,
+        "xssGlobals": {
+          "addr": null,
+          "reason": null,
+          "svg": null
+        }
+      },
+      "consoleErrors": []
+    },
+    "screenshots": [
+      "sec004-charge-adjustments-rendered.png",
+      "sec004-admission-detail-rendered.png"
+    ]
+  },
+  "results": [
+    {
+      "caseId": "SEC-004",
+      "name": "SQLi-treated-as-data in login/search; stored HTML/JS payloads render as inert literal text in Fees admin list and Admission detail in real Chromium (no img/svg/handler execution, no SQL error text)",
+      "pass": true,
+      "detail": "loginPayloads=401/401/401, qaSearch=23, injectionSearch=200:0/200:0/200:0/200:0/200:0, wildcard%=0, wildcard_=23, overlong=422, admissionsCount=23->23, payloadStored=true/201/true, feeRender={\"markerVisible\":true,\"literalImgText\":true,\"imgTagCount\":0,\"xssGlobals\":{\"reason\":null,\"svg\":null}}, admissionRender={\"attempted\":true,\"markerVisible\":true,\"literalImgText\":true,\"imgTagCount\":0,\"xssGlobals\":{\"addr\":null,\"reason\":null,\"svg\":null}}, consoleErrors=0"
+    }
+  ]
+}

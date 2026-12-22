@@ -1,0 +1,44 @@
+{
+  "executedAt": "2026-12-22T05:27:45.828Z",
+  "database": "iti_erp_test_qa2212l",
+  "total": 5,
+  "passed": 5,
+  "failed": 0,
+  "facts": {
+    "initialActiveStructure": 1,
+    "currentStructure": 5,
+    "creditBalance": "-500.00"
+  },
+  "results": [
+    {
+      "caseId": "FEE-002",
+      "name": "Fee structure is scoped by institute+CTS trade and activation leaves a single active version",
+      "pass": true,
+      "detail": "initialActive=1, future=4, activateFuture=200/HTTP_200, activeForTrade=4, previous=INACTIVE"
+    },
+    {
+      "caseId": "FEE-004",
+      "name": "Expired draft refused; future activation is scheduled and can be withdrawn before effective; expiry state gates hold",
+      "pass": true,
+      "detail": "expiredActivate=422/FEE_STRUCTURE_NOT_EFFECTIVE, futureActivate=200, notYetEffective=true, withdraw=200/HTTP_200, afterWithdraw=DRAFT"
+    },
+    {
+      "caseId": "FEE-005",
+      "name": "Successor fee version never reprices existing accounts; new approval uses only the current version",
+      "pass": true,
+      "detail": "currentActivate=200, active=5, oldAccount=1->1, oldChargesUnchanged=true, newAccount=5 pinned=5, newCharges=[\"1500.00\",\"1500.00\"]"
+    },
+    {
+      "caseId": "FEE-014",
+      "name": "Due-date bounds reject before-open and beyond-five-years dates; Admin with fees.manage cannot move an existing due date via payment",
+      "pass": true,
+      "detail": "early=422/DUE_DATE_BEFORE_ACCOUNT_OPENED, late=422/DUE_DATE_TOO_LATE, valid=200, adminMove=403/DUE_DATE_CHANGE_FORBIDDEN, dueAfter=2027-03-01, payments=0->0"
+    },
+    {
+      "caseId": "FEE-024",
+      "name": "Cash refund cannot exceed the paying drawer available balance; approved refund remains unpaid with no ledger/drawer side effects",
+      "pass": true,
+      "detail": "settle=201/balance=0.00, creditRequest=201, creditApprove=200, balanceAfterCredit=-500.00, refundRequest=201, refundApprove=200, drawerOpen=201, pay=422/CASH_DRAWER_INSUFFICIENT, balanceUnchanged=true, refundStatus=APPROVED, refundDrawerMovements=0"
+    }
+  ]
+}

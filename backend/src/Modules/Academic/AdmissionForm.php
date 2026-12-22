@@ -93,7 +93,11 @@ final class AdmissionForm
         $hasDisability = $student['has_disability'];
         $ews = $student['economically_weaker_section'];
         // Annexure-II row 2: 10 digits without the +91 or 0 prefix (Indian mobile numbers begin with 6-9).
-        if (!preg_match('/^[6-9][0-9]{9}$/D', $mobile) || $emailLength === false || $emailLength > 254
+        if (!preg_match('/^[6-9][0-9]{9}$/D', $mobile)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Mobile number must be 10 digits and start with 6-9.', 422,
+                ['fields' => ['mobile_number' => 'Enter a 10-digit Indian mobile number starting with 6-9.']]);
+        }
+        if ($emailLength === false || $emailLength > 254
             || ($email !== null && !filter_var($email, FILTER_VALIDATE_EMAIL))
             || !in_array($gender, ['MALE','FEMALE','OTHERS'], true)
             // SIDH upload checklist, DGT CTS calendar 2026 Annexure-II row 10: General, OBC, SC, ST only.

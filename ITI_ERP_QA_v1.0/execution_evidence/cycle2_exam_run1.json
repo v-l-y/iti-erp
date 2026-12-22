@@ -1,0 +1,182 @@
+{
+  "group": "exam_sidh_cert",
+  "database": "iti_erp_test_qa2212zexam",
+  "apiBase": "http://127.0.0.1:8133",
+  "apiBase2": "http://127.0.0.1:18333",
+  "generatedAt": "2026-12-22T18:07:24.899Z",
+  "checks": [
+    {
+      "caseId": "EXAM-002",
+      "name": "A 24-month trade accepts CY1 and CY2 main attempts; CY2 is refused for a 6-month trade; non-existent course year and an unknown/other enrollment are refused with no new row; year identity is bound to the same enrollment",
+      "pass": true,
+      "detail": "cy1=201/HTTP_201 cy2=201/HTTP_201 rows=[{\"enrollment_id\":1,\"course_year\":1,\"attempt_number\":1,\"attempt_type\":\"MAIN\",\"result_status\":\"PASS\"},{\"enrollment_id\":1,\"course_year\":2,\"attempt_number\":1,\"attempt_type\":\"MAIN\",\"result_status\":\"PASS\"}]; doubleMain=409/SUPPLEMENTARY_NOT_ALLOWED; shortTradeCY2=422/ENROLLMENT_OR_YEAR_INVALID; year3=422/VALIDATION_FAILED year0=422/VALIDATION_FAILED otherEnrollment=422/ENROLLMENT_OR_YEAR_INVALID; attempts 1->3->3"
+    },
+    {
+      "caseId": "EXAM-020",
+      "name": "Declared result dated tomorrow (IST) is refused RESULT_NOT_DECLARED, a declaration before the exam date is refused, the current Asia/Kolkata date is accepted, and result/display dates use Asia/Kolkata rather than UTC or the browser zone",
+      "pass": true,
+      "detail": "today(IST)=2026-12-22 tomorrow=2026-12-23; future=422/RESULT_NOT_DECLARED beforeExamDate=422/RESULT_NOT_DECLARED todayAccepted=201/HTTP_201; stored={\"exam_date\":\"2026-12-22\",\"result_declared_on\":\"2026-12-22\"}; attempts 0->1; IST logic in API/display=true"
+    },
+    {
+      "caseId": "EXAM-011",
+      "name": "A supplementary attempt omitting an outstanding paper or including an already-passed paper is refused SUPPLEMENTARY_SUBJECT_INVALID, a duplicate paper is DUPLICATE_SUBJECT_RESULT, and the correct supplementary saves each outstanding paper once while the prior attempt rows stay intact",
+      "pass": true,
+      "detail": "main=201/HTTP_201 priorRows=6; omitAbsent=422/SUPPLEMENTARY_SUBJECT_INVALID extraPassed=422/SUPPLEMENTARY_SUBJECT_INVALID duplicate=422/DUPLICATE_SUBJECT_RESULT rowsAfterBad=1; good=201/HTTP_201 supRows=[{\"attempt_number\":1,\"attempt_type\":\"MAIN\",\"result_status\":\"FAIL\"},{\"attempt_number\":2,\"attempt_type\":\"SUPPLEMENTARY\",\"result_status\":\"PASS\"}] supSubjects=[{\"subject_name\":\"Trade Practical\",\"result_status\":\"PASS\"},{\"subject_name\":\"Trade Theory\",\"result_status\":\"PASS\"}] priorUnchanged=true"
+    },
+    {
+      "caseId": "EXAM-022",
+      "name": "Concurrent duplicate main submissions commit one complete attempt; a forced subject-insert failure leaves no attempt or partial subject rows and the retry succeeds once; a forced correction-snapshot failure rolls back the subject and attempt change and a later correction succeeds once",
+      "pass": true,
+      "detail": "concurrent=201,409 attempts 0->1 subjects=4; subjectFail=500/INTERNAL_ERROR rows 0->0 subjects=0; retry=201/HTTP_201 again=409/SUPPLEMENTARY_NOT_ALLOWED attempts=1 subjects=4; corrFail=500/INTERNAL_ERROR subject={\"result_status\":\"PASS\",\"marks_obtained\":\"80.00\"} attempt=PASS corrRows=0->0; corrGood=200/HTTP_200 rows=1 subject={\"result_status\":\"ABSENT\",\"marks_obtained\":null}"
+    },
+    {
+      "caseId": "CERT-009",
+      "name": "Certificate issue date before the latest declaration and a future date are both refused CERTIFICATE_DATE_INVALID with no change; equal to the latest declaration and a later non-future date are accepted; for a 2-year trade the latest required declaration (CY2) drives the earliest date; validation uses Asia/Kolkata",
+      "pass": true,
+      "detail": "beforeLatest=422/CERTIFICATE_DATE_INVALID future(2026-12-23)=422/CERTIFICATE_DATE_INVALID equalLatest=201/HTTP_201 later=201/HTTP_201; multiBefore=422/CERTIFICATE_DATE_INVALID multiEqual=201/HTTP_201; cert2={\"issue_status\":\"ISSUED\",\"issued_on\":\"2026-05-10\"} cert4={\"issue_status\":\"ISSUED\",\"issued_on\":\"2026-03-12\"} cert1={\"issue_status\":\"ISSUED\",\"issued_on\":\"2026-08-01\"}"
+    },
+    {
+      "caseId": "CERT-010",
+      "name": "Certificate tracking shows only approved tracking fields (no QR, signature, emblem, logo or authority fields), labels it as a register of externally issued NTCs with distinct draft/NOT_ISSUED vs ISSUED states, and missing authority details stay an open decision (OI-05) instead of invented data",
+      "pass": true,
+      "detail": "draft=201/HTTP_201 registry=5 keys=id,enrollment_id,full_name,batch_id,batch_code,certificate_type,issue_status,certificate_number,issued_on,remarks,draft_certificate_number,draft_issued_on; issued=NTC7946601264; draft=QA-C2-TRK-0nczl/NOT_ISSUED certNo=null; forbiddenKeys=false forbiddenUi=false wordingOk=true oi05=true"
+    },
+    {
+      "caseId": "SIDH-008",
+      "name": "Every accepted portal observation is appended with actor, status, return stage, reference and PRN: DET_UPLOADED, SENT_BACK(DET) by another user, resubmission review history, DET_UPLOADED and SIDH_VERIFIED; earlier entries stay unchanged, replayed or invalid transitions add no false success entry and timestamps are present",
+      "pass": true,
+      "detail": "created=201/HTTP_201 id=24 approved=200/HTTP_200; p1=200/HTTP_200 p2=200/HTTP_200 resub=200/HTTP_200 p3=200/HTTP_200 p4=200/HTTP_200; portalHist=[[\"DET_UPLOADED\",\"\",\"QA-REF-8-0nczl-DET1\",\"\",\"qaprincipal\"],[\"SENT_BACK\",\"DET\",\"QA-REF-8-0nczl-SB\",\"\",\"admin_9948f3b0\"],[\"DET_UPLOADED\",\"\",\"QA-REF-8-0nczl-DET2\",\"\",\"qaprincipal\"],[\"SIDH_VERIFIED\",\"\",\"QA-REF-8-0nczl-VER\",\"QAPRN80NCZL\",\"admin_9948f3b0\"]]; reviewHist=null->PENDING:null:qaprincipal | PENDING->APPROVED:null:qaprincipal; replay=409/INVALID_PORTAL_TRANSITION badStage=422/RETURN_STAGE_REQUIRED historyLen=4->4"
+    },
+    {
+      "caseId": "SIDH-011",
+      "name": "Add email records a valid unique email on a pre-upload admission, clears the missing-email pending item, writes one audit row and leaves enrollment/fee state unchanged; invalid format is 422, a duplicate email is refused, and after DET upload the action is refused OFFICIAL_ADMISSION_LOCKED",
+      "pass": true,
+      "detail": "badFormat=422/VALIDATION_FAILED valid=200/HTTP_200 email13=qa.email13.0nczl@test.local audit+1; pending13=1->0 (beforeCount=1); duplicate=409/EMAIL_IN_USE email17=null locked=409/OFFICIAL_ADMISSION_LOCKED email14=documents226093358@test.local; enrollment/fees unchanged=true"
+    },
+    {
+      "caseId": "SIDH-013",
+      "name": "A legacy SENT_BACK row without a recorded source is stored and shown as UNKNOWN (never guessed DET/SIDH) and remains readable; a new SENT_BACK without a source is refused RETURN_STAGE_REQUIRED and neither guesses nor overwrites the return stage",
+      "pass": true,
+      "detail": "legacy: detail=200/stage=UNKNOWN historyRow=UNKNOWN/SENT_BACK db=UNKNOWN; newWithoutStage: det=200/HTTP_200 sentBack=422/RETURN_STAGE_REQUIRED admission=[{\"portal_status\":\"DET_UPLOADED\",\"portal_return_stage\":null,\"portal_reference\":\"QA-13-DET-0nczl\"}] history=[{\"portal_status\":\"DET_UPLOADED\",\"return_stage\":null}]"
+    },
+    {
+      "caseId": "SIDH-012",
+      "name": "The trusted SIDH sync refuses a missing-detail record and an invalid transition/PRN with non-zero exit and no observation, applies a valid observation to the eligible record with the same state, history row and audit as the manual endpoint (actor System sync), and refuses an out-of-scope institute",
+      "pass": true,
+      "detail": "missingDetails=undefined/HTTP_undefined exit=1 text=Syncing admission with SRN: QASRN110NCZL EMAIL_REQUIRED_FOR_PORTAL: Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account. (SRN Q hist11=1->1; invalid exit=1 text=Syncing admission with SRN: SRN46597734INVALID_PORTAL_TRANSITION: This admission cannot receive the selected portal status. (SRN SRN46597734) hist1=4->4 portal1=SIDH_VERIFIED; noPrnText=Syncing admission with SRN: QASRN130NCZLPRN_REQUIRED: Enter the official PRN for SIDH verification. (SRN QASRN130NCZL); noPrn exit=1 hist13=1->1 prn13=null; syncGood exit=0 out=Syncing admission with SRN: DOC226093358 Updated SRN DOC226093358: portal_status: DET_UPLOADED -> SIDH_VERIFIED, portal_ adm14={\"portal_status\":\"SIDH_VERIFIED\",\"verification_status\":\"VERIFIED\",\"prn\":\"QAPRN140nczl\",\"portal_reference\":\"QA-14-VER-0nczl\"} row={\"event_type\":\"OBSERVED\",\"portal_status\":\"SIDH_VERIFIED\",\"portal_reference\":\"QA-14-VER-0nczl\",\"recorded_by\":null,\"actor\":\"System sync\"} enroll5=ACTIVE audit+1; manual=200/HTTP_200 adm13={\"portal_status\":\"SIDH_VERIFIED\",\"verification_status\":\"VERIFIED\",\"prn\":\"QAPRN13B0NCZL\"} row={\"event_type\":\"OBSERVED\",\"portal_status\":\"SIDH_VERIFIED\",\"portal_reference\":\"QA-13-MAN-0nczl\",\"actor\":\"qaprincipal\"} enroll4=COMPLETED; badScope exit=1"
+    },
+    {
+      "caseId": "SIDH-014",
+      "name": "No SIDH export/upload API or tooling is exposed (route inventory has none and crafted export/upload requests are 404), docs describe manual observation only, the data follows the approved admission fields without a guessed 23rd field or TraineeType mapping, and TraineeType values stay as recorded",
+      "pass": true,
+      "detail": "routeHasUploadExport=false; crafted=/api/institutes/1/sidh-export=404/NOT_FOUND /api/institutes/1/sidh-upload=404/NOT_FOUND /api/institutes/1/admissions/export=404/NOT_FOUND /api/institutes/1/admissions/upload=404/NOT_FOUND /api/institutes/1/sidh-sync=404/NOT_FOUND; docsManual=true decisionsOpen=true guessedCols=none approvedFields=6 traineeTypes=TRAINEE"
+    }
+  ],
+  "summary": {
+    "total": 11,
+    "passed": 11,
+    "failed": 0
+  },
+  "cases": {
+    "EXAM-002": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS A 24-month trade accepts CY1 and CY2 main attempts; CY2 is refused for a 6-month trade; non-existent course year and an unknown/other enrollment are refused with no new row; year identity is bound to the same enrollment — cy1=201/HTTP_201 cy2=201/HTTP_201 rows=[{\"enrollment_id\":1,\"course_year\":1,\"attempt_number\":1,\"attempt_type\":\"MAIN\",\"result_status\":\"PASS\"},{\"enrollment_id\":1,\"course_year\":2,\"attempt_number\":1,\"attempt_type\":\"MAIN\",\"result_status\":\"PASS\"}]; doubleMain=409/SUPPLEMENTARY_NOT_ALLOWED; shortTradeCY2=422/ENROLLMENT_OR_YEAR_INVALID; year3=422/VALIDATION_FAILED year0=422/VALIDATION_FAILED otherEnrollment=422/ENROLLMENT_OR_YEAR_INVALID; attempts 1->3->3"
+      ]
+    },
+    "EXAM-020": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Declared result dated tomorrow (IST) is refused RESULT_NOT_DECLARED, a declaration before the exam date is refused, the current Asia/Kolkata date is accepted, and result/display dates use Asia/Kolkata rather than UTC or the browser zone — today(IST)=2026-12-22 tomorrow=2026-12-23; future=422/RESULT_NOT_DECLARED beforeExamDate=422/RESULT_NOT_DECLARED todayAccepted=201/HTTP_201; stored={\"exam_date\":\"2026-12-22\",\"result_declared_on\":\"2026-12-22\"}; attempts 0->1; IST logic in API/display=true"
+      ]
+    },
+    "EXAM-011": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS A supplementary attempt omitting an outstanding paper or including an already-passed paper is refused SUPPLEMENTARY_SUBJECT_INVALID, a duplicate paper is DUPLICATE_SUBJECT_RESULT, and the correct supplementary saves each outstanding paper once while the prior attempt rows stay intact — main=201/HTTP_201 priorRows=6; omitAbsent=422/SUPPLEMENTARY_SUBJECT_INVALID extraPassed=422/SUPPLEMENTARY_SUBJECT_INVALID duplicate=422/DUPLICATE_SUBJECT_RESULT rowsAfterBad=1; good=201/HTTP_201 supRows=[{\"attempt_number\":1,\"attempt_type\":\"MAIN\",\"result_status\":\"FAIL\"},{\"attempt_number\":2,\"attempt_type\":\"SUPPLEMENTARY\",\"result_status\":\"PASS\"}] supSubjects=[{\"subject_name\":\"Trade Practical\",\"result_status\":\"PASS\"},{\"subject_name\":\"Trade Theory\",\"result_status\":\"PASS\"}] priorUnchanged=true"
+      ]
+    },
+    "EXAM-022": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Concurrent duplicate main submissions commit one complete attempt; a forced subject-insert failure leaves no attempt or partial subject rows and the retry succeeds once; a forced correction-snapshot failure rolls back the subject and attempt change and a later correction succeeds once — concurrent=201,409 attempts 0->1 subjects=4; subjectFail=500/INTERNAL_ERROR rows 0->0 subjects=0; retry=201/HTTP_201 again=409/SUPPLEMENTARY_NOT_ALLOWED attempts=1 subjects=4; corrFail=500/INTERNAL_ERROR subject={\"result_status\":\"PASS\",\"marks_obtained\":\"80.00\"} attempt=PASS corrRows=0->0; corrGood=200/HTTP_200 rows=1 subject={\"result_status\":\"ABSENT\",\"marks_obtained\":null}"
+      ]
+    },
+    "CERT-009": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Certificate issue date before the latest declaration and a future date are both refused CERTIFICATE_DATE_INVALID with no change; equal to the latest declaration and a later non-future date are accepted; for a 2-year trade the latest required declaration (CY2) drives the earliest date; validation uses Asia/Kolkata — beforeLatest=422/CERTIFICATE_DATE_INVALID future(2026-12-23)=422/CERTIFICATE_DATE_INVALID equalLatest=201/HTTP_201 later=201/HTTP_201; multiBefore=422/CERTIFICATE_DATE_INVALID multiEqual=201/HTTP_201; cert2={\"issue_status\":\"ISSUED\",\"issued_on\":\"2026-05-10\"} cert4={\"issue_status\":\"ISSUED\",\"issued_on\":\"2026-03-12\"} cert1={\"issue_status\":\"ISSUED\",\"issued_on\":\"2026-08-01\"}"
+      ]
+    },
+    "CERT-010": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Certificate tracking shows only approved tracking fields (no QR, signature, emblem, logo or authority fields), labels it as a register of externally issued NTCs with distinct draft/NOT_ISSUED vs ISSUED states, and missing authority details stay an open decision (OI-05) instead of invented data — draft=201/HTTP_201 registry=5 keys=id,enrollment_id,full_name,batch_id,batch_code,certificate_type,issue_status,certificate_number,issued_on,remarks,draft_certificate_number,draft_issued_on; issued=NTC7946601264; draft=QA-C2-TRK-0nczl/NOT_ISSUED certNo=null; forbiddenKeys=false forbiddenUi=false wordingOk=true oi05=true"
+      ]
+    },
+    "SIDH-008": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Every accepted portal observation is appended with actor, status, return stage, reference and PRN: DET_UPLOADED, SENT_BACK(DET) by another user, resubmission review history, DET_UPLOADED and SIDH_VERIFIED; earlier entries stay unchanged, replayed or invalid transitions add no false success entry and timestamps are present — created=201/HTTP_201 id=24 approved=200/HTTP_200; p1=200/HTTP_200 p2=200/HTTP_200 resub=200/HTTP_200 p3=200/HTTP_200 p4=200/HTTP_200; portalHist=[[\"DET_UPLOADED\",\"\",\"QA-REF-8-0nczl-DET1\",\"\",\"qaprincipal\"],[\"SENT_BACK\",\"DET\",\"QA-REF-8-0nczl-SB\",\"\",\"admin_9948f3b0\"],[\"DET_UPLOADED\",\"\",\"QA-REF-8-0nczl-DET2\",\"\",\"qaprincipal\"],[\"SIDH_VERIFIED\",\"\",\"QA-REF-8-0nczl-VER\",\"QAPRN80NCZL\",\"admin_9948f3b0\"]]; reviewHist=null->PENDING:null:qaprincipal | PENDING->APPROVED:null:qaprincipal; replay=409/INVALID_PORTAL_TRANSITION badStage=422/RETURN_STAGE_REQUIRED historyLen=4->4"
+      ]
+    },
+    "SIDH-011": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Add email records a valid unique email on a pre-upload admission, clears the missing-email pending item, writes one audit row and leaves enrollment/fee state unchanged; invalid format is 422, a duplicate email is refused, and after DET upload the action is refused OFFICIAL_ADMISSION_LOCKED — badFormat=422/VALIDATION_FAILED valid=200/HTTP_200 email13=qa.email13.0nczl@test.local audit+1; pending13=1->0 (beforeCount=1); duplicate=409/EMAIL_IN_USE email17=null locked=409/OFFICIAL_ADMISSION_LOCKED email14=documents226093358@test.local; enrollment/fees unchanged=true"
+      ]
+    },
+    "SIDH-013": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS A legacy SENT_BACK row without a recorded source is stored and shown as UNKNOWN (never guessed DET/SIDH) and remains readable; a new SENT_BACK without a source is refused RETURN_STAGE_REQUIRED and neither guesses nor overwrites the return stage — legacy: detail=200/stage=UNKNOWN historyRow=UNKNOWN/SENT_BACK db=UNKNOWN; newWithoutStage: det=200/HTTP_200 sentBack=422/RETURN_STAGE_REQUIRED admission=[{\"portal_status\":\"DET_UPLOADED\",\"portal_return_stage\":null,\"portal_reference\":\"QA-13-DET-0nczl\"}] history=[{\"portal_status\":\"DET_UPLOADED\",\"return_stage\":null}]"
+      ]
+    },
+    "SIDH-012": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS The trusted SIDH sync refuses a missing-detail record and an invalid transition/PRN with non-zero exit and no observation, applies a valid observation to the eligible record with the same state, history row and audit as the manual endpoint (actor System sync), and refuses an out-of-scope institute — missingDetails=undefined/HTTP_undefined exit=1 text=Syncing admission with SRN: QASRN110NCZL EMAIL_REQUIRED_FOR_PORTAL: Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account. (SRN Q hist11=1->1; invalid exit=1 text=Syncing admission with SRN: SRN46597734INVALID_PORTAL_TRANSITION: This admission cannot receive the selected portal status. (SRN SRN46597734) hist1=4->4 portal1=SIDH_VERIFIED; noPrnText=Syncing admission with SRN: QASRN130NCZLPRN_REQUIRED: Enter the official PRN for SIDH verification. (SRN QASRN130NCZL); noPrn exit=1 hist13=1->1 prn13=null; syncGood exit=0 out=Syncing admission with SRN: DOC226093358 Updated SRN DOC226093358: portal_status: DET_UPLOADED -> SIDH_VERIFIED, portal_ adm14={\"portal_status\":\"SIDH_VERIFIED\",\"verification_status\":\"VERIFIED\",\"prn\":\"QAPRN140nczl\",\"portal_reference\":\"QA-14-VER-0nczl\"} row={\"event_type\":\"OBSERVED\",\"portal_status\":\"SIDH_VERIFIED\",\"portal_reference\":\"QA-14-VER-0nczl\",\"recorded_by\":null,\"actor\":\"System sync\"} enroll5=ACTIVE audit+1; manual=200/HTTP_200 adm13={\"portal_status\":\"SIDH_VERIFIED\",\"verification_status\":\"VERIFIED\",\"prn\":\"QAPRN13B0NCZL\"} row={\"event_type\":\"OBSERVED\",\"portal_status\":\"SIDH_VERIFIED\",\"portal_reference\":\"QA-13-MAN-0nczl\",\"actor\":\"qaprincipal\"} enroll4=COMPLETED; badScope exit=1"
+      ]
+    },
+    "SIDH-014": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS No SIDH export/upload API or tooling is exposed (route inventory has none and crafted export/upload requests are 404), docs describe manual observation only, the data follows the approved admission fields without a guessed 23rd field or TraineeType mapping, and TraineeType values stay as recorded — routeHasUploadExport=false; crafted=/api/institutes/1/sidh-export=404/NOT_FOUND /api/institutes/1/sidh-upload=404/NOT_FOUND /api/institutes/1/admissions/export=404/NOT_FOUND /api/institutes/1/admissions/upload=404/NOT_FOUND /api/institutes/1/sidh-sync=404/NOT_FOUND; docsManual=true decisionsOpen=true guessedCols=none approvedFields=6 traineeTypes=TRAINEE"
+      ]
+    }
+  },
+  "facts": {}
+}

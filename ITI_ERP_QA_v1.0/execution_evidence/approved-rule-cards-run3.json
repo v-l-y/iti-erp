@@ -1,0 +1,121 @@
+{
+  "executedAt": "2026-12-22T09:51:53.222Z",
+  "database": "iti_erp_test_qa2212u",
+  "ruleCardStatus": "APPROVED BY COMPLIANCE & PRODUCT OWNER (22-Dec-2026; user-supplied register)",
+  "total": 4,
+  "passed": 1,
+  "failed": 3,
+  "facts": {
+    "master": [
+      {
+        "id": 1,
+        "trade_name": "Electrician",
+        "dgt_trade_code": "DGT/1001",
+        "trade_code": "1001",
+        "duration_months": 24,
+        "unit_strength": 20,
+        "entry_qualification": "10th class examination passed with Science and Mathematics",
+        "entry_subjects": "Science and Mathematics",
+        "minimum_age_years": 14,
+        "maximum_age_years": null,
+        "entry_qualification_level": "10TH",
+        "entry_subject_rule": "SCIENCE_MATHEMATICS",
+        "status": "ACTIVE\r"
+      },
+      {
+        "id": 2,
+        "trade_name": "Fitter",
+        "dgt_trade_code": "DGT/1002",
+        "trade_code": "1002",
+        "duration_months": 24,
+        "unit_strength": 20,
+        "entry_qualification": "10th class examination passed with Science and Mathematics",
+        "entry_subjects": "Science and Mathematics",
+        "minimum_age_years": 14,
+        "maximum_age_years": null,
+        "entry_qualification_level": "10TH",
+        "entry_subject_rule": "SCIENCE_MATHEMATICS",
+        "status": "ACTIVE\r"
+      },
+      {
+        "id": 3,
+        "trade_name": "Data Entry Operator",
+        "dgt_trade_code": "DGT/2001",
+        "trade_code": "2001",
+        "duration_months": 6,
+        "unit_strength": 24,
+        "entry_qualification": "10th class examination passed",
+        "entry_subjects": null,
+        "minimum_age_years": 14,
+        "maximum_age_years": null,
+        "entry_qualification_level": "10TH",
+        "entry_subject_rule": "ANY",
+        "status": "ACTIVE"
+      }
+    ],
+    "trainingStart": "2026-08-17",
+    "originalIntakeEnd": "2026-10-15",
+    "maxAgeCase": {
+      "originalMax": "NULL",
+      "status": 422,
+      "code": "TRADE_MAXIMUM_AGE_EXCEEDED"
+    },
+    "adm014Flags": {
+      "bothPass": true,
+      "mathFail": true,
+      "scienceFail": true,
+      "unknownAnswers": true,
+      "missingMarks": true,
+      "otherBasis": true,
+      "appearing": false,
+      "rowDelta": true
+    },
+    "ageCase": {
+      "dob16": "201/200:HTTP_200",
+      "dob17": "422",
+      "dob18": "422/DGT_SESSION_ELIGIBILITY_FAILED",
+      "older": "201/200:HTTP_200",
+      "dob17Id": 0,
+      "dob18Id": 0,
+      "dob16Id": 33
+    },
+    "maxAgePass": true,
+    "adm014": {
+      "bothPass": "201/200:HTTP_200",
+      "mathFail": "422/TRADE_SUBJECTS_NOT_MET",
+      "scienceFail": "422/TRADE_SUBJECTS_NOT_MET",
+      "unknownAnswers": "422/TRADE_SUBJECTS_NOT_MET",
+      "missingMarks": "422/SUBJECT_MARKS_REQUIRED",
+      "otherBasis": "422/TRADE_SUBJECTS_NOT_MET",
+      "appearing": "201/422:RESULT_AWAITED",
+      "beforeCount": 34,
+      "afterCount": 36
+    }
+  },
+  "results": [
+    {
+      "caseId": "CORE-012",
+      "name": "Active QA trade masters match the signed RCARD-02 Option A (CTS 2.0) source matrix; no stale/obsolete code silently drives admissions",
+      "pass": false,
+      "detail": "activeTrades=Electrician, Fitter, Data Entry Operator, mismatches=Data Entry Operator.dgt_trade_code: actual=DGT/2001 expected=DGT/2015 ; Data Entry Operator.trade_code: actual=2001 expected=2015, missing=none"
+    },
+    {
+      "caseId": "ADM-017",
+      "name": "Approved age oracle at 2026-08-17: DOB 2012-08-16 and exact 2012-08-17 pass (>=14 inclusive), 2012-08-18 fails; older control approves",
+      "pass": false,
+      "detail": "DOB2012-08-16=201/200:HTTP_200, DOB2012-08-17=422, DOB2012-08-18=422/DGT_SESSION_ELIGIBILITY_FAILED (expected FAIL), olderControl=201/200:HTTP_200, trainingStart=2026-08-17, signedBoundary=\">=14 inclusive\""
+    },
+    {
+      "caseId": "ADM-014",
+      "name": "Electrician S&M entry matrix: both passed accepted; one failed, unknown answers, missing marks, unsupported OTHER basis and appearing blocked with designated codes",
+      "pass": false,
+      "detail": "flags={\"bothPass\":true,\"mathFail\":true,\"scienceFail\":true,\"unknownAnswers\":true,\"missingMarks\":true,\"otherBasis\":true,\"appearing\":false,\"rowDelta\":true}, bothPassed=201/200:HTTP_200, mathFail=422/TRADE_SUBJECTS_NOT_MET, scienceFail=422/TRADE_SUBJECTS_NOT_MET, unknownAnswers=422/TRADE_SUBJECTS_NOT_MET, missingSubjectMarks=422/SUBJECT_MARKS_REQUIRED, otherBasis=422/TRADE_SUBJECTS_NOT_MET, appearing=201/422:RESULT_AWAITED, admissionCount=34->36, expectedAccepted=2"
+    },
+    {
+      "caseId": "ADM-017",
+      "name": "Optional max-age configuration still refuses an older-than-configured applicant; test max restored",
+      "pass": true,
+      "detail": "{\"originalMax\":\"NULL\",\"status\":422,\"code\":\"TRADE_MAXIMUM_AGE_EXCEEDED\"}"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "executedAt": "2026-12-22T05:17:36.899Z",
+  "database": "iti_erp_test_qa2212j",
+  "total": 5,
+  "passed": 5,
+  "failed": 0,
+  "facts": {
+    "fixtures": {
+      "verified": 1,
+      "det": 14,
+      "ready": 11,
+      "notTracked": 10
+    },
+    "usernameLoginForSecondPrincipal": true
+  },
+  "results": [
+    {
+      "caseId": "SIDH-004",
+      "name": "Portal state machine refuses skip, early return, backward move and invalid status",
+      "pass": true,
+      "detail": "skip=409/INVALID_PORTAL_TRANSITION, earlyReturn=409/INVALID_PORTAL_TRANSITION, backward=409/INVALID_PORTAL_TRANSITION, invalidStatus=422/VALIDATION_FAILED"
+    },
+    {
+      "caseId": "SIDH-002",
+      "name": "Recorded SRN is immutable and cannot be reused on another admission",
+      "pass": true,
+      "detail": "change=409/OFFICIAL_SRN_LOCKED, reuse=409/SRN_IN_USE, readyUploadWithUniqueSrn=200, newSrn=QAC3848AFFDET"
+    },
+    {
+      "caseId": "SIDH-006",
+      "name": "PRN mandatory for verification, unique, immutable, and activates only the verified enrollment",
+      "pass": true,
+      "detail": "noPrn=422/VALIDATION_FAILED, verify=200, enrollment=ACTIVE, reuse=409/PRN_CONFLICT, change=409/OFFICIAL_PRN_LOCKED, readyStill=DET_UPLOADED/NULL"
+    },
+    {
+      "caseId": "AUTH-015",
+      "name": "Operation grant without view is denied; role/name alone grants no domain access; permissions restored",
+      "pass": true,
+      "detail": "adminMembership=2, manageWithoutView=403, rolePlusInstituteView=403/institute.view, restoredPermissions=9"
+    },
+    {
+      "caseId": "CORE-010",
+      "name": "MIS code format validated on bootstrap, valid code accepted and read-only on edit",
+      "pass": true,
+      "detail": "badFormat=422/VALIDATION_FAILED, validBootstrap=201, editMIS=422/MIS_CODE_READ_ONLY, usernameLogin=ok"
+    }
+  ]
+}

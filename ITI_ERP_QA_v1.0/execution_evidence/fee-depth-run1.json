@@ -1,0 +1,110 @@
+{
+  "executedAt": "2026-12-22T04:56:28.878Z",
+  "database": "iti_erp_test_qa2212g",
+  "total": 14,
+  "passed": 14,
+  "failed": 0,
+  "facts": {
+    "database": "iti_erp_test_qa2212g",
+    "principalId": 1,
+    "adminId": 2,
+    "accountId": 3,
+    "chargeA": 5,
+    "chargeB": 6,
+    "drawerId": 3,
+    "partialPaymentId": 4,
+    "partialReceipt": "RCT/TEST001/2026-27/000004",
+    "waiverAccountId": 4,
+    "dynamic": {
+      "accountId": 3,
+      "waiverAcctId": 4,
+      "revAcctId": 1
+    }
+  },
+  "results": [
+    {
+      "caseId": "FEE-006",
+      "name": "Approval account is pinned to applicable fee structure and charges",
+      "pass": true,
+      "detail": "account=3, structure=1, version=1, balance=2000.00, charges=2"
+    },
+    {
+      "caseId": "FEE-009",
+      "name": "Partial cash payment posts allocation/receipt/ledger/due date and drawer inflow",
+      "pass": true,
+      "detail": "pay=201, receipt=RCT/TEST001/2026-27/000004, balance=1500.00, due=2027-01-15, paidA=500.00, ledger=true, dueHistory=true, drawerIn=true"
+    },
+    {
+      "caseId": "FEE-011",
+      "name": "Idempotent replay succeeds once; same key with changed payload conflicts",
+      "pass": true,
+      "detail": "replay=200/replayed=true, changed=409/IDEMPOTENCY_CONFLICT, payments=1, receipts=1"
+    },
+    {
+      "caseId": "FEE-012",
+      "name": "Overpayment, allocation-sum mismatch and charge over-allocation are refused with no side effect",
+      "pass": true,
+      "detail": "overTotal=422/PAYMENT_VALIDATION_FAILED, mismatch=422/PAYMENT_VALIDATION_FAILED, overCharge=422/PAYMENT_VALIDATION_FAILED, balance=1500.00, payments=1"
+    },
+    {
+      "caseId": "FEE-013",
+      "name": "Final payment clears due date and records SETTLEMENT",
+      "pass": true,
+      "detail": "pay=201, balance=0.00, due=null, settlementHistory=true"
+    },
+    {
+      "caseId": "FEE-019",
+      "name": "Credit adjustment posts approved orientation/cap; Admin cannot approve; cap exceeded refused",
+      "pass": true,
+      "detail": "request=201, adminApprove=403, principalApprove=200, balance=-500.00, adjustedB=-500.00, overCapRequest=201, overCapDecision=409/ADJUSTMENT_EXCEEDS_BALANCE"
+    },
+    {
+      "caseId": "FEE-023",
+      "name": "Refund bounded by verified credit; approval gated; ledger/drawer post only on pay; duplicate pay refused",
+      "pass": true,
+      "detail": "overCredit=409/REFUND_CREDIT_EXCEEDED, adminApprove=403, principalApprove=200, pay=200, balanceBefore=-500.00, balanceAfter=0.00, ledgerRefund=true, drawerOut=true, status=PAID, repay=409/REFUND_STATE_INVALID"
+    },
+    {
+      "caseId": "FEE-025",
+      "name": "Drawer movements/formula and Principal manual adjustment with reason reconcile to expected cash",
+      "pass": true,
+      "detail": "opening=500.00, expectedFormula=2025.00, movements=ADJUSTMENT_IN:25.00,REFUND_OUT:500.00,PAYMENT_IN:1500.00,PAYMENT_IN:500.00"
+    },
+    {
+      "caseId": "FEE-026",
+      "name": "Drawer close requires difference note, records actual/difference and blocks closed drawer",
+      "pass": true,
+      "detail": "noNote=422/DRAWER_REASON_REQUIRED, close=200/expected=2025.00/diff=-5.00, rowStatus=CLOSED, reclose=404/DRAWER_NOT_OPEN"
+    },
+    {
+      "caseId": "FEE-017",
+      "name": "Whole-account waiver capped at unpaid total and split proportionally across heads",
+      "pass": true,
+      "detail": "over=422/WAIVER_VALIDATION_FAILED, request=201, balance=1000.00, waived=500.00+500.00"
+    },
+    {
+      "caseId": "FEE-018",
+      "name": "Waiver approval needs Principal+fees.approve and supplies due date when balance remains",
+      "pass": true,
+      "detail": "adminApprove=403, noDue=422/NEXT_DUE_DATE_REQUIRED, unchangedAfterNoDue=2000.00, withDue=200, due=2027-02-01"
+    },
+    {
+      "caseId": "FEE-020",
+      "name": "Non-cash reversal executes once, voids receipt, restores due balance and blocks re-execution",
+      "pass": true,
+      "detail": "request=201, approve=200, execute=200, balance=1980.00, payment=REVERSED, receipt=VOID, secondExecute=409/REVERSAL_STATE_INVALID"
+    },
+    {
+      "caseId": "FEE-026",
+      "name": "Closed/missing drawer refuses cash payment atomically",
+      "pass": true,
+      "detail": "cashAttempt=409/CASH_DRAWER_REQUIRED, balanceBefore=1980.00, balanceAfter=1980.00"
+    },
+    {
+      "caseId": "FEE-034",
+      "name": "Concurrent payments cannot overdraw: one succeeds, one safely refused, ledger matches",
+      "pass": true,
+      "detail": "startingBalance=1980.00, statuses=201/422, errors=PAYMENT_VALIDATION_FAILED, endingBalance=980.00, expected=980.00"
+    }
+  ]
+}

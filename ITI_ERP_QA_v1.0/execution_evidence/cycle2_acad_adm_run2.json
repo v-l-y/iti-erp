@@ -1,0 +1,566 @@
+{
+  "group": "acad_adm",
+  "database": "iti_erp_test_qa2212zacad",
+  "apiBase": "http://127.0.0.1:8122",
+  "secondApiBase": "http://127.0.0.1:18225",
+  "generatedAt": "2026-12-22T19:43:08.376Z",
+  "checks": [
+    {
+      "caseId": "ACA-001",
+      "name": "API read shows session 2026 stored once with exact official code 82026 (not derived)",
+      "pass": true,
+      "detail": "status=200, rows2026=[{\"id\":2,\"session_year\":2026,\"session_code\":\"82026\"}]"
+    },
+    {
+      "caseId": "ACA-001",
+      "name": "Duplicate year (new code) and duplicate code (new year) are refused by CLI and create nothing",
+      "pass": true,
+      "detail": "dupYear exit=1 err=\"Academic Session: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '2026' for key 'uq_academic_sess\"; dupCode exit=1 err=\"Academic Session: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '82026' for key 'uq_academic_ses\"; rows=1"
+    },
+    {
+      "caseId": "ACA-001",
+      "name": "DB unique key also refuses a duplicate session year (direct SQL insert fails)",
+      "pass": true,
+      "detail": "exit=1, stderr=ERROR 1062 (23000) at line 1: Duplicate entry '2026' for key 'uq_academic_session_year'"
+    },
+    {
+      "caseId": "ACA-001",
+      "name": "A new session stores the supplied official code verbatim (no code generated from the year) and API returns it read-only",
+      "pass": true,
+      "detail": "create exit=0 stdout=\"Created Academic Session ID 6: 2027 / AUTO2027X\"; apiRow={\"id\":6,\"session_year\":2027,\"session_code\":\"AUTO2027X\"}"
+    },
+    {
+      "caseId": "ACA-002",
+      "name": "Principal reads sessions/intakes/date history with institute.view (HTTP 200 arrays; CLI-created rows visible)",
+      "pass": true,
+      "detail": "sessions=200/4, intakes=200/5, history=200/2"
+    },
+    {
+      "caseId": "ACA-002",
+      "name": "Every HTTP create/update/status/delete attempt on sessions/intakes/history is rejected (403/404/405) and the stored calendar data is byte-identical afterwards",
+      "pass": true,
+      "detail": "before==after=true; POST /academic-sessions -> 405/METHOD_NOT_ALLOWED | PUT /academic-sessions -> 405/METHOD_NOT_ALLOWED | PATCH /academic-sessions/2 -> 404/NOT_FOUND | DELETE /academic-sessions/2 -> 404/NOT_FOUND | POST /academic-intakes -> 405/METHOD_NOT_ALLOWED | PUT /academic-intakes/2 -> 404/NOT_FOUND | PATCH /academic-intakes/2/status -> 404/NOT_FOUND | POST /academic-intakes/2/update -> 404/NOT_FOUND | POST /academic-intakes/2/status -> 404/NOT_FOUND | DELETE /academic-intakes/2 -> 404/NOT_FOUND | POST /academic-intake-date-history -> 405/METHOD_NOT_ALLOWED"
+    },
+    {
+      "caseId": "ACA-003",
+      "name": "REGULAR, BATCH_I and BATCH_II all coexist for the same session (three distinct patterns created via CLI)",
+      "pass": true,
+      "detail": "cli={\"REGULAR\":{\"exit\":0,\"out\":\"Created academic intake ID 6\",\"err\":\"\"},\"BATCH_I\":{\"exit\":0,\"out\":\"Created academic intake ID 7\",\"err\":\"\"},\"BATCH_II\":{\"exit\":0,\"out\":\"Created academic intake ID 8\",\"err\":\"\"}}; patterns=REGULAR,BATCH_I,BATCH_II"
+    },
+    {
+      "caseId": "ACA-003",
+      "name": "A duplicate REGULAR intake for the same session is refused (CLI error; still exactly one row)",
+      "pass": true,
+      "detail": "exit=1 stderr=\"SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '7-REGULAR' for key 'uq_academic_intake_session_pattern'\" count=1"
+    },
+    {
+      "caseId": "ACA-003",
+      "name": "An arbitrary/invalid training pattern is rejected and no row is created",
+      "pass": true,
+      "detail": "exit=1 stderr=\"Academic Intake master (trusted developer CLI)\r\n\r\n  php backend/bin/academic-intake.php list\r\n  php \" total2028=3"
+    },
+    {
+      "caseId": "ACA-004",
+      "name": "Each blank required field / malformed date is refused by the CLI, naming the problem, and no intake row is created",
+      "pass": true,
+      "detail": "before/after=8/8; blank order reference:exit1(Order reference must be 1-255 bytes.) | blank admission end:exit1(Invalid date; use YYYY-MM-DD.) | blank training start:exit1(Invalid date; use YYYY-MM-DD.) | blank training end:exit1(Invalid date; use YYYY-MM-DD.) | blank session year:exit1(Academic Intake master (trusted developer CLI)\r\n\r\n  php backend/bin/academic-intake.php list\r\n  php backend/bi) | blank pattern:exit1(Academic Intake master (trusted developer CLI)\r\n\r\n  php backend/bin/academic-intake.php list\r\n  php backend/bi) | missing order reference argument:exit1(Academic Intake master (trusted developer CLI)\r\n\r\n  php backend/bin/academic-intake.php list\r\n  php backend/bi) | malformed date 2030-02-30:exit1(Invalid date; use YYYY-MM-DD.) | malformed date 29-05-2030:exit1(Invalid date; use YYYY-MM-DD.) | malformed date 2030-5-29:exit1(Invalid date; use YYYY-MM-DD.)"
+    },
+    {
+      "caseId": "ACA-004",
+      "name": "Valid intake stores the official order reference and every date exactly; timestamps are generated by the system (not passed in)",
+      "pass": true,
+      "detail": "exit=0; api={\"id\":10,\"dgt_session\":2029,\"dgt_session_code\":\"82029\",\"academic_session_id\":8,\"training_pattern\":\"REGULAR\",\"training_pattern_label\":\"One & Two Year Trades\",\"admission_start_date\":\"2029-08-01\",\"admission_end_date\":\"2029-10-15\",\"training_start_date\":\"2029-08-17\",\"training_period_end_date\":\"2030-05-29\",\"expected_aitt_period\":\"June/July 2030\",\"status\":\"PLANNED\",\"source_order_reference\":\"DGT-CTS-2029-REG-ORDER-004\"}; dbTimestamps=2026-12-23 01:12:40 / 2026-12-23 01:12:40; nowUtc=2026-12-23 01:12:40; ageMin=0.00"
+    },
+    {
+      "caseId": "ACA-006",
+      "name": "An intake whose training period exceeds one year is refused on create (nothing stored)",
+      "pass": true,
+      "detail": "exit=1 stderr=\"Training period end must be within one year of its start: enter the end of this course year (for example 29 May), not the end of a two-year trade.\" rows=0"
+    },
+    {
+      "caseId": "ACA-006",
+      "name": "A valid one-year span is accepted on create (exact +1 calendar year boundary) and stored exactly",
+      "pass": true,
+      "detail": "exit=0 err=\"\" row=11/2029-09-01/2030-09-01"
+    },
+    {
+      "caseId": "ACA-006",
+      "name": "An over-length update is refused and the intake row and history are unchanged",
+      "pass": true,
+      "detail": "exit=1 stderr=\"Training period end must be within one year of its start: enter the end of this course year (for example 29 May), not the end of a two-year trade.\" unchanged=true"
+    },
+    {
+      "caseId": "ACA-006",
+      "name": "Read-only schema preflight reports the legacy over-length intake by id and leaves the row byte-identical (exit 2, DATA CHECK)",
+      "pass": true,
+      "detail": "legacyId=12, preflightExit=2, unchanged=true, line=[DATA CHECK] academic intakes span one course-year calendar: intake 12 trains 2030-08-17 to 2032-05-29 (longer than one year) (correct with academic-intake.php update and the DGT order reference)"
+    },
+    {
+      "caseId": "ACA-008",
+      "name": "A PLANNED intake cannot seed a batch: refusal is INTAKE_NOT_ACTIVE (422) and no batch row is created",
+      "pass": true,
+      "detail": "status=422/INTAKE_NOT_ACTIVE rows=0 msg=Select an active academic intake."
+    },
+    {
+      "caseId": "ACA-008",
+      "name": "After the CLI activates the intake (with reason), the same create succeeds (201) and generates the batch code",
+      "pass": true,
+      "detail": "activate exit=0; retry=201 {\"id\":4,\"batch_code\":\"2015-U40-S1-2028-I\"}"
+    },
+    {
+      "caseId": "ACA-008",
+      "name": "A COMPLETED intake cannot seed a new batch either: INTAKE_NOT_ACTIVE and no extra row",
+      "pass": true,
+      "detail": "complete exit=0; create=422/INTAKE_NOT_ACTIVE; batches=1"
+    },
+    {
+      "caseId": "ACA-008",
+      "name": "The existing batch remains readable under the COMPLETED intake (intake_status COMPLETED, course year intact)",
+      "pass": true,
+      "detail": "batch={\"id\":4,\"code\":\"2015-U40-S1-2028-I\",\"intake_status\":\"COMPLETED\",\"admission_status\":\"Open\"}; cy={\"id\":5,\"intake\":7,\"start\":\"2028-09-01\"}"
+    },
+    {
+      "caseId": "ACA-008",
+      "name": "Status changes are recorded in intake history with the reason, the actor (Trusted operator) and a timestamp",
+      "pass": true,
+      "detail": "active={\"reason\":\"Status PLANNED -> ACTIVE: QA-C2: admissions opened per DGT order\",\"by\":\"Trusted operator\",\"at\":\"2026-12-22 19:42:49\"}; complete={\"reason\":\"Status ACTIVE -> COMPLETED: QA-C2: batch calendar completed\",\"by\":\"Trusted operator\",\"at\":\"2026-12-22 19:42:49\"}"
+    },
+    {
+      "caseId": "ACA-010",
+      "name": "Batch code is generated by the server (a client-supplied batch_code is ignored) and stored exactly as returned",
+      "pass": true,
+      "detail": "status=201 body={\"id\":5,\"batch_code\":\"2015-U40-S1-2026-I\"} stored=2015-U40-S1-2026-I"
+    },
+    {
+      "caseId": "ACA-010",
+      "name": "Repeating the identical batch returns 409 BATCH_EXISTS, no second row, and the code is not burned or duplicated",
+      "pass": true,
+      "detail": "repeat=409/BATCH_EXISTS; rowsWithCode=1; batches before/after=4/5"
+    },
+    {
+      "caseId": "ACA-010",
+      "name": "Two valid parallel creates on distinct eligible ITSUs (two API processes, one DB) both commit with distinct, unique generated codes",
+      "pass": true,
+      "detail": "A=201/2015-U1-S2-2026-I; B=201/2015-U1-S3-2026-I; rows=4\t2015-U1-S2-2026-I\r, 5\t2015-U1-S3-2026-I"
+    },
+    {
+      "caseId": "ACA-010",
+      "name": "Two identical concurrent creates serialize to one 201 and one 409 BATCH_EXISTS: one row only, one course-year plan, no orphan rows",
+      "pass": true,
+      "detail": "attempts=201/HTTP_201 + 409/BATCH_EXISTS; rows=1; winnerCY=1; orphanCY=0"
+    },
+    {
+      "caseId": "ACA-015",
+      "name": "A valid edit stores the new dates and a MANUAL history row with before/after, intake links, reason, actor and timestamp",
+      "pass": true,
+      "detail": "edit=200 row=2027-06-01..2028-05-20; history={\"id\":\"10\",\"institute_id\":\"1\",\"batch_course_year_id\":\"3\",\"previous_academic_intake_id\":\"NULL\",\"new_academic_intake_id\":\"NULL\",\"previous_training_start_date\":\"2027-05-30\",\"previous_expected_end_date\":\"2028-05-29\",\"new_training_start_date\":\"2027-06-01\",\"new_expected_end_date\":\"2028-05-20\",\"previous_planning_status\":\"PLANNED\",\"new_planning_status\":\"PLANNED\",\"change_reason\":\"QA-C2 valid date revision\",\"change_source\":\"MANUAL\",\"changed_by\":\"1\",\"changed_at\":\"2026-12-23 01:12:52\",\"undefined\":\"qaprincipal\"}; hist 2->3"
+    },
+    {
+      "caseId": "ACA-015",
+      "name": "Missing reason, bad status, invalid chronology, cleared confirmed dates and calendar replacement are refused with stable codes and no overwrite or history loss",
+      "pass": true,
+      "detail": "missingReason=422/VALIDATION_FAILED, endBeforeStart=422/VALIDATION_FAILED, badStatus=422/VALIDATION_FAILED, badChronology=422/COURSE_YEAR_SEQUENCE_INVALID, datesRequired=422/COURSE_YEAR_DATES_REQUIRED, intakeSwap=422/COURSE_YEAR_INTAKE_MISMATCH, unchanged=true"
+    },
+    {
+      "caseId": "ACA-016",
+      "name": "Untouched PLANNED/NULL/no-manual-history Second Year is linked to the activated calendar and initialized with its dates and AUTO_DATES history",
+      "pass": true,
+      "detail": "activate exit=0 ; batchA row before=[NULL/NULL/PLANNED/13] after=[2027-08-17\t2028-05-29\tPLANNED\t13] history=[[\"AUTO_CREATE\",\"NULL\",\"NULL\",\"NULL\",\"NULL\"],[\"AUTO_DATES\",\"NULL\",\"NULL\",\"2027-08-17\",\"2028-05-29\"]]"
+    },
+    {
+      "caseId": "ACA-016",
+      "name": "A manually dated Second Year is never overwritten by the activation and keeps its manual history",
+      "pass": true,
+      "detail": "manual=200; batchB row before=[NULL/NULL/PLANNED/13] after=[2027-06-01\t2028-04-30\tPLANNED\t13] history=[[\"AUTO_CREATE\",\"NULL\",\"NULL\",\"NULL\",\"NULL\"],[\"MANUAL\",\"NULL\",\"NULL\",\"2027-06-01\",\"2028-04-30\"]]"
+    },
+    {
+      "caseId": "ACA-018",
+      "name": "On the IST closing date the batch reads Open and a valid admission dated today (IST) is accepted; the next IST day it reads Closed and the same admission is refused ADMISSION_CLOSED",
+      "pass": true,
+      "detail": "IST today=2026-12-23: status=Open, save=201/HTTP_201; future(2026-12-24)=422/INVALID_ADMISSION_DATE; after end=2026-12-22: status=Closed, save=409/ADMISSION_CLOSED"
+    },
+    {
+      "caseId": "ACA-018",
+      "name": "The saved admission stores the chosen IST calendar date as admitted_on and server timestamps stay consistent (stored UTC, current)",
+      "pass": true,
+      "detail": "detail=200 admitted_on=2026-12-23 expected=2026-12-23"
+    },
+    {
+      "caseId": "ADM-004",
+      "name": "Allowed names with en dash/hyphen/apostrophe/full stop and a 6-9 leading 10-digit mobile with a 6-digit PIN are accepted; malformed names, mobiles (+91, leading 0, 9 digits, 5/other starts), father name digits and 5/7-digit/non-digit/zero-leading PINs are rejected with field-specific 422 errors, no record is created, and the error does not echo unrelated sensitive values",
+      "pass": true,
+      "detail": "valid=201/HTTP_201; rejected=13/13 badFather=422/father_guardian_name; admissions 24->25; leak=422 noLeak=true"
+    },
+    {
+      "caseId": "ADM-007",
+      "name": "APAAR without affirmative separate consent (absent or false) is refused with a field error and nothing persists; valid APAAR with consent saves and the generated checklist adds the signed APAAR consent form; an admission without APAAR (and a consent-only submission) saves normally with no APAAR stored and no dependency on APAAR",
+      "pass": true,
+      "detail": "noConsent=422/apaar_id falseConsent=422; count 25->25; good=201 apaar=123456789012/1; noApaar=201 apaar=null/null; consentOnly=201 apaar=null/null; checklist=true"
+    },
+    {
+      "caseId": "ADM-011",
+      "name": "Correspondence same as permanent saves without duplicate fields (correspondence columns stay empty); same=false preserves its own supplied correspondence fields; malformed permanent or correspondence PIN is refused with a field-specific 422; a wholly omitted optional address saves with empty address fields; the form hides duplicate correspondence fields when same and print never shows blank fields as verified facts",
+      "pass": true,
+      "detail": "same=201 corr=1/null; diff=201 corr=9 Other Rd/823001; badPermPin=422/perm_pin_code badCorrPin=422/corr_pin_code; absent=201 perm=null/null; sameHides=true noFabrication=true"
+    },
+    {
+      "caseId": "ADM-023",
+      "name": "Return/correction, rejection, withdrawal and cancellation without a note are refused with a field error while approval is allowed without a note; with a note statuses move correctly, resubmission returns CORRECTION_REQUIRED to PENDING, review history preserves reasons/actors/times, and an unsupported transition from a final status is rejected",
+      "pass": true,
+      "detail": "retNo=422/VALIDATION_FAILED retOk=200 resub=200 d1=PENDING h1=2->3; rejNo=422 rejOk=200 inv=409/INVALID_ADMISSION_TRANSITION; approveNoNote=200 again=409/INVALID_ADMISSION_TRANSITION; enrollments=[{\"status\":\"WITHDRAWN\",\"noReason\":422,\"withReason\":200,\"row\":\"WITHDRAWN\"},{\"status\":\"CANCELLED\",\"noReason\":422,\"withReason\":200,\"row\":\"CANCELLED\"}]; withdrawNo=422 with=200 d4=WITHDRAWN; historyOk=true"
+    },
+    {
+      "caseId": "ADM-027",
+      "name": "Re-admission with reuse_student_id reuses the existing trainee identity and keeps the ended enrollment history; the picker prefills identity from the chosen admission without clearing the selected batch on clear; a second live admission for the same trainee is refused explicitly; a different person reusing the existing trainee mobile gets MOBILE_IN_USE with no new student created or auto-merged",
+      "pass": true,
+      "detail": "A=201 sid=36 appr=200/undefined end=200; B=201 student=36 history 1->1; dup=409/STUDENT_ADMISSION_EXISTS; otherPerson=409/MOBILE_IN_USE students 36->36; picker=true"
+    },
+    {
+      "caseId": "ADM-031",
+      "name": "Print contains the full nine sections with values matching the saved payload (long values included) and a document checklist generated from actual answers (EWS, domicile, PwD, other quota, APAAR consent, medical, TC); SIDH review fields follow the Annexure-II order with portal observation separate from local approval; a partial application shows pending/not-recorded labels and never fabricates blank values",
+      "pass": true,
+      "detail": "full=201/HTTP_201 msg= sections=true docs=true values=true; partial=201 noFabricate=true; sidhOrder=true separate=true"
+    },
+    {
+      "caseId": "ADM-032",
+      "name": "The batch picker lists only open, active, affiliated, eligible, vacant batches on the frontend filter and exposes the closed/full block reasons; the server rejects a foreign batch, an inactive batch, a full batch (SEAT_CAPACITY_REACHED) and a closed intake (ADMISSION_CLOSED) with no record created",
+      "pass": true,
+      "detail": "rows=10 picker=true; foreign=422/BATCH_NOT_READY inactive=422/BATCH_NOT_READY full=409/SEAT_CAPACITY_REACHED closed=409/ADMISSION_CLOSED"
+    },
+    {
+      "caseId": "ADM-033",
+      "name": "Checklist adds PwD/category/EWS/domicile/TC/previous-training/other items only from actual answers and changes consistently; inapplicable EWS, domicile, medical and previous-training certificate details are cleared rather than orphaned; certificate issue dates after the admission date are refused for EWS/residential/TC/medical while equal dates save; optional certificate details do not block save or approval and print correctly",
+      "pass": true,
+      "detail": "ewsGood=201 ewsDocs=true; late: ews=422/ews_certificate_issue_date res=422/residential_certificate_issue_date tc=422/tc_certificate_issue_date med=422/medical_certificate_issue_date; orphan=201 cleared=true; plain=201 approve=200 docs=true"
+    },
+    {
+      "caseId": "ADM-034",
+      "name": "Editable PENDING/CORRECTION_REQUIRED/SENT_BACK admissions without PRN show accurate pending labels and a count equal to the missing details; completing the missing items through resubmission reduces the count to zero; DET_UPLOADED, SIDH_VERIFIED and ended-enrollment admissions read as complete (zero pending) and do not invite edits",
+      "pass": true,
+      "detail": "A before=2/2 edit=200 after=0 appr=200/undefined det=200/HTTP_200 pDet=0 ver=200/HTTP_200 pVer=0; corr=2/2 sb=2/2; ended=0/0"
+    },
+    {
+      "caseId": "ADM-036",
+      "name": "A second admission for the same trainee while a live enrollment exists is refused STUDENT_ADMISSION_EXISTS; after the enrollment is ended a legitimate re-admission is accepted; two simultaneous create attempts yield exactly one success and one conflict with no orphan fee accounts; the successful admission approves to exactly one live enrollment; an eligible different program is accepted after the first enrollment ends",
+      "pass": true,
+      "detail": "A=201/200 live=1 end=200; B=201 dup=409/STUDENT_ADMISSION_EXISTS appr=200 live=1 end=200; race=201,409 pending=1 fees 2->2 appr=200/undefined live=1; otherProgram=201/HTTP_201 live=0"
+    },
+    {
+      "caseId": "ADM-037",
+      "name": "Long-form validation errors keep the entered form values and produce a visible error summary whose count matches highlighted fields, associate each error to its field with readable text and aria-invalid, focus/scroll to the first error or summary, block double submission while a save is pending, and warn before closing an unsaved draft",
+      "pass": true,
+      "detail": "errorsKept=true countMatches=true focusFirst=true associated=true discardWarn=true noDoublePost=true"
+    }
+  ],
+  "summary": {
+    "total": 41,
+    "passed": 41,
+    "failed": 0
+  },
+  "cases": {
+    "ACA-001": {
+      "pass": true,
+      "checks": 4,
+      "failed": 0,
+      "names": [
+        "API read shows session 2026 stored once with exact official code 82026 (not derived)",
+        "Duplicate year (new code) and duplicate code (new year) are refused by CLI and create nothing",
+        "DB unique key also refuses a duplicate session year (direct SQL insert fails)",
+        "A new session stores the supplied official code verbatim (no code generated from the year) and API returns it read-only"
+      ],
+      "evidence": [
+        "status=200, rows2026=[{\"id\":2,\"session_year\":2026,\"session_code\":\"82026\"}]",
+        "dupYear exit=1 err=\"Academic Session: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '2026' for key 'uq_academic_sess\"; dupCode exit=1 err=\"Academic Session: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '82026' for key 'uq_academic_ses\"; rows=1",
+        "exit=1, stderr=ERROR 1062 (23000) at line 1: Duplicate entry '2026' for key 'uq_academic_session_year'",
+        "create exit=0 stdout=\"Created Academic Session ID 6: 2027 / AUTO2027X\"; apiRow={\"id\":6,\"session_year\":2027,\"session_code\":\"AUTO2027X\"}"
+      ]
+    },
+    "ACA-002": {
+      "pass": true,
+      "checks": 2,
+      "failed": 0,
+      "names": [
+        "Principal reads sessions/intakes/date history with institute.view (HTTP 200 arrays; CLI-created rows visible)",
+        "Every HTTP create/update/status/delete attempt on sessions/intakes/history is rejected (403/404/405) and the stored calendar data is byte-identical afterwards"
+      ],
+      "evidence": [
+        "sessions=200/4, intakes=200/5, history=200/2",
+        "before==after=true; POST /academic-sessions -> 405/METHOD_NOT_ALLOWED | PUT /academic-sessions -> 405/METHOD_NOT_ALLOWED | PATCH /academic-sessions/2 -> 404/NOT_FOUND | DELETE /academic-sessions/2 -> 404/NOT_FOUND | POST /academic-intakes -> 405/METHOD_NOT_ALLOWED | PUT /academic-intakes/2 -> 404/NOT_FOUND | PATCH /academic-intakes/2/status -> 404/NOT_FOUND | POST /academic-intakes/2/update -> 404/NOT_FOUND | POST /academic-intakes/2/status -> 404/NOT_FOUND | DELETE /academic-intakes/2 -> 404/NOT_FOUND | POST /academic-intake-date-history -> 405/METHOD_NOT_ALLOWED"
+      ]
+    },
+    "ACA-003": {
+      "pass": true,
+      "checks": 3,
+      "failed": 0,
+      "names": [
+        "REGULAR, BATCH_I and BATCH_II all coexist for the same session (three distinct patterns created via CLI)",
+        "A duplicate REGULAR intake for the same session is refused (CLI error; still exactly one row)",
+        "An arbitrary/invalid training pattern is rejected and no row is created"
+      ],
+      "evidence": [
+        "cli={\"REGULAR\":{\"exit\":0,\"out\":\"Created academic intake ID 6\",\"err\":\"\"},\"BATCH_I\":{\"exit\":0,\"out\":\"Created academic intake ID 7\",\"err\":\"\"},\"BATCH_II\":{\"exit\":0,\"out\":\"Created academic intake ID 8\",\"err\":\"\"}}; patterns=REGULAR,BATCH_I,BATCH_II",
+        "exit=1 stderr=\"SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '7-REGULAR' for key 'uq_academic_intake_session_pattern'\" count=1",
+        "exit=1 stderr=\"Academic Intake master (trusted developer CLI)\r\n\r\n  php backend/bin/academic-intake.php list\r\n  php \" total2028=3"
+      ]
+    },
+    "ACA-004": {
+      "pass": true,
+      "checks": 2,
+      "failed": 0,
+      "names": [
+        "Each blank required field / malformed date is refused by the CLI, naming the problem, and no intake row is created",
+        "Valid intake stores the official order reference and every date exactly; timestamps are generated by the system (not passed in)"
+      ],
+      "evidence": [
+        "before/after=8/8; blank order reference:exit1(Order reference must be 1-255 bytes.) | blank admission end:exit1(Invalid date; use YYYY-MM-DD.) | blank training start:exit1(Invalid date; use YYYY-MM-DD.) | blank training end:exit1(Invalid date; use YYYY-MM-DD.) | blank session year:exit1(Academic Intake master (trusted developer CLI)\r\n\r\n  php backend/bin/academic-intake.php list\r\n  php backend/bi) | blank pattern:exit1(Academic Intake master (trusted developer CLI)\r\n\r\n  php backend/bin/academic-intake.php list\r\n  php backend/bi) | missing order reference argument:exit1(Academic Intake master (t",
+        "exit=0; api={\"id\":10,\"dgt_session\":2029,\"dgt_session_code\":\"82029\",\"academic_session_id\":8,\"training_pattern\":\"REGULAR\",\"training_pattern_label\":\"One & Two Year Trades\",\"admission_start_date\":\"2029-08-01\",\"admission_end_date\":\"2029-10-15\",\"training_start_date\":\"2029-08-17\",\"training_period_end_date\":\"2030-05-29\",\"expected_aitt_period\":\"June/July 2030\",\"status\":\"PLANNED\",\"source_order_reference\":\"DGT-CTS-2029-REG-ORDER-004\"}; dbTimestamps=2026-12-23 01:12:40 / 2026-12-23 01:12:40; nowUtc=2026-12-23 01:12:40; ageMin=0.00"
+      ]
+    },
+    "ACA-006": {
+      "pass": true,
+      "checks": 4,
+      "failed": 0,
+      "names": [
+        "An intake whose training period exceeds one year is refused on create (nothing stored)",
+        "A valid one-year span is accepted on create (exact +1 calendar year boundary) and stored exactly",
+        "An over-length update is refused and the intake row and history are unchanged",
+        "Read-only schema preflight reports the legacy over-length intake by id and leaves the row byte-identical (exit 2, DATA CHECK)"
+      ],
+      "evidence": [
+        "exit=1 stderr=\"Training period end must be within one year of its start: enter the end of this course year (for example 29 May), not the end of a two-year trade.\" rows=0",
+        "exit=0 err=\"\" row=11/2029-09-01/2030-09-01",
+        "exit=1 stderr=\"Training period end must be within one year of its start: enter the end of this course year (for example 29 May), not the end of a two-year trade.\" unchanged=true",
+        "legacyId=12, preflightExit=2, unchanged=true, line=[DATA CHECK] academic intakes span one course-year calendar: intake 12 trains 2030-08-17 to 2032-05-29 (longer than one year) (correct with academic-intake.php update and the DGT order reference)"
+      ]
+    },
+    "ACA-008": {
+      "pass": true,
+      "checks": 5,
+      "failed": 0,
+      "names": [
+        "A PLANNED intake cannot seed a batch: refusal is INTAKE_NOT_ACTIVE (422) and no batch row is created",
+        "After the CLI activates the intake (with reason), the same create succeeds (201) and generates the batch code",
+        "A COMPLETED intake cannot seed a new batch either: INTAKE_NOT_ACTIVE and no extra row",
+        "The existing batch remains readable under the COMPLETED intake (intake_status COMPLETED, course year intact)",
+        "Status changes are recorded in intake history with the reason, the actor (Trusted operator) and a timestamp"
+      ],
+      "evidence": [
+        "status=422/INTAKE_NOT_ACTIVE rows=0 msg=Select an active academic intake.",
+        "activate exit=0; retry=201 {\"id\":4,\"batch_code\":\"2015-U40-S1-2028-I\"}",
+        "complete exit=0; create=422/INTAKE_NOT_ACTIVE; batches=1",
+        "batch={\"id\":4,\"code\":\"2015-U40-S1-2028-I\",\"intake_status\":\"COMPLETED\",\"admission_status\":\"Open\"}; cy={\"id\":5,\"intake\":7,\"start\":\"2028-09-01\"}",
+        "active={\"reason\":\"Status PLANNED -> ACTIVE: QA-C2: admissions opened per DGT order\",\"by\":\"Trusted operator\",\"at\":\"2026-12-22 19:42:49\"}; complete={\"reason\":\"Status ACTIVE -> COMPLETED: QA-C2: batch calendar completed\",\"by\":\"Trusted operator\",\"at\":\"2026-12-22 19:42:49\"}"
+      ]
+    },
+    "ACA-010": {
+      "pass": true,
+      "checks": 4,
+      "failed": 0,
+      "names": [
+        "Batch code is generated by the server (a client-supplied batch_code is ignored) and stored exactly as returned",
+        "Repeating the identical batch returns 409 BATCH_EXISTS, no second row, and the code is not burned or duplicated",
+        "Two valid parallel creates on distinct eligible ITSUs (two API processes, one DB) both commit with distinct, unique generated codes",
+        "Two identical concurrent creates serialize to one 201 and one 409 BATCH_EXISTS: one row only, one course-year plan, no orphan rows"
+      ],
+      "evidence": [
+        "status=201 body={\"id\":5,\"batch_code\":\"2015-U40-S1-2026-I\"} stored=2015-U40-S1-2026-I",
+        "repeat=409/BATCH_EXISTS; rowsWithCode=1; batches before/after=4/5",
+        "A=201/2015-U1-S2-2026-I; B=201/2015-U1-S3-2026-I; rows=4\t2015-U1-S2-2026-I\r, 5\t2015-U1-S3-2026-I",
+        "attempts=201/HTTP_201 + 409/BATCH_EXISTS; rows=1; winnerCY=1; orphanCY=0"
+      ]
+    },
+    "ACA-015": {
+      "pass": true,
+      "checks": 2,
+      "failed": 0,
+      "names": [
+        "A valid edit stores the new dates and a MANUAL history row with before/after, intake links, reason, actor and timestamp",
+        "Missing reason, bad status, invalid chronology, cleared confirmed dates and calendar replacement are refused with stable codes and no overwrite or history loss"
+      ],
+      "evidence": [
+        "edit=200 row=2027-06-01..2028-05-20; history={\"id\":\"10\",\"institute_id\":\"1\",\"batch_course_year_id\":\"3\",\"previous_academic_intake_id\":\"NULL\",\"new_academic_intake_id\":\"NULL\",\"previous_training_start_date\":\"2027-05-30\",\"previous_expected_end_date\":\"2028-05-29\",\"new_training_start_date\":\"2027-06-01\",\"new_expected_end_date\":\"2028-05-20\",\"previous_planning_status\":\"PLANNED\",\"new_planning_status\":\"PLANNED\",\"change_reason\":\"QA-C2 valid date revision\",\"change_source\":\"MANUAL\",\"changed_by\":\"1\",\"changed_at\":\"2026-12-23 01:12:52\",\"undefined\":\"qaprincipal\"}; hist 2->3",
+        "missingReason=422/VALIDATION_FAILED, endBeforeStart=422/VALIDATION_FAILED, badStatus=422/VALIDATION_FAILED, badChronology=422/COURSE_YEAR_SEQUENCE_INVALID, datesRequired=422/COURSE_YEAR_DATES_REQUIRED, intakeSwap=422/COURSE_YEAR_INTAKE_MISMATCH, unchanged=true"
+      ]
+    },
+    "ACA-016": {
+      "pass": true,
+      "checks": 2,
+      "failed": 0,
+      "names": [
+        "Untouched PLANNED/NULL/no-manual-history Second Year is linked to the activated calendar and initialized with its dates and AUTO_DATES history",
+        "A manually dated Second Year is never overwritten by the activation and keeps its manual history"
+      ],
+      "evidence": [
+        "activate exit=0 ; batchA row before=[NULL/NULL/PLANNED/13] after=[2027-08-17\t2028-05-29\tPLANNED\t13] history=[[\"AUTO_CREATE\",\"NULL\",\"NULL\",\"NULL\",\"NULL\"],[\"AUTO_DATES\",\"NULL\",\"NULL\",\"2027-08-17\",\"2028-05-29\"]]",
+        "manual=200; batchB row before=[NULL/NULL/PLANNED/13] after=[2027-06-01\t2028-04-30\tPLANNED\t13] history=[[\"AUTO_CREATE\",\"NULL\",\"NULL\",\"NULL\",\"NULL\"],[\"MANUAL\",\"NULL\",\"NULL\",\"2027-06-01\",\"2028-04-30\"]]"
+      ]
+    },
+    "ACA-018": {
+      "pass": true,
+      "checks": 2,
+      "failed": 0,
+      "names": [
+        "On the IST closing date the batch reads Open and a valid admission dated today (IST) is accepted; the next IST day it reads Closed and the same admission is refused ADMISSION_CLOSED",
+        "The saved admission stores the chosen IST calendar date as admitted_on and server timestamps stay consistent (stored UTC, current)"
+      ],
+      "evidence": [
+        "IST today=2026-12-23: status=Open, save=201/HTTP_201; future(2026-12-24)=422/INVALID_ADMISSION_DATE; after end=2026-12-22: status=Closed, save=409/ADMISSION_CLOSED",
+        "detail=200 admitted_on=2026-12-23 expected=2026-12-23"
+      ]
+    },
+    "ADM-004": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "Allowed names with en dash/hyphen/apostrophe/full stop and a 6-9 leading 10-digit mobile with a 6-digit PIN are accepted; malformed names, mobiles (+91, leading 0, 9 digits, 5/other starts), father name digits and 5/7-digit/non-digit/zero-leading PINs are rejected with field-specific 422 errors, no record is created, and the error does not echo unrelated sensitive values"
+      ],
+      "evidence": [
+        "valid=201/HTTP_201; rejected=13/13 badFather=422/father_guardian_name; admissions 24->25; leak=422 noLeak=true"
+      ]
+    },
+    "ADM-007": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "APAAR without affirmative separate consent (absent or false) is refused with a field error and nothing persists; valid APAAR with consent saves and the generated checklist adds the signed APAAR consent form; an admission without APAAR (and a consent-only submission) saves normally with no APAAR stored and no dependency on APAAR"
+      ],
+      "evidence": [
+        "noConsent=422/apaar_id falseConsent=422; count 25->25; good=201 apaar=123456789012/1; noApaar=201 apaar=null/null; consentOnly=201 apaar=null/null; checklist=true"
+      ]
+    },
+    "ADM-011": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "Correspondence same as permanent saves without duplicate fields (correspondence columns stay empty); same=false preserves its own supplied correspondence fields; malformed permanent or correspondence PIN is refused with a field-specific 422; a wholly omitted optional address saves with empty address fields; the form hides duplicate correspondence fields when same and print never shows blank fields as verified facts"
+      ],
+      "evidence": [
+        "same=201 corr=1/null; diff=201 corr=9 Other Rd/823001; badPermPin=422/perm_pin_code badCorrPin=422/corr_pin_code; absent=201 perm=null/null; sameHides=true noFabrication=true"
+      ]
+    },
+    "ADM-023": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "Return/correction, rejection, withdrawal and cancellation without a note are refused with a field error while approval is allowed without a note; with a note statuses move correctly, resubmission returns CORRECTION_REQUIRED to PENDING, review history preserves reasons/actors/times, and an unsupported transition from a final status is rejected"
+      ],
+      "evidence": [
+        "retNo=422/VALIDATION_FAILED retOk=200 resub=200 d1=PENDING h1=2->3; rejNo=422 rejOk=200 inv=409/INVALID_ADMISSION_TRANSITION; approveNoNote=200 again=409/INVALID_ADMISSION_TRANSITION; enrollments=[{\"status\":\"WITHDRAWN\",\"noReason\":422,\"withReason\":200,\"row\":\"WITHDRAWN\"},{\"status\":\"CANCELLED\",\"noReason\":422,\"withReason\":200,\"row\":\"CANCELLED\"}]; withdrawNo=422 with=200 d4=WITHDRAWN; historyOk=true"
+      ]
+    },
+    "ADM-027": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "Re-admission with reuse_student_id reuses the existing trainee identity and keeps the ended enrollment history; the picker prefills identity from the chosen admission without clearing the selected batch on clear; a second live admission for the same trainee is refused explicitly; a different person reusing the existing trainee mobile gets MOBILE_IN_USE with no new student created or auto-merged"
+      ],
+      "evidence": [
+        "A=201 sid=36 appr=200/undefined end=200; B=201 student=36 history 1->1; dup=409/STUDENT_ADMISSION_EXISTS; otherPerson=409/MOBILE_IN_USE students 36->36; picker=true"
+      ]
+    },
+    "ADM-031": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "Print contains the full nine sections with values matching the saved payload (long values included) and a document checklist generated from actual answers (EWS, domicile, PwD, other quota, APAAR consent, medical, TC); SIDH review fields follow the Annexure-II order with portal observation separate from local approval; a partial application shows pending/not-recorded labels and never fabricates blank values"
+      ],
+      "evidence": [
+        "full=201/HTTP_201 msg= sections=true docs=true values=true; partial=201 noFabricate=true; sidhOrder=true separate=true"
+      ]
+    },
+    "ADM-032": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "The batch picker lists only open, active, affiliated, eligible, vacant batches on the frontend filter and exposes the closed/full block reasons; the server rejects a foreign batch, an inactive batch, a full batch (SEAT_CAPACITY_REACHED) and a closed intake (ADMISSION_CLOSED) with no record created"
+      ],
+      "evidence": [
+        "rows=10 picker=true; foreign=422/BATCH_NOT_READY inactive=422/BATCH_NOT_READY full=409/SEAT_CAPACITY_REACHED closed=409/ADMISSION_CLOSED"
+      ]
+    },
+    "ADM-033": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "Checklist adds PwD/category/EWS/domicile/TC/previous-training/other items only from actual answers and changes consistently; inapplicable EWS, domicile, medical and previous-training certificate details are cleared rather than orphaned; certificate issue dates after the admission date are refused for EWS/residential/TC/medical while equal dates save; optional certificate details do not block save or approval and print correctly"
+      ],
+      "evidence": [
+        "ewsGood=201 ewsDocs=true; late: ews=422/ews_certificate_issue_date res=422/residential_certificate_issue_date tc=422/tc_certificate_issue_date med=422/medical_certificate_issue_date; orphan=201 cleared=true; plain=201 approve=200 docs=true"
+      ]
+    },
+    "ADM-034": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "Editable PENDING/CORRECTION_REQUIRED/SENT_BACK admissions without PRN show accurate pending labels and a count equal to the missing details; completing the missing items through resubmission reduces the count to zero; DET_UPLOADED, SIDH_VERIFIED and ended-enrollment admissions read as complete (zero pending) and do not invite edits"
+      ],
+      "evidence": [
+        "A before=2/2 edit=200 after=0 appr=200/undefined det=200/HTTP_200 pDet=0 ver=200/HTTP_200 pVer=0; corr=2/2 sb=2/2; ended=0/0"
+      ]
+    },
+    "ADM-036": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "A second admission for the same trainee while a live enrollment exists is refused STUDENT_ADMISSION_EXISTS; after the enrollment is ended a legitimate re-admission is accepted; two simultaneous create attempts yield exactly one success and one conflict with no orphan fee accounts; the successful admission approves to exactly one live enrollment; an eligible different program is accepted after the first enrollment ends"
+      ],
+      "evidence": [
+        "A=201/200 live=1 end=200; B=201 dup=409/STUDENT_ADMISSION_EXISTS appr=200 live=1 end=200; race=201,409 pending=1 fees 2->2 appr=200/undefined live=1; otherProgram=201/HTTP_201 live=0"
+      ]
+    },
+    "ADM-037": {
+      "pass": true,
+      "checks": 1,
+      "failed": 0,
+      "names": [
+        "Long-form validation errors keep the entered form values and produce a visible error summary whose count matches highlighted fields, associate each error to its field with readable text and aria-invalid, focus/scroll to the first error or summary, block double submission while a save is pending, and warn before closing an unsaved draft"
+      ],
+      "evidence": [
+        "errorsKept=true countMatches=true focusFirst=true associated=true discardWarn=true noDoublePost=true"
+      ]
+    }
+  },
+  "facts": {
+    "database": "iti_erp_test_qa2212zacad",
+    "apiBase": "http://127.0.0.1:8122",
+    "secondApi": "http://127.0.0.1:18225",
+    "istToday": "2026-12-23",
+    "session2027": {
+      "year": 2027,
+      "code": "AUTO2027X"
+    },
+    "session2028": {
+      "id": 7,
+      "cli": "Created Academic Session ID 7: 2028 / 82028"
+    },
+    "intakes2028": {
+      "REGULAR": 6,
+      "BATCH_I": 7,
+      "BATCH_II": 8
+    },
+    "intake2029Regular": 10,
+    "legacyLongIntake": 12,
+    "auditActiveCount": "",
+    "batchesCreatedForACA010": {
+      "firstId": 5,
+      "itsu2": 4,
+      "itsu3": 5,
+      "itsu4": 6,
+      "codes": [
+        "2015-U1-S2-2026-I",
+        "2015-U1-S3-2026-I"
+      ]
+    },
+    "intake2027": 13
+  }
+}

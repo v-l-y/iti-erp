@@ -1,0 +1,353 @@
+{
+  "group": "core",
+  "database": "iti_erp_test_qa2212zcore",
+  "apiBase": "http://127.0.0.1:8131",
+  "apiBase2": "http://127.0.0.1:18331",
+  "generatedAt": "2026-12-22T14:57:21.500Z",
+  "checks": [
+    {
+      "caseId": "CORE-001",
+      "name": "Trusted CLI creates and lists a verified trade and shift; the institute API reads them back read-only",
+      "pass": true,
+      "detail": "tradeCLI=Created trade ID 4, shiftCLI=Created shift ID 4, apiTrade=200/HTTP_200 {\"id\":4,\"name\":\"QA C2 Trade tur4s\",\"d\":12,\"s\":18}, apiShift=200/HTTP_200 {\"id\":4,\"n\":\"QA C2 Shift tur4s\"}"
+    },
+    {
+      "caseId": "CORE-001",
+      "name": "No HTTP write exists for global masters, the CLI has no delete action and the created trade is unchanged",
+      "pass": true,
+      "detail": "writes=405/METHOD_NOT_ALLOWED n=8; deleteCLI exit=1 err=\"php backend/bin/global-master.php <trade|shift> list\r\nphp backend/bin/global-mas\"; tradeStill=1"
+    },
+    {
+      "caseId": "CORE-004",
+      "name": "Unit number is unique per institute and trade: duplicate in the same institute/trade is refused TRADE_UNIT_EXISTS; the same number is accepted for another trade and for another institute",
+      "pass": true,
+      "detail": "create=201/HTTP_201 id=4, duplicate=409/TRADE_UNIT_EXISTS, otherTradeSameNumber=201/HTTP_201, uniqueKey=(institute_id,cts_trade_id,unit_number), secondInstituteRows=1"
+    },
+    {
+      "caseId": "CORE-004",
+      "name": "Blank, non-numeric and out-of-range unit numbers are refused VALIDATION_FAILED and create no row",
+      "pass": true,
+      "detail": "blank=422/VALIDATION_FAILED, 41=422/VALIDATION_FAILED, abc=422/VALIDATION_FAILED, rows(trade3,unit5,institute1)=1"
+    },
+    {
+      "caseId": "CORE-003",
+      "name": "Inactive trade blocks a new ITSU mapping and a new batch (ITSU_NOT_ELIGIBLE) while existing batches, units and ITSUs stay readable and nothing is deleted",
+      "pass": true,
+      "detail": "trade INACTIVE exit=0; new itsu=422/TRADE_UNIT_NOT_ELIGIBLE; new batch=422/ITSU_NOT_ELIGIBLE; reads=200/HTTP_200/3, 200/HTTP_200/5, 200/HTTP_200/3; batches 3->3; tradeRows=1"
+    },
+    {
+      "caseId": "CORE-003",
+      "name": "Reactivation restores eligibility; an inactive shift blocks a new mapping SHIFT_NOT_FOUND and reactivation lets it succeed, with no delete of the shift",
+      "pass": true,
+      "detail": "reactivateTrade=201/HTTP_201; shift INACTIVE -> 422/SHIFT_NOT_FOUND; reactivate -> 201/HTTP_201; shiftRows=1"
+    },
+    {
+      "caseId": "CORE-006",
+      "name": "Affiliation change requires a reason and appends old/new status, order, actor, reason and timestamp; unchanged request is AFFILIATION_UNCHANGED",
+      "pass": true,
+      "detail": "suspend=200/HTTP_200 history={\"previous_status\":\"AFFILIATED\",\"new_status\":\"SUSPENDED\",\"previous_order_number\":\"AFF-ORDER-001\",\"new_order_number\":\"AFF-ORDER-001\",\"reason\":\"QA C2 suspension\",\"changed_at\":\"2026-12-22 14:57:06.593001\",\"username\":\"qaprincipal\"}; unchanged=409/AFFILIATION_UNCHANGED; noReason=422/VALIDATION_FAILED; audit SUSPENDED +1; hist 1->2"
+    },
+    {
+      "caseId": "CORE-006",
+      "name": "SUSPENDED and DEAFFILIATED units block new ITSU, new batch and new admission without deleting history; AFFILIATED with an order text enables them again",
+      "pass": true,
+      "detail": "suspended: itsu=422/TRADE_UNIT_NOT_ELIGIBLE batch=422/ITSU_NOT_ELIGIBLE admission=422/BATCH_NOT_READY (rows 23->23); restore=200/HTTP_200; deaff=200/HTTP_200; deaff: itsu=422/TRADE_UNIT_NOT_ELIGIBLE batch=422/ITSU_NOT_ELIGIBLE; history rows=4; finalRestore=200/HTTP_200"
+    },
+    {
+      "caseId": "CORE-007",
+      "name": "Valid mapping becomes ACTIVE with unit/trade/shift identity and the given DST flag; duplicate is refused ITSU_EXISTS; second shift for the same unit is allowed with its own flag",
+      "pass": true,
+      "detail": "pending unit -> 422/TRADE_UNIT_NOT_ELIGIBLE; create=201/HTTP_201 id=6; duplicate=409/ITSU_EXISTS; second shift=201/HTTP_201 dst=0; rows(trade_unit 8)=2"
+    },
+    {
+      "caseId": "CORE-007",
+      "name": "Suspended unit and inactive shift are refused for a new ITSU (TRADE_UNIT_NOT_ELIGIBLE / SHIFT_NOT_FOUND) and write no row; reactivated shift succeeds",
+      "pass": true,
+      "detail": "suspended unit itsu=422/TRADE_UNIT_NOT_ELIGIBLE rows=2; inactive shift itsu=422/SHIFT_NOT_FOUND; reactivated shift itsu=201/HTTP_201"
+    },
+    {
+      "caseId": "CORE-008",
+      "name": "Deactivating the ITSU refuses new batch creation and activation while existing batch, course-year and enrollment data stays readable",
+      "pass": true,
+      "detail": "itsu INACTIVE=200/HTTP_200; create batch=422/ITSU_NOT_ELIGIBLE; activate=422/BATCH_NOT_READY; reads batches=200/HTTP_200 cy=200/HTTP_200 enrollments=200/HTTP_200"
+    },
+    {
+      "caseId": "CORE-008",
+      "name": "Admission against the old batch is refused while the ITSU is inactive; reactivation restores new-batch eligibility and activation, with no history deleted",
+      "pass": true,
+      "detail": "admission=422/BATCH_NOT_READY rows 23->23; reactivate ITSU=200/HTTP_200; activate batch=200/HTTP_200 status=ACTIVE"
+    },
+    {
+      "caseId": "CORE-011",
+      "name": "View-only actor can read the profile but an edit without institute.manage is denied and changes nothing",
+      "pass": true,
+      "detail": "admin GET=200/HTTP_200; admin POST=403/INSTITUTE_ACCESS_DENIED; unchanged=true"
+    },
+    {
+      "caseId": "CORE-011",
+      "name": "Authorised ordinary field update persists and is audited; a mis_code change is rejected MIS_CODE_READ_ONLY and never changed silently",
+      "pass": true,
+      "detail": "update=200/HTTP_200 contact=9876530097; audit +1; mis_code=422/MIS_CODE_READ_ONLY stored=TEST001 (was TEST001); restore=200/HTTP_200"
+    },
+    {
+      "caseId": "CORE-013",
+      "name": "seat_capacity equals the linked CTS unit strength; crafted seat-limit/seat-matrix/instructor/duration fields are ignored and cannot change capacity or course-year count",
+      "pass": true,
+      "detail": "create=201/HTTP_201 id=5; trades={\"1\":20,\"3\":24}; newBatch capacity=20 unit_strength=20 (crafted 1 ignored), courseYears=2; baseline batch1 capacity=24"
+    },
+    {
+      "caseId": "CORE-013",
+      "name": "No seat-matrix or instructor/IPRN column, route or endpoint is offered; guessed routes fail closed",
+      "pass": true,
+      "detail": "batch columns matching seat_limit/seat_matrix/instructor/iprn=[]; guessed routes=404/NOT_FOUND,404/NOT_FOUND,404/NOT_FOUND,404/NOT_FOUND"
+    },
+    {
+      "caseId": "CORE-014",
+      "name": "Retired imported-admission, seat-matrix and instructor-IPRN features are absent: legacy URLs are unavailable (404/405), no route or table exists, and no UI/backend source offers them",
+      "pass": true,
+      "detail": "legacy results=GET /admissions/imports=404/NOT_FOUND | POST /admissions/imports=404/NOT_FOUND | GET /admissions/imports/1=404/NOT_FOUND | POST /admissions/import=404/NOT_FOUND | GET /seat-matrix=404/NOT_FOUND | POST /seat-matrix=404/NOT_FOUND | GET /instructors=404/NOT_FOUND | POST /instructors=404/NOT_FOUND | GET /itsu/1/instructor=404/NOT_FOUND; admission_import_rows table=0; route match=false; source hits=[]"
+    },
+    {
+      "caseId": "CORE-015",
+      "name": "Trade duration/pattern is read consistently from master data; incompatible intake pattern is refused INVALID_TRAINING_PATTERN with no batch created",
+      "pass": true,
+      "detail": "24m + BATCH_I=422/INVALID_TRAINING_PATTERN; 6m + REGULAR=422/INVALID_TRAINING_PATTERN; master durations 24m trade=24, 6m trade=6"
+    },
+    {
+      "caseId": "CORE-015",
+      "name": "Compatible batches return the expected course-year count (2 for the 24-month trade, 1 for the 6-month trade); crafted duration payload cannot override the master duration",
+      "pass": true,
+      "detail": "24m REGULAR batch=201/HTTP_201 courseYears=2; 6m BATCH_I batch=201/HTTP_201 courseYears=1"
+    },
+    {
+      "caseId": "CORE-016",
+      "name": "Two simultaneous identical trade-unit creates leave exactly one row with one success and one clean TRADE_UNIT_EXISTS conflict (no 500, no duplicate, one audit row)",
+      "pass": true,
+      "detail": "statuses=201/409 loser=409/TRADE_UNIT_EXISTS; rows=1; audit TRADE_UNIT_CREATED +1"
+    },
+    {
+      "caseId": "CORE-016",
+      "name": "Two simultaneous identical ITSU creates leave exactly one row with one success and one clean ITSU_EXISTS conflict and one audit row",
+      "pass": true,
+      "detail": "statuses=201/409 loser=409/ITSU_EXISTS; rows=1; audit ITSU_CREATED +1"
+    },
+    {
+      "caseId": "CORE-009",
+      "name": "Used operational records (trade unit, ITSU, batch, admission, enrollment, fee account, payment, intake, session, fee head) cannot be deleted: guessed DELETE/delete routes are refused and all counts stay intact",
+      "pass": true,
+      "detail": "guessed routes statuses=404,405 n=20; counts unchanged=true"
+    },
+    {
+      "caseId": "CORE-009",
+      "name": "Only documented scoped deletions work: a DRAFT fee structure deletes, an ACTIVE one is refused; an unreferenced issuing authority deletes, a referenced one is refused AUTHORITY_IN_USE and remains",
+      "pass": true,
+      "detail": "draft create=201/HTTP_201 delete=200/HTTP_200 rows=0; active delete=409/INVALID_FEE_STRUCTURE_STATE; authority unref=200/HTTP_200, ref=409/AUTHORITY_IN_USE remains=1"
+    },
+    {
+      "caseId": "AUTH-012",
+      "name": "Creating a second Administrator while one is active is refused ADMINISTRATOR_ALREADY_ACTIVE and no new row is created",
+      "pass": true,
+      "detail": "second admin=409/ADMINISTRATOR_ALREADY_ACTIVE activeAdmins=1"
+    },
+    {
+      "caseId": "AUTH-012",
+      "name": "Under concurrency at most one new active Administrator commits: one 201 and one ADMINISTRATOR_ALREADY_ACTIVE; revocation keeps history and the old membership is REVOKED with reason/time",
+      "pass": true,
+      "detail": "revokeOld=200/HTTP_200 row={\"status\":\"REVOKED\",\"revoked_reason\":\"QA AUTH-012 revoke active Administrator\",\"revoked_at\":\"2026-12-22 14:57:15.611641\"}; race statuses=201/409 loser=409/ADMINISTRATOR_ALREADY_ACTIVE; activeAdmins=1"
+    },
+    {
+      "caseId": "AUTH-012",
+      "name": "After revocation a replacement can be created exactly once; a further create is refused; revoked memberships remain in history and only one active Administrator exists",
+      "pass": true,
+      "detail": "revokeWinner=200/HTTP_200; replacement=201/HTTP_201 user#4; further=409/ADMINISTRATOR_ALREADY_ACTIVE; activeAdmins=1; revokedHistoryRows=2"
+    },
+    {
+      "caseId": "AUTH-009",
+      "name": "Setting an 11-character password or a value above 1024 UTF-8 bytes via temporary-password change is refused PASSWORD_POLICY_FAILED and nothing changes",
+      "pass": true,
+      "detail": "login=undefined; 11-char=422/PASSWORD_POLICY_FAILED; 1200-byte=422/PASSWORD_POLICY_FAILED; hash unchanged=true"
+    },
+    {
+      "caseId": "AUTH-009",
+      "name": "A compliant 12+ character password is accepted, stored only as a password hash (never plaintext), the response does not echo it, and login works with it",
+      "pass": true,
+      "detail": "change=200/HTTP_200; hashPrefix=$argon2id$...; plaintextStored=0; responseEcho=false; loginWithNew=200/HTTP_200"
+    },
+    {
+      "caseId": "AUTH-009",
+      "name": "Reset with an 11-character password is refused without changing the stored hash; a 12-Unicode-code-point password is accepted and hashed, and the token cannot be replayed",
+      "pass": true,
+      "detail": "forgot=200/HTTP_200 outbox=PASSWORD_RESET/PENDING; reset11=422/PASSWORD_POLICY_FAILED; reset12unicode=200/HTTP_200 login=200/HTTP_200; replay=400/INVALID_RESET_TOKEN; hashPrefix=$argon2id$..."
+    }
+  ],
+  "summary": {
+    "total": 29,
+    "passed": 29,
+    "failed": 0
+  },
+  "cases": {
+    "CORE-001": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Trusted CLI creates and lists a verified trade and shift; the institute API reads them back read-only — tradeCLI=Created trade ID 4, shiftCLI=Created shift ID 4, apiTrade=200/HTTP_200 {\"id\":4,\"name\":\"QA C2 Trade tur4s\",\"d\":12,\"s\":18}, apiShift=200/HTTP_200 {\"id\":4,\"n\":\"QA C2 Shift tur4s\"}",
+        "PASS No HTTP write exists for global masters, the CLI has no delete action and the created trade is unchanged — writes=405/METHOD_NOT_ALLOWED n=8; deleteCLI exit=1 err=\"php backend/bin/global-master.php <trade|shift> list\r\nphp backend/bin/global-mas\"; tradeStill=1"
+      ]
+    },
+    "CORE-004": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Unit number is unique per institute and trade: duplicate in the same institute/trade is refused TRADE_UNIT_EXISTS; the same number is accepted for another trade and for another institute — create=201/HTTP_201 id=4, duplicate=409/TRADE_UNIT_EXISTS, otherTradeSameNumber=201/HTTP_201, uniqueKey=(institute_id,cts_trade_id,unit_number), secondInstituteRows=1",
+        "PASS Blank, non-numeric and out-of-range unit numbers are refused VALIDATION_FAILED and create no row — blank=422/VALIDATION_FAILED, 41=422/VALIDATION_FAILED, abc=422/VALIDATION_FAILED, rows(trade3,unit5,institute1)=1"
+      ]
+    },
+    "CORE-003": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Inactive trade blocks a new ITSU mapping and a new batch (ITSU_NOT_ELIGIBLE) while existing batches, units and ITSUs stay readable and nothing is deleted — trade INACTIVE exit=0; new itsu=422/TRADE_UNIT_NOT_ELIGIBLE; new batch=422/ITSU_NOT_ELIGIBLE; reads=200/HTTP_200/3, 200/HTTP_200/5, 200/HTTP_200/3; batches 3->3; tradeRows=1",
+        "PASS Reactivation restores eligibility; an inactive shift blocks a new mapping SHIFT_NOT_FOUND and reactivation lets it succeed, with no delete of the shift — reactivateTrade=201/HTTP_201; shift INACTIVE -> 422/SHIFT_NOT_FOUND; reactivate -> 201/HTTP_201; shiftRows=1"
+      ]
+    },
+    "CORE-006": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Affiliation change requires a reason and appends old/new status, order, actor, reason and timestamp; unchanged request is AFFILIATION_UNCHANGED — suspend=200/HTTP_200 history={\"previous_status\":\"AFFILIATED\",\"new_status\":\"SUSPENDED\",\"previous_order_number\":\"AFF-ORDER-001\",\"new_order_number\":\"AFF-ORDER-001\",\"reason\":\"QA C2 suspension\",\"changed_at\":\"2026-12-22 14:57:06.593001\",\"username\":\"qaprincipal\"}; unchanged=409/AFFILIATION_UNCHANGED; noReason=422/VALIDATION_FAILED; audit SUSPENDED +1; hist 1->2",
+        "PASS SUSPENDED and DEAFFILIATED units block new ITSU, new batch and new admission without deleting history; AFFILIATED with an order text enables them again — suspended: itsu=422/TRADE_UNIT_NOT_ELIGIBLE batch=422/ITSU_NOT_ELIGIBLE admission=422/BATCH_NOT_READY (rows 23->23); restore=200/HTTP_200; deaff=200/HTTP_200; deaff: itsu=422/TRADE_UNIT_NOT_ELIGIBLE batch=422/ITSU_NOT_ELIGIBLE; history rows=4; finalRestore=200/HTTP_200"
+      ]
+    },
+    "CORE-007": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Valid mapping becomes ACTIVE with unit/trade/shift identity and the given DST flag; duplicate is refused ITSU_EXISTS; second shift for the same unit is allowed with its own flag — pending unit -> 422/TRADE_UNIT_NOT_ELIGIBLE; create=201/HTTP_201 id=6; duplicate=409/ITSU_EXISTS; second shift=201/HTTP_201 dst=0; rows(trade_unit 8)=2",
+        "PASS Suspended unit and inactive shift are refused for a new ITSU (TRADE_UNIT_NOT_ELIGIBLE / SHIFT_NOT_FOUND) and write no row; reactivated shift succeeds — suspended unit itsu=422/TRADE_UNIT_NOT_ELIGIBLE rows=2; inactive shift itsu=422/SHIFT_NOT_FOUND; reactivated shift itsu=201/HTTP_201"
+      ]
+    },
+    "CORE-008": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Deactivating the ITSU refuses new batch creation and activation while existing batch, course-year and enrollment data stays readable — itsu INACTIVE=200/HTTP_200; create batch=422/ITSU_NOT_ELIGIBLE; activate=422/BATCH_NOT_READY; reads batches=200/HTTP_200 cy=200/HTTP_200 enrollments=200/HTTP_200",
+        "PASS Admission against the old batch is refused while the ITSU is inactive; reactivation restores new-batch eligibility and activation, with no history deleted — admission=422/BATCH_NOT_READY rows 23->23; reactivate ITSU=200/HTTP_200; activate batch=200/HTTP_200 status=ACTIVE"
+      ]
+    },
+    "CORE-011": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS View-only actor can read the profile but an edit without institute.manage is denied and changes nothing — admin GET=200/HTTP_200; admin POST=403/INSTITUTE_ACCESS_DENIED; unchanged=true",
+        "PASS Authorised ordinary field update persists and is audited; a mis_code change is rejected MIS_CODE_READ_ONLY and never changed silently — update=200/HTTP_200 contact=9876530097; audit +1; mis_code=422/MIS_CODE_READ_ONLY stored=TEST001 (was TEST001); restore=200/HTTP_200"
+      ]
+    },
+    "CORE-013": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS seat_capacity equals the linked CTS unit strength; crafted seat-limit/seat-matrix/instructor/duration fields are ignored and cannot change capacity or course-year count — create=201/HTTP_201 id=5; trades={\"1\":20,\"3\":24}; newBatch capacity=20 unit_strength=20 (crafted 1 ignored), courseYears=2; baseline batch1 capacity=24",
+        "PASS No seat-matrix or instructor/IPRN column, route or endpoint is offered; guessed routes fail closed — batch columns matching seat_limit/seat_matrix/instructor/iprn=[]; guessed routes=404/NOT_FOUND,404/NOT_FOUND,404/NOT_FOUND,404/NOT_FOUND"
+      ]
+    },
+    "CORE-014": {
+      "pass": true,
+      "checks": 1,
+      "passed": 1,
+      "failed": 0,
+      "evidence": [
+        "PASS Retired imported-admission, seat-matrix and instructor-IPRN features are absent: legacy URLs are unavailable (404/405), no route or table exists, and no UI/backend source offers them — legacy results=GET /admissions/imports=404/NOT_FOUND | POST /admissions/imports=404/NOT_FOUND | GET /admissions/imports/1=404/NOT_FOUND | POST /admissions/import=404/NOT_FOUND | GET /seat-matrix=404/NOT_FOUND | POST /seat-matrix=404/NOT_FOUND | GET /instructors=404/NOT_FOUND | POST /instructors=404/NOT_FOUND | GET /itsu/1/instructor=404/NOT_FOUND; admission_import_rows table=0; route match=false; source hits=[]"
+      ]
+    },
+    "CORE-015": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Trade duration/pattern is read consistently from master data; incompatible intake pattern is refused INVALID_TRAINING_PATTERN with no batch created — 24m + BATCH_I=422/INVALID_TRAINING_PATTERN; 6m + REGULAR=422/INVALID_TRAINING_PATTERN; master durations 24m trade=24, 6m trade=6",
+        "PASS Compatible batches return the expected course-year count (2 for the 24-month trade, 1 for the 6-month trade); crafted duration payload cannot override the master duration — 24m REGULAR batch=201/HTTP_201 courseYears=2; 6m BATCH_I batch=201/HTTP_201 courseYears=1"
+      ]
+    },
+    "CORE-016": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Two simultaneous identical trade-unit creates leave exactly one row with one success and one clean TRADE_UNIT_EXISTS conflict (no 500, no duplicate, one audit row) — statuses=201/409 loser=409/TRADE_UNIT_EXISTS; rows=1; audit TRADE_UNIT_CREATED +1",
+        "PASS Two simultaneous identical ITSU creates leave exactly one row with one success and one clean ITSU_EXISTS conflict and one audit row — statuses=201/409 loser=409/ITSU_EXISTS; rows=1; audit ITSU_CREATED +1"
+      ]
+    },
+    "CORE-009": {
+      "pass": true,
+      "checks": 2,
+      "passed": 2,
+      "failed": 0,
+      "evidence": [
+        "PASS Used operational records (trade unit, ITSU, batch, admission, enrollment, fee account, payment, intake, session, fee head) cannot be deleted: guessed DELETE/delete routes are refused and all counts stay intact — guessed routes statuses=404,405 n=20; counts unchanged=true",
+        "PASS Only documented scoped deletions work: a DRAFT fee structure deletes, an ACTIVE one is refused; an unreferenced issuing authority deletes, a referenced one is refused AUTHORITY_IN_USE and remains — draft create=201/HTTP_201 delete=200/HTTP_200 rows=0; active delete=409/INVALID_FEE_STRUCTURE_STATE; authority unref=200/HTTP_200, ref=409/AUTHORITY_IN_USE remains=1"
+      ]
+    },
+    "AUTH-012": {
+      "pass": true,
+      "checks": 3,
+      "passed": 3,
+      "failed": 0,
+      "evidence": [
+        "PASS Creating a second Administrator while one is active is refused ADMINISTRATOR_ALREADY_ACTIVE and no new row is created — second admin=409/ADMINISTRATOR_ALREADY_ACTIVE activeAdmins=1",
+        "PASS Under concurrency at most one new active Administrator commits: one 201 and one ADMINISTRATOR_ALREADY_ACTIVE; revocation keeps history and the old membership is REVOKED with reason/time — revokeOld=200/HTTP_200 row={\"status\":\"REVOKED\",\"revoked_reason\":\"QA AUTH-012 revoke active Administrator\",\"revoked_at\":\"2026-12-22 14:57:15.611641\"}; race statuses=201/409 loser=409/ADMINISTRATOR_ALREADY_ACTIVE; activeAdmins=1",
+        "PASS After revocation a replacement can be created exactly once; a further create is refused; revoked memberships remain in history and only one active Administrator exists — revokeWinner=200/HTTP_200; replacement=201/HTTP_201 user#4; further=409/ADMINISTRATOR_ALREADY_ACTIVE; activeAdmins=1; revokedHistoryRows=2"
+      ]
+    },
+    "AUTH-009": {
+      "pass": true,
+      "checks": 3,
+      "passed": 3,
+      "failed": 0,
+      "evidence": [
+        "PASS Setting an 11-character password or a value above 1024 UTF-8 bytes via temporary-password change is refused PASSWORD_POLICY_FAILED and nothing changes — login=undefined; 11-char=422/PASSWORD_POLICY_FAILED; 1200-byte=422/PASSWORD_POLICY_FAILED; hash unchanged=true",
+        "PASS A compliant 12+ character password is accepted, stored only as a password hash (never plaintext), the response does not echo it, and login works with it — change=200/HTTP_200; hashPrefix=$argon2id$...; plaintextStored=0; responseEcho=false; loginWithNew=200/HTTP_200",
+        "PASS Reset with an 11-character password is refused without changing the stored hash; a 12-Unicode-code-point password is accepted and hashed, and the token cannot be replayed — forgot=200/HTTP_200 outbox=PASSWORD_RESET/PENDING; reset11=422/PASSWORD_POLICY_FAILED; reset12unicode=200/HTTP_200 login=200/HTTP_200; replay=400/INVALID_RESET_TOKEN; hashPrefix=$argon2id$..."
+      ]
+    }
+  },
+  "facts": {
+    "database": "iti_erp_test_qa2212zcore",
+    "baseline": {
+      "units": 3,
+      "itsu": 3,
+      "batches": 3,
+      "admissions": 23,
+      "accounts": 4,
+      "trades": 3,
+      "shifts": 3,
+      "institutes": 1
+    },
+    "ids": {
+      "principal": 1,
+      "admin": 2,
+      "adminMembership": 2
+    },
+    "core001": {
+      "tId": 4,
+      "shId": 4
+    }
+  }
+}

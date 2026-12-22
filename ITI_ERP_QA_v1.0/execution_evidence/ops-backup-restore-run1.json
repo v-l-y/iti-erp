@@ -1,0 +1,279 @@
+{
+  "startedAt": "2026-12-22T10:19:14.270Z",
+  "finishedAt": "2026-12-22T10:19:34.789Z",
+  "rehearsal": "logical backup and restore into separate database",
+  "sourceDatabase": "iti_erp_test_qa2212v",
+  "restoreDatabase": "iti_erp_test_qa2212vrestore",
+  "backup": {
+    "method": "mysqldump --single-transaction --routines --triggers --no-tablespaces | gzip",
+    "gzipBytes": 24438,
+    "uncompressedBytes": 193636,
+    "sha256": "c105051c197bda897565228136694f2172a7fefc6657e02b7af620483df83d8c",
+    "temporaryFileRemoved": true
+  },
+  "checks": {
+    "backupRestorable": true,
+    "schemaPreflightExit": 0,
+    "schemaPreflightAllPresent": true,
+    "tablesCompared": 59,
+    "tablesRestored": 59,
+    "rowCountAndChecksumMismatches": [],
+    "totalRows": 379,
+    "triggers": {
+      "source": 0,
+      "restore": 0
+    },
+    "routines": {
+      "source": 0,
+      "restore": 0
+    },
+    "restoredAppSmoke": {
+      "started": true,
+      "health": "ok",
+      "testDatabase": "iti_erp_test_qa2212vrestore",
+      "loginStatus": 200,
+      "loginUser": 1,
+      "authorisedListStatus": 200,
+      "authorisedListOk": true
+    },
+    "restoredDataUsable": true
+  },
+  "sourceTableSummary": [
+    {
+      "table": "academic_intakes",
+      "rows": 5
+    },
+    {
+      "table": "academic_intake_date_history",
+      "rows": 2
+    },
+    {
+      "table": "academic_sessions",
+      "rows": 2
+    },
+    {
+      "table": "admissions",
+      "rows": 23
+    },
+    {
+      "table": "admission_portal_history",
+      "rows": 5
+    },
+    {
+      "table": "admission_review_history",
+      "rows": 34
+    },
+    {
+      "table": "auth_audit_logs",
+      "rows": 94
+    },
+    {
+      "table": "auth_login_attempts",
+      "rows": 5
+    },
+    {
+      "table": "auth_password_reset_attempts",
+      "rows": 0
+    },
+    {
+      "table": "auth_sessions",
+      "rows": 4
+    },
+    {
+      "table": "batches",
+      "rows": 3
+    },
+    {
+      "table": "batch_course_years",
+      "rows": 4
+    },
+    {
+      "table": "batch_course_year_date_history",
+      "rows": 4
+    },
+    {
+      "table": "bulk_operations",
+      "rows": 3
+    },
+    {
+      "table": "bulk_operation_items",
+      "rows": 4
+    },
+    {
+      "table": "cash_drawer_movements",
+      "rows": 2
+    },
+    {
+      "table": "cash_drawer_sessions",
+      "rows": 2
+    },
+    {
+      "table": "certificate_issuing_authorities",
+      "rows": 0
+    },
+    {
+      "table": "cts_trades",
+      "rows": 3
+    },
+    {
+      "table": "email_outbox",
+      "rows": 0
+    },
+    {
+      "table": "enrollments",
+      "rows": 10
+    },
+    {
+      "table": "fee_due_updates",
+      "rows": 1
+    },
+    {
+      "table": "fee_heads",
+      "rows": 2
+    },
+    {
+      "table": "fee_payments",
+      "rows": 3
+    },
+    {
+      "table": "fee_payment_allocations",
+      "rows": 4
+    },
+    {
+      "table": "fee_payment_reversals",
+      "rows": 1
+    },
+    {
+      "table": "fee_receipts",
+      "rows": 3
+    },
+    {
+      "table": "fee_refunds",
+      "rows": 0
+    },
+    {
+      "table": "fee_refund_allocations",
+      "rows": 0
+    },
+    {
+      "table": "fee_structures",
+      "rows": 2
+    },
+    {
+      "table": "fee_structure_items",
+      "rows": 4
+    },
+    {
+      "table": "fee_waivers",
+      "rows": 1
+    },
+    {
+      "table": "fee_waiver_allocations",
+      "rows": 0
+    },
+    {
+      "table": "institutes",
+      "rows": 1
+    },
+    {
+      "table": "itsu_register",
+      "rows": 3
+    },
+    {
+      "table": "password_reset_tokens",
+      "rows": 1
+    },
+    {
+      "table": "pending_principal_changes",
+      "rows": 0
+    },
+    {
+      "table": "pending_principal_permissions",
+      "rows": 0
+    },
+    {
+      "table": "roles",
+      "rows": 3
+    },
+    {
+      "table": "schema_migrations",
+      "rows": 3
+    },
+    {
+      "table": "shifts",
+      "rows": 3
+    },
+    {
+      "table": "sidh_sync_log",
+      "rows": 0
+    },
+    {
+      "table": "students",
+      "rows": 21
+    },
+    {
+      "table": "student_certificates",
+      "rows": 1
+    },
+    {
+      "table": "student_exam_attempts",
+      "rows": 1
+    },
+    {
+      "table": "student_exam_result_corrections",
+      "rows": 2
+    },
+    {
+      "table": "student_exam_subject_results",
+      "rows": 4
+    },
+    {
+      "table": "student_fee_accounts",
+      "rows": 4
+    },
+    {
+      "table": "student_fee_charges",
+      "rows": 8
+    },
+    {
+      "table": "student_fee_charge_adjustments",
+      "rows": 0
+    },
+    {
+      "table": "student_fee_ledger_entries",
+      "rows": 12
+    },
+    {
+      "table": "student_portal_audit_logs",
+      "rows": 0
+    },
+    {
+      "table": "student_qualifications",
+      "rows": 21
+    },
+    {
+      "table": "student_qualification_history",
+      "rows": 23
+    },
+    {
+      "table": "trade_units",
+      "rows": 3
+    },
+    {
+      "table": "trade_unit_affiliation_history",
+      "rows": 2
+    },
+    {
+      "table": "users",
+      "rows": 2
+    },
+    {
+      "table": "user_institute_permissions",
+      "rows": 29
+    },
+    {
+      "table": "user_institute_roles",
+      "rows": 2
+    }
+  ]
+}

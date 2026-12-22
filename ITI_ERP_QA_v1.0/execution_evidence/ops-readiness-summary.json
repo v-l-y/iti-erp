@@ -1,0 +1,60 @@
+{
+  "rehearsal": "Operational readiness on isolated disposable copies",
+  "candidate": "4373cb9 + 67c8a2a + 79d23a5 + 2c219e4 + b362565",
+  "checks": {
+    "schema_parity_1515": true,
+    "baseline_recorded_preflight_exit_ok": true,
+    "migrations_preview_pending2_only": true,
+    "migrations_applied_2_clean": true,
+    "post_upgrade_preflight_all_present": true,
+    "seed_rows_preserved": true,
+    "upgraded_api_494_494": true,
+    "backup_restore_reconciled": true,
+    "restored_schema_preflight": true,
+    "restored_app_smoke": true,
+    "outbox_retry_and_dead_letter": true,
+    "db_outage_sanitized_503": true,
+    "db_recovery_same_port": true,
+    "pre_upgrade_backup_taken_verified": true,
+    "backup_before_migrate_then_preflight_ok": true,
+    "health_readiness_sanitized503_after_fix": true
+  },
+  "allPassed": true,
+  "evidence": {
+    "schemaParity": "ops-schema-parity.log",
+    "upgradePreBaseline": "ops-upgrade-preflight-baseline.log",
+    "migrationPreview": "ops-upgrade-migrate-preview.log",
+    "migrationApply": "ops-upgrade-migrate-apply.log",
+    "upgradePostPreflight": "ops-upgrade-preflight-after.log",
+    "upgradeDataPreservation": "ops-upgrade-data-preservation.json",
+    "upgradedApiRegression": "ops-upgraded-api-run1.log",
+    "backupRestore": "ops-backup-restore-run1.json",
+    "outboxRetry": "ops-outbox-retry-run1.json",
+    "dbOutageRecovery": "ops-db-outage-run1.json",
+    "preUpgradeBackup": "ops-upgrade-w-prebackup.json",
+    "preUpgradeBackupMigration": "ops-upgrade-w-migrate.log",
+    "preUpgradeBackupPostPreflight": "ops-upgrade-w-after.log"
+  },
+  "observations": [
+    "Logical backup was restored into a separate empty disposable database, never over the source; 59 tables/379 rows matched with zero row-count/checksum differences and restored API smoke logged in and read admissions.",
+    "Outbox transient SMTP failure left PENDING with token retained and scheduled retry (~59s); after availability, second attempt delivered once, status SENT, token erased. Persistent failure used ~59/119/239/479s backoff and fifth attempt set FAILED with token erased; sixth run ignored it.",
+    "DB unreachable (bad port) gave sanitized 503 SERVICE_UNAVAILABLE for login, no cookie, no stack/path/secret text; server-side log retained driver context. Same endpoint recovered with restored DB (health200/login200/list200).",
+    "Before the b362565 fix, GET /api/health was liveness-only and returned status ok while the data path returned 503. After the fix, /api/health is DB-aware: unhealthy returns sanitized 503 SERVICE_UNAVAILABLE with request_id, healthy returns 200 status ok; monitoring can use it as the readiness probe. Retested in postFixQAC1_004 below."
+  ],
+  "backupSafety": {
+    "preUpgradeBackup": "Backup taken and gzip-decompress verified immediately before migrating separate disposable baseline copy iti_erp_test_qa2212w; temporary backup file deleted after SHA-256 hash/verification. Full separate restore validation used upgraded iti_erp_test_qa2212v -> iti_erp_test_qa2212vrestore.",
+    "rawBackupFile": "temporary file deleted after checksum/restore verification; only hash, sizes and reconciliation results retained"
+  },
+  "postFixQAC1_004": {
+    "commit": "b362565",
+    "status": "Closed on QA evidence",
+    "healthyHealth": 200,
+    "dbDownHealth": 503,
+    "dbDownLogin": 503,
+    "recovered": true,
+    "evidence": "ops-db-outage-run2-healthfix.json",
+    "regression": "api-suite-run20-healthfix-y.log",
+    "regressionResult": "494/494 Pass",
+    "note": "Replaces the pre-fix liveness-only health observation: /api/health is now DB-aware."
+  }
+}

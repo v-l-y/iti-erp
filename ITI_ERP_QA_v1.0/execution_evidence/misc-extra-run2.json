@@ -1,0 +1,40 @@
+{
+  "executedAt": "2026-12-22T05:21:11.450Z",
+  "database": "iti_erp_test_qa2212k",
+  "total": 5,
+  "passed": 5,
+  "failed": 0,
+  "facts": {},
+  "results": [
+    {
+      "caseId": "AUTH-007",
+      "name": "Idle-expired session and a long-lived session at the absolute-expiry boundary are both rejected",
+      "pass": true,
+      "detail": "normal=200, idleExpiry=401/UNAUTHENTICATED, absoluteExpiry=401/UNAUTHENTICATED, sessions=8/9"
+    },
+    {
+      "caseId": "CORE-002",
+      "name": "Trade master with missing entry rule refuses admission before creating a record",
+      "pass": true,
+      "detail": "admissionWithMissingRule=422/TRADE_ENTRY_RULES_MISSING, ruleRestored=true"
+    },
+    {
+      "caseId": "ACA-005",
+      "name": "Unknown opening date is preserved as NULL and does not block a valid dated admission; impossible closing date guard previously passed in API suite",
+      "pass": true,
+      "detail": "openingFromApi=null, admissionOnDate=201, closingAfterTrainingEndCheck=EVID-API-01 evidence"
+    },
+    {
+      "caseId": "ACA-009",
+      "name": "Batch creation refuses Electrician 24-month ITSU paired with BATCH_I (6-month) intake",
+      "pass": true,
+      "detail": "incompatiblePattern=422/INVALID_TRAINING_PATTERN"
+    },
+    {
+      "caseId": "ADM-028",
+      "name": "Withdrawal after closing keeps seat occupied and does not release seat/ITICAT roll; earlier open-window release already passed in API suite",
+      "pass": true,
+      "detail": "withdraw=200, seat_released=0, occupiedBefore/After=6/6, releasedBefore/After=3/3, approvedBefore/After=9/9"
+    }
+  ]
+}
