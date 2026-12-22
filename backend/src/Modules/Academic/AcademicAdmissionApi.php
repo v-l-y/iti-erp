@@ -211,8 +211,8 @@ final class AcademicAdmissionApi extends ApiModule
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'batch.status');
         $status = $this->validatedBody()['status'] ?? null;
-        if (!in_array($status, ['ACTIVE', 'COMPLETED', 'CANCELLED'], true)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Choose ACTIVE, COMPLETED or CANCELLED.', 422);
+        if (!in_array($status, ['PLANNED', 'ACTIVE', 'COMPLETED', 'CANCELLED'], true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Choose PLANNED, ACTIVE, COMPLETED or CANCELLED.', 422);
         }
 
         $pdo = $this->db;
