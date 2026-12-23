@@ -352,9 +352,13 @@ CREATE TABLE auth_audit_logs (
     target_user_id BIGINT UNSIGNED NULL,
     institute_id BIGINT UNSIGNED NULL,
     event_code VARCHAR(60) NOT NULL,
+    -- The record the event is about, e.g. fee_payment 12. No foreign key: the type decides the table.
+    record_type VARCHAR(40) NULL,
+    record_id BIGINT UNSIGNED NULL,
     outcome ENUM('SUCCESS','DENIED','FAILURE') NOT NULL,
     occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     ip_address VARBINARY(16) NULL,
+    KEY idx_auth_audit_record (institute_id, record_type, record_id),
     KEY idx_auth_audit_target_time (target_user_id, occurred_at),
     KEY idx_auth_audit_institute_time (institute_id, occurred_at),
     KEY idx_auth_audit_event_time (event_code, occurred_at),
@@ -687,7 +691,9 @@ CREATE TABLE students (
     bank_account_holder VARCHAR(99) NULL,
     bank_name VARCHAR(100) NULL,
     bank_ifsc CHAR(11) NULL,
-    bank_account_number VARCHAR(18) NULL,
+    -- Encrypted (BankAccountVault); the last four digits are for display.
+    bank_account_cipher VARCHAR(255) NULL,
+    bank_account_last4 CHAR(4) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE KEY uq_student_mobile (mobile_number),
@@ -705,6 +711,9 @@ CREATE TABLE students (
         ((uid_cipher IS NULL AND uid_hash IS NULL AND uid_last4 IS NULL)
          OR (uid_cipher IS NOT NULL AND uid_hash IS NOT NULL AND CHAR_LENGTH(uid_hash) = 64
              AND uid_last4 IS NOT NULL AND uid_last4 REGEXP '^[0-9]{4}$')),
+    CONSTRAINT chk_student_bank_account CHECK
+        ((bank_account_cipher IS NULL AND bank_account_last4 IS NULL)
+         OR (bank_account_cipher IS NOT NULL AND bank_account_last4 IS NOT NULL AND bank_account_last4 REGEXP '^[0-9]{4}$')),
     CONSTRAINT chk_student_apaar CHECK
         (apaar_id IS NULL OR (apaar_consent IS NOT NULL AND apaar_consent = TRUE
             AND CHAR_LENGTH(apaar_id) = 12 AND apaar_id NOT REGEXP '[^0-9]')),

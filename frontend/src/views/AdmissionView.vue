@@ -139,6 +139,19 @@ const registerActions = [
             )
             .catch(error => window.alert(error.message)),
       },
+      {
+        label: 'Show full bank account',
+        icon: 'pi pi-building-columns',
+        permission: 'admission.review',
+        run: data =>
+          apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${data.id}/bank-account`)
+            .then(({ data: result }) =>
+              window.alert(
+                `Bank account of ${data.full_name}: ${result.bank_account_number}\n${data.bank_account_holder} · ${data.bank_name} · IFSC ${data.bank_ifsc}\n(This view is recorded in the audit log.)`
+              )
+            )
+            .catch(error => window.alert(error.message)),
+      },
       ...[
         ['Approve', 'APPROVED', 'pi pi-check', 'success'],
         ['Return for correction', 'CORRECTION_REQUIRED', 'pi pi-undo', 'warn'],

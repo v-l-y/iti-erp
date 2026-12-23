@@ -41,7 +41,8 @@ Mobile, email and SRN are unique across the shared ERP database when recorded; A
 - `admission_portal_history` stores append-only portal observations: status, return stage (when sent back), reference, PRN, actor and timestamp.
 - `admission_review_history` stores local decisions, correction requests and resubmission resets.
 - Full Aadhaar is never stored in clear. It is encrypted with AES-256-GCM (`AadhaarVault`), with a keyed hash for duplicate checks and the last four digits for display. Only the Principal (`admission.review`) can read the full number (`GET .../admissions/{id}/aadhaar`), and every view is audited as `AADHAAR_VIEWED`.
-- The encryption and lookup keys are derived from `AUTH_HMAC_KEY`. Do not rotate that key without first re-encrypting the stored Aadhaar numbers.
+- The encryption and lookup keys are derived from `AADHAAR_ENCRYPTION_KEY`, or from `AUTH_HMAC_KEY` while that key is not set. Follow `DEPLOYMENT.md` section 2 before changing either key.
+- The trainee bank account number is encrypted the same way (`BankAccountVault`). Only the Principal can read it in full (`GET .../admissions/{id}/bank-account`), audited as `BANK_ACCOUNT_VIEWED`.
 
 ## API routes
 

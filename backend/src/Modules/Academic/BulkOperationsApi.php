@@ -187,7 +187,7 @@ final class BulkOperationsApi extends ApiModule
             $claimLost();
         }
         
-        $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_OPERATION_PROCESSED', 'SUCCESS');
+        $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_OPERATION_PROCESSED', 'SUCCESS', 'bulk_operation', $operationId);
         ApiResponse::json(['status' => $finalStatus, 'successful' => $successful, 'failed' => $failed]);
     }
     
@@ -217,7 +217,7 @@ final class BulkOperationsApi extends ApiModule
                             input_data = JSON_REMOVE(input_data, '$.uid_cipher')
                      WHERE bulk_operation_id = ? AND status = 'PENDING'"
                 )->execute([$operationId]);
-                $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_OPERATION_CANCELLED', 'SUCCESS');
+                $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_OPERATION_CANCELLED', 'SUCCESS', 'bulk_operation', $operationId);
             }
             $this->db->commit();
         } catch (Throwable $error) {

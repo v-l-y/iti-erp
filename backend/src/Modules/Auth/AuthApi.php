@@ -8,6 +8,9 @@ final class AuthApi extends ApiModule
     /** Longest wait for the sign-ins ahead of this one from the same address or account. */
     private const LOGIN_QUEUE_SECONDS = 15;
 
+    /** Hash of a random value nobody knows: an unknown account takes as long to check as a real one. */
+    private const UNKNOWN_ACCOUNT_HASH = '$argon2id$v=19$m=65536,t=4,p=1$VFJLakdLbGxhT0swaGZPcg$4VXh976ffA5ZKUt3mcFZ2HjazIMs/96CMmbhgzgZn/s';
+
     public function session(): ?array
     {
         $token = $this->request->cookie($this->security->cookieName(), '');
@@ -167,7 +170,7 @@ final class AuthApi extends ApiModule
 
         $validPassword = $user && is_string($user['password_hash'])
             ? password_verify($password, $user['password_hash'])
-            : password_verify($password, password_hash(bin2hex(random_bytes(16)), PASSWORD_ARGON2ID));
+            : password_verify($password, self::UNKNOWN_ACCOUNT_HASH);
         $credentialsValid = $user && $validPassword && $user['status'] === 'ACTIVE' && $user['email_verified_at'] !== null;
 
         // Account-wide limit: a correct password is still accepted, so failures from other addresses cannot

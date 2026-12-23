@@ -17,7 +17,7 @@ The initial trusted Principal invitation remains the bootstrap path because a ne
 - `auth_sessions`: hashed session token and expiry/revocation state.
 - `password_reset_tokens`: hashed one-time invitation and password-reset tokens.
 - `auth_login_attempts`: rate-limit history using a privacy-preserving identifier hash.
-- `auth_audit_logs`: security event, actor, target, institute and outcome.
+- `auth_audit_logs`: security event, actor, target, institute, outcome and the affected record (`record_type`, `record_id`).
 
 `backend/database/schema.sql` is the DDL source. Permission codes are validated against the backend allowlist. Missing permission means deny.
 

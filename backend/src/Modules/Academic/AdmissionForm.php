@@ -254,6 +254,7 @@ final class AdmissionForm
             'is_dual_mode' => $dual,
             'admission_extra' => [...$form['admission'], ...$casteCertificate],
             'aadhaar_lookup_hashes' => $uidLookupHashes,
+            'bank_account_kept' => $form['bank_account_kept'],
             'student' => [
                 'full_name' => $names['full_name'],
                 'mobile_number' => $mobile,
@@ -377,15 +378,20 @@ final class AdmissionForm
         $quotaDetail = self::optionalText($body['other_quota_detail'] ?? null, 150);
 
         // 7. Bank account for scholarship / DBT: optional, but all four together. IFSC: 4 letters, 0, then 6 letters or digits.
+        // Leaving bank_account_number out beside the other three keeps the number on record (the form only sees it masked).
         $bank = [];
         foreach (['bank_account_holder' => 99, 'bank_name' => 100, 'bank_ifsc' => 11, 'bank_account_number' => 18] as $field => $max) {
             $bank[$field] = self::optionalText($student[$field] ?? null, $max);
         }
         if ($bank['bank_ifsc'] !== null) $bank['bank_ifsc'] = strtoupper($bank['bank_ifsc']);
         $given = array_filter($bank, static fn($v) => $v !== null);
-        if ($given !== [] && count($given) < 4) $fail('bank_account_number', 'Give all four bank details (holder, bank, IFSC, account number) or leave them all blank.');
+        $bankKept = !array_key_exists('bank_account_number', $student) && count($given) === 3;
+        if ($given !== [] && count($given) < 4 && !$bankKept) $fail('bank_account_number', 'Give all four bank details (holder, bank, IFSC, account number) or leave them all blank.');
         if ($bank['bank_ifsc'] !== null && !preg_match('/^[A-Z]{4}0[A-Z0-9]{6}$/D', $bank['bank_ifsc'])) $fail('bank_ifsc', 'IFSC is 11 characters: 4 letters, 0, then 6 letters or digits.');
         if ($bank['bank_account_number'] !== null && !preg_match('/^[0-9]{9,18}$/D', $bank['bank_account_number'])) $fail('bank_account_number', 'Bank account number is 9 to 18 digits.');
+        $bankNumber = $bank['bank_account_number'];
+        unset($bank['bank_account_number']);
+        if (!$bankKept) $bank += BankAccountVault::protect($bankNumber);
 
         // 8-9. Medical fitness, hostel, anti-ragging undertaking and place of declaration.
         $medical = $body['medical_fitness_certified'] ?? false;
@@ -432,6 +438,7 @@ final class AdmissionForm
 
         return [
             'no_aadhaar' => $noAadhaar,
+            'bank_account_kept' => $bankKept,
             'student' => [
                 'guardian_name' => $guardian, 'marital_status' => $marital ?: null, 'blood_group' => $blood ?: null,
                 'nationality' => $nationality, 'religion' => $religion ?: null, 'aadhaar_not_available' => $noAadhaar, 'alternate_mobile' => $alternate,
@@ -529,5 +536,5 @@ final class AdmissionForm
     /** Student columns added by the admission form update (9 December 2026); a trainee recorded earlier has them empty. */
     private const FORM_V2_STUDENT_FIELDS = ['guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
         'aadhaar_not_available', 'alternate_mobile', 'perm_post_office', 'perm_police_station', 'corr_post_office', 'corr_police_station',
-        'pwd_category', 'pwd_percentage', 'udid_number', 'bank_account_holder', 'bank_name', 'bank_ifsc', 'bank_account_number'];
+        'pwd_category', 'pwd_percentage', 'udid_number', 'bank_account_holder', 'bank_name', 'bank_ifsc', 'bank_account_cipher', 'bank_account_last4'];
 }

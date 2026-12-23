@@ -110,7 +110,9 @@ function stateCategoryError(values) {
 }
 
 function formV2Errors(values) {
+  // The number on record counts while the other bank details are kept; clearing those three removes the account.
   const bankGiven = bankFields.filter(name => !blank(values[name])).length
+    + (blank(values.bank_account_number) && values.bank_on_record && !['bank_account_holder', 'bank_name', 'bank_ifsc'].every(name => blank(values[name])) ? 1 : 0)
   const tooLong = (value, max) => String(value ?? '').trim().length > max
   const tooLongMessage = max => `Use ${max} characters or fewer.`
   const limitedFields = {

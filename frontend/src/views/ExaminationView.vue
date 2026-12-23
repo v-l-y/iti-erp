@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
@@ -9,11 +9,13 @@ import { focusLostToError } from '../lib/focus'
 
 const activeTab = ref('attempts')
 const enrollments = ref([])
+const enrollmentsLoaded = ref(false)
 const attempts = ref([])
 const certificates = ref([])
-// One search box per tab: matches any shown value (trainee, subject, result, NTC number…).
+// The server sends one page of each register and searches every record, not only the page shown.
+const PAGE_SIZE = 25
 const search = ref('')
-watch(activeTab, () => { search.value = '' })
+const paging = reactive({ attempts: { first: 0, total: 0 }, certificates: { first: 0, total: 0 } })
 // Escape closes the form unless an open dropdown or date panel should close first.
 function escapeDialog(close) { if (!document.querySelector(".p-select-overlay, .p-datepicker-panel")) close() }
 const loading = ref(false)
@@ -54,15 +56,10 @@ const batchFilter = computed(() => {
   const value = Number(route.query.batch_id)
   return Number.isInteger(value) && value > 0 ? value : null
 })
-const matches = row => {
-  if (batchFilter.value !== null && Number(row.batch_id) !== batchFilter.value) return false
-  const q = search.value.trim().toLocaleLowerCase()
-  return !q || Object.values(row).some(value => String(value ?? '').toLocaleLowerCase().includes(q))
-}
-const filteredAttempts = computed(() => attempts.value.filter(matches))
-const filteredCertificates = computed(() => certificates.value.filter(matches))
-const visibleRecordCount = computed(() => activeTab.value === 'attempts' ? filteredAttempts.value.length : filteredCertificates.value.length)
-const totalRecordCount = computed(() => activeTab.value === 'attempts' ? attempts.value.length : certificates.value.length)
+const recordCount = computed(() => {
+  const total = paging[activeTab.value].total
+  return search.value.trim() || batchFilter.value ? `${total} matching records` : `${total} saved records`
+})
 function clearBatchFilter() {
   const query = { ...route.query }
   delete query.batch_id
@@ -90,66 +87,100 @@ const correctionOverall = computed(() => {
   return 'PASS'
 })
 
-async function loadAll() {
+let registerVersion = 0
+async function loadRegister(first = 0) {
   if (!base.value) return
+  const version = ++registerVersion
+  const tab = activeTab.value
+  const params = new URLSearchParams({ limit: PAGE_SIZE, offset: first })
+  if (search.value.trim()) params.set('q', search.value.trim())
+  if (batchFilter.value) params.set('batch_id', batchFilter.value)
   registerError.value = ''
   loading.value = true
-  error.value = ''
   try {
-    const [enrollmentData, attemptData, certificateData] = await Promise.all([
-      can('examination.view') ? apiGet(`${base.value}/enrollments`) : { data: [] },
-      apiGet(`${base.value}/exam-records`),
-      apiGet(`${base.value}/certificate-records`),
-    ])
-    enrollments.value = enrollmentData.data || []
-    attempts.value = attemptData.data || []
-    certificates.value = certificateData.data || []
+    const page = await apiGet(`${base.value}/${tab === 'attempts' ? 'exam-records' : 'certificate-records'}?${params}`)
+    if (version !== registerVersion) return
+    if (tab === 'attempts') attempts.value = page.data || []
+    else certificates.value = page.data || []
+    paging[tab] = { first, total: Number(page.total) || 0 }
   } catch (cause) {
-    registerError.value = cause.message
+    if (version === registerVersion) registerError.value = cause.message
   } finally {
-    loading.value = false
+    if (version === registerVersion) loading.value = false
   }
 }
-watch(() => session.activeInstitute?.id, loadAll, { immediate: true })
+async function loadEnrollments() {
+  if (!base.value || !can('examination.view')) return
+  try {
+    enrollments.value = (await apiGet(`${base.value}/enrollments`)).data || []
+    enrollmentsLoaded.value = true
+  } catch (cause) {
+    error.value = cause.message
+  }
+}
+async function loadAll() {
+  error.value = ''
+  await Promise.all([loadEnrollments(), loadRegister(paging[activeTab.value].first)])
+}
+let searchTimer
+function searchRegister() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => loadRegister(), 300)
+}
+onBeforeUnmount(() => clearTimeout(searchTimer))
+watch(() => session.activeInstitute?.id, () => {
+  enrollments.value = []
+  enrollmentsLoaded.value = false
+  Object.assign(paging, { attempts: { first: 0, total: 0 }, certificates: { first: 0, total: 0 } })
+  loadAll()
+}, { immediate: true })
+watch([activeTab, batchFilter], ([tab], [previousTab]) => {
+  clearTimeout(searchTimer)
+  if (tab !== previousTab) search.value = ''
+  loadRegister()
+})
 watch(() => form.enrollment_id, () => {
   if (!courseYearOptions.value.includes(Number(form.course_year))) form.course_year = 1
 })
 // After a failed or absent attempt, the next attempt is supplementary and may contain only the papers that were
 // failed or absent (the API refuses any other paper); otherwise start from the main-attempt papers.
-const priorPapers = computed(() => {
-  const rows = attempts.value.filter(row => Number(row.enrollment_id) === Number(form.enrollment_id) && Number(row.course_year) === Number(form.course_year))
-  const last = Math.max(0, ...rows.map(row => Number(row.attempt_number)))
-  return rows.filter(row => Number(row.attempt_number) === last)
+const examHistory = ref({ enrollmentId: null, attempts: [], subjects: [] })
+const supplementaryPapers = computed(() => {
+  if (examHistory.value.enrollmentId !== Number(form.enrollment_id)) return []
+  const last = examHistory.value.attempts.filter(item => Number(item.course_year) === Number(form.course_year))
+    .reduce((top, item) => Number(item.attempt_number) > Number(top?.attempt_number || 0) ? item : top, null)
+  return examHistory.value.subjects
+    .filter(item => last && Number(item.exam_attempt_id) === Number(last.id) && ['FAIL', 'ABSENT'].includes(item.result_status))
+    .map(item => item.subject_name)
 })
-const supplementaryPapers = computed(() => priorPapers.value.filter(row => ['FAIL', 'ABSENT'].includes(row.subject_result)).map(row => row.subject_name))
-watch(() => [form.enrollment_id, form.course_year], () => {
+let historyVersion = 0
+watch(() => [form.enrollment_id, form.course_year], async () => {
+  const version = ++historyVersion
   if (dialogMode.value !== 'attempt' || !form.enrollment_id) return
+  const enrollmentId = Number(form.enrollment_id)
+  if (examHistory.value.enrollmentId !== enrollmentId) {
+    try {
+      const data = await apiGet(`${base.value}/enrollments/${enrollmentId}/exams`)
+      if (version !== historyVersion) return
+      examHistory.value = { enrollmentId, attempts: data.attempts || [], subjects: data.subjects || [] }
+    } catch (cause) {
+      if (version === historyVersion) error.value = cause.message
+      return
+    }
+  }
   form.subjects = []
-  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : mainPapers(form.enrollment_id)) addSubject(name)
+  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : mainPapers(enrollmentId)) addSubject(name)
 })
 
-const latestResults = computed(() => {
-  const latest = new Map()
-  for (const row of attempts.value) {
-    const key = `${row.enrollment_id}/${row.course_year}`
-    if (Number(row.attempt_number) > Number(latest.get(key)?.attempt_number || 0)) latest.set(key, row)
-  }
-  return latest
-})
-const issuedEnrollments = computed(() => new Set(certificates.value
-  .filter(row => row.issue_status === 'ISSUED').map(row => row.enrollment_id)))
 function correctionLocked(row) {
-  return !can('examination.correct') || !['ACTIVE', 'COMPLETED'].includes(row.enrollment_status) || issuedEnrollments.value.has(row.enrollment_id)
-    || latestResults.value.get(`${row.enrollment_id}/${row.course_year}`)?.id !== row.id
+  return !can('examination.correct') || !['ACTIVE', 'COMPLETED'].includes(row.enrollment_status)
+    || Boolean(Number(row.certificate_issued)) || !Number(row.is_latest_attempt)
 }
 function eligibility(record) {
   if (record.issue_status === 'ISSUED') return 'Issued'
-  const enrollment = enrollments.value.find(row => row.id === record.enrollment_id)
-  if (!enrollment) return 'Checked on issue'
-  if (!['ACTIVE', 'COMPLETED'].includes(enrollment.status)) return 'Enrollment inactive'
-  const years = Number(enrollment.duration_months) > 12 ? [1, 2] : [1]
-  if (!years.every(year => latestResults.value.get(`${enrollment.id}/${year}`)?.result_status === 'PASS')) return 'Passing result required'
-  return enrollment.status === 'COMPLETED' ? 'Eligible' : 'Complete enrollment first'
+  if (!['ACTIVE', 'COMPLETED'].includes(record.enrollment_status)) return 'Enrollment inactive'
+  if (Number(record.passed_years) < Number(record.required_years)) return 'Passing result required'
+  return record.enrollment_status === 'COMPLETED' ? 'Eligible' : 'Complete enrollment first'
 }
 function enrollmentLabel(row) { return `#${row.id} · ${row.full_name} · ${row.trade_name} · ${row.batch_code}` }
 // The date pickers show DD/MM/YYYY like the admission form; the API takes YYYY-MM-DD.
@@ -170,6 +201,7 @@ function addSubject(name = '') { form.subjects.push({ subject_name: name, maximu
 function openAttempt() {
   Object.assign(form, { enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
   for (const name of ctsSubjects.slice(0, 4)) addSubject(name)
+  examHistory.value = { enrollmentId: null, attempts: [], subjects: [] }
   dialogMode.value = 'attempt'
   error.value = ''
   dialogVisible.value = true
@@ -373,7 +405,7 @@ async function submit() {
       </div>
     </div>
 
-    <Message v-if="base && !loading && !registerError && !enrollments.some(row => ['ACTIVE','COMPLETED'].includes(row.status))" severity="info" :closable="false" role="status">
+    <Message v-if="base && enrollmentsLoaded && !registerError && !enrollments.some(row => ['ACTIVE','COMPLETED'].includes(row.status))" severity="info" :closable="false" role="status">
       <template v-if="enrollments.some(row => row.status === 'PROVISIONAL')">
         No confirmed trainees yet. Record SIDH verification and the PRN on the admission to confirm its provisional enrollment before recording exam results or certificates.
         <RouterLink v-if="can('admission.view')" to="/app/admissions?tab=application">Open admissions</RouterLink>
@@ -404,12 +436,12 @@ async function submit() {
       <template #title>
         <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
           <span>Attempt and paper results</span>
-          <InputText v-model="search" name="search" type="search" class="w-full md:w-20rem" aria-label="Search exam attempts" placeholder="Search trainee, subject or result" />
+          <InputText v-model="search" name="search" type="search" class="w-full md:w-20rem" aria-label="Search exam attempts" @input="searchRegister" placeholder="Search trainee, subject or result" />
         </div>
       </template>
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">Overall results are derived from the subject outcomes and checked by the backend.</p>
-        <DataTable :value="filteredAttempts" :loading="loading" paginator :rows="25" scrollable responsive-layout="scroll">
+        <DataTable :value="attempts" :loading="loading" lazy paginator :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" scrollable responsive-layout="scroll" @page="event => loadRegister(event.first)">
           <Column field="enrollment_id" header="Enrollment" />
           <Column field="full_name" header="Trainee" />
           <Column field="course_year" header="Course year" />
@@ -433,7 +465,7 @@ async function submit() {
           <template #empty>
             <div class="flex flex-column align-items-center gap-1 py-6 text-center">
               <i class="pi pi-inbox text-3xl text-color-secondary" aria-hidden="true"></i>
-              <strong>No exam attempts yet</strong>
+              <strong>{{ search.trim() ? 'No matching exam attempts' : 'No exam attempts yet' }}</strong>
               <span class="text-color-secondary text-sm">Choose an active enrollment to record its main or supplementary attempt.</span>
             </div>
           </template>
@@ -445,12 +477,12 @@ async function submit() {
       <template #title>
         <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
           <span>Certificate register</span>
-          <InputText v-model="search" name="search" type="search" class="w-full md:w-20rem" aria-label="Search certificates" placeholder="Search trainee or NTC number" />
+          <InputText v-model="search" name="search" type="search" class="w-full md:w-20rem" aria-label="Search certificates" @input="searchRegister" placeholder="Search trainee or NTC number" />
         </div>
       </template>
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">Completing an enrollment adds its certificate record here. Record the NTC number and date once every course year is passed and the enrollment is completed.</p>
-        <DataTable :value="filteredCertificates" :loading="loading" paginator :rows="25" scrollable responsive-layout="scroll">
+        <DataTable :value="certificates" :loading="loading" lazy paginator :first="paging.certificates.first" :total-records="paging.certificates.total" :rows="PAGE_SIZE" scrollable responsive-layout="scroll" @page="event => loadRegister(event.first)">
           <Column field="enrollment_id" header="Enrollment" />
           <Column field="full_name" header="Trainee" />
           <Column field="certificate_type" header="Type">
@@ -470,7 +502,7 @@ async function submit() {
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
                 <Button v-if="can('examination.manage') && data.issue_status === 'NOT_ISSUED'" label="Edit draft details" size="small" severity="secondary" @click="openDraft(data)" />
-                <Button v-if="can('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="!['Eligible', 'Checked on issue'].includes(eligibility(data))" label="Record issue details" icon="pi pi-check" size="small" @click="openIssue(data)" />
+                <Button v-if="can('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="eligibility(data) !== 'Eligible'" label="Record issue details" icon="pi pi-check" size="small" @click="openIssue(data)" />
                 <Button v-if="data.issue_status === 'ISSUED'" :label="can('certificate.issue') ? 'Correct issued details' : 'View issued details'" size="small" severity="secondary" @click="openIssued(data)" />
               </div>
             </template>
@@ -478,7 +510,7 @@ async function submit() {
           <template #empty>
             <div class="flex flex-column align-items-center gap-1 py-6 text-center">
               <i class="pi pi-inbox text-3xl text-color-secondary" aria-hidden="true"></i>
-              <strong>No certificate records yet</strong>
+              <strong>{{ search.trim() ? 'No matching certificate records' : 'No certificate records yet' }}</strong>
               <span class="text-color-secondary text-sm">Add a certificate record, then record official issue details when available.</span>
             </div>
           </template>
@@ -486,7 +518,7 @@ async function submit() {
       </template>
     </Card>
 
-    <div v-if="!registerError" class="text-color-secondary text-sm">{{ visibleRecordCount === totalRecordCount ? `${totalRecordCount} saved records` : `${visibleRecordCount} of ${totalRecordCount} saved records` }}</div>
+    <div v-if="!registerError" class="text-color-secondary text-sm">{{ recordCount }}</div>
 
     <Dialog v-model:visible="dialogVisible" modal :header="dialogHeader" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <form class="flex flex-column gap-3" novalidate @submit.prevent="submit" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">

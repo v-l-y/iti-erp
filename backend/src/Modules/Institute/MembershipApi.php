@@ -162,7 +162,7 @@ final class MembershipApi extends ApiModule
             || count($permissions) !== count(array_unique($permissions))
             || !in_array('student.profile.view', $permissions, true)
             || $applicationNumber === ''
-            || strlen($applicationNumber) > 30
+            || strlen($applicationNumber) > 60
             || preg_match('/\A[A-Z0-9\/_-]+\z/', $applicationNumber) !== 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Enter a valid username, the admission application number, and a student permission list including student.profile.view.', 422);
         }
@@ -298,7 +298,7 @@ final class MembershipApi extends ApiModule
         $access = $this->authorizeInstitute($session, $instituteId, 'student.accounts.manage');
         $this->security->requireStepUp($session);
         $applicationNumber = strtoupper(trim((string) ($this->validatedBody()['application_number'] ?? '')));
-        if ($applicationNumber === '' || strlen($applicationNumber) > 30 || preg_match('/\A[A-Z0-9\/_-]+\z/', $applicationNumber) !== 1) {
+        if ($applicationNumber === '' || strlen($applicationNumber) > 60 || preg_match('/\A[A-Z0-9\/_-]+\z/', $applicationNumber) !== 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Enter the admission application number.', 422);
         }
         if (!EmailService::getInstance()->isConfigured()) {

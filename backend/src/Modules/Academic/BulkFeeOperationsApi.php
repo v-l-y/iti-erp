@@ -349,7 +349,7 @@ final class BulkFeeOperationsApi extends ApiModule
             throw $e;
         }
         
-        $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_PAYMENT_POSTING_STARTED', 'SUCCESS');
+        $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_PAYMENT_POSTING_STARTED', 'SUCCESS', 'bulk_operation', $operationId);
         ApiResponse::json(['id' => $operationId, 'total_records' => count($payments), 'status' => 'PENDING'], 201);
     }
     
@@ -398,7 +398,7 @@ final class BulkFeeOperationsApi extends ApiModule
             throw $e;
         }
         
-        $this->audit((int) $session['user_id'], null, $instituteId, "BULK_{$operationType}_STARTED", 'SUCCESS');
+        $this->audit((int) $session['user_id'], null, $instituteId, "BULK_{$operationType}_STARTED", 'SUCCESS', 'bulk_operation', $operationId);
         ApiResponse::json(['id' => $operationId, 'total_records' => count($requests), 'status' => 'PENDING'], 201);
     }
 

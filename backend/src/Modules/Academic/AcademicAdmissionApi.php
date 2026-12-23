@@ -188,7 +188,7 @@ final class AcademicAdmissionApi extends ApiModule
             CourseYearIntake::validateBatch($pdo, $instituteId, $batchId);
             CourseYearIntake::recordCreation($pdo, $instituteId, $batchId, (int)$session['user_id']);
             $this->checks->requireFreeItsu($instituteId, $batchId);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'BATCH_CREATED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'BATCH_CREATED', 'SUCCESS', 'batch', $batchId);
             $pdo->commit();
         } catch (CourseYearPlanException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -286,7 +286,7 @@ final class AcademicAdmissionApi extends ApiModule
 
             $update = $pdo->prepare('UPDATE batches SET status = ? WHERE id = ? AND institute_id = ?');
             $update->execute([$status, $batchId, $instituteId]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'BATCH_STATUS_' . $status, 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'BATCH_STATUS_' . $status, 'SUCCESS', 'batch', $batchId);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -419,10 +419,10 @@ final class AcademicAdmissionApi extends ApiModule
                      VALUES (?, ?, 'NOT_ISSUED', ?)"
                 )->execute([$instituteId, $enrollmentId, $session['user_id']]);
             }
-            $this->audit((int) $session['user_id'], null, $instituteId, 'ENROLLMENT_' . $status, 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'ENROLLMENT_' . $status, 'SUCCESS', 'enrollment', $enrollmentId);
             $seat = null;
             if (in_array($status, AdmissionChecks::ENDED_WITHOUT_COMPLETION, true)) {
-                $this->audit((int) $session['user_id'], null, $instituteId, $released ? 'SEAT_RELEASED' : 'SEAT_KEPT_OCCUPIED', 'SUCCESS');
+                $this->audit((int) $session['user_id'], null, $instituteId, $released ? 'SEAT_RELEASED' : 'SEAT_KEPT_OCCUPIED', 'SUCCESS', 'enrollment', $enrollmentId);
                 $seat = [
                     'released' => $released,
                     'admission_end_date' => $enrollment['admission_end_date'],
@@ -600,10 +600,11 @@ final class AcademicAdmissionApi extends ApiModule
 
     public function academicAdmissionRoutes(string $method, string $path, ?array $session): bool
     {
-        if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/([1-9][0-9]*)/(email|aadhaar)$#', $path, $m) === 1) {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/admissions/([1-9][0-9]*)/(email|aadhaar|bank-account)$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($m[3] === 'email' && $method === 'POST') (new AdmissionReview($this->db, $this->request))->recordAdmissionEmail($session, (int) $m[1], (int) $m[2]);
             if ($m[3] === 'aadhaar' && $method === 'GET') (new AdmissionReview($this->db, $this->request))->admissionAadhaar($session, (int) $m[1], (int) $m[2]);
+            if ($m[3] === 'bank-account' && $method === 'GET') (new AdmissionReview($this->db, $this->request))->admissionBankAccount($session, (int) $m[1], (int) $m[2]);
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/academic-sessions$#', $path, $m) === 1) {

@@ -77,6 +77,20 @@ putenv('AADHAAR_ENCRYPTION_KEY=');
 $check($throws(static fn() => AadhaarVault::reveal($current['uid_cipher'])), 'v2 ciphertext is unreadable without AADHAAR_ENCRYPTION_KEY');
 $check(AadhaarVault::reveal($legacy['uid_cipher']) === $uid, 'legacy ciphertext still decrypts without the v2 key');
 
+// --- Bank account numbers ---------------------------------------------------------------------
+$account = '012345678901';
+$legacyBank = BankAccountVault::protect($account)['bank_account_cipher'];
+$check(!str_starts_with($legacyBank, 'v2:') && BankAccountVault::reveal($legacyBank) === $account, 'bank account round trip without a dedicated key');
+putenv('AADHAAR_ENCRYPTION_KEY=' . $aadhaarKey);
+$bank = BankAccountVault::protect($account);
+$check(str_starts_with($bank['bank_account_cipher'], 'v2:') && $bank['bank_account_last4'] === '8901', 'bank account uses the dedicated key and keeps the last four digits');
+$check(!str_contains($bank['bank_account_cipher'], $account) && BankAccountVault::reveal($bank['bank_account_cipher']) === $account, 'bank account v2 round trip');
+$check(BankAccountVault::same($bank['bank_account_cipher'], $legacyBank), 'the same account matches across key versions');
+$check(!BankAccountVault::same($bank['bank_account_cipher'], BankAccountVault::protect('012345678902')['bank_account_cipher'])
+    && !BankAccountVault::same(null, $legacyBank) && BankAccountVault::same(null, null), 'a different or missing account does not match');
+$check($throws(static fn() => AadhaarVault::reveal($bank['bank_account_cipher'])), 'an Aadhaar read cannot open a bank account');
+putenv('AADHAAR_ENCRYPTION_KEY=');
+
 // --- Outbox tokens ---------------------------------------------------------------------------
 putenv('OUTBOX_ENCRYPTION_KEY=');
 $legacyTokenCipher = OutboxTokens::encrypt('legacy-token-value-0000000000000000000001');

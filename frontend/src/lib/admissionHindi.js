@@ -29,7 +29,7 @@ const LABELS = {
   undertaking_points: 'प्रवेश वचन-पत्र: प्रशिक्षु (या अभिभावक) इन बातों पर हस्ताक्षर करता है', admission_undertaking: 'हस्ताक्षर किया प्रवेश वचन-पत्र जमा है?', admission_numbers: 'नंबर और स्थिति',
   aadhaar_not_available: 'आधार है?', uid_number: 'आधार नंबर', uid_on_record: 'दर्ज आधार', apaar_id: 'अपार आईडी', apaar_consent: 'अपार आईडी दर्ज करने की सहमति',
   apaar_consent_form_attached: 'माता-पिता / अभिभावक ने सहमति फ़ॉर्म पर हस्ताक्षर किया?', apaar_consent_form_reference: 'सहमति फ़ॉर्म की संख्या', apaar_consent_signed_at: 'सहमति फ़ॉर्म पर हस्ताक्षर की तारीख', apaar_consent_signed_by: 'सहमति फ़ॉर्म पर हस्ताक्षर किसने किया',
-  bank_account_holder: 'खाताधारक का नाम', bank_name: 'बैंक का नाम', bank_ifsc: 'IFSC कोड', bank_account_number: 'खाता संख्या', bank_account_confirm: 'खाता संख्या दोबारा',
+  bank_account_holder: 'खाताधारक का नाम', bank_name: 'बैंक का नाम', bank_ifsc: 'IFSC कोड', bank_account_number: 'खाता संख्या', bank_on_record: 'दर्ज खाता', bank_account_confirm: 'खाता संख्या दोबारा',
   documents: 'प्रिंट किए फ़ॉर्म के साथ लगाने वाले दस्तावेज़ (ERP में अपलोड नहीं होते)', declaration_accepted: 'घोषणा स्वीकार है?', anti_ragging_undertaking: 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र जमा है?',
   declared_by: 'घोषणा किसने की', declared_by_name: 'आवेदक / अभिभावक का नाम', declared_place: 'स्थान',
   // Address parts, after perm_ / corr_.
@@ -60,7 +60,7 @@ const HINTS = {
   admission_undertaking: 'No रखकर सहेजें, फ़ॉर्म प्रिंट करके हस्ताक्षर कराएँ, फिर Edit से Yes करें; DET अपलोड तक भर सकते हैं', uid_number: '12 अंक, आधार कार्ड के अनुसार; सुरक्षित रखा जाता है', aadhaar_not_available: 'आधार नंबर अभी न मिला हो तो खाली छोड़ें; DET अपलोड से पहले दर्ज करना ज़रूरी है।', uid_on_record: 'वही रखना हो तो आधार नंबर खाली छोड़ें; सुधारना हो तभी दोबारा लिखें।',
   apaar_id: 'वैकल्पिक; 12 अंक', apaar_consent: 'अपार आईडी लिखने पर ही Yes ज़रूरी', apaar_consent_form_attached: 'APAAR देने वाले 18 वर्ष से कम के छात्र के लिए ज़रूरी', apaar_consent_form_reference: 'हस्ताक्षर किए फ़ॉर्म पर लिखी संख्या',
   apaar_consent_signed_at: 'जिस दिन हस्ताक्षर हुआ', apaar_consent_signed_by: 'माता-पिता, अभिभावक या स्वयं',
-  bank_account_holder: 'वैकल्पिक; छात्रवृत्ति / DBT के लिए। चारों जानकारी भरें या चारों खाली छोड़ें।', bank_ifsc: '11 अक्षर, जैसे SBIN0001234', bank_account_number: '9 से 18 अंक', bank_account_confirm: 'मिलाने के लिए दोबारा लिखें',
+  bank_account_holder: 'वैकल्पिक; छात्रवृत्ति / DBT के लिए। चारों जानकारी भरें या चारों खाली छोड़ें।', bank_ifsc: '11 अक्षर, जैसे SBIN0001234', bank_account_number: '9 से 18 अंक; सुरक्षित रखा जाता है', bank_on_record: 'वही रखना हो तो खाता संख्या खाली छोड़ें। खाता हटाना हो तो खाताधारक, बैंक और IFSC खाली करें।', bank_account_confirm: 'मिलाने के लिए दोबारा लिखें',
   anti_ragging_undertaking: 'No रखकर सहेजें, फ़ॉर्म प्रिंट करके हस्ताक्षर कराएँ, फिर Edit से Yes करें; DET अपलोड तक भर सकते हैं', declared_by_name: 'सहेजने की तारीख अपने आप दर्ज होगी', declared_place: 'जहाँ घोषणा पर हस्ताक्षर हुआ',
 }
 const GROUPS = {

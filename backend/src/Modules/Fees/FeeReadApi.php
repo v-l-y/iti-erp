@@ -112,7 +112,7 @@ final class FeeReadApi extends ApiModule
             $pdo->prepare('UPDATE student_fee_accounts SET next_due_date=? WHERE id=? AND institute_id=?')->execute([$date,$accountId,$instituteId]);
             $pdo->prepare("INSERT INTO fee_due_updates (institute_id,student_fee_account_id,previous_due_date,next_due_date,change_source,reason,updated_by) VALUES (?,?,?,?, 'MANUAL',?,?)")
                 ->execute([$instituteId,$accountId,$row['next_due_date'],$date,$reason,$session['user_id']]);
-            $this->audit((int)$session['user_id'],null,$instituteId,'DUE_DATE_CHANGED','SUCCESS');
+            $this->audit((int)$session['user_id'],null,$instituteId,'DUE_DATE_CHANGED','SUCCESS', 'fee_account', $accountId);
             $pdo->commit();
         }catch(FeePostingException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -159,7 +159,7 @@ final class FeeReadApi extends ApiModule
                     ->execute([$instituteId,$accountId,$row['next_due_date'],$date,$reason,$session['user_id']]);
             }
             // Who closed or reopened the account, and when (audit log; the account row keeps only its status).
-            $this->audit((int)$session['user_id'],null,$instituteId,$action==='close'?'FEE_ACCOUNT_CLOSED':'FEE_ACCOUNT_REOPENED','SUCCESS');
+            $this->audit((int)$session['user_id'],null,$instituteId,$action==='close'?'FEE_ACCOUNT_CLOSED':'FEE_ACCOUNT_REOPENED','SUCCESS', 'fee_account', $accountId);
             $pdo->commit();
         }catch(FeePostingException $e){if($pdo->inTransaction())$pdo->rollBack();ApiResponse::error($e->errorCode,$e->getMessage(),$e->status);
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
@@ -192,7 +192,7 @@ final class FeeReadApi extends ApiModule
             $stmt=$pdo->prepare('INSERT INTO cash_drawer_movements (institute_id,cash_drawer_session_id,movement_type,source_type,source_id,amount,reason,created_by) VALUES (?,?,?,?,NULL,?,?,?)');
             $stmt->execute([$instituteId,$drawerId,$type,'MANUAL_ADJUSTMENT',Money::formatCents($amount),$reason,$session['user_id']]);
             $id=(int)$pdo->lastInsertId();
-            $this->audit((int)$session['user_id'],null,$instituteId,'CASH_DRAWER_ADJUSTED','SUCCESS');
+            $this->audit((int)$session['user_id'],null,$instituteId,'CASH_DRAWER_ADJUSTED','SUCCESS', 'cash_drawer', (int) $drawerId);
             $pdo->commit();
         } catch (CashDrawerException $error) {
             if($pdo->inTransaction())$pdo->rollBack();

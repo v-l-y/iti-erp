@@ -70,8 +70,10 @@ final class CertificateAuthorityApi extends ApiModule
             throw $error;
         }
 
-        $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_CREATED', 'SUCCESS');
-        ApiResponse::json(['id' => (int) $this->db->lastInsertId()], 201);
+        // Read before the audit entry is written; its own id would replace this one.
+        $authorityId = (int) $this->db->lastInsertId();
+        $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_CREATED', 'SUCCESS', 'certificate_authority', $authorityId);
+        ApiResponse::json(['id' => $authorityId], 201);
     }
 
     public function updateAuthority(array $session, int $instituteId, int $authorityId): never
@@ -156,7 +158,7 @@ final class CertificateAuthorityApi extends ApiModule
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             // A no-op update reports rowCount() 0 on MySQL; existence was checked above, so do not turn it into a 404.
-            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_UPDATED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_UPDATED', 'SUCCESS', 'certificate_authority', $authorityId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -206,7 +208,7 @@ final class CertificateAuthorityApi extends ApiModule
                 ApiResponse::error('AUTHORITY_NOT_FOUND', 'Certificate authority not found.', 404);
             }
 
-            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_DELETED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_AUTHORITY_DELETED', 'SUCCESS', 'certificate_authority', $authorityId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();

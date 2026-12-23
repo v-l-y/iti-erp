@@ -50,9 +50,10 @@ final class StudentAuthApi extends ApiModule
             ApiResponse::error('STUDENT_NOT_FOUND', 'Student not found.', 404);
         }
 
-        // Mask Aadhaar; the encrypted number and its lookup hash never leave the server.
+        // Mask Aadhaar; the encrypted number and its lookup hash never leave the server. The bank account is masked too.
         $student['uid_masked'] = $student['uid_last4'] ? 'XXXX XXXX ' . $student['uid_last4'] : 'Not given';
-        unset($student['uid_cipher'], $student['uid_hash']);
+        $student['bank_account_masked'] = BankAccountVault::mask($student['bank_account_last4']);
+        unset($student['uid_cipher'], $student['uid_hash'], $student['bank_account_cipher'], $student['bank_account_last4']);
 
         ApiResponse::json(['data' => $student]);
     }

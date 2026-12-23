@@ -29,9 +29,9 @@ abstract class ApiModule
         return $this->instituteAuthorizer->authorizeAny($session, $instituteId, $permissions);
     }
 
-    protected function audit(?int $actorId, ?int $targetId, ?int $instituteId, string $event, string $outcome): void
+    protected function audit(?int $actorId, ?int $targetId, ?int $instituteId, string $event, string $outcome, ?string $recordType = null, ?int $recordId = null): void
     {
-        $this->auditLogger->record($actorId, $targetId, $instituteId, $event, $outcome);
+        $this->auditLogger->record($actorId, $targetId, $instituteId, $event, $outcome, $recordType, $recordId);
     }
 
     /**

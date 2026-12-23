@@ -80,6 +80,10 @@ final class AdmissionChecks
         foreach ($submitted as $field => $value) {
             // The Aadhaar ciphertext differs on every encryption; its keyed hash is compared instead.
             if ($field === 'uid_cipher') continue;
+            if ($field === 'bank_account_cipher') {
+                if (!BankAccountVault::same($value, $stored[$field] ?? null)) return false;
+                continue;
+            }
             // Admission-level values carried with the student details (quota applied) are not trainee columns.
             if (!array_key_exists($field, $stored)) continue;
             // The stored hash may be from an older key version than the submitted (current) one.

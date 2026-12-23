@@ -102,7 +102,7 @@ final class InstituteOperationsApi extends ApiModule
             );
             $stmt->execute([$instituteId, $tradeId, $unitNumber, $orderNumber === '' ? null : $orderNumber]);
             $unitId = (int) $pdo->lastInsertId();
-            $this->audit((int) $session['user_id'], null, $instituteId, 'TRADE_UNIT_CREATED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'TRADE_UNIT_CREATED', 'SUCCESS', 'trade_unit', $unitId);
         } catch (PDOException $error) {
             if ((string) $error->getCode() === '23000') {
                 ApiResponse::error('TRADE_UNIT_EXISTS', 'This trade unit number is already registered for the institute and trade.', 409);
@@ -170,7 +170,7 @@ final class InstituteOperationsApi extends ApiModule
             );
             $stmt->execute([$instituteId, $unitId, $shiftId, (int) $dst]);
             $itsuId = (int) $pdo->lastInsertId();
-            $this->audit((int) $session['user_id'], null, $instituteId, 'ITSU_CREATED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'ITSU_CREATED', 'SUCCESS', 'itsu', $itsuId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -222,7 +222,7 @@ final class InstituteOperationsApi extends ApiModule
             }
             $update = $pdo->prepare("UPDATE {$table} SET status = ? WHERE id = ? AND institute_id = ?");
             $update->execute([$status, $recordId, $instituteId]);
-            $this->audit((int) $session['user_id'], null, $instituteId, ($kind === 'trade-units' ? 'TRADE_UNIT_' : 'ITSU_') . $status, 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, ($kind === 'trade-units' ? 'TRADE_UNIT_' : 'ITSU_') . $status, 'SUCCESS', $kind === 'trade-units' ? 'trade_unit' : 'itsu', $recordId);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -276,7 +276,7 @@ final class InstituteOperationsApi extends ApiModule
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute([$instituteId, $recordId, $before['affiliation_status'], $status,
                 $before['affiliation_order_number'], $newOrder, $reason, $session['user_id']]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'TRADE_UNIT_AFFILIATION_' . $status, 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'TRADE_UNIT_AFFILIATION_' . $status, 'SUCCESS', 'trade_unit', $recordId);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();

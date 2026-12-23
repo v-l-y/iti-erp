@@ -1,14 +1,14 @@
 <?php
 declare(strict_types=1);
 
-// Moves stored Aadhaar numbers to the dedicated AADHAAR_ENCRYPTION_KEY (ciphertext version v2).
+// Moves stored Aadhaar and bank account numbers to the dedicated AADHAAR_ENCRYPTION_KEY (ciphertext version v2).
 //
 // Run after setting AADHAAR_ENCRYPTION_KEY in backend/.env and before changing or removing AUTH_HMAC_KEY:
 //   php backend/bin/reencrypt-aadhaar.php            preview: verify every row decrypts, change nothing
 //   php backend/bin/reencrypt-aadhaar.php --apply    rewrite legacy rows in batches
 //
 // Safe to run more than once: rows already at version v2 are skipped. Run the preview again afterwards and
-// expect legacy_students = 0 and legacy_bulk_items = 0 before you rotate AUTH_HMAC_KEY.
+// expect legacy_found = 0 for students, bank_accounts and bulk_items before you rotate AUTH_HMAC_KEY.
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "CLI only.\n");
     exit(2);
@@ -27,6 +27,7 @@ try {
     $summary = [
         'mode' => $apply ? 'apply' : 'preview',
         'students' => ['legacy_found' => 0, 'converted' => 0, 'already_current' => 0],
+        'bank_accounts' => ['legacy_found' => 0, 'converted' => 0, 'already_current' => 0],
         'bulk_items' => ['legacy_found' => 0, 'converted' => 0, 'already_current' => 0],
         'errors' => [],
     ];
@@ -84,7 +85,29 @@ try {
         "SELECT COUNT(*) FROM students WHERE uid_cipher LIKE 'v2:%'"
     )->fetchColumn();
 
-    // 2. bulk_operation_items.input_data: CSV imports hold the encrypted Aadhaar in a JSON column until processed.
+    // 2. students.bank_account_cipher, one row at a time: each update applies only while the row is unchanged.
+    $legacyBank = $db->query(
+        "SELECT id, bank_account_cipher FROM students WHERE bank_account_cipher IS NOT NULL AND bank_account_cipher NOT LIKE 'v2:%' ORDER BY id"
+    )->fetchAll();
+    $updateBank = $db->prepare('UPDATE students SET bank_account_cipher = ?, bank_account_last4 = ? WHERE id = ? AND bank_account_cipher = ?');
+    foreach ($legacyBank as $row) {
+        $summary['bank_accounts']['legacy_found']++;
+        try {
+            $protected = BankAccountVault::protect(BankAccountVault::reveal((string) $row['bank_account_cipher']));
+        } catch (Throwable $error) {
+            $summary['errors'][] = "bank account of student {$row['id']}: " . $error->getMessage();
+            continue;
+        }
+        if ($apply) {
+            $updateBank->execute([$protected['bank_account_cipher'], $protected['bank_account_last4'], $row['id'], $row['bank_account_cipher']]);
+            $summary['bank_accounts']['converted'] += $updateBank->rowCount();
+        }
+    }
+    $summary['bank_accounts']['already_current'] = (int) $db->query(
+        "SELECT COUNT(*) FROM students WHERE bank_account_cipher LIKE 'v2:%'"
+    )->fetchColumn();
+
+    // 3. bulk_operation_items.input_data: CSV imports hold the encrypted Aadhaar in a JSON column until processed.
     $lastId = 0;
     while (true) {
         if ($apply) {
@@ -138,7 +161,7 @@ try {
         fwrite(STDERR, count($summary['errors']) . " row(s) could not be converted; see the report above.\n");
         exit(1);
     }
-    if (!$apply && $summary['students']['legacy_found'] > 0 || !$apply && $summary['bulk_items']['legacy_found'] > 0) {
+    if (!$apply && $summary['students']['legacy_found'] + $summary['bank_accounts']['legacy_found'] + $summary['bulk_items']['legacy_found'] > 0) {
         echo "Preview only. Run again with --apply to convert.\n";
     }
 } catch (Throwable $error) {

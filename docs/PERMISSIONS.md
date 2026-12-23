@@ -65,7 +65,7 @@ This expansion applies only to `PRINCIPAL` memberships. An Administrator's grant
 - **No permanent delete, with two scoped exceptions:** no role has a general delete permission; deactivate or end records instead. Two records may be permanently removed before they are in use: a `DRAFT` fee structure (`fees.manage`) and an unreferenced certificate issuing authority (`institute.manage`). Activated or referenced records are always kept as history.
 - **No role bypass:** an operation grant does not imply its view grant. An Administrator needs both (for example `fees.view` and `fees.manage`); the backend checks each endpoint independently. The permission picker adds the matching view when an operation is selected: `admission.manage`/`admission.portal`/`admission.review`/`student.accounts.manage` → `admission.view`, `examination.manage`/`examination.correct`/`certificate.issue` → `examination.view`, and `fees.manage`/`fees.approve`/`fees.sensitive` → `fees.view`.
 - **Sensitive fee actions:** an Administrator may collect a payment and set the account's first due date; once a due date exists, an Administrator cannot move it (`DUE_DATE_CHANGE_FORBIDDEN`). Only `fees.sensitive` (Principal) moves an existing due date or opens a recovery account.
-- **Aadhaar:** full-number read requires `admission.review` (Principal). Lists never include Aadhaar.
+- **Aadhaar and bank account:** full-number read requires `admission.review` (Principal) and a recent password confirmation, and is audited. Everyone else sees the last four digits; lists include neither.
 - **AITT attendance relaxation:** only the Principal may record an attendance relaxation for a main attempt of a regular trainee below 80%; another role supplying a reason is refused with `RELAXATION_PRINCIPAL_ONLY`.
 - **Domain-scoped reports and registers:** the academic report and the batch register require `institute.view`, and each admission-derived count is included only when the caller also holds `admission.view`. Other report sections need their own domain grant (`examination.view` or `certificate.issue`). The audit report hides fee, exam and certificate events, including bulk fee starts and student-portal views of those domains, unless the caller holds the matching domain grant. An enrollment reopened after a result correction follows the exam grant.
 
@@ -82,7 +82,7 @@ This expansion applies only to `PRINCIPAL` memberships. An Administrator's grant
 | Admission lists and detail | `admission.view` | `admission.manage` (create/edit/resubmit/email) |
 | Admission decision and enrollment status | `admission.review` | `admission.review` (Principal-only) |
 | Admission portal status / PRN | `admission.view` | `admission.portal` |
-| Full Aadhaar | `admission.review` | — |
+| Full Aadhaar, full bank account | `admission.review` | — |
 | Exam records | `examination.view` | `examination.manage`; corrections `examination.correct` (Principal-only) |
 | Certificate | `examination.view` | Draft `examination.manage`; issue `certificate.issue` (Principal-only) |
 | Fee reads | `fees.view` | — |
