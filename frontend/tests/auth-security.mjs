@@ -4,7 +4,7 @@
  * Requires: a disposable test API and database (see tests/README.md).
  *
  * Covers origin checks, CSRF token guards, expired and logged-out sessions,
- * invitation/reset token replay, expired tokens, and session revocation on password reset.
+ * invitation/reset token replay, expired tokens, session revocation on password reset, and the login limits.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -307,6 +307,56 @@ async function testPasswordResetTokens(account) {
   assertErrorCode(expired, 'INVALID_RESET_TOKEN', 'Expired reset token returns INVALID_RESET_TOKEN');
 }
 
+async function tryLogin(identifier, password) {
+  return req('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password }) });
+}
+
+async function activatedAccount(label) {
+  const suffix = randomSuffix();
+  const account = { email: `security.${label}.${suffix}@test.local`, password: 'LimitAccount123!' };
+  const activated = await req('/api/auth/activate', {
+    method: 'POST',
+    body: JSON.stringify({ token: inviteToken(account.email, `sec${label}${suffix}`), password: account.password }),
+  });
+  assertStatus(activated, 200, `Account "${label}" is activated`);
+  return account;
+}
+
+async function testLoginLimits() {
+  console.log('\n--- Login Limits Refuse Even a Correct Password ---');
+  const used = [];
+  try {
+    const guessed = await activatedAccount('guessed');
+    const known = await activatedAccount('known');
+    const newcomer = await activatedAccount('newcomer');
+    used.push(guessed.email, known.email, newcomer.email);
+    assertStatus(await tryLogin(known.email, known.password), 200, 'Account signs in from this address once');
+
+    for (let i = 1; i <= 5; i++) await tryLogin(guessed.email, `WrongGuess${i}xyz!`);
+    const correct = await tryLogin(guessed.email, guessed.password);
+    assertStatus(correct, 429, 'Correct password is refused after 5 wrong attempts');
+    assertErrorCode(correct, 'LOGIN_RATE_LIMITED', 'Refusal returns LOGIN_RATE_LIMITED');
+
+    const newPassword = 'LimitAccountReset456!';
+    const reset = await req('/api/auth/password-reset', {
+      method: 'POST', body: JSON.stringify({ token: passwordResetToken(guessed.email), password: newPassword }),
+    });
+    assertStatus(reset, 200, 'Blocked account can reset its password');
+    assertStatus(await tryLogin(guessed.email, newPassword), 200, 'Password reset ends the block');
+
+    // 30 failures from this address, at most 5 for one identifier.
+    for (let i = 0; i < 6; i++) {
+      const identifier = `limit-${randomSuffix()}@test.local`;
+      used.push(identifier);
+      for (let n = 0; n < 5; n++) await tryLogin(identifier, 'WrongPassword123!');
+    }
+    assertStatus(await tryLogin(newcomer.email, newcomer.password), 429, 'Address over its limit refuses an account it has never signed in');
+    assertStatus(await tryLogin(known.email, known.password), 200, 'Account already used at that address still signs in');
+  } finally {
+    for (const identifier of used) runPermissionFixture('clear-login-attempts', identifier);
+  }
+}
+
 async function run() {
   console.log('╔═══════════════════════════════════════════════════════════╗');
   console.log('║  ITI ERP — Authentication Security Negative Tests         ║');
@@ -324,6 +374,7 @@ async function run() {
     await testExpiredSession(principal);
     const account = await testInvitationTokens();
     await testPasswordResetTokens(account);
+    await testLoginLimits();
   } catch (error) {
     console.error('\n✗ FATAL:', error.message);
     results.failed++;

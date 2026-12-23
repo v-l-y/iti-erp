@@ -13,7 +13,7 @@ require_once __DIR__ . '/ApiConfig.php';
  *   SMTP_ENCRYPTION=tls  (tls, ssl, or empty)
  *   MAIL_FROM_ADDRESS=noreply@iti-erp.local
  *   MAIL_FROM_NAME=ITI ERP
- *   APP_URL=http://127.0.0.1:5173  (frontend URL for links)
+ *   APP_URL=http://127.0.0.1:5173  (frontend URL for links; APP_ORIGIN is used when it is not set)
  *   EMAIL_PRINCIPAL=principal@iti-erp.in     (Reply-To for principal emails)
  *   EMAIL_ADMINISTRATOR=administrator@iti-erp.in  (ERP support mailbox: Reply-To, and named in every email)
  *
@@ -39,7 +39,7 @@ final class EmailService
             'encryption' => ApiConfig::get('SMTP_ENCRYPTION'), // tls, ssl, or null
             'from_address' => ApiConfig::get('MAIL_FROM_ADDRESS', 'noreply@iti-erp.local'),
             'from_name' => ApiConfig::get('MAIL_FROM_NAME', 'ITI ERP'),
-            'app_url' => rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/'),
+            'app_url' => self::appUrl(),
             'principal_email' => ApiConfig::get('EMAIL_PRINCIPAL'),
             'administrator_email' => ApiConfig::get('EMAIL_ADMINISTRATOR'),
         ];
@@ -52,6 +52,12 @@ final class EmailService
                 $this->usePhpMailer = true;
             }
         }
+    }
+
+    /** Frontend address for links in emails. APP_ORIGIN is the same address, so APP_URL is only an override. */
+    public static function appUrl(): string
+    {
+        return rtrim(ApiConfig::get('APP_URL') ?? ApiConfig::get('APP_ORIGIN') ?? 'http://127.0.0.1:5173', '/');
     }
 
     public static function getInstance(): self

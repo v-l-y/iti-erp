@@ -512,6 +512,10 @@ jobs:
         with:
           node-version: '20'
 
+      # The outbox worker test sends real SMTP mail to a local server, which needs PHPMailer.
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --working-dir=backend
+
       - name: Run student role test (fresh disposable DB)
         env:
           DB_HOST: 127.0.0.1

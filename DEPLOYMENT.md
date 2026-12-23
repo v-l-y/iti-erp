@@ -55,6 +55,7 @@ Only `frontend/dist` and `backend/public` may be reachable from the web. `backen
    then rename the file to `backend/.env`. Readable only by the web server user (`chmod 600`).
 3. `APP_ORIGIN` must exactly match the site address the browser uses (scheme and host, no trailing slash).
    With `APP_ENV=production` the session cookie is Secure and host-only, so the site must be served over HTTPS.
+   Links in emails use it too; set `APP_URL` only when they must open another address.
    `APP_ENV=testing` is local-only: it gives an insecure cookie and a `test_database` health field only when
    `APP_ORIGIN` is a loopback address and the caller is loopback. Any other origin keeps the Secure cookie.
 
@@ -197,7 +198,9 @@ Also take a backup immediately before every upgrade.
 
 Failed sign-ins are limited per 15 minutes: 5 for one identifier from one address, 20 for one resolved account
 from any address (email, username and mobile share the bucket), and 30 from one address for all accounts.
-Refused attempts do not extend a block.
+Refused attempts do not extend a block. The limits of 5 and 30 refuse even a correct password; a password reset by
+email ends the block of 5, and the limit of 30 does not hold back an account that has signed in from that address in
+the last 90 days. The limit of 20 still accepts a correct password, so nobody can lock an account from elsewhere.
 Sign-ins from one address are checked one after another. When a whole class signs in together, a request waits up to
 15 seconds for its turn; after that it is asked to try again in a few seconds, and no attempt is counted.
 

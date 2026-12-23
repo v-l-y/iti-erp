@@ -108,7 +108,7 @@ final class MembershipApi extends ApiModule
             try {
                 $emailService = EmailService::getInstance();
                 if ($emailService->isConfigured()) {
-                    $loginUrl = rtrim(ApiConfig::get('APP_URL', 'http://127.0.0.1:5173'), '/') . '/login';
+                    $loginUrl = EmailService::appUrl() . '/login';
                     $instituteName = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
                     $instituteName->execute([$instituteId]);
                     $emailSent = $emailService->sendAdministratorInvitation($email, $username, $username, $temporaryPassword, $loginUrl, $instituteName->fetchColumn() ?: null);

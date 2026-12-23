@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 23 December 2026 — Login limit and email links
+
+- **Login limit:** after 5 wrong passwords for one identifier from one address, or 30 wrong passwords from one address, sign-in is refused for 15 minutes even with the correct password. Before, the correct password was still accepted, so a guesser could go on. A password reset by email ends the first block. The 30 limit does not hold back an account that has signed in from that address in the last 90 days, so a class on one connection cannot lock the office out. The account-wide limit of 20 still accepts a correct password, so nobody can lock another person's account from elsewhere.
+- **Email links:** links in emails use `APP_ORIGIN` when `APP_URL` is not set. Before, they pointed to `http://127.0.0.1:5173`, and the deployment steps did not mention `APP_URL`.
+- **CI:** the student role job installs the Composer dependencies that its outbox worker test needs.
+
 ## 23 December 2026 — Full review fixes
 
 - **Student login:** a login that was never activated can be sent a new activation link from the admission register ("Send activation link again"), also after the trainee's email was corrected. Before, an expired or lost link left the trainee without any way in.
