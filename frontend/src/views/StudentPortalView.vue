@@ -8,7 +8,6 @@ import { session } from '../lib/session'
 
 const route = useRoute()
 const router = useRouter()
-const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
 
 const loading = ref(true)
 const error = ref('')

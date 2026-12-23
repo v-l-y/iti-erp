@@ -1832,6 +1832,50 @@ async function testIntakeDatesAndFeeBalance() {
 }
 const dayAfterDate = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
 
+async function testSecondYearCalendar() {
+  console.log('\n=== SECOND YEAR CONFIRMED BY THE CALENDAR ===');
+  const cli = (script, ...args) => spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL(`../../backend/bin/${script}`, import.meta.url)), ...args], {
+    encoding: 'utf8', env: { ...process.env, APP_ENV: 'testing', DB_NAME: process.env.TEST_DB_NAME },
+  });
+  const get = async path => (await req(`/api/institutes/${instituteId}${path}`, { headers: { Cookie: principalSession.cookie } })).data?.data || [];
+  const send = (path, body) => withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}${path}`, body);
+  const master = async name => (await req(`/api/master/${name}?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } })).data?.data || [];
+  const regular = (await get('/academic-intakes')).find(i => i.status === 'ACTIVE' && i.training_pattern === 'REGULAR');
+  const trade = (await master('cts-trades')).find(t => t.status === 'ACTIVE' && Number(t.duration_months) > 12);
+  const shift = (await master('shifts')).find(s => s.status === 'ACTIVE' && Number(s.shift_number) === 1);
+  if (!assert(Boolean(regular && trade && shift), 'Two-year trade, shift and active REGULAR intake available')) return;
+  const createBatch = async () => {
+    const number = Math.max(0, ...(await get('/trade-units')).filter(u => u.cts_trade_id === trade.id).map(u => Number(u.unit_number))) + 1;
+    const unit = await send('/trade-units', { cts_trade_id: trade.id, unit_number: number, affiliation_order_number: 'E2E-SECOND-YEAR' });
+    await send(`/trade-units/${unit.data.id}/affiliation`, { affiliation_status: 'AFFILIATED', affiliation_order_number: 'E2E-SECOND-YEAR', reason: 'E2E second year calendar' });
+    const itsu = await send('/itsu', { trade_unit_id: unit.data.id, shift_id: shift.id, is_dst_affiliated: false });
+    const batch = await send('/batches', { itsu_register_id: itsu.data.id, academic_intake_id: regular.id, status: 'PLANNED' });
+    assertStatus(batch, 201, `Create a two-year batch (unit ${number})`);
+    return batch.data.id;
+  };
+  const secondYear = async id => (await get('/course-years')).find(c => c.batch_id === id && Number(c.course_year) === 2);
+  const waitingId = await createBatch();
+  const waiting = await secondYear(waitingId);
+  assert(waiting?.planning_status === 'PLANNED' && waiting.training_start_date === null, 'Second Year waits while the next calendar is not known');
+
+  const nextYear = Number(regular.dgt_session) + 1;
+  const start = `${nextYear}-08-09`, end = `${nextYear + 1}-05-29`;
+  const sessionRow = cli('academic-session.php', 'create', String(nextYear), `8${nextYear}`);
+  assert(sessionRow.status === 0, 'Create the next session', sessionRow.stderr.trim());
+  const created = cli('academic-intake.php', 'create', String(nextYear), 'REGULAR', '-', `${nextYear}-10-15`, start, end, 'E2E next calendar');
+  assert(created.status === 0, 'Create the next REGULAR calendar', created.stderr.trim());
+  const next = JSON.parse(cli('academic-intake.php', 'list').stdout).find(row => row.training_pattern === 'REGULAR' && Number(row.dgt_session) === nextYear);
+  assert((await secondYear(waitingId))?.planning_status === 'PLANNED', 'A calendar that is not active yet does not confirm the Second Year');
+  const activated = cli('academic-intake.php', 'status', String(next.id), 'ACTIVE', 'E2E activate the next calendar');
+  assert(activated.status === 0, 'Activate the next calendar', activated.stderr.trim());
+  const isConfirmed = plan => plan?.planning_status === 'CONFIRMED' && plan.training_start_date === start && plan.expected_end_date === end;
+  assert(isConfirmed(await secondYear(waitingId)), 'Activating the calendar confirms the waiting Second Year with its dates');
+  assert(isConfirmed(await secondYear(await createBatch())), 'A batch created after that has its Second Year confirmed at once');
+  const manual = (await get('/course-year-date-history')).find(h => h.change_source === 'MANUAL' && Number(h.course_year) === 2);
+  const kept = manual && (await get('/course-years')).find(c => c.batch_code === manual.batch_code && Number(c.course_year) === 2);
+  if (manual) assert(kept?.planning_status === 'PLANNED' && kept.training_start_date === manual.new_training_start_date, 'Second Year dates changed by hand stay as they were');
+}
+
 // --- Main ---
 
 async function run() {
@@ -1845,11 +1889,11 @@ async function run() {
     await setupPrincipal();
     // E2E_ONLY=name1,name2 runs only those sections (after setup), e.g. to re-check one change.
     const only = (process.env.E2E_ONLY || '').split(',').map(name => name.trim()).filter(Boolean);
-    // The intake / fee-balance section works as the Principal and needs no Administrator.
-    if (!only.length || only.some(name => name !== 'testIntakeDatesAndFeeBalance')) await createAdmin();
+    // These two sections work as the Principal and need no Administrator.
+    if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

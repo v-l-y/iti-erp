@@ -83,8 +83,7 @@ final class CourseYearIntake
         }
     }
 
-    /** A null scope is reserved for an explicit upgrade/backfill. */
-    public static function linkMissing(PDO $db, ?int $intakeId = null): int
+    public static function linkMissing(PDO $db, int $intakeId): int
     {
         self::requireTransaction($db);
         $query = $db->prepare('SELECT cy.id,cy.institute_id,cy.batch_id,target.id AS target_id
@@ -93,8 +92,8 @@ final class CourseYearIntake
             JOIN academic_sessions original_session ON original_session.id=original.academic_session_id
             JOIN academic_sessions target_session ON target_session.session_year=original_session.session_year+cy.course_year-1
             JOIN academic_intakes target ON target.academic_session_id=target_session.id AND target.training_pattern=original.training_pattern
-            WHERE cy.academic_intake_id IS NULL' . ($intakeId === null ? '' : ' AND target.id=?') . ' ORDER BY cy.institute_id,cy.batch_id,cy.course_year');
-        $query->execute($intakeId === null ? [] : [$intakeId]);
+            WHERE cy.academic_intake_id IS NULL AND target.id=? ORDER BY cy.institute_id,cy.batch_id,cy.course_year');
+        $query->execute([$intakeId]);
         $count = 0;
         foreach ($query->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $before = self::lockPlan($db,$row);
@@ -130,9 +129,9 @@ final class CourseYearIntake
             $calendar->execute([$intakeId]);
             $dates = $calendar->fetch(PDO::FETCH_ASSOC);
             if (!$dates) continue;
-            $after = array_replace($before, ['training_start_date'=>$dates['training_start_date'],'expected_end_date'=>$dates['training_period_end_date']]);
+            $after = array_replace($before, ['training_start_date'=>$dates['training_start_date'],'expected_end_date'=>$dates['training_period_end_date'],'planning_status'=>'CONFIRMED']);
             self::validateBatch($db,(int)$row['institute_id'],(int)$row['batch_id'],$after);
-            $db->prepare('UPDATE batch_course_years SET training_start_date=?,expected_end_date=? WHERE id=? AND institute_id=?')->execute([$after['training_start_date'],$after['expected_end_date'],$row['id'],$row['institute_id']]);
+            $db->prepare('UPDATE batch_course_years SET training_start_date=?,expected_end_date=?,planning_status=? WHERE id=? AND institute_id=?')->execute([$after['training_start_date'],$after['expected_end_date'],$after['planning_status'],$row['id'],$row['institute_id']]);
             self::recordHistory($db,$before,$after,'AUTO_DATES','Initialized pending dates from activated training calendar.');
             ++$count;
         }

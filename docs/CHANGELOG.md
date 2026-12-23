@@ -2,6 +2,11 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 24 December 2026 — Second Year confirmed by itself, and old scripts removed
+
+- **Course Year Plans:** when a two-year batch is created and the next session's REGULAR calendar is already active, its Second Year is saved as Dates confirmed with the DGT dates. A batch waiting for that calendar is confirmed when the calendar is activated. This applies to every institute. Without a calendar the Second Year stays Planned with dates pending, and dates changed by hand are never overwritten.
+- **Removed:** the 44 one-time `upgrade-*.php` scripts (every database in use is past the 19 December 2026 baseline), the finished QA probe scripts in `docs/qa`, one completed plan and a few unused functions. All remain in Git history (commit 9fc7406). A backup taken before 19 December 2026 needs those scripts after a restore.
+
 ## 23 December 2026 — Exam papers as DGT declares them
 
 - **Record attempt:** an engineering trade no longer needs separate Workshop Calculation and Science and Engineering Drawing results. DGT examines both inside the Trade Theory paper (AITT guidelines July 2025 and July 2026), so a real result could not be entered before. Both papers can still be added for older admission years.

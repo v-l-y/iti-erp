@@ -86,23 +86,6 @@ abstract class ApiModule
         ApiResponse::json(['data' => $transform ? $transform($rows) : $rows, 'total' => (int) $count->fetchColumn(), 'limit' => $limit, 'offset' => $offset]);
     }
 
-    /** @return array{0: int, 1: int} validated limit and offset for a bounded detail/history response */
-    protected function paginationParams(int $defaultLimit = 50, int $maxLimit = 100): array
-    {
-        $limitParam = $this->request->query('limit');
-        $offsetParam = $this->request->query('offset');
-        $limit = ($limitParam === null || $limitParam === '')
-            ? $defaultLimit
-            : filter_var($limitParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => $maxLimit]]);
-        $offset = ($offsetParam === null || $offsetParam === '')
-            ? 0
-            : filter_var($offsetParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
-        if ($limit === false || $offset === false) {
-            ApiResponse::error('VALIDATION_FAILED', "Use limit 1-{$maxLimit} and a non-negative offset.", 422);
-        }
-        return [(int) $limit, (int) $offset];
-    }
-
     /** @return array<string, mixed> */
     protected function validatedBody(int $maxText = 50000): array
     {

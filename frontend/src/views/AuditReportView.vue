@@ -124,7 +124,6 @@ onMounted(() => {
   loadReport()
 })
 
-const formatNumber = (n) => Number(n ?? 0).toLocaleString()
 const getOutcomeColor = (outcome) => {
   const colors = { SUCCESS: 'success', DENIED: 'danger', FAILURE: 'warn' }
   return colors[outcome] || 'secondary'

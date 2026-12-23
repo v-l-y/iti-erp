@@ -36,7 +36,6 @@ These are settled and recorded here only so they are not reopened by mistake:
 | 10 | **Trade-wise PwD eligibility** | Not enforced. The ERP has no mapping from curriculum codes (for example "LD, LC, DW, AA, DEAF, HH") to SIDH's four PwD categories. | Official DGT mapping. |
 | 11 | **SIDH/DET export file and automated upload** | The ERP records observed portal status; it does not generate an upload file or automate the portal. | Approved export format and a decision on whether automation is in scope. |
 | 12 | **Session cut-offs for sessions other than 2025/2026** | The 2025/2026 cut-offs are loaded from the calendar. The 2026-27 session is notified and closed (final admission date 15.10.2026) and its ITICAT-2026 seat/round data is published. No CTS-2027/2028 calendar or cut-off was found. **Project decision (6 December 2026):** load only a notified session; keep cut-off and seat-matrix data year-driven and empty until the official calendar/seat matrix is released; never carry forward a previous year's numbers. | The DGT CTS-2027 calendar (and later) and the matching seat matrix; enter them as verified master data. |
-| 13 | **Production rollout of the Administrator permission migration** | `upgrade-administrator-policy.php` intentionally accepts only isolated test databases. | A separately reviewed production migration plan. |
 
 Item 8 (Bihar BC/EBC vs central OBC) was confirmed on 6 December 2026 and moved to **Confirmed decisions**; the other item numbers are kept stable for existing references.
 

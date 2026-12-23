@@ -53,12 +53,6 @@ final class AadhaarVault
         return self::v2Keys() !== null;
     }
 
-    /** The version prefix a new ciphertext will receive. */
-    public static function currentVersion(): string
-    {
-        return self::hasDedicatedKey() ? 'v2' : 'v1';
-    }
-
     /** The stored key version of a ciphertext: 'v2', 'v1' (legacy, no prefix) or another explicit prefix. */
     public static function storedVersion(string $stored): string
     {

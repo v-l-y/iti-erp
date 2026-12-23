@@ -51,8 +51,6 @@ Electrician (syllabus: 10th passed with Science and Mathematics, or with a vocat
 
 - `student_qualifications`: `roll_number` nullable; new `roll_number_absent_reason`, `mathematics_passed`, `science_passed`;
   checks `chk_student_qualification_roll` and `chk_student_qualification_subjects`. No new table.
-- Existing databases: `php backend/bin/upgrade-admission-qualification-evidence.php --database=<name>` (preview), then `--apply`
-  after a backup. It lists pending applications that need the Mathematics/Science result. `schema-upgrade-check.php` reports it.
 - Existing rows keep their values; their Mathematics/Science result stays NULL (not recorded). Approved admissions are not affected.
 
 ## 5. Verification (4 December 2026, local MariaDB 10.11 test database)

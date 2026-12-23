@@ -181,7 +181,7 @@ final class AcademicAdmissionApi extends ApiModule
                 $nextCalendar->execute([(int) $intake['dgt_session'] + 1]);
                 $nextDates = $nextCalendar->fetch();
                 $calendarReady = $nextDates && in_array($nextDates['status'], ['ACTIVE', 'COMPLETED'], true);
-                $plan->execute([$instituteId, $batchId, 2, $nextDates['id'] ?? null, 'PLANNED',
+                $plan->execute([$instituteId, $batchId, 2, $nextDates['id'] ?? null, $calendarReady ? 'CONFIRMED' : 'PLANNED',
                     $calendarReady ? $nextDates['training_start_date'] : null,
                     $calendarReady ? $nextDates['training_period_end_date'] : null]);
             }

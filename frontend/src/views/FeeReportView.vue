@@ -46,7 +46,6 @@ function printReport() {
 }
 
 const formatNumber = (n) => Number(n ?? 0).toLocaleString()
-const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
 const go = path => router.push(prefix.value + path)
 
 // Tab configs

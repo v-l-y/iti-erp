@@ -111,54 +111,54 @@ try {
     $srnQuery = $db->query("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND COLUMN_NAME='state_registration_number'");
     $good = $srnQuery->fetchColumn() === 'YES'
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND CONSTRAINT_NAME='chk_admission_portal_srn'")->fetchColumn();
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admissions.state_registration_number optional until portal upload' . ($good ? '' : ' (bin/upgrade-admission-srn-optional.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admissions.state_registration_number optional until portal upload' . PHP_EOL;
     $allGood = $allGood && $good;
     $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications'")->fetchColumn()
         && (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='students' AND COLUMN_NAME IN ('perm_pin_code','corr_same_as_permanent','apaar_consent')) OR (TABLE_NAME='admissions' AND COLUMN_NAME IN ('application_number','eligibility_qualification_id','declared_on')))")->fetchColumn() === 6
         && $db->query("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME='email'")->fetchColumn() === 'YES'
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND CONSTRAINT_NAME='fk_admission_eligibility_qualification'")->fetchColumn();
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'final admission form fields (address, qualifications, declaration)' . ($good ? '' : ' (bin/upgrade-admission-form-baseline.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'final admission form fields (address, qualifications, declaration)' . PHP_EOL;
     $allGood = $allGood && $good;
     // Aadhaar encrypted, qualification history and eligibility verification (admission review, 04.12.2026).
     $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='students' AND COLUMN_NAME IN ('uid_cipher','uid_hash','uid_last4')) OR (TABLE_NAME='student_qualifications' AND COLUMN_NAME IN ('vocational_subject','equivalence_basis','removed_at')) OR (TABLE_NAME='admissions' AND COLUMN_NAME IN ('eligibility_verified_by','eligibility_verified_on')))")->fetchColumn() === 8
         && !(bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME='uid_number'")->fetchColumn()
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualification_history'")->fetchColumn()
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='student_certificates' AND CONSTRAINT_NAME='uq_certificate_number'")->fetchColumn();
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'Aadhaar encrypted, qualification history, eligibility verification, certificate number unique' . ($good ? '' : ' (bin/upgrade-admission-review-fixes.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'Aadhaar encrypted, qualification history, eligibility verification, certificate number unique' . PHP_EOL;
     $allGood = $allGood && $good;
     // Mathematics/Science result and roll-number exception on qualification records (admission Phase 2, 04.12.2026).
     $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME IN ('mathematics_passed','science_passed','roll_number_absent_reason')")->fetchColumn() === 3
         && $db->query("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME='roll_number'")->fetchColumn() === 'YES'
         && (int) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND CONSTRAINT_NAME IN ('chk_student_qualification_roll','chk_student_qualification_subjects')")->fetchColumn() === 2;
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification Mathematics/Science result and roll-number exception' . ($good ? '' : ' (bin/upgrade-admission-qualification-evidence.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification Mathematics/Science result and roll-number exception' . PHP_EOL;
     $allGood = $allGood && $good;
     // School / college on qualification records (admission form review, 04.12.2026).
     $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME='institution_name'")->fetchColumn();
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification school / college' . ($good ? '' : ' (bin/upgrade-qualification-institution.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification school / college' . PHP_EOL;
     $allGood = $allGood && $good;
     // Optional subject-wise marks on qualification records (admission form review, 04.12.2026).
     $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME='subject_marks'")->fetchColumn()
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND CONSTRAINT_NAME='chk_student_qualification_subject_marks'")->fetchColumn();
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification subject-wise marks' . ($good ? '' : ' (bin/upgrade-qualification-subject-marks.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification subject-wise marks' . PHP_EOL;
     $allGood = $allGood && $good;
     // CGPA and certificate number on qualification records (owner's instruction, 11.12.2026).
     $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications' AND COLUMN_NAME IN ('cgpa','certificate_number')")->fetchColumn() === 2
         && (int) $db->query("SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND (CONSTRAINT_NAME='chk_student_qualification_cgpa' OR (CONSTRAINT_NAME='chk_student_qualification_roll' AND CHECK_CLAUSE LIKE '%certificate_number%'))")->fetchColumn() === 2;
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification CGPA and certificate number' . ($good ? '' : ' (bin/upgrade-qualification-cgpa-certificate.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification CGPA and certificate number' . PHP_EOL;
     $allGood = $allGood && $good;
     // Qualification card: OTHER, roll code, result type and grade (owner's instruction, 12.12.2026).
     $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='student_qualifications' AND COLUMN_NAME IN ('qualification_name','roll_code','result_type','grade')) OR (TABLE_NAME IN ('student_qualifications','student_qualification_history') AND COLUMN_NAME='qualification_level' AND COLUMN_TYPE LIKE '%OTHER%') OR (TABLE_NAME='students' AND COLUMN_NAME='highest_qualification' AND IS_NULLABLE='YES'))")->fetchColumn() === 7
         && (int) $db->query("SELECT COUNT(*) FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME IN ('chk_student_qualification_result','chk_student_qualification_name')")->fetchColumn() === 2;
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification card' . ($good ? '' : ' (bin/upgrade-qualification-card.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'qualification card' . PHP_EOL;
     $allGood = $allGood && $good;
     // Consent form of a minor's APAAR ID (admission form review, 11.12.2026).
     $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME IN ('apaar_consent_form_reference','apaar_consent_signed_at','apaar_consent_signed_by')")->fetchColumn() === 3;
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'students APAAR consent form (under 18)' . ($good ? '' : ' (bin/upgrade-apaar-consent-form.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'students APAAR consent form (under 18)' . PHP_EOL;
     $allGood = $allGood && $good;
     // Retired with the NCVT MIS seat matrix screen (03.12.2026).
     $columnQuery->execute(['itsu_register']);
     $good = !in_array('instructor_name', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'itsu_register.instructor_name removed' . ($good ? '' : ' (bin/upgrade-remove-itsu-instructor.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'itsu_register.instructor_name removed' . PHP_EOL;
     $allGood = $allGood && $good;
 
 
@@ -176,10 +176,7 @@ try {
         $tableColumns = $columnQuery->fetchAll(PDO::FETCH_COLUMN);
         foreach ($names as $name) {
             $good = in_array($name, $tableColumns, true);
-            $script = ['academic_sessions' => ' (bin/upgrade-academic-sessions.php)', 'academic_intakes' => ' (bin/upgrade-academic-sessions.php)',
-                'batch_course_years' => ' (bin/upgrade-course-year-intakes.php)', 'batch_course_year_date_history' => ' (bin/upgrade-course-year-intakes.php)', 'student_fee_accounts' => ' (bin/upgrade-fee-account-recovery.php)'][$table]
-                ?? (in_array($name, ['maximum_age_years', 'entry_qualification_level', 'entry_subject_rule'], true) ? ' (bin/upgrade-trade-entry-text.php)' : ' (bin/upgrade-regulatory-schema.php)');
-            echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "{$table}.{$name}" . ($good ? '' : $script) . PHP_EOL;
+            echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . "{$table}.{$name}" . PHP_EOL;
             $allGood = $allGood && $good;
         }
     }
@@ -202,7 +199,7 @@ try {
 
     $textType = $db->query("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='cts_trades' AND COLUMN_NAME='entry_qualification'")->fetchColumn();
     $good = $textType === 'varchar';
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'cts_trades.entry_qualification holds syllabus text' . ($good ? '' : ' (bin/upgrade-trade-entry-text.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'cts_trades.entry_qualification holds syllabus text' . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Admission form = the 22 SIDH upload fields: the extra trainee/admission columns are gone and category has four values.
@@ -215,10 +212,10 @@ try {
         array_intersect(['recorded_admission_reference', 'active_admission_undertaking_received'], $admissionColumns));
     $categoryType = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME='category'")->fetchColumn();
     $good = $extra === [] && $categoryType === "enum('GENERAL','OBC','SC','ST')";
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission form holds only the 22 official fields' . ($good ? '' : ' (bin/upgrade-admission-official-fields.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission form holds only the 22 official fields' . PHP_EOL;
     $allGood = $allGood && $good;
 
-    // Admission form v2 (9 December 2026): all 33 columns added by upgrade-admission-form-v2.php.
+    // Admission form v2 (9 December 2026): all 33 columns.
     $v2Columns = [
         'students' => ['full_name_hindi', 'guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
             'aadhaar_not_available', 'alternate_mobile', 'perm_post_office', 'perm_police_station', 'corr_post_office',
@@ -240,7 +237,7 @@ try {
     }
     $good = $v2Expected === 33 && $v2Missing === [];
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission form v2 columns (' . $v2Expected . ')'
-        . ($good ? '' : ': missing ' . implode(', ', $v2Missing) . ' (bin/upgrade-admission-form-v2.php)') . PHP_EOL;
+        . ($good ? '' : ': missing ' . implode(', ', $v2Missing)) . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Admission document details and previous ITI / CTS training history (17 December 2026).
@@ -253,14 +250,14 @@ try {
     $documentMissing = array_values(array_diff($documentColumns, $columnQuery->fetchAll(PDO::FETCH_COLUMN)));
     $good = $documentMissing === [];
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission document details and previous ITI / CTS training columns (' . count($documentColumns) . ')'
-        . ($good ? '' : ': missing ' . implode(', ', $documentMissing) . ' (bin/upgrade-admission-document-details.php)') . PHP_EOL;
+        . ($good ? '' : ': missing ' . implode(', ', $documentMissing)) . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Seat freed by a withdrawal or cancellation while admissions were open (17 December 2026).
     $columnQuery->execute(['enrollments']);
     $good = in_array('seat_released', $columnQuery->fetchAll(PDO::FETCH_COLUMN), true);
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'enrollments.seat_released'
-        . ($good ? '' : ' (bin/upgrade-enrollment-seat-release.php)') . PHP_EOL;
+        . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Withdrawing/cancelling an enrollment releases its ITICAT roll for a later re-admission (18 December 2026).
@@ -278,7 +275,7 @@ try {
         && str_contains(strtolower((string) $rollColumns['iticat_active_roll']), 'iticat_roll_released')
         && $rollIndex > 0;
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'ITICAT roll released when enrollment is withdrawn/cancelled'
-        . ($good ? '' : ' (bin/upgrade-admission-iticat-roll-release.php)') . PHP_EOL;
+        . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Admissions quota columns written by every create/resubmit (Bihar reservation upgrade).
@@ -286,7 +283,7 @@ try {
     $quotaColumns = array_values(array_intersect(['quota_type_applied', 'non_domicile_quota_flag'], $columnQuery->fetchAll(PDO::FETCH_COLUMN)));
     $good = count($quotaColumns) === 2;
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admissions quota category and non-domicile flag'
-        . ($good ? '' : ' (bin/upgrade-bihar-reservation.php)') . PHP_EOL;
+        . PHP_EOL;
     $allGood = $allGood && $good;
 
     $columnQuery->execute(['users']);
@@ -303,7 +300,7 @@ try {
     // Bihar reservation category and domicile beside the SIDH category (5 December 2026).
     $stateCols = $db->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME IN ('state_reservation_category','bihar_domicile')")->fetchAll(PDO::FETCH_COLUMN);
     $good = count($stateCols) === 2;
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'students Bihar reservation category and domicile' . ($good ? '' : ' (bin/upgrade-bihar-reservation.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'students Bihar reservation category and domicile' . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Cancelled fee requests keep their reason (fee workflow review).
@@ -311,13 +308,13 @@ try {
     $reversalStatus = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='fee_payment_reversals' AND COLUMN_NAME='status'")->fetchColumn();
     $cancelConstraints = (int) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME IN ('fk_fee_refund_cancelled_by','fk_fee_reversal_cancelled_by')")->fetchColumn();
     $good = $cancelColumns === 6 && str_contains($reversalStatus, "'CANCELLED'") && $cancelConstraints === 2;
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'fee refund and reversal cancellation state' . ($good ? '' : ' (bin/upgrade-fee-cancelled-state.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'fee refund and reversal cancellation state' . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Rejecting a fee request records the Principal's reason (17 December 2026).
     $decisionColumns = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND COLUMN_NAME='decision_reason' AND TABLE_NAME IN ('student_fee_charge_adjustments','fee_waivers','fee_refunds','fee_payment_reversals')")->fetchColumn();
     $good = $decisionColumns === 4;
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'fee request decision reason' . ($good ? '' : ' (bin/upgrade-fee-decision-reason.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'fee request decision reason' . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Admission / enrollment state separation (16 December 2026): provisional enrollment and official stages.
@@ -328,14 +325,14 @@ try {
         && str_contains($portalType, "'DET_UPLOADED'") && !str_contains($portalType, "'MIGRATED'")
         && str_contains($historyPortalType, "'DET_UPLOADED'") && !str_contains($historyPortalType, "'MIGRATED'")
         && (int) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME IN ('chk_admission_portal_return','chk_admission_portal_srn') AND TABLE_NAME='admissions'")->fetchColumn() === 2;
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission official stages DET uploaded and return source' . ($good ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission official stages DET uploaded and return source' . PHP_EOL;
     $allGood = $allGood && $good;
     $enrollmentType = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND COLUMN_NAME='status'")->fetchColumn();
     $enrollmentCols = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND COLUMN_NAME IN ('confirmed_at','confirmed_by','live_student_id')")->fetchColumn();
     $enrollmentConstraints = (int) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND CONSTRAINT_NAME IN ('chk_enrollment_confirmation','fk_enrollment_confirmed_by','uq_enrollment_live_student')")->fetchColumn();
     $endClause = (string) $db->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='chk_enrollment_end'")->fetchColumn();
     $good = str_contains($enrollmentType, "'PROVISIONAL'") && $enrollmentCols === 3 && $enrollmentConstraints === 3 && str_contains($endClause, 'PROVISIONAL');
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'provisional enrollment, confirmation evidence and live-trainee guard' . ($good ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'provisional enrollment, confirmation evidence and live-trainee guard' . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Review hardening: NULL-safe student checks and the portal state invariants AdmissionPortalPolicy assumes.
@@ -356,13 +353,13 @@ try {
         && preg_match('/total_marks`?\s+is\s+not\s+null/i', $marksClause) === 1
         && preg_match('/obtained_marks`?\s+is\s+not\s+null/i', $marksClause) === 1;
     echo ($strictClauses ? '[OK] ' : '[UPGRADE NEEDED] ') . 'student Aadhaar, APAAR and qualification-marks checks reject half-filled rows'
-        . ($strictClauses ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
+        . PHP_EOL;
     $allGood = $allGood && $strictClauses;
     $pwdCategoryClause = $clause('chk_student_pwd_category');
     $good = $pwdCategoryClause !== ''
         && preg_match('/pwd_category`?\s+is\s+not\s+null/i', $pwdCategoryClause) !== 1;
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'PwD category may be awaited when disability is Yes'
-        . ($good ? '' : ' (bin/upgrade-pwd-category-optional.php)') . PHP_EOL;
+        . PHP_EOL;
     $allGood = $allGood && $good;
     $portalApprovedClause = $clause('chk_admission_portal_approved');
     $portalVerifiedClause = $clause('chk_admission_portal_verified_state');
@@ -371,13 +368,13 @@ try {
         && str_contains($portalVerifiedClause, 'SIDH_VERIFIED') && str_contains(strtoupper($portalVerifiedClause), 'VERIFIED')
         && str_contains($portalHistoryReturnClause, 'SENT_BACK');
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'portal status, verified PRN and history return-stage checks'
-        . ($good ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
+        . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Security hardening (19 December 2026): encrypted outbox tokens with expiry and bulk worker claim tokens.
     $hardeningColumns = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='email_outbox' AND COLUMN_NAME='expires_at') OR (TABLE_NAME='email_outbox' AND COLUMN_NAME='token' AND CHARACTER_MAXIMUM_LENGTH >= 256) OR (TABLE_NAME IN ('bulk_operations','bulk_operation_items') AND COLUMN_NAME='claim_token'))")->fetchColumn();
     $good = $hardeningColumns === 4;
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'email outbox expiry and bulk claim tokens' . ($good ? '' : ' (bin/upgrade-security-hardening.php)') . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'email outbox expiry and bulk claim tokens' . PHP_EOL;
     $allGood = $allGood && $good;
 
     $definitionsPresent = $allGood;
@@ -406,7 +403,7 @@ try {
         echo "Baseline recorded; later schema changes are applied with migrate.php.\n";
     }
     if (!$allGood) {
-        fwrite(STDERR, "Back up first. Inspect SHOW INDEX/SHOW COLUMNS and apply only missing upgrades; do not reset the database.\n");
+        fwrite(STDERR, "Back up first. Inspect SHOW INDEX/SHOW COLUMNS and add only what is missing (DEPLOYMENT.md, section 6); do not reset the database.\n");
         exit(2);
     }
     echo "Schema upgrade preflight: all expected definitions present.\n";

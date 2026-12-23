@@ -132,9 +132,9 @@ php backend/bin/apply-schema.php
 php backend/bin/schema-upgrade-check.php
 ```
 
-Upgrade scripts (existing databases; always back up and preview first):
-
-The complete current list and the order in which to run them are maintained in [DEPLOYMENT.md](../DEPLOYMENT.md), section 6. That list includes the newer qualification, admission-form, fee-integrity, authentication-review and academic-hardening scripts. `schema-upgrade-check.php` reports what its checks know is missing; it is a guide, not a complete column-by-column diff.
+Existing databases: later schema changes are the numbered files in `backend/database/migrations`, applied with
+`php backend/bin/migrate.php` after a backup ([DEPLOYMENT.md](../DEPLOYMENT.md), section 6). `schema-upgrade-check.php`
+reports what its checks know is missing; it is a guide, not a complete column-by-column diff.
 
 ## Removed structures
 

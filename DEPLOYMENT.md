@@ -8,7 +8,7 @@ repository root on the server unless noted.
 
 - PHP 8.3 with `pdo_mysql`, `ctype`, `json`, `mbstring` and `openssl`; MariaDB 10.4 or later, or MySQL 8.0.19 or later (used on MariaDB
   10.4.32 and Hostinger's MariaDB; a new installation and the API tests also pass on MariaDB 10.6 and 10.11 and MySQL
-  8.0.46; the older `upgrade-*.php` scripts were only run on MariaDB); a web server (Apache shown).
+  8.0.46); a web server (Apache shown).
   `openssl` is required for Aadhaar encryption (`AadhaarVault`).
 - This section shows a **single-origin** HTTPS layout, for example `https://erp.your-iti.example`, where the frontend and
   the API share one host. Section 8 documents the **two-host** production layout used on Hostinger (`https://<domain>` and
@@ -131,68 +131,13 @@ Also take a backup immediately before every upgrade.
 
 ## 6. Upgrading an existing database
 
-1. Back up (section 5). Run previews and apply the missing upgrades below, then deploy the new code (or put the
-   site in maintenance mode while doing both). New code expects the new columns and tables, so do not leave a
-   migrated database serving old code or new code serving an unmigrated database for long.
-2. Run `php backend/bin/schema-upgrade-check.php`. It lists the missing definitions it checks and, for most of
-   them, the script that adds them. It is not a complete column-by-column diff, so an existing database that was
-   not built from the latest schema may still need a script it does not mention.
-3. Run the applicable scripts below, in this order (the order they were introduced). The preflight is a guide, not
-   the only input: every script that adds something your database lacks must be run, even when the preflight does
-   not name it. Each previews first and changes nothing without `--apply`; most also need `--database=<name>`
-   matching the configured database, and some ask for a backup directory or a typed confirmation. The first
-   lines of each script show its exact arguments. To check this list is complete, run `ls backend/bin/upgrade-*.php`
-   and confirm every script appears above.
-
-   1. `upgrade-auth-schema.php`
-   2. `upgrade-admission-schema.php`
-   3. `upgrade-batch-schema.php`
-   4. `upgrade-fee-schema.php`
-   5. `upgrade-itsu-schema.php`
-   6. `upgrade-regulatory-schema.php`
-   7. `upgrade-affiliation-history-schema.php`
-   8. `upgrade-remove-admission-import.php --apply <backup-dir>` (drops the retired import table after a JSON backup)
-   9. `upgrade-remove-role-permissions.php --apply <backup-dir>` (drops the legacy permissions table after a JSON backup)
-   10. `upgrade-administrator-policy.php`
-   11. `upgrade-certificate-drafts.php`
-   12. `upgrade-academic-sessions.php` (needs a verified `--session=<year>:<code>` for every existing year)
-   13. `upgrade-course-year-intakes.php`
-   14. `upgrade-trade-entry-text.php`
-   15. `upgrade-admission-official-fields.php --backup-dir=<dir>`
-   16. `upgrade-fee-account-recovery.php`
-   17. `upgrade-remove-itsu-instructor.php`
-   18. `upgrade-admission-srn-optional.php`
-   19. `upgrade-admission-form-baseline.php`
-   20. `upgrade-admission-review-fixes.php` (encrypts stored Aadhaar numbers and drops the clear column: back up first)
-   21. `upgrade-bihar-reservation.php` (adds the Bihar reservation category and domicile, and the admissions `quota_type_applied` / `non_domicile_quota_flag` columns; additive)
-   22. `upgrade-admission-qualification-evidence.php` (Mathematics/Science result and roll-number exception)
-   23. `upgrade-qualification-institution.php` (school / college on qualification records)
-   24. `upgrade-qualification-subject-marks.php` (optional subject-wise marks)
-   25. `upgrade-qualification-cgpa-certificate.php` (CGPA and certificate number; widens the roll-number check)
-   26. `upgrade-qualification-card.php` (OTHER qualification, roll code, result type, grade; backfills result type)
-   27. `upgrade-apaar-consent-form.php` (parent/guardian consent form for a minor's APAAR ID)
-   28. `upgrade-admission-form-v2.php` (admission source/counselling, Hindi name, guardian, personal, bank and certificate details)
-   29. `upgrade-certificate-authority.php` (certificate issuing authorities and the admissions references; idempotent)
-   30. `upgrade-bulk-operations.php` (queued bulk operation tables)
-   31. `upgrade-student-user.php` (STUDENT role, student login link and portal audit table)
-   32. `upgrade-sidh-sync-log.php` (SIDH sync log table used by `php bin/sidh-sync.php`)
-   33. `upgrade-fee-cancelled-state.php` (CANCELLED state and cancellation details for fee refunds and reversals)
-   34. `upgrade-fee-receipt-book.php` (optional printed receipt-book cross-reference)
-   35. `upgrade-auth-review-fixes.php` (newest authentication hardening)
-   36. `upgrade-fee-integrity.php` (newest fee integrity changes)
-   37. `upgrade-academic-hardening.php` (academic-data hardening)
-   38. `upgrade-admission-enrollment-states.php` (provisional enrollment and official DET-uploaded/return-source states; converts unverified legacy ACTIVE enrollments to PROVISIONAL and preserves ended records; also refreshes the NULL-safe student checks and adds the portal-state/history CHECK constraints)
-   39. `upgrade-admission-document-details.php` (optional EWS / residential certificate dates and authorities, medical and TC certificate details, and previous ITI / CTS training history; additive)
-   40. `upgrade-pwd-category-optional.php` (allows the PwD category to be NULL when the trainee is marked as disabled; replaces the student check constraint)
-   41. `upgrade-enrollment-seat-release.php` (adds enrollments.seat_released; records the seat decision at withdrawal time and does not backfill or recalculate it from the closing date)
-    42. `upgrade-admission-iticat-roll-release.php` (adds `admissions.iticat_roll_released`, rebuilds the generated ITICAT-roll unique key and releases the roll when an approved enrollment is withdrawn or cancelled)
-   43. `upgrade-fee-decision-reason.php` (records the Principal's reason when a fee request is rejected)
-   44. `upgrade-security-hardening.php` (email outbox expiry and wider encrypted token column; bulk operation claim tokens; additive)
-
-4. Run `schema-upgrade-check.php` again; it must report all definitions present. Then record the baseline once with
-   `php backend/bin/schema-upgrade-check.php --baseline`. The 44 scripts above are the history up to 19 December
-   2026; they are not changed, and nothing runs them automatically.
-5. Later schema changes are numbered files in `backend/database/migrations`. After a backup, list them with
+1. Back up (section 5). Deploy the new code and apply its migrations together: do not leave a migrated database
+   serving old code, or new code serving an unmigrated database, for long.
+2. Run `php backend/bin/schema-upgrade-check.php`; it must report all definitions present. It is not a complete
+   column-by-column comparison.
+   A backup taken before 19 December 2026 also needs the old one-time upgrade scripts after a restore: take them and
+   their order from commit 9fc7406, then record the baseline with `schema-upgrade-check.php --baseline`.
+3. Schema changes are numbered files in `backend/database/migrations`. After a backup, list them with
    `php backend/bin/migrate.php` and apply them with `php backend/bin/migrate.php --database=<name> --apply`. A new
    installation made with `apply-schema.php` already has them recorded.
    Migrations 0004 to 0006 (23 December 2026) come with code that needs them: run them directly after uploading that

@@ -12,7 +12,7 @@ iti-erp/
 |   |-- .env.example
 |   |-- README.md
 |   |-- composer.json, composer.lock # PHP dependency manifest (PHPMailer)
-|   |-- bin/                         # Trusted CLI commands and upgrade scripts
+|   |-- bin/                         # Trusted CLI commands and migrate.php
 |   |-- database/
 |   |   |-- schema.sql               # Consolidated MySQL DDL (58 tables)
 |   |   `-- seed-test-data.sql       # Test master data for the API suites

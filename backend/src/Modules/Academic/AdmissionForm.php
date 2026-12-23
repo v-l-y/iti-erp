@@ -281,9 +281,6 @@ final class AdmissionForm
         ];
     }
 
-    /** Bihar categories that need the caste certificate. RCG (reserved category girls) is claimed on a BC certificate. */
-    private const CASTE_CERTIFICATE_CATEGORIES = ['SC', 'ST', 'BC', 'EBC', 'RCG'];
-
     private static function optionalText(mixed $value, int $max): ?string
     {
         if ($value === null) return null;
