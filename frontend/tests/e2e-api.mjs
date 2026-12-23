@@ -614,6 +614,13 @@ async function testAdmissionFlow() {
   const inflatedHighest = await another({}, { highest_qualification: 'GRADUATE_AND_ABOVE' });
   assertStatus(inflatedHighest, 422, 'Highest qualification above every recorded card is refused');
   assertErrorCode(inflatedHighest, 'HIGHEST_QUALIFICATION_MISMATCH', 'Highest qualification mismatch is named');
+  // Session age cut-off (RCARD-03): 14 on 17 August 2026, that day included.
+  const passed2026 = { qualifications: [{ ...admissionBody.qualifications[0], passing_year: 2026 }] };
+  assertStatus(await another(passed2026, { date_of_birth: '2012-08-17' }), 201, 'A 14th birthday on the session cut-off date is accepted');
+  const tooYoung = await another(passed2026, { date_of_birth: '2012-08-18' });
+  assertStatus(tooYoung, 422, 'A birth date one day after the session cut-off is refused');
+  assertErrorCode(tooYoung, 'DGT_SESSION_ELIGIBILITY_FAILED', 'The session age rule is named');
+  assertErrorCode(await another({ dgt_session_code: '82025' }), 'DGT_SESSION_ELIGIBILITY_FAILED', 'Another session code than the batch\'s is refused');
   const minor = { date_of_birth: '2010-01-01', apaar_consent: true };
   // A trainee born in 2010 passes the 10th at 14 or later (per-level minimum age, 17 Dec 2026).
   const minorQualification = { qualifications: [{ ...admissionBody.qualifications[0], passing_year: 2025 }] };

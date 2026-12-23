@@ -98,16 +98,20 @@ final class AdmissionEligibility
         }
     }
 
-    /**
-     * SIDH upload checklist for the session (DGT CTS calendar 2026, Annexure-II): row 6 "Trainee Age should be
-     * greater than 14 years as on 2026-08-17" and row 16 "Session number must be 82026". The 2025 values come
-     * from the CTS 2025 calendar checklist.
-     */
-    public static function requireSessionEligibility(int $year, string $sessionCode, string $birthDate, ?string $trainingStart, string $expectedCode): void
+    /** The submitted code is not stored, so it is compared with the batch's session only when an application is saved. */
+    public static function requireSessionCode(string $sessionCode, string $expectedCode): void
     {
         if ($sessionCode !== $expectedCode) {
             ApiResponse::error('DGT_SESSION_ELIGIBILITY_FAILED', 'Session code must match the selected batch academic session.', 422);
         }
+    }
+
+    /**
+     * SIDH upload checklist for the session (DGT CTS calendar 2026, Annexure-II): row 6 "Trainee Age should be
+     * greater than 14 years as on 2026-08-17". The 2025 value comes from the CTS 2025 calendar checklist.
+     */
+    public static function requireSessionAge(int $year, string $birthDate): void
+    {
         // Signed rule RCARD-03 (22-Dec-2026): minimum 14 completed years is inclusive on the
         // session cut-off date. A trainee whose 14th birthday falls on the cut-off is eligible;
         // only a later birth date fails the SIDH session-age gate.
@@ -115,7 +119,7 @@ final class AdmissionEligibility
         if ($cutoff !== null) {
             if ($birthDate > $cutoff) {
                 ApiResponse::error('DGT_SESSION_ELIGIBILITY_FAILED',
-                    "CTS Session {$year} requires session code {$expectedCode} and a birth date on or before {$cutoff} (at least 14 completed years on the cut-off date).", 422);
+                    "CTS Session {$year} requires a birth date on or before {$cutoff} (at least 14 completed years on the cut-off date).", 422);
             }
         }
         // Minimum age for every session is the trade's DGT minimum age on the session start date (requireTradeEntry).

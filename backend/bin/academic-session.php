@@ -13,6 +13,11 @@ try {
         if (!preg_match('/^[1-9][0-9]{3}$/D', $year) || !preg_match('/^[A-Za-z0-9_-]{1,20}$/D', $code)) {
             throw new InvalidArgumentException('Use a four-digit year and the official session code (1-20 letters, digits, underscores or hyphens).');
         }
+        // Published codes: SIDH checklists of the CTS 2025 and CTS 2026 calendars, row 16. Sessions cannot be edited later.
+        $published = ['2025' => '82025', '2026' => '82026'][$year] ?? $code;
+        if ($code !== $published) {
+            throw new InvalidArgumentException("DGT published session code {$published} for {$year}, not {$code}.");
+        }
         $db = Database::connection();
         $db->beginTransaction();
         try {

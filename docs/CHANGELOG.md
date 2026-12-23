@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 24 December 2026 — Age cut-off and session code
+
+- **Admission form:** a trainee who turns 14 exactly on the session cut-off date (born 17 August 2012 for 2026) is accepted, as the API already did under the signed rule RCARD-03. DGT's SIDH checklist says "greater than 14 years", so SIDH may refuse that one birth date.
+- **Academic Session command:** 2025 and 2026 accept only the codes DGT published, 82025 and 82026. Other years are still entered from the official document.
+- **Approval:** a session code check that compared the batch's code with itself is removed. The submitted code is still checked when an application is saved.
+
 ## 24 December 2026 — Second Year confirmed by itself, and old scripts removed
 
 - **Course Year Plans:** when a two-year batch is created and the next session's REGULAR calendar is already active, its Second Year is saved as Dates confirmed with the DGT dates. A batch waiting for that calendar is confirmed when the calendar is activated. This applies to every institute. Without a calendar the Second Year stays Planned with dates pending, and dates changed by hand are never overwritten.

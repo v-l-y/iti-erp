@@ -108,8 +108,8 @@ export function dateOfBirthHint(ageCutoffDate, sessionStartDate) {
   const cutoffHindi = formatAgeDate(ageCutoffDate, HINDI_MONTHS)
   if (cutoffEnglish) {
     return both(
-      `As on certificate — the date of birth must be before ${cutoffEnglish}. No general upper age limit; trade-specific maximum-age rules may apply.`,
-      `प्रमाण-पत्र के अनुसार — जन्म तिथि ${cutoffHindi} से पहले की होनी चाहिए। सामान्य अधिकतम आयु सीमा नहीं; ट्रेड-विशिष्ट अधिकतम आयु नियम लागू हो सकते हैं।`,
+      `As on certificate — the date of birth must be on or before ${cutoffEnglish}. No general upper age limit; trade-specific maximum-age rules may apply.`,
+      `प्रमाण-पत्र के अनुसार — जन्म तिथि ${cutoffHindi} या उससे पहले की होनी चाहिए। सामान्य अधिकतम आयु सीमा नहीं; ट्रेड-विशिष्ट अधिकतम आयु नियम लागू हो सकते हैं।`,
     )
   }
   const startEnglish = formatAgeDate(sessionStartDate, ENGLISH_MONTHS)
@@ -275,7 +275,7 @@ const PATTERNS = [
     return translated ? `${label}: ${translated}` : null
   }],
   [/^(8th|10th|12th|Diploma|Graduate and Above|Other): (.+)$/, m => (TEXTS[m[2]] || patternHindi(m[2])) && `${OPTIONS[m[1]] || m[1]}: ${TEXTS[m[2]] || patternHindi(m[2])}`],
-  [/^Trainee must be older than 14 on (.+)\.$/, m => `${m[1]} को उम्र 14 वर्ष से ज़्यादा होनी चाहिए।`],
+  [/^Trainee must be at least 14 on (.+)\.$/, m => `${m[1]} को उम्र कम से कम 14 वर्ष होनी चाहिए।`],
   [/^Check the date of birth\. The applicant is too young for this examination\.$/, () => 'जन्म तिथि जाँचें। इस परीक्षा के लिए आवेदक की उम्र कम है।'],
   [/^Passing year must be between (\d+) and (\d+)\.$/, m => `पास होने का वर्ष ${m[1]} से ${m[2]} के बीच होना चाहिए।`],
   [/^(.+) is above the highest qualification; correct either\.$/, m => `${OPTIONS[m[1]] || m[1]} सबसे ऊँची योग्यता से ऊपर है; किसी एक को सुधारें।`],

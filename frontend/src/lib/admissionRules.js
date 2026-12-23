@@ -645,8 +645,8 @@ export function validateApplication(values, references) {
     date_of_birth:
       birthDate && admittedOn && birthDate > admittedOn
         ? 'Date of birth cannot be after the admission date.'
-        : ageCutoff && birthDate && birthDate >= ageCutoff.date
-          ? `Trainee must be older than 14 on ${ageCutoff.label}.`
+        : ageCutoff && birthDate && birthDate > ageCutoff.date
+          ? `Trainee must be at least 14 on ${ageCutoff.label}.`
           : tradeAgeError,
     email: String(values.email || '').length > 254 ? 'Use 254 characters or fewer.' : '',
     admitted_on:

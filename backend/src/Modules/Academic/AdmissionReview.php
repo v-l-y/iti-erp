@@ -198,7 +198,7 @@ final class AdmissionReview extends ApiModule
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->checks->lockAdmissionBatch($instituteId, $batchId);
                 AdmissionEligibility::requireAdmissionDate($batch, $admission['admitted_on'], $today);
-                AdmissionEligibility::requireSessionEligibility((int) $batch['dgt_session'], $batch['dgt_session_code'], $admission['date_of_birth'], $batch['training_start_date'], $batch['dgt_session_code']);
+                AdmissionEligibility::requireSessionAge((int) $batch['dgt_session'], $admission['date_of_birth']);
                 AdmissionEligibility::requireTradeEntry($batch, $admission, $admission['qualification_level'] === null ? null : $admission);
                 // "Appearing": the trade needs the examination passed, so its result comes first.
                 if ($admission['result_type'] === 'APPEARING') {

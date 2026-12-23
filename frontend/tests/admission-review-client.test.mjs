@@ -23,7 +23,7 @@ const messages = [
   'APAAR ID must be 12 digits.', 'APAAR ID can be saved only with the trainee’s separate consent.',
   'Use 20 characters or fewer.', 'Use 30 characters or fewer.', 'Use 50 characters or fewer.', 'Use 99 characters or fewer.',
   'Use 100 characters or fewer.', 'Use 150 characters or fewer.', 'Use 191 characters or fewer.', 'Use 254 characters or fewer.',
-  'Trainee must be older than 14 on 17 August 2026.', 'Passing year must be between 2008 and 2026.',
+  'Trainee must be at least 14 on 17 August 2026.', 'Passing year must be between 2008 and 2026.',
   'Data Entry Operator requires a minimum age of 14 years on the session start date 2026-08-17.',
   'Data Entry Operator allows a maximum age of 25 years on the session start date 2026-08-17.',
   'Data Entry Operator requires Science and Mathematics passed; Mathematics not passed.',
@@ -97,6 +97,7 @@ const source = ['views/AdmissionView.vue', 'lib/admissionRules.js', 'lib/admissi
   .map(file => readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), 'utf8')).join('\n')
 ok(source.includes('birthDate > admittedOn') && source.includes('Date of birth cannot be after the admission date.'),
   'admission validation rejects DOB after the admission date')
+ok(source.includes('birthDate > ageCutoff.date'), 'a 14th birthday on the session cut-off date is eligible, as in the API')
 ok(source.includes('isoYearsBefore(trainingStart, Number(minimumAge))') && source.includes('isoYearsBefore(trainingStart, Number(maximumAge) + 1)'),
   'admission validation checks trade minimum and maximum age on the session start date')
 ok(source.includes("const levelMinimumAge = { '8TH': 12, '10TH': 14, '12TH': 16, DIPLOMA: 17, GRADUATE_AND_ABOVE: 19 }") && source.includes('levelMinimumAge[row.qualification_level] ?? 8'),

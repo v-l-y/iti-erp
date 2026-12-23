@@ -58,7 +58,8 @@ final class AdmissionApplications extends ApiModule
             }
             AdmissionEligibility::requireAdmissionDate($batchRow, $admittedOn, $today);
             $this->checks->requireVacantSeat($instituteId, $batchId, $batchRow);
-            AdmissionEligibility::requireSessionEligibility((int) $batchRow['dgt_session'], $sessionCode, $student['date_of_birth'], $batchRow['training_start_date'], $batchRow['dgt_session_code']);
+            AdmissionEligibility::requireSessionCode($sessionCode, $batchRow['dgt_session_code']);
+            AdmissionEligibility::requireSessionAge((int) $batchRow['dgt_session'], $student['date_of_birth']);
             AdmissionEligibility::requireTradeEntry($batchRow, $student, AdmissionEligibility::eligibilityRecord($admission), true, $admission['subject_marks_missing']);
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
@@ -314,7 +315,8 @@ final class AdmissionApplications extends ApiModule
             }
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             AdmissionEligibility::requireAdmissionDate($current, $admission['admitted_on'], $today);
-            AdmissionEligibility::requireSessionEligibility((int) $current['dgt_session'], $admission['dgt_session_code'], $admission['student']['date_of_birth'], $current['training_start_date'], $current['dgt_session_code']);
+            AdmissionEligibility::requireSessionCode($admission['dgt_session_code'], $current['dgt_session_code']);
+            AdmissionEligibility::requireSessionAge((int) $current['dgt_session'], $admission['student']['date_of_birth']);
             $eligibilityNow = AdmissionEligibility::eligibilityRecord($admission);
             AdmissionEligibility::requireTradeEntry($current, $admission['student'], $eligibilityNow, true, $admission['subject_marks_missing']);
             if ($isApprovedEdit && $eligibilityNow['result_type'] === 'APPEARING') {
