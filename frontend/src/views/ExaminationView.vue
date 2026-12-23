@@ -38,12 +38,9 @@ const form = reactive({ enrollment_id: '', course_year: 1, exam_date: '', result
 const isPrincipal = computed(() => session.role === 'PRINCIPAL')
 // CTS assessment subjects (DGT curriculum): Trade Practical and Formative Assessment pass at 60%, the others at 33%.
 const ctsSubjects = ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills', 'Workshop Calculation and Science', 'Engineering Drawing']
-// Workshop Calculation and Science and Engineering Drawing are papers of the engineering trades (Science-and-Mathematics
-// entry); other trades start with the four common papers and may still add these two from the list.
-function mainPapers(enrollmentId) {
-  const selected = enrollments.value.find(item => Number(item.id) === Number(enrollmentId))
-  return selected?.entry_subject_rule === 'SCIENCE_MATHEMATICS' ? ctsSubjects : ctsSubjects.slice(0, 4)
-}
+// A main attempt starts with the four results DGT declares. Workshop Calculation and Science and Engineering Drawing are
+// part of the Trade Theory paper; they stay in the list for admission years that had them as separate papers.
+const mainPapers = ctsSubjects.slice(0, 4)
 
 const route = useRoute()
 const router = useRouter()
@@ -170,7 +167,7 @@ watch(() => [form.enrollment_id, form.course_year], async () => {
       return
     }
   }
-  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : mainPapers(enrollmentId)) addSubject(name)
+  for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : mainPapers) addSubject(name)
 })
 
 function correctionLocked(row) {
@@ -201,7 +198,7 @@ const feeDue = computed(() => {
 function addSubject(name = '') { form.subjects.push({ subject_name: name, maximum_marks: null, marks_obtained: null, result_status: '' }) }
 function openAttempt() {
   Object.assign(form, { enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
-  for (const name of ctsSubjects.slice(0, 4)) addSubject(name)
+  for (const name of mainPapers) addSubject(name)
   examHistory.value = { enrollmentId: null, attempts: [], subjects: [] }
   dialogMode.value = 'attempt'
   error.value = ''

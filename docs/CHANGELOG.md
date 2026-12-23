@@ -2,6 +2,11 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 23 December 2026 — Exam papers as DGT declares them
+
+- **Record attempt:** an engineering trade no longer needs separate Workshop Calculation and Science and Engineering Drawing results. DGT examines both inside the Trade Theory paper (AITT guidelines July 2025 and July 2026), so a real result could not be entered before. Both papers can still be added for older admission years.
+- **Student portal:** a trainee who has finished or left the course sees that status with the batch and trade, not "No active enrollment".
+
 ## 23 December 2026 — Hindi text limits, whole months in the Fee Report and smaller fixes
 
 - **Hindi text:** length limits count characters. Before, they counted bytes, so a Hindi name or reason was refused at about a third of the stated limit.

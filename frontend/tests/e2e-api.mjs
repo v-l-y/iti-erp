@@ -1286,9 +1286,8 @@ async function testExamCertificate() {
   });
   assertStatus(incompleteAttempt, 422, 'Main attempt without all CTS subjects refused');
   assertErrorCode(incompleteAttempt, 'CTS_SUBJECTS_REQUIRED', 'Every CTS subject is required on a main attempt');
-  const engineering = enr.entry_subject_rule === 'SCIENCE_MATHEMATICS';
-  assert(engineering || !/Workshop|Drawing/.test(incompleteAttempt.data?.error?.message || ''),
-    'A non-engineering trade is not asked for Workshop Calculation and Science or Engineering Drawing', incompleteAttempt.data?.error?.message);
+  assert(!/Workshop|Drawing/.test(incompleteAttempt.data?.error?.message || ''),
+    'No trade is asked for Workshop Calculation and Science or Engineering Drawing', incompleteAttempt.data?.error?.message);
 
   // The exam cannot be dated before the trainee's admission.
   if (assert(Boolean(enr.admitted_on), 'Enrollment list carries the admission date')) {
@@ -1308,14 +1307,9 @@ async function testExamCertificate() {
       { subject_name: 'Formative Assessment', maximum_marks: 100, marks_obtained: 65, result_status: 'PASS' },
       { subject_name: 'Trade Theory', maximum_marks: 100, marks_obtained: 40, result_status: 'PASS' },
       { subject_name: 'Employability Skills', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
-      // Engineering trades add Workshop Calculation and Science and Engineering Drawing; e.g. Data Entry Operator does not.
-      ...(engineering ? [
-        { subject_name: 'Workshop Calculation and Science', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
-        { subject_name: 'Engineering Drawing', maximum_marks: 50, marks_obtained: 20, result_status: 'PASS' },
-      ] : []),
     ]
   });
-  assertStatus(exam, 201, engineering ? 'Create exam attempt MAIN PASS (six engineering-trade subjects)' : 'Create exam attempt MAIN PASS (four subjects of a non-engineering trade)');
+  assertStatus(exam, 201, 'Create exam attempt MAIN PASS (the four results DGT declares)');
   const attemptId = exam.data.id;
 
   // Exam list

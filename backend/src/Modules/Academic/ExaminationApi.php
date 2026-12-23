@@ -112,15 +112,12 @@ final class ExaminationApi extends ApiModule
      */
     public const AITT_PASS_PERCENT = ['trade practical' => 60, 'formative assessment' => 60, 'trade theory' => 33,
         'employability skills' => 33, 'workshop calculation and science' => 33, 'engineering drawing' => 33];
-    public const AITT_REQUIRED_SUBJECTS = ['trade practical', 'formative assessment', 'trade theory',
-        'employability skills', 'workshop calculation and science', 'engineering drawing'];
     /**
-     * Workshop Calculation and Science and Engineering Drawing belong to the engineering-trade curricula. A non-engineering
-     * curriculum (e.g. Data Entry Operator CTS 2.0) assesses Trade Practical, Formative, Trade Theory and Employability Skills.
-     * The trade's Science-and-Mathematics entry rule marks an engineering trade; for other trades the two papers are
-     * accepted when recorded but not required, because some 8th-pass engineering trades also carry them.
+     * Results every main attempt must carry. DGT holds one Trade Theory paper of 100 marks, which for engineering trades
+     * includes Workshop Calculation and Science and Engineering Drawing (AITT guidelines of 20.06.2025, para 11, and of
+     * July 2026, para 5d). Admission years whose AITT had these two as separate papers may still record them.
      */
-    public const ENGINEERING_ONLY_SUBJECTS = ['workshop calculation and science', 'engineering drawing'];
+    public const AITT_REQUIRED_SUBJECTS = ['trade practical', 'formative assessment', 'trade theory', 'employability skills'];
 
     /** One spelling for a CTS subject name: case, spacing and "&" / "and" do not change the subject. */
     private static function subjectKey(string $name): string
@@ -197,7 +194,7 @@ final class ExaminationApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $context = $pdo->prepare(
-                "SELECT e.id, b.id AS batch_id, t.duration_months, t.entry_subject_rule, ad.prn, ad.trainee_type, ad.admitted_on FROM enrollments e
+                "SELECT e.id, b.id AS batch_id, t.duration_months, ad.prn, ad.trainee_type, ad.admitted_on FROM enrollments e
                  JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
                  JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
                  JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
@@ -285,9 +282,7 @@ final class ExaminationApi extends ApiModule
             }
             $type = $attemptNumber === 1 ? 'MAIN' : 'SUPPLEMENTARY';
             if ($type === 'MAIN') {
-                $required = $row['entry_subject_rule'] === 'SCIENCE_MATHEMATICS'
-                    ? self::AITT_REQUIRED_SUBJECTS : array_diff(self::AITT_REQUIRED_SUBJECTS, self::ENGINEERING_ONLY_SUBJECTS);
-                $missing = array_diff($required, array_keys($subjectNames));
+                $missing = array_diff(self::AITT_REQUIRED_SUBJECTS, array_keys($subjectNames));
                 if ($missing) {
                     $pdo->rollBack();
                     ApiResponse::error('CTS_SUBJECTS_REQUIRED', 'A main attempt must record ' . implode(', ', array_map('ucwords', $missing)) . '.', 422);
