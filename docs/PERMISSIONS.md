@@ -39,7 +39,7 @@ Student portal reads each require their matching membership grant: `student.prof
 | `units.manage` | Create/activate/deactivate trade units and ITSU, record affiliation changes |
 | `batch.status` | Move a batch through its lifecycle |
 | `admission.review` | Approve/reject/withdraw/cancel admissions, end enrollments, read full Aadhaar |
-| `examination.correct` | Correct the latest exam result with history |
+| `examination.correct` | Correct the latest exam result with history (asks for the password) |
 | `certificate.issue` | Issue the official NTC record and correct issued details with a reason |
 | `fees.approve` | Approve fee-structure activation, waivers, adjustments, refunds and reversals |
 | `fees.sensitive` | Fee heads, manual charge/cash adjustments, account lifecycle, due-date changes and recovery openings |

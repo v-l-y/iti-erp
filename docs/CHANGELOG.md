@@ -2,6 +2,16 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 23 December 2026 — Hindi text limits, whole months in the Fee Report and smaller fixes
+
+- **Hindi text:** length limits count characters. Before, they counted bytes, so a Hindi name or reason was refused at about a third of the stated limit.
+- **Fee Report:** Monthly Collections covers this month and the 11 before it, each in full. Before, the oldest month started part-way through and looked too low.
+- **Password confirmation:** the limit of 5 wrong passwords in 15 minutes also holds for requests sent at the same moment.
+- **Result correction:** correcting an exam result asks the Principal to confirm the password, like correcting a certificate.
+- **Wrongly formed requests:** a list in place of a single value is answered with `VALIDATION_FAILED` instead of a server error. Fee request, reversal, adjustment and cancellation reasons are limited to 2000 characters.
+- **Audit report:** the filters have labels that screen readers announce.
+- **Old sign-in records:** `backend/bin/clean-sign-in-records.php` deletes sign-in attempts and ended sessions older than 180 days. It never touches the audit log.
+
 ## 23 December 2026 — Audit records, bank account encryption and smaller review fixes
 
 - **Audit log:** each entry names its record, for example the payment, application or waiver number (new column "Record" in the Audit report). Older entries stay without one. Needs migration `0004`.

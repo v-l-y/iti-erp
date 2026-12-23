@@ -1373,6 +1373,10 @@ async function testExamCertificate() {
     Number(subject.exam_attempt_id) === Number(attemptId) && subject.subject_name === 'Trade Theory');
   if (assert(Boolean(theory), 'Completed result has its Trade Theory subject row')) {
     const correctionPath = `/api/institutes/${instituteId}/enrollments/${enr.id}/exams/${attemptId}/subjects/${theory.id}/correction`;
+    assertErrorCode(await req(correctionPath, {
+      method: 'POST', csrf: principalSession.csrf, headers: { Cookie: principalSession.cookie, 'X-Step-Up-Token': 'none' },
+      body: JSON.stringify({ reason: 'No password confirmation', result_status: 'PASS', result_declared_on: resultDeclaredStr, maximum_marks: 100, marks_obtained: 90 }),
+    }), 'STEP_UP_REQUIRED', 'A result correction needs a password confirmation');
     const toFail = await withCsrf(principalSession.cookie, principalSession.csrf, correctionPath, {
       reason: 'Completed result correction regression check', result_status: 'FAIL', result_declared_on: resultDeclaredStr,
       maximum_marks: 100, marks_obtained: 20,
@@ -1500,6 +1504,17 @@ async function testFees() {
   else { assertStatus(head, 201, 'Create fee head'); }
 
   // Second fee head for second charge
+  // Limits count characters: a Hindi letter is three bytes.
+  const hindiHead = (code, name) => withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, { head_code: code, head_name: name });
+  assertStatus(await hindiHead('HINDI150', 'क'.repeat(150)), 201, 'A Hindi name of 150 characters is accepted');
+  assertStatus(await hindiHead('HINDI151', 'क'.repeat(151)), 422, 'A Hindi name of 151 characters is refused');
+  assertStatus(await hindiHead('LISTNAME', ['a']), 422, 'A list in place of a text field is refused');
+  assertStatus(await req(`/api/institutes/${instituteId}/bulk/operations?status[]=A`, { headers: { Cookie: principalSession.cookie } }), 422, 'A list in a query parameter is refused');
+  const months = (await req(`/api/institutes/${instituteId}/fee-report`, { headers: { Cookie: principalSession.cookie } })).data?.monthly_collections;
+  const firstMonth = new Date(Date.now() + 330 * 60000);
+  firstMonth.setUTCDate(1);
+  firstMonth.setUTCMonth(firstMonth.getUTCMonth() - 11);
+  assert(Array.isArray(months) && months.every(row => row.month >= firstMonth.toISOString().slice(0, 7)), 'The Fee Report covers 12 whole months', JSON.stringify(months?.[0]));
   const head2 = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, {
     head_code: 'CAUTION', head_name: 'Caution Money', description: 'Refundable caution deposit'
   });

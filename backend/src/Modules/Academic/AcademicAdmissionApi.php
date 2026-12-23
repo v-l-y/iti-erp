@@ -341,7 +341,7 @@ final class AcademicAdmissionApi extends ApiModule
         $status = $body['status'] ?? '';
         $reason = trim((string) ($body['ended_reason'] ?? ''));
         if (!in_array($status, ['COMPLETED','WITHDRAWN','CANCELLED'], true)
-            || $reason === '' || strlen($reason) > 255) {
+            || $reason === '' || Text::length($reason) > 255) {
             ApiResponse::error('VALIDATION_FAILED', 'Choose a final enrollment status and give a reason.', 422);
         }
 
@@ -500,7 +500,7 @@ final class AcademicAdmissionApi extends ApiModule
         if (($start !== null && !DateValue::isValid($start)) || ($end !== null && !DateValue::isValid($end))
             || (($start === null) !== ($end === null)) || ($start !== null && $end < $start)
             || ($status !== null && !in_array($status, ['PLANNED','CONFIRMED','COMPLETED'], true))
-            || $reason === '' || strlen($reason) > 255) {
+            || $reason === '' || Text::length($reason) > 255) {
             ApiResponse::error('VALIDATION_FAILED', 'New training dates and a change reason are required.', 422);
         }
 

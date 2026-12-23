@@ -206,7 +206,7 @@ final class FeeWorkflowApi extends ApiModule
             $amount = Money::parseCents($body['amount'] ?? null);
             $reason = trim((string) ($body['reason'] ?? ''));
             if (!$accountId || !$chargeId
-                || !in_array($kind, ['DEBIT','CREDIT'], true) || $amount === false || $amount < 1 || $reason === '') {
+                || !in_array($kind, ['DEBIT','CREDIT'], true) || $amount === false || $amount < 1 || $reason === '' || Text::length($reason) > Text::MAX_REASON) {
                 ApiResponse::error('VALIDATION_FAILED', 'Adjustment request is invalid.', 422);
             }
             $pdo->beginTransaction();
@@ -385,7 +385,7 @@ final class FeeWorkflowApi extends ApiModule
         }
         if($action==='cancel'){
             $body=$this->validatedBody();$reason=trim((string)($body['reason']??''));
-            if($reason==='')ApiResponse::error('VALIDATION_FAILED','A cancellation reason is required.',422);
+            if($reason===''||Text::length($reason)>Text::MAX_REASON)ApiResponse::error('VALIDATION_FAILED','A cancellation reason of up to 2000 characters is required.',422);
             $pdo->beginTransaction();
             try{
                 $q=$pdo->prepare('SELECT status FROM fee_refunds WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$refundId,$instituteId]);$status=$q->fetchColumn();
@@ -439,7 +439,7 @@ final class FeeWorkflowApi extends ApiModule
         $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,in_array($action,['approve','cancel'],true)?'fees.approve':'fees.manage');if(in_array($action,['approve','execute'],true)){$this->security->requireStepUp($session);}$pdo=$this->db;
         if($action==='request'){
             $body=$this->validatedBody();$paymentId=filter_var($body['payment_id']??null,FILTER_VALIDATE_INT);$reason=trim((string)($body['reason']??''));
-            if(!$paymentId||$reason==='')ApiResponse::error('VALIDATION_FAILED','Reversal request is invalid.',422);
+            if(!$paymentId||$reason===''||Text::length($reason)>Text::MAX_REASON)ApiResponse::error('VALIDATION_FAILED','Reversal request is invalid.',422);
             $pdo->beginTransaction();
             try {
                 $payment=$pdo->prepare("SELECT student_fee_account_id FROM fee_payments WHERE id=? AND institute_id=? AND status='POSTED'");
@@ -462,7 +462,7 @@ final class FeeWorkflowApi extends ApiModule
         }
         if($action==='cancel'){
             $body=$this->validatedBody();$reason=trim((string)($body['reason']??''));
-            if($reason==='')ApiResponse::error('VALIDATION_FAILED','A cancellation reason is required.',422);
+            if($reason===''||Text::length($reason)>Text::MAX_REASON)ApiResponse::error('VALIDATION_FAILED','A cancellation reason of up to 2000 characters is required.',422);
             $pdo->beginTransaction();
             try{
                 $q=$pdo->prepare('SELECT status FROM fee_payment_reversals WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$reversalId,$instituteId]);$status=$q->fetchColumn();

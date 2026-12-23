@@ -26,8 +26,8 @@ final class FeeApi extends ApiModule
         $code = strtoupper(trim((string) ($body['head_code'] ?? '')));
         $name = trim((string) ($body['head_name'] ?? ''));
         $description = isset($body['description']) ? trim((string) $body['description']) : null;
-        if ($code === '' || strlen($code) > 40 || $name === '' || strlen($name) > 150
-            || ($description !== null && strlen($description) > 500)) {
+        if ($code === '' || Text::length($code) > 40 || $name === '' || Text::length($name) > 150
+            || ($description !== null && Text::length($description) > 500)) {
             ApiResponse::error('VALIDATION_FAILED', 'Fee head details are invalid.', 422);
         }
         $this->db->beginTransaction();
@@ -90,7 +90,7 @@ final class FeeApi extends ApiModule
         $from = $body['effective_from'] ?? '';
         $to = $body['effective_to'] ?? null;
         $items = $body['items'] ?? null;
-        if (!$tradeId || ($version !== null && $version !== false && $version < 1) || $code === '' || strlen($code) > 50 || $name === '' || strlen($name) > 150
+        if (!$tradeId || ($version !== null && $version !== false && $version < 1) || $code === '' || Text::length($code) > 50 || $name === '' || Text::length($name) > 150
             || !DateValue::isValid($from) || ($to !== null && !DateValue::isValid($to)) || ($to !== null && $to < $from)
             || !is_array($items) || count($items) < 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Fee structure details are invalid.', 422);
@@ -252,7 +252,7 @@ final class FeeApi extends ApiModule
         $from = $body['effective_from'] ?? '';
         $to = $body['effective_to'] ?? null;
         $items = $body['items'] ?? null;
-        if (!$tradeId || $code === '' || strlen($code) > 50 || $name === '' || strlen($name) > 150
+        if (!$tradeId || $code === '' || Text::length($code) > 50 || $name === '' || Text::length($name) > 150
             || !DateValue::isValid($from) || ($to !== null && !DateValue::isValid($to)) || ($to !== null && $to < $from)
             || !is_array($items) || count($items) < 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Fee structure details are invalid.', 422);
@@ -379,8 +379,8 @@ final class FeeApi extends ApiModule
         $name = trim((string) ($body['head_name'] ?? ''));
         $description = isset($body['description']) && $body['description'] !== null ? trim((string) $body['description']) : null;
         $status = (string) ($body['status'] ?? 'ACTIVE');
-        if ($code === '' || strlen($code) > 40 || $name === '' || strlen($name) > 150
-            || ($description !== null && strlen($description) > 500)
+        if ($code === '' || Text::length($code) > 40 || $name === '' || Text::length($name) > 150
+            || ($description !== null && Text::length($description) > 500)
             || !in_array($status, ['ACTIVE', 'INACTIVE'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Fee head details are invalid.', 422);
         }

@@ -124,7 +124,7 @@ final class AdmissionReportApi extends ApiModule
         }
 
         $search = $this->request->query('q');
-        if ($search !== null && (!is_string($search) || strlen($search) > 100)) {
+        if ($search !== null && (!is_string($search) || Text::length($search) > 100)) {
             ApiResponse::error('VALIDATION_FAILED', 'Search must be up to 100 characters.', 422);
         }
         $search = is_string($search) ? trim($search) : '';

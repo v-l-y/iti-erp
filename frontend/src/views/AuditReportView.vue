@@ -181,28 +181,28 @@ function goToPage(event) {
         <template #content>
           <div class="grid mb-3">
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
-              <label>Event Code</label>
-              <Select v-model="filters.event_code" :options="eventOptions" option-label="label" option-value="value" placeholder="All Events" show-clear filter fluid @update:model-value="applyFilters" />
+              <label id="audit-event-code-label">Event Code</label>
+              <Select aria-labelledby="audit-event-code-label" v-model="filters.event_code" :options="eventOptions" option-label="label" option-value="value" placeholder="All Events" show-clear filter fluid @update:model-value="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
-              <label>Outcome</label>
-              <Select v-model="filters.outcome" :options="outcomeOptions" option-label="label" option-value="value" placeholder="All" show-clear fluid @update:model-value="applyFilters" />
+              <label id="audit-outcome-label">Outcome</label>
+              <Select aria-labelledby="audit-outcome-label" v-model="filters.outcome" :options="outcomeOptions" option-label="label" option-value="value" placeholder="All" show-clear fluid @update:model-value="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
-              <label>Actor ID</label>
-              <InputText v-model="filters.actor_id" type="number" placeholder="User ID" @change="applyFilters" />
+              <label for="audit-actor-id">Actor ID</label>
+              <InputText id="audit-actor-id" v-model="filters.actor_id" type="number" placeholder="User ID" @change="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
-              <label>Target ID</label>
-              <InputText v-model="filters.target_id" type="number" placeholder="Target User ID" @change="applyFilters" />
+              <label for="audit-target-id">Target ID</label>
+              <InputText id="audit-target-id" v-model="filters.target_id" type="number" placeholder="Target User ID" @change="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
-              <label>Date From</label>
-              <InputText v-model="filters.date_from" type="date" @change="applyFilters" />
+              <label for="audit-date-from">Date From</label>
+              <InputText id="audit-date-from" v-model="filters.date_from" type="date" @change="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
-              <label>Date To</label>
-              <InputText v-model="filters.date_to" type="date" @change="applyFilters" />
+              <label for="audit-date-to">Date To</label>
+              <InputText id="audit-date-to" v-model="filters.date_to" type="date" @change="applyFilters" />
             </div>
             <div class="col-12 flex">
               <Button label="Clear" icon="pi pi-filter-slash" variant="outlined" @click="clearFilters" />

@@ -249,7 +249,7 @@ final class BulkFeeOperationsApi extends ApiModule
                 $method = $text($row[$type === 'REFUND_REQUEST' ? 'refund_method' : 'payment_method'] ?? '');
                 $reference = $text($row['reference_number'] ?? '');
                 if (!in_array($method, $methods, true)) $found[] = 'choose the method';
-                if (strlen($reference) > 100) $found[] = 'the reference number is too long';
+                if (Text::length($reference) > 100) $found[] = 'the reference number is too long';
                 if ($type === 'PAYMENT_POSTING') {
                     if ($reference === '' && in_array($method, ['UPI','BANK_TRANSFER','CARD','CHEQUE'], true)) $found[] = 'enter the transaction or cheque number';
                     if ($method === 'CASH') $needsDrawer = true;

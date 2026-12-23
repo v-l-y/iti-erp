@@ -123,7 +123,11 @@ final class ApiRequest
 
     public function query(string $name, mixed $default = null): mixed
     {
-        return $this->query[$name] ?? $default;
+        $value = $this->query[$name] ?? $default;
+        if (is_array($value)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Query parameter is invalid.', 422, ['fields' => [$name => 'Must be a single value, not a list.']]);
+        }
+        return $value;
     }
 
     public function integerQuery(string $name): ?int
