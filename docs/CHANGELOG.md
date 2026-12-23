@@ -14,7 +14,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Two admissions at the same time:** saving, importing or approving admissions for two batches of the same ITSU at one moment no longer makes one of them fail.
 - **Exam and Certificate forms:** the trainee list has a search box.
 - **Batch payments:** a name typed while the trainee list is still opening is searched. Before, the list could stay empty.
-- **Receipts:** the register shows the trainee's name, the amount and the payment reference.
+- **Receipts:** the register shows the trainee's name and the amount beside the receipt number, and the payment reference.
 - **Audit report:** student portal views, bulk operations and a few other events have readable names.
 
 ## 23 December 2026 — Hindi text limits, whole months in the Fee Report and smaller fixes

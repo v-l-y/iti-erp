@@ -64,7 +64,7 @@ const eventCodeLabels = {
   'STUDENT_CREATED': 'Trainee Record Created', 'STUDENT_PROFILE_VIEW': 'Student Viewed Profile', 'STUDENT_ADMISSION_VIEW': 'Student Viewed Admission',
   'ADMISSION_EMAIL_RECORDED': 'Trainee Email Recorded', 'INSTITUTE_ACCESS': 'Institute Access', 'STEP_UP': 'Password Confirmation',
   'LOGIN_FAILURE_THRESHOLD': 'Too Many Failed Logins', 'BULK_ADMISSION_IMPORT_STARTED': 'Admission Import Started',
-  'BULK_PAYMENT_POSTING_STARTED': 'Batch Payments Started', 'BULK_OPERATION_PROCESSED': 'Bulk Operation Processed', 'BULK_OPERATION_CANCELLED': 'Bulk Operation Cancelled',
+  'BULK_PAYMENT_POSTING_STARTED': 'Batch Payments Started', 'BULK_WAIVER_REQUEST_STARTED': 'Batch Waivers Started', 'BULK_REFUND_REQUEST_STARTED': 'Batch Refunds Started', 'BULK_OPERATION_PROCESSED': 'Bulk Operation Processed', 'BULK_OPERATION_CANCELLED': 'Bulk Operation Cancelled',
   'CERTIFICATE_AUTHORITY_CREATED': 'Certificate Authority Added', 'CERTIFICATE_AUTHORITY_UPDATED': 'Certificate Authority Updated', 'CERTIFICATE_AUTHORITY_DELETED': 'Certificate Authority Deleted',
   'FEE_ACCOUNT_PENDING_STRUCTURE': 'Fee Account Waiting for Structure', 'FEE_STRUCTURE_EXPIRED': 'Fee Structure Expired',
   'STUDENT_EXAM_RESULTS_VIEW': 'Student Viewed Exam Results', 'STUDENT_CERTIFICATE_VIEW': 'Student Viewed Certificate',
