@@ -32,6 +32,29 @@ const resultReadOnly = ref(false)
 const correctionHistory = ref([])
 const correctionSubjects = ref([])
 const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_result_id: '', subject_name: '', result_status: 'PASS', maximum_marks: null, marks_obtained: null, result_declared_on: '', reason: '' })
+// Cancel, X or Escape asks before it throws away what was filled in. The form as it was before the first click or key is
+// kept, so values loaded by the form itself do not count as filled in.
+const discardVisible = ref(false)
+let discarding = null
+let baseline = null
+let discardAskedAt = 0
+const openForm = () => correctionDialogVisible.value ? { visible: correctionDialogVisible, values: correctionForm } : { visible: dialogVisible, values: form }
+function markBaseline() { baseline ??= JSON.stringify(openForm().values) }
+watch([dialogVisible, correctionDialogVisible], () => { baseline = null })
+watch(discardVisible, () => { discardAskedAt = Date.now() })
+function requestClose() {
+  // The Escape that closes the question also reaches the form behind it.
+  if (discardVisible.value || Date.now() - discardAskedAt < 300) return
+  const { visible, values } = openForm()
+  // After this key press, or the Escape that asks would also close the question.
+  if (baseline !== null && JSON.stringify(values) !== baseline) setTimeout(() => { discardVisible.value = true })
+  else visible.value = false
+}
+// The form closes after the question has gone, so the focus goes back in order.
+function afterDiscardQuestion() {
+  if (discarding) discarding.value = false
+  discarding = null
+}
 const certificateHistory = ref([])
 const form = reactive({ enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
 // Attendance relaxation below 80% is a Principal-only decision.
@@ -522,8 +545,8 @@ async function submit() {
 
     <div v-if="!registerError" class="text-color-secondary text-sm">{{ recordCount }}</div>
 
-    <Dialog v-model:visible="dialogVisible" modal :header="dialogHeader" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
-      <form class="flex flex-column gap-3" novalidate @submit.prevent="submit" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">
+    <Dialog :visible="dialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="dialogHeader" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+      <form class="flex flex-column gap-3" novalidate @submit.prevent="submit" @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @keydown.esc.capture="escapeDialog(requestClose)">
         <div v-if="dialogMode === 'attempt'" class="grid">
           <div class="col-12 flex flex-column gap-2">
             <label for="exam-enrollment">Active enrollment <span class="text-red-500">*</span></label>
@@ -631,14 +654,14 @@ async function submit() {
 
         <Message v-if="error && dialogVisible" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
         <div class="flex justify-content-end gap-2">
-          <Button :label="issuedReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="dialogVisible = false" />
+          <Button :label="issuedReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="requestClose" />
           <Button v-if="!issuedReadOnly" :label="saveLabel" icon="pi pi-save" type="submit" :loading="saving" />
         </div>
       </form>
     </Dialog>
 
-    <Dialog v-model:visible="correctionDialogVisible" modal :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
-      <form class="flex flex-column gap-3" @submit.prevent="submitCorrection" @keydown.esc.capture="escapeDialog(() => correctionDialogVisible = false)">
+    <Dialog :visible="correctionDialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+      <form class="flex flex-column gap-3" @submit.prevent="submitCorrection" @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @keydown.esc.capture="escapeDialog(requestClose)">
         <Message severity="info" :closable="false" role="note">Correct only the latest attempt for an active or completed enrollment before the certificate is issued. If a correction makes a completed enrollment fail, it reopens as ACTIVE. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</Message>
         <fieldset class="grid border-1 surface-border border-round p-3 m-0" :disabled="resultReadOnly">
           <div class="col-12 flex flex-column gap-2">
@@ -683,10 +706,18 @@ async function submit() {
 
         <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
         <div class="flex justify-content-end gap-2">
-          <Button :label="resultReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="correctionDialogVisible = false" />
+          <Button :label="resultReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="requestClose" />
           <Button v-if="!resultReadOnly" label="Save correction" icon="pi pi-save" type="submit" :loading="correctionSaving" />
         </div>
       </form>
+    </Dialog>
+
+    <Dialog v-model:visible="discardVisible" @after-hide="afterDiscardQuestion" modal header="Close without saving?" :style="{ width: 'min(480px, 95vw)' }">
+      <p class="mt-0">What you filled in this form will be lost.</p>
+      <div class="flex flex-wrap justify-content-end gap-2">
+        <Button label="Keep filling" autofocus type="button" @click="discardVisible = false" />
+        <Button label="Close without saving" severity="danger" type="button" @click="discarding = openForm().visible; discardVisible = false" />
+      </div>
     </Dialog>
   </div>
 </template>

@@ -10,6 +10,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Admission form and import:** a date of birth too recent for the qualification asks to check the date of birth. Before, it named an impossible range such as "between 2028 and 2026".
 - **Layout:** the section menu inside Fees and Admission is aligned to the left, and the "Start institute setup" button is no longer cut off on a narrow screen.
 - **Dashboard:** a user whose access was revoked is told to ask the Principal for access, not to select an institute.
+- **Exam and Certificate:** Cancel, X or Escape asks before it closes a form with unsaved input, as the admission form does.
 
 ## 23 December 2026 — Hindi text limits, whole months in the Fee Report and smaller fixes
 
