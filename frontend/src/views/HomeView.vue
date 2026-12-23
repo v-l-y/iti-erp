@@ -364,7 +364,7 @@ function go(path) {
     </div>
 
     <Message v-else-if="!previewMode" severity="info" :closable="false" class="mt-4">
-      <span><i class="pi pi-info-circle mr-2" aria-hidden="true"></i>Select an institute to see its dashboard.</span>
+      <span><i class="pi pi-info-circle mr-2" aria-hidden="true"></i>{{ session.institutes.length || session.firstSetupAvailable ? 'Select an institute to see its dashboard.' : 'Your login has no active access to an institute. Ask the Principal to give you access.' }}</span>
     </Message>
 
     <Message v-if="previewMode" severity="info" :closable="false" class="mt-4">

@@ -9,6 +9,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Reminders from DGT orders:** the certificate issue form says that OJT / project work marks must be on SIDH first. The exam form warns when the Principal relaxes attendance below 50%, and when a Year 2 result is entered while Year 1 is not passed. None of them refuses the entry.
 - **Admission form and import:** a date of birth too recent for the qualification asks to check the date of birth. Before, it named an impossible range such as "between 2028 and 2026".
 - **Layout:** the section menu inside Fees and Admission is aligned to the left, and the "Start institute setup" button is no longer cut off on a narrow screen.
+- **Dashboard:** a user whose access was revoked is told to ask the Principal for access, not to select an institute.
 
 ## 23 December 2026 — Hindi text limits, whole months in the Fee Report and smaller fixes
 
