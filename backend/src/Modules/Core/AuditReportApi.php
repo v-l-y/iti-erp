@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/../../Core/AuditRecords.php';
 
 final class AuditReportApi extends ApiModule
 {
@@ -80,7 +81,7 @@ final class AuditReportApi extends ApiModule
         }
 
         // --- Audit Log Entries ---
-        $listSql = "SELECT a.id, a.event_code, a.outcome, a.occurred_at, INET6_NTOA(a.ip_address) AS ip_address,
+        $listSql = "SELECT a.id, a.event_code, a.record_type, a.record_id, a.outcome, a.occurred_at, INET6_NTOA(a.ip_address) AS ip_address,
                            actor.username AS actor_username, actor.email AS actor_email,
                            target.username AS target_username, target.email AS target_email
                     FROM auth_audit_logs a
@@ -92,7 +93,7 @@ final class AuditReportApi extends ApiModule
         $params[] = $limit; $params[] = $offset;
         $listStmt = $pdo->prepare($listSql);
         $listStmt->execute($params);
-        $auditLogs = $listStmt->fetchAll();
+        $auditLogs = AuditRecords::withLabels($pdo, $instituteId, $listStmt->fetchAll());
 
         // Count total
         $countSql = "SELECT COUNT(*) FROM auth_audit_logs a WHERE {$whereSql}";
@@ -185,7 +186,7 @@ final class AuditReportApi extends ApiModule
         $feeData = null;
         if ($canFees) {
             $feeSensitive = $pdo->prepare(
-                "SELECT a.id, a.event_code, a.outcome, a.occurred_at,
+                "SELECT a.id, a.event_code, a.record_type, a.record_id, a.outcome, a.occurred_at,
                                actor.username AS actor_username
                         FROM auth_audit_logs a
                         LEFT JOIN users actor ON actor.id = a.actor_user_id
@@ -203,7 +204,7 @@ final class AuditReportApi extends ApiModule
                         ORDER BY a.occurred_at DESC LIMIT 100"
             );
             $feeSensitive->execute([$instituteId]);
-            $feeData = $feeSensitive->fetchAll();
+            $feeData = AuditRecords::withLabels($pdo, $instituteId, $feeSensitive->fetchAll());
         }
 
         // --- Login History ---

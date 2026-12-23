@@ -6,11 +6,10 @@ repository root on the server unless noted.
 
 ## 1. Server
 
-- PHP 8.3 with `pdo_mysql`, `ctype`, `json` and `openssl`; MariaDB 10.4 or later, or MySQL 8.0.19 or later (used on MariaDB
+- PHP 8.3 with `pdo_mysql`, `ctype`, `json`, `mbstring` and `openssl`; MariaDB 10.4 or later, or MySQL 8.0.19 or later (used on MariaDB
   10.4.32 and Hostinger's MariaDB; a new installation and the API tests also pass on MariaDB 10.6 and 10.11 and MySQL
   8.0.46; the older `upgrade-*.php` scripts were only run on MariaDB); a web server (Apache shown).
-  `openssl` is required for Aadhaar encryption (`AadhaarVault`). The code does not use `mbstring`; if a host enables it,
-  that is harmless but not a requirement.
+  `openssl` is required for Aadhaar encryption (`AadhaarVault`).
 - This section shows a **single-origin** HTTPS layout, for example `https://erp.your-iti.example`, where the frontend and
   the API share one host. Section 8 documents the **two-host** production layout used on Hostinger (`https://<domain>` and
   `https://api.<domain>`); use one layout, not both.
@@ -55,12 +54,14 @@ Only `frontend/dist` and `backend/public` may be reachable from the web. `backen
    then rename the file to `backend/.env`. Readable only by the web server user (`chmod 600`).
 3. `APP_ORIGIN` must exactly match the site address the browser uses (scheme and host, no trailing slash).
    With `APP_ENV=production` the session cookie is Secure and host-only, so the site must be served over HTTPS.
+   Links in emails use it too; set `APP_URL` only when they must open another address.
    `APP_ENV=testing` is local-only: it gives an insecure cookie and a `test_database` health field only when
    `APP_ORIGIN` is a loopback address and the caller is loopback. Any other origin keeps the Secure cookie.
 
 ### Encryption keys and rotation
 
-Aadhaar numbers and queued email tokens are encrypted at rest. Each ciphertext stores its key version
+Aadhaar numbers, trainee bank account numbers and queued email tokens are encrypted at rest. Bank accounts use a key
+derived from `AADHAAR_ENCRYPTION_KEY`. Each ciphertext stores its key version
 (`v2:` prefix with a dedicated key; older rows have no prefix or `v1:` and use `AUTH_HMAC_KEY`).
 
 - **New deployments:** the prepared `.env` already has `AADHAAR_ENCRYPTION_KEY` and `OUTBOX_ENCRYPTION_KEY`.
@@ -69,14 +70,16 @@ Aadhaar numbers and queued email tokens are encrypted at rest. Each ciphertext s
   ```sh
   php backend/bin/reencrypt-aadhaar.php            # preview: verifies every row decrypts, changes nothing
   php backend/bin/reencrypt-aadhaar.php --apply    # rewrites legacy rows to the v2 key
-  php backend/bin/reencrypt-aadhaar.php            # expect legacy_students = 0 and legacy_bulk_items = 0
+  php backend/bin/reencrypt-aadhaar.php            # expect legacy_found = 0 in every section
   ```
 
 - **Rotation order:** 1) add the dedicated key (or rotate it only after keeping the old key for the tool);
   2) run the re-encrypt tool until the preview shows no legacy rows and no errors; 3) change `AUTH_HMAC_KEY`
   (this signs out every session and makes old-version queued emails fail safely; users request a new link).
   Never change `AUTH_HMAC_KEY` first: rows still at the old version could not be decrypted.
-- Keep `AADHAAR_ENCRYPTION_KEY` with your backups. Without it, v2 Aadhaar rows cannot be read.
+- Keep a copy of `AADHAAR_ENCRYPTION_KEY` and `AUTH_HMAC_KEY` **away from the database backups**, for example in a
+  password manager or a sealed envelope. Without the key the Aadhaar and bank account numbers of a backup cannot be
+  read; with the key beside it, anyone who gets the backup can read them. Never put `.env` in the backup folder.
 - Pending outbox tokens are short-lived (24 hours or less). Set `OUTBOX_ENCRYPTION_KEY` at the same time;
   older queued rows drain or are cancelled by the worker automatically.
 
@@ -192,12 +195,17 @@ Also take a backup immediately before every upgrade.
 5. Later schema changes are numbered files in `backend/database/migrations`. After a backup, list them with
    `php backend/bin/migrate.php` and apply them with `php backend/bin/migrate.php --database=<name> --apply`. A new
    installation made with `apply-schema.php` already has them recorded.
+   Migrations 0004 to 0006 (23 December 2026) come with code that needs them: run them directly after uploading that
+   code, at a quiet hour, because every action that writes an audit entry fails until they are applied. Migration 0006
+   encrypts the trainee bank account numbers and drops the clear column, so older backups still hold them in clear.
 
 ## 7. Sign-in protection and proxies
 
 Failed sign-ins are limited per 15 minutes: 5 for one identifier from one address, 20 for one resolved account
 from any address (email, username and mobile share the bucket), and 30 from one address for all accounts.
-Refused attempts do not extend a block.
+Refused attempts do not extend a block. The limits of 5 and 30 refuse even a correct password; a password reset by
+email ends the block of 5, and the limit of 30 does not hold back an account that has signed in from that address in
+the last 90 days. The limit of 20 still accepts a correct password, so nobody can lock an account from elsewhere.
 Sign-ins from one address are checked one after another. When a whole class signs in together, a request waits up to
 15 seconds for its turn; after that it is asked to try again in a few seconds, and no attempt is counted.
 
@@ -250,8 +258,8 @@ Its `README.txt` repeats where each folder goes.
 **2. hPanel steps you do yourself:**
 
 - Websites → `<domain>` → Advanced → PHP Configuration: PHP 8.3. The app needs `pdo_mysql` (`nd_pdo_mysql` in hPanel),
-  `ctype`, `json` and `openssl`, which are on by default. `openssl` is required for Aadhaar encryption. It uses none of
-  the functions shared hosting disables (`exec`, `proc_open` and so on). `mbstring` is not required.
+  `ctype`, `json`, `mbstring` and `openssl`, which are on by default. `openssl` is required for Aadhaar encryption. It uses none of
+  the functions shared hosting disables (`exec`, `proc_open` and so on).
 - Domains → Subdomains: `api.<domain>` with document root `domains/<domain>/api/public` (outside
   `public_html`). If hPanel forces a folder inside `public_html`, put `api/` in `public_html/api/` and set
   the document root to `domains/<domain>/public_html/api/public`; code and `.env` stay in the parent `api/`

@@ -197,7 +197,7 @@ final class BulkAdmissionImportApi extends ApiModule
             throw $e;
         }
 
-        $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_ADMISSION_IMPORT_STARTED', 'SUCCESS');
+        $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_ADMISSION_IMPORT_STARTED', 'SUCCESS', 'bulk_operation', $operationId);
         ApiResponse::json(['id' => $operationId, 'total_records' => count($rows), 'status' => 'PENDING'], 201);
     }
 

@@ -422,7 +422,7 @@ final class FeePosting
             $pdo->prepare('UPDATE fee_payments SET posting_balance = ? WHERE id = ? AND institute_id = ?')
                 ->execute([Money::formatCents($balance), $paymentId, $instituteId]);
             // Audited inside the transaction: a payment never exists without its audit entry.
-            $this->auditLogger->record($actorId, null, $instituteId, 'FEE_PAYMENT_POSTED', 'SUCCESS');
+            $this->auditLogger->record($actorId, null, $instituteId, 'FEE_PAYMENT_POSTED', 'SUCCESS', 'fee_payment', $paymentId);
             $pdo->commit();
         } catch (FeePostingException $error) {
             if ($pdo->inTransaction()) {

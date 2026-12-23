@@ -8,6 +8,9 @@ final class AuthApi extends ApiModule
     /** Longest wait for the sign-ins ahead of this one from the same address or account. */
     private const LOGIN_QUEUE_SECONDS = 15;
 
+    /** Hash of a random value nobody knows: an unknown account takes as long to check as a real one. */
+    private const UNKNOWN_ACCOUNT_HASH = '$argon2id$v=19$m=65536,t=4,p=1$VFJLakdLbGxhT0swaGZPcg$4VXh976ffA5ZKUt3mcFZ2HjazIMs/96CMmbhgzgZn/s';
+
     public function session(): ?array
     {
         $token = $this->request->cookie($this->security->cookieName(), '');
@@ -82,7 +85,7 @@ final class AuthApi extends ApiModule
         // Resolve the account before checking any limit, so email, username and mobile all consume the
         // same account-wide bucket. The resolved user id also scopes the account limit independent of
         // which identifier was typed.
-        $find = $pdo->prepare('SELECT id, email, username, password_hash, status, email_verified_at, auth_version, must_change_password FROM users WHERE email = ? OR username = ? LIMIT 1');
+        $find = $pdo->prepare('SELECT id, email, username, password_hash, status, email_verified_at, auth_version, must_change_password, password_changed_at FROM users WHERE email = ? OR username = ? LIMIT 1');
         $find->execute([$identifier, $identifier]);
         $user = $find->fetch();
         if (!$user && preg_match('/\A[6-9][0-9]{9}\z/', $identifier) === 1) {
@@ -125,13 +128,18 @@ final class AuthApi extends ApiModule
         //  - this resolved account from any address/identifier: 20;
         //  - this address for any account: 30 (an ITI usually shares one public IP, so one clerk's mistakes
         //    must not lock every colleague out).
+        // The first and the third refuse the sign-in before the password is checked. If a correct password still
+        // worked there, a guesser could simply go on. The account limit cannot refuse it: anyone could then lock
+        // another person's account from elsewhere.
         $failedWindow = "attempted_at >= UTC_TIMESTAMP(6) - INTERVAL 15 MINUTE
                          AND outcome IN ('BAD_CREDENTIALS', 'ACCOUNT_BLOCKED')";
         $samePlace = $pdo->prepare(
             "SELECT COUNT(*) FROM auth_login_attempts
-             WHERE {$failedWindow} AND normalized_identifier_hash = ? AND ip_address <=> ?"
+             WHERE {$failedWindow} AND normalized_identifier_hash = ? AND ip_address <=> ?
+               AND attempted_at > ?"
         );
-        $samePlace->execute([$identifierHash, $ip]);
+        // Failures before the last password change are not counted, so a password reset by email also ends the block.
+        $samePlace->execute([$identifierHash, $ip, ($user ? $user['password_changed_at'] : null) ?? '1970-01-01 00:00:00']);
         if ($userId !== null) {
             $account = $pdo->prepare("SELECT COUNT(*) FROM auth_login_attempts WHERE {$failedWindow} AND user_id = ?");
             $account->execute([$userId]);
@@ -151,21 +159,24 @@ final class AuthApi extends ApiModule
 
         $samePlaceCount = (int) $samePlace->fetchColumn();
         $accountCount = (int) $account->fetchColumn();
-        $overLimit = $samePlaceCount >= 5 || $accountCount >= 20 || $addressCount >= 30;
+        // An account that has signed in from this address before is not held back by other people's mistakes there
+        // (a class on one connection); its own limit of 5 still applies.
+        if ($samePlaceCount >= 5
+            || ($addressCount >= 30 && !($userId !== null && $this->hasSignedInFrom($userId, $ip)))) {
+            $this->recordRateLimited($identifierHash, $userId, $instituteId, $ip, $userAgent);
+            $this->releaseNamedLocks($locks);
+            ApiResponse::error('LOGIN_RATE_LIMITED', 'Too many wrong attempts. Wait 15 minutes and try again, or use Forgot password.', 429);
+        }
 
         $validPassword = $user && is_string($user['password_hash'])
             ? password_verify($password, $user['password_hash'])
-            : password_verify($password, password_hash(bin2hex(random_bytes(16)), PASSWORD_ARGON2ID));
+            : password_verify($password, self::UNKNOWN_ACCOUNT_HASH);
         $credentialsValid = $user && $validPassword && $user['status'] === 'ACTIVE' && $user['email_verified_at'] !== null;
 
-        // The limit stops password guessing, not the real account holder: a correct password is
-        // always accepted, so unauthenticated failures from other addresses cannot lock an account.
-        if ($overLimit && !$credentialsValid) {
-            $record = $pdo->prepare(
-                "INSERT INTO auth_login_attempts (normalized_identifier_hash, user_id, institute_id, attempted_at, outcome, ip_address, user_agent_summary)
-                 VALUES (?, ?, ?, UTC_TIMESTAMP(6), 'RATE_LIMITED', ?, ?)"
-            );
-            $record->execute([$identifierHash, $userId, $instituteId, $ip, $userAgent]);
+        // Account-wide limit: a correct password is still accepted, so failures from other addresses cannot
+        // lock the real account holder out.
+        if ($accountCount >= 20 && !$credentialsValid) {
+            $this->recordRateLimited($identifierHash, $userId, $instituteId, $ip, $userAgent);
             $this->releaseNamedLocks($locks);
             ApiResponse::error('LOGIN_RATE_LIMITED', 'Too many login attempts. Try again later.', 429);
         }
@@ -242,6 +253,26 @@ final class AuthApi extends ApiModule
         ApiResponse::json(['user' => $payload]);
     }
 
+    private function hasSignedInFrom(int $userId, ?string $ip): bool
+    {
+        $query = $this->db->prepare(
+            "SELECT 1 FROM auth_login_attempts
+             WHERE user_id = ? AND ip_address <=> ? AND outcome = 'SUCCESS'
+               AND attempted_at >= UTC_TIMESTAMP(6) - INTERVAL 90 DAY
+             LIMIT 1"
+        );
+        $query->execute([$userId, $ip]);
+        return (bool) $query->fetchColumn();
+    }
+
+    private function recordRateLimited(string $identifierHash, ?int $userId, ?int $instituteId, ?string $ip, string $userAgent): void
+    {
+        $this->db->prepare(
+            "INSERT INTO auth_login_attempts (normalized_identifier_hash, user_id, institute_id, attempted_at, outcome, ip_address, user_agent_summary)
+             VALUES (?, ?, ?, UTC_TIMESTAMP(6), 'RATE_LIMITED', ?, ?)"
+        )->execute([$identifierHash, $userId, $instituteId, $ip, $userAgent]);
+    }
+
     /** @param list<string> $locks */
     private function releaseNamedLocks(array $locks): void
     {
@@ -286,7 +317,7 @@ final class AuthApi extends ApiModule
     {
         $find = $this->db->prepare(
             'SELECT DISTINCT u.id, u.email, u.username, u.password_hash, u.status, u.email_verified_at, u.auth_version,
-                    u.must_change_password
+                    u.must_change_password, u.password_changed_at
              FROM students s
              JOIN users u ON u.id = s.user_id
              WHERE s.mobile_number = ?

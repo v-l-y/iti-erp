@@ -176,7 +176,9 @@ export const savedTraineeValues = row => ({
   original_aadhaar_recorded: row.uid_masked && row.uid_masked !== 'Not given' ? 'Yes' : '',
   aadhaar_not_available: yesNoText(row.aadhaar_not_available) || 'No',
   pwd_percentage: row.pwd_percentage === null || row.pwd_percentage === undefined ? null : Number(row.pwd_percentage),
-  bank_account_confirm: row.bank_account_number || '',
+  // Only the masked number is sent; a blank field keeps the one on record.
+  bank_on_record: row.bank_account_masked || '',
+  bank_account_confirm: '',
   nationality: row.nationality || 'Indian',
   // The card used for trade eligibility comes first: the form counts the first card for the trade.
   qualifications: row.qualifications?.length
@@ -255,6 +257,7 @@ export function applicationValues(values, references) {
           apaar_consent_signed_by: '',
           aadhaar_not_available: 'No',
           pwd_percentage: null,
+          bank_on_record: '',
           bank_account_confirm: '',
           nationality: 'Indian',
           qualifications: [emptyQualification()],
@@ -734,7 +737,14 @@ const officialFields = [
   },
   field('bank_name', 'Bank Name', 'text', false),
   field('bank_ifsc', 'IFSC', 'text', false, [], '11 characters, e.g. SBIN0001234'),
-  field('bank_account_number', 'Account Number', 'text', false, [], '9 to 18 digits'),
+  field('bank_account_number', 'Account Number', 'text', false, [], '9 to 18 digits (stored encrypted, shown masked)'),
+  {
+    ...info('bank_on_record', 'Account on record'),
+    batchInfo: false,
+    hint: 'Leave Account Number blank to keep it. To remove the account, clear the holder, bank and IFSC.',
+    hidden: values => !values.bank_on_record || !blank(values.bank_account_number),
+    value: values => values.bank_on_record,
+  },
   {
     ...field('bank_account_confirm', 'Account Number (again)', 'text', false),
     required: values => !blank(values.bank_account_number),

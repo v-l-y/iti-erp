@@ -44,42 +44,66 @@ final class ExaminationApi extends ApiModule
         ApiResponse::json(['attempts' => $attempts->fetchAll(), 'subjects' => $results->fetchAll(), 'corrections' => $corrections->fetchAll(), 'certificate' => $cert->fetch() ?: null]);
     }
 
+    /** SQL condition: attempt %1$s has no later attempt for the same enrollment and course year. */
+    private const LATEST_ATTEMPT = 'NOT EXISTS (SELECT 1 FROM student_exam_attempts later WHERE later.institute_id = %1$s.institute_id
+        AND later.enrollment_id = %1$s.enrollment_id AND later.course_year = %1$s.course_year AND later.attempt_number > %1$s.attempt_number)';
+
+    /** One page of paper results: ?limit=&offset=&q= (search) and ?batch_id=. */
     public function examRegistry(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'examination.view');
-        $stmt = $this->db->prepare(
+        [$where, $params] = $this->registerScope('a', $instituteId);
+        $this->respondList(
             'SELECT a.id, a.enrollment_id, e.status AS enrollment_status, st.full_name, ad.batch_id, b.batch_code, a.course_year, a.attempt_number,
                     a.attempt_type, a.result_status, a.exam_date, a.result_declared_on,
-                    r.id AS subject_result_id, r.subject_name, r.maximum_marks, r.marks_obtained, r.result_status AS subject_result
-             FROM student_exam_attempts a
+                    r.id AS subject_result_id, r.subject_name, r.maximum_marks, r.marks_obtained, r.result_status AS subject_result,
+                    ' . sprintf(self::LATEST_ATTEMPT, 'a') . " AS is_latest_attempt,
+                    EXISTS (SELECT 1 FROM student_certificates c WHERE c.institute_id = a.institute_id AND c.enrollment_id = a.enrollment_id
+                            AND c.issue_status = 'ISSUED') AS certificate_issued",
+            'FROM student_exam_attempts a
              JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
              JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
              JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
              LEFT JOIN student_exam_subject_results r
-               ON r.exam_attempt_id = a.id AND r.institute_id = a.institute_id
-             WHERE a.institute_id = ?
-             ORDER BY st.full_name, a.course_year, a.attempt_number, r.subject_name'
+               ON r.exam_attempt_id = a.id AND r.institute_id = a.institute_id',
+            $where, $params, 'st.full_name, a.enrollment_id, a.course_year, a.attempt_number, r.subject_name, r.id',
+            ['st.full_name', 'b.batch_code', 'r.subject_name', 'r.result_status', 'a.result_status', 'a.attempt_type', 'CAST(a.enrollment_id AS CHAR)'],
         );
-        $stmt->execute([$instituteId]);
-        ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
 
+    /** One page of certificate records, with the facts the screen needs to say whether each one can be issued. */
     public function certificateRegistry(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'examination.view');
-        $stmt = $this->db->prepare(
-            'SELECT c.id, c.enrollment_id, st.full_name, ad.batch_id, b.batch_code, c.certificate_type,
-                    c.issue_status, c.certificate_number, c.issued_on, c.remarks, c.draft_certificate_number, c.draft_issued_on
-             FROM student_certificates c
+        [$where, $params] = $this->registerScope('c', $instituteId);
+        $this->respondList(
+            "SELECT c.id, c.enrollment_id, st.full_name, ad.batch_id, b.batch_code, c.certificate_type,
+                    c.issue_status, c.certificate_number, c.issued_on, c.remarks, c.draft_certificate_number, c.draft_issued_on,
+                    e.status AS enrollment_status, IF(t.duration_months > 12, 2, 1) AS required_years,
+                    (SELECT COUNT(*) FROM student_exam_attempts x WHERE x.institute_id = c.institute_id AND x.enrollment_id = c.enrollment_id
+                       AND x.course_year <= IF(t.duration_months > 12, 2, 1) AND x.result_status = 'PASS'
+                       AND " . sprintf(self::LATEST_ATTEMPT, 'x') . ') AS passed_years',
+            'FROM student_certificates c
              JOIN enrollments e ON e.id = c.enrollment_id AND e.institute_id = c.institute_id
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
              JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
              JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
-             WHERE c.institute_id = ? ORDER BY st.full_name, c.id'
+             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
+             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
+             JOIN cts_trades t ON t.id = u.cts_trade_id',
+            $where, $params, 'st.full_name, c.id',
+            ['st.full_name', 'b.batch_code', 'c.certificate_number', 'c.draft_certificate_number', 'c.issue_status', 'c.remarks', 'CAST(c.enrollment_id AS CHAR)'],
         );
-        $stmt->execute([$instituteId]);
-        ApiResponse::json(['data' => $stmt->fetchAll()]);
+    }
+
+    /** @return array{0: string, 1: list<int>} the institute, and the batch when ?batch_id= is given */
+    private function registerScope(string $alias, int $instituteId): array
+    {
+        $batchId = $this->request->integerQuery('batch_id');
+        return $batchId === null
+            ? ["{$alias}.institute_id = ?", [$instituteId]]
+            : ["{$alias}.institute_id = ? AND ad.batch_id = ?", [$instituteId, $batchId]];
     }
 
     /**
@@ -313,7 +337,7 @@ final class ExaminationApi extends ApiModule
                     $subject['result_status'],
                 ]);
             }
-            $this->audit((int) $session['user_id'], null, $instituteId, 'EXAM_ATTEMPT_RECORDED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'EXAM_ATTEMPT_RECORDED', 'SUCCESS', 'exam_attempt', $attemptId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -456,7 +480,7 @@ final class ExaminationApi extends ApiModule
                             seat_released = FALSE
                      WHERE id = ? AND institute_id = ? AND status = 'COMPLETED'"
                 )->execute([$enrollmentId, $instituteId]);
-                $this->audit((int) $session['user_id'], null, $instituteId, 'ENROLLMENT_REOPENED_AFTER_RESULT_CORRECTION', 'SUCCESS');
+                $this->audit((int) $session['user_id'], null, $instituteId, 'ENROLLMENT_REOPENED_AFTER_RESULT_CORRECTION', 'SUCCESS', 'enrollment', $enrollmentId);
             }
             $pdo->prepare(
                 'INSERT INTO student_exam_result_corrections
@@ -468,7 +492,7 @@ final class ExaminationApi extends ApiModule
                 json_encode($after, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 $reason, $session['user_id'],
             ]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'EXAM_RESULT_CORRECTED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'EXAM_RESULT_CORRECTED', 'SUCCESS', 'exam_attempt', $attemptId);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -511,7 +535,7 @@ final class ExaminationApi extends ApiModule
                 $pdo->prepare("INSERT INTO student_certificates (institute_id,enrollment_id,issue_status,remarks,recorded_by,draft_certificate_number,draft_issued_on) VALUES (?,?,'NOT_ISSUED',?,?,?,?)")->execute([$instituteId,$enrollmentId,$remarks,$session['user_id'],$number ?: null,$date]);
                 $id = (int) $pdo->lastInsertId();
             }
-            $this->audit((int)$session['user_id'],null,$instituteId,'CERTIFICATE_DRAFT_SAVED','SUCCESS');
+            $this->audit((int)$session['user_id'],null,$instituteId,'CERTIFICATE_DRAFT_SAVED','SUCCESS', 'certificate', $id);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -578,7 +602,7 @@ final class ExaminationApi extends ApiModule
             $save = $pdo->prepare("UPDATE student_certificates SET issue_status='ISSUED',certificate_number=?,issued_on=?,remarks=?,issued_by=? WHERE id=? AND institute_id=? AND issue_status='NOT_ISSUED'");
             $save->execute([$number,$date,$remarks,$session['user_id'],$certificateId,$instituteId]);
             // The NTC is the most consequential Principal action: log it like other sensitive actions.
-            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_ISSUED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_ISSUED', 'SUCCESS', 'certificate', (int) $certificateId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -648,7 +672,7 @@ final class ExaminationApi extends ApiModule
                 json_encode($after, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 $reason, $session['user_id'],
             ]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_CORRECTED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_CORRECTED', 'SUCCESS', 'certificate', (int) $current['id']);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();

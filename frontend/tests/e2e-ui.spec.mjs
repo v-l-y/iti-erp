@@ -307,7 +307,7 @@ test.describe('Admission form', () => {
   test('Errors are listed, and closing a filled form asks first', async ({ page }) => {
     const dialog = (await openForm(page)).first();
     await dialog.locator('button[type="submit"]').click();
-    expect(await dialog.locator('.p-message li').count()).toBeGreaterThan(5);
+    await expect.poll(() => dialog.locator('.p-message li').count()).toBeGreaterThan(5);
     await page.locator('#application-full_name').pressSequentially('Abc');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: /^Keep filling/ })).toBeVisible();

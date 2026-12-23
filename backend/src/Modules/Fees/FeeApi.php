@@ -35,7 +35,7 @@ final class FeeApi extends ApiModule
             $stmt = $this->db->prepare('INSERT INTO fee_heads (institute_id, head_code, head_name, description) VALUES (?, ?, ?, ?)');
             $stmt->execute([$instituteId, $code, $name, $description]);
             $headId = (int) $this->db->lastInsertId();
-            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_HEAD_CREATED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_HEAD_CREATED', 'SUCCESS', 'fee_head', $headId);
             $this->db->commit();
         } catch (PDOException $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
@@ -229,7 +229,7 @@ final class FeeApi extends ApiModule
                  WHERE id = ? AND institute_id = ? AND status = 'DRAFT'"
             );
             $activate->execute([$session['user_id'], $structureId, $instituteId]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_ACTIVATED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_ACTIVATED', 'SUCCESS', 'fee_structure', $structureId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -280,7 +280,7 @@ final class FeeApi extends ApiModule
             $pdo->prepare('DELETE FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?')
                 ->execute([$instituteId, $structureId]);
             $this->insertFeeStructureItems($pdo, $instituteId, $structureId, $items);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_UPDATED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_UPDATED', 'SUCCESS', 'fee_structure', $structureId);
             $pdo->commit();
         } catch (DomainException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -323,7 +323,7 @@ final class FeeApi extends ApiModule
             }
             $pdo->prepare("UPDATE fee_structures SET status = 'DRAFT', activated_by = NULL, activated_at = NULL WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'")
                 ->execute([$structureId, $instituteId]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_WITHDRAWN', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_WITHDRAWN', 'SUCCESS', 'fee_structure', $structureId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -357,7 +357,7 @@ final class FeeApi extends ApiModule
                 ->execute([$instituteId, $structureId]);
             $pdo->prepare('DELETE FROM fee_structures WHERE id = ? AND institute_id = ? AND status = ?')
                 ->execute([$structureId, $instituteId, 'DRAFT']);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_DELETED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_DELETED', 'SUCCESS', 'fee_structure', $structureId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -395,7 +395,7 @@ final class FeeApi extends ApiModule
             }
             $pdo->prepare('UPDATE fee_heads SET head_code = ?, head_name = ?, description = ?, status = ? WHERE id = ? AND institute_id = ?')
                 ->execute([$code, $name, $description, $status, $headId, $instituteId]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_HEAD_UPDATED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_HEAD_UPDATED', 'SUCCESS', 'fee_head', $headId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -551,7 +551,7 @@ final class FeeApi extends ApiModule
             if ($ended) {
                 $pdo->prepare('UPDATE student_fee_accounts SET opening_reason = ? WHERE id = ? AND institute_id = ?')->execute([$reason, $accountId, $instituteId]);
             }
-            $this->audit((int) $session['user_id'], null, $instituteId, $ended ? 'FEE_ACCOUNT_RECOVERY_OPENED' : 'FEE_ACCOUNT_OPENED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, $ended ? 'FEE_ACCOUNT_RECOVERY_OPENED' : 'FEE_ACCOUNT_OPENED', 'SUCCESS', 'fee_account', $accountId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -601,7 +601,7 @@ final class FeeApi extends ApiModule
             try {
                 $stmt->execute([$instituteId, $session['user_id'], Money::formatCents($opening)]);
                 $drawerId = (int) $pdo->lastInsertId();
-                $this->audit((int) $session['user_id'], null, $instituteId, 'CASH_DRAWER_OPENED', 'SUCCESS');
+                $this->audit((int) $session['user_id'], null, $instituteId, 'CASH_DRAWER_OPENED', 'SUCCESS', 'cash_drawer', $drawerId);
                 $pdo->commit();
             } catch (PDOException $error) {
                 if ($pdo->inTransaction()) $pdo->rollBack();
@@ -648,7 +648,7 @@ final class FeeApi extends ApiModule
                  WHERE id = ? AND institute_id = ? AND status = 'OPEN'"
             );
             $close->execute([$session['user_id'], Money::formatCents($expected), Money::formatCents($actual), Money::formatCents($difference), $note, $drawerId, $instituteId]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'CASH_DRAWER_CLOSED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CASH_DRAWER_CLOSED', 'SUCCESS', 'cash_drawer', (int) $drawerId);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();

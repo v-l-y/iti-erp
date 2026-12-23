@@ -393,10 +393,10 @@ final class SidhSyncCommand
             $historyStmt->execute([(int) $current['institute_id'], (int) $current['id'], $portalStatus, $decision['return_stage'], $portalReference, $decision['prn']]);
 
             $auditStmt = $this->pdo->prepare(
-                "INSERT INTO auth_audit_logs (actor_user_id, target_user_id, institute_id, event_code, outcome, occurred_at, ip_address)
-                 VALUES (NULL, NULL, ?, ?, 'SUCCESS', UTC_TIMESTAMP(6), NULL)"
+                "INSERT INTO auth_audit_logs (actor_user_id, target_user_id, institute_id, event_code, record_type, record_id, outcome, occurred_at, ip_address)
+                 VALUES (NULL, NULL, ?, ?, 'admission', ?, 'SUCCESS', UTC_TIMESTAMP(6), NULL)"
             );
-            $auditStmt->execute([(int) $current['institute_id'], 'ADMISSION_PORTAL_' . $portalStatus]);
+            $auditStmt->execute([(int) $current['institute_id'], 'ADMISSION_PORTAL_' . $portalStatus, (int) $current['id']]);
 
             $this->pdo->commit();
 

@@ -1102,6 +1102,44 @@ async function testAdmissionReviewFixes() {
       'Replacing the Aadhaar saves the new masked number');
   }
 
+  // The bank account number is stored encrypted, shown masked, and kept when an edit leaves it out.
+  const account = '55' + suffix;
+  const bankBody = {
+    ...body,
+    student: {
+      ...body.student, full_name: 'Bank Account Trainee', mobile_number: '6' + String(Number(suffix) + 1).padStart(9, '0').slice(-9),
+      email: `bank.${suffix}@test.local`, bank_account_holder: 'Bank Account Trainee', bank_name: 'State Bank of India', bank_ifsc: 'SBIN0001234',
+    },
+    qualifications: [{ ...record, roll_number: 'BK-' + suffix }],
+  };
+  const withBank = number => ({ ...bankBody, student: { ...bankBody.student, bank_account_number: number } });
+  const createBank = payload => withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, payload);
+  assertStatus(await createBank(bankBody), 422, 'A new application with bank details needs the account number');
+  const banked = await createBank(withBank(account));
+  assertStatus(banked, 201, 'Application with bank details saved');
+  if (banked.status === 201) {
+    const bankPath = `/api/institutes/${instituteId}/admissions/${banked.data.id}`;
+    const saveBank = payload => withCsrf(adminSession.cookie, adminSession.csrf, `${bankPath}/resubmit`, payload);
+    const readBank = async () => (await req(bankPath, { headers })).data?.data;
+    const fullBank = async session => req(`${bankPath}/bank-account`, { headers: { Cookie: session.cookie } });
+    const masked = await readBank();
+    assert(masked?.bank_account_masked === 'XXXXXX' + account.slice(-4) && !JSON.stringify(masked).includes(account)
+      && !('bank_account_cipher' in masked), 'The application shows only the masked bank account', JSON.stringify(masked?.bank_account_masked));
+    assertStatus(await fullBank(adminSession), 403, 'Administrator cannot read the full bank account');
+    const full = await fullBank(principalSession);
+    assert(full.data?.data?.bank_account_number === account, 'Principal reads the full bank account', JSON.stringify(full.data));
+    assertStatus(await saveBank({ ...bankBody, student: { ...bankBody.student, bank_name: 'SBI' } }), 200, 'Edit without the account number is saved');
+    assert((await readBank())?.bank_name === 'SBI' && (await fullBank(principalSession)).data?.data?.bank_account_number === account, 'That edit keeps the account on record');
+    assertStatus(await saveBank(withBank(account + '7')), 200, 'The account number can be replaced');
+    assert((await fullBank(principalSession)).data?.data?.bank_account_number === account + '7', 'The replaced account number is stored');
+    assertStatus(await saveBank({ ...bankBody, student: { ...bankBody.student, bank_account_holder: null, bank_name: null, bank_ifsc: null, bank_account_number: null } }), 200, 'Bank details can be removed');
+    assert((await readBank())?.bank_account_masked === null, 'No bank account is left on record');
+    assertErrorCode(await fullBank(principalSession), 'BANK_ACCOUNT_NOT_RECORDED', 'Reading a missing bank account is refused');
+    const views = (await req(`/api/institutes/${instituteId}/audit-report?event_code=BANK_ACCOUNT_VIEWED`, { headers: { Cookie: principalSession.cookie } })).data?.audit_logs;
+    assert(views?.length > 0 && views.every(row => row.record_type === 'admission' && Number(row.record_id) === Number(banked.data.id)
+      && row.record_label === `Application ${banked.data.application_number}`), 'The audit log names the application whose bank account was viewed', JSON.stringify(views?.[0]));
+  }
+
   // An ITICAT roll is released when its approved enrollment is withdrawn, allowing the freed seat to be reused.
   const iticatBody = {
     ...body,
@@ -1392,6 +1430,20 @@ async function testExamCertificate() {
   const corrected = (await req(`/api/institutes/${instituteId}/certificate-records`, { headers: { Cookie: principalSession.cookie } })).data.data
     .find(row => Number(row.enrollment_id) === Number(enr.id));
   assert(corrected?.issue_status === 'ISSUED' && corrected.certificate_number === `${uniqueNtc}A` && corrected.issued_on === issueDateStr, 'The register shows the corrected number, still ISSUED', JSON.stringify(corrected));
+  assert(corrected?.enrollment_status === 'COMPLETED' && Number(corrected.passed_years) === Number(corrected.required_years), 'The certificate register carries the result of every course year', JSON.stringify(corrected));
+  const register = query => req(`/api/institutes/${instituteId}/exam-records?${query}`, { headers: { Cookie: adminSession.cookie } });
+  const examPage = (await register('limit=2')).data;
+  assert(examPage?.data?.length === 2 && examPage.total > 2 && (await register('limit=2&offset=2')).data?.data?.[0]?.subject_result_id !== examPage.data[0].subject_result_id,
+    'The exam register is served one page at a time', JSON.stringify({ total: examPage?.total }));
+  const trainedRows = (await register(`limit=100&q=${enr.id}`)).data?.data?.filter(row => Number(row.enrollment_id) === Number(enr.id)) || [];
+  const lastAttempt = Math.max(...trainedRows.map(row => Number(row.attempt_number)));
+  assert(trainedRows.length > 0 && trainedRows.every(row => Number(row.certificate_issued) === 1
+    && Number(row.is_latest_attempt) === Number(Number(row.attempt_number) === lastAttempt || trainedRows.every(other => Number(other.course_year) !== Number(row.course_year) || Number(other.attempt_number) <= Number(row.attempt_number)))),
+    'Exam rows say which attempt is the latest and whether the certificate is issued');
+  assert((await register('q=no-such-trainee')).data?.total === 0, 'The exam register is searched on the server');
+  const authority = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/certificate-authorities`, { category: 'EWS', authority_name: `Authority ${uniqueNtc}`, valid_from: '2026-01-01' });
+  const authorities = (await req(`/api/institutes/${instituteId}/certificate-authorities`, { headers: { Cookie: principalSession.cookie } })).data?.data;
+  assert(authority.status === 201 && authorities?.some(row => Number(row.id) === Number(authority.data.id) && row.authority_name === `Authority ${uniqueNtc}`), 'A new certificate authority returns its own id', JSON.stringify(authority.data));
   const certificateHistory = (await req(certificatePath, { headers: { Cookie: adminSession.cookie } })).data?.data;
   assert(certificateHistory?.length === 1 && certificateHistory[0].before.certificate_number === uniqueNtc
     && certificateHistory[0].after.certificate_number === `${uniqueNtc}A` && certificateHistory[0].reason === issuedDetails.reason,
@@ -1564,6 +1616,8 @@ async function testFees() {
     drawer_id: drawerId2, actual_closing_balance: '0.00', closing_note: 'Test close after reversal'
   });
   assertStatus(closeDrawer2, 200, 'Close cash drawer after reversal');
+  const paymentAudit = (await req(`/api/institutes/${instituteId}/audit-report?event_code=FEE_PAYMENT_POSTED`, { headers: { Cookie: principalSession.cookie } })).data?.audit_logs;
+  assert(paymentAudit?.length > 0 && paymentAudit.every(row => /^Payment PAY\//.test(row.record_label || '')), 'The audit log names each posted payment', JSON.stringify(paymentAudit?.[0]));
 }
 
 async function testPermissions() {

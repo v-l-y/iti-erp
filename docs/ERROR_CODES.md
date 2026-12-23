@@ -151,6 +151,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |
 | `STATE_CATEGORY_MISMATCH` | Bihar category conflicts with SIDH category, gender or EWS rules |
 | `AADHAAR_NOT_RECORDED` | Full Aadhaar requested but none is on record |
+| `BANK_ACCOUNT_NOT_RECORDED` | Full bank account requested but none is on record |
 | `AADHAAR_ON_RECORD` | A recorded Aadhaar cannot be cleared or switched to the no-Aadhaar route; a new valid number may replace it through Edit |
 | `INVALID_PORTAL_TRANSITION` | Official registration stage transition is not allowed (SIDH verification needs prior DET upload; verified status cannot be downgraded) |
 | `PORTAL_APPROVAL_REQUIRED` | DET upload, return or SIDH verification was attempted before the institute approved the admission |

@@ -67,7 +67,7 @@ final class AdmissionReview extends ApiModule
                     st.full_name_hindi, st.guardian_name, st.marital_status, st.blood_group, st.nationality, st.religion,
                     st.aadhaar_not_available, st.alternate_mobile, st.perm_post_office, st.perm_police_station,
                     st.corr_post_office, st.corr_police_station, st.pwd_percentage, st.udid_number,
-                    st.bank_account_holder, st.bank_name, st.bank_ifsc, st.bank_account_number,
+                    st.bank_account_holder, st.bank_name, st.bank_ifsc, st.bank_account_last4,
                     a.admission_source, a.iticat_roll_number, a.iticat_rank, a.iticat_registration_number, a.allotment_letter_number, a.allotment_round,
                     a.bc_ebc_certificate_number, a.bc_ebc_certificate_issue_date, a.caste_certificate_authority,
                     a.ews_certificate_number, a.ews_certificate_issue_date, a.ews_certificate_authority,
@@ -108,6 +108,9 @@ final class AdmissionReview extends ApiModule
         if (!$row) ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found.', 404);
         // Aadhaar is shown masked; the full number needs the Principal's review permission (aadhaar endpoint, audited).
         $row['uid_masked'] = AadhaarVault::mask($row['uid_last4']);
+        // The bank account number follows the same rule (bank-account endpoint).
+        $row['bank_account_masked'] = BankAccountVault::mask($row['bank_account_last4']);
+        unset($row['bank_account_last4']);
         $qualifications = $this->db->prepare(
             'SELECT qualification_level, qualification_name, subject_basis, vocational_subject, vocational_sector, equivalence_basis,
                     board_university, institution_name, roll_code, roll_number, certificate_number, passing_year, result_type, grade, total_marks, obtained_marks, cgpa, subject_marks, mathematics_passed, science_passed,
@@ -235,7 +238,7 @@ final class AdmissionReview extends ApiModule
                     : ['status' => 'OPENED', 'enrollment_id' => $enrollmentId,
                        'id' => FeeApi::postFeeAccount($pdo, $instituteId, $enrollmentId, $structureId, (int) $session['user_id'])];
                 if ($structureId === null) {
-                    $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_ACCOUNT_PENDING_STRUCTURE', 'SUCCESS');
+                    $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_ACCOUNT_PENDING_STRUCTURE', 'SUCCESS', 'enrollment', $enrollmentId);
                 }
             } else {
                 $verificationStatus = $decision === 'REJECTED' ? 'INELIGIBLE' : $admission['verification_status'];
@@ -250,7 +253,7 @@ final class AdmissionReview extends ApiModule
                  VALUES (?, ?, ?, ?, ?)'
             );
             $history->execute([$admissionId, $admission['admission_status'], $decision, $note, $session['user_id']]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_' . $decision, 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_' . $decision, 'SUCCESS', 'admission', $admissionId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -345,7 +348,7 @@ final class AdmissionReview extends ApiModule
                 ApiResponse::error('EMAIL_ALREADY_RECORDED', 'An email is already recorded, or this admission has ended. Change a recorded email through Edit application.', 409);
             }
             $pdo->prepare('UPDATE students SET email = ? WHERE id = ? AND institute_id = ?')->execute([$email, $admission['student_id'], $instituteId]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_EMAIL_RECORDED', 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_EMAIL_RECORDED', 'SUCCESS', 'admission', $admissionId);
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -366,7 +369,22 @@ final class AdmissionReview extends ApiModule
         $stored = $row->fetchColumn();
         if ($stored === false) ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
         if ($stored === null) ApiResponse::error('AADHAAR_NOT_RECORDED', 'No Aadhaar number is recorded for this trainee.', 404);
-        $this->audit((int) $session['user_id'], null, $instituteId, 'AADHAAR_VIEWED', 'SUCCESS');
+        $this->audit((int) $session['user_id'], null, $instituteId, 'AADHAAR_VIEWED', 'SUCCESS', 'admission', $admissionId);
         ApiResponse::json(['data' => ['uid_number' => AadhaarVault::reveal($stored)]]);
+    }
+
+    /** The full bank account number for scholarship / DBT: Principal only, and every view is audited. */
+    public function admissionBankAccount(array $session, int $instituteId, int $admissionId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'admission.review');
+        $this->security->requireStepUp($session);
+        $row = $this->db->prepare('SELECT st.bank_account_cipher FROM admissions a
+            JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ?');
+        $row->execute([$instituteId, $admissionId]);
+        $stored = $row->fetchColumn();
+        if ($stored === false) ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
+        if ($stored === null) ApiResponse::error('BANK_ACCOUNT_NOT_RECORDED', 'No bank account is recorded for this trainee.', 404);
+        $this->audit((int) $session['user_id'], null, $instituteId, 'BANK_ACCOUNT_VIEWED', 'SUCCESS', 'admission', $admissionId);
+        ApiResponse::json(['data' => ['bank_account_number' => BankAccountVault::reveal($stored)]]);
     }
 }

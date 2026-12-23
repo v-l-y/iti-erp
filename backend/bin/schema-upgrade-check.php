@@ -234,6 +234,8 @@ try {
         $v2Expected += count($names);
         $columnQuery->execute([$table]);
         $presentColumns = $columnQuery->fetchAll(PDO::FETCH_COLUMN);
+        // Migrations 0005 and 0006 replaced the clear number with bank_account_cipher.
+        if (in_array('bank_account_cipher', $presentColumns, true)) $presentColumns[] = 'bank_account_number';
         foreach (array_diff($names, $presentColumns) as $missingName) $v2Missing[] = "{$table}.{$missingName}";
     }
     $good = $v2Expected === 33 && $v2Missing === [];

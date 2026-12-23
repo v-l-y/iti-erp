@@ -89,8 +89,8 @@ const applicationViewV2 = d => ({
         ...(Number(d.has_disability) ? { 'Disability % / UDID': `${d.pwd_percentage ?? '-'}% · ${d.udid_number || '-'}` } : {}),
         'Other quota':
           d.other_quota && d.other_quota !== 'NONE' ? `${codeLabel(d.other_quota)}: ${d.other_quota_detail || ''}` : 'None',
-        'Bank (DBT)': d.bank_account_number
-          ? `${d.bank_account_holder} · ${d.bank_name} · ${d.bank_ifsc} · A/c ${d.bank_account_number}`
+        'Bank (DBT)': d.bank_account_masked
+          ? `${d.bank_account_holder} · ${d.bank_name} · ${d.bank_ifsc} · A/c ${d.bank_account_masked}`
           : 'Not given',
         'Medical fitness certificate':
           certificateViewText(d.medical_certificate_number, d.medical_certificate_issue_date, d.medical_certificate_issuer) ||
@@ -260,6 +260,13 @@ function changeText(change) {
   return [values.board_university, values.roll_number || values.certificate_number, values.passing_year].filter(Boolean).join(' · ')
 }
 
+// Left out: the server keeps the account number on record. Null: no bank account.
+export function bankAccountPayload(data) {
+  const text = name => String(data[name] || '').trim()
+  if (text('bank_account_number')) return { bank_account_number: text('bank_account_number') }
+  return data.bank_on_record && (text('bank_account_holder') || text('bank_name') || text('bank_ifsc')) ? {} : { bank_account_number: null }
+}
+
 // `endpoint` is the register the form saves to; the view adds the batch filter of its URL.
 export const applicationSection = endpoint => ({
   id: 'application',
@@ -376,10 +383,10 @@ export const applicationSection = endpoint => ({
             'udid_number',
             'bank_account_holder',
             'bank_name',
-            'bank_account_number',
           ].map(name => [name, String(data[name] || '').trim() || null])
         ),
         bank_ifsc: String(data.bank_ifsc || '').trim().toUpperCase() || null,
+        ...bankAccountPayload(data),
         marital_status: data.marital_status || null,
         blood_group: data.blood_group || null,
         religion: data.religion || null,

@@ -122,4 +122,13 @@ ok(studentApi.includes('ORDER BY a.created_at DESC, a.id DESC') && studentApi.in
 ok(!studentApi.includes('SELECT a.*, s.uid_last4') && studentApi.includes('a.application_number')
   && !/SELECT[^;]*a\.decision_note/.test(studentApi), 'student admission lookup uses an explicit column whitelist')
 
+// The payload function is read out of its module, which needs Vite to import.
+const payloadSource = readFileSync(fileURLToPath(new URL('../src/lib/admissionRecord.js', import.meta.url)), 'utf8')
+  .match(/export function bankAccountPayload[\s\S]*?\n}\n/)[0].replace('export ', 'return ')
+const bankAccountPayload = new Function(payloadSource)()
+const bankDetails = { bank_account_holder: 'A', bank_name: 'SBI', bank_ifsc: 'SBIN0001234' }
+ok(bankAccountPayload({ ...bankDetails, bank_account_number: ' 123456789 ' }).bank_account_number === '123456789', 'a typed bank account number is sent')
+ok(!('bank_account_number' in bankAccountPayload({ ...bankDetails, bank_on_record: 'XXXXXX6789' })), 'a blank number keeps the account on record')
+ok(bankAccountPayload({ bank_on_record: 'XXXXXX6789' }).bank_account_number === null, 'clearing the other bank details removes the account')
+
 console.log(`admission client review checks: ${checks} passed`)

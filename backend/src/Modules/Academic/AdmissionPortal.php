@@ -151,7 +151,7 @@ final class AdmissionPortal extends ApiModule
                  VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?, ?)"
             );
             $history->execute([$instituteId, $admissionId, $status, $returnStage, $reference, $prn, $session['user_id']]);
-            $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_PORTAL_' . $status, 'SUCCESS');
+            $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_PORTAL_' . $status, 'SUCCESS', 'admission', $admissionId);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();

@@ -77,6 +77,7 @@ const eventCodeLabels = {
   'FEE_WAIVER_REJECTED': 'Waiver Rejected', 'FEE_ADJUSTMENT_REJECTED': 'Adjustment Rejected',
   'FEE_REFUND_REJECTED': 'Refund Rejected', 'FEE_REFUND_CANCELLED': 'Refund Cancelled',
   'FEE_REVERSAL_REJECTED': 'Reversal Rejected', 'FEE_REVERSAL_CANCELLED': 'Reversal Cancelled',
+  'AADHAAR_VIEWED': 'Full Aadhaar Viewed', 'BANK_ACCOUNT_VIEWED': 'Full Bank Account Viewed',
   'TEMPORARY_PASSWORD_CHANGED': 'Temp Password Changed', 'PASSWORD_RESET': 'Password Reset',
   'PASSWORD_RESET_ISSUED': 'Password Reset Issued',
 }
@@ -218,6 +219,7 @@ function goToPage(event) {
             </Column>
             <Column field="actor_username" header="Actor" :sortable="true" style="width: 180px" />
             <Column field="target_username" header="Target" :sortable="true" style="width: 180px" />
+            <Column field="record_label" header="Record" style="width: 240px" />
             <Column field="occurred_at" header="Timestamp" :sortable="true" style="width: 200px">
               <template #body="{ data }">{{ formatIst(data.occurred_at) }}</template>
             </Column>
@@ -306,6 +308,7 @@ function goToPage(event) {
             <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px">
               <template #body="{ data }"><Tag :value="data.outcome" :severity="getOutcomeColor(data.outcome)" /></template>
             </Column>
+            <Column field="record_label" header="Record" :sortable="true" />
             <Column field="actor_username" header="Actor" :sortable="true" />
             <Column field="occurred_at" header="Timestamp" :sortable="true" style="width: 200px">
               <template #body="{ data }">{{ formatIst(data.occurred_at) }}</template>

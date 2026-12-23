@@ -33,7 +33,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `auth_login_attempts` | Rate-limit history using a privacy-preserving identifier hash |
 | `auth_password_reset_attempts` | Forgot-password request throttling history |
 | `email_outbox` | Queued emails (`PASSWORD_RESET`, `STUDENT_ACTIVATION`, `PRINCIPAL_INVITATION`) delivered by the outbox worker |
-| `auth_audit_logs` | Security and sensitive-action audit |
+| `auth_audit_logs` | Security and sensitive-action audit; `record_type` and `record_id` name the record (entries before 23 December 2026 have none) |
 
 ### Institute and core masters (6 tables)
 
@@ -117,7 +117,7 @@ A trainee may have historical admissions, but only one live enrollment (`PROVISI
 - `(academic_session_id, training_pattern)` is unique on `academic_intakes`.
 - `(institute_id, itsu_register_id, academic_intake_id)` is unique on `batches`.
 - `students.mobile_number` and `students.email` are unique when present; `admissions.state_registration_number` and `prn` are unique when present.
-- `students.uid_hash` enforces the per-institute Aadhaar duplicate check (`institute_id, uid_hash`); `uid_cipher` and `uid_last4` support masked display.
+- `students.uid_hash` enforces the per-institute Aadhaar duplicate check (`institute_id, uid_hash`); `uid_cipher` and `uid_last4` support masked display. `bank_account_cipher` and `bank_account_last4` do the same for the bank account.
 - `students.state_reservation_category` is `UR`, `EWS`, `BC`, `EBC`, `RCG`, `SC` or `ST`; a CHECK requires `bihar_domicile` when it is set, allows `RCG` only for female trainees, requires `SC`/`ST` agreement with the SIDH category, and requires `EWS` to be `GENERAL` with EWS `TRUE`.
 - `student_certificates.certificate_number` is unique across every institute when issued.
 - Fee idempotency: `(institute_id, idempotency_key)` is unique on `fee_payments`.

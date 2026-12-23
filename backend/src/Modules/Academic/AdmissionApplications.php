@@ -110,6 +110,7 @@ final class AdmissionApplications extends ApiModule
                 }
                 $studentId = (int) $reuseId;
                 $this->requireAadhaarOnRecord($student, $existing);
+                $this->requireBankAccountOnRecord($admission, $existing);
                 if ($fillIn !== []) {
                     // Quota fields belong in admissions table, not students table.
                     $studentForUpdate = array_intersect_key($student, array_flip($fillIn));
@@ -118,6 +119,7 @@ final class AdmissionApplications extends ApiModule
                 }
             } else {
                 $this->requireAadhaarOnRecord($student, null);
+                $this->requireBankAccountOnRecord($admission, null);
                 // UID is an identity signal. An explicit reuse is required when it already exists.
                 $this->requireUniqueUid($instituteId, $admission['aadhaar_lookup_hashes'] ?? [], null);
                 // The number is taken before the first insert: an insert shares the institute row, and asking for the
@@ -191,6 +193,15 @@ final class AdmissionApplications extends ApiModule
             ApiResponse::error('AADHAAR_ON_RECORD', $text, 409,
                 ['fields' => ['aadhaar_not_available' => $text]]);
         }
+    }
+
+    /** An application that leaves the account number out keeps the one on record, so there must be one. */
+    private function requireBankAccountOnRecord(array $admission, ?array $stored): void
+    {
+        if (!$admission['bank_account_kept'] || ($stored['bank_account_cipher'] ?? null) !== null) return;
+        if ($this->db->inTransaction()) $this->db->rollBack();
+        $text = 'Give all four bank details (holder, bank, IFSC, account number) or leave them all blank.';
+        ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['bank_account_number' => $text]]);
     }
 
     /**
@@ -370,6 +381,7 @@ final class AdmissionApplications extends ApiModule
             $stateFillKeys = AdmissionForm::legacyFillFields($storedRow, $student);
             $stateFill = array_intersect_key($student, array_flip($stateFillKeys));
             $this->requireAadhaarOnRecord($student, $storedRow);
+            $this->requireBankAccountOnRecord($admission, $storedRow);
             $this->checks->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], $admissionId);
             $hasProfileChanges = !AdmissionChecks::traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow, $admission['aadhaar_lookup_hashes'] ?? [])
                 || !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $this->qualificationRecords->storedQualifications($instituteId, (int) $current['student_id']));
@@ -430,14 +442,14 @@ final class AdmissionApplications extends ApiModule
                 $admissionId, $instituteId,
             ]);
             if ($isApprovedEdit) {
-                $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_UPDATED_AFTER_APPROVAL', 'SUCCESS');
+                $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_UPDATED_AFTER_APPROVAL', 'SUCCESS', 'admission', $admissionId);
             } else {
                 $history = $pdo->prepare(
                     "INSERT INTO admission_review_history (admission_id, from_status, to_status, decision_note, actor_user_id)
                      VALUES (?, ?, 'PENDING', ?, ?)"
                 );
                 $history->execute([$admissionId, $current['admission_status'], $note, $session['user_id']]);
-                $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_RESUBMITTED', 'SUCCESS');
+                $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_RESUBMITTED', 'SUCCESS', 'admission', $admissionId);
             }
             $pdo->commit();
         } catch (PDOException $error) {

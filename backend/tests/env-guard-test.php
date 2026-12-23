@@ -13,6 +13,7 @@ if (PHP_SAPI !== 'cli') {
 
 require_once __DIR__ . '/../src/Core/bootstrap.php';
 require_once __DIR__ . '/../src/Controllers/HealthController.php';
+require_once __DIR__ . '/../src/Core/EmailService.php';
 
 $passed = 0;
 $failed = 0;
@@ -102,6 +103,14 @@ $check(
     HealthController::testDatabaseName($requestFrom('127.0.0.1')) === null,
     'production never exposes test_database'
 );
+
+// --- Links in emails ---------------------------------------------------------------------------
+$setEnv('production', 'https://iti-erp.in');
+putenv('APP_URL');
+$check(EmailService::appUrl() === 'https://iti-erp.in', 'email links use APP_ORIGIN when APP_URL is not set', EmailService::appUrl());
+putenv('APP_URL=https://portal.iti-erp.in/');
+$check(EmailService::appUrl() === 'https://portal.iti-erp.in', 'APP_URL overrides the address of email links', EmailService::appUrl());
+putenv('APP_URL');
 
 echo "\nEnvironment guard checks: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

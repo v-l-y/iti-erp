@@ -2,6 +2,22 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 23 December 2026 — Audit records, bank account encryption and smaller review fixes
+
+- **Audit log:** each entry names its record, for example the payment, application or waiver number (new column "Record" in the Audit report). Older entries stay without one. Needs migration `0004`.
+- **Bank account:** the trainee's account number is stored encrypted and shown as its last four digits, also on the printed admission form. The Principal can show the full number after confirming the password, and every view is audited. When editing an application, a blank account number keeps the one on record. Needs migrations `0005` and `0006`.
+- **Exam and Certificate registers:** the server sends one page at a time and searches every record.
+- **Sign-in:** an unknown account takes as long to refuse as a wrong password, so the response time does not show which accounts exist.
+- **Student login:** application numbers of up to 60 characters are accepted, for institutes with a long MIS code.
+- **Certificate authority:** creating one returns its own id; it returned the id of the audit entry.
+- **Deployment guide:** keep the encryption keys away from the backups; `mbstring` is required.
+
+## 23 December 2026 — Login limit and email links
+
+- **Login limit:** after 5 wrong passwords for one identifier from one address, or 30 wrong passwords from one address, sign-in is refused for 15 minutes even with the correct password. Before, the correct password was still accepted, so a guesser could go on. A password reset by email ends the first block. The 30 limit does not hold back an account that has signed in from that address in the last 90 days, so a class on one connection cannot lock the office out. The account-wide limit of 20 still accepts a correct password, so nobody can lock another person's account from elsewhere.
+- **Email links:** links in emails use `APP_ORIGIN` when `APP_URL` is not set. Before, they pointed to `http://127.0.0.1:5173`, and the deployment steps did not mention `APP_URL`.
+- **CI:** the student role job installs the Composer dependencies that its outbox worker test needs.
+
 ## 23 December 2026 — Full review fixes
 
 - **Student login:** a login that was never activated can be sent a new activation link from the admission register ("Send activation link again"), also after the trainee's email was corrected. Before, an expired or lost link left the trainee without any way in.

@@ -411,6 +411,8 @@ async function createStudent() {
   assert(state() === oneLink, 'The access returns once, with its earlier permissions', state());
   const unknown = await resend(principalSession, 'APP/NONE/2026/99999');
   assertErrorCode(unknown, 'STUDENT_LOGIN_NOT_FOUND', 'No link for an application without a login');
+  // A 30-character MIS code makes an application number of 45 characters.
+  assertErrorCode(await resend(principalSession, `APP/${'M'.repeat(30)}/2026/00001`), 'STUDENT_LOGIN_NOT_FOUND', 'An application number with the longest MIS code is accepted');
   const listed = (await req(`${base}/admissions?q=${encodeURIComponent(applicationNumber)}`, { headers: { Cookie: principalSession.cookie } })).data.data
     .find(row => row.application_number === applicationNumber);
   assert(Number(listed?.login_pending) === 1, 'The admission list marks a login that was never activated', JSON.stringify(listed?.login_pending));
