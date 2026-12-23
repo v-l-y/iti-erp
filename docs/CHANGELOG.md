@@ -16,6 +16,8 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Batch payments:** a name typed while the trainee list is still opening is searched. Before, the list could stay empty.
 - **Receipts:** the register shows the trainee's name and the amount beside the receipt number, and the payment reference.
 - **Audit report:** student portal views, bulk operations and a few other events have readable names.
+- **Student portal:** the SRN is labelled State Registration Number (it said "Security Registration Number"), and the admission and portal status are shown in words.
+- **Exam and Certificate:** without the exam permission, the disabled buttons say which permission is needed.
 
 ## 23 December 2026 — Hindi text limits, whole months in the Fee Report and smaller fixes
 

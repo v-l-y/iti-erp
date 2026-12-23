@@ -310,7 +310,7 @@ const getStatusColor = (status) => {
           <div v-if="admission" class="grid">
             <div v-for="item in [
               ['Application Number', admission.application_number || '—'],
-              ['Security Registration Number', admission.state_registration_number || 'Not issued'],
+              ['State Registration Number (SRN)', admission.state_registration_number || 'Not issued'],
               ['PRN', admission.prn || 'Not issued'],
               ['Admission Date', formatDate(admission.admitted_on)],
               ['Batch', admission.batch_code],
@@ -324,11 +324,11 @@ const getStatusColor = (status) => {
             </div>
             <div class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
               <span class="text-color-secondary text-xs font-semibold uppercase">Admission Status</span>
-              <Tag class="align-self-start mt-1" :value="admission.admission_status" :severity="getStatusColor(admission.admission_status)" />
+              <Tag class="align-self-start mt-1" :value="codeLabel(admission.admission_status)" :severity="getStatusColor(admission.admission_status)" />
             </div>
             <div class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
               <span class="text-color-secondary text-xs font-semibold uppercase">Portal Status</span>
-              <Tag class="align-self-start mt-1" :value="admission.portal_status" :severity="getStatusColor(admission.portal_status)" />
+              <Tag class="align-self-start mt-1" :value="codeLabel(admission.portal_status)" :severity="getStatusColor(admission.portal_status)" />
             </div>
           </div>
           <div v-else class="text-center text-color-secondary py-4">No admission data found</div>

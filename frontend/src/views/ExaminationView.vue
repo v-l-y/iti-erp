@@ -5,8 +5,10 @@ import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { formatIst, rupee } from '../lib/datetime'
 import { codeLabel } from '../lib/labels'
+import { permissionLabel } from '../lib/permissions'
 import { focusLostToError } from '../lib/focus'
 
+const manageReason = computed(() => can('examination.manage') ? undefined : `Needs the "${permissionLabel('examination.manage')}" permission for this institute.`)
 const activeTab = ref('attempts')
 const enrollments = ref([])
 const enrollmentsLoaded = ref(false)
@@ -425,8 +427,10 @@ async function submit() {
       </div>
       <div v-if="base" class="flex flex-wrap gap-2">
         <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" />
-        <Button v-if="activeTab === 'attempts'" :disabled="!can('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" />
-        <Button v-else :disabled="!can('examination.manage')" label="Add certificate record" icon="pi pi-plus" @click="openCertificate" />
+        <span :title="manageReason">
+          <Button v-if="activeTab === 'attempts'" :disabled="!can('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" />
+          <Button v-else :disabled="!can('examination.manage')" label="Add certificate record" icon="pi pi-plus" @click="openCertificate" />
+        </span>
       </div>
     </div>
 
