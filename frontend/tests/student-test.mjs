@@ -395,6 +395,26 @@ async function createStudent() {
   studentId = res.data.student_id;
   log('Student membership created', true, `membership=${membershipId}, student_id=${studentId}`);
 
+  // The first link expired or was lost: the login gets a new link, also after the Principal revoked and gave back access.
+  const base = `/api/institutes/${instituteId}`;
+  const resend = (session, number = applicationNumber) =>
+    withCsrf(session.cookie, session.csrf, `${base}/student-users/resend-activation`, { application_number: number });
+  const state = () => JSON.stringify(runPermissionFixture('student-activation-state', studentUserId));
+  const oneLink = JSON.stringify({ live_tokens: 1, pending_emails: 1, active_memberships: 1, active_permissions: 6 });
+  const again = await resend(principalSession);
+  assertStatus(again, 200, 'Send the activation link again');
+  assert(again.data?.username === username && again.data?.status === 'INVITED' && !('token' in again.data), 'The username stays and no token is returned');
+  assert(state() === oneLink, 'Only the newest activation link and email stay valid', state());
+  assertStatus(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/memberships/${membershipId}/revoke`, { reason: 'Resend check' }), 200, 'Revoke the student access before activation');
+  assertStatus(await resend(adminSession), 403, 'An Administrator without the permission cannot send the link');
+  assertStatus(await resend(principalSession), 200, 'The Principal gives the access back with a new link');
+  assert(state() === oneLink, 'The access returns once, with its earlier permissions', state());
+  const unknown = await resend(principalSession, 'APP/NONE/2026/99999');
+  assertErrorCode(unknown, 'STUDENT_LOGIN_NOT_FOUND', 'No link for an application without a login');
+  const listed = (await req(`${base}/admissions?q=${encodeURIComponent(applicationNumber)}`, { headers: { Cookie: principalSession.cookie } })).data.data
+    .find(row => row.application_number === applicationNumber);
+  assert(Number(listed?.login_pending) === 1, 'The admission list marks a login that was never activated', JSON.stringify(listed?.login_pending));
+
   // The activation link is emailed to the trainee in production. Tests request a fresh single-use
   // token through the testing-only fixture instead of having the production API return it.
   const activation = runPermissionFixture('issue-student-activation', studentUserId);
@@ -404,6 +424,8 @@ async function createStudent() {
     body: JSON.stringify({ token: activation.token, password: newPass })
   });
   assertStatus(activate, 200, 'Activate student account from single-use invitation');
+
+  assertErrorCode(await resend(principalSession), 'STUDENT_LOGIN_ALREADY_ACTIVE', 'No new link once the login is active');
 
   // Sign in with the trainee's registered email and the password chosen at activation.
   let studentRelogin = await req('/api/student/login', {
@@ -512,6 +534,7 @@ async function testStudentEndpoints() {
   const certificates = await req('/api/student/certificates', { headers: { Cookie: studentSession.cookie } });
   assertStatus(certificates, 200, 'GET /api/student/certificates');
   assert(Array.isArray(certificates.data.data), 'Certificates array');
+  assert(certificates.data.data.every(cert => !('draft_certificate_number' in cert) && !('draft_issued_on' in cert)), 'Draft certificate details are not shown to the student');
   if (certificates.data.data.length > 0) {
     const cert = certificates.data.data[0];
     assert(cert.issue_status, 'Issue status present');

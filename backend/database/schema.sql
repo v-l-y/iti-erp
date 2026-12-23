@@ -881,7 +881,7 @@ CREATE TABLE bulk_operations (
 CREATE TABLE bulk_operation_items (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     bulk_operation_id BIGINT UNSIGNED NOT NULL,
-    row_number INT UNSIGNED NOT NULL,
+    `row_number` INT UNSIGNED NOT NULL,
     input_data JSON NOT NULL,
     status ENUM('PENDING','PROCESSING','SUCCESS','FAILED','SKIPPED') NOT NULL DEFAULT 'PENDING',
     result_data JSON NULL,
@@ -1219,6 +1219,23 @@ CREATE TABLE student_certificates (
           AND TRIM(certificate_number) <> '' AND issued_on IS NOT NULL AND issued_by IS NOT NULL)
          OR (issue_status = 'NOT_ISSUED' AND certificate_number IS NULL
              AND issued_on IS NULL AND issued_by IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Every change to an issued certificate's number, date or remarks, with the values before and after it.
+CREATE TABLE student_certificate_corrections (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    student_certificate_id BIGINT UNSIGNED NOT NULL,
+    before_snapshot JSON NOT NULL,
+    after_snapshot JSON NOT NULL,
+    reason VARCHAR(500) NOT NULL,
+    corrected_by BIGINT UNSIGNED NOT NULL,
+    corrected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_certificate_correction (institute_id, student_certificate_id, corrected_at),
+    CONSTRAINT fk_certificate_correction_certificate FOREIGN KEY (student_certificate_id)
+        REFERENCES student_certificates(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_certificate_correction_user FOREIGN KEY (corrected_by)
+        REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- FEE MANAGEMENT V1.0 (17 TABLES)

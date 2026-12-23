@@ -5,6 +5,8 @@ require_once __DIR__ . '/../../Core/bootstrap.php';
 
 final class AuthApi extends ApiModule
 {
+    /** Longest wait for the sign-ins ahead of this one from the same address or account. */
+    private const LOGIN_QUEUE_SECONDS = 15;
 
     public function session(): ?array
     {
@@ -98,17 +100,21 @@ final class AuthApi extends ApiModule
         // these locks, parallel requests can all read an under-threshold count before any of them
         // records its failure. Named locks belong to this request's MySQL connection and are
         // released when it closes, even if a response exits early.
+        // A whole class can sign in from one address at once and every password check takes a moment, so wait
+        // longer than for a normal request (the browser gives up after 20 seconds). A wait that still runs out
+        // is a queue, not the attempt limit, and says so.
         $accountBucket = $userId !== null
             ? 'u' . $userId
             : 'h' . substr(hash('sha256', $identifierHash), 0, 40);
         $ipBucket = $ip === null ? 'none' : substr(hash('sha256', $ip), 0, 40);
         $locks = [];
+        $lockDeadline = microtime(true) + self::LOGIN_QUEUE_SECONDS;
         foreach (['iti-login-acct:' . $accountBucket, 'iti-login-ip:' . $ipBucket] as $lockName) {
-            $lock = $pdo->prepare('SELECT GET_LOCK(?, 5)');
-            $lock->execute([$lockName]);
+            $lock = $pdo->prepare('SELECT GET_LOCK(?, ?)');
+            $lock->execute([$lockName, max(0, (int) ceil($lockDeadline - microtime(true)))]);
             if ((int) $lock->fetchColumn() !== 1) {
                 $this->releaseNamedLocks($locks);
-                ApiResponse::error('LOGIN_RATE_LIMITED', 'Too many login attempts. Try again later.', 429);
+                ApiResponse::error('LOGIN_BUSY', 'Many people are signing in from this connection right now. Your password was not checked; try again in a few seconds.', 429);
             }
             $locks[] = $lockName;
         }

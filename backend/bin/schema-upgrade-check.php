@@ -331,21 +331,23 @@ try {
     $enrollmentType = (string) $db->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND COLUMN_NAME='status'")->fetchColumn();
     $enrollmentCols = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND COLUMN_NAME IN ('confirmed_at','confirmed_by','live_student_id')")->fetchColumn();
     $enrollmentConstraints = (int) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND CONSTRAINT_NAME IN ('chk_enrollment_confirmation','fk_enrollment_confirmed_by','uq_enrollment_live_student')")->fetchColumn();
-    $endClause = (string) $db->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='enrollments' AND CONSTRAINT_NAME='chk_enrollment_end'")->fetchColumn();
+    $endClause = (string) $db->query("SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND CONSTRAINT_NAME='chk_enrollment_end'")->fetchColumn();
     $good = str_contains($enrollmentType, "'PROVISIONAL'") && $enrollmentCols === 3 && $enrollmentConstraints === 3 && str_contains($endClause, 'PROVISIONAL');
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'provisional enrollment, confirmation evidence and live-trainee guard' . ($good ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
     $allGood = $allGood && $good;
 
     // Review hardening: NULL-safe student checks and the portal state invariants AdmissionPortalPolicy assumes.
-    $clause = static function (string $table, string $name) use ($db): string {
-        $stmt = $db->prepare('SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ?');
-        $stmt->execute([$table, $name]);
+    // Looked up by name only: MySQL's CHECK_CONSTRAINTS has no TABLE_NAME, and these names occur once in the schema.
+    $clause = static function (string $name) use ($db): string {
+        $stmt = $db->prepare('SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = ?');
+        $stmt->execute([$name]);
         $value = $stmt->fetchColumn();
-        return $value === false ? '' : (string) $value;
+        // MySQL prints a text value inside a check as _utf8mb4\'X\'; MariaDB prints 'X'.
+        return $value === false ? '' : str_replace(['_utf8mb4', '\\'], '', (string) $value);
     };
-    $uidClause = $clause('students', 'chk_student_uid');
-    $apaarClause = $clause('students', 'chk_student_apaar');
-    $marksClause = $clause('student_qualifications', 'chk_student_qualification_marks');
+    $uidClause = $clause('chk_student_uid');
+    $apaarClause = $clause('chk_student_apaar');
+    $marksClause = $clause('chk_student_qualification_marks');
     $strictClauses = preg_match('/uid_hash`?\s+is\s+not\s+null/i', $uidClause) === 1
         && preg_match('/uid_last4`?\s+is\s+not\s+null/i', $uidClause) === 1
         && preg_match('/apaar_consent`?\s+is\s+not\s+null/i', $apaarClause) === 1
@@ -354,15 +356,15 @@ try {
     echo ($strictClauses ? '[OK] ' : '[UPGRADE NEEDED] ') . 'student Aadhaar, APAAR and qualification-marks checks reject half-filled rows'
         . ($strictClauses ? '' : ' (bin/upgrade-admission-enrollment-states.php)') . PHP_EOL;
     $allGood = $allGood && $strictClauses;
-    $pwdCategoryClause = $clause('students', 'chk_student_pwd_category');
+    $pwdCategoryClause = $clause('chk_student_pwd_category');
     $good = $pwdCategoryClause !== ''
         && preg_match('/pwd_category`?\s+is\s+not\s+null/i', $pwdCategoryClause) !== 1;
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'PwD category may be awaited when disability is Yes'
         . ($good ? '' : ' (bin/upgrade-pwd-category-optional.php)') . PHP_EOL;
     $allGood = $allGood && $good;
-    $portalApprovedClause = $clause('admissions', 'chk_admission_portal_approved');
-    $portalVerifiedClause = $clause('admissions', 'chk_admission_portal_verified_state');
-    $portalHistoryReturnClause = $clause('admission_portal_history', 'chk_admission_portal_history_return');
+    $portalApprovedClause = $clause('chk_admission_portal_approved');
+    $portalVerifiedClause = $clause('chk_admission_portal_verified_state');
+    $portalHistoryReturnClause = $clause('chk_admission_portal_history_return');
     $good = str_contains($portalApprovedClause, "'APPROVED'") && str_contains($portalApprovedClause, "'NOT_TRACKED'")
         && str_contains($portalVerifiedClause, 'SIDH_VERIFIED') && str_contains(strtoupper($portalVerifiedClause), 'VERIFIED')
         && str_contains($portalHistoryReturnClause, 'SENT_BACK');

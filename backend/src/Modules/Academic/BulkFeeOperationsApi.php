@@ -337,7 +337,7 @@ final class BulkFeeOperationsApi extends ApiModule
             $operationId = (int) $this->db->lastInsertId();
             
             $itemStmt = $this->db->prepare(
-                "INSERT INTO bulk_operation_items (bulk_operation_id, row_number, input_data, status) VALUES (?, ?, ?, 'PENDING')"
+                "INSERT INTO bulk_operation_items (bulk_operation_id, `row_number`, input_data, status) VALUES (?, ?, ?, 'PENDING')"
             );
             foreach ($payments as $index => $payment) {
                 $itemStmt->execute([$operationId, $index + 1, json_encode($payment, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
@@ -386,7 +386,7 @@ final class BulkFeeOperationsApi extends ApiModule
             $operationId = (int) $this->db->lastInsertId();
             
             $itemStmt = $this->db->prepare(
-                "INSERT INTO bulk_operation_items (bulk_operation_id, row_number, input_data, status) VALUES (?, ?, ?, 'PENDING')"
+                "INSERT INTO bulk_operation_items (bulk_operation_id, `row_number`, input_data, status) VALUES (?, ?, ?, 'PENDING')"
             );
             foreach ($requests as $index => $request) {
                 $itemStmt->execute([$operationId, $index + 1, json_encode($request, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);

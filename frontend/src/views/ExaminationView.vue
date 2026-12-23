@@ -30,6 +30,7 @@ const resultReadOnly = ref(false)
 const correctionHistory = ref([])
 const correctionSubjects = ref([])
 const correctionForm = reactive({ enrollment_id: '', attempt_id: '', subject_result_id: '', subject_name: '', result_status: 'PASS', maximum_marks: null, marks_obtained: null, result_declared_on: '', reason: '' })
+const certificateHistory = ref([])
 const form = reactive({ enrollment_id: '', course_year: 1, exam_date: '', result_declared_on: '', remarks: '', attendance_percentage: null, attendance_relaxation_reason: '', subjects: [] })
 // Attendance relaxation below 80% is a Principal-only decision.
 const isPrincipal = computed(() => session.role === 'PRINCIPAL')
@@ -249,6 +250,33 @@ function openIssue(certificate) {
   error.value = ''
   dialogVisible.value = true
 }
+// Issued details stay on record: the Principal can correct them with a reason, everyone else sees the history.
+async function openIssued(certificate) {
+  error.value = ''
+  try {
+    certificateHistory.value = (await apiGet(`${base.value}/enrollments/${certificate.enrollment_id}/certificate/corrections`)).data || []
+  } catch (cause) {
+    error.value = cause.message
+    return
+  }
+  Object.assign(form, { enrollment_id: certificate.enrollment_id, certificate_number: certificate.certificate_number || '', issued_on: certificate.issued_on || '', remarks: certificate.remarks || '', reason: '' })
+  dialogMode.value = 'issued'
+  dialogVisible.value = true
+}
+const officialDetails = computed(() => ['issue', 'issued'].includes(dialogMode.value))
+const issuedReadOnly = computed(() => dialogMode.value === 'issued' && !can('certificate.issue'))
+const dialogHeader = computed(() => ({
+  attempt: 'Record exam attempt',
+  certificate: draftEditing.value ? 'Edit draft details' : 'Add certificate record',
+  issue: 'Record official issue details',
+  issued: issuedReadOnly.value ? 'Issued certificate' : 'Correct issued details',
+}[dialogMode.value]))
+const saveLabel = computed(() => ({ attempt: 'Save attempt', certificate: 'Save draft', issue: 'Record issue details', issued: 'Save correction' }[dialogMode.value]))
+
+function certificateDetails(values) {
+  const issuedOn = String(values.issued_on || '').split('-').reverse().join('/')
+  return [values.certificate_number, issuedOn, values.remarks].filter(Boolean).join(' · ')
+}
 
 function validateAttempt() {
   if (!form.enrollment_id) return 'Choose an enrollment.'
@@ -266,7 +294,7 @@ function validateAttempt() {
 }
 async function submit() {
   error.value = ''
-  if (!base.value) return
+  if (!base.value || issuedReadOnly.value) return
   if (dialogMode.value === 'attempt') {
     error.value = validateAttempt()
     if (error.value) return
@@ -275,8 +303,12 @@ async function submit() {
     error.value = 'Choose an enrollment.'
     return
   }
-  if (dialogMode.value === 'issue' && (!form.certificate_number.trim() || !form.issued_on)) {
+  if (officialDetails.value && (!form.certificate_number.trim() || !form.issued_on)) {
     error.value = 'Enter the certificate number and issue date.'
+    return
+  }
+  if (dialogMode.value === 'issued' && !form.reason.trim()) {
+    error.value = 'Enter the reason for the correction.'
     return
   }
   saving.value = true
@@ -302,6 +334,12 @@ async function submit() {
       await apiMutate(`${base.value}/enrollments/${enrollmentId}/certificate`, { remarks: form.remarks || null, certificate_number: form.certificate_number.trim() || null, issued_on: form.issued_on || null })
       notice.value = 'Certificate draft saved as NOT_ISSUED.'
       await router.replace({query:{...route.query,tab:'certificates'}})
+    } else if (dialogMode.value === 'issued') {
+      await apiMutate(`${base.value}/enrollments/${enrollmentId}/certificate/corrections`, {
+        certificate_number: form.certificate_number.trim(), issued_on: form.issued_on,
+        remarks: form.remarks || null, reason: form.reason.trim(),
+      })
+      notice.value = 'Issued certificate corrected. The previous details were kept in its history.'
     } else {
       await apiMutate(`${base.value}/enrollments/${enrollmentId}/certificate/issue`, {
         certificate_number: form.certificate_number.trim(), issued_on: form.issued_on,
@@ -433,6 +471,7 @@ async function submit() {
               <div class="flex flex-wrap gap-2">
                 <Button v-if="can('examination.manage') && data.issue_status === 'NOT_ISSUED'" label="Edit draft details" size="small" severity="secondary" @click="openDraft(data)" />
                 <Button v-if="can('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="!['Eligible', 'Checked on issue'].includes(eligibility(data))" label="Record issue details" icon="pi pi-check" size="small" @click="openIssue(data)" />
+                <Button v-if="data.issue_status === 'ISSUED'" :label="can('certificate.issue') ? 'Correct issued details' : 'View issued details'" size="small" severity="secondary" @click="openIssued(data)" />
               </div>
             </template>
           </Column>
@@ -449,7 +488,7 @@ async function submit() {
 
     <div v-if="!registerError" class="text-color-secondary text-sm">{{ visibleRecordCount === totalRecordCount ? `${totalRecordCount} saved records` : `${visibleRecordCount} of ${totalRecordCount} saved records` }}</div>
 
-    <Dialog v-model:visible="dialogVisible" modal :header="dialogMode === 'attempt' ? 'Record exam attempt' : dialogMode === 'certificate' ? (draftEditing ? 'Edit draft details' : 'Add certificate record') : 'Record official issue details'" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+    <Dialog v-model:visible="dialogVisible" modal :header="dialogHeader" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <form class="flex flex-column gap-3" novalidate @submit.prevent="submit" @keydown.esc.capture="escapeDialog(() => dialogVisible = false)">
         <div v-if="dialogMode === 'attempt'" class="grid">
           <div class="col-12 flex flex-column gap-2">
@@ -522,27 +561,41 @@ async function submit() {
         <div v-else class="grid">
           <div class="col-12 flex flex-column gap-2">
             <label for="certificate-enrollment">Enrollment <span class="text-red-500">*</span></label>
-            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="dialogMode === 'issue'" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee" />
-            <small v-if="feeDue" class="text-orange-700" role="status">{{ feeDue }}</small>
+            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee" />
+            <small v-if="feeDue && dialogMode !== 'issued'" class="text-orange-700" role="status">{{ feeDue }}</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
-            <label for="certificate-number">Certificate number <span v-if="dialogMode === 'issue'" class="text-red-500">*</span></label>
-            <InputText id="certificate-number" v-model="form.certificate_number" :required="dialogMode === 'issue'" />
+            <label for="certificate-number">Certificate number <span v-if="officialDetails" class="text-red-500">*</span></label>
+            <InputText id="certificate-number" v-model="form.certificate_number" maxlength="100" :readonly="issuedReadOnly" :required="officialDetails" />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
-            <label for="issued-on">Issue date <span v-if="dialogMode === 'issue'" class="text-red-500">*</span></label>
-            <DatePicker input-id="issued-on" :model-value="pickerDate(form.issued_on)" @update:model-value="value => form.issued_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon :max-date="new Date()" :required="dialogMode === 'issue'" />
+            <label for="issued-on">Issue date <span v-if="officialDetails" class="text-red-500">*</span></label>
+            <DatePicker input-id="issued-on" :model-value="pickerDate(form.issued_on)" @update:model-value="value => form.issued_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon :max-date="new Date()" :disabled="issuedReadOnly" :required="officialDetails" />
           </div>
           <div class="col-12 flex flex-column gap-2">
             <label for="certificate-remarks">Remarks</label>
-            <Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize />
+            <Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize maxlength="500" :readonly="issuedReadOnly" />
           </div>
+          <div v-if="dialogMode === 'issued' && !issuedReadOnly" class="col-12 flex flex-column gap-2">
+            <label for="certificate-reason">Correction reason <span class="text-red-500">*</span></label>
+            <Textarea id="certificate-reason" v-model="form.reason" rows="2" auto-resize maxlength="500" required />
+          </div>
+        </div>
+
+        <div v-if="dialogMode === 'issued'" class="flex flex-column gap-2">
+          <h3 class="m-0 text-lg font-bold">Correction history <span class="text-color-secondary">({{ certificateHistory.length }})</span></h3>
+          <div v-for="item in certificateHistory" :key="item.id" class="flex flex-column gap-1 p-3 surface-50 border-round">
+            <strong>{{ formatIst(item.corrected_at) }} · {{ item.corrected_by }} · {{ item.reason }}</strong>
+            <span class="text-sm">Before: {{ certificateDetails(item.before) }}</span>
+            <span class="text-sm">After: {{ certificateDetails(item.after) }}</span>
+          </div>
+          <p v-if="!certificateHistory.length" class="m-0 text-color-secondary text-sm">No corrections recorded for this certificate.</p>
         </div>
 
         <Message v-if="error && dialogVisible" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
         <div class="flex justify-content-end gap-2">
-          <Button label="Cancel" severity="secondary" type="button" @click="dialogVisible = false" />
-          <Button :label="dialogMode === 'attempt' ? 'Save attempt' : dialogMode === 'certificate' ? 'Save draft' : 'Record issue details'" icon="pi pi-save" type="submit" :loading="saving" />
+          <Button :label="issuedReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="dialogVisible = false" />
+          <Button v-if="!issuedReadOnly" :label="saveLabel" icon="pi pi-save" type="submit" :loading="saving" />
         </div>
       </form>
     </Dialog>

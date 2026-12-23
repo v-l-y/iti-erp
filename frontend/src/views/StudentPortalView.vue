@@ -436,14 +436,11 @@ const getStatusColor = (status) => {
             </template>
             <template #content>
               <div class="grid">
-                <div class="col-12 md:col-4 flex flex-column p-3 surface-50 border-round">
+                <div class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
                   <span class="text-color-secondary text-xs font-semibold">Certificate Number</span><strong>{{ cert.certificate_number || 'Not issued' }}</strong>
                 </div>
-                <div class="col-12 md:col-4 flex flex-column p-3 surface-50 border-round">
+                <div class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
                   <span class="text-color-secondary text-xs font-semibold">Issue Date</span><span>{{ formatDate(cert.issued_on) }}</span>
-                </div>
-                <div class="col-12 md:col-4 flex flex-column p-3 surface-50 border-round">
-                  <span class="text-color-secondary text-xs font-semibold">Draft Number</span><span>{{ cert.draft_certificate_number || '—' }}</span>
                 </div>
               </div>
             </template>

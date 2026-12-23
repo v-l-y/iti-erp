@@ -26,7 +26,7 @@ Every permission is stored per institute membership in `user_institute_permissio
 | `examination.manage` | Record attempts, subject results and draft certificate details |
 | `fees.view` | Read fee structures, accounts, ledger and registers |
 | `fees.manage` | Draft fee structures, collect payments, open/close drawers, request waivers/refunds/reversals, execute an approved refund/reversal |
-| `student.accounts.manage` | Create a student portal login for an approved admission |
+| `student.accounts.manage` | Create a student portal login for an approved admission and send its activation link again |
 
 Student portal reads each require their matching membership grant: `student.profile.view`, `student.admission.view`, `student.fee_account.view`, `student.exam_results.view`, `student.certificate.view`, or `student.payment_history.view`. A `STUDENT` role alone does not grant these reads.
 
@@ -40,7 +40,7 @@ Student portal reads each require their matching membership grant: `student.prof
 | `batch.status` | Move a batch through its lifecycle |
 | `admission.review` | Approve/reject/withdraw/cancel admissions, end enrollments, read full Aadhaar |
 | `examination.correct` | Correct the latest exam result with history |
-| `certificate.issue` | Issue the official NTC record |
+| `certificate.issue` | Issue the official NTC record and correct issued details with a reason |
 | `fees.approve` | Approve fee-structure activation, waivers, adjustments, refunds and reversals |
 | `fees.sensitive` | Fee heads, manual charge/cash adjustments, account lifecycle, due-date changes and recovery openings |
 

@@ -25,6 +25,7 @@ The certificate belongs to one institute-approved, SIDH-confirmed enrollment and
    - the issue date is not before the recorded exam results and not in the future (`CERTIFICATE_DATE_INVALID`);
    - the certificate number is non-blank and unique across every institute (`CERTIFICATE_NUMBER_IN_USE`).
 4. The official fields are written and the record becomes `ISSUED`. An issued certificate cannot be edited as a draft.
+5. If the issued number, date or remarks were recorded wrongly, the Principal corrects them with a reason. The checks of step 3 on the date and the number apply again, the certificate stays `ISSUED`, and `student_certificate_corrections` keeps the values before and after, the reason, the user and the time (audit event `CERTIFICATE_CORRECTED`). This corrects the ERP's record; it does not change the NTC itself, which only DGT/NCVET can.
 
 ## API routes
 
@@ -32,6 +33,8 @@ The certificate belongs to one institute-approved, SIDH-confirmed enrollment and
 |---|---|---|
 | POST | `/api/institutes/{id}/enrollments/{enrollmentId}/certificate` | `examination.manage` (draft) |
 | POST | `/api/institutes/{id}/enrollments/{enrollmentId}/certificate/issue` | `certificate.issue` (Principal-only) |
+| POST | `/api/institutes/{id}/enrollments/{enrollmentId}/certificate/corrections` | `certificate.issue` (Principal-only) |
+| GET | `/api/institutes/{id}/enrollments/{enrollmentId}/certificate/corrections` | `examination.view` |
 | GET | `/api/institutes/{id}/certificate-records` | `examination.view` |
 | GET | `/api/institutes/{id}/exam-records` | `examination.view` |
 
@@ -43,7 +46,7 @@ The certificate belongs to one institute-approved, SIDH-confirmed enrollment and
 - `recorded_by` identifies the user who created the record; `issued_by` identifies the Principal who confirmed issuance.
 - Withdrawn or cancelled enrollments cannot be issued a certificate.
 - Official certificate fields must not be invented. Authority-specific fields that are not yet confirmed remain **OPEN** (`docs/OPEN_DECISIONS.md`).
-- There is no delete. Corrections to draft data are edits; issued data changes require the official correction process and must not silently overwrite history.
+- There is no delete. Corrections to draft data are edits; issued details change only through the Principal's correction, which keeps the earlier values and the reason.
 
 ## Failure and control paths
 
@@ -53,6 +56,7 @@ The certificate belongs to one institute-approved, SIDH-confirmed enrollment and
 | `CERTIFICATE_NOT_ELIGIBLE` | A required course year has not passed |
 | `CERTIFICATE_DATE_INVALID` | Issue date precedes results or is in the future |
 | `CERTIFICATE_NUMBER_IN_USE` | NTC number already recorded for another trainee |
+| `CERTIFICATE_UNCHANGED` | Correction that changes nothing |
 | `CERTIFICATE_EXISTS` | Attempt to edit an already issued certificate as a draft |
 | `CERTIFICATE_NOT_FOUND` / `ENROLLMENT_NOT_FOUND` | Unknown record or wrong institute |
 | `EXAM_CORRECTION_CERTIFICATE_ISSUED` | Result correction attempted after issue |

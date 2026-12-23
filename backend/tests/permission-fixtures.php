@@ -338,6 +338,35 @@ try {
         exit(0);
     }
 
+    if ($action === 'hold-fee-account') {
+        // Keeps the account row locked for a moment, so that a payment and a waiver decision queue behind it.
+        $pdo->beginTransaction();
+        $pdo->prepare('SELECT id FROM student_fee_accounts WHERE id = ? FOR UPDATE')->execute([(int) ($argv[2] ?? 0)]);
+        echo "locked\n";
+        usleep(1_700_000);
+        $pdo->rollBack();
+        exit(0);
+    }
+
+    if ($action === 'student-activation-state') {
+        $userId = (int) ($argv[2] ?? 0);
+        $state = [];
+        foreach ([
+            'live_tokens' => "SELECT COUNT(*) FROM password_reset_tokens WHERE user_id = ? AND token_purpose = 'INVITATION'
+                AND consumed_at IS NULL AND invalidated_at IS NULL AND expires_at > UTC_TIMESTAMP(6)",
+            'pending_emails' => "SELECT COUNT(*) FROM email_outbox WHERE user_id = ? AND kind = 'STUDENT_ACTIVATION' AND status = 'PENDING' AND token IS NOT NULL",
+            'active_memberships' => "SELECT COUNT(*) FROM user_institute_roles WHERE user_id = ? AND status = 'ACTIVE'",
+            'active_permissions' => "SELECT COUNT(*) FROM user_institute_permissions p JOIN user_institute_roles m ON m.id = p.membership_id
+                WHERE m.user_id = ? AND m.status = 'ACTIVE' AND p.revoked_at IS NULL",
+        ] as $name => $sql) {
+            $query = $pdo->prepare($sql);
+            $query->execute([$userId]);
+            $state[$name] = (int) $query->fetchColumn();
+        }
+        echo json_encode($state, JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
     if ($action === 'count-reset-emails') {
         $count = $pdo->prepare("SELECT COUNT(*) FROM email_outbox WHERE user_id = ? AND kind = 'PASSWORD_RESET'");
         $count->execute([(int) ($argv[2] ?? 0)]);
