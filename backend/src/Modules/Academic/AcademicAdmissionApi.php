@@ -497,8 +497,11 @@ final class AcademicAdmissionApi extends ApiModule
         $end = $body['expected_end_date'] ?? null;
         $status = $body['planning_status'] ?? null;
         $reason = trim((string) ($body['change_reason'] ?? ''));
+        if (DateValue::isValid($start) && DateValue::isValid($end) && $end < $start) {
+            ApiResponse::error('VALIDATION_FAILED', 'The training end date must not be before the start date.', 422);
+        }
         if (($start !== null && !DateValue::isValid($start)) || ($end !== null && !DateValue::isValid($end))
-            || (($start === null) !== ($end === null)) || ($start !== null && $end < $start)
+            || (($start === null) !== ($end === null))
             || ($status !== null && !in_array($status, ['PLANNED','CONFIRMED','COMPLETED'], true))
             || $reason === '' || Text::length($reason) > 255) {
             ApiResponse::error('VALIDATION_FAILED', 'New training dates and a change reason are required.', 422);

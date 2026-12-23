@@ -179,7 +179,7 @@ const metrics = computed(() => data.value ? [
                 <div class="grid">
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Open</span><span class="text-xl font-bold">{{ formatNumber(data.cash_drawers?.open_drawers) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Closed</span><span class="text-xl font-bold">{{ formatNumber(data.cash_drawers?.closed_drawers) }}</span></div>
-                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Opening Total</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_opening) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Opening Total (open drawers)</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_opening) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Expected Closing</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_expected_closing) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Actual Closing</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Difference</span><span class="text-xl font-bold" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'text-green-500' : 'text-red-500'">{{ rupee(data.cash_drawers?.total_difference) }}</span></div>

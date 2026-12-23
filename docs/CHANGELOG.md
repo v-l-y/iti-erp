@@ -18,6 +18,8 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Audit report:** student portal views, bulk operations and a few other events have readable names.
 - **Student portal:** the SRN is labelled State Registration Number (it said "Security Registration Number"), and the admission and portal status are shown in words.
 - **Exam and Certificate:** without the exam permission, the disabled buttons say which permission is needed.
+- **Course Year dates:** an end date before the start date is refused with that reason. Before, the message asked for dates that were already filled in.
+- **Fee Report:** the drawer opening total says that it covers open drawers only.
 
 ## 23 December 2026 — Hindi text limits, whole months in the Fee Report and smaller fixes
 
