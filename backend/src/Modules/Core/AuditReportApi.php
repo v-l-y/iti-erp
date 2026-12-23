@@ -33,7 +33,7 @@ final class AuditReportApi extends ApiModule
         }
         if (!$canCerts) {
             $visibility[] = "a.event_code NOT IN (
-                'CERTIFICATE_DRAFT_SAVED','CERTIFICATE_ISSUED','STUDENT_CERTIFICATE_VIEW'
+                'CERTIFICATE_DRAFT_SAVED','CERTIFICATE_ISSUED','CERTIFICATE_CORRECTED','STUDENT_CERTIFICATE_VIEW'
             )";
         }
 

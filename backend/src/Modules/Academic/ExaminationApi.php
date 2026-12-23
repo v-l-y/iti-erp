@@ -526,23 +526,7 @@ final class ExaminationApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'certificate.issue');
         $this->security->requireStepUp($session);
         $body = $this->validatedBody();
-        $number = trim((string) ($body['certificate_number'] ?? ''));
-        $date = $body['issued_on'] ?? '';
-        $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
-        if ($number === '' || strlen($number) > 100) {
-            ApiResponse::error('VALIDATION_FAILED', 'Enter the certificate number (up to 100 characters).', 422,
-                ['fields' => ['certificate_number' => 'Enter the certificate number (up to 100 characters).']]);
-        }
-        if (!DateValue::isValid($date)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Enter a valid certificate issue date.', 422, ['fields' => ['issued_on' => 'Enter a valid certificate issue date.']]);
-        }
-        if ($date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
-            ApiResponse::error('CERTIFICATE_DATE_INVALID', 'The certificate issue date cannot be in the future.', 422,
-                ['fields' => ['issued_on' => 'The certificate issue date cannot be in the future.']]);
-        }
-        if ($remarks !== null && strlen($remarks) > 500) {
-            ApiResponse::error('VALIDATION_FAILED', 'Certificate remarks are too long (500 characters at most).', 422);
-        }
+        ['number' => $number, 'date' => $date, 'remarks' => $remarks] = $this->officialCertificateDetails($body);
 
         $pdo = $this->db;
         $pdo->beginTransaction();
@@ -580,19 +564,7 @@ final class ExaminationApi extends ApiModule
                     ApiResponse::error('CERTIFICATE_NOT_ELIGIBLE', 'All required Course Years must have a passing result.', 409);
                 }
             }
-            $latestResult = $pdo->prepare('SELECT MAX(result_declared_on) FROM student_exam_attempts WHERE institute_id=? AND enrollment_id=?');
-            $latestResult->execute([$instituteId, $enrollmentId]);
-            if ($date < $latestResult->fetchColumn()) {
-                $pdo->rollBack();
-                ApiResponse::error('CERTIFICATE_DATE_INVALID', 'Certificate issue date cannot precede the recorded exam results.', 422);
-            }
-            // The certificate number is unique across every institute (one NTC number, one certificate).
-            $duplicateNumber = $pdo->prepare("SELECT 1 FROM student_certificates WHERE certificate_number=? AND NOT (institute_id=? AND enrollment_id=?)");
-            $duplicateNumber->execute([$number, $instituteId, $enrollmentId]);
-            if ($duplicateNumber->fetchColumn()) {
-                $pdo->rollBack();
-                ApiResponse::error('CERTIFICATE_NUMBER_IN_USE', 'This certificate number is already recorded for another trainee.', 409);
-            }
+            $this->requireCertificateNumberAndDate($instituteId, $enrollmentId, $number, $date);
             $record = $pdo->prepare("SELECT id FROM student_certificates WHERE institute_id=? AND enrollment_id=? AND certificate_type='CTS_FINAL' AND issue_status='NOT_ISSUED' FOR UPDATE");
             $record->execute([$instituteId,$enrollmentId]);
             $certificateId = $record->fetchColumn();
@@ -622,6 +594,135 @@ final class ExaminationApi extends ApiModule
             throw $error;
         }
         ApiResponse::json(['id' => $certificateId, 'issue_status' => 'ISSUED'], 201);
+    }
+
+    /**
+     * Corrects the number, date or remarks of an ISSUED certificate, for example after a typing mistake or an official
+     * correction. The certificate stays ISSUED, and the old and new values are kept with the reason.
+     */
+    public function correctCertificate(array $session, int $instituteId, int $enrollmentId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'certificate.issue');
+        $this->security->requireStepUp($session);
+        $body = $this->validatedBody();
+        $details = $this->officialCertificateDetails($body);
+        $reason = trim((string) ($body['reason'] ?? ''));
+        if ($reason === '' || Text::length($reason) > 500) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter the reason for the correction (up to 500 characters).', 422,
+                ['fields' => ['reason' => 'Enter the reason for the correction (up to 500 characters).']]);
+        }
+
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            // Same lock order as issue: the enrollment, then its certificate.
+            $enrollment = $pdo->prepare('SELECT id FROM enrollments WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $enrollment->execute([$enrollmentId, $instituteId]);
+            $enrollment->fetchColumn();
+            $record = $pdo->prepare(
+                "SELECT id, certificate_number, issued_on, remarks FROM student_certificates
+                 WHERE institute_id = ? AND enrollment_id = ? AND certificate_type = 'CTS_FINAL' AND issue_status = 'ISSUED' FOR UPDATE"
+            );
+            $record->execute([$instituteId, $enrollmentId]);
+            $current = $record->fetch();
+            if (!$current) {
+                $pdo->rollBack();
+                ApiResponse::error('CERTIFICATE_NOT_FOUND', 'No issued certificate was found for this enrollment.', 404);
+            }
+            $before = ['certificate_number' => $current['certificate_number'], 'issued_on' => $current['issued_on'], 'remarks' => $current['remarks']];
+            $after = ['certificate_number' => $details['number'], 'issued_on' => $details['date'], 'remarks' => $details['remarks']];
+            if ($before === $after) {
+                $pdo->rollBack();
+                ApiResponse::error('CERTIFICATE_UNCHANGED', 'Change the certificate number, issue date or remarks before saving.', 409);
+            }
+            $this->requireCertificateNumberAndDate($instituteId, $enrollmentId, $details['number'], $details['date']);
+            $pdo->prepare('UPDATE student_certificates SET certificate_number = ?, issued_on = ?, remarks = ? WHERE id = ? AND institute_id = ?')
+                ->execute([$details['number'], $details['date'], $details['remarks'], $current['id'], $instituteId]);
+            $pdo->prepare(
+                'INSERT INTO student_certificate_corrections
+                 (institute_id, student_certificate_id, before_snapshot, after_snapshot, reason, corrected_by) VALUES (?, ?, ?, ?, ?, ?)'
+            )->execute([
+                $instituteId, $current['id'],
+                json_encode($before, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                json_encode($after, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                $reason, $session['user_id'],
+            ]);
+            $this->audit((int) $session['user_id'], null, $instituteId, 'CERTIFICATE_CORRECTED', 'SUCCESS');
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000' && str_contains($error->getMessage(), 'uq_certificate_number')) {
+                ApiResponse::error('CERTIFICATE_NUMBER_IN_USE', 'This certificate number is already recorded for another trainee.', 409);
+            }
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        ApiResponse::json(['id' => (int) $current['id'], 'issue_status' => 'ISSUED']);
+    }
+
+    public function certificateCorrections(array $session, int $instituteId, int $enrollmentId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'examination.view');
+        $stmt = $this->db->prepare(
+            'SELECT h.id, h.before_snapshot, h.after_snapshot, h.reason, h.corrected_at, u.username AS corrected_by
+             FROM student_certificate_corrections h
+             JOIN student_certificates c ON c.id = h.student_certificate_id AND c.institute_id = h.institute_id
+             JOIN users u ON u.id = h.corrected_by
+             WHERE h.institute_id = ? AND c.enrollment_id = ? ORDER BY h.id DESC'
+        );
+        $stmt->execute([$instituteId, $enrollmentId]);
+        $rows = array_map(static function (array $row): array {
+            $row['before'] = json_decode((string) $row['before_snapshot'], true);
+            $row['after'] = json_decode((string) $row['after_snapshot'], true);
+            unset($row['before_snapshot'], $row['after_snapshot']);
+            return $row;
+        }, $stmt->fetchAll());
+        ApiResponse::json(['data' => $rows]);
+    }
+
+    /** @return array{number:string,date:string,remarks:?string} the official details, checked before any database work */
+    private function officialCertificateDetails(array $body): array
+    {
+        $number = trim((string) ($body['certificate_number'] ?? ''));
+        $date = $body['issued_on'] ?? '';
+        $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
+        if ($number === '' || strlen($number) > 100) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter the certificate number (up to 100 characters).', 422,
+                ['fields' => ['certificate_number' => 'Enter the certificate number (up to 100 characters).']]);
+        }
+        if (!DateValue::isValid($date)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter a valid certificate issue date.', 422, ['fields' => ['issued_on' => 'Enter a valid certificate issue date.']]);
+        }
+        if ($date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
+            ApiResponse::error('CERTIFICATE_DATE_INVALID', 'The certificate issue date cannot be in the future.', 422,
+                ['fields' => ['issued_on' => 'The certificate issue date cannot be in the future.']]);
+        }
+        if ($remarks !== null && strlen($remarks) > 500) {
+            ApiResponse::error('VALIDATION_FAILED', 'Certificate remarks are too long (500 characters at most).', 422);
+        }
+        return ['number' => $number, 'date' => $date, 'remarks' => $remarks === '' ? null : $remarks];
+    }
+
+    /** Call inside a transaction: the date follows the results, and no other trainee holds the number. */
+    private function requireCertificateNumberAndDate(int $instituteId, int $enrollmentId, string $number, string $date): void
+    {
+        $pdo = $this->db;
+        $latestResult = $pdo->prepare('SELECT MAX(result_declared_on) FROM student_exam_attempts WHERE institute_id=? AND enrollment_id=?');
+        $latestResult->execute([$instituteId, $enrollmentId]);
+        if ($date < $latestResult->fetchColumn()) {
+            $pdo->rollBack();
+            ApiResponse::error('CERTIFICATE_DATE_INVALID', 'Certificate issue date cannot precede the recorded exam results.', 422);
+        }
+        // The certificate number is unique across every institute (one NTC number, one certificate).
+        $duplicateNumber = $pdo->prepare("SELECT 1 FROM student_certificates WHERE certificate_number=? AND NOT (institute_id=? AND enrollment_id=?)");
+        $duplicateNumber->execute([$number, $instituteId, $enrollmentId]);
+        if ($duplicateNumber->fetchColumn()) {
+            $pdo->rollBack();
+            ApiResponse::error('CERTIFICATE_NUMBER_IN_USE', 'This certificate number is already recorded for another trainee.', 409);
+        }
     }
 
     /** A PASS/FAIL with marks must agree with the subject's CTS pass percentage. */
@@ -666,6 +767,12 @@ final class ExaminationApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/certificate/issue$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $this->issueCertificate($session, (int) $m[1], (int) $m[2]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/enrollments/([1-9][0-9]*)/certificate/corrections$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'GET') $this->certificateCorrections($session, (int) $m[1], (int) $m[2]);
+            if ($method === 'POST') $this->correctCertificate($session, (int) $m[1], (int) $m[2]);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         return false;
     }

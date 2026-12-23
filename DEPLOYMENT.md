@@ -6,8 +6,9 @@ repository root on the server unless noted.
 
 ## 1. Server
 
-- PHP 8.3 with `pdo_mysql`, `ctype`, `json` and `openssl`; MariaDB 10.4 or later (tested on MariaDB 10.4.32 locally and on
-  Hostinger's MariaDB; MySQL 8.0.19+ supports the same syntax but has not been tested); a web server (Apache shown).
+- PHP 8.3 with `pdo_mysql`, `ctype`, `json` and `openssl`; MariaDB 10.4 or later, or MySQL 8.0.19 or later (used on MariaDB
+  10.4.32 and Hostinger's MariaDB; a new installation and the API tests also pass on MariaDB 10.6 and 10.11 and MySQL
+  8.0.46; the older `upgrade-*.php` scripts were only run on MariaDB); a web server (Apache shown).
   `openssl` is required for Aadhaar encryption (`AadhaarVault`). The code does not use `mbstring`; if a host enables it,
   that is harmless but not a requirement.
 - This section shows a **single-origin** HTTPS layout, for example `https://erp.your-iti.example`, where the frontend and
@@ -197,6 +198,8 @@ Also take a backup immediately before every upgrade.
 Failed sign-ins are limited per 15 minutes: 5 for one identifier from one address, 20 for one resolved account
 from any address (email, username and mobile share the bucket), and 30 from one address for all accounts.
 Refused attempts do not extend a block.
+Sign-ins from one address are checked one after another. When a whole class signs in together, a request waits up to
+15 seconds for its turn; after that it is asked to try again in a few seconds, and no attempt is counted.
 
 The address is the one the PHP server sees. If the ERP runs behind a reverse proxy or load balancer, every user
 appears to come from the proxy, so all staff share the per-address limit of 30. In that setup either serve PHP

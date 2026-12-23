@@ -2,7 +2,7 @@
 
 ## Source and scope
 
-`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **59 tables** (18 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6). Changes after the frozen `baseline.sql` (19 December 2026) are numbered files in [migrations](../backend/database/migrations/README.md), recorded in `schema_migrations`; CI checks that the baseline plus migrations equals `schema.sql`.
+`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **60 tables** (18 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6). Changes after the frozen `baseline.sql` (19 December 2026) are numbered files in [migrations](../backend/database/migrations/README.md), recorded in `schema_migrations`; CI checks that the baseline plus migrations equals `schema.sql`.
 
 This document is a map, not a replacement for the DDL. Column types, enums, checks and foreign keys are authoritative in `schema.sql`.
 
@@ -74,7 +74,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `sidh_sync_log` | Trusted CLI SIDH sync run history |
 | `enrollments` | One provisional/active enrollment per student; confirmation timestamp and actor; completion/withdrawal/cancellation |
 
-### Examination and certificate (4 tables)
+### Examination and certificate (5 tables)
 
 | Table | Purpose |
 |---|---|
@@ -82,6 +82,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `student_exam_subject_results` | Paper/subject outcomes for an attempt |
 | `student_exam_result_corrections` | Before/after snapshots for authorised corrections |
 | `student_certificates` | NOT_ISSUED/ISSUED NTC record, official and draft fields |
+| `student_certificate_corrections` | Before/after values and reason of every change to an issued certificate |
 
 ### Fee management (18 tables)
 

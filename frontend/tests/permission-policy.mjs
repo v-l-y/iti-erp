@@ -149,6 +149,7 @@ async function testAdminForbiddenEndpoints() {
     { path: `/api/institutes/${instituteId}/batches/1/status`, body: { status: 'ACTIVE' }, label: 'Batch status (batch.status)' },
     { path: `/api/institutes/${instituteId}/admissions/1/decision`, body: { decision: 'APPROVED', decision_note: 'Test' }, label: 'Admission review (admission.review)' },
     { path: `/api/institutes/${instituteId}/enrollments/1/certificate/issue`, body: { certificate_number: 'NTC999', issued_on: '2026-01-01' }, label: 'Certificate issue (certificate.issue)' },
+    { path: `/api/institutes/${instituteId}/enrollments/1/certificate/corrections`, body: { certificate_number: 'NTC999', issued_on: '2026-01-01', reason: 'x' }, label: 'Issued certificate correction (certificate.issue)' },
     { path: `/api/institutes/${instituteId}/memberships`, body: { email: 'a@b.c', username: 'u', temporary_password: 'Pass123456', permissions: ['institute.view'] }, label: 'Create admin (users.manage)' },
     { path: `/api/institutes/${instituteId}/enrollments/1/exams/1/subjects/1/correction`, body: { reason: 'test', result_status: 'PASS', result_declared_on: '2026-01-01' }, label: 'Exam correction (examination.correct)' },
   ];
@@ -187,6 +188,7 @@ async function testCrossInstituteIsolation() {
       { path: `/api/institutes/${crossInstituteId}/enrollments`, label: 'enrollments register' },
       { path: `/api/institutes/${crossInstituteId}/exam-records`, label: 'exam records' },
       { path: `/api/institutes/${crossInstituteId}/certificate-records`, label: 'certificate records' },
+      { path: `/api/institutes/${crossInstituteId}/enrollments/1/certificate/corrections`, label: 'certificate corrections' },
       { path: `/api/institutes/${crossInstituteId}/fee-accounts`, label: 'fee accounts' },
       { path: `/api/institutes/${crossInstituteId}/fee-report`, label: 'fee report' },
       { path: `/api/institutes/${crossInstituteId}/bulk/operations`, label: 'bulk operations' },
@@ -235,6 +237,11 @@ async function testCrossInstituteIsolation() {
         path: `/api/institutes/${crossInstituteId}/enrollments/1/certificate/issue`,
         body: { certificate_number: 'CROSS999', issued_on: '2026-01-01' },
         label: 'certificate issue',
+      },
+      {
+        path: `/api/institutes/${crossInstituteId}/enrollments/1/certificate/corrections`,
+        body: { certificate_number: 'CROSS999', issued_on: '2026-01-01', reason: 'x' },
+        label: 'issued certificate correction',
       },
       { path: `/api/institutes/${crossInstituteId}/fee-heads`, body: { head_code: 'CROSS', head_name: 'Cross institute fee' }, label: 'fee head create' },
       { path: `/api/institutes/${crossInstituteId}/fee-structures`, body: {}, label: 'fee structure create' },

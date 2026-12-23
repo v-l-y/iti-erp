@@ -214,7 +214,7 @@ final class MembershipApi extends ApiModule
             $studentId = (int) $admission['student_id'];
             if ($admission['student_user_id'] !== null) {
                 $pdo->rollBack();
-                ApiResponse::error('ACCOUNT_CONFLICT', 'That trainee is already linked to another login.', 409);
+                ApiResponse::error('ACCOUNT_CONFLICT', 'That trainee already has a login. If it was never activated, send the activation link again.', 409);
             }
 
             $email = strtolower(trim((string) $admission['student_email']));
@@ -258,29 +258,7 @@ final class MembershipApi extends ApiModule
                 ApiResponse::error('ACCOUNT_CONFLICT', 'That trainee is already linked to another login.', 409);
             }
 
-            // Single-use 24-hour activation token. Only its hash is stored; the raw token exists only
-            // long enough to be queued for the outbox worker to place in the trainee's activation email.
-            $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-            $issueToken = $pdo->prepare(
-                "INSERT INTO password_reset_tokens (user_id, token_purpose, token_hash, created_at, expires_at)
-                 VALUES (?, 'INVITATION', UNHEX(?), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
-            );
-            $issueToken->execute([$userId, hash('sha256', $token)]);
-
-            $instituteNameStmt = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
-            $instituteNameStmt->execute([$instituteId]);
-            $instituteName = (string) ($instituteNameStmt->fetchColumn() ?: '');
-            $queueEmail = $pdo->prepare(
-                "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token, expires_at)
-                 VALUES ('STUDENT_ACTIVATION', ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
-            );
-            $queueEmail->execute([
-                $userId,
-                $email,
-                (string) (($admission['student_name'] ?? '') ?: $username),
-                $instituteName !== '' ? $instituteName : null,
-                OutboxTokens::encrypt($token),
-            ]);
+            $this->queueStudentActivation($instituteId, $userId, $email, (string) (($admission['student_name'] ?? '') ?: $username));
             $this->audit((int)$session['user_id'],(int)$userId,$instituteId,'STUDENT_CREATED','SUCCESS');
 
             // The account is created together with a queued activation email; synchronous SMTP never
@@ -308,6 +286,141 @@ final class MembershipApi extends ApiModule
             'status' => 'INVITED',
             'email_queued' => true,
         ], 201);
+    }
+
+    /**
+     * Sends a new activation link for a student login that was created but never activated (link expired, email
+     * lost, or the registered email corrected since). The username and permissions stay as they were created.
+     */
+    public function resendStudentActivation(array $session, int $instituteId): never
+    {
+        $this->security->csrfGuard($session);
+        $access = $this->authorizeInstitute($session, $instituteId, 'student.accounts.manage');
+        $this->security->requireStepUp($session);
+        $applicationNumber = strtoupper(trim((string) ($this->validatedBody()['application_number'] ?? '')));
+        if ($applicationNumber === '' || strlen($applicationNumber) > 30 || preg_match('/\A[A-Z0-9\/_-]+\z/', $applicationNumber) !== 1) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter the admission application number.', 422);
+        }
+        if (!EmailService::getInstance()->isConfigured()) {
+            ApiResponse::error('EMAIL_NOT_SENT', 'Email sending is not set up on the server, so no activation link was sent.', 422);
+        }
+
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $find = $pdo->prepare(
+                "SELECT s.email, s.full_name, s.user_id, a.admission_status
+                 FROM admissions a
+                 JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
+                 WHERE a.institute_id = ? AND a.application_number = ?
+                 ORDER BY a.id LIMIT 1 FOR UPDATE"
+            );
+            $find->execute([$instituteId, $applicationNumber]);
+            $trainee = $find->fetch();
+            if (!$trainee || $trainee['user_id'] === null) {
+                $pdo->rollBack();
+                ApiResponse::error('STUDENT_LOGIN_NOT_FOUND', 'No student login has been created for that application number.', 404);
+            }
+            if ($trainee['admission_status'] !== 'APPROVED') {
+                $pdo->rollBack();
+                ApiResponse::error('ADMISSION_NOT_APPROVED', 'Only an approved admission can be given a student login.', 422);
+            }
+            $userId = (int) $trainee['user_id'];
+            $userQuery = $pdo->prepare('SELECT username, email, status FROM users WHERE id = ? FOR UPDATE');
+            $userQuery->execute([$userId]);
+            $user = $userQuery->fetch();
+            if (!$user || $user['status'] !== 'INVITED') {
+                $pdo->rollBack();
+                ApiResponse::error('STUDENT_LOGIN_ALREADY_ACTIVE', 'This student login is already activated. The trainee can use Forgot password on the login page.', 409);
+            }
+            $email = strtolower(trim((string) $trainee['email']));
+            if ($email === '' || strlen($email) > 191 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                $pdo->rollBack();
+                ApiResponse::error('TRAINEE_EMAIL_REQUIRED', 'The trainee record needs a valid registered email before the activation link can be sent.', 422);
+            }
+
+            $membershipQuery = $pdo->prepare(
+                "SELECT m.id, m.status, m.role_id FROM user_institute_roles m
+                 JOIN roles r ON r.id = m.role_id AND r.code = 'STUDENT' AND r.status = 'ACTIVE'
+                 WHERE m.user_id = ? AND m.institute_id = ? ORDER BY m.id DESC LIMIT 1 FOR UPDATE"
+            );
+            $membershipQuery->execute([$userId, $instituteId]);
+            $membership = $membershipQuery->fetch();
+            if (!$membership) {
+                throw new RuntimeException('The student login has no STUDENT membership in this institute.');
+            }
+            if ($membership['status'] !== 'ACTIVE') {
+                // Revoking access is the Principal's decision, so only the Principal gives it back.
+                if ($access['role'] !== 'PRINCIPAL') {
+                    $pdo->rollBack();
+                    ApiResponse::error('PRINCIPAL_REQUIRED', 'The Principal removed this student access. Only the Principal can give it back.', 403);
+                }
+                $pdo->prepare(
+                    "INSERT INTO user_institute_roles (user_id, institute_id, role_id, status, granted_by, granted_at)
+                     VALUES (?, ?, ?, 'ACTIVE', ?, UTC_TIMESTAMP(6))"
+                )->execute([$userId, $instituteId, $membership['role_id'], $session['user_id']]);
+                $newMembershipId = (int) $pdo->lastInsertId();
+                $pdo->prepare(
+                    'INSERT INTO user_institute_permissions (membership_id, permission_code, granted_by, granted_at)
+                     SELECT ?, permission_code, ?, UTC_TIMESTAMP(6) FROM user_institute_permissions
+                     WHERE membership_id = ? AND revoked_at IS NULL'
+                )->execute([$newMembershipId, $session['user_id'], $membership['id']]);
+            }
+
+            if ($email !== strtolower((string) $user['email'])) {
+                $pdo->prepare("UPDATE users SET email = ? WHERE id = ? AND status = 'INVITED'")->execute([$email, $userId]);
+            }
+            $pdo->prepare(
+                "UPDATE password_reset_tokens SET invalidated_at = UTC_TIMESTAMP(6)
+                 WHERE user_id = ? AND token_purpose = 'INVITATION' AND consumed_at IS NULL AND invalidated_at IS NULL"
+            )->execute([$userId]);
+            $pdo->prepare(
+                "UPDATE email_outbox SET status = 'CANCELLED', token = NULL, last_error = 'Superseded by a newer activation link'
+                 WHERE user_id = ? AND kind = 'STUDENT_ACTIVATION' AND status = 'PENDING'"
+            )->execute([$userId]);
+            $this->queueStudentActivation($instituteId, $userId, $email, (string) ($trainee['full_name'] ?: $user['username']));
+            $this->audit((int) $session['user_id'], $userId, $instituteId, 'STUDENT_ACTIVATION_RESENT', 'SUCCESS');
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000') {
+                ApiResponse::error('ACCOUNT_CONFLICT', 'The trainee email already belongs to another account. Correct it in the application first.', 409);
+            }
+            throw $error;
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        ApiResponse::json(['username' => $user['username'], 'email' => $email, 'status' => 'INVITED', 'email_queued' => true]);
+    }
+
+    /** Issues an activation token and queues its email. Call inside the transaction that holds the user row. */
+    private function queueStudentActivation(int $instituteId, int $userId, string $email, string $recipientName): void
+    {
+        $pdo = $this->db;
+        // Single-use 24-hour activation token. Only its hash is stored; the raw token exists only
+        // long enough to be queued for the outbox worker to place in the trainee's activation email.
+        $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+        $issueToken = $pdo->prepare(
+            "INSERT INTO password_reset_tokens (user_id, token_purpose, token_hash, created_at, expires_at)
+             VALUES (?, 'INVITATION', UNHEX(?), UTC_TIMESTAMP(6), UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
+        );
+        $issueToken->execute([$userId, hash('sha256', $token)]);
+
+        $instituteNameStmt = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
+        $instituteNameStmt->execute([$instituteId]);
+        $instituteName = (string) ($instituteNameStmt->fetchColumn() ?: '');
+        $queueEmail = $pdo->prepare(
+            "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, institute_name, token, expires_at)
+             VALUES ('STUDENT_ACTIVATION', ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
+        );
+        $queueEmail->execute([
+            $userId,
+            $email,
+            $recipientName,
+            $instituteName !== '' ? $instituteName : null,
+            OutboxTokens::encrypt($token),
+        ]);
     }
 
     public function membershipPermissions(array $session, int $instituteId, int $membershipId): never
@@ -654,6 +767,10 @@ final class MembershipApi extends ApiModule
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $this->createStudentUser($session, (int) $m[1]);
             return true;
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/student-users/resend-activation$#', $path, $m) === 1 && $method === 'POST') {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            $this->resendStudentActivation($session, (int) $m[1]);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/memberships/([1-9][0-9]*)/revoke$#',$path,$m)===1&&$method==='POST') {
             if (!$session) ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);

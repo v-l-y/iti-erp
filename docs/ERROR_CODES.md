@@ -36,6 +36,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `PAYLOAD_TOO_LARGE` | 413 | Body exceeds 1 MB |
 | `VALIDATION_FAILED` | 422 | Request shape or route-specific field rules failed |
 | `LOGIN_RATE_LIMITED` | 429 | Login attempt limit reached |
+| `LOGIN_BUSY` | 429 | Too many sign-ins from the same connection or account are waiting; the password was not checked and no attempt is counted |
 | `INTERNAL_ERROR` | 500 | Unexpected failure |
 | `SERVICE_UNAVAILABLE` | 503 | Database temporarily unavailable |
 | `INSTITUTE_REQUIRED` | 400 | Request is missing a valid institute context |
@@ -200,6 +201,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `CERTIFICATE_NOT_ELIGIBLE` | A required course year has not passed |
 | `CERTIFICATE_DATE_INVALID` | Issue date precedes results or is in the future |
 | `CERTIFICATE_NUMBER_IN_USE` | NTC number already recorded for another trainee |
+| `CERTIFICATE_UNCHANGED` | A correction must change the issued number, date or remarks |
 | `ENROLLMENT_NOT_COMPLETED` | Enrollment must be completed before certificate issue |
 
 ## Fee management
@@ -226,6 +228,8 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FEE_ACCOUNT_BALANCE_INVALID` | Balance/ledger state is inconsistent |
 | `FEE_ACCOUNT_RECOVERY_REASON_REQUIRED` | Recovery opening of an ended enrollment needs a reason |
 | `ACCOUNT_CONFLICT` | Account changed before the operation |
+| `STUDENT_LOGIN_NOT_FOUND` | No student login exists for the application number |
+| `STUDENT_LOGIN_ALREADY_ACTIVE` | Student login is already activated; the trainee uses Forgot password |
 | `PAYMENT_VALIDATION_FAILED` | Payment allocation/amount is invalid or exceeds outstanding |
 | `PAYMENT_CONFLICT` | Payment changed before the operation |
 | `PAYMENT_NOT_REVERSIBLE` | Payment cannot be reversed |

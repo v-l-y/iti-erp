@@ -12,6 +12,8 @@ return static function (PDO $db): void {
 };
 ```
 
-- Make the same change in `schema.sql`. Never edit `baseline.sql`, or a migration that has been applied anywhere.
+- Make the same change in `schema.sql`. Never edit `baseline.sql`, or a migration that has been applied anywhere. (Once, on
+  23 December 2026, the column name `row_number` was put in backticks there, because MariaDB 10.7+ and MySQL 8 reserve
+  that word; the table it creates is the same.)
 - MySQL commits each `ALTER` at once, so keep one schema change per file. A failed file is not recorded and runs again.
 - `php backend/tests/schema-parity-test.php` (also in CI) checks that the baseline plus migrations equals `schema.sql`.

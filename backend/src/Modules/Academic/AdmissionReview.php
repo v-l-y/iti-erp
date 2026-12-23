@@ -39,6 +39,7 @@ final class AdmissionReview extends ApiModule
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
                     (st.user_id IS NOT NULL) AS has_user_login,
+                    EXISTS (SELECT 1 FROM users login_user WHERE login_user.id = st.user_id AND login_user.status = 'INVITED') AS login_pending,
                     EXISTS (SELECT 1 FROM student_qualifications q
                             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
                             JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id

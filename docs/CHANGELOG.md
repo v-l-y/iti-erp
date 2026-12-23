@@ -2,6 +2,15 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 23 December 2026 — Full review fixes
+
+- **Student login:** a login that was never activated can be sent a new activation link from the admission register ("Send activation link again"), also after the trainee's email was corrected. Before, an expired or lost link left the trainee without any way in.
+- **Waiver and payment at the same moment:** approving a waiver while a payment of the same account is being saved now uses the balance after that payment. Before, the waiver could go above what was still due.
+- **Issued certificate:** the Principal can correct a wrongly recorded number, date or remarks with a reason; the earlier values stay in the correction history. Needs migration `0003_certificate_corrections.php` (one new table).
+- **Class sign-in:** when many people sign in from one connection, a request waits up to 15 seconds for its turn and then says that the connection is busy (`LOGIN_BUSY`), instead of "Too many login attempts". The limits on wrong passwords are unchanged.
+- **Overview and student portal:** Available Seats counts planned and active batches only; the student no longer sees draft certificate details.
+- **Newer databases:** a new installation and Bulk Operations also work on MariaDB 10.7+ and MySQL 8, where `row_number` is a reserved word.
+
 ## 23 December 2026 — Keyboard, small-screen, slow-connection and simultaneous-work fixes
 
 - **Keyboard:** the first Tab stop of every workspace page is "Skip to main content". When a form closes, is discarded, is saved or is refused by the server, the focus goes back to the button that opened it or to the error message, and a focused control no longer hides under the top bar.

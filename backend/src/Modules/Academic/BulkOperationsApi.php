@@ -73,7 +73,7 @@ final class BulkOperationsApi extends ApiModule
              WHERE i.bulk_operation_id = ?
                AND (i.status = 'PENDING' OR (i.status = 'PROCESSING'
                  AND (i.processed_at IS NULL OR i.processed_at < UTC_TIMESTAMP() - INTERVAL " . self::BULK_STALE_MINUTES . " MINUTE)))
-             ORDER BY i.row_number"
+             ORDER BY i.`row_number`"
         );
         $itemsStmt->execute([$instituteId, $operationId]);
         $items = $itemsStmt->fetchAll();
@@ -165,7 +165,7 @@ final class BulkOperationsApi extends ApiModule
         }
 
         $errors = [];
-        $errorStmt = $this->db->prepare("SELECT row_number, error_message FROM bulk_operation_items WHERE bulk_operation_id = ? AND status = 'FAILED' ORDER BY row_number");
+        $errorStmt = $this->db->prepare("SELECT `row_number`, error_message FROM bulk_operation_items WHERE bulk_operation_id = ? AND status = 'FAILED' ORDER BY `row_number`");
         $errorStmt->execute([$operationId]);
         foreach ($errorStmt->fetchAll() as $row) {
             $errors[] = "Row {$row['row_number']}: " . (string) $row['error_message'];
@@ -270,7 +270,7 @@ final class BulkOperationsApi extends ApiModule
         $params = [$operationId];
         if ($status) { $where[] = 'i.status = ?'; $params[] = $status; }
         
-        $sql = "SELECT i.* FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE " . implode(' AND ', $where) . " ORDER BY i.row_number";
+        $sql = "SELECT i.* FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE " . implode(' AND ', $where) . " ORDER BY i.`row_number`";
         $stmt = $this->db->prepare($sql);
         $stmt->execute(array_merge([$instituteId], $params));
         $rows = array_map(static function (array $row): array {

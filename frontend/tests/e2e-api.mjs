@@ -8,7 +8,7 @@
  */
 
 import { createHash, randomBytes } from 'crypto';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertDisposableTestApi, runPermissionFixture } from './test-environment.mjs';
 
@@ -1378,6 +1378,64 @@ async function testExamCertificate() {
   assertStatus(dupIssue, 409, 'Duplicate NTC rejected');
   // Error code can be CERTIFICATE_EXISTS or CERTIFICATE_NUMBER_IN_USE
   assert(dupIssue.data?.error?.code === 'CERTIFICATE_EXISTS' || dupIssue.data?.error?.code === 'CERTIFICATE_NUMBER_IN_USE', 'Correct error code for duplicate NTC');
+
+  // The Principal corrects a wrongly typed issued number; the old details and the reason stay in history.
+  const certificatePath = `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate/corrections`;
+  const correct = (session, body) => withCsrf(session.cookie, session.csrf, certificatePath, body);
+  const issuedDetails = { certificate_number: uniqueNtc, issued_on: issueDateStr, remarks: 'Issued', reason: 'Typing mistake in the number' };
+  assertStatus(await correct(adminSession, { ...issuedDetails, certificate_number: `${uniqueNtc}A` }), 403, 'Administrator cannot correct an issued certificate');
+  assertStatus(await correct(principalSession, { ...issuedDetails, certificate_number: `${uniqueNtc}A`, reason: ' ' }), 422, 'Certificate correction needs a reason');
+  assertErrorCode(await correct(principalSession, issuedDetails), 'CERTIFICATE_UNCHANGED', 'Certificate correction without a change refused');
+  assertErrorCode(await correct(principalSession, { ...issuedDetails, issued_on: dayAfter(today, 30) }), 'CERTIFICATE_DATE_INVALID', 'Certificate correction to a future date refused');
+  assertErrorCode(await correct(principalSession, { ...issuedDetails, issued_on: dayAfter(resultDeclaredStr, -1) }), 'CERTIFICATE_DATE_INVALID', 'Certificate correction to a date before the results refused');
+  assertStatus(await correct(principalSession, { ...issuedDetails, certificate_number: `${uniqueNtc}A` }), 200, 'Correct an issued certificate number');
+  const corrected = (await req(`/api/institutes/${instituteId}/certificate-records`, { headers: { Cookie: principalSession.cookie } })).data.data
+    .find(row => Number(row.enrollment_id) === Number(enr.id));
+  assert(corrected?.issue_status === 'ISSUED' && corrected.certificate_number === `${uniqueNtc}A` && corrected.issued_on === issueDateStr, 'The register shows the corrected number, still ISSUED', JSON.stringify(corrected));
+  const certificateHistory = (await req(certificatePath, { headers: { Cookie: adminSession.cookie } })).data?.data;
+  assert(certificateHistory?.length === 1 && certificateHistory[0].before.certificate_number === uniqueNtc
+    && certificateHistory[0].after.certificate_number === `${uniqueNtc}A` && certificateHistory[0].reason === issuedDetails.reason,
+    'Correction history keeps the old and new details with the reason', JSON.stringify(certificateHistory));
+}
+
+// A waiver decision that waits behind a payment must use the balance after that payment, and seats of ended batches are not free.
+async function testBalanceRaceAndOpenSeats() {
+  console.log('\n=== WAIVER DURING A PAYMENT & OPEN SEATS ===');
+  const base = `/api/institutes/${instituteId}`;
+  const dueDate = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+  const read = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
+  const send = (path, body) => withCsrf(principalSession.cookie, principalSession.csrf, `${base}${path}`, body);
+  const account = async () => (await read('/fee-accounts?limit=100&offset=0&q=')).data.find(a => Number(a.enrollment_id) === Number(flowEnrollmentId));
+  const before = await account();
+  const share = (Number(before.balance) * 0.7).toFixed(2);
+  let left = Number(share);
+  const allocations = (await read(`/fee-accounts/${before.id}`)).data.charges
+    .map(charge => { const amount = Math.min(left, Number(charge.amount) - Number(charge.paid_amount) - Number(charge.waived_amount)); left -= Math.max(amount, 0); return { charge_id: charge.id, amount: amount.toFixed(2) }; })
+    .filter(item => Number(item.amount) > 0);
+  const waiver = await send('/fee-waivers', { fee_account_id: before.id, amount: share, reason: 'E2E race' });
+  assertStatus(waiver, 201, 'Request a waiver of most of the balance');
+  // Hold the account row so that the payment queues first and the approval behind it, as with two busy counters.
+  const holder = spawn(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('../../backend/tests/permission-fixtures.php', import.meta.url)), 'hold-fee-account', String(before.id)],
+    { env: { ...process.env, APP_ENV: 'testing', DB_NAME: process.env.TEST_DB_NAME } });
+  await new Promise((resolve, reject) => { holder.stdout.once('data', resolve); holder.once('error', reject); holder.once('exit', reject); });
+  const key = `race-${randomBytes(6).toString('hex')}`;
+  const payment = send(`/fee-accounts/${before.id}/payments`, { amount: share, payment_method: 'UPI', reference_number: key, idempotency_key: key,
+    next_due_date: dueDate, due_reason: 'E2E', allocations });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  const [paid, approved] = await Promise.all([payment, send(`/fee-waivers/${waiver.data.id}/decision`, { decision: 'APPROVED' })]);
+  assertStatus(paid, 201, 'The payment ahead of the approval is posted');
+  assertStatus(approved, 422, 'The approval behind it is refused, because the waiver is now above the balance');
+  assert(Math.abs(Number((await account()).balance) - (Number(before.balance) - Number(share))) < 0.001, 'The balance falls by the payment only', JSON.stringify(await account()));
+  assertStatus(await send(`/fee-waivers/${waiver.data.id}/decision`, { decision: 'REJECTED', decision_reason: 'E2E' }), 200, 'Reject the waiver that no longer fits');
+
+  const unused = (await read('/batches')).data.find(batch => ['PLANNED', 'ACTIVE'].includes(batch.status) && Number(batch.approved_admissions) === 0);
+  assertStatus(await send(`/batches/${unused?.id}/status`, { status: 'CANCELLED' }), 200, 'Cancel a batch without trainees');
+  const batches = (await read('/batches')).data, seats = (await read('/dashboard')).batches;
+  const open = batches.filter(batch => ['PLANNED', 'ACTIVE'].includes(batch.status));
+  assert(open.length < batches.length, 'The batch register still lists the cancelled batch');
+  assert(Number(seats.total_capacity) === open.reduce((sum, batch) => sum + Number(batch.seat_capacity), 0)
+    && Number(seats.total_occupied_seats) === open.reduce((sum, batch) => sum + Number(batch.occupied_seats), 0),
+    'The dashboard counts seats of planned and active batches only', JSON.stringify(seats));
 }
 
 async function testFees() {
@@ -1583,7 +1641,7 @@ async function testRegulatoryGates() {
     'DUPLICATE_QUALIFICATION', 'QUALIFICATION_ABOVE_HIGHEST', 'HIGHEST_QUALIFICATION_MISMATCH', 'HIGHEST_QUALIFICATION_NOT_RECORDED',
     'SUBJECT_RESULT_REQUIRED', 'APAAR_IN_USE', 'UID_IN_USE', 'MOBILE_IN_USE', 'EMAIL_IN_USE',
     'VALIDATION_FAILED', 'PASSWORD_POLICY_FAILED', 'PASSWORD_REUSE', 'PASSWORD_CHANGE_REQUIRED',
-    'LOGIN_RATE_LIMITED', 'CSRF_FAILED', 'UNAUTHENTICATED', 'INSTITUTE_ACCESS_DENIED',
+    'LOGIN_RATE_LIMITED', 'LOGIN_BUSY', 'CERTIFICATE_UNCHANGED', 'STUDENT_LOGIN_NOT_FOUND', 'STUDENT_LOGIN_ALREADY_ACTIVE', 'CSRF_FAILED', 'UNAUTHENTICATED', 'INSTITUTE_ACCESS_DENIED',
     'PRINCIPAL_REQUIRED', 'ADMINISTRATOR_ALREADY_ACTIVE', 'MEMBERSHIP_NOT_FOUND',
     'SELF_REVOCATION_DENIED', 'PRINCIPAL_REVOCATION_DENIED', 'FORBIDDEN', 'NOT_FOUND',
     'METHOD_NOT_ALLOWED', 'INTERNAL_ERROR', 'IDEMPOTENCY_CONFLICT', 'PAYMENT_CONFLICT',
@@ -1728,7 +1786,7 @@ async function run() {
     if (!only.length || only.some(name => name !== 'testIntakeDatesAndFeeBalance')) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

@@ -48,6 +48,9 @@ const studentLoginDialog = ref(false)
 const studentLoginSaving = ref(false)
 const studentLoginError = ref('')
 const studentLoginCreated = ref(false)
+// true = the login exists but was never activated, so only its activation link is sent again.
+const studentLoginResend = ref(false)
+let studentLoginRow = null
 const studentLoginForm = ref({ application_number: '', email: '', username: '' })
 
 function suggestedUsername(row) {
@@ -57,7 +60,9 @@ function suggestedUsername(row) {
     .replace(/^_+|_+$/g, '')
   return (/^[a-z0-9]/.test(base) ? base : `s_${base}`).slice(0, 50)
 }
-async function openStudentLogin(row) {
+async function openStudentLogin(row, resend = false) {
+  studentLoginResend.value = resend
+  studentLoginRow = row
   studentLoginError.value = ''
   studentLoginCreated.value = false
   let detail = row
@@ -79,19 +84,27 @@ async function openStudentLogin(row) {
 async function createStudentLogin() {
   studentLoginError.value = ''
   if (!studentLoginForm.value.email) {
-    studentLoginError.value = 'This trainee has no email address on record. Add the trainee email to the application before creating a student login.'
+    studentLoginError.value = 'This trainee has no email address on record. Add the trainee email to the application before sending the activation link.'
     return
   }
   studentLoginSaving.value = true
   try {
-    await apiMutate(`/api/institutes/${session.activeInstitute?.id}/student-users`, {
-      username: studentLoginForm.value.username.trim(),
-      application_number: studentLoginForm.value.application_number,
-      permissions: studentPermissionChoices.map(([code]) => code),
-    })
+    const endpoint = `/api/institutes/${session.activeInstitute?.id}/student-users`
+    const { application_number } = studentLoginForm.value
+    if (studentLoginResend.value) {
+      await apiMutate(`${endpoint}/resend-activation`, { application_number })
+    } else {
+      await apiMutate(endpoint, {
+        username: studentLoginForm.value.username.trim(),
+        application_number,
+        permissions: studentPermissionChoices.map(([code]) => code),
+      })
+    }
+    // The open list then offers "Send activation link again" for this trainee without a refresh.
+    Object.assign(studentLoginRow, { has_user_login: 1, login_pending: 1 })
     studentLoginCreated.value = true
   } catch (error) {
-    studentLoginError.value = error.message || 'The student login could not be created.'
+    studentLoginError.value = error.message || (studentLoginResend.value ? 'The activation link could not be sent.' : 'The student login could not be created.')
   } finally {
     studentLoginSaving.value = false
     focusLostToError()
@@ -171,6 +184,13 @@ const registerActions = [
     permission: 'student.accounts.manage',
     when: row => row.admission_status === 'APPROVED' && Number(row.has_user_login) === 0,
     run: row => openStudentLogin(row),
+  },
+  {
+    label: 'Send activation link again',
+    icon: 'pi pi-envelope',
+    permission: 'student.accounts.manage',
+    when: row => row.admission_status === 'APPROVED' && Number(row.login_pending) === 1,
+    run: row => openStudentLogin(row, true),
   },
   {
     label: 'DET / SIDH status',
@@ -665,9 +685,10 @@ const definition = {
 <template>
   <RecordDraft :definition="definition" />
 
-  <Dialog v-model:visible="studentLoginDialog" modal header="Create student login" :style="{ width: 'min(600px, 96vw)' }">
+  <Dialog v-model:visible="studentLoginDialog" :header="studentLoginResend ? 'Send activation link again' : 'Create student login'" modal :style="{ width: 'min(600px, 96vw)' }">
     <form v-if="!studentLoginCreated" class="flex flex-column gap-3" @submit.prevent="createStudentLogin">
-      <p class="mt-0 text-color-secondary">An activation link is emailed to the trainee's registered email address. The student login becomes active only after the trainee opens the link and sets a password.</p>
+      <p v-if="studentLoginResend" class="mt-0 text-color-secondary">This trainee has a login that was never activated. A new link, valid for 24 hours, is emailed to the registered email address; the earlier link stops working. The username does not change.</p>
+      <p v-else class="mt-0 text-color-secondary">An activation link is emailed to the trainee's registered email address. The student login becomes active only after the trainee opens the link and sets a password.</p>
       <div class="flex flex-column gap-2">
         <label for="student-login-application">Application number</label>
         <InputText id="student-login-application" :model-value="studentLoginForm.application_number" readonly />
@@ -675,9 +696,9 @@ const definition = {
       <div class="flex flex-column gap-2">
         <label for="student-login-email">Trainee email</label>
         <InputText id="student-login-email" :model-value="studentLoginForm.email" readonly />
-        <small v-if="!studentLoginForm.email" class="text-red-600">No email is recorded for this trainee. Add the trainee email to the application before creating a student login.</small>
+        <small v-if="!studentLoginForm.email" class="text-red-600">No email is recorded for this trainee. Add the trainee email to the application before sending the activation link.</small>
       </div>
-      <div class="flex flex-column gap-2">
+      <div v-if="!studentLoginResend" class="flex flex-column gap-2">
         <label for="student-login-username">Username</label>
         <InputText id="student-login-username" v-model="studentLoginForm.username" autocomplete="off" required minlength="3" maxlength="50" pattern="[A-Za-z0-9][A-Za-z0-9_]{2,49}" />
         <small class="text-color-secondary">Suggested from the application number; 3–50 letters, numbers or underscore.</small>
@@ -685,11 +706,11 @@ const definition = {
       <Message v-if="studentLoginError" severity="error" class="error-notice" :closable="false" role="alert">{{ studentLoginError }}</Message>
       <div class="flex justify-content-end gap-2">
         <Button label="Cancel" severity="secondary" type="button" @click="studentLoginDialog = false" />
-        <Button label="Create login" icon="pi pi-user-plus" type="submit" :loading="studentLoginSaving" :disabled="!studentLoginForm.email || studentLoginSaving" />
+        <Button :label="studentLoginResend ? 'Send link' : 'Create login'" :icon="studentLoginResend ? 'pi pi-envelope' : 'pi pi-user-plus'" type="submit" :loading="studentLoginSaving" :disabled="!studentLoginForm.email || studentLoginSaving" />
       </div>
     </form>
     <div v-else class="flex flex-column gap-3">
-      <Message severity="success" :closable="false" role="status">Activation link emailed to the trainee's registered email address. The student login becomes active only after the trainee opens the link and sets a password.</Message>
+      <Message severity="success" :closable="false" role="status">The activation link is being emailed to {{ studentLoginForm.email }} and works for 24 hours. The student login becomes active only after the trainee opens the link and sets a password. If it does not arrive or expires, use Send activation link again.</Message>
       <div class="flex justify-content-end">
         <Button label="Done" severity="secondary" @click="studentLoginDialog = false" />
       </div>

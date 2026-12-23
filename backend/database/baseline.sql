@@ -883,7 +883,7 @@ CREATE TABLE bulk_operations (
 CREATE TABLE bulk_operation_items (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     bulk_operation_id BIGINT UNSIGNED NOT NULL,
-    row_number INT UNSIGNED NOT NULL,
+    `row_number` INT UNSIGNED NOT NULL,
     input_data JSON NOT NULL,
     status ENUM('PENDING','PROCESSING','SUCCESS','FAILED','SKIPPED') NOT NULL DEFAULT 'PENDING',
     result_data JSON NULL,

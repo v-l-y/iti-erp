@@ -325,13 +325,15 @@ final class FeeWorkflowApi extends ApiModule
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if(!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
         $decisionReason=$this->decisionReason($body,$decision);
+        // Find the account before the transaction. A plain read inside it would fix the REPEATABLE READ snapshot before
+        // the account lock is granted, and a payment saved while this approval waits would be missing from the balance.
+        $lookup=$pdo->prepare('SELECT student_fee_account_id FROM fee_waivers WHERE id=? AND institute_id=?');
+        $lookup->execute([$waiverId,$instituteId]);$accountId=(int)$lookup->fetchColumn();
+        if($accountId<1)ApiResponse::error('WAIVER_NOT_PENDING','Waiver was not found or is not pending.',409);
         $pdo->beginTransaction();
         try{
             // Lock ordering: always take the fee account before the waiver, matching payment/adjustment
             // and reversal workflows so concurrent approval and payment cannot deadlock.
-            $lookup=$pdo->prepare('SELECT student_fee_account_id FROM fee_waivers WHERE id=? AND institute_id=?');
-            $lookup->execute([$waiverId,$instituteId]);$accountId=(int)$lookup->fetchColumn();
-            if($accountId<1){ $pdo->rollBack();ApiResponse::error('WAIVER_NOT_PENDING','Waiver was not found or is not pending.',409);}
             $postingAccount = $decision === 'APPROVED'
                 ? $this->lockPostingAccount($instituteId, $accountId)
                 : null;

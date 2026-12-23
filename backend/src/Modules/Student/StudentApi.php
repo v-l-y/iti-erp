@@ -166,9 +166,10 @@ final class StudentApi extends ApiModule
     {
         ['institute_id' => $instituteId, 'student_id' => $studentId] = $context ?? $this->getStudentContext($this->db, (int) $session['user_id']);
 
+        // Draft details (number, date, remarks) are the office's working notes; the trainee sees official issue details only.
         $stmt = $this->db->prepare("
-            SELECT c.id, c.certificate_type, c.issue_status, c.certificate_number,
-                   c.issued_on, c.remarks, c.draft_certificate_number, c.draft_issued_on,
+            SELECT c.id, c.certificate_type, c.issue_status, c.certificate_number, c.issued_on,
+                   CASE WHEN c.issue_status = 'ISSUED' THEN c.remarks ELSE NULL END AS remarks,
                    b.batch_code, t.trade_name
             FROM student_certificates c
             JOIN enrollments e ON e.id = c.enrollment_id AND e.institute_id = c.institute_id

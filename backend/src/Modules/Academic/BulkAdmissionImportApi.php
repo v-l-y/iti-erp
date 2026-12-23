@@ -180,7 +180,7 @@ final class BulkAdmissionImportApi extends ApiModule
             $stmt->execute([$instituteId, count($rows), $session['user_id']]);
             $operationId = (int) $this->db->lastInsertId();
             $itemStmt = $this->db->prepare(
-                "INSERT INTO bulk_operation_items (bulk_operation_id, row_number, input_data, status) VALUES (?, ?, ?, 'PENDING')"
+                "INSERT INTO bulk_operation_items (bulk_operation_id, `row_number`, input_data, status) VALUES (?, ?, ?, 'PENDING')"
             );
             foreach ($rows as $number => $row) {
                 // The Aadhaar number waits for processing encrypted, like the one on the trainee record.
