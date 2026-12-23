@@ -97,7 +97,7 @@ final class FeeReadApi extends ApiModule
     {
         $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,'fees.sensitive');
         $body=$this->validatedBody();$date=$body['next_due_date']??null;$reason=trim((string)($body['reason']??''));
-        if(($date!==null&&!DateValue::isValid($date))||$reason===''||strlen($reason)>500)ApiResponse::error('VALIDATION_FAILED','Due date and reason are invalid.',422);
+        if(($date!==null&&!DateValue::isValid($date))||$reason===''||Text::length($reason)>500)ApiResponse::error('VALIDATION_FAILED','Due date and reason are invalid.',422);
         $pdo=$this->db;$pdo->beginTransaction();
         try{
             $account=$pdo->prepare('SELECT next_due_date FROM student_fee_accounts WHERE id=? AND institute_id=? AND account_status=\'OPEN\' FOR UPDATE');
@@ -124,7 +124,7 @@ final class FeeReadApi extends ApiModule
         $this->security->csrfGuard($session);$this->authorizeInstitute($session,$instituteId,'fees.sensitive');
         $body=$action==='reopen'?$this->validatedBody():[];$date=$body['next_due_date']??null;$reason=trim((string)($body['reason']??''));
         if ($date === '') $date = null;
-        if($action==='reopen'&&(($date!==null&&(!is_string($date)||!DateValue::isValid($date)))||$reason===''||strlen($reason)>500))
+        if($action==='reopen'&&(($date!==null&&(!is_string($date)||!DateValue::isValid($date)))||$reason===''||Text::length($reason)>500))
             ApiResponse::error('VALIDATION_FAILED','Reopening needs a reason of up to 500 characters; a next due date is needed only when an outstanding balance remains.',422);
         $pdo=$this->db;$pdo->beginTransaction();
         try{
@@ -172,7 +172,7 @@ final class FeeReadApi extends ApiModule
         $body=$this->validatedBody();$drawerId=filter_var($body['drawer_id']??null,FILTER_VALIDATE_INT);
         $type=$body['movement_type']??'';$amount=Money::parseCents($body['amount']??null);
         $reason=trim((string)($body['reason']??''));
-        if(!$drawerId||!in_array($type,['ADJUSTMENT_IN','ADJUSTMENT_OUT'],true)||$amount===false||$amount<1||$reason===''||strlen($reason)>255)
+        if(!$drawerId||!in_array($type,['ADJUSTMENT_IN','ADJUSTMENT_OUT'],true)||$amount===false||$amount<1||$reason===''||Text::length($reason)>255)
             ApiResponse::error('VALIDATION_FAILED','Cash adjustment details and a reason of up to 255 characters are required.',422);
         $pdo=$this->db;
         $pdo->beginTransaction();
@@ -413,10 +413,11 @@ final class FeeReadApi extends ApiModule
         $pending->execute([$instituteId]);
         $overall['pending_structure'] = (int) $pending->fetchColumn();
 
-        // --- Collections by Month (last 12 months) ---
-        // payment_date is stored in UTC, 5:30 behind India: both the month and the 12-month window are India dates.
-        $cutoff = (new DateTimeImmutable('today', new DateTimeZone('Asia/Kolkata')))
-            ->modify('-12 months')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        // --- Collections by Month (this month and the 11 before it) ---
+        // payment_date is stored in UTC, 5:30 behind India: both the month and the window are India dates.
+        // The window starts on the first day of a month: a partly counted month would look like a poor collection.
+        $cutoff = (new DateTimeImmutable('first day of this month 00:00', new DateTimeZone('Asia/Kolkata')))
+            ->modify('-11 months')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $monthly = $pdo->prepare(
             "SELECT DATE_FORMAT(p.payment_date + INTERVAL 330 MINUTE, '%Y-%m') AS month,
                     COUNT(*) AS payment_count,

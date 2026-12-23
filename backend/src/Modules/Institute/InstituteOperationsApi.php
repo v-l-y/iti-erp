@@ -84,7 +84,7 @@ final class InstituteOperationsApi extends ApiModule
         $orderNumber = isset($body['affiliation_order_number'])
             ? trim((string) $body['affiliation_order_number']) : null;
         if (!$tradeId || !$unitNumber || $unitNumber < 1 || $unitNumber > 40
-            || ($orderNumber !== null && strlen($orderNumber) > 100)) {
+            || ($orderNumber !== null && Text::length($orderNumber) > 100)) {
             ApiResponse::error('VALIDATION_FAILED', 'Trade unit details do not match the schema.', 422);
         }
 
@@ -246,11 +246,11 @@ final class InstituteOperationsApi extends ApiModule
         $orderNumber = $hasOrderNumber && $orderValue !== null ? trim($orderValue) : null;
         $reason = trim($reasonValue);
         if (!in_array($status, ['PENDING', 'AFFILIATED', 'SUSPENDED', 'DEAFFILIATED'], true)
-            || ($orderNumber !== null && strlen($orderNumber) > 100)
+            || ($orderNumber !== null && Text::length($orderNumber) > 100)
             || ($status === 'AFFILIATED' && ($orderNumber === null || $orderNumber === ''))) {
             ApiResponse::error('VALIDATION_FAILED', 'A confirmed affiliation requires its official order number.', 422);
         }
-        if ($reason === '' || strlen($reason) > 500) {
+        if ($reason === '' || Text::length($reason) > 500) {
             ApiResponse::error('VALIDATION_FAILED', 'Give a reason (up to 500 characters) for the affiliation change.', 422);
         }
         $pdo = $this->db;

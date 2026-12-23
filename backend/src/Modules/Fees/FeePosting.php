@@ -133,7 +133,7 @@ final class FeePosting
         if ($idempotency === '' || strlen($idempotency) > 100
             || $amount === false || $amount < 1
             || !in_array($method, ['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER'], true)
-            || ($reference !== null && strlen($reference) > 100)
+            || ($reference !== null && Text::length($reference) > 100)
             || ($dueDate !== null && !DateValue::isValid($dueDate))
             || ($reason !== null && Text::length($reason) > 500)
             || ($paymentDateInput !== null && !DateValue::isValid($paymentDateInput))
@@ -181,7 +181,7 @@ final class FeePosting
         $receiptBookNumber = trim((string) ($body['receipt_book_number'] ?? ''));
         if ($receiptBookNumber === '') {
             $receiptBookNumber = null;
-        } elseif (strlen($receiptBookNumber) > 60) {
+        } elseif (Text::length($receiptBookNumber) > 60) {
             throw new FeePostingException('VALIDATION_FAILED', 'Receipt book number must be 60 characters or fewer.', 422);
         }
         $fingerprint = hash('sha256', json_encode([
@@ -560,7 +560,7 @@ final class FeePosting
     public function requestWaiver(int $instituteId, int $actorId, int $accountId, mixed $amountInput, string $reason): array
     {
         $amount = Money::parseCents($amountInput);
-        if (!$accountId || $amount === false || $amount < 1 || trim($reason) === '') {
+        if (!$accountId || $amount === false || $amount < 1 || trim($reason) === '' || Text::length($reason) > Text::MAX_REASON) {
             throw new FeePostingException('VALIDATION_FAILED', 'Waiver request is invalid.', 422);
         }
         $pdo = $this->db;
@@ -603,7 +603,7 @@ final class FeePosting
         $reference = $reference !== null && trim($reference) !== '' ? trim($reference) : null;
         if (!$accountId || $amount === false || $amount < 1
             || !in_array($method, ['CASH','UPI','BANK_TRANSFER','OTHER'], true)
-            || trim($reason) === '' || ($reference !== null && strlen($reference) > 100)) {
+            || trim($reason) === '' || Text::length($reason) > Text::MAX_REASON || ($reference !== null && Text::length($reference) > 100)) {
             throw new FeePostingException('VALIDATION_FAILED', 'Refund request is invalid.', 422);
         }
         $pdo = $this->db;

@@ -37,6 +37,22 @@ try {
         exit(0);
     }
 
+    if ($action === 'add-old-login-attempt') {
+        $identifier = strtolower(trim((string) ($argv[2] ?? '')));
+        $days = filter_var($argv[3] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 1000]]);
+        $hmacKey = ApiConfig::get('AUTH_HMAC_KEY');
+        if ($identifier === '' || $days === false || $hmacKey === null || strlen($hmacKey) < 32) {
+            throw new InvalidArgumentException('A valid identifier, age in days and AUTH_HMAC_KEY are required.');
+        }
+        $insert = $pdo->prepare(
+            "INSERT INTO auth_login_attempts (normalized_identifier_hash, attempted_at, outcome)
+             VALUES (?, UTC_TIMESTAMP(6) - INTERVAL {$days} DAY, 'BAD_CREDENTIALS')"
+        );
+        $insert->execute([hash_hmac('sha256', $identifier, $hmacKey, true)]);
+        echo json_encode(['added' => $insert->rowCount()], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
     if ($action === 'expire-session') {
         $token = (string) ($argv[2] ?? '');
         if (strlen($token) < 40 || strlen($token) > 128) {

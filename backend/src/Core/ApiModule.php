@@ -69,7 +69,7 @@ abstract class ApiModule
         $limit = filter_var($limitParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
         $offset = filter_var($this->request->query('offset', '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         $search = $this->request->query('q', '');
-        if ($limit === false || $offset === false || !is_string($search) || strlen($search) > 100) {
+        if ($limit === false || $offset === false || !is_string($search) || Text::length($search) > 100) {
             ApiResponse::error('VALIDATION_FAILED', 'Use limit 1-100, a non-negative offset and a search of up to 100 characters.', 422);
         }
         $search = trim($search);

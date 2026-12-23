@@ -137,7 +137,7 @@ final class ExaminationApi extends ApiModule
         $relaxation = isset($body['attendance_relaxation_reason']) ? trim((string) $body['attendance_relaxation_reason']) : '';
         $relaxation = $relaxation === '' ? null : $relaxation;
         if (($attendance !== null && (!is_numeric($attendance) || (float) $attendance < 0 || (float) $attendance > 100))
-            || ($relaxation !== null && strlen($relaxation) > 255)) {
+            || ($relaxation !== null && Text::length($relaxation) > 255)) {
             ApiResponse::error('VALIDATION_FAILED', 'Attendance must be a percentage from 0 to 100.', 422);
         }
         $courseYear = filter_var($body['course_year'] ?? null, FILTER_VALIDATE_INT);
@@ -145,7 +145,7 @@ final class ExaminationApi extends ApiModule
         $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
         $subjects = $body['subjects'] ?? null;
         if (!in_array($courseYear, [1,2], true) || !DateValue::isValid($examDate)
-            || ($remarks !== null && strlen($remarks) > 500) || !is_array($subjects) || count($subjects) < 1) {
+            || ($remarks !== null && Text::length($remarks) > 500) || !is_array($subjects) || count($subjects) < 1) {
             ApiResponse::error('VALIDATION_FAILED', 'Exam attempt details are invalid.', 422);
         }
         // The ERP records declared official AITT outcomes only; undeclared (PENDING) attempts are not stored.
@@ -161,7 +161,7 @@ final class ExaminationApi extends ApiModule
         $subjectNames = [];
         foreach ($subjects as $subject) {
             if (!is_array($subject) || !isset($subject['subject_name']) || !is_string($subject['subject_name'])
-                || trim($subject['subject_name']) === '' || strlen($subject['subject_name']) > 150
+                || trim($subject['subject_name']) === '' || Text::length($subject['subject_name']) > 150
                 || !in_array($subject['result_status'] ?? null, ['PASS','FAIL','ABSENT'], true)) {
                 ApiResponse::error('VALIDATION_FAILED', 'Each subject needs a declared result: PASS, FAIL or ABSENT.', 422);
             }
@@ -356,13 +356,14 @@ final class ExaminationApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'examination.correct');
+        $this->security->requireStepUp($session);
         $body = $this->validatedBody();
         $reason = trim((string) ($body['reason'] ?? ''));
         $status = $body['result_status'] ?? '';
         $declared = $body['result_declared_on'] ?? null;
         $maximum = $body['maximum_marks'] ?? null;
         $marks = $body['marks_obtained'] ?? null;
-        if ($reason === '' || strlen($reason) > 500
+        if ($reason === '' || Text::length($reason) > 500
             || !in_array($status, ['PASS','FAIL','ABSENT'], true)
             || !$this->validMarks($maximum)
             || !$this->validMarks($marks)
@@ -507,7 +508,7 @@ final class ExaminationApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'examination.manage');
         $body = $this->validatedBody();
         $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
-        if ($remarks !== null && strlen($remarks) > 500) ApiResponse::error('VALIDATION_FAILED', 'Certificate remarks are too long.', 422);
+        if ($remarks !== null && Text::length($remarks) > 500) ApiResponse::error('VALIDATION_FAILED', 'Certificate remarks are too long.', 422);
         $number = trim((string) ($body['certificate_number'] ?? ''));
         $date = $body['issued_on'] ?? null;
         if ($date !== null && DateValue::isValid($date)
@@ -515,7 +516,7 @@ final class ExaminationApi extends ApiModule
             ApiResponse::error('CERTIFICATE_DATE_INVALID', 'The certificate issue date cannot be in the future.', 422,
                 ['fields' => ['issued_on' => 'The certificate issue date cannot be in the future.']]);
         }
-        if (strlen($number) > 100 || ($date !== null && !DateValue::isValid($date))) {
+        if (Text::length($number) > 100 || ($date !== null && !DateValue::isValid($date))) {
             ApiResponse::error('VALIDATION_FAILED', 'Draft certificate details are invalid.', 422);
         }
         $pdo = $this->db;
@@ -713,7 +714,7 @@ final class ExaminationApi extends ApiModule
         $number = trim((string) ($body['certificate_number'] ?? ''));
         $date = $body['issued_on'] ?? '';
         $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
-        if ($number === '' || strlen($number) > 100) {
+        if ($number === '' || Text::length($number) > 100) {
             ApiResponse::error('VALIDATION_FAILED', 'Enter the certificate number (up to 100 characters).', 422,
                 ['fields' => ['certificate_number' => 'Enter the certificate number (up to 100 characters).']]);
         }
@@ -724,7 +725,7 @@ final class ExaminationApi extends ApiModule
             ApiResponse::error('CERTIFICATE_DATE_INVALID', 'The certificate issue date cannot be in the future.', 422,
                 ['fields' => ['issued_on' => 'The certificate issue date cannot be in the future.']]);
         }
-        if ($remarks !== null && strlen($remarks) > 500) {
+        if ($remarks !== null && Text::length($remarks) > 500) {
             ApiResponse::error('VALIDATION_FAILED', 'Certificate remarks are too long (500 characters at most).', 422);
         }
         return ['number' => $number, 'date' => $date, 'remarks' => $remarks === '' ? null : $remarks];

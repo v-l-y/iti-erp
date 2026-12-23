@@ -342,6 +342,9 @@ Leave this first institute in place only if its data is real.
 3. Do the monthly restore test from section 5 into a second, empty database created in hPanel. Never restore
    into the live one.
 
+4. Optional, a few times a year: `php ~/domains/<domain>/api/bin/clean-sign-in-records.php` counts sign-in attempts
+   and ended sessions older than 180 days; with `--apply` it deletes them. The audit log is not touched.
+
 **Upgrading later:**
 
 1. Take a backup.

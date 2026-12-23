@@ -451,6 +451,13 @@ final class AuthApi extends ApiModule
         }
         $userId = (int) $session['user_id'];
         $pdo = $this->db;
+        // One confirmation per user at a time, so parallel requests cannot all pass the count below before any
+        // failure is recorded. The lock ends with the request's own database connection.
+        $lock = $pdo->prepare('SELECT GET_LOCK(?, 10)');
+        $lock->execute(['iti-step-up:' . $userId]);
+        if ((int) $lock->fetchColumn() !== 1) {
+            ApiResponse::error('STEP_UP_RATE_LIMITED', 'Too many confirmation attempts. Try again later.', 429);
+        }
         $recentFailures = $pdo->prepare(
             "SELECT COUNT(*) FROM auth_audit_logs
              WHERE target_user_id = ? AND event_code = 'STEP_UP' AND outcome = 'DENIED'

@@ -702,7 +702,7 @@ final class MembershipApi extends ApiModule
         $this->security->requireStepUp($session);
         $body = $this->validatedBody();
         $reason = trim((string)($body['reason'] ?? ''));
-        if ($reason === '' || strlen($reason) > 100) ApiResponse::error('VALIDATION_FAILED','Enter a reason of 100 characters or fewer.',422);
+        if ($reason === '' || Text::length($reason) > 100) ApiResponse::error('VALIDATION_FAILED','Enter a reason of 100 characters or fewer.',422);
 
         $pdo = $this->db;
         $pdo->beginTransaction();

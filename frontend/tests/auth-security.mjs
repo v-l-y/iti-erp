@@ -4,7 +4,8 @@
  * Requires: a disposable test API and database (see tests/README.md).
  *
  * Covers origin checks, CSRF token guards, expired and logged-out sessions,
- * invitation/reset token replay, expired tokens, session revocation on password reset, and the login limits.
+ * invitation/reset token replay, expired tokens, session revocation on password reset, the login and password
+ * confirmation limits, and the cleanup of old sign-in records.
  */
 
 import { randomBytes } from 'node:crypto';
@@ -18,6 +19,7 @@ const PRINCIPAL_EMAIL = process.env.TEST_PRINCIPAL_EMAIL;
 const PRINCIPAL_PASSWORD = process.env.TEST_PRINCIPAL_PASSWORD;
 
 const invitePrincipalScript = fileURLToPath(new URL('../../backend/bin/invite-principal.php', import.meta.url));
+const cleanSignInScript = fileURLToPath(new URL('../../backend/bin/clean-sign-in-records.php', import.meta.url));
 const issueResetScript = fileURLToPath(new URL('../../backend/bin/issue-password-reset.php', import.meta.url));
 
 const results = { passed: 0, failed: 0, errors: [] };
@@ -357,6 +359,38 @@ async function testLoginLimits() {
   }
 }
 
+async function testStepUpLimit() {
+  console.log('\n--- Password Confirmation Limit Holds for Parallel Requests ---');
+  const account = await activatedAccount('stepup');
+  const signedIn = await tryLogin(account.email, account.password);
+  const cookie = sessionCookie(signedIn);
+  const csrf = await getCsrf(cookie);
+  const confirm = password => req('/api/auth/step-up', { method: 'POST', headers: { Cookie: cookie }, csrf, body: JSON.stringify({ password }) });
+  assertStatus(await confirm(account.password), 200, 'Correct password confirms');
+  const answers = await Promise.all(Array.from({ length: 20 }, (_, i) => confirm(`WrongConfirm${i}xyz!`)));
+  const checked = answers.filter(answer => answer.status === 401).length;
+  assert(checked === 5 && answers.length - checked === answers.filter(answer => answer.status === 429).length,
+    'Only 5 of 20 parallel wrong passwords are checked', `checked ${checked}`);
+  runPermissionFixture('clear-login-attempts', account.email);
+}
+
+function testSignInCleanup() {
+  console.log('\n--- Old Sign-in Records Can Be Deleted ---');
+  const clean = (...args) => {
+    const result = spawnSync(process.env.PHP_BINARY || 'php', [cleanSignInScript, ...args], {
+      encoding: 'utf8', env: { ...process.env, APP_ENV: 'testing', DB_NAME: process.env.TEST_DB_NAME },
+    });
+    if (result.status !== 0) throw new Error((result.stderr || '').trim() || 'The cleanup tool failed.');
+    return JSON.parse(result.stdout);
+  };
+  runPermissionFixture('add-old-login-attempt', 'recent', '100');
+  runPermissionFixture('add-old-login-attempt', 'old', '200');
+  assert(clean().auth_login_attempts === 1, 'Preview counts only attempts older than 180 days');
+  assert(clean().auth_login_attempts === 1, 'Preview deletes nothing');
+  assert(clean('--apply').auth_login_attempts === 1 && clean().auth_login_attempts === 0, 'Old attempts are deleted');
+  assert(runPermissionFixture('clear-login-attempts', 'recent').deleted === 1, 'An attempt within the 90-day look-back is kept');
+}
+
 async function run() {
   console.log('╔═══════════════════════════════════════════════════════════╗');
   console.log('║  ITI ERP — Authentication Security Negative Tests         ║');
@@ -375,6 +409,8 @@ async function run() {
     const account = await testInvitationTokens();
     await testPasswordResetTokens(account);
     await testLoginLimits();
+    await testStepUpLimit();
+    testSignInCleanup();
   } catch (error) {
     console.error('\n✗ FATAL:', error.message);
     results.failed++;

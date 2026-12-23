@@ -35,9 +35,9 @@ final class InstituteSetupApi extends ApiModule
         if ($misCode !== '' && !preg_match('/^[A-Z0-9]{1,30}$/', $misCode)) {
             ApiResponse::error('VALIDATION_FAILED', 'The ITI MIS code uses only letters A-Z and digits 0-9, up to 30 characters.', 422);
         }
-        if ($name === '' || strlen($name) > 200 || $misCode === ''
-            || $address === '' || strlen($address) > 255 || $village === '' || strlen($village) > 150
-            || ($block !== null && strlen($block) > 150) || $district === '' || strlen($district) > 100
+        if ($name === '' || Text::length($name) > 200 || $misCode === ''
+            || $address === '' || Text::length($address) > 255 || $village === '' || Text::length($village) > 150
+            || ($block !== null && Text::length($block) > 150) || $district === '' || Text::length($district) > 100
             || !preg_match('/^[0-9]{6}$/', $pin)
             || ($phone !== null && ($phone === '' || strlen($phone) > 15))
             || ($email !== null && ($email === '' || strlen($email) > 191 || !filter_var($email, FILTER_VALIDATE_EMAIL)))) {

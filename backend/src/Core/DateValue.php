@@ -5,7 +5,7 @@ final class DateValue
 {
     public static function isValid(mixed $value): bool
     {
-        if (!is_string($value)) {
+        if (!is_string($value) || str_contains($value, "\0")) {
             return false;
         }
         $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
