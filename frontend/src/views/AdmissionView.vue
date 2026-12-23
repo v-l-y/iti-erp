@@ -605,7 +605,6 @@ const definition = {
       id: 'enrollment',
       serverPaging: true,
       columns: [
-        'id',
         'full_name',
         'prn',
         'state_registration_number',

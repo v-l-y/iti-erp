@@ -222,13 +222,13 @@ async function processQueued(operationId) {
 }
 
 async function cancelOperation(operation) {
-  if (previewMode.value || !window.confirm(`Cancel operation ${operation.id}? None of its ${operation.total_records} row(s) will be processed.`)) return
+  if (previewMode.value || !window.confirm(`Cancel ${codeLabel(operation.operation_type)} created ${formatIst(operation.created_at)}? None of its ${operation.total_records} row(s) will be processed.`)) return
   try {
     loading.value = true
     error.value = ''
     success.value = ''
     await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/operations/${operation.id}/cancel`, {})
-    success.value = `Operation ${operation.id} cancelled. Nothing was posted.`
+    success.value = `${codeLabel(operation.operation_type)} created ${formatIst(operation.created_at)} cancelled. Nothing was posted.`
   } catch (e) {
     error.value = e.message || 'Could not cancel the operation'
   } finally {
@@ -354,7 +354,6 @@ onMounted(() => {
         </div>
         <Message v-else-if="historyError" severity="error" class="error-notice" :closable="false">{{ historyError }}</Message>
         <DataTable v-else :value="operations" responsive-layout="scroll" sort-field="created_at" :sort-order="-1">
-          <Column field="id" header="ID" :sortable="true" style="width: 80px" />
           <Column field="operation_type" header="Type" :sortable="true" style="width: 180px">
             <template #body="{ data }">{{ codeLabel(data.operation_type) }}</template>
           </Column>
@@ -390,7 +389,7 @@ onMounted(() => {
         </DataTable>
 
         <div v-if="selectedOperation" class="mt-4 flex flex-column gap-2">
-          <h3 class="m-0 text-lg font-bold">Rows of operation #{{ selectedOperation.id }} - {{ codeLabel(selectedOperation.operation_type) }}</h3>
+          <h3 class="m-0 text-lg font-bold">Rows of {{ codeLabel(selectedOperation.operation_type) }} created {{ formatIst(selectedOperation.created_at) }}</h3>
           <div v-if="itemsLoading" class="flex justify-content-center py-4">
             <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading items"></i>
           </div>

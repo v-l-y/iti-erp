@@ -216,7 +216,6 @@ function goToPage(event) {
           </div>
 
           <DataTable :value="data.audit_logs" responsive-layout="scroll" :loading="loading" :lazy="true" :first="tableFirst" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[50, 100, 200]" @page="goToPage">
-            <Column field="id" header="ID" :sortable="true" style="width: 80px" />
             <Column field="event_code" header="Event" :sortable="true" style="width: 280px">
               <template #body="{ data }"><span class="font-mono text-sm text-color-secondary">{{ eventCodeLabels[data.event_code] || data.event_code }}</span></template>
             </Column>
