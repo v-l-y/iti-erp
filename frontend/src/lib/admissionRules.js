@@ -468,6 +468,9 @@ function qualificationError(values, birthDate) {
     if (String(row.roll_code || '').trim().length > 20) return qualificationErrorFor(index, row, 'Roll code: 20 characters or fewer.')
     if (String(row.roll_number || '').trim().length > 50) return qualificationErrorFor(index, row, 'Roll number: 50 characters or fewer.')
     const firstYear = birthYear + (levelMinimumAge[row.qualification_level] ?? 8)
+    if (firstYear > lastYear) {
+      return qualificationErrorFor(index, row, 'Check the date of birth. The applicant is too young for this examination.')
+    }
     if (row.passing_year < firstYear || row.passing_year > lastYear) {
       return qualificationErrorFor(index, row, `Passing year must be between ${firstYear} and ${lastYear}.`)
     }

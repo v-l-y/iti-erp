@@ -276,6 +276,7 @@ const PATTERNS = [
   }],
   [/^(8th|10th|12th|Diploma|Graduate and Above|Other): (.+)$/, m => (TEXTS[m[2]] || patternHindi(m[2])) && `${OPTIONS[m[1]] || m[1]}: ${TEXTS[m[2]] || patternHindi(m[2])}`],
   [/^Trainee must be older than 14 on (.+)\.$/, m => `${m[1]} को उम्र 14 वर्ष से ज़्यादा होनी चाहिए।`],
+  [/^Check the date of birth\. The applicant is too young for this examination\.$/, () => 'जन्म तिथि जाँचें। इस परीक्षा के लिए आवेदक की उम्र कम है।'],
   [/^Passing year must be between (\d+) and (\d+)\.$/, m => `पास होने का वर्ष ${m[1]} से ${m[2]} के बीच होना चाहिए।`],
   [/^(.+) is above the highest qualification; correct either\.$/, m => `${OPTIONS[m[1]] || m[1]} सबसे ऊँची योग्यता से ऊपर है; किसी एक को सुधारें।`],
   [/^(.+) needs Science and Mathematics passed; (.+) not passed in this qualification\.$/, m => `${tradeSubject(m[1])} के लिए गणित और विज्ञान दोनों में पास होना ज़रूरी है।`],

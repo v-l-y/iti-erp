@@ -150,6 +150,10 @@ const supplementaryPapers = computed(() => {
     .filter(item => last && Number(item.exam_attempt_id) === Number(last.id) && ['FAIL', 'ABSENT'].includes(item.result_status))
     .map(item => item.subject_name)
 })
+// DGT examines each course year on its own, so a Year 2 result is accepted before Year 1 is passed; the NTC needs both.
+const firstYearPending = computed(() => Number(form.course_year) === 2
+  && examHistory.value.enrollmentId === Number(form.enrollment_id)
+  && !examHistory.value.attempts.some(item => Number(item.course_year) === 1 && item.result_status === 'PASS'))
 let historyVersion = 0
 watch(() => [form.enrollment_id, form.course_year], async () => {
   const version = ++historyVersion
@@ -529,6 +533,7 @@ async function submit() {
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="course-year">Course year</label>
             <Select input-id="course-year" aria-label="Course year" v-model="form.course_year" :options="courseYearOptions.map(year => ({ label: `Year ${year}`, value: year }))" option-label="label" option-value="value" />
+            <small v-if="firstYearPending" class="text-orange-700" role="status">Year 1 has no pass result here. The course cannot be completed until both years are passed.</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="exam-date">AITT exam date <span class="text-red-500">*</span></label>
@@ -544,6 +549,7 @@ async function submit() {
             <label for="exam-relaxation">Principal's attendance relaxation</label>
             <InputText id="exam-relaxation" v-model="form.attendance_relaxation_reason" />
             <small class="text-color-secondary">Only the Principal can record this (MSDE order dated 05.07.2017).</small>
+            <small v-if="form.attendance_percentage < 50" class="text-orange-700" role="status">Below 50%, DGT does not take a trainee even in the supplementary exam (order dated 02.12.2026). Check the result on SIDH first.</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="exam-overall">Overall result</label>
@@ -593,6 +599,7 @@ async function submit() {
             <label for="certificate-enrollment">Enrollment <span class="text-red-500">*</span></label>
             <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee" />
             <small v-if="feeDue && dialogMode !== 'issued'" class="text-orange-700" role="status">{{ feeDue }}</small>
+            <small v-if="dialogMode === 'issue'" class="text-color-secondary">DGT gives the marksheet and certificate only after the trainee's OJT / project work marks are entered on SIDH.</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="certificate-number">Certificate number <span v-if="officialDetails" class="text-red-500">*</span></label>

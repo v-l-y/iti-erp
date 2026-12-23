@@ -79,8 +79,11 @@ final class AdmissionQualifications
             }
             if (is_string($level) && isset(self::QUALIFICATION_MIN_AGE[$level]) && $passing !== false
                 && $passing < (int) substr($dob, 0, 4) + self::QUALIFICATION_MIN_AGE[$level]) {
-                $text = self::QUALIFICATION_LABEL[$level] . ': Passing year must be between ' . ((int) substr($dob, 0, 4) + self::QUALIFICATION_MIN_AGE[$level])
-                    . ' and ' . ($year + (int) ($resultType === 'APPEARING')) . '.';
+                $firstYear = (int) substr($dob, 0, 4) + self::QUALIFICATION_MIN_AGE[$level];
+                $lastYear = $year + (int) ($resultType === 'APPEARING');
+                $text = self::QUALIFICATION_LABEL[$level] . ': ' . ($firstYear > $lastYear
+                    ? 'Check the date of birth. The applicant is too young for this examination.'
+                    : "Passing year must be between {$firstYear} and {$lastYear}.");
                 ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['qualifications' => $text]]);
             }
             if ($resultType === 'MARKS' && $total === null) {

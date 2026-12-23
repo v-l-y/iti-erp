@@ -6,6 +6,8 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 - **Record attempt:** an engineering trade no longer needs separate Workshop Calculation and Science and Engineering Drawing results. DGT examines both inside the Trade Theory paper (AITT guidelines July 2025 and July 2026), so a real result could not be entered before. Both papers can still be added for older admission years.
 - **Student portal:** a trainee who has finished or left the course sees that status with the batch and trade, not "No active enrollment".
+- **Reminders from DGT orders:** the certificate issue form says that OJT / project work marks must be on SIDH first. The exam form warns when the Principal relaxes attendance below 50%, and when a Year 2 result is entered while Year 1 is not passed. None of them refuses the entry.
+- **Admission form and import:** a date of birth too recent for the qualification asks to check the date of birth. Before, it named an impossible range such as "between 2028 and 2026".
 
 ## 23 December 2026 — Hindi text limits, whole months in the Fee Report and smaller fixes
 
