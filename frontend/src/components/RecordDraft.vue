@@ -778,7 +778,7 @@ async function submitActionDueDate() {
           v-for="item in menuSections"
           :key="item.id"
           type="button"
-          :class="['section-button', 'w-full', { selected: section.id === item.id }]"
+          :class="['section-button', 'w-full', 'justify-content-start', 'text-left', { selected: section.id === item.id }]"
           :label="item.label"
           icon="pi pi-folder"
           :severity="section.id === item.id ? 'primary' : 'secondary'"

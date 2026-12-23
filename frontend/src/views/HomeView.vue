@@ -156,7 +156,7 @@ function go(path) {
     <Message v-if="!previewMode && session.firstSetupAvailable && !session.institutes.length" severity="success" :closable="false" class="mb-4">
       <span class="flex flex-column md:flex-row md:align-items-center gap-2">
         <span><strong>Set up your institute.</strong> Your account is authorised to create its first institute; enter its official details to start.</span>
-        <Button label="Start institute setup" size="small" @click="go('/institute')" />
+        <Button label="Start institute setup" size="small" class="flex-shrink-0" @click="go('/institute')" />
       </span>
     </Message>
 
