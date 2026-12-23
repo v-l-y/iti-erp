@@ -482,7 +482,7 @@ final class AcademicAdmissionApi extends ApiModule
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
-             WHERE cy.institute_id = ? ORDER BY b.batch_code, cy.course_year"
+             WHERE cy.institute_id = ? ORDER BY ai.training_start_date DESC, t.trade_name, b.batch_code, cy.course_year"
         );
         $stmt->execute([$instituteId]);
         ApiResponse::json(['data' => $stmt->fetchAll()]);
