@@ -133,7 +133,7 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
             <label :for="`bulk-trainee-${row.key}`">Trainee *</label>
             <Select v-model="row.account" :input-id="`bulk-trainee-${row.key}`" :options="row.choices" option-label="label" data-key="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus
               :empty-message="kind === 'refund' ? 'No trainee has credit to return' : 'No trainee has a fee balance'"
-              placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found'" fluid @show="search(row)" @filter="event => searchSoon(row, event.value)" />
+              placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found'" fluid @before-show="search(row)" @filter="event => searchSoon(row, event.value)" />
             <small v-if="fieldError(index, 'account')" class="text-red-500">{{ fieldError(index, 'account') }}</small>
             <small v-else-if="row.account" class="text-color-secondary">{{ row.account.batch_code }}<template v-if="kind === 'payment'"> · due {{ row.account.next_due_date || 'date not set' }}</template></small>
           </div>

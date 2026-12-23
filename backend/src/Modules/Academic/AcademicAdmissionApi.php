@@ -505,13 +505,14 @@ final class AcademicAdmissionApi extends ApiModule
         }
 
         $pdo = $this->db;
+        $findBatch = $pdo->prepare('SELECT batch_id FROM batch_course_years WHERE id=? AND institute_id=?');
+        $findBatch->execute([$courseYearId,$instituteId]);
+        $batchId = $findBatch->fetchColumn();
         $pdo->beginTransaction();
         try {
-            $findBatch = $pdo->prepare('SELECT batch_id FROM batch_course_years WHERE id=? AND institute_id=?');
-            $findBatch->execute([$courseYearId,$instituteId]);
-            $batchId = $findBatch->fetchColumn();
+            // The batch and its ITSU are locked before the first plain read, so the overlap check sees the latest dates.
             if ($batchId !== false) {
-                $lock = $pdo->prepare('SELECT id FROM batches WHERE id=? AND institute_id=? FOR UPDATE');
+                $lock = $pdo->prepare('SELECT b.id FROM batches b JOIN itsu_register g ON g.id=b.itsu_register_id AND g.institute_id=b.institute_id WHERE b.id=? AND b.institute_id=? FOR UPDATE');
                 $lock->execute([$batchId,$instituteId]);
             }
             $query = $pdo->prepare(

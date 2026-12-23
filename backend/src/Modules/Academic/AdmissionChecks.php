@@ -8,7 +8,11 @@ final class AdmissionChecks
     {
     }
 
-    /** Serialize occupancy checks on the physical unit/shift. Unknown year dates reserve it conservatively. */
+    /**
+     * Serialize occupancy checks on the physical unit/shift. Unknown year dates reserve it conservatively.
+     * The other batches are read without a lock: every change to a batch or its course years holds the ITSU row too, and
+     * locking them here deadlocks with an admission to one of those batches that is already waiting for the ITSU row.
+     */
     public function requireFreeItsu(int $instituteId, int $batchId): void
     {
         $lock = $this->db->prepare('SELECT g.id FROM itsu_register g JOIN batches b ON b.itsu_register_id=g.id AND b.institute_id=g.institute_id WHERE b.id=? AND b.institute_id=? FOR UPDATE');
@@ -22,7 +26,7 @@ final class AdmissionChecks
             JOIN batch_course_years op ON op.batch_id=other.id AND op.institute_id=other.institute_id
             WHERE candidate.id=? AND candidate.institute_id=? AND candidate.status IN ('PLANNED','ACTIVE')
               AND COALESCE(cp.training_start_date,ci.training_start_date)<=COALESCE(op.expected_end_date,'9999-12-31')
-              AND COALESCE(op.training_start_date,oi.training_start_date)<=COALESCE(cp.expected_end_date,'9999-12-31') LIMIT 1 FOR UPDATE");
+              AND COALESCE(op.training_start_date,oi.training_start_date)<=COALESCE(cp.expected_end_date,'9999-12-31') LIMIT 1");
         $query->execute([$batchId,$instituteId]);
         if ($query->fetchColumn()) ApiResponse::error('ITSU_OCCUPIED','This ITSU has an overlapping batch. Use another unit/shift or resolve its course-year dates.',409);
     }

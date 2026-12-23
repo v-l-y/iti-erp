@@ -11,6 +11,11 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Layout:** the section menu inside Fees and Admission is aligned to the left, and the "Start institute setup" button is no longer cut off on a narrow screen.
 - **Dashboard:** a user whose access was revoked is told to ask the Principal for access, not to select an institute.
 - **Exam and Certificate:** Cancel, X or Escape asks before it closes a form with unsaved input, as the admission form does.
+- **Two admissions at the same time:** saving, importing or approving admissions for two batches of the same ITSU at one moment no longer makes one of them fail.
+- **Exam and Certificate forms:** the trainee list has a search box.
+- **Batch payments:** a name typed while the trainee list is still opening is searched. Before, the list could stay empty.
+- **Receipts:** the register shows the trainee's name, the amount and the payment reference.
+- **Audit report:** student portal views, bulk operations and a few other events have readable names.
 
 ## 23 December 2026 — Hindi text limits, whole months in the Fee Report and smaller fixes
 

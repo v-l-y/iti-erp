@@ -550,7 +550,7 @@ async function submit() {
         <div v-if="dialogMode === 'attempt'" class="grid">
           <div class="col-12 flex flex-column gap-2">
             <label for="exam-enrollment">Active enrollment <span class="text-red-500">*</span></label>
-            <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee" />
+            <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" filter auto-filter-focus filter-placeholder="Search by name" placeholder="Choose a trainee" />
             <small class="text-color-secondary">{{ supplementaryPapers.length ? `Supplementary attempt: only the papers still failed or absent are listed (${supplementaryPapers.join(', ')}).` : 'Supplementary attempts are accepted only for previously failed or absent papers.' }}</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
@@ -620,7 +620,7 @@ async function submit() {
         <div v-else class="grid">
           <div class="col-12 flex flex-column gap-2">
             <label for="certificate-enrollment">Enrollment <span class="text-red-500">*</span></label>
-            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" placeholder="Choose a trainee" />
+            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" filter auto-filter-focus filter-placeholder="Search by name" placeholder="Choose a trainee" />
             <small v-if="feeDue && dialogMode !== 'issued'" class="text-orange-700" role="status">{{ feeDue }}</small>
             <small v-if="dialogMode === 'issue'" class="text-color-secondary">DGT gives the marksheet and certificate only after the trainee's OJT / project work marks are entered on SIDH.</small>
           </div>
