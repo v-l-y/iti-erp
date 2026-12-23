@@ -124,7 +124,7 @@ ok(!studentApi.includes('SELECT a.*, s.uid_last4') && studentApi.includes('a.app
 
 // The payload function is read out of its module, which needs Vite to import.
 const payloadSource = readFileSync(fileURLToPath(new URL('../src/lib/admissionRecord.js', import.meta.url)), 'utf8')
-  .match(/export function bankAccountPayload[\s\S]*?\n}\n/)[0].replace('export ', 'return ')
+  .match(/export function bankAccountPayload[\s\S]*?\n}\r?\n/)[0].replace('export ', 'return ')
 const bankAccountPayload = new Function(payloadSource)()
 const bankDetails = { bank_account_holder: 'A', bank_name: 'SBI', bank_ifsc: 'SBIN0001234' }
 ok(bankAccountPayload({ ...bankDetails, bank_account_number: ' 123456789 ' }).bank_account_number === '123456789', 'a typed bank account number is sent')

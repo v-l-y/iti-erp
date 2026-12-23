@@ -157,6 +157,8 @@ let historyVersion = 0
 watch(() => [form.enrollment_id, form.course_year], async () => {
   const version = ++historyVersion
   if (dialogMode.value !== 'attempt' || !form.enrollment_id) return
+  // Cleared first: papers of the trainee chosen before must not stay when the history is slow or cannot be loaded.
+  form.subjects = []
   const enrollmentId = Number(form.enrollment_id)
   if (examHistory.value.enrollmentId !== enrollmentId) {
     try {
@@ -168,7 +170,6 @@ watch(() => [form.enrollment_id, form.course_year], async () => {
       return
     }
   }
-  form.subjects = []
   for (const name of supplementaryPapers.value.length ? supplementaryPapers.value : mainPapers(enrollmentId)) addSubject(name)
 })
 

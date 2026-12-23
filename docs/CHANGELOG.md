@@ -7,6 +7,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Audit log:** each entry names its record, for example the payment, application or waiver number (new column "Record" in the Audit report). Older entries stay without one. Needs migration `0004`.
 - **Bank account:** the trainee's account number is stored encrypted and shown as its last four digits, also on the printed admission form. The Principal can show the full number after confirming the password, and every view is audited. When editing an application, a blank account number keeps the one on record. Needs migrations `0005` and `0006`.
 - **Exam and Certificate registers:** the server sends one page at a time and searches every record.
+- **Record attempt:** choosing another trainee clears the papers at once, so the earlier trainee's papers do not stay when the exam history is slow or cannot be loaded.
 - **Sign-in:** an unknown account takes as long to refuse as a wrong password, so the response time does not show which accounts exist.
 - **Student login:** application numbers of up to 60 characters are accepted, for institutes with a long MIS code.
 - **Certificate authority:** creating one returns its own id; it returned the id of the audit entry.
