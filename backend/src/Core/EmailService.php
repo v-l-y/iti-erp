@@ -28,6 +28,8 @@ final class EmailService
     private static ?self $instance = null;
     private bool $usePhpMailer = false;
     private array $config = [];
+    /** Why the last email did not go out (see failure()). @var array{error: string, retry: bool, unclear: bool}|null */
+    private ?array $failure = null;
 
     private function __construct()
     {
@@ -137,6 +139,17 @@ final class EmailService
     }
 
     /**
+     * Why the last email did not go out. `unclear` is true when the mail server took it but its answer was lost, so it
+     * may have arrived; `retry` is false when a second try cannot help.
+     *
+     * @return array{error: string, retry: bool, unclear: bool}
+     */
+    public function failure(): array
+    {
+        return $this->failure ?? ['error' => 'Email send failed', 'retry' => true, 'unclear' => false];
+    }
+
+    /**
      * Send an email using PHPMailer or native mail().
      * @param array $to [{'email' => '', 'name' => ''}]
      * @param string $subject
@@ -148,6 +161,7 @@ final class EmailService
      */
     public function send(array $to, string $subject, string $htmlBody, string $textBody, ?string $replyToEmail = null, ?string $replyToName = null): bool
     {
+        $this->failure = null;
         if (!$this->isConfigured()) {
             error_log('EmailService: SMTP not configured; email not sent');
             return false;
@@ -194,6 +208,11 @@ final class EmailService
             return $mail->send();
         } catch (\Throwable $e) {
             error_log('EmailService PHPMailer error: ' . $e->getMessage());
+            // The mail server's answer to the last command; 0 when none came.
+            $code = isset($mail) ? (int) ($mail->getSMTPInstance()->getError()['smtp_code'] ?? 0) : 0;
+            $unclear = $code === 0 && str_contains($e->getMessage(), 'data not accepted');
+            $refused = $code >= 500 && str_contains($e->getMessage(), 'recipients failed');
+            $this->failure = ['error' => trim(strip_tags($e->getMessage())), 'retry' => !$unclear && !$refused, 'unclear' => $unclear];
             return false;
         }
     }

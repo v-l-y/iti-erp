@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../Core/bootstrap.php';
 /** What became of the messages of the last 30 days, so staff see the ones that did not go out. */
 final class MessageHistoryApi extends ApiModule
 {
-    private const LIMIT = 300;
+    private const LIMIT = 1000;
 
     public function messageHistoryRoutes(string $method, string $path, ?array $session): bool
     {

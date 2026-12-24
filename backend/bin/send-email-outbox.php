@@ -17,6 +17,8 @@ require_once __DIR__ . '/../src/Modules/Institute/ReminderMessageApi.php';
 require_once __DIR__ . '/../src/Modules/Institute/MessageTypeApi.php';
 
 const OUTBOX_MAX_ATTEMPTS = 5;
+/** Seconds of one run for college messages; the rest wait for the next run, so account emails are never held up for long. */
+const COLLEGE_SECONDS = 45;
 
 /** An error text that fits the column. A provider may explain itself in Hindi, so it is cut by letters, not bytes. */
 $short = static fn(?string $error): string => mb_substr(mb_scrub((string) $error, 'UTF-8'), 0, 500, 'UTF-8');
@@ -50,12 +52,12 @@ try {
          LEFT JOIN institutes i ON i.id = o.institute_id
          WHERE o.status = 'PENDING' AND o.available_at <= UTC_TIMESTAMP(6)
          ORDER BY o.kind LIKE 'FEE_REMINDER%' OR o.kind LIKE 'CUSTOM%', o.id
-         LIMIT 50"
+         LIMIT 500"
     );
     $select->execute();
     $rows = $select->fetchAll();
 
-    $counts = ['sent' => 0, 'retry' => 0, 'failed' => 0, 'unclear' => 0, 'cancelled' => 0];
+    $counts = ['sent' => 0, 'retry' => 0, 'failed' => 0, 'unclear' => 0, 'cancelled' => 0, 'waiting' => 0];
     $cancel = $db->prepare(
         "UPDATE email_outbox SET status = 'CANCELLED', token = NULL, last_error = ?
          WHERE id = ? AND status = 'PENDING'"
@@ -66,12 +68,19 @@ try {
            AND consumed_at IS NULL AND invalidated_at IS NULL AND expires_at > UTC_TIMESTAMP(6)"
     );
 
+    $down = []; // college accounts that failed in this run: their other messages wait for the next one
+    $startedAt = microtime(true);
     foreach ($rows as $row) {
         try {
             $reminder = null;
             $channel = array_search($row['kind'], FeeReminders::CHANNELS, true);
             $custom = $channel === false; // a notice or other message, unless it is an account email
             if ($custom) $channel = array_search($row['kind'], MessageTypeApi::CHANNELS, true);
+            $account = $channel === false ? null : "{$row['institute_id']} {$channel}";
+            if ($account !== null && (isset($down[$account]) || microtime(true) - $startedAt > COLLEGE_SECONDS)) {
+                $counts['waiting']++;
+                continue;
+            }
             if ($channel !== false && $row['institute_status'] !== 'ACTIVE') {
                 $cancel->execute(['The institute is not active', $row['id']]);
                 $counts['cancelled']++;
@@ -145,6 +154,7 @@ try {
                 } elseif ($channel === false && !$emailService->isConfigured()) {
                     $error = 'Email service is not configured';
                 } else {
+                    $mailer = $channel === false ? $emailService : $emailService->fromMailbox($sender, (string) $row['institute_name']);
                     $sent = match ($row['kind']) {
                         'PASSWORD_RESET' => $emailService->sendPasswordReset(
                             $row['recipient_email'],
@@ -167,7 +177,7 @@ try {
                             24,
                             $row['institute_name']
                         ),
-                        'FEE_REMINDER' => $emailService->fromMailbox($sender, (string) $row['institute_name'])->sendFeeReminder(
+                        'FEE_REMINDER' => $mailer->sendFeeReminder(
                             $row['recipient_email'],
                             (string) ($row['recipient_name'] ?? ''),
                             (string) $reminder['application_number'],
@@ -176,7 +186,7 @@ try {
                             ReminderMessageApi::message($db, (int) $row['institute_id']),
                             $row['institute_name']
                         ),
-                        'CUSTOM_EMAIL' => $emailService->fromMailbox($sender, (string) $row['institute_name'])->sendNotice(
+                        'CUSTOM_EMAIL' => $mailer->sendNotice(
                             $row['recipient_email'],
                             (string) ($row['recipient_name'] ?? ''),
                             (string) $row['message_title'],
@@ -186,12 +196,16 @@ try {
                         default => false,
                     };
                     if (!$sent) {
-                        $error = 'Email send failed';
+                        ['error' => $error, 'retry' => $retry, 'unclear' => $unclear] = $mailer->failure();
+                        // A second copy of an account email does no harm, and a missing one does.
+                        if ($channel === false) [$retry, $unclear] = [true, false];
                     }
                 }
             } catch (Throwable $exception) {
                 $error = $exception->getMessage();
             }
+
+            if (!$sent && ($retry || $unclear) && $account !== null) $down[$account] = true;
 
             if ($sent) {
                 $db->prepare(

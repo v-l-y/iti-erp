@@ -78,8 +78,8 @@ derived from `AADHAAR_ENCRYPTION_KEY`. Each ciphertext stores its key version
   (this signs out every session and makes old-version queued emails fail safely; users request a new link).
   Never change `AUTH_HMAC_KEY` first: rows still at the old version could not be decrypted.
 - The college mailbox password and the SMS and WhatsApp keys use `AADHAAR_ENCRYPTION_KEY`, or `AUTH_HMAC_KEY` when that is not set. The tool does
-  not cover it: after changing the key that protects it, the Principal saves these settings again on the Institute
-  profile page.
+  not cover it: after changing the key that protects it, the Principal saves these settings again in Send message →
+  Settings.
 - Keep a copy of `AADHAAR_ENCRYPTION_KEY` and `AUTH_HMAC_KEY` **away from the database backups**, for example in a
   password manager or a sealed envelope. Without the key the Aadhaar and bank account numbers of a backup cannot be
   read; with the key beside it, anyone who gets the backup can read them. Never put `.env` in the backup folder.
