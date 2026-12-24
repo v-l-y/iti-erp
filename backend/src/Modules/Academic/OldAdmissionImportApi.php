@@ -26,7 +26,10 @@ final class OldAdmissionImportApi extends ApiModule
         ApiResponse::json(['data' => $this->checkedRows($instituteId, $this->validatedBody()['items'] ?? null)]);
     }
 
-    /** Queues the correct rows; processing the operation saves and approves them. */
+    /**
+     * Saves and approves the whole file in one transaction (owner decision, 25 December 2026): every trainee is saved,
+     * or, on any error, none. The file is kept in the bulk operation history only when it was saved.
+     */
     public function import(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
@@ -38,42 +41,61 @@ final class OldAdmissionImportApi extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Choose how to keep the trainees: Enrolled (Provisional) or SIDH Verified.', 422);
         }
         if ($keepAs === 'SIDH_VERIFIED') $this->authorizeInstitute($session, $instituteId, 'admission.portal');
-        $rows = array_values(array_filter($this->checkedRows($instituteId, $body['items'] ?? null)['rows'], static fn(array $row): bool => $row['error'] === null));
-        if ($rows === []) ApiResponse::error('VALIDATION_FAILED', 'No row of the file can be saved.', 422);
+        $rows = $this->checkedRows($instituteId, $body['items'] ?? null)['rows'];
+        foreach ($rows as $row) {
+            if ($row['error'] !== null) ApiResponse::error('VALIDATION_FAILED', "Nothing was saved. Row {$row['row']}: {$row['error']}", 422);
+        }
 
+        $actorId = (int) $session['user_id'];
+        $current = null;
         $this->db->beginTransaction();
         try {
+            // Every batch first, then the institute (its numbering), as when one admission is saved: another order could deadlock.
+            $batchIds = array_unique(array_column($rows, 'batch_id'));
+            sort($batchIds);
+            foreach ($batchIds as $batchId) {
+                $current = array_column($rows, 'row', 'batch_id')[$batchId];
+                ApiResponse::capture(fn(): array => $this->openBatch(new AdmissionChecks($this->db), $instituteId, $batchId, DateValue::todayIst()));
+            }
+            $saved = [];
+            foreach ($rows as $row) {
+                $current = $row['row'];
+                $saved[] = ApiResponse::capture(fn(): array => $this->saveOldAdmission($instituteId, $actorId, $row, $keepAs === 'SIDH_VERIFIED'));
+            }
             $this->db->prepare(
-                "INSERT INTO bulk_operations (institute_id, operation_type, source_filename, total_records, created_by)
-                 VALUES (?, 'ADMISSION_IMPORT', 'old_admissions.xlsx', ?, ?)"
-            )->execute([$instituteId, count($rows), $session['user_id']]);
+                "INSERT INTO bulk_operations (institute_id, operation_type, status, source_filename, total_records, processed_records,
+                    successful_records, created_by, started_at, completed_at)
+                 VALUES (?, 'ADMISSION_IMPORT', 'COMPLETED', 'old_admissions.xlsx', ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())"
+            )->execute([$instituteId, count($rows), count($rows), count($rows), $actorId]);
             $operationId = (int) $this->db->lastInsertId();
             $item = $this->db->prepare(
-                "INSERT INTO bulk_operation_items (bulk_operation_id, `row_number`, input_data, status) VALUES (?, ?, ?, 'PENDING')"
+                "INSERT INTO bulk_operation_items (bulk_operation_id, `row_number`, input_data, status, result_data, created_record_id, created_record_type, processed_at)
+                 VALUES (?, ?, ?, 'SUCCESS', ?, ?, 'admission', UTC_TIMESTAMP())"
             );
-            foreach ($rows as $row) {
-                $data = ['old_data' => 1, 'keep_as' => $keepAs, 'batch_id' => $row['batch_id']] + array_intersect_key($row, array_flip(self::FIELDS));
-                $item->execute([$operationId, $row['row'], json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+            foreach ($rows as $index => $row) {
+                $data = ['keep_as' => $keepAs, 'batch_id' => $row['batch_id']] + array_intersect_key($row, array_flip(self::FIELDS));
+                $item->execute([$operationId, $row['row'], json_encode($data, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                    json_encode($saved[$index], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $saved[$index]['id']]);
             }
-            $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_ADMISSION_IMPORT_STARTED', 'SUCCESS', 'bulk_operation', $operationId);
+            $this->audit($actorId, null, $instituteId, 'BULK_OPERATION_PROCESSED', 'SUCCESS', 'bulk_operation', $operationId);
             $this->db->commit();
+        } catch (ApiResponseException $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            ApiResponse::error($error->errorCode, "Nothing was saved. Row {$current}: {$error->getMessage()}", $error->status);
         } catch (Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            throw $error;
+            error_log("Old admission file of institute {$instituteId}, row {$current}: {$error->getMessage()}");
+            ApiResponse::error('IMPORT_FAILED', 'Nothing was saved because of a server error. Upload the file again.', 500);
         }
-        ApiResponse::json(['id' => $operationId, 'total_records' => count($rows), 'status' => 'PENDING'], 201);
+        ApiResponse::json(['id' => $operationId, 'status' => 'COMPLETED', 'successful' => count($rows)], 201);
     }
 
-    /** Saves one row as an approved admission with its enrollment and fee account, all in one transaction. */
-    public function saveOldAdmission(int $instituteId, int $actorId, array $input, callable $afterInsert): array
+    /** Saves one checked row as an approved admission with its enrollment and fee account, inside the transaction of the file. */
+    private function saveOldAdmission(int $instituteId, int $actorId, array $row, bool $verified): array
     {
-        $row = self::cleanRow($input);
-        if ($row['error'] !== null) ApiResponse::error('VALIDATION_FAILED', $row['error'], 422);
-        $batchId = (int) ($input['batch_id'] ?? 0);
-        $verified = ($input['keep_as'] ?? null) === 'SIDH_VERIFIED';
+        $batchId = (int) $row['batch_id'];
         $today = DateValue::todayIst();
         $pdo = $this->db;
-        $pdo->beginTransaction();
         try {
             $checks = new AdmissionChecks($pdo);
             $batch = $this->openBatch($checks, $instituteId, $batchId, $today);
@@ -121,17 +143,14 @@ final class OldAdmissionImportApi extends ApiModule
                 FeeApi::postFeeAccount($pdo, $instituteId, $enrollmentId, $structureId, $actorId);
             }
             $this->audit($actorId, null, $instituteId, 'ADMISSION_APPROVED', 'SUCCESS', 'admission', $admissionId);
-            $afterInsert($admissionId, $studentId, $applicationNumber);
-            $pdo->commit();
-        } catch (Throwable $error) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            if ($error instanceof PDOException && (string) $error->getCode() === '23000') {
+        } catch (PDOException $error) {
+            if ((string) $error->getCode() === '23000') {
                 if (str_contains($error->getMessage(), 'uq_admission_prn')) ApiResponse::error('PRN_CONFLICT', 'This PRN is already recorded on an admission.', 409);
                 AdmissionChecks::duplicateError($error);
             }
             throw $error;
         }
-        return ['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'admission_status' => 'APPROVED'];
+        return ['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'type' => 'admission'];
     }
 
     /** The batch, ready for admissions and still open; call inside a transaction. */

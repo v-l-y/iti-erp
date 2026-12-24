@@ -11,7 +11,7 @@ const props = defineProps({
   ready: Boolean,
   loadError: { type: String, default: '' },
   disabled: Boolean,
-  process: { type: Function, required: true }, // (operationId) => saves the queued rows and shows the result
+  saved: { type: Function, required: true }, // (operationId, count) => shows the saved file in the history
 })
 const emit = defineEmits(['reload'])
 
@@ -49,7 +49,7 @@ async function download() {
   }
 }
 
-const send = (action, body) => apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/old-admissions/${action}`, body, { timeoutMs: 60000 })
+const send = (action, body) => apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/old-admissions/${action}`, body, { timeoutMs: 180000 })
 
 async function upload(event) {
   const file = event.target.files?.[0]
@@ -76,16 +76,16 @@ const stopped = computed(() => (result.value?.rows || []).filter(row => row.erro
 const shownRows = computed(() => [...stopped.value, ...good.value])
 
 async function save(keepAs) {
-  if (props.disabled || saving.value) return
+  if (props.disabled || saving.value || stopped.value.length) return
   saving.value = true
   error.value = ''
   try {
-    const queued = await send('import', { keep_as: keepAs, items: good.value })
-    // Queued on the server from here on: clear the file so it cannot be sent twice.
+    const saved = await send('import', { keep_as: keepAs, items: good.value })
+    // Saved from here on: clear the file so it cannot be sent twice.
     result.value = null
     fileName.value = ''
     asking.value = false
-    await props.process(queued.id)
+    await props.saved(saved.id, saved.successful)
     emit('reload')
   } catch (cause) {
     asking.value = false
@@ -142,12 +142,12 @@ async function save(keepAs) {
         <template #title>3. Check and Save</template>
         <template #content>
           <div class="flex flex-wrap gap-2 mb-3">
-            <Tag severity="success" :value="`${good.length} can be saved`" />
+            <Tag severity="success" :value="`${good.length} correct`" />
             <Tag v-if="stopped.length" severity="danger" :value="`${stopped.length} stopped`" />
           </div>
           <DataTable :value="result.batches" class="mb-3">
             <Column field="batch_code" header="Batch" />
-            <Column header="Can Be Saved"><template #body="{ data }">{{ data.good }} of {{ data.free_seats }} free seats</template></Column>
+            <Column header="Correct Rows"><template #body="{ data }">{{ data.good }} of {{ data.free_seats }} free seats</template></Column>
             <Column header="Fees">
               <template #body="{ data }">
                 <span v-if="data.error" class="text-red-500">{{ data.error }}</span>
@@ -168,8 +168,8 @@ async function save(keepAs) {
             </Column>
           </DataTable>
           <div class="flex flex-wrap align-items-center gap-3 mt-3">
-            <Button :label="`Save ${good.length} trainee(s)`" icon="pi pi-check" :disabled="disabled || !good.length" @click="asking = true" />
-            <small class="text-color-secondary">{{ !good.length ? 'No row can be saved. Correct the file and upload it again.' : stopped.length ? 'Stopped rows are not saved. Correct them and upload the file again; trainees already saved are not entered twice.' : 'You choose Provisional or SIDH Verified next.' }}</small>
+            <Button :label="`Save ${good.length} trainee(s)`" icon="pi pi-check" :disabled="disabled || !good.length || Boolean(stopped.length)" @click="asking = true" />
+            <small class="text-color-secondary">{{ stopped.length ? 'Nothing is saved until every row is correct. Correct the stopped rows and upload the file again.' : 'All trainees are saved together: if there is any error, none is saved. You choose Provisional or SIDH Verified next.' }}</small>
           </div>
         </template>
       </Card>

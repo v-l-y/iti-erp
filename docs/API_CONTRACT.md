@@ -117,7 +117,7 @@ See [Backend README](../backend/README.md) for environment variables, database p
 
 ## Old admissions (25 December 2026)
 - `POST /api/institutes/{id}/bulk/old-admissions/check` takes `items` (at most 500: `row`, `full_name`, `father_guardian_name`, `mobile_number`, `alternate_mobile`, `email`, `batch_code`, `admitted_on`, `prn`, `state_registration_number`; all required), saves nothing and returns `data.rows` (cleaned values, `error` or null, `fee_structure`) and `data.batches` (`free_seats`, `good`, `without_fee_structure`, `error`).
-- `POST /api/institutes/{id}/bulk/old-admissions/import` takes the same `items` with `keep_as` = `PROVISIONAL` or `SIDH_VERIFIED`, checks them again and queues the correct rows as an `ADMISSION_IMPORT` operation; `POST /bulk/operations/{operationId}/process` saves and approves them. All three are for the Principal.
+- `POST /api/institutes/{id}/bulk/old-admissions/import` takes the same `items` with `keep_as` = `PROVISIONAL` or `SIDH_VERIFIED`, checks them again and saves and approves all of them in one transaction. If any row has an error, nothing is saved and the message names the row. `201` returns `id` (the finished `ADMISSION_IMPORT` operation in the history), `status` and `successful`. Both are for the Principal.
 
 ## Admission source rows
 Removed. The former "Imported admission list" feature (source-list import CLI, `admission_import_rows`, `/admissions/imports` API and the Admissions tab) was removed on 01.12.2026.

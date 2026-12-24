@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
 require_once __DIR__ . '/BulkAdmissionImportApi.php';
+require_once __DIR__ . '/OldAdmissionImportApi.php';
 require_once __DIR__ . '/BulkFeeOperationsApi.php';
 
 final class BulkOperationsApi extends ApiModule
@@ -31,13 +32,7 @@ final class BulkOperationsApi extends ApiModule
             default => 'admission.manage',
         };
         $this->authorizeInstitute($session, $instituteId, $permission);
-        if ($operation['operation_type'] === 'ADMISSION_IMPORT') {
-            // Saving an old admission file also approves its trainees, which only the Principal may do.
-            $old = $this->db->prepare("SELECT 1 FROM bulk_operation_items WHERE bulk_operation_id = ? AND JSON_EXTRACT(input_data, '$.old_data') IS NOT NULL LIMIT 1");
-            $old->execute([$operationId]);
-            if ($old->fetchColumn()) $this->authorizeInstitute($session, $instituteId, 'admission.review');
-        }
-
+        
         // One conditional UPDATE claims the operation. A PROCESSING row whose worker died becomes
         // reclaimable after the stale interval; a fresh PROCESSING claim stays with its live worker.
         // Each claim gets a random token; every later status write must present the same token, so

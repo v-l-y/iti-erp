@@ -210,6 +210,17 @@ async function processOperation(operationId) {
 // Rows already queued are processed at once, and the result of each row is shown.
 async function processQueued(operationId) {
   await processOperation(operationId)
+  await showInHistory(operationId)
+}
+
+// An old admission file is saved in one step, so only its result is shown.
+async function showSavedFile(operationId, count) {
+  error.value = ''
+  success.value = `All ${count} trainee(s) of the file are saved.`
+  await showInHistory(operationId)
+}
+
+async function showInHistory(operationId) {
   historyFilters.value = { type: '', status: '' }
   showHistory()
   if (canAny(['admission.view', 'fees.view'])) await loadOperations()
@@ -263,7 +274,7 @@ onMounted(() => {
     <!-- Import Admissions Tab -->
     <div v-if="activeTab === 'import'" class="flex flex-column gap-3">
       <SectionTabs v-model="importKind" :tabs="importKinds" label="Admissions to import" />
-      <OldAdmissionImport v-if="importKind === 'old'" :batches="importBatchOptions" :ready="importReady" :load-error="importLoadError" :disabled="previewMode" :process="processQueued" @reload="loadImport" />
+      <OldAdmissionImport v-if="importKind === 'old'" :batches="importBatchOptions" :ready="importReady" :load-error="importLoadError" :disabled="previewMode" :saved="showSavedFile" @reload="loadImport" />
       <Card v-if="importKind === 'new'">
         <template #title>Import Admissions from CSV</template>
         <template #content>

@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
 require_once __DIR__ . '/AcademicAdmissionApi.php';
-require_once __DIR__ . '/OldAdmissionImportApi.php';
 
 final class BulkAdmissionImportApi extends ApiModule
 {
@@ -269,15 +268,25 @@ final class BulkAdmissionImportApi extends ApiModule
             }
         }
 
-        // Rows of an old admission file carry fewer details and are approved at once by the Principal.
-        $old = !empty($input['old_data']);
         try {
-            $markItem = fn(int $admissionId, int $studentId, string $applicationNumber) => $this->markItem($operationId, $itemId, $itemClaim, $admissionId, $studentId, $applicationNumber);
-            $payload = $old ? $input : $this->admissionPayload($instituteId, $input);
+            $payload = $this->admissionPayload($instituteId, $input);
+            // Mark the item inside the admission's own transaction. A crash after commit therefore
+            // leaves the created admission id on the PROCESSING item, allowing an exact reconcile.
+            $markItem = function (int $admissionId, int $studentId, string $applicationNumber) use ($operationId, $itemId, $itemClaim): void {
+                $result = ['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'type' => 'admission'];
+                $mark = $this->db->prepare(
+                    "UPDATE bulk_operation_items
+                     SET created_record_id = ?, created_record_type = 'admission', result_data = ?,
+                         input_data = JSON_REMOVE(input_data, '$.uid_cipher')
+                     WHERE id = ? AND bulk_operation_id = ? AND status = 'PROCESSING' AND claim_token = ?"
+                );
+                $mark->execute([$admissionId, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $itemId, $operationId, $itemClaim]);
+                if ($mark->rowCount() !== 1) {
+                    throw new RuntimeException('The bulk item is no longer owned by this worker.');
+                }
+            };
             $saved = ApiResponse::capture(
-                fn(): array => $old
-                    ? (new OldAdmissionImportApi($this->db, $this->request))->saveOldAdmission($instituteId, $userId, $payload, $markItem)
-                    : (new AdmissionApplications($this->db, $this->request))->saveNewAdmission($instituteId, $userId, $payload, $markItem)
+                fn(): array => (new AdmissionApplications($this->db, $this->request))->saveNewAdmission($instituteId, $userId, $payload, $markItem)
             );
         } catch (ApiResponseException $error) {
             $this->forgetBulkUid($itemId, $itemClaim);
@@ -299,25 +308,6 @@ final class BulkAdmissionImportApi extends ApiModule
             'student_id' => $saved['student_id'],
             'type' => 'admission',
         ]];
-    }
-
-    /**
-     * Mark the item inside the admission's own transaction. A crash after commit therefore
-     * leaves the created admission id on the PROCESSING item, allowing an exact reconcile.
-     */
-    private function markItem(int $operationId, int $itemId, string $itemClaim, int $admissionId, int $studentId, string $applicationNumber): void
-    {
-        $result = ['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'type' => 'admission'];
-        $mark = $this->db->prepare(
-            "UPDATE bulk_operation_items
-             SET created_record_id = ?, created_record_type = 'admission', result_data = ?,
-                 input_data = JSON_REMOVE(input_data, '$.uid_cipher')
-             WHERE id = ? AND bulk_operation_id = ? AND status = 'PROCESSING' AND claim_token = ?"
-        );
-        $mark->execute([$admissionId, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $itemId, $operationId, $itemClaim]);
-        if ($mark->rowCount() !== 1) {
-            throw new RuntimeException('The bulk item is no longer owned by this worker.');
-        }
     }
 
     /** Turns CSV text into the admission form's request. Throws InvalidArgumentException naming the columns to correct. */

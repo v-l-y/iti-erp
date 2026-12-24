@@ -1958,13 +1958,16 @@ async function testOldAdmissions() {
   assertStatus(await send('/bulk/old-admissions/check', { items }, adminSession), 403, 'An Administrator cannot check old admissions');
   assertStatus(await send('/bulk/old-admissions/import', { items, keep_as: 'PROVISIONAL' }, adminSession), 403, 'An Administrator cannot save old admissions');
   assertStatus(await send('/bulk/old-admissions/import', { items }), 422, 'Provisional or SIDH Verified must be chosen');
-  const queued = await send('/bulk/old-admissions/import', { items: [verifiedLine, bad[0], bad[1]], keep_as: 'SIDH_VERIFIED' });
-  assert(queued.status === 201 && queued.data.total_records === 1, 'Only the good rows are queued', JSON.stringify(queued.data));
-  assertStatus(await send(`/bulk/operations/${queued.data.id}/process`, {}, adminSession), 403, 'An Administrator cannot process old admissions');
-  const processed = await send(`/bulk/operations/${queued.data.id}/process`);
-  assert(processed.data?.successful === 1 && processed.data.failed === 0, 'The row is saved as SIDH Verified', JSON.stringify(processed.data));
+  const total = async () => (await read('/admissions?limit=1')).total;
+  const refused = await send('/bulk/old-admissions/import', { items: [verifiedLine, provisionalLine, bad[0]], keep_as: 'SIDH_VERIFIED' });
+  assert(refused.status === 422 && /^Nothing was saved\. Row \d+: Mobile 1/.test(refused.data.error.message) && (await total()) === counted, 'One wrong row stops the whole file and nothing is saved', JSON.stringify(refused.data));
+  // The same file sent twice at once: one is saved in full, the other not at all.
+  const twice = await Promise.all([1, 2].map(() => send('/bulk/old-admissions/import', { items: [verifiedLine], keep_as: 'SIDH_VERIFIED' })));
+  assert(twice.filter(result => result.status === 201 && result.data.successful === 1).length === 1 && (await total()) === counted + 1
+    && twice.some(result => [409, 422].includes(result.status)), 'A file sent twice is saved once', JSON.stringify(twice.map(result => result.data)));
   const second = await send('/bulk/old-admissions/import', { items: [provisionalLine], keep_as: 'PROVISIONAL' });
-  assert((await send(`/bulk/operations/${second.data?.id}/process`)).data?.successful === 1, 'The other row is saved as Provisional', JSON.stringify(second.data));
+  const history = (await read(`/bulk/operations/${second.data?.id}/items`)).data;
+  assert(second.status === 201 && history.length === 1 && history[0].status === 'SUCCESS' && Boolean(history[0].result_data.application_number), 'The saved file is in the history with its application numbers', JSON.stringify(history));
   assert(Boolean((await send('/bulk/old-admissions/check', { items: [verifiedLine] })).data.data.rows[0].error), 'The same trainee cannot be uploaded twice');
 
   const saved = async line => (await read(`/admissions?limit=5&q=${line.mobile_number}`)).data[0];
