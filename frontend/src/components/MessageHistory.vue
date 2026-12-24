@@ -103,10 +103,7 @@ onMounted(load)
     </div>
     <DataTable :value="shown" :loading="loading" data-key="id" size="small" scrollable paginator :rows="25" :always-show-paginator="false">
       <template #empty>{{ loading ? 'Loading…' : error ? 'The history could not be loaded.' : 'No message found.' }}</template>
-      <Column header="Time"><template #body="{ data }">{{ formatIst(data.sent_at || data.created_at) }}</template></Column>
       <Column header="To"><template #body="{ data }"><div>{{ data.recipient_name || '—' }}</div><small class="text-color-secondary">{{ data.recipient }}</small></template></Column>
-      <Column header="Sent through"><template #body="{ data }">{{ wayOf(data.kind) }}</template></Column>
-      <Column header="Message" style="min-width: 14rem"><template #body="{ data }"><div>{{ names[data.kind] || data.message_title }}</div><small v-if="data.message_text" class="text-color-secondary" style="white-space: pre-line">{{ data.message_text }}</small></template></Column>
       <Column header="Status">
         <template #body="{ data }">
           <Tag :value="states[data.status][0]" :severity="states[data.status][1]" />
@@ -114,6 +111,9 @@ onMounted(load)
           <small v-if="data.last_error && data.status !== 'SENT'" class="block mt-1 text-color-secondary">{{ data.last_error }}</small>
         </template>
       </Column>
+      <Column header="Message" style="min-width: 14rem"><template #body="{ data }"><div>{{ names[data.kind] || data.message_title }}</div><small v-if="data.message_text" class="text-color-secondary" style="white-space: pre-line">{{ data.message_text }}</small></template></Column>
+      <Column header="Sent through"><template #body="{ data }">{{ wayOf(data.kind) }}</template></Column>
+      <Column header="Time"><template #body="{ data }"><span class="white-space-nowrap">{{ formatIst(data.sent_at || data.created_at) }}</span></template></Column>
       <Column header="Sent by"><template #body="{ data }">{{ data.sent_by || '—' }}</template></Column>
     </DataTable>
     <p class="mb-0 text-color-secondary text-sm">“Sent” means the mail, SMS or WhatsApp service accepted it. Test messages, and messages sent from your own phone or app, are not listed.</p>

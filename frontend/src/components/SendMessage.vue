@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { mailTo, smsTo, whatsappTo } from '../lib/feeReminder'
 import { sessionLabel } from '../lib/labels'
@@ -22,6 +22,7 @@ const rows = ref([])
 const loading = ref(true)
 const error = ref('')
 const sent = ref('')
+const result = ref(null) // holds the answer to a send, above the list
 const sending = ref(null) // a bulk channel, or the enrollment being messaged
 const typeId = ref(OWN)
 const values = ref([])
@@ -125,25 +126,30 @@ async function send({ channel, enrollmentId }) {
   try {
     const target = enrollmentId === null ? { academic_session_id: sessionId.value, cts_trade_id: tradeId.value } : { enrollment_id: enrollmentId }
     const message = type.value ? { type_id: type.value.id, blanks: values.value.map(value => value.trim()) } : { subject: subject.value.trim(), message: own.value.trim() }
-    const result = await apiMutate(path('/send'), { channel, ...message, ...target })
+    const answer = await apiMutate(path('/send'), { channel, ...message, ...target })
     const label = ways.find(way => way.channel === channel).label
     sent.value = [
-      result.queued ? `${result.queued} ${label} waiting to be sent. The History tab shows when each one is sent or has failed.` : 'No new message was sent.',
-      ...(result.repeated ? [`${result.repeated} left out: the same message already went to that ${channel === 'EMAIL' ? 'email' : 'number'} today.`] : []),
-      ...(result.without_email ? [`${result.without_email} left out: no email.`] : []),
+      answer.queued ? `${answer.queued} ${label} waiting to be sent. The History tab shows when each one is sent or has failed.` : 'No new message was sent.',
+      ...(answer.repeated ? [`${answer.repeated} left out: the same message already went to that ${channel === 'EMAIL' ? 'email' : 'number'} today.`] : []),
+      ...(answer.without_email ? [`${answer.without_email} left out: no email.`] : []),
     ].join(' ')
   } catch (cause) {
     error.value = cause.message
   } finally {
     sending.value = null
+    // The row pressed may be far below the answer.
+    await nextTick()
+    result.value?.scrollIntoView({ block: 'center' })
   }
 }
 </script>
 
 <template>
   <div class="flex flex-column gap-3">
-    <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
-    <Message v-if="sent" severity="success" :closable="false" role="status">{{ sent }}</Message>
+    <div v-if="error || sent" ref="result">
+      <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
+      <Message v-if="sent" severity="success" :closable="false" role="status">{{ sent }}</Message>
+    </div>
     <Card>
       <template #content>
         <div class="flex flex-column gap-3">
@@ -207,14 +213,14 @@ async function send({ channel, enrollmentId }) {
         <DataTable :value="shown" :loading="loading" data-key="enrollment_id" size="small" scrollable paginator :rows="25" :always-show-paginator="false">
           <template #empty>{{ loading ? 'Loading…' : 'No current trainee here.' }}</template>
           <Column header="Trainee"><template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.application_number }}</small></template></Column>
-          <Column header="Batch"><template #body="{ data }"><div>{{ data.batch_code }}</div><small class="text-color-secondary">{{ data.trade_name }}</small></template></Column>
-          <Column header="Contact"><template #body="{ data }"><div>{{ data.mobile_number }}</div><small class="text-color-secondary">{{ data.email || 'No email' }}</small></template></Column>
           <Column header="Send to one">
             <template #body="{ data }">
               <Button v-if="filled" label="Send" icon="pi pi-send" size="small" severity="secondary" outlined aria-haspopup="true" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.enrollment_id" :disabled="sending !== null" @click="openMenu($event, data)" />
               <small v-else class="text-color-secondary">{{ type ? 'Fill in the blanks first' : 'Write the message first' }}</small>
             </template>
           </Column>
+          <Column header="Batch"><template #body="{ data }"><div>{{ data.batch_code }}</div><small class="text-color-secondary">{{ data.trade_name }}</small></template></Column>
+          <Column header="Contact"><template #body="{ data }"><div>{{ data.mobile_number }}</div><small class="text-color-secondary">{{ data.email || 'No email' }}</small></template></Column>
         </DataTable>
         <p class="mb-0 text-color-secondary text-sm">A message sent from your own app is not recorded in the ERP, so another person may send it again.</p>
       </template>
