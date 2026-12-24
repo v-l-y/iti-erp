@@ -115,6 +115,10 @@ See [Backend README](../backend/README.md) for environment variables, database p
 - `POST /api/institutes/{id}/itsu` creates an active mapping for an eligible affiliated trade unit and active shift. No separate unit-shift approval fields or endpoint are used.
 - Trade-unit `affiliation_status` uses `PENDING`, `AFFILIATED`, `SUSPENDED` or `DEAFFILIATED`; only `AFFILIATED` with an order number is eligible for ITSU creation, batch creation/activation and admission. ITSU/batch GET responses expose that state and reference. Batch creation, activation and admission capture/approval enforce `AFFILIATED` plus reference under their transaction locks. While affiliation is pending, suspended or deaffiliated, those actions are refused; `seat_capacity` still reports the linked CTS unit strength and approved historical admission counts are unchanged.
 
+## Old admissions (25 December 2026)
+- `POST /api/institutes/{id}/bulk/old-admissions/check` takes `items` (at most 500: `row`, `full_name`, `father_guardian_name`, `mobile_number`, `alternate_mobile`, `email`, `batch_code`, `admitted_on`, `prn`, `state_registration_number`), saves nothing and returns `data.rows` (cleaned values, `error` or null, `fee_structure`) and `data.batches` (`free_seats`, `good`, `without_fee_structure`, `error`).
+- `POST /api/institutes/{id}/bulk/old-admissions/import` takes the same `items` with `keep_as` = `PROVISIONAL` or `SIDH_VERIFIED`, checks them again and queues the correct rows as an `ADMISSION_IMPORT` operation; `POST /bulk/operations/{operationId}/process` saves and approves them. All three are for the Principal.
+
 ## Admission source rows
 Removed. The former "Imported admission list" feature (source-list import CLI, `admission_import_rows`, `/admissions/imports` API and the Admissions tab) was removed on 01.12.2026.
 Where a calendar opening is NULL, no opening date is invented. Closing dates, future dates and published opening dates are enforced on create, correction and approval.

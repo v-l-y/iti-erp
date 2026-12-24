@@ -4,7 +4,7 @@
  * Requires: API_BASE=http://127.0.0.1:8080 (or set via env)
  *           TEST_PRINCIPAL_EMAIL, TEST_PRINCIPAL_PASSWORD (or first-institute setup)
  *
- * Covers 477 checks across auth, institute, academic, admission, exam, cert, fees, permissions.
+ * Covers 654 checks across auth, institute, academic, admission, exam, cert, fees, permissions.
  */
 
 import { createHash, randomBytes } from 'crypto';
@@ -1902,6 +1902,115 @@ async function testBulkFees() {
   assert(waived.data?.successful === 1 && Number((await account()).balance) === balance - 20, 'Batch waiver only creates a request', JSON.stringify(waived.data));
 }
 
+// Old admissions from the ready-made Excel file (owner decision, 24 December 2026): few details, approved at once, and
+// the missing ones stay pending without holding up fees, SIDH verification, exam or certificate.
+async function testOldAdmissions() {
+  console.log('\n=== OLD ADMISSIONS ===');
+  const base = `/api/institutes/${instituteId}`;
+  const read = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
+  const send = (path, body = {}, session = principalSession) => withCsrf(session.cookie, session.csrf, `${base}${path}`, body);
+  const cli = (...args) => spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('../../backend/bin/academic-intake.php', import.meta.url)), ...args], {
+    encoding: 'utf8', env: { ...process.env, APP_ENV: 'testing', DB_NAME: process.env.TEST_DB_NAME },
+  });
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const allBatches = (await read('/batches')).data;
+  const current = allBatches.find(b => b.status === 'ACTIVE' && b.admission_status === 'Open' && Number(b.seat_capacity) - Number(b.occupied_seats) > 3);
+  const past = allBatches.find(b => b.batch_code === 'TEST-FINISHED-2025-I');
+  const intake = JSON.parse(cli('list').stdout).find(row => Number(row.id) === Number(past?.academic_intake_id));
+  if (!assert(Boolean(current && past && intake), 'An open batch and a finished 2025 batch are available')) return;
+
+  const key = Date.now().toString().slice(-7);
+  let number = 0;
+  const line = (batch, extra = {}) => ({ row: ++number + 1, full_name: `old  trainee ${'abcdefgh'[number]}`, father_guardian_name: ' ram kumar ', mobile_number: `91${key}${number}`,
+    batch_code: batch.batch_code, admitted_on: batch === past ? '01/08/2025' : today, ...extra });
+  const verifiedLine = line(past, { alternate_mobile: `92${key}1`, email: `OLD${key}@Test.Local`, prn: `prn${key}`, state_registration_number: `srn${key}` });
+
+  const closed = await send('/bulk/old-admissions/check', { items: [verifiedLine] });
+  assertStatus(closed, 200, 'Check a file of old admissions');
+  assert(Boolean(closed.data.data.rows[0].error) && Boolean(closed.data.data.batches[0].error), 'A closed session is named before anything is saved', closed.data.data.rows[0].error);
+
+  const reopened = cli('update', String(intake.id), intake.admission_start_date, '2027-10-15', intake.training_start_date, intake.training_period_end_date, intake.source_order_reference, 'E2E: old admissions');
+  assert(reopened.status === 0, 'Extend the closing date of the old session', reopened.stderr.trim());
+  const activated = cli('status', String(intake.id), 'ACTIVE', 'E2E: old admissions');
+  assert(activated.status === 0, 'Open the old session', activated.stderr.trim());
+
+  const provisionalLine = line(current);
+  const bad = [
+    line(current, { mobile_number: '12345' }), line(current, { full_name: '' }), line(current, { mobile_number: provisionalLine.mobile_number }),
+    line(current, { prn: '1.23456789E+17' }), line(current, { batch_code: 'NO-SUCH-BATCH' }), line(current, { admitted_on: '31/02/2026' }),
+  ];
+  const items = [verifiedLine, provisionalLine, ...bad];
+  const counted = (await read('/admissions?limit=1')).total;
+  const checked = (await send('/bulk/old-admissions/check', { items })).data.data;
+  assert(checked.rows.slice(0, 2).every(row => row.error === null) && checked.rows.slice(2).every(row => row.error),
+    'Good rows pass and each wrong row says why', JSON.stringify(checked.rows.map(row => row.error)));
+  assert(checked.rows[0].full_name === 'OLD TRAINEE B' && checked.rows[0].father_guardian_name === 'RAM KUMAR' && checked.rows[0].email === `old${key}@test.local`
+    && checked.rows[0].prn === `PRN${key}` && checked.rows[0].admitted_on === '2025-08-01', 'Letter case, spaces and the date are made uniform', JSON.stringify(checked.rows[0]));
+  assert(checked.rows[0].fee_structure === false && checked.rows[1].fee_structure === true, 'The check says which rows have a fee structure');
+  const free = Number(current.seat_capacity) - Number(current.occupied_seats);
+  const overfull = (await send('/bulk/old-admissions/check', { items: Array.from({ length: free + 1 }, (_, index) => ({ ...provisionalLine, row: index + 2, mobile_number: `93${key}`.slice(0, 8) + String(index).padStart(2, '0') })) })).data.data;
+  assert(overfull.rows.filter(row => !row.error).length === free && /free seat/.test(overfull.rows[free].error), 'Rows beyond the free seats are stopped');
+  assert((await read('/admissions?limit=1')).total === counted, 'Checking saves nothing');
+
+  assertStatus(await send('/bulk/old-admissions/check', { items }, adminSession), 403, 'An Administrator cannot check old admissions');
+  assertStatus(await send('/bulk/old-admissions/import', { items, keep_as: 'PROVISIONAL' }, adminSession), 403, 'An Administrator cannot save old admissions');
+  assertStatus(await send('/bulk/old-admissions/import', { items }), 422, 'Provisional or SIDH Verified must be chosen');
+  const queued = await send('/bulk/old-admissions/import', { items, keep_as: 'SIDH_VERIFIED' });
+  assert(queued.status === 201 && queued.data.total_records === 2, 'Only the good rows are queued', JSON.stringify(queued.data));
+  assertStatus(await send(`/bulk/operations/${queued.data.id}/process`, {}, adminSession), 403, 'An Administrator cannot process old admissions');
+  const processed = await send(`/bulk/operations/${queued.data.id}/process`);
+  assert(processed.data?.successful === 2 && processed.data.failed === 0, 'Both rows saved', JSON.stringify(processed.data));
+  assert(Boolean((await send('/bulk/old-admissions/check', { items: [verifiedLine] })).data.data.rows[0].error), 'The same trainee cannot be uploaded twice');
+
+  const saved = async line => (await read(`/admissions?limit=5&q=${line.mobile_number}`)).data[0];
+  const enrollmentOf = async admission => (await read('/enrollments?limit=100')).data.find(row => Number(row.admission_id) === Number(admission.id));
+  const verified = await saved(verifiedLine), provisional = await saved(provisionalLine);
+  assert(verified?.admission_status === 'APPROVED' && verified.portal_status === 'SIDH_VERIFIED' && Number(verified.pending_details_count) > 0,
+    'With both numbers the trainee is SIDH Verified and the missing details are listed', JSON.stringify(verified));
+  assert(provisional?.admission_status === 'APPROVED' && provisional.portal_status === 'NOT_TRACKED', 'Without the numbers the trainee stays provisional', JSON.stringify(provisional));
+  const detail = (await read(`/admissions/${verified.id}`)).data;
+  assert(['date_of_birth', 'gender', 'mother_name', 'category', 'has_disability', 'economically_weaker_section', 'admission_source'].every(name => detail[name] === null)
+    && detail.qualifications.length === 0, 'Nothing is filled in for a blank');
+  const provisionalEnrollment = await enrollmentOf(provisional), verifiedEnrollment = await enrollmentOf(verified);
+  assert(verifiedEnrollment?.status === 'ACTIVE' && provisionalEnrollment?.status === 'PROVISIONAL', 'Enrollments are active and provisional');
+  assert(verifiedEnrollment?.fee_account_status === 'PENDING_STRUCTURE' && provisionalEnrollment?.fee_account_status === 'OPEN', 'The fee account opens where a fee structure applies');
+
+  const payment = await send('/bulk/payments', { payments: [{ student_fee_account_id: provisionalEnrollment.fee_account_id, amount: '100.00', payment_method: 'UPI', reference_number: `OLD-${key}`, next_due_date: '2027-01-31' }] });
+  assert((await send(`/bulk/operations/${payment.data?.id}/process`)).data?.successful === 1, 'A fee payment is taken for an old admission', JSON.stringify(payment.data));
+
+  const exam = await send(`/enrollments/${verifiedEnrollment.id}/exams`, { course_year: 1, exam_date: '2026-02-15', result_declared_on: '2026-03-12', result_status: 'PASS', attendance_percentage: 85,
+    subjects: ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills'].map(subject_name => ({ subject_name, maximum_marks: 100, marks_obtained: 70, result_status: 'PASS' })) });
+  assertStatus(exam, 201, 'Exam result with details still pending');
+  assertStatus(await send(`/enrollments/${verifiedEnrollment.id}/status`, { status: 'COMPLETED', ended_reason: 'E2E' }), 200, 'Course completed with details still pending');
+  assertStatus(await send(`/enrollments/${verifiedEnrollment.id}/certificate/issue`, { certificate_number: `NTCOLD${key}`, issued_on: '2026-03-22' }), 201, 'Certificate issued with details still pending');
+
+  // The numbers arrive later: SIDH Verified directly, without the DET step, email or undertakings.
+  assertErrorCode(await send(`/admissions/${provisional.id}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: 'Old', prn: `PRNB${key}` }), 'SRN_REQUIRED', 'SIDH verification still needs the SRN');
+  assertStatus(await send(`/admissions/${provisional.id}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: 'Old', prn: `PRNB${key}`, state_registration_number: `SRNB${key}` }), 200, 'A provisional old trainee is verified later');
+  assert((await enrollmentOf(provisional))?.status === 'ACTIVE', 'Later verification confirms the enrollment');
+  assertStatus(await send(`/admissions/${provisional.id}/email`, { email: `later${key}@test.local` }), 200, 'The email is added after verification');
+
+  // The awaited details are completed in the ordinary form; the trade rules are checked then, and the record locks.
+  const complete = birth => ({ batch_id: current.id, dgt_session_code: current.dgt_session_code, admitted_on: provisional.admitted_on, trainee_type: 'TRAINEE', is_dual_mode: Number(current.is_dst_affiliated) === 1,
+    admission_source: 'MANAGEMENT', medical_fitness_certified: true, anti_ragging_undertaking: true, admission_undertaking: true, previous_iti_training: false,
+    residential_certificate_number: 'RES/OLD', residential_certificate_issue_date: '2020-01-01', residential_certificate_authority: 'Circle Officer, Patna',
+    student: { full_name: provisional.full_name, father_guardian_name: 'RAM KUMAR', mother_name: 'SITA DEVI', nationality: 'Indian', aadhaar_not_available: true, mobile_number: provisionalLine.mobile_number,
+      alternate_mobile: `94${key}1`, email: `later${key}@test.local`, gender: 'FEMALE', date_of_birth: birth, category: 'GENERAL', highest_qualification: '10TH', has_disability: false,
+      economically_weaker_section: false, state_reservation_category: 'UR', bihar_domicile: true, marital_status: 'UNMARRIED', perm_address_line: '1 Test St', perm_village_city: 'Patna', perm_post_office: 'Patna GPO',
+      perm_police_station: 'Kotwali', perm_district: 'Patna', perm_state: 'Bihar', perm_pin_code: '800001', corr_same_as_permanent: true },
+    qualifications: [{ qualification_level: '10TH', subject_basis: 'SCIENCE_MATHEMATICS', board_university: 'BSEB', institution_name: 'Test School', roll_number: '123456', passing_year: 2020,
+      total_marks: 500, obtained_marks: 300, mathematics_passed: true, science_passed: true }],
+    eligibility_qualification: '10TH', declaration: { accepted: true, declared_by: 'APPLICANT', declared_by_name: 'Old Trainee', place: 'Patna' } });
+  assert((await send(`/admissions/${provisional.id}/resubmit`, complete('2020-01-01'))).status === 422, 'An under-age birth date is refused when it is entered');
+  const completed = await send(`/admissions/${provisional.id}/resubmit`, complete('2005-01-01'));
+  assertStatus(completed, 200, 'The missing details are completed after SIDH verification');
+  const after = await saved(provisionalLine);
+  assert(Number(after.pending_details_count) === 0 && after.portal_status === 'SIDH_VERIFIED', 'No detail is pending any more', JSON.stringify((await read(`/admissions/${provisional.id}`)).data.pending_details));
+  assertErrorCode(await send(`/admissions/${provisional.id}/resubmit`, complete('2005-01-02')), 'OFFICIAL_ADMISSION_LOCKED', 'Once complete, the verified admission is locked like any other');
+
+  cli('update', String(intake.id), intake.admission_start_date, intake.admission_end_date, intake.training_start_date, intake.training_period_end_date, intake.source_order_reference, 'E2E: restore the closing date');
+}
+
 async function testIntakeDatesAndFeeBalance() {
   console.log('\n=== INTAKE DATES & FEE BALANCE ===');
   const cli = fileURLToPath(new URL('../../backend/bin/academic-intake.php', import.meta.url));
@@ -1992,7 +2101,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

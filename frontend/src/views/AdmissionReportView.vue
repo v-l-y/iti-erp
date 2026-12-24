@@ -383,7 +383,7 @@ function openApplication(id) {
                 <Column field="category" header="SIDH Category" :sortable="true" />
                 <Column field="state_reservation_category" header="Bihar Category" :sortable="true" />
                 <Column field="has_disability" header="PwD" :sortable="true" style="width: 100px">
-                  <template #body="{ data: row }"><Tag :value="row.has_disability ? 'Yes' : 'No'" :severity="row.has_disability ? 'warn' : 'secondary'" /></template>
+                  <template #body="{ data: row }"><span v-if="row.has_disability === null">—</span><Tag v-else :value="row.has_disability ? 'Yes' : 'No'" :severity="row.has_disability ? 'warn' : 'secondary'" /></template>
                 </Column>
                 <Column field="count" header="Count" :sortable="true" />
               </DataTable>

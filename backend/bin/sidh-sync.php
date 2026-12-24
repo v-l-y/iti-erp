@@ -425,7 +425,8 @@ final class SidhSyncCommand
     /** The same awaited-details gate as the manual DET / SIDH endpoint, shared through AdmissionPortalPolicy. */
     private function requireUploadDetails(array $current, string $portalStatus): void
     {
-        if (!in_array($portalStatus, AdmissionPortalPolicy::REQUIRES_UNDERTAKINGS, true)) return;
+        // The missing details of an old admission never hold up its verification.
+        if ((int) $current['old_record'] === 1 || !in_array($portalStatus, AdmissionPortalPolicy::REQUIRES_UNDERTAKINGS, true)) return;
         $pending = AdmissionPortalPolicy::pendingDetailLabels($current);
         if ($pending !== []) {
             throw new RuntimeException(

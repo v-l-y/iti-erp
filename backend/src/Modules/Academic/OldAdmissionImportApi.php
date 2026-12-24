@@ -23,7 +23,7 @@ final class OldAdmissionImportApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'admission.review');
-        ApiResponse::json(['data' => $this->checkedRows($instituteId, $this->validatedBody()['rows'] ?? null)]);
+        ApiResponse::json(['data' => $this->checkedRows($instituteId, $this->validatedBody()['items'] ?? null)]);
     }
 
     /** Queues the correct rows; processing the operation saves and approves them. */
@@ -37,7 +37,8 @@ final class OldAdmissionImportApi extends ApiModule
         if (!in_array($keepAs, self::KEEP_AS, true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Choose how to keep the trainees: Enrolled (Provisional) or SIDH Verified.', 422);
         }
-        $rows = array_values(array_filter($this->checkedRows($instituteId, $body['rows'] ?? null)['rows'], static fn(array $row): bool => $row['error'] === null));
+        if ($keepAs === 'SIDH_VERIFIED') $this->authorizeInstitute($session, $instituteId, 'admission.portal');
+        $rows = array_values(array_filter($this->checkedRows($instituteId, $body['items'] ?? null)['rows'], static fn(array $row): bool => $row['error'] === null));
         if ($rows === []) ApiResponse::error('VALIDATION_FAILED', 'No row of the file can be saved.', 422);
 
         $this->db->beginTransaction();

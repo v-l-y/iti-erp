@@ -2,6 +2,14 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 25 December 2026 — Old admissions from one Excel file
+
+- **Bulk Operations → Import Admissions → Old Admissions (Excel):** for trainees of a running or past session who are not in the ERP yet. The Principal ticks batches, gives each its admission date and downloads a template with one row for each free seat, batch and date filled in. Only Student Name, Father Name and Mobile 1 are required; Mobile 2, Email, PRN and SRN may be blank. Letter case and extra spaces are corrected, and rows left blank are ignored. The CSV import for new admissions is unchanged.
+- **Check first:** every row is shown as it will be saved, or with the reason it is stopped, and each batch says whether a fee structure applies. Then the whole file is kept as Enrolled (Provisional) or SIDH Verified. With SIDH Verified, a row with both PRN and SRN becomes verified and active; the others stay provisional.
+- **Missing details stay empty, never filled in.** They are listed as pending on the trainee and can be completed through Edit, also after SIDH verification. For these trainees only, they do not hold up fees, SIDH verification, exam or certificate, and SIDH verification does not need the DET step, email or undertakings first. PRN and SRN are still needed. Age and qualification are checked when they are entered.
+- The batch must be active and its admission closing date must not have passed, as for every admission.
+- **Database:** migrations 0014 and 0015.
+
 ## 24 December 2026 — Fee reminder
 
 - **Fees → Fee reminder:** lists every trainee who owes fees. A group email goes to one session and one trade: its button works only when both are chosen, and there is no "email everyone". A trainee whose last payment agreed (or kept) a due date that has not arrived yet is left out; nobody else is. The list shows who gets the email, who is left out and why, and who has no email and must be called.

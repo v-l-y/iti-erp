@@ -6,6 +6,7 @@ import { session, can } from '../lib/session'
 import { codeLabel } from '../lib/labels'
 import { formatIst, rupee } from '../lib/datetime'
 import BulkFeeRows from '../components/BulkFeeRows.vue'
+import OldAdmissionImport from '../components/OldAdmissionImport.vue'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
@@ -23,6 +24,11 @@ const itemsLoading = ref(false)
 const itemsError = ref('')
 
 // Import Admissions
+const importKind = ref('new')
+const importKinds = [
+  { id: 'new', label: 'New Admissions (CSV)' },
+  { id: 'old', label: 'Old Admissions (Excel)' },
+]
 const importForm = ref({ csv_content: '', batch_id: '' })
 const importColumns = ref([])
 const importFileName = ref('')
@@ -256,7 +262,9 @@ onMounted(() => {
 
     <!-- Import Admissions Tab -->
     <div v-if="activeTab === 'import'" class="flex flex-column gap-3">
-      <Card>
+      <SectionTabs v-model="importKind" :tabs="importKinds" label="Admissions to import" />
+      <OldAdmissionImport v-if="importKind === 'old'" :batches="importBatchOptions" :ready="importReady" :load-error="importLoadError" :disabled="previewMode" :process="processQueued" @reload="loadImport" />
+      <Card v-if="importKind === 'new'">
         <template #title>Import Admissions from CSV</template>
         <template #content>
           <p class="mt-0 text-color-secondary">Download the template, fill one trainee per row and upload it. Every row is checked by the same rules as the admission form. Correct rows are saved as pending applications; a row with a mistake is not saved and its reason is shown. Correct those rows and upload only them again.</p>
@@ -300,7 +308,7 @@ onMounted(() => {
         </template>
       </Card>
 
-      <Card v-if="importResult">
+      <Card v-if="importKind === 'new' && importResult">
         <template #content>
           <strong>{{ importResult.total_records }} trainee(s) ready to be checked and saved</strong>
           <div class="mt-3">

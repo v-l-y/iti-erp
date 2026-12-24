@@ -81,6 +81,7 @@ This expansion applies only to `PRINCIPAL` memberships. An Administrator's grant
 | Course years and dates | `institute.view` | `batch.manage` |
 | Academic sessions / intakes / history | `institute.view` | CLI only; no HTTP write |
 | Admission lists and detail | `admission.view` | `admission.manage` (create/edit/resubmit/email) |
+| Old admission file (check, save and process) | — | `admission.manage` and `admission.review` (Principal-only) |
 | Admission decision and enrollment status | `admission.review` | `admission.review` (Principal-only) |
 | Admission portal status / PRN | `admission.view` | `admission.portal` |
 | Full Aadhaar, full bank account | `admission.review` | — |

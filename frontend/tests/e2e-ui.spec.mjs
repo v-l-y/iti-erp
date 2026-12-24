@@ -8,6 +8,7 @@
  */
 
 import { test, expect } from '@playwright/test';
+import { strToU8, zipSync } from 'fflate';
 
 const API_BASE = process.env.API_BASE || 'http://127.0.0.1:8080';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://127.0.0.1:5173';
@@ -399,6 +400,37 @@ test.describe('Bulk Operations', () => {
     await expect(page.getByText('Choose the trainee.')).toBeVisible();
     await expect(page.getByText('Enter the amount.')).toBeVisible();
     await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('Old admission file is read and checked before anything is saved', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.goto('/app/bulk-operations');
+    await page.getByRole('tab', { name: 'Old Admissions (Excel)' }).click();
+    await expect(page.getByRole('button', { name: 'Download template' })).toBeDisabled();
+    await page.setInputFiles('#old-admission-file', { name: 'wrong.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('not excel') });
+    await expect(page.getByText('This is not an Excel (.xlsx) file.')).toBeVisible();
+
+    // As Excel saves it: shared strings, and numbers in cells that lost their Text format.
+    const relations = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const strings = ['Student Name *', 'Father Name *', 'Mobile 1 *', 'Mobile 2', 'Email', 'Batch *', 'Admission Date *', 'PRN', 'SRN', 'ravi  kumar', 'Suresh', 'NO-BATCH', '01/08/2025'];
+    const text = (ref, index) => `<c r="${ref}" t="s"><v>${index}</v></c>`;
+    const parts = {
+      'xl/workbook.xml': `<workbook xmlns="${main}" xmlns:r="${relations}"><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/sharedStrings.xml': `<sst xmlns="${main}">${strings.map(value => `<si><t>${value}</t></si>`).join('')}</sst>`,
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetData><row r="1">${[...'ABCDEFGHI'].map((letter, index) => text(`${letter}1`, index)).join('')}</row>`
+        + `<row r="2">${text('A2', 9)}${text('B2', 10)}<c r="C2"><v>9801000001</v></c>${text('F2', 11)}<c r="G2"><v>45870</v></c><c r="H2"><v>1.23456789012346E+17</v></c></row>`
+        + `<row r="3">${text('F3', 11)}${text('G3', 12)}</row></sheetData></worksheet>`,
+    };
+    const file = zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
+    await page.setInputFiles('#old-admission-file', { name: 'old.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
+    const row = page.locator('tr', { hasText: 'RAVI KUMAR' });
+    await expect(row).toContainText('9801000001');
+    await expect(row).toContainText('01/08/2025');
+    await expect(row).toContainText('PRN may have only letters and digits');
+    await expect(page.getByText('1 stopped')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save 0 trainee(s)' })).toBeDisabled();
   });
 });
 
