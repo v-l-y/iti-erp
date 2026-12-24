@@ -169,9 +169,9 @@ const portalStats = computed(() => [
             <Column field="seat_capacity" header="Capacity" :sortable="true" />
             <Column field="training_start_date" header="Training Start" :sortable="true" />
             <Column field="training_period_end_date" header="Training End" :sortable="true" />
-            <Column header="Actions" style="width: 200px">
+            <Column header="Actions">
               <template #body="{ data: row }">
-                <div class="flex flex-wrap gap-2">
+                <div class="flex gap-2">
                   <Button v-if="hasAdmissions && can('admission.view')" label="Admissions" size="small" variant="outlined" @click="go('/admissions', row.id, { tab: 'application' })" />
                   <Button v-if="hasExams && can('examination.view')" label="Exams" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'attempts' })" />
                 </div>
@@ -381,7 +381,7 @@ const portalStats = computed(() => [
                 </span>
               </template>
             </Column>
-            <Column header="Actions" style="width: 170px">
+            <Column header="Actions">
               <template #body="{ data: row }">
                 <Button v-if="row.certificate && row.certificate.certificates_pending > 0 && can('certificate.issue')" label="Issue Certificates" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'certificates' })" />
               </template>

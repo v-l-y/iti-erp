@@ -354,9 +354,9 @@ onMounted(() => {
           <Column field="created_at" header="Created" :sortable="true" style="width: 180px" />
           <Column field="started_at" header="Started" :sortable="true" style="width: 180px" />
           <Column field="completed_at" header="Completed" :sortable="true" style="width: 180px" />
-          <Column header="Actions" style="width: 150px">
+          <Column header="Actions">
             <template #body="{ data }">
-              <div class="flex flex-wrap gap-2">
+              <div class="flex gap-2">
                 <Button v-if="canReadOperation(data)" label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
                 <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Process" icon="pi pi-play" size="small" :loading="loading" :disabled="previewMode" @click="processOperation(data.id)" />
                 <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Cancel" icon="pi pi-times" size="small" severity="danger" variant="outlined" :disabled="previewMode || loading" @click="cancelOperation(data)" />

@@ -508,7 +508,7 @@ async function submit() {
           <Column field="draft_issued_on" header="Draft issue date" />
           <Column header="Actions" frozen align-frozen="right">
             <template #body="{ data }">
-              <div class="flex flex-wrap gap-2">
+              <div class="flex flex-wrap lg:flex-nowrap lg:flex-shrink-0 gap-2">
                 <Button v-if="can('examination.manage') && data.issue_status === 'NOT_ISSUED'" label="Edit draft details" size="small" severity="secondary" @click="openDraft(data)" />
                 <Button v-if="can('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="eligibility(data) !== 'Eligible'" label="Record issue details" icon="pi pi-check" size="small" severity="secondary" @click="openIssue(data)" />
                 <Button v-if="data.issue_status === 'ISSUED'" :label="can('certificate.issue') ? 'Correct issued details' : 'View issued details'" size="small" severity="secondary" @click="openIssued(data)" />

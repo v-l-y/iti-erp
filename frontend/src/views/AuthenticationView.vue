@@ -267,7 +267,7 @@ async function savePermissions() {
           <Column field="granted_at" header="Granted" />
           <Column header="Actions">
             <template #body="{ data }">
-              <div class="flex flex-wrap gap-2">
+              <div class="flex gap-2">
                 <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role)" label="Permissions" icon="pi pi-key" size="small" severity="secondary" @click="openPermissions(data)" />
                 <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role) && Number(data.user_id) !== Number(session.user?.id)" label="Revoke" icon="pi pi-user-minus" size="small" severity="danger" variant="outlined" @click="openRevoke(data)" />
               </div>
