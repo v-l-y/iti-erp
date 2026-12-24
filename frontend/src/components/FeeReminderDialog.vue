@@ -151,7 +151,7 @@ watch(visible, open => {
         <label for="reminder-trade">Trade</label>
         <Select v-model="tradeId" input-id="reminder-trade" :options="trades" option-label="label" option-value="value" placeholder="Choose trade" show-clear :disabled="sending !== null" class="w-14rem" @change="sent = null" />
       </div>
-      <MessageHistory kind="REMINDER" class="md:ml-auto" />
+      <MessageHistory kind="REMINDER" />
     </div>
     <DataTable :value="shown" :loading="loading" data-key="id" size="small" scrollable scroll-height="50vh">
       <template #empty>{{ loading ? 'Loading…' : error ? 'The list could not be loaded.' : rows.length ? 'No trainee of this session and trade owes fees.' : 'No trainee owes fees.' }}</template>
