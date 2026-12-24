@@ -77,8 +77,8 @@ derived from `AADHAAR_ENCRYPTION_KEY`. Each ciphertext stores its key version
   2) run the re-encrypt tool until the preview shows no legacy rows and no errors; 3) change `AUTH_HMAC_KEY`
   (this signs out every session and makes old-version queued emails fail safely; users request a new link).
   Never change `AUTH_HMAC_KEY` first: rows still at the old version could not be decrypted.
-- The college mailbox password uses `AADHAAR_ENCRYPTION_KEY`, or `AUTH_HMAC_KEY` when that is not set. The tool does
-  not cover it: after changing the key that protects it, the Principal saves the mailbox again on the Institute
+- The college mailbox password and the SMS and WhatsApp keys use `AADHAAR_ENCRYPTION_KEY`, or `AUTH_HMAC_KEY` when that is not set. The tool does
+  not cover it: after changing the key that protects it, the Principal saves these settings again on the Institute
   profile page.
 - Keep a copy of `AADHAAR_ENCRYPTION_KEY` and `AUTH_HMAC_KEY` **away from the database backups**, for example in a
   password manager or a sealed envelope. Without the key the Aadhaar and bank account numbers of a backup cannot be
@@ -147,9 +147,9 @@ Also take a backup immediately before every upgrade.
    code, at a quiet hour, because every action that writes an audit entry fails until they are applied. Migration 0006
    encrypts the trainee bank account numbers and drops the clear column, so older backups still hold them in clear.
    Migration 0007 (24 December 2026, fee reminders) changes only `email_outbox`. Apply it directly after uploading its
-   code: until then the email worker stops with an error each minute, and queued emails wait. Migration 0008 (the
-   college mailbox for fee reminders) comes with the same release. The server must allow outgoing connections to
-   ports 465 and 587.
+   code: until then the email worker stops with an error each minute, and queued emails wait. Migrations 0008
+   and 0009 (the college mailbox, SMS and WhatsApp senders) come with the same release. The server must allow outgoing connections to
+   ports 465 and 587, and to www.fast2sms.com and graph.facebook.com.
 
 ## 7. Sign-in protection and proxies
 

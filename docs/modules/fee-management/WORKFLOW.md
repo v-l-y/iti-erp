@@ -90,8 +90,9 @@ The cashier screen creates one request key for each payment payload. A retry wit
 1. A person with `fees.manage` opens Fee reminder, chooses a session and a trade, checks the list and sends. A group email always needs both. Nothing is sent automatically.
 2. Everyone in them with a ledger balance above zero gets the email, except a trainee whose last posted payment left a due date that is still ahead (set by that payment, or kept by it). A due date set without a payment, or extended after it by the Principal, does not stop the reminder. A date the Principal brought forward to today or earlier does not hold it back.
 3. One trainee can be reminded alone: by email under the same rule, or by a WhatsApp or SMS message that opens ready to send in the staff member's own app and is not recorded.
-4. At most one email reminder per fee account per India calendar day. The worker reads the balance again before sending and cancels the reminder if the fee was paid or a later date was agreed.
+4. At most one reminder by each way per fee account per India calendar day. The worker reads the balance again before sending and cancels the reminder if the fee was paid or a later date was agreed.
 5. The email leaves from the college's own mailbox, which the Principal adds on the Institute profile page. Without it no email reminder is sent; the ERP's own address is never used instead.
+6. Bulk SMS and WhatsApp follow the same rule, each once a day per account, from the college's own Fast2SMS account and WhatsApp Business number. A way that is not set up has its bulk button off. The buttons for one trainee always work: they open the staff member's own app when the college has no setting.
 
 ## Integrity rules for future implementation
 - Use DECIMAL for money; no floating-point arithmetic. Reject zero/negative financial amounts unless schema explicitly defines a zero-allowed field.

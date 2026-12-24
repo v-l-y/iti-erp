@@ -5,10 +5,11 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 ## 24 December 2026 — Fee reminder
 
 - **Fees → Fee reminder:** lists every trainee who owes fees. A group email goes to one session and one trade: its button works only when both are chosen, and there is no "email everyone". A trainee whose last payment agreed (or kept) a due date that has not arrived yet is left out; nobody else is. The list shows who gets the email, who is left out and why, and who has no email and must be called.
-- **One trainee:** each row has its own Email, WhatsApp and SMS buttons. WhatsApp and SMS open that app with the message ready; the staff member presses send there, so they cost no gateway fee and the ERP does not record them. Automatic bulk SMS and WhatsApp need a paid provider (DLT registration for SMS, a WhatsApp Business account) and are not built.
-- Nothing is sent by itself. A trainee gets at most one email reminder a day, and none if the fee is paid before the email leaves. Administrator and Principal (`fees.manage`) can send.
+- **One trainee:** each row has its own Email, WhatsApp and SMS buttons. WhatsApp and SMS open that app with the message ready; the staff member presses send there, so they cost no gateway fee and the ERP does not record them. These buttons work without any setting; while the college email is not set up, Email opens the staff member's own email app.
+- **Bulk Email, SMS and WhatsApp:** three buttons, each off until the Principal sets that way up under Institute → Bulk fee reminder settings. SMS uses the college's Fast2SMS account (DLT sender ID and approved message), WhatsApp the college's number on Meta's WhatsApp Business Platform (approved template). A test message must be accepted before a setting is saved; keys are stored encrypted and never shown again.
+- Nothing is sent by itself. A trainee gets at most one reminder a day by each way, and none if the fee is paid before the message leaves. An SMS or WhatsApp message whose result is unclear is not tried again, so nobody is messaged or charged twice. Administrator and Principal (`fees.manage`) can send.
 - **College email:** the reminder leaves from the college's own mailbox, in the college's name, never from the ERP's address. The Principal adds it once on the Institute profile page (Gmail app password, Hostinger or another mail server). A test email must go out before it is saved; the password is stored encrypted and never shown again. Until then no email reminder can be sent. Account emails (activation, password reset) still come from the ERP's address.
-- **Database:** migrations 0007 and 0008.
+- **Database:** migrations 0007 to 0009.
 
 ## 24 December 2026 — Age cut-off and session code
 

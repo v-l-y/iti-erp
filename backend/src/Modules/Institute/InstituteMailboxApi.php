@@ -22,7 +22,7 @@ final class InstituteMailboxApi extends ApiModule
         $row = $query->fetch();
         if (!$row) return null;
         return ['email_address' => $row['email_address'], 'smtp_host' => $row['smtp_host'], 'smtp_encryption' => $row['smtp_encryption'],
-            'password' => MailboxVault::reveal($row['password_cipher'])];
+            'password' => SenderVault::reveal($row['password_cipher'])];
     }
 
     public static function exists(PDO $db, int $instituteId): bool
@@ -85,7 +85,7 @@ final class InstituteMailboxApi extends ApiModule
                  VALUES (?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE email_address = VALUES(email_address), smtp_host = VALUES(smtp_host),
                     smtp_encryption = VALUES(smtp_encryption), password_cipher = VALUES(password_cipher), updated_by = VALUES(updated_by)'
-            )->execute([$instituteId, $settings['email_address'], $settings['smtp_host'], $encryption, MailboxVault::protect($settings['password']), $session['user_id']]);
+            )->execute([$instituteId, $settings['email_address'], $settings['smtp_host'], $encryption, SenderVault::protect($settings['password']), $session['user_id']]);
             $this->audit((int) $session['user_id'], null, $instituteId, 'INSTITUTE_MAILBOX_SAVED', 'SUCCESS');
             $pdo->commit();
         } catch (Throwable $error) {

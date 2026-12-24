@@ -14,6 +14,7 @@ final class ModuleController
         $handled = match ($this->module) {
             'setup' => (new InstituteSetupApi($db, $request))->setupRoutes($request->method, $request->path, $session),
             'mailbox' => (new InstituteMailboxApi($db, $request))->mailboxRoutes($request->method, $request->path, $session),
+            'message-senders' => (new MessageSenderApi($db, $request))->messageSenderRoutes($request->method, $request->path, $session),
             'access' => (new MembershipApi($db, $request))->accessRoutes($request->method, $request->path, $session),
             'core' => (new InstituteOperationsApi($db, $request))->coreRoutes($request->method, $request->path, $session),
             'academic' => (new AcademicAdmissionApi($db, $request))->academicAdmissionRoutes($request->method, $request->path, $session),

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Each institute sends its fee reminders from its own mailbox; the password is encrypted (MailboxVault).
+// Each institute sends its fee reminders from its own mailbox; the password is encrypted (SenderVault).
 return static function (PDO $db): void {
     $db->exec("CREATE TABLE institute_mailboxes (
         institute_id BIGINT UNSIGNED PRIMARY KEY,

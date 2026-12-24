@@ -1507,21 +1507,28 @@ async function testFeeReminders() {
     'Every account with a balance is on the reminder list', JSON.stringify(list.data));
   assertStatus(await req(`${base}/fee-reminders`), 401, 'Reminder list needs a sign-in');
   assertErrorCode(await req(`${base}/fee-reminders/send`, { method: 'POST', headers: { Cookie: principalSession.cookie }, body: '{}' }), 'CSRF_FAILED', 'Sending reminders needs the CSRF token');
-  const later = list.data.data.find(row => row.state === 'DUE_LATER');
-  for (const body of [{}, { academic_session_id: 1 }, { cts_trade_id: 1 }]) {
-    assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, body), 'VALIDATION_FAILED', 'A group reminder needs both the session and the trade');
+  const send = body => withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, body);
+  const group = { academic_session_id: 1, cts_trade_id: 1 };
+  assertErrorCode(await send(group), 'VALIDATION_FAILED', 'A reminder names its channel');
+  const later = list.data.data.find(row => row.states.EMAIL === 'DUE_LATER');
+  for (const channel of ['EMAIL', 'SMS', 'WHATSAPP']) {
+    for (const body of [{}, { academic_session_id: 1 }, { cts_trade_id: 1 }]) {
+      assertErrorCode(await send({ channel, ...body }), 'VALIDATION_FAILED', `A bulk ${channel} reminder needs both the session and the trade`);
+    }
+    if (!list.data.channels[channel]) assertErrorCode(await send({ channel, ...group }), 'REMINDER_CHANNEL_NOT_SET_UP', `No ${channel} reminder is queued while it is not set up`);
+    else if (later) assertErrorCode(await send({ channel, account_id: later.id }), 'FEE_REMINDER_NOT_NEEDED', `No ${channel} reminder while the agreed due date is ahead`);
   }
-  if (list.data.email_ready) {
-    if (later) assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, { account_id: later.id }), 'FEE_REMINDER_NOT_NEEDED', 'One trainee whose agreed due date is ahead gets no reminder');
-    assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, { account_id: 'x' }), 'VALIDATION_FAILED', 'A wrong fee account is refused');
-  } else {
-    assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, { academic_session_id: 1, cts_trade_id: 1 }), 'EMAIL_NOT_SENT', 'No reminder is queued while the college email is not set up');
-  }
+  assertErrorCode(await send({ channel: 'EMAIL', account_id: 'x' }), 'VALIDATION_FAILED', 'A wrong fee account is refused');
   const mailbox = { email_address: 'college@example.com', smtp_host: 'smtp.example.com', smtp_encryption: 'ssl', password: 'x' };
   assertStatus(await get('/mailbox'), 200, 'The Principal can read the college email');
   assertStatus(await req(`${base}/mailbox`, { headers: { Cookie: adminSession.cookie } }), 403, 'An Administrator cannot read the college email');
   assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/mailbox`, mailbox), 403, 'An Administrator cannot set the college email');
   assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/mailbox`, { ...mailbox, smtp_host: '127.0.0.1' }), 'VALIDATION_FAILED', 'An IP address is not a mail server');
+  const sms = { sender_id: 'TESTIT', template_id: '1', secret: 'key', test_mobile: '9876543210' };
+  assertStatus(await get('/message-senders'), 200, 'The Principal can read the SMS and WhatsApp settings');
+  assertStatus(await req(`${base}/message-senders`, { headers: { Cookie: adminSession.cookie } }), 403, 'An Administrator cannot read the SMS and WhatsApp settings');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/message-senders/sms`, sms), 403, 'An Administrator cannot set the college SMS');
+  assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/message-senders/sms`, { ...sms, secret: 'key\r\nX: 1' }), 'VALIDATION_FAILED', 'A key with a line break is refused');
 }
 
 async function testFees() {

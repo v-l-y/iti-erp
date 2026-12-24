@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import InstituteMailbox from '../components/InstituteMailbox.vue'
+import MessageSenders from '../components/MessageSenders.vue'
 import RecordDraft from '../components/RecordDraft.vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
@@ -89,7 +90,14 @@ async function save() {
         </div>
       </template>
     </Card>
-    <InstituteMailbox v-if="can('users.manage')" :key="instituteId" :institute-id="instituteId" :suggested="profile?.email || ''" />
+    <Card v-if="can('users.manage')" :key="instituteId">
+      <template #title>Bulk fee reminder settings</template>
+      <template #content>
+        <p class="mt-0">Fees &gt; Fee reminder sends bulk reminders only by the ways set up here. The buttons for one trainee work without any setting.</p>
+        <InstituteMailbox :institute-id="instituteId" :suggested="profile?.email || ''" />
+        <MessageSenders :institute-id="instituteId" :institute-name="profile?.official_name || session.activeInstitute.official_name" :phone="profile?.contact_number || ''" />
+      </template>
+    </Card>
     <Dialog v-model:visible="editing" modal header="Edit institute profile" :style="{ width: 'min(720px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <form class="flex flex-column gap-3" novalidate @submit.prevent="save">
         <div class="grid">

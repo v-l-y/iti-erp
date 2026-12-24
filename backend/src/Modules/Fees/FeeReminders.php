@@ -13,15 +13,21 @@ final class FeeReminders
     public const DUE_LATER = 'DUE_LATER';
     public const NO_EMAIL = 'NO_EMAIL';
     public const SENT_TODAY = 'SENT_TODAY';
+    /** Ways to send, each with its kind in email_outbox. */
+    public const CHANNELS = ['EMAIL' => 'FEE_REMINDER', 'SMS' => 'FEE_REMINDER_SMS', 'WHATSAPP' => 'FEE_REMINDER_WHATSAPP'];
 
     /**
-     * Accounts with a balance to pay, each with its reminder state.
+     * Accounts with a balance to pay, each with its reminder state per channel in `states`.
      *
      * @return list<array<string, mixed>>
      */
     public static function owing(PDO $db, int $instituteId, ?int $accountId = null): array
     {
         $only = $accountId === null ? '' : ' AND student_fee_account_id = ?';
+        $lastSent = implode(', ', array_map(static fn(string $channel, string $kind): string =>
+            "(SELECT MAX(o.created_at) FROM email_outbox o
+              WHERE o.institute_id = a.institute_id AND o.student_fee_account_id = a.id
+                AND o.kind = '{$kind}' AND o.status IN ('PENDING', 'SENT')) AS last_{$channel}", array_keys(self::CHANNELS), self::CHANNELS));
         // agreed_due_date is the date that stood right after the last posted payment: the date the payment set, or
         // the one it left unchanged. A later change by the Principal is undone here by taking that change's old date.
         $query = $db->prepare(
@@ -44,9 +50,7 @@ final class FeeReminders
                             (SELECT p.id FROM fee_payments p
                              WHERE p.institute_id = a.institute_id AND p.student_fee_account_id = a.id AND p.status = 'POSTED'
                              ORDER BY p.payment_date DESC, p.id DESC LIMIT 1) AS last_payment_id,
-                            (SELECT MAX(o.created_at) FROM email_outbox o
-                             WHERE o.institute_id = a.institute_id AND o.student_fee_account_id = a.id
-                               AND o.kind = 'FEE_REMINDER' AND o.status IN ('PENDING', 'SENT')) AS last_reminder_at
+                            {$lastSent}
                      FROM student_fee_accounts a
                      JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance
                            FROM student_fee_ledger_entries WHERE institute_id = ?{$only}
@@ -75,12 +79,16 @@ final class FeeReminders
             // The current date is checked too: a Principal who brought the agreed date forward wants the fee now.
             $dueLater = $row['agreed_due_date'] !== null && $row['agreed_due_date'] > $today
                 && $row['next_due_date'] !== null && $row['next_due_date'] > $today;
-            $row['state'] = match (true) {
-                $dueLater => self::DUE_LATER,
-                $row['email'] === null => self::NO_EMAIL,
-                $row['last_reminder_at'] !== null && $row['last_reminder_at'] >= $dayStart => self::SENT_TODAY,
-                default => self::READY,
-            };
+            foreach (array_keys(self::CHANNELS) as $channel) {
+                $last = $row["last_{$channel}"];
+                unset($row["last_{$channel}"]);
+                $row['states'][$channel] = match (true) {
+                    $dueLater => self::DUE_LATER,
+                    $channel === 'EMAIL' && $row['email'] === null => self::NO_EMAIL,
+                    $last !== null && $last >= $dayStart => self::SENT_TODAY,
+                    default => self::READY,
+                };
+            }
             unset($row['institute_id'], $row['last_payment_id'], $row['later_change_id']);
             $rows[] = $row;
         }
@@ -91,6 +99,6 @@ final class FeeReminders
     public static function stillOwing(PDO $db, int $instituteId, int $accountId): ?array
     {
         $row = self::owing($db, $instituteId, $accountId)[0] ?? null;
-        return $row === null || $row['state'] === self::DUE_LATER ? null : $row;
+        return $row === null || $row['states']['EMAIL'] === self::DUE_LATER ? null : $row;
     }
 }

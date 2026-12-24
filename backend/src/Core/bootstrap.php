@@ -24,4 +24,5 @@ require_once __DIR__ . '/DocumentNumber.php';
 require_once __DIR__ . '/ApiModule.php';
 require_once __DIR__ . '/EmailService.php';
 require_once __DIR__ . '/OutboxTokens.php';
-require_once __DIR__ . '/MailboxVault.php';
+require_once __DIR__ . '/SenderVault.php';
+require_once __DIR__ . '/MessageGateway.php';

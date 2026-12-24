@@ -1,17 +1,22 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
-import { formatIst, rupee } from '../lib/datetime'
+import { rupee } from '../lib/datetime'
 import { session } from '../lib/session'
 import { sessionLabel } from '../lib/labels'
-import { smsLink, whatsappLink } from '../lib/feeReminder'
+import { mailLink, smsLink, whatsappLink } from '../lib/feeReminder'
 
 // Lists everyone who owes fees and says who gets the reminder now; nothing is sent until Send is pressed.
 const visible = defineModel('visible', { type: Boolean, default: false })
 const rows = ref([])
-const emailReady = ref(true)
+const channels = ref({}) // which bulk ways the college has set up
+const bulkWays = [
+  { channel: 'EMAIL', label: 'Email', icon: 'pi pi-envelope' },
+  { channel: 'SMS', label: 'SMS', icon: 'pi pi-comment' },
+  { channel: 'WHATSAPP', label: 'WhatsApp', icon: 'pi pi-whatsapp' },
+]
 const loading = ref(false)
-const sending = ref(null) // 'group', or the fee account id being emailed
+const sending = ref(null) // a bulk channel, or the fee account id being emailed
 const error = ref('')
 const sent = ref(null)
 const path = suffix => `/api/institutes/${session.activeInstitute.id}/fee-reminders${suffix}`
@@ -22,17 +27,21 @@ const choices = (id, label) => [...new Map(rows.value.map(row => [row[id], { val
 const sessions = computed(() => choices('academic_session_id', 'session_year').map(item => ({ ...item, label: sessionLabel(item.label) })))
 const trades = computed(() => choices('cts_trade_id', 'trade_name'))
 const shown = computed(() => rows.value.filter(row => (!sessionId.value || row.academic_session_id === sessionId.value) && (!tradeId.value || row.cts_trade_id === tradeId.value)))
-// A group email always goes to one session and one trade, never to everyone at once.
+// A bulk reminder always goes to one session and one trade, never to everyone at once.
 const chosen = computed(() => Boolean(sessionId.value && tradeId.value))
-const ready = computed(() => shown.value.filter(row => row.state === 'READY').length)
+const count = channel => shown.value.filter(row => row.states[channel] === 'READY').length
+const missing = computed(() => bulkWays.filter(way => !channels.value[way.channel]).map(way => way.label))
 
 function status(row) {
-  if (row.state === 'DUE_LATER') return `No reminder: due date agreed at last payment is ${row.agreed_due_date}`
-  if (row.state === 'NO_EMAIL') return 'No email on record: use WhatsApp, SMS or call'
-  if (row.state === 'SENT_TODAY') return `Reminder already sent today, ${formatIst(row.last_reminder_at)}`
-  return 'Will get the reminder'
+  if (row.states.EMAIL === 'DUE_LATER') return `No reminder: due date agreed at last payment is ${row.agreed_due_date}`
+  const sentToday = bulkWays.filter(way => row.states[way.channel] === 'SENT_TODAY').map(way => way.label)
+  if (sentToday.length) return `Sent today: ${sentToday.join(', ')}`
+  return row.states.EMAIL === 'NO_EMAIL' ? 'Gets SMS and WhatsApp only: no email on record' : 'Will get the reminder'
 }
-const severity = row => ({ READY: 'success', NO_EMAIL: 'warn' })[row.state] || 'secondary'
+function severity(row) {
+  if (Object.values(row.states).some(state => state === 'DUE_LATER' || state === 'SENT_TODAY')) return 'secondary'
+  return row.states.EMAIL === 'NO_EMAIL' ? 'warn' : 'success'
+}
 
 async function load() {
   loading.value = true
@@ -41,7 +50,7 @@ async function load() {
   try {
     const result = await apiGet(path(''))
     rows.value = result.data
-    emailReady.value = result.email_ready
+    channels.value = result.channels
   } catch (cause) {
     error.value = cause.message
   } finally {
@@ -49,11 +58,14 @@ async function load() {
   }
 }
 
-async function send(accountId = null) {
-  sending.value = accountId ?? 'group'
+async function send(channel, accountId = null) {
+  sending.value = accountId ?? channel
   error.value = ''
+  sent.value = null
   try {
-    sent.value = (await apiMutate(path('/send'), accountId === null ? { academic_session_id: sessionId.value, cts_trade_id: tradeId.value } : { account_id: accountId })).queued
+    const target = accountId === null ? { academic_session_id: sessionId.value, cts_trade_id: tradeId.value } : { account_id: accountId }
+    const { queued } = await apiMutate(path('/send'), { channel, ...target })
+    sent.value = `${queued} ${bulkWays.find(way => way.channel === channel).label} reminder${queued === 1 ? '' : 's'} queued. They go out in the next few minutes.`
     await load()
   } catch (cause) {
     error.value = cause.message
@@ -73,10 +85,10 @@ watch(visible, open => {
 
 <template>
   <Dialog v-model:visible="visible" modal header="Fee reminder" :closable="sending === null" :style="{ width: 'min(1000px, 95vw)' }">
-    <p class="mt-0">Choose a session and a trade to email everyone in them who owes fees, except where the due date agreed at the last payment has not arrived yet. To remind one trainee, use the buttons in their row: WhatsApp and SMS open with the message ready, and you press send there.</p>
+    <p class="mt-0">Choose a session and a trade, then send to everyone in them who owes fees, except where the due date agreed at the last payment has not arrived yet. To remind one trainee, use the buttons in their row: the message opens ready in your own app, and you press send there.</p>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
-    <Message v-if="!emailReady" severity="warn" :closable="false">The college email is not set up, so no email reminder can be sent. The Principal adds it on the Institute profile page.</Message>
-    <Message v-if="sent !== null" class="mb-2" severity="success" :closable="false">{{ sent }} reminder{{ sent === 1 ? '' : 's' }} queued. The emails go out in the next few minutes.</Message>
+    <Message v-if="!loading && !error && missing.length" class="mb-2" severity="warn" :closable="false">Bulk {{ missing.join(', ') }} {{ missing.length === 1 ? 'is' : 'are' }} off: not set up yet. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} on the Institute page, under Bulk fee reminder settings.</Message>
+    <Message v-if="sent !== null" class="mb-2" severity="success" :closable="false">{{ sent }}</Message>
     <div class="flex flex-wrap gap-3 mb-3">
       <div class="flex flex-column gap-1">
         <label for="reminder-session">Session</label>
@@ -95,8 +107,9 @@ watch(visible, open => {
       <Column header="Reminder"><template #body="{ data }"><Tag :value="status(data)" :severity="severity(data)" /></template></Column>
       <Column header="Send to one">
         <template #body="{ data }">
-          <div v-if="data.state !== 'DUE_LATER'" class="flex gap-1">
-            <Button v-if="data.state === 'READY'" icon="pi pi-envelope" size="small" severity="secondary" outlined :aria-label="`Email ${data.full_name}`" title="Email" :loading="sending === data.id" :disabled="!emailReady || sending !== null" @click="send(data.id)" />
+          <div v-if="data.states.EMAIL !== 'DUE_LATER'" class="flex gap-1">
+            <Button v-if="channels.EMAIL && data.states.EMAIL === 'READY'" icon="pi pi-envelope" size="small" severity="secondary" outlined :aria-label="`Email ${data.full_name}`" title="Email from the college address" :loading="sending === data.id" :disabled="sending !== null" @click="send('EMAIL', data.id)" />
+            <Button v-else-if="!channels.EMAIL && data.email" as="a" :href="mailLink(data, session.activeInstitute.official_name)" target="_blank" rel="noopener noreferrer" icon="pi pi-envelope" size="small" severity="secondary" outlined :aria-label="`Email ${data.full_name}`" title="Email (opens your email app)" />
             <Button as="a" :href="whatsappLink(data, session.activeInstitute.official_name)" target="_blank" rel="noopener noreferrer" icon="pi pi-whatsapp" size="small" severity="secondary" outlined :aria-label="`WhatsApp ${data.full_name}`" title="WhatsApp" />
             <Button as="a" :href="smsLink(data, session.activeInstitute.official_name)" icon="pi pi-comment" size="small" severity="secondary" outlined :aria-label="`SMS ${data.full_name}`" title="SMS (from a phone)" />
           </div>
@@ -110,8 +123,11 @@ watch(visible, open => {
       <Column header="Last payment"><template #body="{ data }">{{ data.last_payment_on || 'None' }}</template></Column>
     </DataTable>
     <template #footer>
-      <Button label="Close" severity="secondary" outlined :disabled="sending !== null" @click="visible = false" />
-      <Button :label="chosen ? `Email ${ready} trainee${ready === 1 ? '' : 's'}` : 'Choose session and trade to email'" icon="pi pi-envelope" :loading="sending === 'group'" :disabled="sending !== null || loading || !emailReady || !chosen || ready === 0" @click="send()" />
+      <div class="flex flex-wrap justify-content-end gap-2 w-full">
+        <span v-if="!chosen" class="text-color-secondary mr-auto align-self-center">Choose session and trade for bulk.</span>
+        <Button label="Close" severity="secondary" outlined :disabled="sending !== null" @click="visible = false" />
+        <Button v-for="way in bulkWays" :key="way.channel" :label="chosen && channels[way.channel] ? `${way.label} ${count(way.channel)}` : way.label" :aria-label="`Bulk ${way.label}`" :icon="way.icon" :loading="sending === way.channel" :disabled="sending !== null || loading || !chosen || !channels[way.channel] || count(way.channel) === 0" @click="send(way.channel)" />
+      </div>
     </template>
   </Dialog>
 </template>

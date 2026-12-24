@@ -333,7 +333,9 @@ CREATE TABLE email_outbox (
     user_id BIGINT UNSIGNED NULL,
     institute_id BIGINT UNSIGNED NULL,
     student_fee_account_id BIGINT UNSIGNED NULL,
-    recipient_email VARCHAR(254) NOT NULL,
+    -- An SMS or WhatsApp reminder has a mobile number in place of an email.
+    recipient_email VARCHAR(254) NULL,
+    recipient_mobile CHAR(10) NULL,
     recipient_name VARCHAR(150) NULL,
     institute_name VARCHAR(200) NULL,
     token VARCHAR(256) NULL,
@@ -350,7 +352,7 @@ CREATE TABLE email_outbox (
     CONSTRAINT fk_email_outbox_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- The college's own mailbox, from which its fee reminders are sent. The password is encrypted (MailboxVault).
+-- The college's own mailbox, from which its fee reminders are sent. The password is encrypted (SenderVault).
 CREATE TABLE institute_mailboxes (
     institute_id BIGINT UNSIGNED PRIMARY KEY,
     email_address VARCHAR(191) NOT NULL,
@@ -361,6 +363,22 @@ CREATE TABLE institute_mailboxes (
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_institute_mailbox_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
     CONSTRAINT fk_institute_mailbox_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The college's SMS (Fast2SMS) and WhatsApp (Meta Cloud API) accounts for bulk fee reminders. sender_id is the DLT
+-- sender ID or the WhatsApp phone number ID; the key is encrypted (SenderVault).
+CREATE TABLE institute_message_senders (
+    institute_id BIGINT UNSIGNED NOT NULL,
+    channel ENUM('SMS','WHATSAPP') NOT NULL,
+    sender_id VARCHAR(30) NOT NULL,
+    template_id VARCHAR(512) NOT NULL,
+    template_language VARCHAR(10) NULL,
+    secret_cipher VARCHAR(2000) NOT NULL,
+    updated_by BIGINT UNSIGNED NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (institute_id, channel),
+    CONSTRAINT fk_message_sender_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_message_sender_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE auth_audit_logs (

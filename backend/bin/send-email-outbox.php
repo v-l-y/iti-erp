@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Delivers queued email (account links and fee reminders) outside the HTTP request.
+// Delivers queued email, and SMS and WhatsApp fee reminders, outside the HTTP request.
 // Run from cron every minute, for example:
 //   * * * * * cd /path/to/backend && php bin/send-email-outbox.php >> /tmp/iti-email-outbox.log 2>&1
 // A process-wide named lock keeps overlapping cron runs from sending the same row twice.
@@ -12,6 +12,7 @@ if (PHP_SAPI !== 'cli') {
 require_once __DIR__ . '/../src/Core/bootstrap.php';
 require_once __DIR__ . '/../src/Modules/Fees/FeeReminders.php';
 require_once __DIR__ . '/../src/Modules/Institute/InstituteMailboxApi.php';
+require_once __DIR__ . '/../src/Modules/Institute/MessageSenderApi.php';
 
 const OUTBOX_MAX_ATTEMPTS = 5;
 
@@ -31,12 +32,12 @@ try {
          WHERE status = 'PENDING' AND expires_at IS NOT NULL AND expires_at <= UTC_TIMESTAMP(6)"
     )->execute();
     $select = $db->prepare(
-        "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_name, o.institute_name, o.token, o.attempts,
+        "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_mobile, o.recipient_name, o.institute_name, o.token, o.attempts,
                 o.expires_at, o.institute_id, o.student_fee_account_id, u.username
          FROM email_outbox o
          LEFT JOIN users u ON u.id = o.user_id
          WHERE o.status = 'PENDING' AND o.available_at <= UTC_TIMESTAMP(6)
-         ORDER BY o.kind = 'FEE_REMINDER', o.id
+         ORDER BY o.kind LIKE 'FEE_REMINDER%', o.id
          LIMIT 50"
     );
     $select->execute();
@@ -55,7 +56,8 @@ try {
 
     foreach ($rows as $row) {
         $reminder = null;
-        if ($row['kind'] === 'FEE_REMINDER') {
+        $channel = array_search($row['kind'], FeeReminders::CHANNELS, true);
+        if ($channel !== false) {
             // The amount is read now: a trainee who paid since the reminder was queued gets none.
             $reminder = FeeReminders::stillOwing($db, (int) $row['institute_id'], (int) $row['student_fee_account_id']);
             if ($reminder === null) {
@@ -100,11 +102,20 @@ try {
         $attempts = (int) $row['attempts'] + 1;
         $error = null;
         $sent = false;
+        $retry = true;
         try {
-            // A fee reminder leaves from the college's own mailbox, everything else from the ERP's.
-            $mailbox = $reminder === null ? null : InstituteMailboxApi::settings($db, (int) $row['institute_id']);
-            if ($reminder !== null && $mailbox === null) {
-                $error = 'The college mailbox is not set up';
+            // A fee reminder leaves from the college's own mailbox or number, everything else from the ERP's mailbox.
+            $sender = match ($channel) {
+                false => null,
+                'EMAIL' => InstituteMailboxApi::settings($db, (int) $row['institute_id']),
+                default => MessageSenderApi::settings($db, (int) $row['institute_id'], $channel),
+            };
+            if ($reminder !== null && $sender === null) {
+                $error = 'The college ' . $channel . ' is not set up';
+            } elseif ($channel === 'SMS' || $channel === 'WHATSAPP') {
+                ['sent' => $sent, 'retry' => $retry, 'error' => $error] = MessageGateway::send(
+                    $channel, $sender, $row['recipient_mobile'], (string) $row['recipient_name'], (string) $reminder['balance']
+                );
             } elseif ($reminder === null && !$emailService->isConfigured()) {
                 $error = 'Email service is not configured';
             } else {
@@ -130,7 +141,7 @@ try {
                         24,
                         $row['institute_name']
                     ),
-                    'FEE_REMINDER' => $emailService->fromMailbox($mailbox, (string) $row['institute_name'])->sendFeeReminder(
+                    'FEE_REMINDER' => $emailService->fromMailbox($sender, (string) $row['institute_name'])->sendFeeReminder(
                         $row['recipient_email'],
                         (string) ($row['recipient_name'] ?? ''),
                         (string) $reminder['application_number'],
@@ -154,7 +165,7 @@ try {
                  WHERE id = ? AND status = 'PENDING'"
             )->execute([$row['id']]);
             $counts['sent']++;
-        } elseif ($attempts >= OUTBOX_MAX_ATTEMPTS) {
+        } elseif (!$retry || $attempts >= OUTBOX_MAX_ATTEMPTS) {
             $db->prepare(
                 "UPDATE email_outbox SET status = 'FAILED', token = NULL, last_error = ?
                  WHERE id = ? AND status = 'PENDING'"
