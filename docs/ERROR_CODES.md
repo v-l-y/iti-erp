@@ -230,6 +230,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `MESSAGE_TYPE_EXISTS` | The college already has a message type with this title |
 | `MESSAGE_TYPE_NOT_FOUND` | The message type was deleted |
 | `MESSAGE_NOT_APPROVED` | SMS and WhatsApp carry only a saved message that DLT or Meta approved; nothing was sent |
+| `MESSAGE_DAILY_LIMIT` | The send would pass the college's limit of SMS or WhatsApp messages for today; nothing was sent |
 | `MESSAGE_TEST_FAILED` | The SMS or WhatsApp service refused the test message; nothing was saved |
 | `MAILBOX_TEST_FAILED` | The mail server refused the college email or its app password; nothing was saved |
 | `FEE_ACCOUNT_STATE_INVALID` | Account state is not valid for the action |

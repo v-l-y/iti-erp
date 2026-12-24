@@ -14,7 +14,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Confirmation:** every message from the college account asks first, with the number of trainees and, for a notice, an example of the text.
 - **Message history:** Fee reminder, Send message and (for the Principal) Users & permissions show the messages of the last 30 days as waiting, sent, not sure, failed or not sent, with the reason, and warn when messages wait too long. The reminder list shows today's state by each way; “sent today” now means sent, not queued.
 - **No double sending:** a message is marked before it is handed over. If the worker stops halfway, or the service gives no clear answer, it becomes “not sure” and is not repeated that day. This holds for email too, and an address the mail server refuses is not tried again. A college account that does not answer holds up only its own messages until the next run, never another college's or an account email. One bad message no longer stops the ones behind it, and a long Hindi reason from the service is stored safely.
-- **Limits:** at most 500 SMS a day for each institute (`SMS_DAILY_LIMIT`). Queued messages of an institute that has become inactive are cancelled.
+- **Limits:** at most 500 SMS and 500 WhatsApp messages a day for each institute (`SMS_DAILY_LIMIT`, `WHATSAPP_DAILY_LIMIT`). Queued messages of an institute that has become inactive are cancelled.
 - A trainee who withdrew but still owes fees stays on the reminder list, marked with the enrollment status.
 - **Database:** migrations 0007 to 0013.
 

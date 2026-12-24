@@ -6,7 +6,7 @@ repository root on the server unless noted.
 
 ## 1. Server
 
-- PHP 8.3 with `pdo_mysql`, `ctype`, `json`, `mbstring` and `openssl`; MariaDB 10.4 or later, or MySQL 8.0.19 or later (used on MariaDB
+- PHP 8.3 with `pdo_mysql`, `ctype`, `curl`, `json`, `mbstring` and `openssl`; MariaDB 10.4 or later, or MySQL 8.0.19 or later (used on MariaDB
   10.4.32 and Hostinger's MariaDB; a new installation and the API tests also pass on MariaDB 10.6 and 10.11 and MySQL
   8.0.46); a web server (Apache shown).
   `openssl` is required for Aadhaar encryption (`AadhaarVault`).
@@ -210,7 +210,7 @@ Its `README.txt` repeats where each folder goes.
 **2. hPanel steps you do yourself:**
 
 - Websites → `<domain>` → Advanced → PHP Configuration: PHP 8.3. The app needs `pdo_mysql` (`nd_pdo_mysql` in hPanel),
-  `ctype`, `json`, `mbstring` and `openssl`, which are on by default. `openssl` is required for Aadhaar encryption. It uses none of
+  `ctype`, `curl`, `json`, `mbstring` and `openssl`, which are on by default. `openssl` is required for Aadhaar encryption. It uses none of
   the functions shared hosting disables (`exec`, `proc_open` and so on).
 - Domains → Subdomains: `api.<domain>` with document root `domains/<domain>/api/public` (outside
   `public_html`). If hPanel forces a folder inside `public_html`, put `api/` in `public_html/api/` and set

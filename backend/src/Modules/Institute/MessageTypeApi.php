@@ -246,7 +246,7 @@ final class MessageTypeApi extends ApiModule
                 ];
             }
             $queued = count($messages);
-            if ($channel === 'SMS') MessageSenderApi::requireSmsLeft($pdo, $instituteId, $queued);
+            MessageSenderApi::requireLeft($pdo, $instituteId, $channel, $queued);
             foreach ($messages as $message) $queue->execute($message);
             if ($queued > 0) $this->audit((int) $session['user_id'], null, $instituteId, 'MESSAGES_QUEUED', 'SUCCESS', $saved ? 'message_type' : null, $saved ? (int) $body['type_id'] : null);
             $pdo->commit();

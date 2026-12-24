@@ -211,7 +211,7 @@ final class EmailService
             // The mail server's answer to the last command; 0 when none came.
             $code = isset($mail) ? (int) ($mail->getSMTPInstance()->getError()['smtp_code'] ?? 0) : 0;
             $unclear = $code === 0 && str_contains($e->getMessage(), 'data not accepted');
-            $refused = $code >= 500 && str_contains($e->getMessage(), 'recipients failed');
+            $refused = $code >= 500 && preg_match('/recipients failed|data not accepted/', $e->getMessage()) === 1;
             $this->failure = ['error' => trim(strip_tags($e->getMessage())), 'retry' => !$unclear && !$refused, 'unclear' => $unclear];
             return false;
         }

@@ -43,15 +43,19 @@ try {
         "UPDATE email_outbox SET status = 'UNCLEAR', last_error = 'The sending program stopped while sending this message'
          WHERE status = 'SENDING'"
     )->execute();
+    // Account emails first. College accounts take turns, 50 messages each at most, so a long queue of one never holds up another.
     $select = $db->prepare(
         "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_mobile, o.recipient_name, o.institute_name, o.token, o.attempts,
                 o.expires_at, o.institute_id, o.student_fee_account_id, o.message_title, o.message_text, o.template_id, o.template_language,
                 o.template_values, u.username, i.status AS institute_status
-         FROM email_outbox o
+         FROM (SELECT q.*, q.kind LIKE 'FEE_REMINDER%' OR q.kind LIKE 'CUSTOM%' AS college,
+                      ROW_NUMBER() OVER (PARTITION BY q.institute_id,
+                          CASE WHEN q.kind LIKE '%SMS' THEN 'SMS' WHEN q.kind LIKE '%WHATSAPP' THEN 'WHATSAPP' ELSE 'EMAIL' END ORDER BY q.id) AS turn
+               FROM email_outbox q WHERE q.status = 'PENDING' AND q.available_at <= UTC_TIMESTAMP(6)) o
          LEFT JOIN users u ON u.id = o.user_id
          LEFT JOIN institutes i ON i.id = o.institute_id
-         WHERE o.status = 'PENDING' AND o.available_at <= UTC_TIMESTAMP(6)
-         ORDER BY o.kind LIKE 'FEE_REMINDER%' OR o.kind LIKE 'CUSTOM%', o.id
+         WHERE NOT o.college OR o.turn <= 50
+         ORDER BY o.college, IF(o.college, o.turn, 0), o.id
          LIMIT 500"
     );
     $select->execute();

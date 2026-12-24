@@ -24,7 +24,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo, pdo_mysql, mbstring, json, openssl
+          extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
           coverage: none
 
       - name: Lint PHP files
@@ -58,7 +58,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo, pdo_mysql, mbstring, json, openssl
+          extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Install composer dependencies (if any)
         run: |
@@ -150,7 +150,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo, pdo_mysql, mbstring, json, openssl
+          extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -305,7 +305,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo, pdo_mysql, mbstring, json, openssl
+          extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -438,7 +438,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo, pdo_mysql, mbstring, json, openssl
+          extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -507,7 +507,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: pdo, pdo_mysql, mbstring, json, openssl
+          extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Setup Node
         uses: actions/setup-node@v4

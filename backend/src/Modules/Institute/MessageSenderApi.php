@@ -40,22 +40,24 @@ final class MessageSenderApi extends ApiModule
     }
 
     /**
-     * Stops a send that would pass the college's daily SMS limit; each SMS costs money. Call it inside the transaction
-     * that queues the messages, with the institute row locked. A refused or cancelled SMS does not count.
+     * Stops a send that would pass the college's daily limit of SMS or WhatsApp messages; each one costs money. Call it
+     * inside the transaction that queues the messages, with the institute row locked. A refused or cancelled message does not count.
      */
-    public static function requireSmsLeft(PDO $db, int $instituteId, int $wanted): void
+    public static function requireLeft(PDO $db, int $instituteId, string $channel, int $wanted): void
     {
-        $limit = (int) ApiConfig::get('SMS_DAILY_LIMIT', '500');
+        if ($channel === 'EMAIL') return;
+        $limit = (int) ApiConfig::get("{$channel}_DAILY_LIMIT", '500');
         $dayStart = (new DateTimeImmutable('today', new DateTimeZone('Asia/Kolkata')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $query = $db->prepare(
             "SELECT COUNT(*) FROM email_outbox
-             WHERE institute_id = ? AND kind IN ('FEE_REMINDER_SMS', 'CUSTOM_SMS') AND status NOT IN ('FAILED', 'CANCELLED') AND created_at >= ?"
+             WHERE institute_id = ? AND kind IN (?, ?) AND status NOT IN ('FAILED', 'CANCELLED') AND created_at >= ?"
         );
-        $query->execute([$instituteId, $dayStart]);
+        $query->execute([$instituteId, "FEE_REMINDER_{$channel}", "CUSTOM_{$channel}", $dayStart]);
         $left = max(0, $limit - (int) $query->fetchColumn());
         if ($wanted <= $left) return;
         $db->rollBack();
-        ApiResponse::error('SMS_DAILY_LIMIT', "Nothing was sent: this needs {$wanted} SMS, and only {$left} of today's {$limit} are left. Send again tomorrow, or to a smaller group.", 409);
+        $label = $channel === 'SMS' ? 'SMS' : 'WhatsApp messages';
+        ApiResponse::error('MESSAGE_DAILY_LIMIT', "Nothing was sent: this needs {$wanted} {$label}, and only {$left} of today's {$limit} are left. Send again tomorrow, or to a smaller group.", 409);
     }
 
     private function senders(array $session, int $instituteId): never

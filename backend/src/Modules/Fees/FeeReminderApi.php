@@ -71,7 +71,7 @@ final class FeeReminderApi extends ApiModule
                 in_array($row['states'][$channel], FeeReminders::CAN_SEND, true)
                 && ($accountId !== null || ((int) $row['academic_session_id'] === $sessionId && (int) $row['cts_trade_id'] === $tradeId)));
             $queued = count($rows);
-            if ($channel === 'SMS') MessageSenderApi::requireSmsLeft($pdo, $instituteId, $queued);
+            MessageSenderApi::requireLeft($pdo, $instituteId, $channel, $queued);
             foreach ($rows as $row) {
                 $queue->execute([
                     FeeReminders::CHANNELS[$channel], $instituteId, $row['id'],
