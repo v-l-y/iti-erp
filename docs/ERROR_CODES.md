@@ -225,6 +225,14 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FEE_ACCOUNT_NOT_ELIGIBLE` | Enrollment or in-force structure is missing |
 | `FEE_ACCOUNT_UNAVAILABLE` | Account is not available for the action |
 | `FEE_ACCOUNT_CLOSED` | Account is closed |
+| `FEE_REMINDER_NOT_NEEDED` | The chosen trainee cannot get an email reminder now |
+| `REMINDER_CHANNEL_NOT_SET_UP` | The college has not set up email, SMS or WhatsApp, so nothing was sent |
+| `MESSAGE_TYPE_EXISTS` | The college already has a message type with this title |
+| `MESSAGE_TYPE_NOT_FOUND` | The message type was deleted |
+| `MESSAGE_NOT_APPROVED` | SMS and WhatsApp carry only a saved message that DLT or Meta approved; nothing was sent |
+| `MESSAGE_DAILY_LIMIT` | The send would pass the college's limit of SMS or WhatsApp messages for today; nothing was sent |
+| `MESSAGE_TEST_FAILED` | The SMS or WhatsApp service refused the test message; nothing was saved |
+| `MAILBOX_TEST_FAILED` | The mail server refused the college email or its app password; nothing was saved |
 | `FEE_ACCOUNT_STATE_INVALID` | Account state is not valid for the action |
 | `FEE_ACCOUNT_BALANCE_INVALID` | Balance/ledger state is inconsistent |
 | `FEE_ACCOUNT_RECOVERY_REASON_REQUIRED` | Recovery opening of an ended enrollment needs a reason |

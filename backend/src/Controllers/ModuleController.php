@@ -13,6 +13,11 @@ final class ModuleController
         $db = Database::connection();
         $handled = match ($this->module) {
             'setup' => (new InstituteSetupApi($db, $request))->setupRoutes($request->method, $request->path, $session),
+            'mailbox' => (new InstituteMailboxApi($db, $request))->mailboxRoutes($request->method, $request->path, $session),
+            'message-senders' => (new MessageSenderApi($db, $request))->messageSenderRoutes($request->method, $request->path, $session),
+            'reminder-message' => (new ReminderMessageApi($db, $request))->reminderMessageRoutes($request->method, $request->path, $session),
+            'message-types' => (new MessageTypeApi($db, $request))->messageTypeRoutes($request->method, $request->path, $session),
+            'message-history' => (new MessageHistoryApi($db, $request))->messageHistoryRoutes($request->method, $request->path, $session),
             'access' => (new MembershipApi($db, $request))->accessRoutes($request->method, $request->path, $session),
             'core' => (new InstituteOperationsApi($db, $request))->coreRoutes($request->method, $request->path, $session),
             'academic' => (new AcademicAdmissionApi($db, $request))->academicAdmissionRoutes($request->method, $request->path, $session),
@@ -37,7 +42,8 @@ final class ModuleController
     {
         return (new FeeApi($db, $request))->feeRoutes($request->method, $request->path, $session)
             || (new FeeWorkflowApi($db, $request))->feeWorkflowRoutes($request->method, $request->path, $session)
-            || (new FeeReadApi($db, $request))->feeReadRoutes($request->method, $request->path, $session);
+            || (new FeeReadApi($db, $request))->feeReadRoutes($request->method, $request->path, $session)
+            || (new FeeReminderApi($db, $request))->feeReminderRoutes($request->method, $request->path, $session);
     }
 
     private function dispatchBulkOperations(ApiRequest $request, ?array $session, PDO $db): bool

@@ -23,6 +23,7 @@ const props = defineProps({
   // The section has an API endpoint to save to.
   connected: { type: Boolean, default: false },
   optionsFor: { type: Function, required: true },
+  emptyOptions: { type: Function, required: true },
   isRequired: { type: Function, required: true },
   tr: { type: Function, required: true },
 })
@@ -137,7 +138,7 @@ function scrollToField(name) {
 </script>
 
 <template>
-  <Dialog :visible="visible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="(typeof section.formTitle === 'function' ? section.formTitle(form) : section.formTitle) || ('New ' + section.title)" :style="{ width: 'min(860px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+  <Dialog :visible="visible" @update:visible="requestClose" :close-on-escape="!discardVisible" :header="(typeof section.formTitle === 'function' ? section.formTitle(form) : section.formTitle) || ('New ' + section.title)" size="medium">
     <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2 mb-3">
       <i class="pi pi-file-edit" aria-hidden="true"></i><span>{{ section.formDescription || section.description }}</span>
     </div>
@@ -193,12 +194,12 @@ function scrollToField(name) {
           <div v-else :class="['flex flex-column gap-2', field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
             <label :id="section.id + '-label-' + field.name" :for="labelFor(field)">{{ field.label }} <span v-if="isRequired(field)" class="text-red-500">*</span></label>
             <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :maxlength="field.maxlength || undefined" :invalid="Boolean(errors[field.name])" :pt="{ root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
-            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && emit('searchSoon', field, event.value)" @before-show="field.optionsFrom?.serverSearch && !optionsFor(field).length && emit('search', field)" @update:model-value="emit('picked', field)" :pt="{ label: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
+            <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" :empty-message="emptyOptions(field)" :empty-filter-message="emptyOptions(field, 'No results found')" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && emit('searchSoon', field, event.value)" @before-show="field.optionsFrom?.serverSearch && !optionsFor(field).length && emit('search', field)" @update:model-value="emit('picked', field)" :pt="{ label: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
             <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" :required="isRequired(field)" />
             <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2" role="group" :aria-labelledby="section.id + '-label-' + field.name">
               <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
-                <Select v-model="item.fee_head_id" class="flex-1" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
-                <InputNumber v-model="item.amount" class="flex-1" :input-id="`${section.id}-${field.name}-fee-${index}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :use-grouping="true" mode="currency" currency="INR" locale="en-IN" :aria-label="`Amount for fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
+                <Select v-model="item.fee_head_id" class="flex-1 min-w-0" :options="optionsFor(field)" :empty-message="emptyOptions(field)" :empty-filter-message="emptyOptions(field, 'No results found')" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
+                <InputNumber v-model="item.amount" class="flex-1 min-w-0" fluid :input-id="`${section.id}-${field.name}-fee-${index}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :use-grouping="true" mode="currency" currency="INR" locale="en-IN" :aria-label="`Amount for fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
                 <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
               </div>
               <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
@@ -295,12 +296,12 @@ function scrollToField(name) {
         <div v-else :class="['flex flex-column gap-2', field.wide || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
           <label :id="section.id + '-label-' + field.name" :for="labelFor(field)">{{ field.label }} <span v-if="isRequired(field)" class="text-red-500">*</span></label>
           <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" rows="3" auto-resize :maxlength="field.maxlength || undefined" :invalid="Boolean(errors[field.name])" :pt="{ root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
-          <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && emit('searchSoon', field, event.value)" @before-show="field.optionsFrom?.serverSearch && !optionsFor(field).length && emit('search', field)" @update:model-value="emit('picked', field)" :pt="{ label: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
+          <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" :empty-message="emptyOptions(field)" :empty-filter-message="emptyOptions(field, 'No results found')" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && emit('searchSoon', field, event.value)" @before-show="field.optionsFrom?.serverSearch && !optionsFor(field).length && emit('search', field)" @update:model-value="emit('picked', field)" :pt="{ label: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
           <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" :required="isRequired(field)" />
           <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2" role="group" :aria-labelledby="section.id + '-label-' + field.name">
             <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
-              <Select v-model="item.fee_head_id" class="flex-1" :options="optionsFor(field)" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
-              <InputNumber v-model="item.amount" class="flex-1" :input-id="`${section.id}-${field.name}-fee-${index}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :use-grouping="true" mode="currency" currency="INR" locale="en-IN" :aria-label="`Amount for fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
+              <Select v-model="item.fee_head_id" class="flex-1 min-w-0" :options="optionsFor(field)" :empty-message="emptyOptions(field)" :empty-filter-message="emptyOptions(field, 'No results found')" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
+              <InputNumber v-model="item.amount" class="flex-1 min-w-0" fluid :input-id="`${section.id}-${field.name}-fee-${index}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :use-grouping="true" mode="currency" currency="INR" locale="en-IN" :aria-label="`Amount for fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
               <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
             </div>
             <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
@@ -406,11 +407,11 @@ function scrollToField(name) {
     </template>
   </Dialog>
 
-  <Dialog v-model:visible="discardVisible" @after-hide="afterDiscardQuestion" modal :header="tr('Close without saving?')" :style="{ width: 'min(480px, 95vw)' }">
+  <Dialog v-model:visible="discardVisible" @after-hide="afterDiscardQuestion" :header="tr('Close without saving?')">
     <p class="mt-0">{{ tr('What you filled in this form will be lost.') }}</p>
-    <div class="flex flex-wrap justify-content-end gap-2">
+    <template #footer>
       <Button :label="tr('Keep filling')" autofocus type="button" @click="discardVisible = false" />
       <Button :label="tr('Close without saving')" severity="danger" type="button" @click="discarding = true; discardVisible = false" />
-    </div>
+    </template>
   </Dialog>
 </template>

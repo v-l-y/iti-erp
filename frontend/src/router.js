@@ -18,6 +18,7 @@ const AuditReportView = () => import('./views/AuditReportView.vue')
 const AdmissionView = () => import('./views/AdmissionView.vue')
 const ExaminationView = () => import('./views/ExaminationView.vue')
 const BulkOperationsView = () => import('./views/BulkOperationsView.vue')
+const SendMessageView = () => import('./views/SendMessageView.vue')
 const StudentPortalView = () => import('./views/StudentPortalView.vue')
 
 const workspaceChildren = () => [
@@ -35,6 +36,7 @@ const workspaceChildren = () => [
   { path: 'admission-report', component: AdmissionReportView },
   { path: 'audit-report', component: AuditReportView },
   { path: 'bulk-operations', component: BulkOperationsView },
+  { path: 'send-message', component: SendMessageView },
   { path: 'student-portal', component: StudentPortalView, meta: { studentOnly: true } },
 ]
 
@@ -65,9 +67,9 @@ router.beforeEach(async (to) => {
   if (session.role === 'STUDENT') return to.meta.studentOnly ? true : { path: '/app/student-portal' }
   // Staff are already signed in: the student portal is not theirs, so return them to their overview.
   if (to.meta.studentOnly) return { path: '/app' }
-  // A screen whose menu entry this account cannot see (missing permission) goes back to the overview.
+  // A screen whose menu entry this account cannot see (missing permission) goes back to the overview, which says so.
   const items = navigationFor(to.path)
-  if (items.length && !items.some(canSee)) return { path: '/app' }
+  if (items.length && !items.some(canSee)) return { path: '/app', query: { denied: '1' } }
   return true
 })
 

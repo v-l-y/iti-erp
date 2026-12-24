@@ -6,7 +6,7 @@ repository root on the server unless noted.
 
 ## 1. Server
 
-- PHP 8.3 with `pdo_mysql`, `ctype`, `json`, `mbstring` and `openssl`; MariaDB 10.4 or later, or MySQL 8.0.19 or later (used on MariaDB
+- PHP 8.3 with `pdo_mysql`, `ctype`, `curl`, `json`, `mbstring` and `openssl`; MariaDB 10.4 or later, or MySQL 8.0.19 or later (used on MariaDB
   10.4.32 and Hostinger's MariaDB; a new installation and the API tests also pass on MariaDB 10.6 and 10.11 and MySQL
   8.0.46); a web server (Apache shown).
   `openssl` is required for Aadhaar encryption (`AadhaarVault`).
@@ -77,6 +77,9 @@ derived from `AADHAAR_ENCRYPTION_KEY`. Each ciphertext stores its key version
   2) run the re-encrypt tool until the preview shows no legacy rows and no errors; 3) change `AUTH_HMAC_KEY`
   (this signs out every session and makes old-version queued emails fail safely; users request a new link).
   Never change `AUTH_HMAC_KEY` first: rows still at the old version could not be decrypted.
+- The college mailbox password and the SMS and WhatsApp keys use `AADHAAR_ENCRYPTION_KEY`, or `AUTH_HMAC_KEY` when that is not set. The tool does
+  not cover it: after changing the key that protects it, the Principal saves these settings again in Send message →
+  Settings.
 - Keep a copy of `AADHAAR_ENCRYPTION_KEY` and `AUTH_HMAC_KEY` **away from the database backups**, for example in a
   password manager or a sealed envelope. Without the key the Aadhaar and bank account numbers of a backup cannot be
   read; with the key beside it, anyone who gets the backup can read them. Never put `.env` in the backup folder.
@@ -143,6 +146,10 @@ Also take a backup immediately before every upgrade.
    Migrations 0004 to 0006 (23 December 2026) come with code that needs them: run them directly after uploading that
    code, at a quiet hour, because every action that writes an audit entry fails until they are applied. Migration 0006
    encrypts the trainee bank account numbers and drops the clear column, so older backups still hold them in clear.
+   Migration 0007 (24 December 2026, fee reminders) changes only `email_outbox`. Apply it directly after uploading its
+   code: until then the email worker stops with an error each minute, and queued emails wait. Migrations 0008
+   to 0013 (the college mailbox, SMS and WhatsApp senders, reminder wording, message types, message status) come with the same release. The server must allow outgoing connections to
+   ports 465 and 587, and to www.fast2sms.com and graph.facebook.com.
 
 ## 7. Sign-in protection and proxies
 
@@ -203,7 +210,7 @@ Its `README.txt` repeats where each folder goes.
 **2. hPanel steps you do yourself:**
 
 - Websites → `<domain>` → Advanced → PHP Configuration: PHP 8.3. The app needs `pdo_mysql` (`nd_pdo_mysql` in hPanel),
-  `ctype`, `json`, `mbstring` and `openssl`, which are on by default. `openssl` is required for Aadhaar encryption. It uses none of
+  `ctype`, `curl`, `json`, `mbstring` and `openssl`, which are on by default. `openssl` is required for Aadhaar encryption. It uses none of
   the functions shared hosting disables (`exec`, `proc_open` and so on).
 - Domains → Subdomains: `api.<domain>` with document root `domains/<domain>/api/public` (outside
   `public_html`). If hPanel forces a folder inside `public_html`, put `api/` in `public_html/api/` and set

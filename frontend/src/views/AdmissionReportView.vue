@@ -1,10 +1,11 @@
 <script setup>
 import { onMounted, ref, computed } from 'vue'
+import DateField from '../components/DateField.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
-import { formatIst } from '../lib/datetime'
 import { sessionLabel } from '../lib/labels'
+import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,11 +23,11 @@ const tableFirst = computed(() => (pagination.value.page - 1) * pagination.value
 let requestVersion = 0
 
 const tabs = [
-  { id: 'funnel', label: 'Overall Funnel', icon: 'pi pi-filter-slash' },
-  { id: 'batch', label: 'By Batch', icon: 'pi pi-sitemap' },
-  { id: 'monthly', label: 'Monthly Trends', icon: 'pi pi-chart-line' },
-  { id: 'list', label: 'Applications', icon: 'pi pi-list' },
-  { id: 'demographics', label: 'Demographics', icon: 'pi pi-chart-pie' },
+  { id: 'funnel', label: 'Overall Funnel' },
+  { id: 'batch', label: 'By Batch' },
+  { id: 'monthly', label: 'Monthly Trends' },
+  { id: 'list', label: 'Applications' },
+  { id: 'demographics', label: 'Demographics' },
 ]
 
 const statusOptions = ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
@@ -67,17 +68,13 @@ onMounted(() => {
 
 const formatNumber = (n) => Number(n ?? 0).toLocaleString()
 const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
-const getStatusColor = (status) => {
-  const colors = { PENDING: 'info', CORRECTION_REQUIRED: 'warn', APPROVED: 'success', REJECTED: 'danger', WITHDRAWN: 'secondary', CANCELLED: 'secondary', NOT_TRACKED: 'secondary', SENT_BACK: 'warn', DET_UPLOADED: 'info', SIDH_VERIFIED: 'success', PROVISIONAL: 'warn', ACTIVE: 'success', COMPLETED: 'success' }
-  return colors[status] || 'secondary'
-}
 
 const funnelStages = computed(() => {
   if (!data.value?.funnel) return []
   const f = data.value.funnel
   const total = f.total_applications || 1
   return [
-    { label: 'Total Applications', key: 'total_applications', value: f.total_applications, pct: 100 },
+    { label: 'Total Applications', key: 'total_applications', value: f.total_applications, pct: f.total_applications ? 100 : '0.0' },
     { label: 'Pending Review', key: 'pending', value: f.pending, pct: (f.pending / total * 100).toFixed(1) },
     { label: 'Correction Required', key: 'correction_required', value: f.correction_required, pct: (f.correction_required / total * 100).toFixed(1) },
     { label: 'Institute Approved', key: 'approved', value: f.approved, pct: (f.approved / total * 100).toFixed(1) },
@@ -164,32 +161,17 @@ function openApplication(id) {
   <div class="flex flex-column gap-3">
     <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
       <div>
-        <h1 class="m-0 text-3xl font-bold">Admission Pipeline Report</h1>
+        <h1 class="m-0 text-3xl font-bold">Admission Report</h1>
         <p class="mt-1 mb-0 text-color-secondary">Funnel analysis: applications → institute approval → provisional enrollment → DET uploaded (SRN) → SIDH verified (PRN) → confirmed active enrollment</p>
       </div>
-      <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
+      <Tag v-if="previewMode" value="Blueprint preview" severity="warn" />
     </div>
 
-    <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
-      <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading report"></i>
-    </div>
-
-    <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">
-      <span class="flex align-items-center gap-2">
-        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-        <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" variant="outlined" @click="loadReport" />
-      </span>
-    </Message>
+    <LoadingState v-if="loading && !data" />
+    <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
-      <Tabs v-model:value="activeTab">
-        <TabList>
-          <Tab v-for="tab in tabs" :key="tab.id" :value="tab.id">
-            <i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}
-          </Tab>
-        </TabList>
-      </Tabs>
+      <SectionTabs v-model="activeTab" :tabs="tabs" />
 
       <!-- Overall Funnel Tab -->
       <div v-if="activeTab === 'funnel'" class="flex flex-column gap-4">
@@ -245,16 +227,14 @@ function openApplication(id) {
       <Card v-if="activeTab === 'batch'">
         <template #title>Batch-wise Funnel Analysis</template>
         <template #content>
-          <DataTable :value="batchFunnel" responsive-layout="scroll" sort-field="approved" :sort-order="-1">
+          <DataTable :value="batchFunnel" sort-field="approved" :sort-order="-1">
             <Column field="batch_code" header="Batch" :sortable="true" />
             <Column field="trade_name" header="Trade" :sortable="true" />
             <Column field="shift_name" header="Shift" :sortable="true" />
             <Column field="unit_number" header="Unit" :sortable="true" style="width: 80px" />
             <Column field="session_year" header="Session" :sortable="true" style="width: 110px"><template #body="{ data }">{{ sessionLabel(data.session_year) }}</template></Column>
-            <Column field="training_pattern" header="Pattern" :sortable="true" style="width: 140px" />
-            <Column field="batch_status" header="Batch Status" :sortable="true" style="width: 130px">
-              <template #body="{ data: row }"><Tag :value="row.batch_status" :severity="getStatusColor(row.batch_status)" /></template>
-            </Column>
+            <Column field="training_pattern" header="Pattern" :sortable="true" />
+            <Column field="batch_status" header="Batch Status" :sortable="true" style="width: 130px" />
             <Column field="total_applications" header="Applications" :sortable="true" style="width: 120px" />
             <Column field="pending" header="Pending" :sortable="true" style="width: 100px">
               <template #body="{ data: row }"><Tag :value="row.pending" severity="info" /></template>
@@ -309,7 +289,7 @@ function openApplication(id) {
       <Card v-if="activeTab === 'monthly'">
         <template #title>Monthly Application Trends (Last 12 Months)</template>
         <template #content>
-          <DataTable :value="data.monthly" responsive-layout="scroll" sort-field="month" :sort-order="-1">
+          <DataTable :value="data.monthly" sort-field="month" :sort-order="-1">
             <Column field="month" header="Month" :sortable="true" />
             <Column field="total" header="Total Apps" :sortable="true" />
             <Column field="pending" header="Pending" :sortable="true">
@@ -353,60 +333,43 @@ function openApplication(id) {
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
               <label>Date From</label>
-              <InputText v-model="filters.date_from" type="date" @change="applyFilters" />
+              <DateField v-model="filters.date_from" aria-label="Date From" fluid @update:model-value="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
               <label>Date To</label>
-              <InputText v-model="filters.date_to" type="date" @change="applyFilters" />
+              <DateField v-model="filters.date_to" aria-label="Date To" fluid @update:model-value="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
               <label>Search</label>
               <InputText v-model="filters.q" type="text" placeholder="App #, Name, Mobile, SRN" @keyup.enter="applyFilters" />
             </div>
             <div class="col-12 flex">
-              <Button label="Clear" icon="pi pi-filter-slash" variant="outlined" @click="clearFilters" />
+              <Button label="Clear" icon="pi pi-filter-slash" severity="secondary" @click="clearFilters" />
             </div>
           </div>
 
-          <DataTable :value="data.applications" responsive-layout="scroll" :loading="loading" :lazy="true" :first="tableFirst" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[25, 50, 100]" :sort-field="sorting.field || null" :sort-order="sorting.order" @sort="sortApplications" @page="goToPage">
+          <DataTable :value="data.applications" :loading="loading" :lazy="true" :first="tableFirst" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[25, 50, 100]" :sort-field="sorting.field || null" :sort-order="sorting.order" @sort="sortApplications" @page="goToPage">
             <Column field="application_number" header="App Number" :sortable="true" style="width: 160px" />
             <Column field="full_name" header="Trainee" :sortable="true" />
             <Column field="mobile_number" header="Mobile" :sortable="true" style="width: 130px" />
             <Column field="email" header="Email" :sortable="true" style="width: 200px" />
             <Column field="batch_code" header="Batch" :sortable="true" />
             <Column field="trade_name" header="Trade" :sortable="true" />
-            <Column field="admission_status" header="Admission Status" :sortable="true" style="width: 180px">
-              <template #body="{ data: row }"><Tag :value="row.admission_status" :severity="getStatusColor(row.admission_status)" /></template>
-            </Column>
-            <Column field="portal_status" header="Portal Status" :sortable="true" style="width: 160px">
-              <template #body="{ data: row }"><Tag :value="row.portal_status" :severity="getStatusColor(row.portal_status)" /></template>
-            </Column>
+            <Column field="admission_status" header="Admission Status" :sortable="true" style="width: 180px" />
+            <Column field="portal_status" header="Portal Status" :sortable="true" style="width: 160px" />
             <Column field="prn" header="PRN" :sortable="true" style="width: 160px" />
             <Column field="state_registration_number" header="SRN" :sortable="true" style="width: 160px" />
-            <Column field="enrollment_status" header="Enrollment" style="width: 130px">
-              <template #body="{ data: row }">
-                <Tag v-if="row.enrollment_status" :value="row.enrollment_status" :severity="['ACTIVE', 'COMPLETED'].includes(row.enrollment_status) ? 'success' : 'warn'" />
-                <span v-else class="text-color-secondary">—</span>
-              </template>
-            </Column>
-            <Column field="fee_account_status" header="Fee Account" style="width: 130px">
-              <template #body="{ data: row }">
-                <Tag v-if="row.fee_account_status" :value="row.fee_account_status" :severity="row.fee_account_status === 'OPEN' ? 'success' : 'warn'" />
-                <span v-else class="text-color-secondary">—</span>
-              </template>
-            </Column>
+            <Column field="enrollment_status" header="Enrollment" style="width: 130px" />
+            <Column field="fee_account_status" header="Fee Account" style="width: 130px" />
             <Column field="admitted_on" header="Admitted" :sortable="true" style="width: 130px" />
-            <Column field="created_at" header="Applied" :sortable="true" style="width: 160px">
-              <template #body="{ data: row }">{{ formatIst(row.created_at) }}</template>
-            </Column>
+            <Column field="created_at" header="Applied" :sortable="true" style="width: 160px" />
             <Column header="Actions" style="width: 120px">
               <template #body="{ data: row }">
-                <Button label="View" size="small" variant="outlined" @click="openApplication(row.id)" />
+                <Button label="View" size="small" severity="secondary" @click="openApplication(row.id)" />
               </template>
             </Column>
+            <template #empty>{{ Object.values(filters).some(Boolean) ? 'No applications match the filters.' : 'No applications yet' }}</template>
           </DataTable>
-
-          <div v-if="!data.applications?.length" class="text-center mt-3 text-color-secondary">No applications match the filters.</div>
         </template>
       </Card>
 
@@ -416,7 +379,7 @@ function openApplication(id) {
           <Card class="h-full">
             <template #title>Category Breakdown</template>
             <template #content>
-              <DataTable :value="data.category_breakdown" responsive-layout="scroll" sort-field="count" :sort-order="-1" size="small">
+              <DataTable :value="data.category_breakdown" sort-field="count" :sort-order="-1">
                 <Column field="category" header="SIDH Category" :sortable="true" />
                 <Column field="state_reservation_category" header="Bihar Category" :sortable="true" />
                 <Column field="has_disability" header="PwD" :sortable="true" style="width: 100px">
@@ -431,7 +394,7 @@ function openApplication(id) {
           <Card class="h-full">
             <template #title>Gender Distribution</template>
             <template #content>
-              <DataTable :value="data.gender_breakdown" responsive-layout="scroll" sort-field="count" :sort-order="-1" size="small">
+              <DataTable :value="data.gender_breakdown" sort-field="count" :sort-order="-1">
                 <Column field="gender" header="Gender" :sortable="true" />
                 <Column field="count" header="Count" :sortable="true" />
               </DataTable>
@@ -442,7 +405,7 @@ function openApplication(id) {
           <Card class="h-full">
             <template #title>Age Distribution (at Admission)</template>
             <template #content>
-              <DataTable :value="data.age_distribution" responsive-layout="scroll" size="small">
+              <DataTable :value="data.age_distribution">
                 <Column field="age_group" header="Age Group" :sortable="true" />
                 <Column field="count" header="Count" :sortable="true" />
               </DataTable>

@@ -30,6 +30,14 @@ body {
   line-height: 1.5;
 }
 
+/* Browsers give form controls their own font; the section tabs are buttons and would show it. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 /* The first Tab stop of the workspace: shown only while it has the keyboard focus. */
 .skip-link {
   z-index: 20;
@@ -59,4 +67,26 @@ body {
   .p-datatable .p-datatable-frozen-column {
     position: static !important;
   }
+}
+
+/* One long word without spaces must not push the other columns out of sight. */
+.p-datatable .p-datatable-tbody > tr > td:not([colspan]):not(.p-datatable-frozen-column) {
+  max-width: 24rem;
+  overflow-wrap: break-word;
+}
+
+/* The words of an empty or loading table stay in the visible part when the table is wider than the screen. */
+.p-datatable-table-container:has(.p-datatable-empty-message) {
+  container-type: inline-size;
+}
+
+.p-datatable-empty-message > td > * {
+  position: sticky;
+  inset-inline-start: 0.75rem;
+  max-width: calc(100cqw - 1.5rem);
+}
+
+/* Three buttons do not fit one line on a phone. */
+.p-dialog-footer {
+  flex-wrap: wrap;
 }

@@ -1495,6 +1495,98 @@ async function testBalanceRaceAndOpenSeats() {
     'The dashboard counts seats of planned and active batches only', JSON.stringify(seats));
 }
 
+// Everyone who owes is listed with a state; without SMTP settings (as in this suite) nothing can be sent.
+async function testFeeReminders() {
+  console.log('\n=== FEE REMINDERS ===');
+  const base = `/api/institutes/${instituteId}`;
+  const get = path => req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } });
+  const list = await get('/fee-reminders');
+  assertStatus(list, 200, 'Fee reminder list');
+  const owing = (await get('/fee-accounts?limit=100&offset=0&balance=DUE')).data.data;
+  assert(list.data.data.length === owing.length && owing.every(a => list.data.data.some(r => Number(r.id) === Number(a.id) && r.balance === a.balance)),
+    'Every account with a balance is on the reminder list', JSON.stringify(list.data));
+  assertStatus(await req(`${base}/fee-reminders`), 401, 'Reminder list needs a sign-in');
+  assertErrorCode(await req(`${base}/fee-reminders/send`, { method: 'POST', headers: { Cookie: principalSession.cookie }, body: '{}' }), 'CSRF_FAILED', 'Sending reminders needs the CSRF token');
+  const send = body => withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, body);
+  const group = { academic_session_id: 1, cts_trade_id: 1 };
+  assertErrorCode(await send(group), 'VALIDATION_FAILED', 'A reminder names its channel');
+  const later = list.data.data.find(row => row.states.EMAIL === 'DUE_LATER');
+  for (const channel of ['EMAIL', 'SMS', 'WHATSAPP']) {
+    for (const body of [{}, { academic_session_id: 1 }, { cts_trade_id: 1 }]) {
+      assertErrorCode(await send({ channel, ...body }), 'VALIDATION_FAILED', `A bulk ${channel} reminder needs both the session and the trade`);
+    }
+    if (!list.data.channels[channel]) assertErrorCode(await send({ channel, ...group }), 'REMINDER_CHANNEL_NOT_SET_UP', `No ${channel} reminder is queued while it is not set up`);
+    else if (later) assertErrorCode(await send({ channel, account_id: later.id }), 'FEE_REMINDER_NOT_NEEDED', `No ${channel} reminder while the agreed due date is ahead`);
+  }
+  assertErrorCode(await send({ channel: 'EMAIL', account_id: 'x' }), 'VALIDATION_FAILED', 'A wrong fee account is refused');
+  const mailbox = { email_address: 'college@example.com', smtp_host: 'smtp.example.com', smtp_encryption: 'ssl', password: 'x' };
+  assertStatus(await get('/mailbox'), 200, 'The Principal can read the college email');
+  assertStatus(await req(`${base}/mailbox`, { headers: { Cookie: adminSession.cookie } }), 403, 'An Administrator cannot read the college email');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/mailbox`, mailbox), 403, 'An Administrator cannot set the college email');
+  assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/mailbox`, { ...mailbox, smtp_host: '127.0.0.1' }), 'VALIDATION_FAILED', 'An IP address is not a mail server');
+  const sms = { sender_id: 'TESTIT', template_id: '1', secret: 'key', test_mobile: '9876543210' };
+  assertStatus(await get('/message-senders'), 200, 'The Principal can read the SMS and WhatsApp settings');
+  assertStatus(await req(`${base}/message-senders`, { headers: { Cookie: adminSession.cookie } }), 403, 'An Administrator cannot read the SMS and WhatsApp settings');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/message-senders/sms`, sms), 403, 'An Administrator cannot set the college SMS');
+  assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/message-senders/sms`, { ...sms, secret: 'key\r\nX: 1' }), 'VALIDATION_FAILED', 'A key with a line break is refused');
+  const wording = message => withCsrf(principalSession.cookie, principalSession.csrf, `${base}/reminder-message`, { message });
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/reminder-message`, { message: 'x' }), 403, 'An Administrator cannot change the reminder message');
+  assertErrorCode(await wording('Pay {total} now'), 'VALIDATION_FAILED', 'An unknown blank in the reminder message is refused');
+  assertStatus(await wording('{name}: pay {amount} at {institute}.'), 200, 'The Principal changes the reminder message');
+  assert((await get('/fee-reminders')).data.message === '{name}: pay {amount} at {institute}.', 'The reminder list carries the new message');
+  await wording((await get('/reminder-message')).data.data.default_message);
+}
+
+async function testMessageTypes() {
+  console.log('\n=== MESSAGE TYPES ===');
+  const base = `/api/institutes/${instituteId}/message-types`;
+  const as = who => ({ get: path => req(`${base}${path}`, { headers: { Cookie: who.cookie } }), post: (path, body) => withCsrf(who.cookie, who.csrf, `${base}${path}`, body) });
+  const principal = as(principalSession);
+  const admin = as(adminSession);
+  const notice = { title: 'Notice', sms_template_id: '101', message: 'Dear {#var#}, notice: {#var#}.' };
+  assertStatus(await req(base), 401, 'Message types need a sign-in');
+  assertStatus(await admin.post('', notice), 403, 'An Administrator cannot save a message type');
+  assertErrorCode(await principal.post('', { ...notice, sms_template_id: 'abc' }), 'VALIDATION_FAILED', 'The message ID is a number');
+  const saved = await principal.post('', notice);
+  assertStatus(saved, 200, 'The Principal saves a message type');
+  const type = saved.data.data.find(item => item.title === 'Notice');
+  assertErrorCode(await principal.post('', notice), 'MESSAGE_TYPE_EXISTS', 'Two message types cannot share a title');
+  assertStatus(await principal.post(`/${type.id}`, { ...notice, sms_template_id: '102' }), 200, 'The Principal changes a message type');
+  assert((await admin.get('')).data.data.find(item => item.id === type.id)?.sms_template_id === '102', 'An Administrator reads the changed message type');
+  const trainees = await admin.get('/trainees');
+  assert(trainees.status === 200 && trainees.data.data.length > 0, 'The current trainees are listed', JSON.stringify(trainees.data).slice(0, 200));
+  const one = { channel: 'SMS', type_id: type.id, enrollment_id: trainees.data.data[0].enrollment_id };
+  const { academic_session_id } = trainees.data.data[0];
+  assertErrorCode(await admin.post('/send', { ...one, blanks: ['{name}'] }), 'VALIDATION_FAILED', 'Every blank must be filled');
+  assertErrorCode(await admin.post('/send', { ...one, blanks: ['{name}', 'x'.repeat(31)] }), 'VALIDATION_FAILED', 'A blank takes at most 30 characters');
+  assertErrorCode(await admin.post('/send', { ...one, blanks: ['{name}', 'a|b'] }), 'VALIDATION_FAILED', 'A blank cannot hold the separator');
+  assertErrorCode(await admin.post('/send', { channel: 'SMS', type_id: type.id, academic_session_id, blanks: ['{name}', 'x'] }), 'VALIDATION_FAILED', 'A bulk SMS needs both the session and the trade');
+  const group = { channel: 'SMS', type_id: type.id, academic_session_id, cts_trade_id: trainees.data.data[0].cts_trade_id, blanks: ['{name}', 'x'] };
+  assertStatus(await admin.post('/send', group), 403, 'An Administrator without the bulk permission cannot send a bulk SMS');
+  assertErrorCode(await principal.post('/send', group), 'REMINDER_CHANNEL_NOT_SET_UP', 'The Principal may send a bulk SMS once the college SMS is set up');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-reminders/send`, { channel: 'EMAIL', academic_session_id: 1, cts_trade_id: 1 }), 403, 'An Administrator without the bulk permission cannot send bulk reminders');
+  const history = `/api/institutes/${instituteId}/message-history`;
+  assertStatus(await req(history), 401, 'The message history needs a sign-in');
+  const kinds = async who => (await req(history, { headers: { Cookie: who.cookie } })).data.data.map(row => row.kind);
+  assert(Array.isArray(await kinds(principalSession)), 'The Principal reads the message history');
+  const accountEmails = await req(`${history}?group=ACCOUNT`, { headers: { Cookie: principalSession.cookie } });
+  assert(accountEmails.status === 200 && accountEmails.data.more === false && typeof accountEmails.data.stopped === 'boolean' && accountEmails.data.data.every(row => !/^(FEE_REMINDER|CUSTOM)/.test(row.kind)), 'The message history shows one group on its own');
+  const past = await req(`${history}?date_from=2020-01-01&date_to=2020-01-31`, { headers: { Cookie: principalSession.cookie } });
+  assert(past.status === 200 && past.data.data.length === 0, 'The message history keeps to the chosen dates');
+  assert(!(await kinds(adminSession)).some(kind => ['PASSWORD_RESET', 'STUDENT_ACTIVATION', 'PRINCIPAL_INVITATION', 'ADMINISTRATOR_ACCOUNT'].includes(kind)), 'An Administrator does not see account emails in the message history');
+  assertErrorCode(await admin.post('/send', { ...one, blanks: ['{name}', 'x'] }), 'REMINDER_CHANNEL_NOT_SET_UP', 'No SMS is queued while the college SMS is not set up');
+  assertErrorCode(await principal.post('', { ...notice, title: 'Other', whatsapp_template: 'other' }), 'VALIDATION_FAILED', 'A WhatsApp template needs its language');
+  assertErrorCode(await admin.post('/send', { ...one, channel: 'WHATSAPP', blanks: ['{name}', 'x'] }), 'MESSAGE_NOT_APPROVED', 'A message without a WhatsApp template cannot go by WhatsApp');
+  assertErrorCode(await admin.post('/send', { ...one, channel: 'EMAIL', blanks: ['{name}', 'x'.repeat(31)] }), 'REMINDER_CHANNEL_NOT_SET_UP', 'A blank may be longer by email, which needs the college email');
+  const own = { enrollment_id: one.enrollment_id, subject: 'Notice', message: 'Dear {name}, come tomorrow.' };
+  assertErrorCode(await admin.post('/send', { ...own, channel: 'SMS' }), 'MESSAGE_NOT_APPROVED', 'Own text cannot go by SMS from the college');
+  assertErrorCode(await admin.post('/send', { ...own, channel: 'EMAIL' }), 'REMINDER_CHANNEL_NOT_SET_UP', 'Own text may go by email once the college email is set up');
+  assertErrorCode(await admin.post('/send', { ...own, channel: 'EMAIL', subject: 'a\nb' }), 'VALIDATION_FAILED', 'A subject is one line');
+  assertStatus(await admin.post(`/${type.id}/delete`, {}), 403, 'An Administrator cannot delete a message type');
+  assertStatus(await principal.post(`/${type.id}/delete`, {}), 200, 'The Principal deletes a message type');
+  assertErrorCode(await admin.post('/send', { ...one, blanks: ['{name}', 'x'] }), 'MESSAGE_TYPE_NOT_FOUND', 'A deleted message type cannot be sent');
+}
+
 async function testFees() {
   console.log('\n=== FEES WORKFLOW ===');
   // Fee heads (fees.sensitive)
@@ -1900,7 +1992,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

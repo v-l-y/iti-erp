@@ -1,14 +1,15 @@
 <script setup>
-import { permissionLabel } from '../lib/permissions'
+import { missingPermission } from '../lib/permissions'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
-import { formatIst } from '../lib/datetime'
+import { formatIst, rupee } from '../lib/datetime'
 import { focusLostToError } from '../lib/focus'
-import { formatDetail, humanize } from '../lib/recordText'
+import { columnTitle, formatDetail } from '../lib/recordText'
 import { codeLabel, isStatusColumn, statusSeverity } from '../lib/labels'
 import Menu from 'primevue/menu'
+import SectionTabs from './SectionTabs.vue'
 import RecordFormDialog from './RecordFormDialog.vue'
 import RecordDetailDialog from './RecordDetailDialog.vue'
 import RecordActionDialogs from './RecordActionDialogs.vue'
@@ -38,6 +39,7 @@ const listError = ref('')
 const invalidDates = ref({})
 const notice = ref('')
 const referenceOptions = ref({})
+const optionStates = ref({}) // field name: 'loading' or 'failed'
 const requestAttemptFingerprint = ref('')
 const requestAttemptKey = ref('')
 const detailRecord = ref(null)
@@ -77,8 +79,10 @@ const columns = computed(() => {
   const row = records.value[0]
   if (section.value.columns) return section.value.columns
   if (!row) return []
-  const hidden = new Set(['created_at', 'updated_at', 'institute_id'])
-  const keys = Object.keys(row).filter(key => !hidden.has(key) && !key.endsWith('_id'))
+  const hidden = new Set(['id', 'created_at', 'updated_at', 'institute_id'])
+  // A user is shown by name; the bare user number beside it says nothing.
+  const named = key => `${key}_username` in row || `${key}_name` in row
+  const keys = Object.keys(row).filter(key => !hidden.has(key) && !key.endsWith('_id') && !(key.endsWith('_by') && named(key)))
   return keys.filter((key, index) => index < 7 || key === 'status' || key.endsWith('_status'))
 })
 const searchText = ref('')
@@ -186,20 +190,19 @@ const visibleFields = computed(() => section.value.fields.filter(item => !isHidd
 const tr = text => section.value.translate?.(text) ?? text
 
 // Codes, registration numbers and dates read wrongly when broken across lines (PrimeFlex utility, no custom CSS).
-function nowrapColumn(name) {
-  return /(^|_)code$|(^|_)number$|(^|_)date$|_on$|_at$|^shift_name$|^prn$/.test(name) ? 'white-space-nowrap' : undefined
-}
+// A form that acts on an existing record (menuHidden, actsOnRecord) cannot add the first one.
+const canAddFirst = computed(() => canCreate.value && !section.value.noCreate && !section.value.menuHidden && !section.value.actsOnRecord)
 function createDisabledReason() {
   if (canCreate.value || previewMode.value) return undefined
   const permission = [section.value.writePermission || module.value.writePermission].flat().filter(Boolean)[0]
-  return permission ? `Needs the "${permissionLabel(permission)}" permission for this institute.` : undefined
+  return permission ? missingPermission(permission) : undefined
 }
 function cellRaw(data, column) {
   return section.value.cellValue ? section.value.cellValue(data, column) : data[column]
 }
 function cellText(data, column) {
   const raw = cellRaw(data, column)
-  return raw === null || raw === undefined || raw === '' ? '-' : codeLabel(formatIst(raw), column)
+  return raw === null || raw === undefined || raw === '' ? '—' : codeLabel(formatIst(raw), column)
 }
 
 function initForm() {
@@ -227,12 +230,14 @@ async function loadRecords() {
   loading.value = false
   records.value = []
   referenceOptions.value = {}
+  optionStates.value = {}
   apiError.value = ''
   if (!endpoint.value || previewMode.value || section.value.writeOnly) return
   loading.value = true
   try {
     // Pickers with optionsFrom.serverSearch load matches as the user types instead of the whole list.
     const dynamicFields = canCreate.value ? section.value.fields.filter(item => item.optionsFrom && !item.optionsFrom.serverSearch) : []
+    for (const item of dynamicFields) optionStates.value[item.name] = 'loading'
     const recordsPath = serverPaged.value ? pagedPath('') : endpoint.value
     const paths = [...new Set([recordsPath, ...dynamicFields.map(item => {
       const path = item.optionsFrom.endpoint
@@ -252,7 +257,9 @@ async function loadRecords() {
     for (const item of dynamicFields) {
       const source = item.optionsFrom
       const path = typeof source.endpoint === 'function' ? source.endpoint(session.activeInstitute?.id) : source.endpoint
-      const rows = resultByPath[path]?.data || []
+      if (!resultByPath[path]) { optionStates.value[item.name] = 'failed'; continue }
+      delete optionStates.value[item.name]
+      const rows = resultByPath[path].data || []
       referenceOptions.value[item.name] = rows.filter(row => !source.filter || source.filter(row)).map(row => ({ label: source.label(row), value: row[source.value || 'id'], source: row }))
     }
     const initial = section.value.initialValues?.(route.query, referenceOptions.value)
@@ -262,12 +269,22 @@ async function loadRecords() {
       openForm(initial)
     }
   } catch (error) {
-    if (version === loadVersion) listError.value = error.status === 403
+    if (version !== loadVersion) return
+    for (const name of Object.keys(optionStates.value)) optionStates.value[name] = 'failed'
+    listError.value = error.status === 403
       ? 'You do not have permission to view this register in this institute. Ask the Principal to grant the matching view permission.'
       : error.message
   } finally {
     if (version === loadVersion && pendingQuery === null) loading.value = false
   }
+}
+// What a list without choices says: it must not claim there is nothing while they load or after a failure.
+function emptyOptions(field, none = field.optionsFrom?.none || 'Nothing to choose from yet') {
+  const state = optionStates.value[field.name]
+  if (state === 'loading') return tr('Loading…')
+  if (state === 'failed') return tr('The list could not be loaded. Close this and press Refresh.')
+  if (field.loadOptionsFrom && !form.value[field.loadOptionsFrom.accountField] && field.loadOptionsFrom.accountField) return tr('Choose the account first')
+  return tr(none)
 }
 function optionsFor(field) {
   if (field.loadOptionsFrom) return referenceOptions.value[field.name] || []
@@ -289,21 +306,26 @@ async function loadDependentOptions(field) {
     && session.activeInstitute?.id === instituteId && accountOf() === accountId
   referenceOptions.value[field.name] = []
   form.value[field.name] = ''
+  delete optionStates.value[field.name]
   if (!accountId) return
+  optionStates.value[field.name] = 'loading'
   try {
     const response = await apiGet(source.endpoint(accountId, instituteId))
     if (!isCurrent()) return
+    delete optionStates.value[field.name]
     const rows = response.data?.[source.rowsKey || 'charges'] || []
     referenceOptions.value[field.name] = rows
       .map(row => ({ row, remaining: Number(row.amount) - Number(row.paid_amount) - Number(row.waived_amount) + Number(row.adjusted_amount || 0) + Number(row.refunded_amount || 0) }))
       .filter(item => source.includeSettled || item.remaining > 0)
       .map(({ row, remaining }) => ({
-        label: `${row.head_name} · Charge #${row.id}${row.description && row.description !== row.head_name ? ` · ${row.description}` : ''} · Rs. ${remaining.toFixed(2)} remaining`,
+        label: `${row.head_name} · Charge #${row.id}${row.description && row.description !== row.head_name ? ` · ${row.description}` : ''} · ${rupee(remaining)} remaining`,
         value: Number(row.id),
         source: { ...row, remaining: Number(remaining.toFixed(2)) },
       }))
   } catch (error) {
-    if (isCurrent()) apiError.value = error.message
+    if (!isCurrent()) return
+    optionStates.value[field.name] = 'failed'
+    apiError.value = error.message
   }
 }
 const dependentLoads = new Set()
@@ -342,12 +364,6 @@ watch(() => [props.definition, route.query.tab], () => {
 }, { immediate: true })
 watch(() => [selected.value, session.activeInstitute?.id, route.path], loadRecords, { immediate: true })
 // On narrow screens the section menu scrolls sideways; keep the open section in view.
-const sectionMenu = ref(null)
-watch([selected, () => menuSections.value.length], async () => {
-  await nextTick()
-  if (typeof window === 'undefined' || window.innerWidth > 850) return
-  sectionMenu.value?.querySelector('.section-button.selected')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
-}, { immediate: true })
 function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
 // Row actions: up to two show as buttons; with more, the first stays a button and the rest go under "More".
 const actionMenu = ref(null)
@@ -430,14 +446,18 @@ async function searchOptions(field, query = '') {
   if (!path) return
   const version = (optionSearchVersions[field.name] || 0) + 1
   optionSearchVersions[field.name] = version
+  optionStates.value[field.name] = 'loading'
   try {
     const result = await apiGet(`${path}${path.includes('?') ? '&' : '?'}limit=${SEARCH_LIMIT}&offset=0&q=${encodeURIComponent(query.trim())}${source.serverQuery ? `&${source.serverQuery}` : ''}`)
     if (optionSearchVersions[field.name] !== version) return
+    delete optionStates.value[field.name]
     const found = (result?.data || []).filter(row => !source.filter || source.filter(row))
       .map(row => ({ label: source.label(row), value: row[source.value || 'id'], source: row, searchText: Object.values(row).filter(v => v !== null && typeof v !== 'object').join(' ') }))
     const current = (referenceOptions.value[field.name] || []).find(option => option.value === form.value[field.name])
     referenceOptions.value[field.name] = current && !found.some(option => option.value === current.value) ? [current, ...found] : found
   } catch (error) {
+    if (optionSearchVersions[field.name] !== version) return
+    optionStates.value[field.name] = 'failed'
     apiError.value = error.message
   }
 }
@@ -759,7 +779,7 @@ async function submitActionDueDate() {
         <h1 class="m-0 text-3xl font-bold">{{ screenTitle }}</h1>
         <p class="mt-1 mb-0 text-color-secondary">{{ currentGroup?.subtitle || module.subtitle }}</p>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap lg:flex-nowrap lg:flex-shrink-0 gap-2">
         <slot v-if="!previewMode" name="header-actions" />
         <Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" />
         <span v-if="!section.noCreate && !section.readOnly" :title="createDisabledReason()">
@@ -771,28 +791,14 @@ async function submitActionDueDate() {
     <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
     <Message v-if="apiError" severity="error" class="error-notice" :closable="false">{{ apiError }}</Message>
 
-    <div class="flex flex-column lg:flex-row gap-3">
-      <aside v-if="menuSections.length > 1" ref="sectionMenu" class="flex flex-column gap-1 lg:w-15rem flex-shrink-0" :aria-label="screenTitle + ' sections'">
-        <p class="m-0 px-2 py-1 text-xs font-semibold text-color-secondary uppercase">{{ screenTitle }}</p>
-        <Button
-          v-for="item in menuSections"
-          :key="item.id"
-          type="button"
-          :class="['section-button', 'w-full', 'justify-content-start', 'text-left', { selected: section.id === item.id }]"
-          :label="item.label"
-          icon="pi pi-folder"
-          :severity="section.id === item.id ? 'primary' : 'secondary'"
-          :variant="section.id === item.id ? 'filled' : 'text'"
-          :aria-current="section.id === item.id ? 'page' : undefined"
-          @click="pick(item.id)"
-        />
-      </aside>
+    <SectionTabs :model-value="section.id" :label="screenTitle + ' sections'" :tabs="menuSections" @update:model-value="pick" />
 
-      <section class="flex-1 min-w-0 flex flex-column gap-3 surface-card border-1 surface-border border-round p-3">
+    <Card>
+      <template #title>
         <div class="flex flex-column xl:flex-row xl:align-items-start justify-content-between gap-2">
           <div>
-            <h2 class="m-0 text-xl font-bold">{{ section.title }}</h2>
-            <p class="mt-1 mb-0 text-color-secondary text-sm">{{ section.description }}</p>
+            <h2 class="m-0 text-xl font-medium">{{ section.title }}</h2>
+            <p class="mt-1 mb-0 text-color-secondary text-sm font-normal">{{ section.description }}</p>
           </div>
           <div class="flex align-items-center gap-2">
             <InputText
@@ -802,65 +808,68 @@ async function submitActionDueDate() {
               class="w-full xl:w-20rem"
               type="search"
               :aria-label="`Search ${section.title}`"
-              :placeholder="`Search ${section.title.toLocaleLowerCase()}…`"
+              placeholder="Search…"
             />
             <span v-if="previewMode || !endpoint" class="text-xs text-color-secondary flex align-items-center gap-1 white-space-nowrap">
               <i class="pi pi-database" aria-hidden="true"></i> Local preview
             </span>
           </div>
         </div>
-
-        <Message v-if="listError" severity="error" class="error-notice" :closable="false" role="alert">{{ listError }}</Message>
-        <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :open-form="openForm" />
-        <DataTable
-          v-else
-          :value="filteredRecords"
-          v-model:first="firstRow"
-          :lazy="serverPaged"
-          :total-records="serverPaged ? totalRecords : undefined"
-          :paginator="(serverPaged ? totalRecords : filteredRecords.length) > PAGE_SIZE"
-          :rows="PAGE_SIZE"
-          @page="onPage"
-          :row-hover="true"
-          scrollable
-          responsive-layout="scroll"
-          :loading="loading"
-        >
-          <Column v-for="(column, index) in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || humanize(column)" :class="{ 'pinned-first-column': section.pinFirstColumn && index === 0 }" :body-class="nowrapColumn(column)">
-            <template #body="{ data }">
-              <Tag v-if="isStatusColumn(column) && cellRaw(data, column) !== null && cellRaw(data, column) !== undefined && cellRaw(data, column) !== ''" :value="cellText(data, column)" :severity="statusSeverity(cellRaw(data, column))" />
-              <template v-else>{{ section.cellValue ? codeLabel(formatIst(section.cellValue(data, column)), column) : formatDetail(column, data[column]) }}</template>
-            </template>
-          </Column>
-          <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right">
-            <template #body="{ data }">
-              <div class="flex align-items-center gap-2" :data-row-actions="data.id">
-                <template v-for="(action, index) in visibleActions(data)" :key="action.label">
-                  <template v-if="index === 0 || visibleActions(data).length <= 2">
-                    <Button v-if="action.to" :label="action.label" size="small" severity="secondary" @click="router.push(action.to(data))" />
-                    <Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="doAction(data, action, $event.currentTarget)" />
+      </template>
+      <template #content>
+        <div class="flex flex-column gap-3">
+          <LoadError v-if="listError" :message="listError" @retry="loadRecords" />
+          <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :searching="Boolean(searchText)" :open-form="openForm" />
+          <DataTable
+            v-else
+            :value="filteredRecords"
+            v-model:first="firstRow"
+            :lazy="serverPaged"
+            :total-records="serverPaged ? totalRecords : undefined"
+            :paginator="(serverPaged ? totalRecords : filteredRecords.length) > PAGE_SIZE"
+            :rows="PAGE_SIZE"
+            @page="onPage"
+            :row-hover="true"
+            scrollable
+            responsive-layout="scroll"
+            :loading="loading"
+          >
+            <Column v-for="(column, index) in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || columnTitle(column)" :class="{ 'pinned-first-column': section.pinFirstColumn && index === 0 }" >
+              <template #body="{ data }">
+                <Tag v-if="isStatusColumn(column) && cellRaw(data, column) !== null && cellRaw(data, column) !== undefined && cellRaw(data, column) !== ''" :value="cellText(data, column)" :severity="statusSeverity(cellRaw(data, column))" />
+                <template v-else>{{ section.cellValue ? cellText(data, column) : formatDetail(column, data[column]) }}</template>
+              </template>
+            </Column>
+            <Column v-if="filteredRecords.some(row => visibleActions(row).length)" header="Actions" frozen align-frozen="right">
+              <template #body="{ data }">
+                <div class="flex align-items-center gap-2" :data-row-actions="data.id">
+                  <template v-for="(action, index) in visibleActions(data)" :key="action.label">
+                    <template v-if="index === 0 || visibleActions(data).length <= 2">
+                      <Button v-if="action.to" :label="action.label" size="small" severity="secondary" @click="router.push(action.to(data))" />
+                      <Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="doAction(data, action, $event.currentTarget)" />
+                    </template>
                   </template>
-                </template>
-                <Button v-if="visibleActions(data).length > 2" label="More" icon="pi pi-angle-down" icon-pos="right" size="small" severity="secondary" text aria-haspopup="true" :aria-label="`More actions`" @click="openActionMenu($event, data)" />
+                  <Button v-if="visibleActions(data).length > 2" label="More" icon="pi pi-angle-down" icon-pos="right" size="small" severity="secondary" text aria-haspopup="true" :aria-label="`More actions`" @click="openActionMenu($event, data)" />
+                </div>
+              </template>
+            </Column>
+            <template #empty>
+              <div class="flex flex-column align-items-center justify-content-center gap-2 py-6 text-center">
+                <i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'" class="text-4xl text-color-secondary" aria-hidden="true"></i>
+                <strong class="text-lg">{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? (section.emptyTitle || 'No records yet') : 'This workflow is not connected yet')) }}</strong>
+                <span class="text-color-secondary max-w-30rem">{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (section.emptyHint || (canAddFirst ? `Use “${section.createLabel || 'Create record'}” to add the first one.` : 'Saved records will appear here.')) : 'This workflow needs a backend connection before it can save records.')) }}</span>
+                <Button v-if="canAddFirst && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" />
               </div>
             </template>
-          </Column>
-          <template #empty>
-            <div class="flex flex-column align-items-center justify-content-center gap-2 py-6 text-center">
-              <i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'" class="text-4xl text-color-secondary" aria-hidden="true"></i>
-              <strong class="text-lg">{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong>
-              <span class="text-color-secondary max-w-30rem">{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (canCreate && !section.noCreate ? (section.emptyHint || 'Create a record to start using this register.') : 'Saved records will appear here when available.') : 'This workflow needs a backend connection before it can save records.')) }}</span>
-              <Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" />
-            </div>
-          </template>
-        </DataTable>
-        <div v-if="!listError && !$slots[section.id]" class="flex justify-content-between gap-2 text-xs text-color-secondary">
-          <span>{{ serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : `${totalRecords} records`) : (filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records`) }}</span>
-          <span v-if="previewMode || !endpoint">Local preview: changes are not saved</span>
+          </DataTable>
+          <div v-if="!listError && !$slots[section.id]" class="flex justify-content-between gap-2 text-xs text-color-secondary">
+            <span>{{ loading ? '\u00a0' : serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : `${totalRecords} records`) : (filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records`) }}</span>
+            <span v-if="previewMode || !endpoint">Local preview: changes are not saved</span>
+          </div>
+          <Menu ref="actionMenu" :model="actionMenuItems" popup />
         </div>
-        <Menu ref="actionMenu" :model="actionMenuItems" popup />
-      </section>
-    </div>
+      </template>
+    </Card>
 
     <RecordFormDialog
       v-model:visible="dialogVisible"
@@ -878,6 +887,7 @@ async function submitActionDueDate() {
       :preview-mode="previewMode"
       :connected="Boolean(endpoint)"
       :options-for="optionsFor"
+      :empty-options="emptyOptions"
       :is-required="isRequired"
       :tr="tr"
       @submit="submitForm"

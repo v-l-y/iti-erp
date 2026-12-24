@@ -1,8 +1,6 @@
 <script setup>
 // Read-only details of one record: an optional summary, then one table for each list it carries.
 import { computed } from 'vue'
-import { formatIst } from '../lib/datetime'
-import { codeLabel, isStatusColumn, statusSeverity } from '../lib/labels'
 import { formatDetail, humanize } from '../lib/recordText'
 
 const visible = defineModel('visible', { type: Boolean, required: true })
@@ -20,8 +18,8 @@ const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_n
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" modal :header="title" :style="{ width: 'min(1100px, 96vw)' }" :breakpoints="{ '640px': '98vw' }">
-    <div v-if="loading" class="text-color-secondary">Loading records…</div>
+  <Dialog v-model:visible="visible" :header="title" size="large">
+    <LoadingState v-if="loading" />
     <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
     <div v-else-if="record" class="flex flex-column gap-3">
       <div v-if="followUps.length" class="flex flex-wrap gap-2">
@@ -38,13 +36,8 @@ const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_n
       </section>
       <section v-for="([name,rows]) in sections" :key="name" class="flex flex-column gap-2">
         <h3 class="m-0 text-lg font-bold">{{ humanize(name) }} <span class="text-color-secondary">({{ rows.length }})</span></h3>
-        <DataTable v-if="rows.length" :value="rows" responsive-layout="scroll" size="small">
-          <Column v-for="column in detailKeys(rows[0])" :key="column" :field="column" :header="humanize(column)">
-            <template #body="{ data }">
-              <Tag v-if="isStatusColumn(column) && data[column] !== null && data[column] !== undefined && data[column] !== ''" :value="codeLabel(formatIst(data[column]), column)" :severity="statusSeverity(data[column])" />
-              <template v-else>{{ formatDetail(column, data[column]) }}</template>
-            </template>
-          </Column>
+        <DataTable v-if="rows.length" :value="rows">
+          <Column v-for="column in detailKeys(rows[0])" :key="column" :field="column" :header="humanize(column)" />
         </DataTable>
         <p v-else class="text-color-secondary text-sm m-0">No {{ humanize(name).toLocaleLowerCase() }} recorded yet.</p>
       </section>

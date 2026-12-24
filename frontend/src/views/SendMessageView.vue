@@ -1,0 +1,33 @@
+<script setup>
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import MessageHistory from '../components/MessageHistory.vue'
+import MessageSettings from '../components/MessageSettings.vue'
+import SendMessage from '../components/SendMessage.vue'
+import { can } from '../lib/session'
+import SectionTabs from '../components/SectionTabs.vue'
+
+// Sending, for the Principal the college's message settings, and the record of what was sent, on one page.
+const route = useRoute()
+const router = useRouter()
+const tabs = computed(() => [
+  ...(can('admission.manage') ? [{ id: 'send', label: 'Send' }] : []),
+  ...(can('users.manage') ? [{ id: 'settings', label: 'Settings' }] : []),
+  { id: 'history', label: 'History' },
+])
+const activeTab = computed(() => (tabs.value.find(tab => tab.id === route.query.tab) || tabs.value[0])?.id)
+function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
+</script>
+
+<template>
+  <div class="flex flex-column gap-3">
+    <div>
+      <h1 class="m-0 text-3xl font-bold">Send message</h1>
+      <p class="mt-1 mb-0 text-color-secondary">Notices, invitations and other messages to current trainees, by email, WhatsApp or SMS. Fee reminders are under Fees → Fee reminder.</p>
+    </div>
+    <SectionTabs :model-value="activeTab" @update:model-value="pick" :tabs="tabs" />
+    <SendMessage v-if="activeTab === 'send'" />
+    <MessageSettings v-else-if="activeTab === 'settings'" />
+    <Card v-else><template #content><MessageHistory /></template></Card>
+  </div>
+</template>

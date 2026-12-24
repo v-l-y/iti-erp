@@ -28,6 +28,8 @@ final class EmailService
     private static ?self $instance = null;
     private bool $usePhpMailer = false;
     private array $config = [];
+    /** Why the last email did not go out (see failure()). @var array{error: string, retry: bool, unclear: bool}|null */
+    private ?array $failure = null;
 
     private function __construct()
     {
@@ -69,6 +71,40 @@ final class EmailService
     }
 
     /**
+     * The same service sending from an institute's own mailbox (see InstituteMailboxApi::settings), in the
+     * institute's name. Replies go to that mailbox.
+     */
+    public function fromMailbox(array $mailbox, string $instituteName): self
+    {
+        $service = clone $this;
+        $service->config = [
+            'host' => $mailbox['smtp_host'],
+            'port' => $mailbox['smtp_encryption'] === 'ssl' ? 465 : 587,
+            'username' => $mailbox['email_address'],
+            'password' => $mailbox['password'],
+            'encryption' => $mailbox['smtp_encryption'],
+            'from_address' => $mailbox['email_address'],
+            'from_name' => $instituteName,
+        ] + $this->config;
+        return $service;
+    }
+
+    /** Sends a test email from the mailbox to itself; false when the mail server refuses it. */
+    public function sendMailboxTest(): bool
+    {
+        // PHP's mail() ignores the mailbox settings, so without PHPMailer the test proves nothing.
+        if (!$this->usePhpMailer) return false;
+        $text = "This mailbox is ready. Fee reminders and other messages to trainees will be sent from this address.\n"
+            . 'यह ईमेल तैयार है। छात्रों को फीस रिमाइंडर और दूसरे संदेश इसी पते से जाएँगे।';
+        return $this->send(
+            [['email' => $this->config['from_address'], 'name' => $this->config['from_name']]],
+            $this->config['from_name'] . ': test email',
+            '<p>' . nl2br($text) . '</p>',
+            $text
+        );
+    }
+
+    /**
      * Name shown in an email's subject and text: the institute it is sent for, or MAIL_FROM_NAME when no
      * institute applies. The From display name always stays MAIL_FROM_NAME.
      */
@@ -103,6 +139,17 @@ final class EmailService
     }
 
     /**
+     * Why the last email did not go out. `unclear` is true when the mail server took it but its answer was lost, so it
+     * may have arrived; `retry` is false when a second try cannot help.
+     *
+     * @return array{error: string, retry: bool, unclear: bool}
+     */
+    public function failure(): array
+    {
+        return $this->failure ?? ['error' => 'Email send failed', 'retry' => true, 'unclear' => false];
+    }
+
+    /**
      * Send an email using PHPMailer or native mail().
      * @param array $to [{'email' => '', 'name' => ''}]
      * @param string $subject
@@ -114,6 +161,7 @@ final class EmailService
      */
     public function send(array $to, string $subject, string $htmlBody, string $textBody, ?string $replyToEmail = null, ?string $replyToName = null): bool
     {
+        $this->failure = null;
         if (!$this->isConfigured()) {
             error_log('EmailService: SMTP not configured; email not sent');
             return false;
@@ -160,6 +208,11 @@ final class EmailService
             return $mail->send();
         } catch (\Throwable $e) {
             error_log('EmailService PHPMailer error: ' . $e->getMessage());
+            // The mail server's answer to the last command; 0 when none came.
+            $code = isset($mail) ? (int) ($mail->getSMTPInstance()->getError()['smtp_code'] ?? 0) : 0;
+            $unclear = $code === 0 && str_contains($e->getMessage(), 'data not accepted');
+            $refused = $code >= 500 && preg_match('/recipients failed|data not accepted/', $e->getMessage()) === 1;
+            $this->failure = ['error' => trim(strip_tags($e->getMessage())), 'retry' => !$unclear && !$refused, 'unclear' => $unclear];
             return false;
         }
     }
@@ -299,6 +352,39 @@ final class EmailService
             $template['text'],
             $this->config['administrator_email'],
             $this->supportName()
+        );
+    }
+
+    /** Send a trainee the balance of their fee account, in the college's wording (ReminderMessageApi). Call it on fromMailbox(), so it comes from the college. */
+    public function sendFeeReminder(string $toEmail, string $toName, string $applicationNumber, string $balance, ?string $dueDate, string $message, ?string $instituteName = null): bool
+    {
+        $label = $this->label($instituteName);
+        $template = $this->renderTemplate('fee-reminder', [
+            'message' => strtr($message, ['{name}' => $toName, '{amount}' => 'Rs. ' . $balance, '{institute}' => $label]),
+            'applicationNumber' => $applicationNumber,
+            'balance' => $balance,
+            'dueDate' => $dueDate === null ? null : (new DateTimeImmutable($dueDate))->format('d/m/Y'),
+            'appName' => $label,
+            'appUrl' => $this->config['app_url'],
+        ]);
+        return $this->send(
+            [['email' => $toEmail, 'name' => $toName]],
+            $label . ': fee reminder',
+            $template['html'],
+            $template['text']
+        );
+    }
+
+    /** Send a trainee a notice, invitation or other message of the college. Call it on fromMailbox(), so it comes from the college. */
+    public function sendNotice(string $toEmail, string $toName, string $subject, string $message, ?string $instituteName = null): bool
+    {
+        $label = $this->label($instituteName);
+        $template = $this->renderTemplate('notice', ['subject' => $subject, 'message' => $message, 'appName' => $label]);
+        return $this->send(
+            [['email' => $toEmail, 'name' => $toName]],
+            $label . ': ' . $subject,
+            $template['html'],
+            $template['text']
         );
     }
 

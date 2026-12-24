@@ -10,6 +10,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/../src/Core/bootstrap.php';
+require_once __DIR__ . '/../src/Modules/Institute/MessageTypeApi.php';
 
 $databaseName = ApiConfig::get('DB_NAME');
 $expectedDatabase = getenv('TEST_DB_NAME');
@@ -108,6 +109,40 @@ try {
             'token' => $token,
             'cipher_version' => str_starts_with($tokenCipher, 'v2:') ? 'v2' : 'v1',
         ], JSON_THROW_ON_ERROR), PHP_EOL;
+        exit(0);
+    }
+
+    // Queues one college SMS to each given mobile number, from an SMS account that exists only for this test.
+    if ($action === 'seed-sms') {
+        $actor = (int) $pdo->query('SELECT MIN(id) FROM users')->fetchColumn();
+        $institute = (int) $pdo->query("SELECT MIN(id) FROM institutes WHERE status = 'ACTIVE'")->fetchColumn();
+        $pdo->prepare(
+            "INSERT INTO institute_message_senders (institute_id, channel, sender_id, template_id, secret_cipher, updated_by) VALUES (?, 'SMS', 'TESTIT', '1', ?, ?)
+             ON DUPLICATE KEY UPDATE secret_cipher = VALUES(secret_cipher)"
+        )->execute([$institute, SenderVault::protect('key'), $actor]);
+        $insert = $pdo->prepare(
+            "INSERT INTO email_outbox (kind, institute_id, recipient_mobile, recipient_name, institute_name, message_title, message_text, template_id, template_values, queued_by, expires_at)
+             VALUES (?, ?, ?, 'Trainee', 'Test ITI', 'Notice', 'x', '1', '[\"x\"]', ?, UTC_TIMESTAMP(6) + INTERVAL 1 HOUR)"
+        );
+        $ids = [];
+        foreach (array_slice($argv, 2) as $mobile) {
+            $insert->execute([MessageTypeApi::CHANNELS['SMS'], $institute, $mobile, $actor]);
+            $ids[$mobile] = (int) $pdo->lastInsertId();
+        }
+        echo json_encode($ids, JSON_THROW_ON_ERROR), PHP_EOL;
+        exit(0);
+    }
+
+    // The state a worker leaves behind when it is stopped while sending.
+    if ($action === 'mark-sending') {
+        $pdo->prepare("UPDATE email_outbox SET status = 'SENDING', attempts = 1 WHERE id = ? AND status = 'PENDING'")->execute([(int) ($argv[2] ?? 0)]);
+        echo json_encode(true), PHP_EOL;
+        exit(0);
+    }
+
+    if ($action === 'remove-sms-account') {
+        $pdo->exec("DELETE FROM institute_message_senders WHERE channel = 'SMS' AND sender_id = 'TESTIT'");
+        echo json_encode(true), PHP_EOL;
         exit(0);
     }
 

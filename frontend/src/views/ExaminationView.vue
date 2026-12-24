@@ -3,12 +3,12 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
-import { formatIst, rupee } from '../lib/datetime'
-import { codeLabel } from '../lib/labels'
-import { permissionLabel } from '../lib/permissions'
+import { formatIst, isoDate, pickerDate, rupee } from '../lib/datetime'
+import { missingPermission } from '../lib/permissions'
 import { focusLostToError } from '../lib/focus'
+import SectionTabs from '../components/SectionTabs.vue'
 
-const manageReason = computed(() => can('examination.manage') ? undefined : `Needs the "${permissionLabel('examination.manage')}" permission for this institute.`)
+const manageReason = computed(() => can('examination.manage') ? undefined : missingPermission('examination.manage'))
 const activeTab = ref('attempts')
 const enrollments = ref([])
 const enrollmentsLoaded = ref(false)
@@ -22,6 +22,7 @@ const paging = reactive({ attempts: { first: 0, total: 0 }, certificates: { firs
 function escapeDialog(close) { if (!document.querySelector(".p-select-overlay, .p-datepicker-panel")) close() }
 const loading = ref(false)
 const registerError = ref('')
+const enrollmentsFailed = ref(false)
 const saving = ref(false)
 const error = ref('')
 const notice = ref('')
@@ -80,7 +81,7 @@ const batchFilter = computed(() => {
 })
 const recordCount = computed(() => {
   const total = paging[activeTab.value].total
-  return search.value.trim() || batchFilter.value ? `${total} matching records` : `${total} saved records`
+  return search.value.trim() || batchFilter.value ? `${total} matching records` : `${total} records`
 })
 function clearBatchFilter() {
   const query = { ...route.query }
@@ -133,13 +134,18 @@ async function loadRegister(first = 0) {
 }
 async function loadEnrollments() {
   if (!base.value || !can('examination.view')) return
+  enrollmentsFailed.value = false
   try {
     enrollments.value = (await apiGet(`${base.value}/enrollments`)).data || []
     enrollmentsLoaded.value = true
   } catch (cause) {
+    enrollmentsFailed.value = true
     error.value = cause.message
   }
 }
+// What the trainee list says when it has nothing to choose from.
+const noEnrollment = computed(() => enrollmentsFailed.value ? 'The trainees could not be loaded. Close this and press Refresh.'
+  : !enrollmentsLoaded.value ? 'Loading…' : 'No trainee with a confirmed enrollment yet')
 async function loadAll() {
   error.value = ''
   await Promise.all([loadEnrollments(), loadRegister(paging[activeTab.value].first)])
@@ -211,14 +217,6 @@ function eligibility(record) {
 }
 function enrollmentLabel(row) { return `#${row.id} · ${row.full_name} · ${row.trade_name} · ${row.batch_code}` }
 // The date pickers show DD/MM/YYYY like the admission form; the API takes YYYY-MM-DD.
-function pickerDate(value) {
-  const [year, month, day] = String(value || '').split('-').map(Number)
-  return year && month && day ? new Date(year, month - 1, day) : null
-}
-function isoDate(value) {
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return ''
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
-}
 // Fee dues do not block the certificate (not a DGT condition); the issue dialog only warns.
 const feeDue = computed(() => {
   const selected = enrollments.value.find(item => Number(item.id) === Number(form.enrollment_id))
@@ -425,7 +423,7 @@ async function submit() {
         <h1 class="m-0 text-3xl font-bold">{{ activeTab === 'attempts' ? 'Exam' : 'Certificate' }}</h1>
         <p class="mt-1 mb-0 text-color-secondary">{{ activeTab === 'attempts' ? 'Record AITT subject outcomes and keep every supplementary attempt.' : 'Keep the CTS certificate register: draft details, then the official NTC number and issue date.' }}</p>
       </div>
-      <div v-if="base" class="flex flex-wrap gap-2">
+      <div v-if="base" class="flex flex-wrap lg:flex-nowrap lg:flex-shrink-0 gap-2">
         <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" />
         <span :title="manageReason">
           <Button v-if="activeTab === 'attempts'" :disabled="!can('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" />
@@ -445,12 +443,9 @@ async function submit() {
       </template>
     </Message>
     <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
-    <Message v-if="error && !dialogVisible" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
+    <Message v-if="error && error !== registerError && !dialogVisible" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
 
-    <div class="flex gap-2" role="tablist" aria-label="Exams and certificates">
-      <Button type="button" role="tab" :aria-selected="activeTab === 'attempts'" class="section-button" :class="{ selected: activeTab === 'attempts' }" :severity="activeTab === 'attempts' ? 'primary' : 'secondary'" :variant="activeTab === 'attempts' ? 'filled' : 'text'" label="Exam attempts" @click="router.replace({ query: { ...route.query, tab: 'attempts' } })" />
-      <Button type="button" role="tab" :aria-selected="activeTab === 'certificates'" class="section-button" :class="{ selected: activeTab === 'certificates' }" :severity="activeTab === 'certificates' ? 'primary' : 'secondary'" :variant="activeTab === 'certificates' ? 'filled' : 'text'" label="CTS certificates" @click="router.replace({ query: { ...route.query, tab: 'certificates' } })" />
-    </div>
+    <SectionTabs :model-value="activeTab" label="Exams and certificates" :tabs="[{ id: 'attempts', label: 'Exam attempts' }, { id: 'certificates', label: 'CTS certificates' }]" @update:model-value="tab => router.replace({ query: { ...route.query, tab } })" />
 
     <Message v-if="batchFilter" severity="info" :closable="false" role="status">
       <span class="flex flex-wrap align-items-center gap-2">
@@ -459,7 +454,7 @@ async function submit() {
       </span>
     </Message>
 
-    <Message v-if="registerError" severity="error" class="error-notice" :closable="false" role="alert">{{ registerError }}</Message>
+    <LoadError v-if="registerError" :message="registerError" @retry="loadAll" />
 
     <Card v-else-if="activeTab === 'attempts'">
       <template #title>
@@ -469,24 +464,18 @@ async function submit() {
         </div>
       </template>
       <template #content>
-        <p class="mt-0 text-color-secondary text-sm">Overall results are derived from the subject outcomes and checked by the backend.</p>
-        <DataTable :value="attempts" :loading="loading" lazy paginator :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" scrollable responsive-layout="scroll" @page="event => loadRegister(event.first)">
+        <p class="mt-0 text-color-secondary text-sm">The overall result is worked out from the subject results.</p>
+        <DataTable :value="attempts" :loading="loading" lazy :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
           <Column field="enrollment_id" header="Enrollment" />
           <Column field="full_name" header="Trainee" />
           <Column field="course_year" header="Course year" />
           <Column field="attempt_number" header="Attempt" />
-          <Column field="attempt_type" header="Type">
-            <template #body="{ data }">{{ codeLabel(data.attempt_type) }}</template>
-          </Column>
+          <Column field="attempt_type" header="Type" />
           <Column field="subject_name" header="Subject" />
-          <Column field="subject_result" header="Subject result">
-            <template #body="{ data }">{{ codeLabel(data.subject_result) }}</template>
-          </Column>
-          <Column field="result_status" header="Overall result">
-            <template #body="{ data }">{{ codeLabel(data.result_status) }}</template>
-          </Column>
+          <Column field="subject_result" header="Subject result" />
+          <Column field="result_status" header="Overall result" />
           <Column field="result_declared_on" header="Declared on" />
-          <Column header="Actions" frozen align-frozen="right">
+          <Column v-if="can('examination.manage')" header="Actions" frozen align-frozen="right">
             <template #body="{ data }">
               <Button v-if="can('examination.manage') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" @click="openCorrection(data)" />
             </template>
@@ -511,15 +500,11 @@ async function submit() {
       </template>
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">Completing an enrollment adds its certificate record here. Record the NTC number and date once every course year is passed and the enrollment is completed.</p>
-        <DataTable :value="certificates" :loading="loading" lazy paginator :first="paging.certificates.first" :total-records="paging.certificates.total" :rows="PAGE_SIZE" scrollable responsive-layout="scroll" @page="event => loadRegister(event.first)">
+        <DataTable :value="certificates" :loading="loading" lazy :first="paging.certificates.first" :total-records="paging.certificates.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
           <Column field="enrollment_id" header="Enrollment" />
           <Column field="full_name" header="Trainee" />
-          <Column field="certificate_type" header="Type">
-            <template #body="{ data }">{{ codeLabel(data.certificate_type) }}</template>
-          </Column>
-          <Column field="issue_status" header="Status">
-            <template #body="{ data }">{{ codeLabel(data.issue_status) }}</template>
-          </Column>
+          <Column field="certificate_type" header="Type" />
+          <Column field="issue_status" header="Status" />
           <Column header="Eligibility">
             <template #body="{ data }">{{ eligibility(data) }}</template>
           </Column>
@@ -531,7 +516,7 @@ async function submit() {
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
                 <Button v-if="can('examination.manage') && data.issue_status === 'NOT_ISSUED'" label="Edit draft details" size="small" severity="secondary" @click="openDraft(data)" />
-                <Button v-if="can('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="eligibility(data) !== 'Eligible'" label="Record issue details" icon="pi pi-check" size="small" @click="openIssue(data)" />
+                <Button v-if="can('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="eligibility(data) !== 'Eligible'" label="Record issue details" icon="pi pi-check" size="small" severity="secondary" @click="openIssue(data)" />
                 <Button v-if="data.issue_status === 'ISSUED'" :label="can('certificate.issue') ? 'Correct issued details' : 'View issued details'" size="small" severity="secondary" @click="openIssued(data)" />
               </div>
             </template>
@@ -547,14 +532,14 @@ async function submit() {
       </template>
     </Card>
 
-    <div v-if="!registerError" class="text-color-secondary text-sm">{{ recordCount }}</div>
+    <div v-if="!registerError" class="text-color-secondary text-sm">{{ loading ? '\u00a0' : recordCount }}</div>
 
-    <Dialog :visible="dialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="dialogHeader" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
-      <form class="flex flex-column gap-3" novalidate @submit.prevent="submit" @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @keydown.esc.capture="escapeDialog(requestClose)">
+    <Dialog :visible="dialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" :header="dialogHeader" size="medium">
+      <form id="exam-form" class="flex flex-column gap-3" novalidate @submit.prevent="submit" @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @keydown.esc.capture="escapeDialog(requestClose)">
         <div v-if="dialogMode === 'attempt'" class="grid">
           <div class="col-12 flex flex-column gap-2">
             <label for="exam-enrollment">Active enrollment <span class="text-red-500">*</span></label>
-            <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" filter auto-filter-focus filter-placeholder="Search by name" placeholder="Choose a trainee" />
+            <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" filter auto-filter-focus filter-placeholder="Search by name" placeholder="Choose a trainee" :empty-message="noEnrollment" />
             <small class="text-color-secondary">{{ supplementaryPapers.length ? `Supplementary attempt: only the papers still failed or absent are listed (${supplementaryPapers.join(', ')}).` : 'Supplementary attempts are accepted only for previously failed or absent papers.' }}</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
@@ -624,7 +609,7 @@ async function submit() {
         <div v-else class="grid">
           <div class="col-12 flex flex-column gap-2">
             <label for="certificate-enrollment">Enrollment <span class="text-red-500">*</span></label>
-            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" filter auto-filter-focus filter-placeholder="Search by name" placeholder="Choose a trainee" />
+            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" filter auto-filter-focus filter-placeholder="Search by name" placeholder="Choose a trainee" :empty-message="noEnrollment" />
             <small v-if="feeDue && dialogMode !== 'issued'" class="text-orange-700" role="status">{{ feeDue }}</small>
             <small v-if="dialogMode === 'issue'" class="text-color-secondary">DGT gives the marksheet and certificate only after the trainee's OJT / project work marks are entered on SIDH.</small>
           </div>
@@ -657,16 +642,16 @@ async function submit() {
         </div>
 
         <Message v-if="error && dialogVisible" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
-        <div class="flex justify-content-end gap-2">
-          <Button :label="issuedReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="requestClose" />
-          <Button v-if="!issuedReadOnly" :label="saveLabel" icon="pi pi-save" type="submit" :loading="saving" />
-        </div>
       </form>
+      <template #footer>
+        <Button :label="issuedReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="requestClose" />
+        <Button v-if="!issuedReadOnly" :label="saveLabel" icon="pi pi-save" type="submit" form="exam-form" :loading="saving" />
+      </template>
     </Dialog>
 
-    <Dialog :visible="correctionDialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" modal :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" :style="{ width: 'min(900px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
-      <form class="flex flex-column gap-3" @submit.prevent="submitCorrection" @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @keydown.esc.capture="escapeDialog(requestClose)">
-        <Message severity="info" :closable="false" role="note">Correct only the latest attempt for an active or completed enrollment before the certificate is issued. If a correction makes a completed enrollment fail, it reopens as ACTIVE. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</Message>
+    <Dialog :visible="correctionDialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" size="medium">
+      <form id="exam-form-2" class="flex flex-column gap-3" @submit.prevent="submitCorrection" @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @keydown.esc.capture="escapeDialog(requestClose)">
+        <Message severity="info" :closable="false" role="note">Correct only the latest attempt for an active or completed enrollment before the certificate is issued. If a correction makes a completed enrollment fail, it reopens as Active. The overall result is worked out again, and the old and new results are kept with your reason.</Message>
         <fieldset class="grid border-1 surface-border border-round p-3 m-0" :disabled="resultReadOnly">
           <div class="col-12 flex flex-column gap-2">
             <label for="correction-subject">Subject / paper</label>
@@ -709,19 +694,19 @@ async function submit() {
         </div>
 
         <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
-        <div class="flex justify-content-end gap-2">
-          <Button :label="resultReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="requestClose" />
-          <Button v-if="!resultReadOnly" label="Save correction" icon="pi pi-save" type="submit" :loading="correctionSaving" />
-        </div>
       </form>
+      <template #footer>
+        <Button :label="resultReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="requestClose" />
+        <Button v-if="!resultReadOnly" label="Save correction" icon="pi pi-save" type="submit" form="exam-form-2" :loading="correctionSaving" />
+      </template>
     </Dialog>
 
-    <Dialog v-model:visible="discardVisible" @after-hide="afterDiscardQuestion" modal header="Close without saving?" :style="{ width: 'min(480px, 95vw)' }">
+    <Dialog v-model:visible="discardVisible" @after-hide="afterDiscardQuestion" header="Close without saving?">
       <p class="mt-0">What you filled in this form will be lost.</p>
-      <div class="flex flex-wrap justify-content-end gap-2">
+      <template #footer>
         <Button label="Keep filling" autofocus type="button" @click="discardVisible = false" />
         <Button label="Close without saving" severity="danger" type="button" @click="discarding = openForm().visible; discardVisible = false" />
-      </div>
+      </template>
     </Dialog>
   </div>
 </template>

@@ -2,7 +2,7 @@
 
 ## Source and scope
 
-`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **60 tables** (18 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6). Changes after the frozen `baseline.sql` (19 December 2026) are numbered files in [migrations](../backend/database/migrations/README.md), recorded in `schema_migrations`; CI checks that the baseline plus migrations equals `schema.sql`.
+`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **62 tables** (18 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6). Changes after the frozen `baseline.sql` (19 December 2026) are numbered files in [migrations](../backend/database/migrations/README.md), recorded in `schema_migrations`; CI checks that the baseline plus migrations equals `schema.sql`.
 
 This document is a map, not a replacement for the DDL. Column types, enums, checks and foreign keys are authoritative in `schema.sql`.
 
@@ -18,7 +18,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 
 ## Table groups
 
-### Authentication and access (12 tables)
+### Authentication and access (14 tables)
 
 | Table | Purpose |
 |---|---|
@@ -32,7 +32,10 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `pending_principal_permissions` | Permissions applied atomically at handover |
 | `auth_login_attempts` | Rate-limit history using a privacy-preserving identifier hash |
 | `auth_password_reset_attempts` | Forgot-password request throttling history |
-| `email_outbox` | Queued emails (`PASSWORD_RESET`, `STUDENT_ACTIVATION`, `PRINCIPAL_INVITATION`) delivered by the outbox worker |
+| `email_outbox` | Queued emails (`PASSWORD_RESET`, `STUDENT_ACTIVATION`, `PRINCIPAL_INVITATION`, `FEE_REMINDER`) and SMS or WhatsApp fee reminders (`FEE_REMINDER_SMS`, `FEE_REMINDER_WHATSAPP`) and notices and other messages (`CUSTOM_EMAIL`, `CUSTOM_SMS`, `CUSTOM_WHATSAPP`), delivered by the outbox worker |
+| `institute_message_senders` | The college's own SMS and WhatsApp accounts, with encrypted keys |
+| `institute_message_types` | The college's saved messages other than fee reminders: title and text, with the DLT message ID for SMS and the Meta template for WhatsApp |
+| `institute_mailboxes` | The college's own mailbox, with an encrypted password |
 | `auth_audit_logs` | Security and sensitive-action audit; `record_type` and `record_id` name the record (entries before 23 December 2026 have none) |
 
 ### Institute and core masters (6 tables)

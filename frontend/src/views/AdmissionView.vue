@@ -225,7 +225,7 @@ const admissionListCell = (row, column) => {
     const count = Number(row.pending_details_count || 0)
     return count > 0 ? `${count} pending` : 'Complete'
   }
-  return row[column] ?? '-'
+  return row[column] ?? '—'
 }
 
 const definition = {
@@ -250,7 +250,7 @@ const definition = {
   subtitle: 'Capture trainee information, review the application and link approved enrollment',
   readiness: 'Applications & decisions connected',
   sections: [
-    { ...application, columns: [...application.columns, 'prn', 'pending_details_count'], rowActions: registerActions, cellValue: admissionListCell },
+    { ...application, columns: ['application_number', 'full_name', 'pending_details_count', 'batch_code', 'admission_status', 'portal_status', 'admitted_on', 'prn', 'state_registration_number'], rowActions: registerActions, cellValue: admissionListCell },
     {
       ...application,
       id: 'resubmit',
@@ -282,6 +282,7 @@ const definition = {
           // the original batch and re-checks everything.
           ...field('batch_id', 'Batch', 'select', false, [], '', false, {
             endpoint: id => (id ? `/api/institutes/${id}/batches` : null),
+            none: 'Create a batch first · पहले batch बनाएं',
             label: row => row.batch_code,
           }),
           hidden: true,
@@ -503,13 +504,15 @@ const definition = {
       id: 'verification',
       menuHidden: !can('admission.review'),
       serverPaging: true,
+      actsOnRecord: true,
+      emptyTitle: 'Nothing to review',
       emptyHint: 'No application is waiting for review.',
       createLabel: 'Review admission',
       formTitle: 'Review admission',
       writePermission: 'admission.review',
       label: 'Admission review',
       title: 'Admission review',
-      description: 'Approval records the institute decision and creates one PROVISIONAL enrollment holding a seat. SIDH verification with the official PRN is still required to confirm it.',
+      description: 'Approval records the institute decision and creates one provisional enrollment holding a seat. SIDH verification with the official PRN is still required to confirm it.',
       endpoint: reviewEndpoint,
       columns: [
         'application_number',
@@ -606,17 +609,17 @@ const definition = {
       serverPaging: true,
       columns: [
         'full_name',
+        'status',
         'prn',
-        'state_registration_number',
         'batch_code',
         'trade_name',
         'shift_name',
         'portal_status',
+        'fee_account_status',
+        'state_registration_number',
         'portal_return_stage',
-        'status',
         'confirmed_at',
         'confirmed_by_username',
-        'fee_account_status',
       ],
       columnLabels: { fee_account_status: 'Fee account', confirmed_by_username: 'Confirmed by' },
       cellValue: (row, column) =>
@@ -627,7 +630,8 @@ const definition = {
           : row[column],
       label: 'Enrollments',
       title: 'Provisional and confirmed enrollments',
-      description: 'Institute approval creates a PROVISIONAL enrollment. Recording SIDH verification and its official PRN changes it to confirmed ACTIVE; only confirmed trainees may take exams or complete the course.',
+      emptyHint: 'An enrollment is created when an admission is approved.',
+      description: 'Institute approval creates a provisional enrollment. Recording SIDH verification and its official PRN changes it to confirmed active; only confirmed trainees may take exams or complete the course.',
       endpoint: id => (id ? `/api/institutes/${id}/enrollments` : null),
       readOnly: true,
       rowActions: [
@@ -656,7 +660,7 @@ const definition = {
       writePermission: 'admission.review',
       label: 'Enrollment status',
       title: 'Complete or end enrollment',
-      description: 'A provisional enrollment may be withdrawn or cancelled. Its seat is freed while admissions of the batch are open; after the closing date it stays occupied. Completion needs SIDH-confirmed ACTIVE status and passing results for every Course Year.',
+      description: 'A provisional enrollment may be withdrawn or cancelled. Its seat is freed while admissions of the batch are open; after the closing date it stays occupied. Completion needs SIDH-confirmed active status and passing results for every Course Year.',
       endpoint: id => (id ? `/api/institutes/${id}/enrollments` : null),
       submitEndpoint: (values, id) => `/api/institutes/${id}/enrollments/${Number(values.enrollment_id)}/status`,
       toPayload: ({ enrollment_id, reason, status }) => ({ status, ended_reason: reason }),
@@ -697,8 +701,8 @@ const definition = {
 <template>
   <RecordDraft :definition="definition" />
 
-  <Dialog v-model:visible="studentLoginDialog" :header="studentLoginResend ? 'Send activation link again' : 'Create student login'" modal :style="{ width: 'min(600px, 96vw)' }">
-    <form v-if="!studentLoginCreated" class="flex flex-column gap-3" @submit.prevent="createStudentLogin">
+  <Dialog v-model:visible="studentLoginDialog" :header="studentLoginResend ? 'Send activation link again' : 'Create student login'">
+    <form v-if="!studentLoginCreated" id="student-login-form" class="flex flex-column gap-3" @submit.prevent="createStudentLogin">
       <p v-if="studentLoginResend" class="mt-0 text-color-secondary">This trainee has a login that was never activated. A new link, valid for 24 hours, is emailed to the registered email address; the earlier link stops working. The username does not change.</p>
       <p v-else class="mt-0 text-color-secondary">An activation link is emailed to the trainee's registered email address. The student login becomes active only after the trainee opens the link and sets a password.</p>
       <div class="flex flex-column gap-2">
@@ -716,16 +720,16 @@ const definition = {
         <small class="text-color-secondary">Suggested from the application number; 3–50 letters, numbers or underscore.</small>
       </div>
       <Message v-if="studentLoginError" severity="error" class="error-notice" :closable="false" role="alert">{{ studentLoginError }}</Message>
-      <div class="flex justify-content-end gap-2">
-        <Button label="Cancel" severity="secondary" type="button" @click="studentLoginDialog = false" />
-        <Button :label="studentLoginResend ? 'Send link' : 'Create login'" :icon="studentLoginResend ? 'pi pi-envelope' : 'pi pi-user-plus'" type="submit" :loading="studentLoginSaving" :disabled="!studentLoginForm.email || studentLoginSaving" />
-      </div>
     </form>
     <div v-else class="flex flex-column gap-3">
       <Message severity="success" :closable="false" role="status">The activation link is being emailed to {{ studentLoginForm.email }} and works for 24 hours. The student login becomes active only after the trainee opens the link and sets a password. If it does not arrive or expires, use Send activation link again.</Message>
-      <div class="flex justify-content-end">
-        <Button label="Done" severity="secondary" @click="studentLoginDialog = false" />
-      </div>
     </div>
+    <template #footer>
+      <Button v-if="studentLoginCreated" label="Done" severity="secondary" @click="studentLoginDialog = false" />
+      <template v-else>
+        <Button label="Cancel" severity="secondary" type="button" @click="studentLoginDialog = false" />
+        <Button :label="studentLoginResend ? 'Send link' : 'Create login'" :icon="studentLoginResend ? 'pi pi-envelope' : 'pi pi-user-plus'" type="submit" form="student-login-form" :loading="studentLoginSaving" :disabled="!studentLoginForm.email || studentLoginSaving" />
+      </template>
+    </template>
   </Dialog>
 </template>

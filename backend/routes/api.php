@@ -32,6 +32,11 @@ final class ApiRoutes
 
         $router->add('#^/api/institutes/initial$#', [new ModuleController('setup'), 'handle'], true, ['POST']);
         $router->add('#^/api/institutes/[1-9][0-9]*$#', [new ModuleController('setup'), 'handle'], true, ['GET', 'POST']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/mailbox$#', [new ModuleController('mailbox'), 'handle'], true, ['GET', 'POST']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/message-senders(?:/(?:sms|whatsapp))?$#', [new ModuleController('message-senders'), 'handle'], true, ['GET', 'POST']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/reminder-message$#', [new ModuleController('reminder-message'), 'handle'], true, ['GET', 'POST']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/message-types(?:/(?:trainees|send|[1-9][0-9]*(?:/delete)?))?$#', [new ModuleController('message-types'), 'handle'], true, ['GET', 'POST']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/message-history$#', [new ModuleController('message-history'), 'handle'], true, ['GET']);
         $router->add('#^/api/institutes/[1-9][0-9]*/memberships(?:/.*)?$#', [new ModuleController('access'), 'handle']);
         $router->add('#^/api/institutes/[1-9][0-9]*/student-users(?:/resend-activation)?$#', [new ModuleController('access'), 'handle'], true, ['POST']);
         $router->add('#^/api/institutes/[1-9][0-9]*/principal-invitations$#', [new ModuleController('access'), 'handle'], true, ['POST']);

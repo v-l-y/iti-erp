@@ -27,6 +27,7 @@ Every permission is stored per institute membership in `user_institute_permissio
 | `fees.view` | Read fee structures, accounts, ledger and registers |
 | `fees.manage` | Draft fee structures, collect payments, open/close drawers, request waivers/refunds/reversals, execute an approved refund/reversal |
 | `student.accounts.manage` | Create a student portal login for an approved admission and send its activation link again |
+| `messages.bulk` | Send a fee reminder or other message to a whole session and trade; it also needs `fees.manage` or `admission.manage` |
 
 Student portal reads each require their matching membership grant: `student.profile.view`, `student.admission.view`, `student.fee_account.view`, `student.exam_results.view`, `student.certificate.view`, or `student.payment_history.view`. A `STUDENT` role alone does not grant these reads.
 
@@ -54,7 +55,7 @@ Student portal reads each require their matching membership grant: `student.prof
 | `admission.review` | `admission.portal` |
 | `examination.manage` | `examination.correct` |
 | `fees.manage` | `fees.sensitive` |
-| `users.manage` | `student.accounts.manage` |
+| `users.manage` | `student.accounts.manage`, `messages.bulk` |
 
 This expansion applies only to `PRINCIPAL` memberships. An Administrator's grants are intersected with the operational list and never expand into a Principal-only action.
 

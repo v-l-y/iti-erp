@@ -5,8 +5,8 @@ import { esc, openPrintTab } from './feeReceiptPrint'
 const paise = value => Math.round(Number(value ?? 0) * 100)
 const sum = (rows, key) => rows.reduce((total, row) => total + paise(row[key]), 0) / 100
 const count = value => Number(value ?? 0).toLocaleString('en-IN')
-const day = value => value ? String(value).slice(0, 10).split('-').reverse().join('-') : ''
-const when = value => String(formatIst(value) || '').replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3-$2-$1')
+const day = value => value ? String(value).slice(0, 10).split('-').reverse().join('/') : ''
+const when = value => formatIst(value) || ''
 const now = () => new Date().toISOString().slice(0, 19)
 
 /** One A4 page frame for the fee report and the fee statement: institute, title, who printed it and page numbers. */
@@ -57,7 +57,7 @@ export function feeReportHtml(d, institute, printedBy, loadedAt = now()) {
     ['Open accounts', count(overall.open_accounts)], ['Credit held for trainees', rupee(overall.total_credit)],
     ['Closed accounts', count(overall.closed_accounts)], ['Trainees without a fee account', count(overall.pending_structure)]])}
   <h2>2. Collection by month (last 12 months; reversed payments not counted)</h2>${table(months, [
-    ['Month', row => esc(row.month.split('-').reverse().join('-')), '', 'Total'], number('Payments', 'payment_count', months), money('Cash', 'cash_amount', months), money('UPI', 'upi_amount', months),
+    ['Month', row => esc(row.month.split('-').reverse().join('/')), '', 'Total'], number('Payments', 'payment_count', months), money('Cash', 'cash_amount', months), money('UPI', 'upi_amount', months),
     money('Bank', 'bank_amount', months), money('Card', 'card_amount', months), money('Cheque', 'cheque_amount', months), money('Other', 'other_amount', months), money('Collected', 'collected_amount', months)],
   { empty: 'No payment in the last 12 months.', className: 'small' })}
   <h2>3. Outstanding by batch</h2>${table(batches, [

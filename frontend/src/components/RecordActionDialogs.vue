@@ -18,7 +18,7 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
 </script>
 
 <template>
-  <Dialog v-model:visible="dueDateVisible" modal header="Set next due date" :style="{ width: 'min(520px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+  <Dialog v-model:visible="dueDateVisible" header="Set next due date">
     <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2 mb-3">
       <i class="pi pi-calendar" aria-hidden="true"></i><span>Choose a next due date for any balance created by this action. Leave blank to retain the account’s current date.</span>
     </div>
@@ -27,24 +27,24 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
       <DatePicker input-id="row-action-due-date" v-model="dueDate" date-format="dd/mm/yy" show-icon />
     </div>
     <Message v-if="apiError" severity="error" class="error-notice" :closable="false" role="alert">{{ apiError }}</Message>
-    <div class="flex justify-content-end gap-2">
+    <template #footer>
       <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="dueDateVisible = false"/>
       <Button :label="pending?.action.label || 'Continue'" icon="pi pi-check" type="button" :loading="saving" @click="emit('submitDueDate')"/>
-    </div>
+    </template>
   </Dialog>
 
-  <Dialog v-model:visible="confirmVisible" modal header="Confirm action" :style="{ width: 'min(560px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
+  <Dialog v-model:visible="confirmVisible" :header="pending?.action.label || 'Confirm'">
     <div class="surface-100 border-round p-3 text-sm flex align-items-start gap-2 mb-3">
       <i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ confirmText }}</span>
     </div>
-    <div class="flex justify-content-end gap-2">
-      <Button label="Cancel" severity="secondary" type="button" @click="confirmVisible = false; emit('cancel')"/>
-      <Button label="Confirm and continue" icon="pi pi-check" type="button" @click="emit('confirm')"/>
-    </div>
+    <template #footer>
+      <Button label="Go back" severity="secondary" type="button" @click="confirmVisible = false; emit('cancel')"/>
+      <Button :label="pending?.action.label || 'Confirm'" icon="pi pi-check" :severity="pending?.action.danger ? 'danger' : undefined" type="button" @click="emit('confirm')"/>
+    </template>
   </Dialog>
 
-  <Dialog v-if="pending?.action.prompt" v-model:visible="promptVisible" modal :header="pending.action.prompt.title || 'Enter required information'" :style="{ width: 'min(560px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
-    <form class="flex flex-column gap-3" novalidate @submit.prevent="emit('submitPrompt')">
+  <Dialog v-if="pending?.action.prompt" v-model:visible="promptVisible" :header="pending.action.prompt.title || pending.action.label">
+    <form id="row-action-form" class="flex flex-column gap-3" novalidate @submit.prevent="emit('submitPrompt')">
       <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2">
         <i class="pi pi-info-circle" aria-hidden="true"></i><span>{{ pending?.action.prompt.message }}</span>
       </div>
@@ -58,10 +58,10 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
         <label for="row-action-reason">{{ pending.action.prompt.reason.label || 'Reason' }} <span class="text-red-500">*</span></label>
         <InputText id="row-action-reason" v-model="promptReason" maxlength="500" />
       </div>
-      <div class="flex justify-content-end gap-2">
-        <Button label="Cancel" severity="secondary" type="button" @click="promptVisible = false; emit('cancel')"/>
-        <Button label="Continue" icon="pi pi-check" type="submit"/>
-      </div>
     </form>
+    <template #footer>
+      <Button label="Go back" severity="secondary" type="button" @click="promptVisible = false; emit('cancel')"/>
+      <Button label="Continue" icon="pi pi-check" type="submit" form="row-action-form"/>
+    </template>
   </Dialog>
 </template>

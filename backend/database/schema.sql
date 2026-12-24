@@ -106,6 +106,8 @@ CREATE TABLE institutes (
 
     contact_number VARCHAR(15) NULL,
     email VARCHAR(191) NULL,
+    -- The college's own wording for fee reminders; NULL uses ReminderMessageApi::DEFAULT_MESSAGE.
+    fee_reminder_message VARCHAR(1000) NULL,
 
     status ENUM('ACTIVE', 'INACTIVE')
         NOT NULL DEFAULT 'ACTIVE',
@@ -329,21 +331,83 @@ CREATE TABLE auth_password_reset_attempts (
 CREATE TABLE email_outbox (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     kind VARCHAR(32) NOT NULL,
-    user_id BIGINT UNSIGNED NOT NULL,
-    recipient_email VARCHAR(191) NOT NULL,
+    -- NULL for a fee reminder: it goes to a fee account, and the trainee may have no login.
+    user_id BIGINT UNSIGNED NULL,
+    institute_id BIGINT UNSIGNED NULL,
+    student_fee_account_id BIGINT UNSIGNED NULL,
+    -- An SMS or WhatsApp reminder has a mobile number in place of an email.
+    recipient_email VARCHAR(254) NULL,
+    recipient_mobile CHAR(10) NULL,
     recipient_name VARCHAR(150) NULL,
     institute_name VARCHAR(200) NULL,
+    -- A notice or other message (CUSTOM_*): its title and full text. SMS and WhatsApp send the approved template
+    -- with its filled blanks, a JSON list.
+    message_title VARCHAR(100) NULL,
+    message_text TEXT NULL,
+    template_id VARCHAR(512) NULL,
+    template_language VARCHAR(10) NULL,
+    template_values TEXT NULL,
     token VARCHAR(256) NULL,
-    status ENUM('PENDING','SENT','FAILED','CANCELLED') NOT NULL DEFAULT 'PENDING',
+    -- SENDING: handed to the college's mail, SMS or WhatsApp service now. UNCLEAR: no clear answer came, so it may have arrived.
+    status ENUM('PENDING','SENDING','SENT','UNCLEAR','FAILED','CANCELLED') NOT NULL DEFAULT 'PENDING',
     attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
     available_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     expires_at DATETIME(6) NULL,
     last_error VARCHAR(500) NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     sent_at DATETIME(6) NULL,
+    -- Who pressed Send, for a college message.
+    queued_by BIGINT UNSIGNED NULL,
     KEY idx_email_outbox_status (status, available_at, id),
     KEY idx_email_outbox_user_kind (user_id, kind, status),
+    KEY idx_email_outbox_fee_account (institute_id, student_fee_account_id, kind, created_at),
     CONSTRAINT fk_email_outbox_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The college's own mailbox, from which its fee reminders are sent. The password is encrypted (SenderVault).
+CREATE TABLE institute_mailboxes (
+    institute_id BIGINT UNSIGNED PRIMARY KEY,
+    email_address VARCHAR(191) NOT NULL,
+    smtp_host VARCHAR(191) NOT NULL,
+    smtp_encryption ENUM('ssl','tls') NOT NULL,
+    password_cipher VARCHAR(1200) NOT NULL,
+    updated_by BIGINT UNSIGNED NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_institute_mailbox_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_institute_mailbox_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The college's SMS (Fast2SMS) and WhatsApp (Meta Cloud API) accounts for bulk fee reminders. sender_id is the DLT
+-- sender ID or the WhatsApp phone number ID; the key is encrypted (SenderVault).
+CREATE TABLE institute_message_senders (
+    institute_id BIGINT UNSIGNED NOT NULL,
+    channel ENUM('SMS','WHATSAPP') NOT NULL,
+    sender_id VARCHAR(30) NOT NULL,
+    template_id VARCHAR(512) NOT NULL,
+    template_language VARCHAR(10) NULL,
+    secret_cipher VARCHAR(2000) NOT NULL,
+    updated_by BIGINT UNSIGNED NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (institute_id, channel),
+    CONSTRAINT fk_message_sender_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_message_sender_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The college's saved messages other than fee reminders, such as a notice or an invitation. Email needs only the text;
+-- SMS also needs its DLT-approved message ID, WhatsApp its Meta-approved template.
+CREATE TABLE institute_message_types (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    title VARCHAR(60) NOT NULL,
+    message VARCHAR(1000) NOT NULL,
+    sms_template_id VARCHAR(30) NULL,
+    whatsapp_template VARCHAR(512) NULL,
+    whatsapp_language VARCHAR(10) NULL,
+    updated_by BIGINT UNSIGNED NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_message_type_title (institute_id, title),
+    CONSTRAINT fk_message_type_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_message_type_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE auth_audit_logs (
@@ -1351,6 +1415,9 @@ CREATE TABLE student_fee_accounts (
     CONSTRAINT fk_fee_account_enrollment FOREIGN KEY (institute_id, enrollment_id) REFERENCES enrollments(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_account_structure FOREIGN KEY (institute_id, fee_structure_id) REFERENCES fee_structures(institute_id, id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE email_outbox ADD CONSTRAINT fk_email_outbox_fee_account
+    FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT;
 
 CREATE TABLE student_fee_charges (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

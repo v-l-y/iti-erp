@@ -129,6 +129,17 @@ The permission-policy suite also creates then removes its second institute, and 
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/close` | Close a settled account |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/reopen` | Reopen account with outstanding due date and reason |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/due-date` | Record a manual next due date change |
+| GET | `/api/institutes/<id>/mailbox` | Read the college mailbox for fee reminders, without its password (Principal) |
+| POST | `/api/institutes/<id>/mailbox` | Send a test email from the given mailbox and save it only if that works (Principal, step-up) |
+| GET, POST | `/api/institutes/<id>/reminder-message` | Read or change the wording of fee reminders (Principal) |
+| GET | `/api/institutes/<id>/message-senders` | Read the college SMS and WhatsApp settings, without their keys (Principal) |
+| POST | `/api/institutes/<id>/message-senders/sms`, `/whatsapp` | Send a test message and save the setting only if it was accepted (Principal, step-up) |
+| GET, POST | `/api/institutes/<id>/message-types`, `/<type-id>`, `/<type-id>/delete` | Read the college's saved messages (`admission.manage`); add, change or delete one (Principal) |
+| GET | `/api/institutes/<id>/message-types/trainees` | List the trainees whose enrollment is running |
+| POST | `/api/institutes/<id>/message-types/send` | Queue a message by `channel` (`EMAIL`, `SMS`, `WHATSAPP`) for one `enrollment_id`, or one `academic_session_id` and `cts_trade_id` (the group also needs `messages.bulk`): `type_id` with its `blanks`, or by email a free `subject` and `message` |
+| GET | `/api/institutes/<id>/message-history` | Messages with their state, for `date_from` to `date_to` (default: the last 30 days) and optionally one `group` (`REMINDER`, `CUSTOM`, `ACCOUNT`): reminders (`fees.manage`), notices and other messages (`admission.manage`), account emails (`users.manage`) |
+| GET | `/api/institutes/<id>/fee-reminders` | List everyone who owes fees with their reminder state |
+| POST | `/api/institutes/<id>/fee-reminders/send` | Queue the reminder by `channel` (`EMAIL`, `SMS`, `WHATSAPP`) for every trainee whose state for it is `READY`, out of one `academic_session_id` and `cts_trade_id` (both required), or only that of `account_id` |
 | GET | `/api/institutes/<id>/cash-drawers` | Read drawer history |
 | GET | `/api/institutes/<id>/cash-drawer-movements` | Read institute cash inflows, outflows and manual adjustments with reasons |
 | POST | `/api/institutes/<id>/cash-drawers/open` | Open a collector drawer |

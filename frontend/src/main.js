@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import PrimeVue from 'primevue/config'
+import { definePreset } from '@primeuix/themes'
 import Aura from '@primeuix/themes/aura'
 import Avatar from 'primevue/avatar'
 import Breadcrumb from 'primevue/breadcrumb'
@@ -7,9 +8,7 @@ import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Checkbox from 'primevue/checkbox'
 import Column from 'primevue/column'
-import DataTable from 'primevue/datatable'
 import DatePicker from 'primevue/datepicker'
-import Dialog from 'primevue/dialog'
 import Divider from 'primevue/divider'
 import Drawer from 'primevue/drawer'
 import Fieldset from 'primevue/fieldset'
@@ -31,6 +30,9 @@ import App from './App.vue'
 import router from './router'
 import { setUnauthorizedHandler } from './lib/api'
 import { clearSession } from './lib/session'
+import LoadError from './components/LoadError.vue'
+import LoadingState from './components/LoadingState.vue'
+import { DataTable, Dialog } from './lib/ui'
 import 'primeicons/primeicons.css'
 import 'primeflex/primeflex.css'
 import './styles.css'
@@ -40,13 +42,21 @@ setUnauthorizedHandler(() => {
   if (router.currentRoute.value.path !== '/login') router.replace('/login')
 })
 
+// Tables have one row height everywhere, so a page never sets a size.
+const tableCells = { headerCell: { padding: '0.5rem 0.625rem' }, bodyCell: { padding: '0.5rem 0.625rem' } }
+// Rows stay readable while a table loads again.
+const tableMask = { background: 'color-mix(in srgb, var(--p-content-background) 60%, transparent)', color: 'var(--p-primary-color)' }
+// Aura's own green is too light to read as text, or under white text; this one is dark enough (5.5:1 on white).
+const green = { color: '{primary.700}', hoverColor: '{primary.800}', activeColor: '{primary.900}' }
+const Theme = definePreset(Aura, { semantic: { colorScheme: { light: { primary: green } } }, components: { datatable: tableCells } })
+
 const app = createApp(App)
 app.use(router)
 // Button and tab captions stay on one line (PrimeFlex utility through pass-through, no CSS override):
 // a two-line "View application" in a table row reads badly; the table scrolls sideways instead.
 app.use(PrimeVue, {
-  theme: { preset: Aura, options: { darkModeSelector: '.app-dark' } },
-  pt: { button: { root: { class: 'white-space-nowrap' } }, tab: { root: { class: 'white-space-nowrap' } } },
+  theme: { preset: Theme, options: { darkModeSelector: '.app-dark' } },
+  pt: { datatable: { root: { class: 'text-sm' }, mask: { style: tableMask } }, button: { root: { class: 'white-space-nowrap' } }, tab: { root: { class: 'white-space-nowrap' } } },
 })
 app.component('Avatar', Avatar)
 app.component('Breadcrumb', Breadcrumb)
@@ -63,6 +73,8 @@ app.component('Fieldset', Fieldset)
 app.component('InputNumber', InputNumber)
 app.component('InputText', InputText)
 app.component('Menu', Menu)
+app.component('LoadError', LoadError)
+app.component('LoadingState', LoadingState)
 app.component('Message', Message)
 app.component('Password', Password)
 app.component('ProgressBar', ProgressBar)

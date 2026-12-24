@@ -86,6 +86,14 @@ The cashier screen creates one request key for each payment payload. A retry wit
 6. Cash cannot go out beyond what the drawer holds (`CASH_DRAWER_INSUFFICIENT`).
 7. Record actual count, difference, closing actor/time and investigate discrepancy. A difference needs a note. The Principal may close another collector's open drawer, with a note. A CLOSED drawer cannot receive new movements.
 
+### H. Fee reminder
+1. A person with `fees.manage` opens Fee reminder, chooses a session and a trade, checks the list and sends. A group email always needs both. Nothing is sent automatically.
+2. Everyone in them with a ledger balance above zero gets the email, except a trainee whose last posted payment left a due date that is still ahead (set by that payment, or kept by it). A due date set without a payment, or extended after it by the Principal, does not stop the reminder. A date the Principal brought forward to today or earlier does not hold it back.
+3. One trainee can be reminded alone: by email under the same rule, or by a WhatsApp or SMS message that opens ready to send in the staff member's own app and is not recorded.
+4. At most one reminder by each way per fee account per India calendar day. The worker reads the balance again before sending and cancels the reminder if the fee was paid or a later date was agreed.
+5. The email leaves from the college's own mailbox, which the Principal adds in Send message → Settings. Without it no email reminder is sent; the ERP's own address is never used instead.
+6. Bulk SMS and WhatsApp follow the same rule, each once a day per account, from the college's own Fast2SMS account and WhatsApp Business number. A way that is not set up has its bulk button off. Bulk also needs `messages.bulk`. Every college message asks for a confirmation, and Message history shows whether it was sent. Sending from the staff member's own app always works and needs no setting.
+
 ## Integrity rules for future implementation
 - Use DECIMAL for money; no floating-point arithmetic. Reject zero/negative financial amounts unless schema explicitly defines a zero-allowed field.
 - Apply institute-scoped authorization and composite foreign keys consistently. Enforce student account, trade, charge, payment, allocation and drawer ownership.

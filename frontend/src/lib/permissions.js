@@ -7,6 +7,7 @@ export const permissionChoices = [
   ['examination.manage', 'Manage exams'],
   ['fees.view', 'View fees'], ['fees.manage', 'Daily fee operations'],
   ['student.accounts.manage', 'Create student logins'],
+  ['messages.bulk', 'Send messages in bulk'],
 ]
 export const studentPermissionChoices = [
   ['student.profile.view', 'View own dashboard and profile'],
@@ -16,7 +17,11 @@ export const studentPermissionChoices = [
   ['student.certificate.view', 'View own certificates'],
   ['student.payment_history.view', 'View own payment history'],
 ]
-export const permissionLabel = code => [...permissionChoices, ...studentPermissionChoices].find(([value]) => value === code)?.[1] || code
+/** Why a button is off for this account. A permission outside the first list can never be given to an Administrator. */
+export function missingPermission(code) {
+  const label = permissionChoices.find(([value]) => value === code)?.[1]
+  return label ? `Needs the "${label}" permission for this institute.` : 'Only the Principal can do this.'
+}
 
 export const principalPermissionChoices = [...permissionChoices,
   ['masters.manage','Manage shared masters'], ['users.manage','Manage users'],
@@ -24,3 +29,5 @@ export const principalPermissionChoices = [...permissionChoices,
   ['admission.review','Review admissions / enrollment status'], ['examination.correct','Correct results'],
   ['certificate.issue','Issue certificates'], ['fees.approve','Approve fees'], ['fees.sensitive','Sensitive fee actions'],
 ]
+
+export const permissionLabel = code => [...principalPermissionChoices, ...studentPermissionChoices].find(([value]) => value === code)?.[1] || code
