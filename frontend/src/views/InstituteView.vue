@@ -1,8 +1,6 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import FeeReminderSettings from '../components/FeeReminderSettings.vue'
-import SmsSettings from '../components/SmsSettings.vue'
 import RecordDraft from '../components/RecordDraft.vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
@@ -90,8 +88,6 @@ async function save() {
         </div>
       </template>
     </Card>
-    <FeeReminderSettings v-if="can('users.manage')" :key="instituteId" :institute-id="instituteId" :institute-name="profile?.official_name || session.activeInstitute.official_name" :email="profile?.email || ''" :phone="profile?.contact_number || ''" />
-    <SmsSettings v-if="can('users.manage')" :key="`sms-${instituteId}`" :institute-id="instituteId" :institute-name="profile?.official_name || session.activeInstitute.official_name" :phone="profile?.contact_number || ''" />
     <Dialog v-model:visible="editing" modal header="Edit institute profile" :style="{ width: 'min(720px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <form class="flex flex-column gap-3" novalidate @submit.prevent="save">
         <div class="grid">

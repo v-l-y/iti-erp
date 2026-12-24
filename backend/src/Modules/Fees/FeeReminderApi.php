@@ -60,7 +60,7 @@ final class FeeReminderApi extends ApiModule
         if ($accountId === null) $this->authorizeInstitute($session, $instituteId, 'messages.bulk');
         if (!$this->channels($instituteId)[$channel]) {
             $label = ['EMAIL' => 'email', 'SMS' => 'SMS', 'WHATSAPP' => 'WhatsApp'][$channel];
-            ApiResponse::error('REMINDER_CHANNEL_NOT_SET_UP', "The college {$label} is not set up, so no reminder was sent. The Principal adds it on the Institute profile page.", 422);
+            ApiResponse::error('REMINDER_CHANNEL_NOT_SET_UP', "The college {$label} is not set up, so no reminder was sent. The Principal adds it on the Message settings page.", 422);
         }
         $pdo = $this->db;
         $pdo->beginTransaction();

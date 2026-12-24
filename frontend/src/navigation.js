@@ -18,6 +18,7 @@ export const reportsNavigation = [
   { path:'/app/audit-report', label:'Audit Report', permission:'users.manage', icon:'pi pi-shield' },
   { path:'/app/bulk-operations', label:'Bulk Operations', permission:['admission.manage', 'fees.manage'], icon:'pi pi-upload' },
   { path:'/app/send-sms', label:'Send SMS', permission:'admission.manage', icon:'pi pi-comment' },
+  { path:'/app/message-settings', label:'Message settings', permission:'users.manage', icon:'pi pi-cog' },
 ]
 
 export const studentNavigation = [

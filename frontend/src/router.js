@@ -18,6 +18,7 @@ const AuditReportView = () => import('./views/AuditReportView.vue')
 const AdmissionView = () => import('./views/AdmissionView.vue')
 const ExaminationView = () => import('./views/ExaminationView.vue')
 const BulkOperationsView = () => import('./views/BulkOperationsView.vue')
+const MessageSettingsView = () => import('./views/MessageSettingsView.vue')
 const SendSmsView = () => import('./views/SendSmsView.vue')
 const StudentPortalView = () => import('./views/StudentPortalView.vue')
 
@@ -37,6 +38,7 @@ const workspaceChildren = () => [
   { path: 'audit-report', component: AuditReportView },
   { path: 'bulk-operations', component: BulkOperationsView },
   { path: 'send-sms', component: SendSmsView },
+  { path: 'message-settings', component: MessageSettingsView },
   { path: 'student-portal', component: StudentPortalView, meta: { studentOnly: true } },
 ]
 

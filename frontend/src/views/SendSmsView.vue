@@ -44,7 +44,7 @@ const text = name => type.value
 const bulkHint = computed(() => {
   if (!type.value) return 'Your own message goes to one trainee at a time. Bulk needs a saved SMS type, approved on DLT.'
   if (!can('messages.bulk')) return 'You can send to one trainee. The Principal gives the permission for bulk.'
-  if (!ready.value) return 'Bulk SMS is off: the college SMS account is not set up. The Principal adds it on the Institute page, under SMS settings.'
+  if (!ready.value) return 'Bulk SMS is off: the college SMS account is not set up. The Principal adds it on the Message settings page, under SMS settings.'
   if (!filled.value) return 'Fill in the blanks of the message.'
   return sessionId.value && tradeId.value ? '' : 'Choose session and trade for bulk.'
 })
@@ -127,7 +127,7 @@ async function send(enrollmentId = null) {
           <div class="flex flex-column gap-1">
             <label for="sms-type">SMS type</label>
             <Select v-model="typeId" input-id="sms-type" :options="options" option-label="label" option-value="value" :disabled="loading || sending !== null" class="w-full md:w-20rem" />
-            <small v-if="!loading && !types.length" class="text-color-secondary">No SMS type is saved yet. {{ can('users.manage') ? 'Add' : 'The Principal adds' }} notices and invitations on the Institute page, under SMS settings.</small>
+            <small v-if="!loading && !types.length" class="text-color-secondary">No SMS type is saved yet. {{ can('users.manage') ? 'Add' : 'The Principal adds' }} notices and invitations on the Message settings page, under SMS settings.</small>
           </div>
           <div v-if="!type" class="flex flex-column gap-1">
             <label for="sms-own">Message</label>
