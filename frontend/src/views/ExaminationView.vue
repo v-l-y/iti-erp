@@ -417,7 +417,7 @@ async function submit() {
         <h1 class="m-0 text-3xl font-bold">{{ activeTab === 'attempts' ? 'Exam' : 'Certificate' }}</h1>
         <p class="mt-1 mb-0 text-color-secondary">{{ activeTab === 'attempts' ? 'Record AITT subject outcomes and keep every supplementary attempt.' : 'Keep the CTS certificate register: draft details, then the official NTC number and issue date.' }}</p>
       </div>
-      <div v-if="base" class="flex flex-wrap gap-2">
+      <div v-if="base" class="flex flex-wrap lg:flex-nowrap lg:flex-shrink-0 gap-2">
         <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadAll" />
         <span :title="manageReason">
           <Button v-if="activeTab === 'attempts'" :disabled="!can('examination.manage')" label="Record attempt" icon="pi pi-plus" @click="openAttempt" />
@@ -508,7 +508,7 @@ async function submit() {
           <Column field="draft_issued_on" header="Draft issue date" />
           <Column header="Actions" frozen align-frozen="right">
             <template #body="{ data }">
-              <div class="flex flex-wrap lg:flex-nowrap lg:flex-shrink-0 gap-2">
+              <div class="flex flex-wrap gap-2">
                 <Button v-if="can('examination.manage') && data.issue_status === 'NOT_ISSUED'" label="Edit draft details" size="small" severity="secondary" @click="openDraft(data)" />
                 <Button v-if="can('certificate.issue') && data.issue_status === 'NOT_ISSUED'" :disabled="eligibility(data) !== 'Eligible'" label="Record issue details" icon="pi pi-check" size="small" severity="secondary" @click="openIssue(data)" />
                 <Button v-if="data.issue_status === 'ISSUED'" :label="can('certificate.issue') ? 'Correct issued details' : 'View issued details'" size="small" severity="secondary" @click="openIssued(data)" />
