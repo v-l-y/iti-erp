@@ -23,12 +23,19 @@ final class FeeReminderApi extends ApiModule
         ]);
     }
 
+    /** Emails everyone who should get a reminder, or only the trainee of `account_id` when it is given. */
     private function send(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'fees.manage');
         if (!EmailService::getInstance()->isConfigured()) {
             ApiResponse::error('EMAIL_NOT_SENT', 'Email sending is not set up on the server, so no reminder was sent.', 422);
+        }
+        $body = $this->validatedBody();
+        $accountId = null;
+        if (array_key_exists('account_id', $body)) {
+            $accountId = filter_var($body['account_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($accountId === false) ApiResponse::error('VALIDATION_FAILED', 'Choose the fee account to remind.', 422);
         }
         $pdo = $this->db;
         $pdo->beginTransaction();
@@ -43,13 +50,17 @@ final class FeeReminderApi extends ApiModule
                  VALUES ('FEE_REMINDER', ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
             );
             $queued = 0;
-            foreach (FeeReminders::owing($pdo, $instituteId) as $row) {
+            foreach (FeeReminders::owing($pdo, $instituteId, $accountId) as $row) {
                 if ($row['state'] !== FeeReminders::READY) continue;
                 $queue->execute([$instituteId, $row['id'], $row['email'], $row['full_name'], $instituteName]);
                 $queued++;
             }
+            if ($accountId !== null && $queued === 0) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_REMINDER_NOT_NEEDED', 'This trainee cannot get an email reminder now: the fee is paid or due later, there is no email, or one was already sent today.', 409);
+            }
             // One entry for the send; email_outbox keeps each trainee's reminder.
-            if ($queued > 0) $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REMINDERS_QUEUED', 'SUCCESS');
+            if ($queued > 0) $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REMINDERS_QUEUED', 'SUCCESS', $accountId === null ? null : 'fee_account', $accountId);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
