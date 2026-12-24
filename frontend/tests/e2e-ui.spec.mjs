@@ -413,7 +413,7 @@ test.describe('Bulk Operations', () => {
     // As Excel saves it: shared strings, and numbers in cells that lost their Text format.
     const relations = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-    const strings = ['Student Name *', 'Father Name *', 'Mobile 1 *', 'Mobile 2', 'Email', 'Batch *', 'Admission Date *', 'PRN', 'SRN', 'ravi  kumar', 'Suresh', 'NO-BATCH', '01/08/2025'];
+    const strings = ['Student Name (CAPITAL LETTERS) *', 'Father Name *', 'Mobile 1 *', 'Mobile 2', 'Email (small letters) *', 'Batch *', 'Admission Date *', 'PRN', 'SRN', 'ravi  kumar', 'Suresh', 'NO-BATCH', '01/08/2025'];
     const text = (ref, index) => `<c r="${ref}" t="s"><v>${index}</v></c>`;
     const parts = {
       'xl/workbook.xml': `<workbook xmlns="${main}" xmlns:r="${relations}"><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>`,
@@ -428,6 +428,7 @@ test.describe('Bulk Operations', () => {
     const row = page.locator('tr', { hasText: 'RAVI KUMAR' });
     await expect(row).toContainText('9801000001');
     await expect(row).toContainText('01/08/2025');
+    await expect(row).toContainText('Mobile 2 is blank; Email is blank; SRN is blank');
     await expect(row).toContainText('PRN may have only letters and digits');
     await expect(page.getByText('1 stopped')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save 0 trainee(s)' })).toBeDisabled();

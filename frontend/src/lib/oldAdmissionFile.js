@@ -1,15 +1,16 @@
 // The Excel file of old admissions: a template with one row per free seat, and the reading of the filled file.
 // Only the few parts of the .xlsx format this file needs; fflate packs and opens it.
+// Every column is required; `format` is written in the heading, for example "Email (small letters) *".
 export const OLD_ADMISSION_COLUMNS = [
-  { key: 'full_name', header: 'Student Name', width: 28, required: true },
-  { key: 'father_guardian_name', header: 'Father Name', width: 28, required: true },
-  { key: 'mobile_number', header: 'Mobile 1', width: 14, required: true },
-  { key: 'alternate_mobile', header: 'Mobile 2', width: 14 },
-  { key: 'email', header: 'Email', width: 30 },
-  { key: 'batch_code', header: 'Batch', width: 24, required: true },
-  { key: 'admitted_on', header: 'Admission Date', width: 16, required: true },
-  { key: 'prn', header: 'PRN', width: 20 },
-  { key: 'state_registration_number', header: 'SRN', width: 20 },
+  { key: 'full_name', header: 'Student Name', format: 'CAPITAL LETTERS', width: 36 },
+  { key: 'father_guardian_name', header: 'Father Name', format: 'CAPITAL LETTERS', width: 36 },
+  { key: 'mobile_number', header: 'Mobile 1', format: '10 digits', width: 22 },
+  { key: 'alternate_mobile', header: 'Mobile 2', format: '10 digits', width: 22 },
+  { key: 'email', header: 'Email', format: 'small letters', width: 30 },
+  { key: 'batch_code', header: 'Batch', format: 'already filled', width: 26 },
+  { key: 'admitted_on', header: 'Admission Date', format: 'DD/MM/YYYY', width: 32 },
+  { key: 'prn', header: 'PRN', format: 'CAPITAL LETTERS', width: 26 },
+  { key: 'state_registration_number', header: 'SRN', format: 'CAPITAL LETTERS', width: 26 },
 ]
 // Filled in the template already, so a row with nothing else is an unused seat.
 const PREFILLED = ['batch_code', 'admitted_on']
@@ -26,9 +27,13 @@ export async function oldAdmissionTemplate(seats) {
     ? `<c r="${letter(index)}${number}" s="${style}" t="inlineStr"><is><t>${escapeXml(value)}</t></is></c>`
     : `<c r="${letter(index)}${number}" s="${style}"/>`).join('')}</row>`
   const rows = [
-    row(OLD_ADMISSION_COLUMNS.map(column => column.header + (column.required ? ' *' : '')), 1, 2),
+    row(OLD_ADMISSION_COLUMNS.map(column => `${column.header} (${column.format}) *`), 1, 2),
     ...seats.map((seat, index) => row(OLD_ADMISSION_COLUMNS.map(column => seat[column.key] || ''), index + 2, 1)),
   ].join('')
+  // Excel shows a blank cell in red as soon as anything else of that trainee is typed.
+  const typed = OLD_ADMISSION_COLUMNS.flatMap((column, index) => PREFILLED.includes(column.key) ? [] : [`$${letter(index)}2`]).join('&')
+  const blankCell = escapeXml(`AND(LEN(TRIM(A2))=0,LEN(TRIM(${typed}))>0)`)
+  const cells = `A2:${letter(OLD_ADMISSION_COLUMNS.length - 1)}${seats.length + 1}`
   const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
   const relations = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
   const packageRelations = 'http://schemas.openxmlformats.org/package/2006/relationships'
@@ -39,8 +44,8 @@ export async function oldAdmissionTemplate(seats) {
     '_rels/.rels': `<Relationships xmlns="${packageRelations}"><Relationship Id="rId1" Type="${relations}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     'xl/workbook.xml': `<workbook xmlns="${main}" xmlns:r="${relations}"><sheets><sheet name="Old admissions" sheetId="1" r:id="rId1"/></sheets></workbook>`,
     'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${packageRelations}"><Relationship Id="rId1" Type="${relations}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${relations}/styles" Target="styles.xml"/></Relationships>`,
-    'xl/styles.xml': `<styleSheet xmlns="${main}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf xfId="0"/><xf numFmtId="49" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
-    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${OLD_ADMISSION_COLUMNS.map((column, index) => `<col min="${index + 1}" max="${index + 1}" width="${column.width}" style="1" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData></worksheet>`,
+    'xl/styles.xml': `<styleSheet xmlns="${main}"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf xfId="0"/><xf numFmtId="49" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" xfId="0" applyNumberFormat="1" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="1"><dxf><fill><patternFill patternType="solid"><fgColor rgb="FFFFC7CE"/><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf></dxfs></styleSheet>`,
+    'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${OLD_ADMISSION_COLUMNS.map((column, index) => `<col min="${index + 1}" max="${index + 1}" width="${column.width}" style="1" customWidth="1"/>`).join('')}</cols><sheetData>${rows}</sheetData><conditionalFormatting sqref="${cells}"><cfRule type="expression" dxfId="0" priority="1"><formula>${blankCell}</formula></cfRule></conditionalFormatting></worksheet>`,
   }
   const files = Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(head + xml)]))
   return new Blob([zipSync(files)], { type: `${type}.sheet` })
@@ -103,7 +108,7 @@ export async function readOldAdmissions(file) {
   elements(sheet, 'row').forEach((row, position) => {
     const cells = elements(row, 'c').map((cell, index) => [cell.getAttribute('r') ? columnIndex(cell.getAttribute('r')) : index, cell])
     if (!columns) {
-      const headers = cells.map(([index, cell]) => [index, cellText(cell).replace('*', '').trim().toLowerCase()])
+      const headers = cells.map(([index, cell]) => [index, cellText(cell).replace(/[(*].*$/, '').trim().toLowerCase()])
       const found = new Map(headers.map(([index, header]) => [index, OLD_ADMISSION_COLUMNS.find(column => column.header.toLowerCase() === header)?.key]).filter(([, key]) => key))
       if (!found.size) return
       const missing = OLD_ADMISSION_COLUMNS.filter(column => ![...found.values()].includes(column.key)).map(column => column.header)

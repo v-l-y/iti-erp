@@ -83,7 +83,6 @@ async function upload(event) {
 
 const good = computed(() => (result.value?.rows || []).filter(row => !row.error))
 const stopped = computed(() => (result.value?.rows || []).filter(row => row.error))
-const withNumbers = computed(() => good.value.filter(row => row.prn && row.state_registration_number).length)
 // Stopped rows first: they are the ones that need work.
 const shownRows = computed(() => [...stopped.value, ...good.value])
 
@@ -145,8 +144,8 @@ async function save(keepAs) {
         <template #title>2. Fill and Upload It</template>
         <template #content>
           <ul class="mt-0 pl-3 text-color-secondary line-height-3">
-            <li>Student Name, Father Name, Mobile 1 and Admission Date (DD/MM/YYYY) are required. Mobile 2, Email, PRN and SRN may stay blank and be added later.</li>
-            <li>Type in any letter case. Names, PRN and SRN are saved in capital letters and email in small letters.</li>
+            <li>Every column is required. A row with a blank cell is stopped; Excel shows that cell in red.</li>
+            <li>Names, PRN and SRN are in capital letters and email in small letters, as the headings say. Text typed in another letter case is corrected when it is saved.</li>
             <li>Rows you leave blank are ignored. Nothing is saved until you have seen the check below.</li>
           </ul>
           <label for="old-admission-file" class="block mb-2">Filled Excel file (.xlsx)</label>
@@ -162,7 +161,6 @@ async function save(keepAs) {
           <div class="flex flex-wrap gap-2 mb-3">
             <Tag severity="success" :value="`${good.length} can be saved`" />
             <Tag v-if="stopped.length" severity="danger" :value="`${stopped.length} stopped`" />
-            <Tag severity="info" :value="`${withNumbers} with both PRN and SRN`" />
           </div>
           <DataTable :value="result.batches" class="mb-3">
             <Column field="batch_code" header="Batch" />
@@ -203,11 +201,8 @@ async function save(keepAs) {
           </div>
           <div class="surface-border border-1 border-round p-3">
             <strong>SIDH Verified</strong>
-            <p class="mt-1 mb-3 text-color-secondary">
-              {{ withNumbers ? `${withNumbers} trainee(s) with both PRN and SRN become SIDH Verified and active. This cannot be undone.` : 'No row has both PRN and SRN, so none can be SIDH Verified yet.' }}
-              <template v-if="withNumbers && withNumbers < good.length"> The other {{ good.length - withNumbers }} trainee(s) stay Provisional until the numbers are recorded.</template>
-            </p>
-            <Button label="Keep as SIDH Verified" :loading="saving" :disabled="disabled || !withNumbers" @click="save('SIDH_VERIFIED')" />
+            <p class="mt-1 mb-3 text-color-secondary">The trainees become SIDH Verified and active. This cannot be undone.</p>
+            <Button label="Keep as SIDH Verified" :loading="saving" :disabled="disabled" @click="save('SIDH_VERIFIED')" />
           </div>
         </div>
       </Dialog>

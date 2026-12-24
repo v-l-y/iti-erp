@@ -64,16 +64,13 @@ final class OldAdmissionImportApi extends ApiModule
         ApiResponse::json(['id' => $operationId, 'total_records' => count($rows), 'status' => 'PENDING'], 201);
     }
 
-    /**
-     * Saves one row as an approved admission with its enrollment and fee account, all in one transaction. SIDH Verified
-     * applies only to a row with both official numbers; without them the enrollment stays provisional.
-     */
+    /** Saves one row as an approved admission with its enrollment and fee account, all in one transaction. */
     public function saveOldAdmission(int $instituteId, int $actorId, array $input, callable $afterInsert): array
     {
         $row = self::cleanRow($input);
         if ($row['error'] !== null) ApiResponse::error('VALIDATION_FAILED', $row['error'], 422);
         $batchId = (int) ($input['batch_id'] ?? 0);
-        $verified = ($input['keep_as'] ?? null) === 'SIDH_VERIFIED' && $row['prn'] !== null && $row['state_registration_number'] !== null;
+        $verified = ($input['keep_as'] ?? null) === 'SIDH_VERIFIED';
         $today = DateValue::todayIst();
         $pdo = $this->db;
         $pdo->beginTransaction();
@@ -258,9 +255,10 @@ final class OldAdmissionImportApi extends ApiModule
         if ($row['admitted_on'] !== null && preg_match('#^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$#D', $row['admitted_on'], $m) === 1) {
             $row['admitted_on'] = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
         }
+        // Every column of the file is required (owner decision, 25 December 2026).
         $problems = [];
-        foreach (['full_name' => 'Student Name', 'father_guardian_name' => 'Father Name', 'mobile_number' => 'Mobile 1', 'batch_code' => 'Batch',
-            'admitted_on' => 'Admission Date'] as $field => $label) {
+        foreach (['full_name' => 'Student Name', 'father_guardian_name' => 'Father Name', 'mobile_number' => 'Mobile 1', 'alternate_mobile' => 'Mobile 2',
+            'email' => 'Email', 'batch_code' => 'Batch', 'admitted_on' => 'Admission Date', 'prn' => 'PRN', 'state_registration_number' => 'SRN'] as $field => $label) {
             if ($row[$field] === null) $problems[] = "{$label} is blank";
         }
         // The same limits as the admission form (DGT CTS calendar 2026, Annexure-II).

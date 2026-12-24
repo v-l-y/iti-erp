@@ -1921,9 +1921,10 @@ async function testOldAdmissions() {
 
   const key = Date.now().toString().slice(-7);
   let number = 0;
-  const line = (batch, extra = {}) => ({ row: ++number + 1, full_name: `old  trainee ${'abcdefgh'[number]}`, father_guardian_name: ' ram kumar ', mobile_number: `91${key}${number}`,
+  const line = (batch, extra = {}) => ({ row: ++number + 1, full_name: `old  trainee ${'abcdefghijklmnop'[number]}`, father_guardian_name: ' ram kumar ', mobile_number: `91${key.slice(1)}${String(number).padStart(2, '0')}`,
+    alternate_mobile: `92${key.slice(1)}${String(number).padStart(2, '0')}`, email: `OLD${key}${number}@Test.Local`, prn: `prn${key}${number}`, state_registration_number: `srn${key}${number}`,
     batch_code: batch.batch_code, admitted_on: batch === past ? '01/08/2025' : today, ...extra });
-  const verifiedLine = line(past, { alternate_mobile: `92${key}1`, email: `OLD${key}@Test.Local`, prn: `prn${key}`, state_registration_number: `srn${key}` });
+  const verifiedLine = line(past);
 
   const closed = await send('/bulk/old-admissions/check', { items: [verifiedLine] });
   assertStatus(closed, 200, 'Check a file of old admissions');
@@ -1938,36 +1939,40 @@ async function testOldAdmissions() {
   const bad = [
     line(current, { mobile_number: '12345' }), line(current, { full_name: '' }), line(current, { mobile_number: provisionalLine.mobile_number }),
     line(current, { prn: '1.23456789E+17' }), line(current, { batch_code: 'NO-SUCH-BATCH' }), line(current, { admitted_on: '31/02/2026' }),
+    ...['alternate_mobile', 'email', 'prn', 'state_registration_number'].map(field => line(current, { [field]: '' })),
   ];
   const items = [verifiedLine, provisionalLine, ...bad];
   const counted = (await read('/admissions?limit=1')).total;
   const checked = (await send('/bulk/old-admissions/check', { items })).data.data;
   assert(checked.rows.slice(0, 2).every(row => row.error === null) && checked.rows.slice(2).every(row => row.error),
     'Good rows pass and each wrong row says why', JSON.stringify(checked.rows.map(row => row.error)));
-  assert(checked.rows[0].full_name === 'OLD TRAINEE B' && checked.rows[0].father_guardian_name === 'RAM KUMAR' && checked.rows[0].email === `old${key}@test.local`
-    && checked.rows[0].prn === `PRN${key}` && checked.rows[0].admitted_on === '2025-08-01', 'Letter case, spaces and the date are made uniform', JSON.stringify(checked.rows[0]));
+  assert(checked.rows[0].full_name === 'OLD TRAINEE B' && checked.rows[0].father_guardian_name === 'RAM KUMAR' && checked.rows[0].email === `old${key}1@test.local`
+    && checked.rows[0].prn === `PRN${key}1` && checked.rows[0].admitted_on === '2025-08-01', 'Letter case, spaces and the date are made uniform', JSON.stringify(checked.rows[0]));
   assert(checked.rows[0].fee_structure === false && checked.rows[1].fee_structure === true, 'The check says which rows have a fee structure');
   const free = Number(current.seat_capacity) - Number(current.occupied_seats);
-  const overfull = (await send('/bulk/old-admissions/check', { items: Array.from({ length: free + 1 }, (_, index) => ({ ...provisionalLine, row: index + 2, mobile_number: `93${key}`.slice(0, 8) + String(index).padStart(2, '0') })) })).data.data;
+  const overfull = (await send('/bulk/old-admissions/check', { items: Array.from({ length: free + 1 }, (_, index) => ({ ...provisionalLine, row: index + 2, mobile_number: `93${key}`.slice(0, 8) + String(index).padStart(2, '0'),
+    email: `many${index}@test.local`, prn: `MANYP${index}`, state_registration_number: `MANYS${index}` })) })).data.data;
   assert(overfull.rows.filter(row => !row.error).length === free && /free seat/.test(overfull.rows[free].error), 'Rows beyond the free seats are stopped');
   assert((await read('/admissions?limit=1')).total === counted, 'Checking saves nothing');
 
   assertStatus(await send('/bulk/old-admissions/check', { items }, adminSession), 403, 'An Administrator cannot check old admissions');
   assertStatus(await send('/bulk/old-admissions/import', { items, keep_as: 'PROVISIONAL' }, adminSession), 403, 'An Administrator cannot save old admissions');
   assertStatus(await send('/bulk/old-admissions/import', { items }), 422, 'Provisional or SIDH Verified must be chosen');
-  const queued = await send('/bulk/old-admissions/import', { items, keep_as: 'SIDH_VERIFIED' });
-  assert(queued.status === 201 && queued.data.total_records === 2, 'Only the good rows are queued', JSON.stringify(queued.data));
+  const queued = await send('/bulk/old-admissions/import', { items: [verifiedLine, bad[0], bad[1]], keep_as: 'SIDH_VERIFIED' });
+  assert(queued.status === 201 && queued.data.total_records === 1, 'Only the good rows are queued', JSON.stringify(queued.data));
   assertStatus(await send(`/bulk/operations/${queued.data.id}/process`, {}, adminSession), 403, 'An Administrator cannot process old admissions');
   const processed = await send(`/bulk/operations/${queued.data.id}/process`);
-  assert(processed.data?.successful === 2 && processed.data.failed === 0, 'Both rows saved', JSON.stringify(processed.data));
+  assert(processed.data?.successful === 1 && processed.data.failed === 0, 'The row is saved as SIDH Verified', JSON.stringify(processed.data));
+  const second = await send('/bulk/old-admissions/import', { items: [provisionalLine], keep_as: 'PROVISIONAL' });
+  assert((await send(`/bulk/operations/${second.data?.id}/process`)).data?.successful === 1, 'The other row is saved as Provisional', JSON.stringify(second.data));
   assert(Boolean((await send('/bulk/old-admissions/check', { items: [verifiedLine] })).data.data.rows[0].error), 'The same trainee cannot be uploaded twice');
 
   const saved = async line => (await read(`/admissions?limit=5&q=${line.mobile_number}`)).data[0];
   const enrollmentOf = async admission => (await read('/enrollments?limit=100')).data.find(row => Number(row.admission_id) === Number(admission.id));
   const verified = await saved(verifiedLine), provisional = await saved(provisionalLine);
   assert(verified?.admission_status === 'APPROVED' && verified.portal_status === 'SIDH_VERIFIED' && Number(verified.pending_details_count) > 0,
-    'With both numbers the trainee is SIDH Verified and the missing details are listed', JSON.stringify(verified));
-  assert(provisional?.admission_status === 'APPROVED' && provisional.portal_status === 'NOT_TRACKED', 'Without the numbers the trainee stays provisional', JSON.stringify(provisional));
+    'A trainee kept as SIDH Verified is verified and the missing details are listed', JSON.stringify(verified));
+  assert(provisional?.admission_status === 'APPROVED' && provisional.portal_status === 'NOT_TRACKED', 'A trainee kept as Provisional stays provisional', JSON.stringify(provisional));
   const detail = (await read(`/admissions/${verified.id}`)).data;
   assert(['date_of_birth', 'gender', 'mother_name', 'category', 'has_disability', 'economically_weaker_section', 'admission_source'].every(name => detail[name] === null)
     && detail.qualifications.length === 0, 'Nothing is filled in for a blank');
@@ -1984,11 +1989,9 @@ async function testOldAdmissions() {
   assertStatus(await send(`/enrollments/${verifiedEnrollment.id}/status`, { status: 'COMPLETED', ended_reason: 'E2E' }), 200, 'Course completed with details still pending');
   assertStatus(await send(`/enrollments/${verifiedEnrollment.id}/certificate/issue`, { certificate_number: `NTCOLD${key}`, issued_on: '2026-03-22' }), 201, 'Certificate issued with details still pending');
 
-  // The numbers arrive later: SIDH Verified directly, without the DET step, email or undertakings.
-  assertErrorCode(await send(`/admissions/${provisional.id}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: 'Old', prn: `PRNB${key}` }), 'SRN_REQUIRED', 'SIDH verification still needs the SRN');
-  assertStatus(await send(`/admissions/${provisional.id}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: 'Old', prn: `PRNB${key}`, state_registration_number: `SRNB${key}` }), 200, 'A provisional old trainee is verified later');
+  // Verified later: SIDH Verified directly, without the DET step or undertakings, with the numbers of the file.
+  assertStatus(await send(`/admissions/${provisional.id}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: 'Old', prn: provisionalLine.prn.toUpperCase(), state_registration_number: provisionalLine.state_registration_number.toUpperCase() }), 200, 'A provisional old trainee is verified later');
   assert((await enrollmentOf(provisional))?.status === 'ACTIVE', 'Later verification confirms the enrollment');
-  assertStatus(await send(`/admissions/${provisional.id}/email`, { email: `later${key}@test.local` }), 200, 'The email is added after verification');
 
   // The awaited details are completed in the ordinary form; the trade rules are checked then, and the record locks.
   const complete = birth => ({ batch_id: current.id, dgt_session_code: current.dgt_session_code, admitted_on: provisional.admitted_on, trainee_type: 'TRAINEE', is_dual_mode: Number(current.is_dst_affiliated) === 1,
