@@ -40,6 +40,7 @@ final class FeeReminders
                      SELECT a.id, a.institute_id, a.next_due_date, lb.balance,
                             st.full_name, st.mobile_number, NULLIF(TRIM(st.email), '') AS email,
                             ad.application_number, b.batch_code,
+                            ses.id AS academic_session_id, ses.session_year, t.id AS cts_trade_id, t.trade_name,
                             (SELECT p.id FROM fee_payments p
                              WHERE p.institute_id = a.institute_id AND p.student_fee_account_id = a.id AND p.status = 'POSTED'
                              ORDER BY p.payment_date DESC, p.id DESC LIMIT 1) AS last_payment_id,
@@ -54,6 +55,11 @@ final class FeeReminders
                      JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
                      JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
                      JOIN batches b ON b.id = ad.batch_id AND b.institute_id = ad.institute_id
+                     JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+                     JOIN academic_sessions ses ON ses.id = ai.academic_session_id
+                     JOIN itsu_register ir ON ir.id = b.itsu_register_id AND ir.institute_id = b.institute_id
+                     JOIN trade_units tu ON tu.id = ir.trade_unit_id AND tu.institute_id = ir.institute_id
+                     JOIN cts_trades t ON t.id = tu.cts_trade_id
                      WHERE a.institute_id = ? AND lb.balance > 0
                  ) accounts
              ) owed

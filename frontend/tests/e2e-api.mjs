@@ -1508,12 +1508,20 @@ async function testFeeReminders() {
   assertStatus(await req(`${base}/fee-reminders`), 401, 'Reminder list needs a sign-in');
   assertErrorCode(await req(`${base}/fee-reminders/send`, { method: 'POST', headers: { Cookie: principalSession.cookie }, body: '{}' }), 'CSRF_FAILED', 'Sending reminders needs the CSRF token');
   const later = list.data.data.find(row => row.state === 'DUE_LATER');
+  for (const body of [{}, { academic_session_id: 1 }, { cts_trade_id: 1 }]) {
+    assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, body), 'VALIDATION_FAILED', 'A group reminder needs both the session and the trade');
+  }
   if (list.data.email_ready) {
     if (later) assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, { account_id: later.id }), 'FEE_REMINDER_NOT_NEEDED', 'One trainee whose agreed due date is ahead gets no reminder');
     assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, { account_id: 'x' }), 'VALIDATION_FAILED', 'A wrong fee account is refused');
   } else {
-    assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, {}), 'EMAIL_NOT_SENT', 'No reminder is queued while email is not set up');
+    assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, { academic_session_id: 1, cts_trade_id: 1 }), 'EMAIL_NOT_SENT', 'No reminder is queued while the college email is not set up');
   }
+  const mailbox = { email_address: 'college@example.com', smtp_host: 'smtp.example.com', smtp_encryption: 'ssl', password: 'x' };
+  assertStatus(await get('/mailbox'), 200, 'The Principal can read the college email');
+  assertStatus(await req(`${base}/mailbox`, { headers: { Cookie: adminSession.cookie } }), 403, 'An Administrator cannot read the college email');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/mailbox`, mailbox), 403, 'An Administrator cannot set the college email');
+  assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/mailbox`, { ...mailbox, smtp_host: '127.0.0.1' }), 'VALIDATION_FAILED', 'An IP address is not a mail server');
 }
 
 async function testFees() {

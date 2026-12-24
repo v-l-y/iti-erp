@@ -24,19 +24,25 @@ final class FeeReminderApi extends ApiModule
         ]);
     }
 
-    /** Emails everyone who should get a reminder, or only the trainee of `account_id` when it is given. */
+    /** Emails the trainee of `account_id`, or everyone of one session and one trade who should get a reminder. */
     private function send(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'fees.manage');
+        $body = $this->validatedBody();
+        $id = static fn(string $key): int|false => filter_var($body[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $accountId = $sessionId = $tradeId = null;
+        if (array_key_exists('account_id', $body)) {
+            $accountId = $id('account_id');
+            if ($accountId === false) ApiResponse::error('VALIDATION_FAILED', 'Choose the fee account to remind.', 422);
+        } else {
+            [$sessionId, $tradeId] = [$id('academic_session_id'), $id('cts_trade_id')];
+            if ($sessionId === false || $tradeId === false) {
+                ApiResponse::error('VALIDATION_FAILED', 'Choose the session and the trade to remind.', 422);
+            }
+        }
         if (!InstituteMailboxApi::exists($this->db, $instituteId)) {
             ApiResponse::error('EMAIL_NOT_SENT', 'The college email is not set up, so no reminder was sent. The Principal adds it on the Institute profile page.', 422);
-        }
-        $body = $this->validatedBody();
-        $accountId = null;
-        if (array_key_exists('account_id', $body)) {
-            $accountId = filter_var($body['account_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-            if ($accountId === false) ApiResponse::error('VALIDATION_FAILED', 'Choose the fee account to remind.', 422);
         }
         $pdo = $this->db;
         $pdo->beginTransaction();
@@ -53,6 +59,7 @@ final class FeeReminderApi extends ApiModule
             $queued = 0;
             foreach (FeeReminders::owing($pdo, $instituteId, $accountId) as $row) {
                 if ($row['state'] !== FeeReminders::READY) continue;
+                if ($accountId === null && ((int) $row['academic_session_id'] !== $sessionId || (int) $row['cts_trade_id'] !== $tradeId)) continue;
                 $queue->execute([$instituteId, $row['id'], $row['email'], $row['full_name'], $instituteName]);
                 $queued++;
             }
