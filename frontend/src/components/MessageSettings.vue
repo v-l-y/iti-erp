@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import FeeReminderSettings from './FeeReminderSettings.vue'
-import SmsSettings from './SmsSettings.vue'
+import CollegeAccounts from './CollegeAccounts.vue'
+import MessageTypes from './MessageTypes.vue'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
 
@@ -9,6 +9,7 @@ import { session } from '../lib/session'
 const instituteId = computed(() => session.activeInstitute?.id)
 const profile = ref(null) // the messages carry the institute's name and contact number
 const error = ref('')
+const types = ref(null)
 
 watch(instituteId, async id => {
   profile.value = null
@@ -23,8 +24,8 @@ watch(instituteId, async id => {
   <div class="flex flex-column gap-3">
     <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
     <template v-if="profile">
-      <FeeReminderSettings :key="`reminder-${instituteId}`" :institute-id="instituteId" :institute-name="profile.official_name" :email="profile.email || ''" :phone="profile.contact_number || ''" />
-      <SmsSettings :key="`sms-${instituteId}`" :institute-id="instituteId" :institute-name="profile.official_name" :phone="profile.contact_number || ''" />
+      <CollegeAccounts :key="`accounts-${instituteId}`" :institute-id="instituteId" :institute-name="profile.official_name" :email="profile.email || ''" :phone="profile.contact_number || ''" @saved="types.load()" />
+      <MessageTypes ref="types" :key="`types-${instituteId}`" :institute-id="instituteId" :institute-name="profile.official_name" />
     </template>
   </div>
 </template>

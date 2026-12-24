@@ -32,10 +32,10 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `pending_principal_permissions` | Permissions applied atomically at handover |
 | `auth_login_attempts` | Rate-limit history using a privacy-preserving identifier hash |
 | `auth_password_reset_attempts` | Forgot-password request throttling history |
-| `email_outbox` | Queued emails (`PASSWORD_RESET`, `STUDENT_ACTIVATION`, `PRINCIPAL_INVITATION`, `FEE_REMINDER`) and SMS or WhatsApp fee reminders (`FEE_REMINDER_SMS`, `FEE_REMINDER_WHATSAPP`) and other college SMS (`CUSTOM_SMS`), delivered by the outbox worker |
-| `institute_message_senders` | The college's own SMS and WhatsApp accounts for bulk fee reminders, with encrypted keys |
-| `institute_sms_types` | The college's DLT-approved SMS other than fee reminders: title, message ID and text |
-| `institute_mailboxes` | The college's own mailbox for fee reminders, with an encrypted password |
+| `email_outbox` | Queued emails (`PASSWORD_RESET`, `STUDENT_ACTIVATION`, `PRINCIPAL_INVITATION`, `FEE_REMINDER`) and SMS or WhatsApp fee reminders (`FEE_REMINDER_SMS`, `FEE_REMINDER_WHATSAPP`) and notices and other messages (`CUSTOM_EMAIL`, `CUSTOM_SMS`, `CUSTOM_WHATSAPP`), delivered by the outbox worker |
+| `institute_message_senders` | The college's own SMS and WhatsApp accounts, with encrypted keys |
+| `institute_message_types` | The college's saved messages other than fee reminders: title and text, with the DLT message ID for SMS and the Meta template for WhatsApp |
+| `institute_mailboxes` | The college's own mailbox, with an encrypted password |
 | `auth_audit_logs` | Security and sensitive-action audit; `record_type` and `record_id` name the record (entries before 23 December 2026 have none) |
 
 ### Institute and core masters (6 tables)

@@ -5,7 +5,7 @@ import { approvedReminder } from '../lib/feeReminder'
 import { focusLostToError } from '../lib/focus'
 import ReminderWay from './ReminderWay.vue'
 
-// The college's own SMS or WhatsApp account. The SMS account also carries the notices of Send message. A saved key never comes back to the screen.
+// The college's own SMS or WhatsApp account. It carries fee reminders and the messages of Send message. A saved key never comes back to the screen.
 const props = defineProps({
   instituteId: { type: [Number, String], required: true },
   instituteName: { type: String, required: true },
@@ -88,7 +88,7 @@ async function save() {
       <div>
         <p class="mt-0 mb-2">{{ way.help }}</p>
         <div class="surface-100 border-round p-2">{{ template(way.blanks) }}</div>
-        <small class="text-color-secondary">The first blank is the trainee's name, the second the amount.</small>
+        <small class="text-color-secondary">This is the fee reminder; it also tests the account. The first blank is the trainee's name, the second the amount. Other messages are added under Message types.</small>
       </div>
       <div class="flex flex-column gap-2">
         <label for="sender-id">{{ way.senderLabel }}</label>

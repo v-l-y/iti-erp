@@ -7,8 +7,8 @@ declare(strict_types=1);
  */
 final class MessageGateway
 {
-    /** A DLT template blank takes at most 30 characters. */
-    private const MAX_VALUE = 30;
+    /** Letters in one blank: DLT allows 30; Meta allows 1024 in the whole message. */
+    private const MAX_VALUE = ['SMS' => 30, 'WHATSAPP' => 500];
 
     /**
      * `retry` is true only when the message certainly did not leave. `unclear` is true when it may have left although
@@ -21,8 +21,8 @@ final class MessageGateway
     public static function send(string $channel, array $sender, string $mobile, array $values): array
     {
         // Fast2SMS separates the blanks with "|"; WhatsApp refuses line breaks inside one.
-        $values = array_map(static function (string $value): string {
-            preg_match('/\A.{0,' . self::MAX_VALUE . '}/us', trim(preg_replace('/[|\s]+/u', ' ', $value)), $short);
+        $values = array_map(static function (string $value) use ($channel): string {
+            preg_match('/\A.{0,' . self::MAX_VALUE[$channel] . '}/us', trim(preg_replace('/[|\s]+/u', ' ', $value)), $short);
             return trim($short[0]);
         }, $values);
         if ($channel === 'SMS') {
@@ -44,7 +44,8 @@ final class MessageGateway
                 'template' => [
                     'name' => $sender['template_id'],
                     'language' => ['code' => $sender['template_language']],
-                    'components' => [['type' => 'body', 'parameters' => array_map(static fn(string $value): array => ['type' => 'text', 'text' => $value], $values)]],
+                    // A template without blanks has no parameters to pass.
+                    'components' => $values === [] ? [] : [['type' => 'body', 'parameters' => array_map(static fn(string $value): array => ['type' => 'text', 'text' => $value], $values)]],
                 ],
             ],
             static fn(array $answer): bool => isset($answer['messages'][0]['id'])

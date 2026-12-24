@@ -76,7 +76,7 @@ const eventCodeLabels = {
   'FEE_PAYMENT_POSTED': 'Payment Posted', 'FEE_WAIVER_APPROVED': 'Waiver Approved',
   'FEE_REFUND_APPROVED': 'Refund Approved', 'FEE_REFUND_PAID': 'Refund Paid',
   'FEE_REVERSAL_APPROVED': 'Reversal Approved', 'FEE_REVERSAL_EXECUTED': 'Reversal Executed',
-  'FEE_ADJUSTMENT_APPROVED': 'Adjustment Approved', 'DUE_DATE_CHANGED': 'Due Date Changed', 'FEE_REMINDERS_QUEUED': 'Fee Reminders Sent', 'INSTITUTE_MAILBOX_SAVED': 'College Email Saved', 'MESSAGE_SENDER_SAVED': 'College SMS or WhatsApp Saved', 'REMINDER_MESSAGE_SAVED': 'Reminder Message Changed', 'SMS_TYPE_SAVED': 'SMS Type Saved', 'SMS_TYPE_DELETED': 'SMS Type Deleted', 'SMS_QUEUED': 'SMS Sent',
+  'FEE_ADJUSTMENT_APPROVED': 'Adjustment Approved', 'DUE_DATE_CHANGED': 'Due Date Changed', 'FEE_REMINDERS_QUEUED': 'Fee Reminders Sent', 'INSTITUTE_MAILBOX_SAVED': 'College Email Saved', 'MESSAGE_SENDER_SAVED': 'College SMS or WhatsApp Saved', 'REMINDER_MESSAGE_SAVED': 'Reminder Message Changed', 'MESSAGE_TYPE_SAVED': 'Message Type Saved', 'MESSAGE_TYPE_DELETED': 'Message Type Deleted', 'MESSAGES_QUEUED': 'Messages Sent',
   'CASH_DRAWER_OPENED': 'Cash Drawer Opened', 'CASH_DRAWER_CLOSED': 'Cash Drawer Closed',
   'CASH_DRAWER_ADJUSTED': 'Cash Drawer Adjusted',
   'STUDENT_FEE_ACCOUNT_VIEW': 'Student Viewed Fee Account', 'STUDENT_PAYMENT_HISTORY_VIEW': 'Student Viewed Payment History',

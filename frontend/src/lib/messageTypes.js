@@ -1,4 +1,4 @@
-// A blank in a DLT-approved SMS: {#var#}, or a tagged one such as {#numeric#}. The server uses the same rule.
+// A blank in a saved message: {#var#}, or a tagged one such as {#numeric#}. The server uses the same rule.
 const BLANK = /\{#[a-z]+#\}/gi
 
 export const blankCount = message => (message.match(BLANK) || []).length
@@ -15,7 +15,13 @@ export function fillBlanks(message, values) {
   return message.replace(BLANK, () => values[index++] || '____')
 }
 
-/** Common types with a text to get approved on DLT. At most two blanks: DLT may refuse more. */
+/** The same text as Meta wants it in a WhatsApp template: its blanks are {{1}}, {{2}}. */
+export function whatsappTemplate(message) {
+  let index = 0
+  return message.replace(BLANK, () => `{{${++index}}}`)
+}
+
+/** Common types with a text to get approved. At most two blanks: DLT may refuse more. */
 export const suggestions = institute => [
   { title: 'Notice', message: `Dear {#var#}, notice: {#var#}. Please contact the ${institute} office.` },
   { title: 'Invitation', message: `Dear trainee, you are invited to {#var#} at ${institute} on {#var#}.` },

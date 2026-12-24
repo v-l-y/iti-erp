@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/../src/Core/bootstrap.php';
-require_once __DIR__ . '/../src/Modules/Institute/SmsTypeApi.php';
+require_once __DIR__ . '/../src/Modules/Institute/MessageTypeApi.php';
 
 $databaseName = ApiConfig::get('DB_NAME');
 $expectedDatabase = getenv('TEST_DB_NAME');
@@ -121,12 +121,12 @@ try {
              ON DUPLICATE KEY UPDATE secret_cipher = VALUES(secret_cipher)"
         )->execute([$institute, SenderVault::protect('key'), $actor]);
         $insert = $pdo->prepare(
-            "INSERT INTO email_outbox (kind, institute_id, recipient_mobile, recipient_name, institute_name, sms_title, sms_template_id, sms_values, queued_by, expires_at)
-             VALUES (?, ?, ?, 'Trainee', 'Test ITI', 'Notice', '1', '[\"x\"]', ?, UTC_TIMESTAMP(6) + INTERVAL 1 HOUR)"
+            "INSERT INTO email_outbox (kind, institute_id, recipient_mobile, recipient_name, institute_name, message_title, message_text, template_id, template_values, queued_by, expires_at)
+             VALUES (?, ?, ?, 'Trainee', 'Test ITI', 'Notice', 'x', '1', '[\"x\"]', ?, UTC_TIMESTAMP(6) + INTERVAL 1 HOUR)"
         );
         $ids = [];
         foreach (array_slice($argv, 2) as $mobile) {
-            $insert->execute([SmsTypeApi::KIND, $institute, $mobile, $actor]);
+            $insert->execute([MessageTypeApi::CHANNELS['SMS'], $institute, $mobile, $actor]);
             $ids[$mobile] = (int) $pdo->lastInsertId();
         }
         echo json_encode($ids, JSON_THROW_ON_ERROR), PHP_EOL;

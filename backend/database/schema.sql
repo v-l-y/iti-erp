@@ -340,10 +340,13 @@ CREATE TABLE email_outbox (
     recipient_mobile CHAR(10) NULL,
     recipient_name VARCHAR(150) NULL,
     institute_name VARCHAR(200) NULL,
-    -- CUSTOM_SMS only: the title of its SMS type, the approved message and its filled blanks, a JSON list.
-    sms_title VARCHAR(60) NULL,
-    sms_template_id VARCHAR(30) NULL,
-    sms_values VARCHAR(1000) NULL,
+    -- A notice or other message (CUSTOM_*): its title and full text. SMS and WhatsApp send the approved template
+    -- with its filled blanks, a JSON list.
+    message_title VARCHAR(100) NULL,
+    message_text TEXT NULL,
+    template_id VARCHAR(512) NULL,
+    template_language VARCHAR(10) NULL,
+    template_values TEXT NULL,
     token VARCHAR(256) NULL,
     -- SENDING: handed to the college's mail, SMS or WhatsApp service now. UNCLEAR: no clear answer came, so it may have arrived.
     status ENUM('PENDING','SENDING','SENT','UNCLEAR','FAILED','CANCELLED') NOT NULL DEFAULT 'PENDING',
@@ -390,18 +393,21 @@ CREATE TABLE institute_message_senders (
     CONSTRAINT fk_message_sender_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- The college's DLT-approved SMS other than fee reminders, such as a notice or an invitation.
-CREATE TABLE institute_sms_types (
+-- The college's saved messages other than fee reminders, such as a notice or an invitation. Email needs only the text;
+-- SMS also needs its DLT-approved message ID, WhatsApp its Meta-approved template.
+CREATE TABLE institute_message_types (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     title VARCHAR(60) NOT NULL,
-    template_id VARCHAR(30) NOT NULL,
     message VARCHAR(1000) NOT NULL,
+    sms_template_id VARCHAR(30) NULL,
+    whatsapp_template VARCHAR(512) NULL,
+    whatsapp_language VARCHAR(10) NULL,
     updated_by BIGINT UNSIGNED NOT NULL,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_sms_type_title (institute_id, title),
-    CONSTRAINT fk_sms_type_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_sms_type_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
+    UNIQUE KEY uq_message_type_title (institute_id, title),
+    CONSTRAINT fk_message_type_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_message_type_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE auth_audit_logs (

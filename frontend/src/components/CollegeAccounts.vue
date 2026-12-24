@@ -6,13 +6,14 @@ import { focusLostToError } from '../lib/focus'
 import InstituteMailbox from './InstituteMailbox.vue'
 import MessageSenders from './MessageSenders.vue'
 
-// Everything the Principal sets for fee reminders. The message here is used by email and by messages from the staff member's own app.
+// The college's own email, WhatsApp and SMS accounts, each with the fee reminder it sends. The message here is used by email and by messages from the staff member's own app.
 const props = defineProps({
   instituteId: { type: [Number, String], required: true },
   instituteName: { type: String, required: true },
   email: { type: String, default: '' },
   phone: { type: String, default: '' },
 })
+const emit = defineEmits(['saved'])
 const path = `/api/institutes/${props.instituteId}/reminder-message`
 const wording = ref(null)
 const editing = ref(false)
@@ -50,10 +51,10 @@ async function save() {
 
 <template>
   <Card>
-    <template #title>Fee reminder settings</template>
+    <template #title>College accounts</template>
     <template #content>
-      <p class="mt-0 mb-1">Save a setting to send reminders from the college in Fees → Fee reminder. The SMS account is below, under SMS settings. Sending from your own app needs no setting.</p>
-      <p class="mt-0 text-color-secondary">जिसकी setting भरेंगे, वह college की तरफ से जाएगा। SMS की setting नीचे SMS settings में है। अपने app से भेजना हमेशा चलता है।</p>
+      <p class="mt-0 mb-1">Fee reminders and the messages of this page are sent from these accounts. Sending from your own app needs no setting.</p>
+      <p class="mt-0 text-color-secondary">जिसकी setting भरेंगे, वह college की तरफ से जाएगा। अपने app से भेजना हमेशा चलता है।</p>
       <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
       <InstituteMailbox :institute-id="instituteId" :suggested="email">
         <template #message>
@@ -64,7 +65,8 @@ async function save() {
           </template>
         </template>
       </InstituteMailbox>
-      <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" channel="WHATSAPP" />
+      <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" channel="WHATSAPP" @saved="emit('saved')" />
+      <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" channel="SMS" @saved="emit('saved')" />
     </template>
   </Card>
   <Dialog v-model:visible="editing" modal header="Edit reminder message" :closable="!saving" :style="{ width: 'min(620px, 95vw)' }">

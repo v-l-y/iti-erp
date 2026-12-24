@@ -92,8 +92,8 @@ final class EmailService
     {
         // PHP's mail() ignores the mailbox settings, so without PHPMailer the test proves nothing.
         if (!$this->usePhpMailer) return false;
-        $text = "This mailbox is ready. Fee reminders to trainees will be sent from this address.\n"
-            . 'यह ईमेल तैयार है। छात्रों को फीस रिमाइंडर इसी पते से जाएँगे।';
+        $text = "This mailbox is ready. Fee reminders and other messages to trainees will be sent from this address.\n"
+            . 'यह ईमेल तैयार है। छात्रों को फीस रिमाइंडर और दूसरे संदेश इसी पते से जाएँगे।';
         return $this->send(
             [['email' => $this->config['from_address'], 'name' => $this->config['from_name']]],
             $this->config['from_name'] . ': test email',
@@ -351,6 +351,19 @@ final class EmailService
         return $this->send(
             [['email' => $toEmail, 'name' => $toName]],
             $label . ': fee reminder',
+            $template['html'],
+            $template['text']
+        );
+    }
+
+    /** Send a trainee a notice, invitation or other message of the college. Call it on fromMailbox(), so it comes from the college. */
+    public function sendNotice(string $toEmail, string $toName, string $subject, string $message, ?string $instituteName = null): bool
+    {
+        $label = $this->label($instituteName);
+        $template = $this->renderTemplate('notice', ['subject' => $subject, 'message' => $message, 'appName' => $label]);
+        return $this->send(
+            [['email' => $toEmail, 'name' => $toName]],
+            $label . ': ' . $subject,
             $template['html'],
             $template['text']
         );

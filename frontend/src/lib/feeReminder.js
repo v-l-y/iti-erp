@@ -24,7 +24,8 @@ export const approvedReminder = ([name, amount], instituteName, phone) =>
 // Mobile numbers are stored as 10 Indian digits (server rule).
 export const whatsappTo = (mobile, text) => `https://wa.me/91${mobile}?text=${encodeURIComponent(text)}`
 export const smsTo = (mobile, text) => `sms:+91${mobile}?body=${encodeURIComponent(text)}`
+export const mailTo = (email, subject, text) => `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replaceAll('\n', '\r\n'))}`
 export const whatsappLink = (row, message, instituteName) => whatsappTo(row.mobile_number, reminderText(row, message, instituteName))
 export const smsLink = (row, message, instituteName) => smsTo(row.mobile_number, reminderText(row, message, instituteName))
 // Used while the college email is not set up.
-export const mailLink = (row, message, instituteName) => `mailto:${encodeURIComponent(row.email)}?subject=${encodeURIComponent(`${instituteName}: fee reminder`)}&body=${encodeURIComponent(reminderText(row, message, instituteName).replaceAll('\n', '\r\n'))}`
+export const mailLink = (row, message, instituteName) => mailTo(row.email, `${instituteName}: fee reminder`, reminderText(row, message, instituteName))

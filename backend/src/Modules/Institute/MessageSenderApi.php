@@ -2,10 +2,14 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/InstituteMailboxApi.php';
 
-/** The college's own SMS and WhatsApp accounts for bulk fee reminders. Only the Principal sees or sets them. */
+/** The college's own SMS and WhatsApp accounts, for fee reminders and other messages. Only the Principal sees or sets them. */
 final class MessageSenderApi extends ApiModule
 {
+    /** Languages of a WhatsApp template. */
+    public const LANGUAGES = ['en', 'en_US', 'hi'];
+
     public function messageSenderRoutes(string $method, string $path, ?array $session): bool
     {
         if (!preg_match('#^/api/institutes/([1-9][0-9]*)/message-senders(?:/(sms|whatsapp))?$#', $path, $m)) return false;
@@ -26,13 +30,13 @@ final class MessageSenderApi extends ApiModule
         return $row + ['secret' => $secret];
     }
 
-    /** @return array{SMS: bool, WHATSAPP: bool} */
-    public static function ready(PDO $db, int $instituteId): array
+    /** Which ways the college has set up. @return array{EMAIL: bool, SMS: bool, WHATSAPP: bool} */
+    public static function channels(PDO $db, int $instituteId): array
     {
         $query = $db->prepare('SELECT channel FROM institute_message_senders WHERE institute_id = ?');
         $query->execute([$instituteId]);
         $channels = $query->fetchAll(PDO::FETCH_COLUMN);
-        return ['SMS' => in_array('SMS', $channels, true), 'WHATSAPP' => in_array('WHATSAPP', $channels, true)];
+        return ['EMAIL' => InstituteMailboxApi::exists($db, $instituteId), 'SMS' => in_array('SMS', $channels, true), 'WHATSAPP' => in_array('WHATSAPP', $channels, true)];
     }
 
     /**
@@ -82,7 +86,7 @@ final class MessageSenderApi extends ApiModule
             'secret' => ['required' => true, 'type' => 'string', 'max' => 1000, 'pattern' => '/\A[\x21-\x7E]+\z/', 'label' => $sms ? 'API key' : 'Access token'],
             'test_mobile' => ['required' => true, 'type' => 'string', 'pattern' => '/\A[6-9][0-9]{9}\z/', 'label' => 'Test mobile number'],
         ] + ($sms ? [] : [
-            'template_language' => ['required' => true, 'type' => 'string', 'values' => ['en', 'en_US', 'hi'], 'label' => 'Template language'],
+            'template_language' => ['required' => true, 'type' => 'string', 'values' => self::LANGUAGES, 'label' => 'Template language'],
         ]));
         $sender = [
             'sender_id' => $body['sender_id'],

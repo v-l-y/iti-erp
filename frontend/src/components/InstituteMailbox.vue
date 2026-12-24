@@ -4,7 +4,7 @@ import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
 import ReminderWay from './ReminderWay.vue'
 
-// The college's own mailbox: fee reminders are sent from it. The saved password never comes back to the screen.
+// The college's own mailbox: fee reminders and other messages are sent from it. The saved password never comes back to the screen.
 const props = defineProps({ instituteId: { type: [Number, String], required: true }, suggested: { type: String, default: '' } })
 const services = [
   { value: 'gmail', label: 'Gmail', smtp_host: 'smtp.gmail.com', smtp_encryption: 'ssl' },
@@ -79,7 +79,7 @@ async function save() {
     <template #setting>{{ mailbox ? `Sent from ${mailbox.email_address}` : 'Needs the college email and its app password.' }}</template>
     <template #message><slot name="message" /></template>
   </ReminderWay>
-  <Dialog v-model:visible="editing" modal header="College email for fee reminders" :closable="!saving" :style="{ width: 'min(560px, 95vw)' }">
+  <Dialog v-model:visible="editing" modal header="College email" :closable="!saving" :style="{ width: 'min(560px, 95vw)' }">
     <form class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
       <div class="flex flex-column gap-2">
         <label for="mailbox-service">Email service</label>

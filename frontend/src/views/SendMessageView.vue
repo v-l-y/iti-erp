@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import MessageSettings from '../components/MessageSettings.vue'
-import SendSms from '../components/SendSms.vue'
+import SendMessage from '../components/SendMessage.vue'
 import { can } from '../lib/session'
 
 // Sending, and for the Principal the college's message settings, on one page.
@@ -20,14 +20,14 @@ function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
   <div class="flex flex-column gap-3">
     <div>
       <h1 class="m-0 text-3xl font-bold">Send message</h1>
-      <p class="mt-1 mb-0 text-color-secondary">Notices, invitations and other messages to current trainees. Fee reminders are under Fees → Fee reminder.</p>
+      <p class="mt-1 mb-0 text-color-secondary">Notices, invitations and other messages to current trainees, by email, WhatsApp or SMS. Fee reminders are under Fees → Fee reminder.</p>
     </div>
     <Tabs v-if="tabs.length > 1" :value="activeTab" @update:value="pick">
       <TabList>
         <Tab v-for="tab in tabs" :key="tab.id" :value="tab.id"><i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}</Tab>
       </TabList>
     </Tabs>
-    <SendSms v-if="activeTab === 'send'" />
+    <SendMessage v-if="activeTab === 'send'" />
     <MessageSettings v-else-if="activeTab === 'settings'" />
   </div>
 </template>

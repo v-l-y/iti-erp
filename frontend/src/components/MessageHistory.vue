@@ -6,16 +6,17 @@ import { session } from '../lib/session'
 
 // What became of the messages of the last 30 days: waiting, sent or failed, with the reason.
 const props = defineProps({
-  kind: { type: String, required: true, validator: value => ['REMINDER', 'SMS', 'ACCOUNT'].includes(value) },
+  kind: { type: String, required: true, validator: value => ['REMINDER', 'CUSTOM', 'ACCOUNT'].includes(value) },
   label: { type: String, default: 'Message history' },
 })
 const groups = {
   REMINDER: kind => kind.startsWith('FEE_REMINDER'),
-  SMS: kind => kind === 'CUSTOM_SMS',
-  ACCOUNT: kind => !kind.startsWith('FEE_REMINDER') && kind !== 'CUSTOM_SMS',
+  CUSTOM: kind => kind.startsWith('CUSTOM_'),
+  ACCOUNT: kind => !kind.startsWith('FEE_REMINDER') && !kind.startsWith('CUSTOM_'),
 }
 const names = {
   FEE_REMINDER: 'Email', FEE_REMINDER_SMS: 'SMS', FEE_REMINDER_WHATSAPP: 'WhatsApp',
+  CUSTOM_EMAIL: 'Email', CUSTOM_SMS: 'SMS', CUSTOM_WHATSAPP: 'WhatsApp',
   PASSWORD_RESET: 'Password reset', STUDENT_ACTIVATION: 'Student activation', PRINCIPAL_INVITATION: 'Principal invitation',
 }
 const states = {
@@ -60,7 +61,7 @@ async function open() {
     <DataTable :value="shown" :loading="loading" data-key="id" size="small" scrollable paginator :rows="25" :always-show-paginator="false">
       <template #empty>{{ loading ? 'Loading…' : error ? 'The history could not be loaded.' : 'No message in the last 30 days.' }}</template>
       <Column header="To"><template #body="{ data }"><div>{{ data.recipient_name || '—' }}</div><small class="text-color-secondary">{{ data.recipient }}</small></template></Column>
-      <Column header="Message"><template #body="{ data }">{{ data.sms_title || names[data.kind] || 'SMS' }}</template></Column>
+      <Column header="Message" style="min-width: 14rem"><template #body="{ data }"><div>{{ data.message_title ? `${names[data.kind]}: ${data.message_title}` : names[data.kind] }}</div><small v-if="data.message_text" class="text-color-secondary" style="white-space: pre-line">{{ data.message_text }}</small></template></Column>
       <Column header="Status">
         <template #body="{ data }">
           <Tag :value="states[data.status][0]" :severity="states[data.status][1]" />

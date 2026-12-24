@@ -14,7 +14,7 @@ require_once __DIR__ . '/../src/Modules/Fees/FeeReminders.php';
 require_once __DIR__ . '/../src/Modules/Institute/InstituteMailboxApi.php';
 require_once __DIR__ . '/../src/Modules/Institute/MessageSenderApi.php';
 require_once __DIR__ . '/../src/Modules/Institute/ReminderMessageApi.php';
-require_once __DIR__ . '/../src/Modules/Institute/SmsTypeApi.php';
+require_once __DIR__ . '/../src/Modules/Institute/MessageTypeApi.php';
 
 const OUTBOX_MAX_ATTEMPTS = 5;
 
@@ -43,12 +43,13 @@ try {
     )->execute();
     $select = $db->prepare(
         "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_mobile, o.recipient_name, o.institute_name, o.token, o.attempts,
-                o.expires_at, o.institute_id, o.student_fee_account_id, o.sms_template_id, o.sms_values, u.username, i.status AS institute_status
+                o.expires_at, o.institute_id, o.student_fee_account_id, o.message_title, o.message_text, o.template_id, o.template_language,
+                o.template_values, u.username, i.status AS institute_status
          FROM email_outbox o
          LEFT JOIN users u ON u.id = o.user_id
          LEFT JOIN institutes i ON i.id = o.institute_id
          WHERE o.status = 'PENDING' AND o.available_at <= UTC_TIMESTAMP(6)
-         ORDER BY o.kind LIKE 'FEE_REMINDER%' OR o.kind = 'CUSTOM_SMS', o.id
+         ORDER BY o.kind LIKE 'FEE_REMINDER%' OR o.kind LIKE 'CUSTOM%', o.id
          LIMIT 50"
     );
     $select->execute();
@@ -69,13 +70,14 @@ try {
         try {
             $reminder = null;
             $channel = array_search($row['kind'], FeeReminders::CHANNELS, true);
-            if ($row['kind'] === SmsTypeApi::KIND) $channel = 'SMS';
+            $custom = $channel === false; // a notice or other message, unless it is an account email
+            if ($custom) $channel = array_search($row['kind'], MessageTypeApi::CHANNELS, true);
             if ($channel !== false && $row['institute_status'] !== 'ACTIVE') {
                 $cancel->execute(['The institute is not active', $row['id']]);
                 $counts['cancelled']++;
                 continue;
             }
-            if ($channel !== false && $row['kind'] !== SmsTypeApi::KIND) {
+            if ($channel !== false && !$custom) {
                 // The amount is read now: a trainee who paid since the reminder was queued gets none.
                 $reminder = FeeReminders::stillOwing($db, (int) $row['institute_id'], (int) $row['student_fee_account_id']);
                 if ($reminder === null) {
@@ -125,7 +127,7 @@ try {
             $retry = true;
             $unclear = false;
             try {
-                // A fee reminder or a college SMS leaves from the college's own mailbox or number, everything else from the ERP's mailbox.
+                // A fee reminder or a notice leaves from the college's own mailbox or number, everything else from the ERP's mailbox.
                 $sender = match ($channel) {
                     false => null,
                     'EMAIL' => InstituteMailboxApi::settings($db, (int) $row['institute_id']),
@@ -134,13 +136,13 @@ try {
                 if ($channel !== false && $sender === null) {
                     $error = 'The college ' . $channel . ' is not set up';
                 } elseif ($channel === 'SMS' || $channel === 'WHATSAPP') {
-                    // A college SMS carries its own approved text; a reminder uses the one saved with the account.
+                    // A notice carries its own approved text; a reminder uses the one saved with the account.
                     $values = $reminder === null
-                        ? json_decode((string) $row['sms_values'], true, 2, JSON_THROW_ON_ERROR)
+                        ? json_decode((string) $row['template_values'], true, 2, JSON_THROW_ON_ERROR)
                         : [(string) $row['recipient_name'], (string) $reminder['balance']];
-                    if ($reminder === null) $sender['template_id'] = $row['sms_template_id'];
+                    if ($reminder === null) $sender = ['template_id' => $row['template_id'], 'template_language' => $row['template_language']] + $sender;
                     ['sent' => $sent, 'retry' => $retry, 'unclear' => $unclear, 'error' => $error] = MessageGateway::send($channel, $sender, $row['recipient_mobile'], $values);
-                } elseif ($reminder === null && !$emailService->isConfigured()) {
+                } elseif ($channel === false && !$emailService->isConfigured()) {
                     $error = 'Email service is not configured';
                 } else {
                     $sent = match ($row['kind']) {
@@ -172,6 +174,13 @@ try {
                             (string) $reminder['balance'],
                             $reminder['next_due_date'],
                             ReminderMessageApi::message($db, (int) $row['institute_id']),
+                            $row['institute_name']
+                        ),
+                        'CUSTOM_EMAIL' => $emailService->fromMailbox($sender, (string) $row['institute_name'])->sendNotice(
+                            $row['recipient_email'],
+                            (string) ($row['recipient_name'] ?? ''),
+                            (string) $row['message_title'],
+                            (string) $row['message_text'],
                             $row['institute_name']
                         ),
                         default => false,

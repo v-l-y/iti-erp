@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/FeeReminders.php';
-require_once __DIR__ . '/../Institute/InstituteMailboxApi.php';
 require_once __DIR__ . '/../Institute/MessageSenderApi.php';
 require_once __DIR__ . '/../Institute/ReminderMessageApi.php';
 
@@ -22,15 +21,9 @@ final class FeeReminderApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'fees.manage');
         ApiResponse::json([
             'data' => FeeReminders::owing($this->db, $instituteId),
-            'channels' => $this->channels($instituteId),
+            'channels' => MessageSenderApi::channels($this->db, $instituteId),
             'message' => ReminderMessageApi::message($this->db, $instituteId),
         ]);
-    }
-
-    /** Which channels the college has set up. @return array{EMAIL: bool, SMS: bool, WHATSAPP: bool} */
-    private function channels(int $instituteId): array
-    {
-        return ['EMAIL' => InstituteMailboxApi::exists($this->db, $instituteId), ...MessageSenderApi::ready($this->db, $instituteId)];
     }
 
     /**
@@ -58,7 +51,7 @@ final class FeeReminderApi extends ApiModule
             }
         }
         if ($accountId === null) $this->authorizeInstitute($session, $instituteId, 'messages.bulk');
-        if (!$this->channels($instituteId)[$channel]) {
+        if (!MessageSenderApi::channels($this->db, $instituteId)[$channel]) {
             $label = ['EMAIL' => 'email', 'SMS' => 'SMS', 'WHATSAPP' => 'WhatsApp'][$channel];
             ApiResponse::error('REMINDER_CHANNEL_NOT_SET_UP', "The college {$label} is not set up, so no reminder was sent. The Principal adds it in Send message → Settings.", 422);
         }
