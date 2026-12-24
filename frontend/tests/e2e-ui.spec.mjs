@@ -423,7 +423,12 @@ test.describe('Bulk Operations', () => {
     await page.goto('/app/bulk-operations');
     await page.getByRole('tab', { name: 'Old Admissions (Excel)' }).click();
     await expect(page.getByRole('button', { name: 'Download template' })).toBeDisabled();
+    await page.getByText('Columns and how to fill them (9)').click();
+    await expect(page.getByRole('row', { name: /Admission Date Yes DD\/MM\/YYYY/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(page.getByText('Choose the filled Excel file.')).toBeVisible();
     await page.setInputFiles('#old-admission-file', { name: 'wrong.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('not excel') });
+    await page.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(page.getByText('This is not an Excel (.xlsx) file.')).toBeVisible();
 
     // As Excel saves it: shared strings, and numbers in cells that lost their Text format.
@@ -441,6 +446,7 @@ test.describe('Bulk Operations', () => {
     };
     const file = zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
     await page.setInputFiles('#old-admission-file', { name: 'old.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
+    await page.getByRole('button', { name: 'Upload', exact: true }).click();
     const row = page.locator('tr', { hasText: 'RAVI KUMAR' });
     await expect(row).toContainText('9801000001');
     await expect(row).toContainText('01/08/2025');

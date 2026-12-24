@@ -18,6 +18,8 @@ const emit = defineEmits(['reload'])
 const MAX_ROWS = 500
 const chosen = ref([]) // ids of the ticked batches
 const error = ref('')
+const fileInput = ref(null)
+const file = ref(null) // chosen, not uploaded yet
 const fileName = ref('')
 const checking = ref(false)
 const saving = ref(false)
@@ -51,21 +53,34 @@ async function download() {
 
 const send = (action, body) => apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/old-admissions/${action}`, body, { timeoutMs: 180000 })
 
-async function upload(event) {
-  const file = event.target.files?.[0]
-  event.target.value = ''
-  if (!file || props.disabled) return
+function choose(event) {
+  file.value = event.target.files?.[0] || null
   error.value = ''
   result.value = null
-  fileName.value = file.name
+  fileName.value = ''
+}
+
+async function upload() {
+  if (props.disabled || checking.value) return
+  if (!file.value) {
+    error.value = 'Choose the filled Excel file.'
+    return
+  }
+  error.value = ''
+  result.value = null
   checking.value = true
   try {
-    const items = await readOldAdmissions(file)
+    const items = await readOldAdmissions(file.value)
     if (items.length > MAX_ROWS) throw new Error(`The file has ${items.length} trainees; one file holds up to ${MAX_ROWS}.`)
     result.value = (await send('check', { items })).data
+    fileName.value = file.value.name
   } catch (cause) {
-    error.value = cause.message || 'The file could not be read.'
+    // The browser refuses a chosen file that was saved again in Excel since.
+    error.value = cause.name === 'NotReadableError' ? 'The file was changed after you chose it. Choose it again and upload.' : cause.message || 'The file could not be read.'
   } finally {
+    // A corrected file is chosen again, also when its name is the same.
+    file.value = null
+    if (fileInput.value) fileInput.value.value = ''
     checking.value = false
   }
 }
@@ -105,6 +120,15 @@ async function save(keepAs) {
         <template #title>1. Download the Excel Template</template>
         <template #content>
           <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with the batch filled in. One file can hold all batches. Write each trainee's own admission date in the file.</p>
+          <details class="mb-3">
+            <summary class="cursor-pointer font-semibold">Columns and how to fill them ({{ OLD_ADMISSION_COLUMNS.length }})</summary>
+            <DataTable :value="OLD_ADMISSION_COLUMNS" data-key="key" :paginator="false" class="mt-2">
+              <Column field="header" header="Column" />
+              <Column header="Required"><template #body>Yes</template></Column>
+              <Column header="Write It As"><template #body="{ data }">{{ data.format.charAt(0).toUpperCase() + data.format.slice(1) }}</template></Column>
+              <Column field="note" header="What to Enter" />
+            </DataTable>
+          </details>
           <LoadError v-if="loadError" class="mb-3" :message="loadError" @retry="emit('reload')" />
           <DataTable v-else :value="batchRows" :loading="!ready && !disabled" data-key="id">
             <template #empty>{{ hiddenCount ? 'No batch has open admission and a free seat.' : 'No active batch yet. Create it on the Batch page.' }}</template>
@@ -132,9 +156,12 @@ async function save(keepAs) {
             <li>Rows you leave blank are ignored. Nothing is saved until you have seen the check below.</li>
           </ul>
           <label for="old-admission-file" class="block mb-2">Filled Excel file (.xlsx) <span class="text-red-500">*</span></label>
-          <input id="old-admission-file" type="file" accept=".xlsx" :disabled="disabled || checking || saving" @change="upload" />
-          <small v-if="fileName" class="block mt-2 text-color-secondary">Selected: {{ fileName }}</small>
-          <LoadingState v-if="checking" />
+          <input id="old-admission-file" ref="fileInput" type="file" accept=".xlsx" :disabled="disabled || checking || saving" @change="choose" />
+          <small v-if="fileName" class="block mt-2 text-color-secondary">Uploaded: {{ fileName }}</small>
+          <div class="flex flex-wrap align-items-center gap-3 mt-3">
+            <Button label="Upload" icon="pi pi-upload" :loading="checking" :disabled="disabled || saving" @click="upload" />
+            <small class="text-color-secondary">The file is only checked now. You save it in the next step.</small>
+          </div>
         </template>
       </Card>
 

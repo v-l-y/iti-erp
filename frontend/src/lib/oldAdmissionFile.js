@@ -1,16 +1,16 @@
 // The Excel file of old admissions: a template with one row per free seat, and the reading of the filled file.
 // Only the few parts of the .xlsx format this file needs; fflate packs and opens it.
-// Every column is required; `format` is written in the heading, for example "Email (small letters) *".
+// Every column is required; `format` is written in the heading, for example "Email (small letters) *", and `note` is shown on the screen.
 export const OLD_ADMISSION_COLUMNS = [
-  { key: 'full_name', header: 'Student Name', format: 'CAPITAL LETTERS', width: 36 },
-  { key: 'father_guardian_name', header: 'Father Name', format: 'CAPITAL LETTERS', width: 36 },
-  { key: 'mobile_number', header: 'Mobile 1', format: '10 digits', width: 22 },
-  { key: 'alternate_mobile', header: 'Mobile 2', format: '10 digits', width: 22 },
-  { key: 'email', header: 'Email', format: 'small letters', width: 30 },
-  { key: 'batch_code', header: 'Batch', format: 'already filled', width: 26 },
-  { key: 'admitted_on', header: 'Admission Date', format: 'DD/MM/YYYY', width: 32 },
-  { key: 'prn', header: 'PRN', format: 'CAPITAL LETTERS', width: 26 },
-  { key: 'state_registration_number', header: 'SRN', format: 'CAPITAL LETTERS', width: 26 },
+  { key: 'full_name', header: 'Student Name', format: 'CAPITAL LETTERS', width: 36, note: 'English letters, up to 99.' },
+  { key: 'father_guardian_name', header: 'Father Name', format: 'CAPITAL LETTERS', width: 36, note: 'English letters, up to 99.' },
+  { key: 'mobile_number', header: 'Mobile 1', format: '10 digits', width: 22, note: '10 digits beginning with 6 to 9, without +91.' },
+  { key: 'alternate_mobile', header: 'Mobile 2', format: '10 digits', width: 22, note: '10 digits beginning with 6 to 9, not the same as Mobile 1.' },
+  { key: 'email', header: 'Email', format: 'small letters', width: 30, note: 'For example ravi@gmail.com.' },
+  { key: 'batch_code', header: 'Batch', format: 'already filled', width: 26, note: 'Already filled in by the template. Do not change it.' },
+  { key: 'admitted_on', header: 'Admission Date', format: 'DD/MM/YYYY', width: 32, note: 'The day this trainee was admitted, for example 05/08/2025.' },
+  { key: 'prn', header: 'PRN', format: 'CAPITAL LETTERS', width: 26, note: 'Letters and digits only, up to 30.' },
+  { key: 'state_registration_number', header: 'SRN', format: 'CAPITAL LETTERS', width: 26, note: 'State registration number. Letters and digits only, up to 30.' },
 ]
 // Filled in the template already, so a row with nothing else is an unused seat.
 const PREFILLED = 'batch_code'
