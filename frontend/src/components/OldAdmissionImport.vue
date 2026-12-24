@@ -25,7 +25,9 @@ const result = ref(null)
 const asking = ref(false)
 
 const allowed = computed(() => props.disabled || can('admission.review'))
-const batchRows = computed(() => props.batches.map(batch => ({ ...batch, free_seats: vacantSeats(batch), blocked: admissionBlockReason(batch) })))
+// Only batches that can take a trainee now: admission open and a seat free.
+const batchRows = computed(() => props.batches.filter(batch => !admissionBlockReason(batch)).map(batch => ({ ...batch, free_seats: vacantSeats(batch) })))
+const hiddenCount = computed(() => props.batches.length - batchRows.value.length)
 const chosenRows = computed(() => batchRows.value.filter(batch => chosen.value.includes(batch.id)))
 const seatCount = computed(() => chosenRows.value.reduce((sum, batch) => sum + batch.free_seats, 0))
 const templateBlocked = computed(() => {
@@ -105,15 +107,15 @@ async function save(keepAs) {
           <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with the batch filled in. One file can hold all batches. Write each trainee's own admission date in the file.</p>
           <LoadError v-if="loadError" class="mb-3" :message="loadError" @retry="emit('reload')" />
           <DataTable v-else :value="batchRows" :loading="!ready && !disabled" data-key="id">
-            <template #empty>No active batch yet. Create it on the Batch page.</template>
+            <template #empty>{{ hiddenCount ? 'No batch has open admission and a free seat.' : 'No active batch yet. Create it on the Batch page.' }}</template>
             <Column header="Use" style="width: 70px">
-              <template #body="{ data }"><Checkbox v-model="chosen" :value="data.id" :disabled="Boolean(data.blocked)" :aria-label="`Use ${data.batch_code}`" /></template>
+              <template #body="{ data }"><Checkbox v-model="chosen" :value="data.id" :aria-label="`Use ${data.batch_code}`" /></template>
             </Column>
             <Column field="batch_code" header="Batch" />
             <Column header="Trade"><template #body="{ data }">{{ data.trade_name }} · Unit {{ data.unit_number }} · {{ data.shift_name }}</template></Column>
-            <Column header="Free Seats"><template #body="{ data }">{{ data.free_seats }}</template></Column>
-            <Column header="Admission"><template #body="{ data }">{{ data.blocked || 'Open' }}</template></Column>
+            <Column header="Seats Filled"><template #body="{ data }">{{ data.occupied_seats }}/{{ data.seat_capacity }}</template></Column>
           </DataTable>
+          <small v-if="ready && hiddenCount" class="block mt-2 text-color-secondary">{{ hiddenCount }} batch(es) not shown: admission is closed or all seats are filled.</small>
           <div class="flex flex-wrap align-items-center gap-3 mt-3">
             <Button label="Download template" icon="pi pi-download" severity="secondary" :disabled="Boolean(templateBlocked)" @click="download" />
             <small class="text-color-secondary">{{ templateBlocked || `${seatCount} rows, one for each free seat` }}</small>
