@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
+import ReminderWay from './ReminderWay.vue'
 
 // The college's own SMS and WhatsApp accounts for bulk fee reminders. A saved key never comes back to the screen.
 const props = defineProps({
@@ -13,11 +14,15 @@ const ways = {
   SMS: {
     label: 'SMS', icon: 'pi pi-comment', senderLabel: 'Sender ID (6 letters, from DLT)', templateLabel: 'Message ID (from Fast2SMS)', secretLabel: 'Fast2SMS API key', blanks: ['{#var#}', '{#var#}'],
     help: 'Needs a Fast2SMS account, DLT registration in the college name, and this message approved on DLT and added in Fast2SMS:',
+    needs: 'Needs a Fast2SMS account and DLT registration in the college name.',
+    approval: 'Fixed text: a change must first be approved on DLT.',
     summary: row => `Sent from sender ID ${row.sender_id}`,
   },
   WHATSAPP: {
     label: 'WhatsApp', icon: 'pi pi-whatsapp', senderLabel: 'Phone number ID (from Meta, not the mobile number)', templateLabel: 'Template name', secretLabel: 'Permanent access token', blanks: ['{{1}}', '{{2}}'],
     help: 'Needs the college number on the WhatsApp Business Platform (Meta), and this message approved there as a Utility template:',
+    needs: 'Needs the college number on the WhatsApp Business Platform (Meta).',
+    approval: 'Fixed text: a change must first be approved by Meta.',
     summary: row => `Set up with template ${row.template_id}`,
   },
 }
@@ -32,7 +37,7 @@ const error = ref('')
 const notice = ref({})
 const form = reactive({ sender_id: '', template_id: '', template_language: 'en', secret: '', test_mobile: '' })
 const way = computed(() => ways[channel.value])
-const template = computed(() => `Dear ${way.value.blanks[0]}, your fee of Rs ${way.value.blanks[1]} is due at ${props.instituteName}. Please contact the institute office${props.phone ? `: ${props.phone}` : ''}.`)
+const template = ([name, amount]) => `Dear ${name}, your fee of Rs ${amount} is due at ${props.instituteName}. Please contact the institute office${props.phone ? `: ${props.phone}` : ''}.`
 
 onMounted(async () => {
   try { senders.value = (await apiGet(path)).data }
@@ -73,21 +78,16 @@ async function save() {
 <template>
   <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
   <template v-if="senders">
-    <div v-for="(item, name) in ways" :key="name" class="flex align-items-center justify-content-between gap-3 flex-wrap py-2">
-      <div class="flex-1" style="min-width: 14rem">
-        <div class="font-medium">{{ item.label }}</div>
-        <Message v-if="notice[name]" severity="success" :closable="false" role="status">{{ notice[name] }}</Message>
-        <span v-if="senders[name]">{{ item.summary(senders[name]) }}</span>
-        <span v-else class="text-color-secondary">Not set up: the bulk {{ item.label }} button stays off.</span>
-      </div>
-      <Button :label="senders[name] ? 'Change' : 'Set up'" :aria-label="`${senders[name] ? 'Change' : 'Set up'} ${item.label}`" :icon="item.icon" severity="secondary" @click="open(name)" />
-    </div>
+    <ReminderWay v-for="(item, name) in ways" :key="name" :label="item.label" :icon="item.icon" :on="Boolean(senders[name])" :notice="notice[name]" @open="open(name)">
+      <template #setting>{{ senders[name] ? item.summary(senders[name]) : item.needs }}</template>
+      <template #message>{{ template(['{name}', '{amount}']) }}<small class="block mt-1 text-color-secondary">{{ item.approval }}</small></template>
+    </ReminderWay>
   </template>
   <Dialog v-model:visible="editing" modal :header="`College ${way.label} for bulk reminders`" :closable="!saving" :style="{ width: 'min(560px, 95vw)' }">
     <form class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
       <div>
         <p class="mt-0 mb-2">{{ way.help }}</p>
-        <div class="surface-100 border-round p-2">{{ template }}</div>
+        <div class="surface-100 border-round p-2">{{ template(way.blanks) }}</div>
         <small class="text-color-secondary">The first blank is the trainee's name, the second the amount.</small>
       </div>
       <div class="flex flex-column gap-2">

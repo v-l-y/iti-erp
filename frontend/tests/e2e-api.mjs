@@ -1529,6 +1529,12 @@ async function testFeeReminders() {
   assertStatus(await req(`${base}/message-senders`, { headers: { Cookie: adminSession.cookie } }), 403, 'An Administrator cannot read the SMS and WhatsApp settings');
   assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/message-senders/sms`, sms), 403, 'An Administrator cannot set the college SMS');
   assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/message-senders/sms`, { ...sms, secret: 'key\r\nX: 1' }), 'VALIDATION_FAILED', 'A key with a line break is refused');
+  const wording = message => withCsrf(principalSession.cookie, principalSession.csrf, `${base}/reminder-message`, { message });
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/reminder-message`, { message: 'x' }), 403, 'An Administrator cannot change the reminder message');
+  assertErrorCode(await wording('Pay {total} now'), 'VALIDATION_FAILED', 'An unknown blank in the reminder message is refused');
+  assertStatus(await wording('{name}: pay {amount} at {institute}.'), 200, 'The Principal changes the reminder message');
+  assert((await get('/fee-reminders')).data.message === '{name}: pay {amount} at {institute}.', 'The reminder list carries the new message');
+  await wording((await get('/reminder-message')).data.data.default_message);
 }
 
 async function testFees() {

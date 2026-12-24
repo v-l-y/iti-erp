@@ -336,12 +336,12 @@ final class EmailService
         );
     }
 
-    /** Send a trainee the balance of their fee account. Call it on fromMailbox(), so it comes from the college. */
-    public function sendFeeReminder(string $toEmail, string $toName, string $applicationNumber, string $balance, ?string $dueDate, ?string $instituteName = null): bool
+    /** Send a trainee the balance of their fee account, in the college's wording (ReminderMessageApi). Call it on fromMailbox(), so it comes from the college. */
+    public function sendFeeReminder(string $toEmail, string $toName, string $applicationNumber, string $balance, ?string $dueDate, string $message, ?string $instituteName = null): bool
     {
         $label = $this->label($instituteName);
         $template = $this->renderTemplate('fee-reminder', [
-            'toName' => $toName,
+            'message' => strtr($message, ['{name}' => $toName, '{amount}' => 'Rs. ' . $balance, '{institute}' => $label]),
             'applicationNumber' => $applicationNumber,
             'balance' => $balance,
             'dueDate' => $dueDate === null ? null : (new DateTimeImmutable($dueDate))->format('d/m/Y'),

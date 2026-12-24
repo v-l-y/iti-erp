@@ -1,10 +1,7 @@
-<?php // Variables: $appName, $toName, $applicationNumber, $balance, $dueDate (DD/MM/YYYY or null), $supportEmail. Plain text, so nothing is HTML-escaped. ?>
+<?php // Variables: $appName, $message, $applicationNumber, $balance, $dueDate (DD/MM/YYYY or null), $supportEmail. Plain text, so nothing is HTML-escaped. ?>
 <?= $appName . " - Fee reminder\n" ?>
 
-Hello <?= $toName . ",\n" ?>
-
-This is a reminder that your institute fee is still to be paid. Please pay it at the institute office.
-आपकी फीस अभी बाकी है। कृपया इसे संस्थान के कार्यालय में जमा करें।
+<?= $message . "\n" ?>
 
 Fee to be paid / बाकी फीस: Rs. <?= $balance . "\n" ?>
 <?php if (!empty($dueDate)): ?>Due date / अंतिम तारीख: <?= $dueDate . "\n" ?><?php endif; ?>

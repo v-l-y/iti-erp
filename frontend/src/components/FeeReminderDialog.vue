@@ -9,6 +9,7 @@ import { mailLink, smsLink, whatsappLink } from '../lib/feeReminder'
 // Lists everyone who owes fees and says who gets the reminder now; nothing is sent until Send is pressed.
 const visible = defineModel('visible', { type: Boolean, default: false })
 const rows = ref([])
+const message = ref('') // the college's wording for the buttons of one trainee
 const channels = ref({}) // which bulk ways the college has set up
 const bulkWays = [
   { channel: 'EMAIL', label: 'Email', icon: 'pi pi-envelope' },
@@ -51,6 +52,7 @@ async function load() {
     const result = await apiGet(path(''))
     rows.value = result.data
     channels.value = result.channels
+    message.value = result.message
   } catch (cause) {
     error.value = cause.message
   } finally {
@@ -87,7 +89,7 @@ watch(visible, open => {
   <Dialog v-model:visible="visible" modal header="Fee reminder" :closable="sending === null" :style="{ width: 'min(1000px, 95vw)' }">
     <p class="mt-0">Choose a session and a trade, then send to everyone in them who owes fees, except where the due date agreed at the last payment has not arrived yet. To remind one trainee, use the buttons in their row: the message opens ready in your own app, and you press send there.</p>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
-    <Message v-if="!loading && !error && missing.length" class="mb-2" severity="warn" :closable="false">Bulk {{ missing.join(', ') }} {{ missing.length === 1 ? 'is' : 'are' }} off: not set up yet. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} on the Institute page, under Bulk fee reminder settings.</Message>
+    <Message v-if="!loading && !error && missing.length" class="mb-2" severity="warn" :closable="false">Bulk {{ missing.join(', ') }} {{ missing.length === 1 ? 'is' : 'are' }} off: not set up yet. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} on the Institute page, under Fee reminder settings.</Message>
     <Message v-if="sent !== null" class="mb-2" severity="success" :closable="false">{{ sent }}</Message>
     <div class="flex flex-wrap gap-3 mb-3">
       <div class="flex flex-column gap-1">
@@ -109,9 +111,9 @@ watch(visible, open => {
         <template #body="{ data }">
           <div v-if="data.states.EMAIL !== 'DUE_LATER'" class="flex gap-1">
             <Button v-if="channels.EMAIL && data.states.EMAIL === 'READY'" icon="pi pi-envelope" size="small" severity="secondary" outlined :aria-label="`Email ${data.full_name}`" title="Email from the college address" :loading="sending === data.id" :disabled="sending !== null" @click="send('EMAIL', data.id)" />
-            <Button v-else-if="!channels.EMAIL && data.email" as="a" :href="mailLink(data, session.activeInstitute.official_name)" target="_blank" rel="noopener noreferrer" icon="pi pi-envelope" size="small" severity="secondary" outlined :aria-label="`Email ${data.full_name}`" title="Email (opens your email app)" />
-            <Button as="a" :href="whatsappLink(data, session.activeInstitute.official_name)" target="_blank" rel="noopener noreferrer" icon="pi pi-whatsapp" size="small" severity="secondary" outlined :aria-label="`WhatsApp ${data.full_name}`" title="WhatsApp" />
-            <Button as="a" :href="smsLink(data, session.activeInstitute.official_name)" icon="pi pi-comment" size="small" severity="secondary" outlined :aria-label="`SMS ${data.full_name}`" title="SMS (from a phone)" />
+            <Button v-else-if="!channels.EMAIL && data.email" as="a" :href="mailLink(data, message, session.activeInstitute.official_name)" target="_blank" rel="noopener noreferrer" icon="pi pi-envelope" size="small" severity="secondary" outlined :aria-label="`Email ${data.full_name}`" title="Email (opens your email app)" />
+            <Button as="a" :href="whatsappLink(data, message, session.activeInstitute.official_name)" target="_blank" rel="noopener noreferrer" icon="pi pi-whatsapp" size="small" severity="secondary" outlined :aria-label="`WhatsApp ${data.full_name}`" title="WhatsApp" />
+            <Button as="a" :href="smsLink(data, message, session.activeInstitute.official_name)" icon="pi pi-comment" size="small" severity="secondary" outlined :aria-label="`SMS ${data.full_name}`" title="SMS (from a phone)" />
           </div>
         </template>
       </Column>

@@ -1,0 +1,89 @@
+<script setup>
+import { onMounted, ref } from 'vue'
+import { apiGet, apiMutate } from '../lib/api'
+import { fillMessage } from '../lib/feeReminder'
+import { focusLostToError } from '../lib/focus'
+import InstituteMailbox from './InstituteMailbox.vue'
+import MessageSenders from './MessageSenders.vue'
+
+// Everything the Principal sets for fee reminders. The message here is used by email and by the buttons for one trainee.
+const props = defineProps({
+  instituteId: { type: [Number, String], required: true },
+  instituteName: { type: String, required: true },
+  email: { type: String, default: '' },
+  phone: { type: String, default: '' },
+})
+const path = `/api/institutes/${props.instituteId}/reminder-message`
+const wording = ref(null)
+const editing = ref(false)
+const draft = ref('')
+const saving = ref(false)
+const error = ref('')
+const loadError = ref('')
+const example = text => fillMessage(text, { full_name: 'Ravi Kumar', balance: '5000.00' }, props.instituteName)
+
+onMounted(async () => {
+  try { wording.value = (await apiGet(path)).data }
+  catch (cause) { loadError.value = cause.message }
+})
+function edit() {
+  draft.value = wording.value.message
+  error.value = ''
+  editing.value = true
+}
+async function save() {
+  if (saving.value) return
+  error.value = ''
+  if (!draft.value.trim()) { error.value = 'Write the message.'; return }
+  saving.value = true
+  try {
+    wording.value = (await apiMutate(path, { message: draft.value })).data
+    editing.value = false
+  } catch (cause) {
+    error.value = cause.message
+  } finally {
+    saving.value = false
+    focusLostToError()
+  }
+}
+</script>
+
+<template>
+  <Card>
+    <template #title>Fee reminder settings</template>
+    <template #content>
+      <p class="mt-0 mb-1">Save a setting to turn on its bulk button in Fees → Fee reminder. The buttons for one trainee always work.</p>
+      <p class="mt-0 text-color-secondary">जिसकी setting भरेंगे, उसका bulk बटन चालू होगा। एक-एक छात्र वाले बटन हमेशा चलते हैं।</p>
+      <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
+      <InstituteMailbox :institute-id="instituteId" :suggested="email">
+        <template #message>
+          <template v-if="wording">
+            <div style="white-space: pre-line">{{ wording.message }}</div>
+            <small class="block mt-1 text-color-secondary">Also used by the buttons for one trainee.</small>
+            <Button label="Edit message" icon="pi pi-pencil" size="small" text class="mt-1 px-0" @click="edit" />
+          </template>
+        </template>
+      </InstituteMailbox>
+      <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" />
+    </template>
+  </Card>
+  <Dialog v-model:visible="editing" modal header="Edit reminder message" :closable="!saving" :style="{ width: 'min(620px, 95vw)' }">
+    <form class="flex flex-column gap-3" novalidate @submit.prevent="save">
+      <div class="flex flex-column gap-2">
+        <label for="reminder-message">Message</label>
+        <Textarea id="reminder-message" v-model="draft" rows="6" maxlength="1000" auto-resize fluid />
+        <small class="text-color-secondary">{name}, {amount} and {institute} are filled in for each trainee. The due date and application number are added below the message.</small>
+      </div>
+      <div>
+        <div class="text-color-secondary text-sm mb-1">Example</div>
+        <div class="surface-100 border-round p-2" style="white-space: pre-line">{{ example(draft) }}</div>
+      </div>
+      <Message v-if="error" severity="error" class="error-notice" :closable="false">{{ error }}</Message>
+      <div class="flex flex-wrap justify-content-end gap-2">
+        <Button label="Use standard text" severity="secondary" text type="button" class="mr-auto" :disabled="saving" @click="draft = wording.default_message" />
+        <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
+        <Button label="Save message" icon="pi pi-save" type="submit" :loading="saving" :disabled="saving" />
+      </div>
+    </form>
+  </Dialog>
+</template>

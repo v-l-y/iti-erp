@@ -2,20 +2,23 @@ import { rupee } from './datetime'
 
 const slashDate = value => value.split('-').reverse().join('/')
 
-/** The reminder text for WhatsApp, SMS and the staff member's own email app. The staff member sees it in that app and presses send there. */
-export function reminderText(row, instituteName) {
-  const amount = rupee(row.balance)
-  const due = row.next_due_date ? slashDate(row.next_due_date) : ''
+/** Fills {name}, {amount} and {institute} in the college's wording. */
+export function fillMessage(message, row, instituteName) {
+  const values = { '{name}': row.full_name, '{amount}': rupee(row.balance), '{institute}': instituteName }
+  return message.replace(/\{(?:name|amount|institute)\}/g, blank => values[blank])
+}
+
+/** The reminder for one trainee, by WhatsApp, SMS or the staff member's own email app, who presses send there. */
+export function reminderText(row, message, instituteName) {
   return [
-    `${instituteName}: Fee reminder`,
-    `${row.full_name} (${row.application_number})`,
-    `आपकी ${amount} फीस बाकी है।${due ? ` अंतिम तारीख: ${due}।` : ''} कृपया संस्थान के कार्यालय में जमा करें।`,
-    `Your fee of ${amount} is still to be paid.${due ? ` Due date: ${due}.` : ''} Please pay it at the institute office.`,
+    fillMessage(message, row, instituteName),
+    ...(row.next_due_date ? [`Due date / अंतिम तारीख: ${slashDate(row.next_due_date)}`] : []),
+    `Application number: ${row.application_number}`,
   ].join('\n')
 }
 
 // Mobile numbers are stored as 10 Indian digits (server rule).
-export const whatsappLink = (row, instituteName) => `https://wa.me/91${row.mobile_number}?text=${encodeURIComponent(reminderText(row, instituteName))}`
-export const smsLink = (row, instituteName) => `sms:+91${row.mobile_number}?body=${encodeURIComponent(reminderText(row, instituteName))}`
+export const whatsappLink = (row, message, instituteName) => `https://wa.me/91${row.mobile_number}?text=${encodeURIComponent(reminderText(row, message, instituteName))}`
+export const smsLink = (row, message, instituteName) => `sms:+91${row.mobile_number}?body=${encodeURIComponent(reminderText(row, message, instituteName))}`
 // Used while the college email is not set up.
-export const mailLink = (row, instituteName) => `mailto:${encodeURIComponent(row.email)}?subject=${encodeURIComponent(`${instituteName}: fee reminder`)}&body=${encodeURIComponent(reminderText(row, instituteName).replaceAll('\n', '\r\n'))}`
+export const mailLink = (row, message, instituteName) => `mailto:${encodeURIComponent(row.email)}?subject=${encodeURIComponent(`${instituteName}: fee reminder`)}&body=${encodeURIComponent(reminderText(row, message, instituteName).replaceAll('\n', '\r\n'))}`

@@ -8,7 +8,7 @@
 <?php /*
   Template variables (provided by EmailService::renderTemplate via extract($vars)):
   - string $appName            Institute name, or MAIL_FROM_NAME when no institute applies
-  - string $toName             Trainee name
+  - string $message            The reminder in the college's wording, blanks filled in
   - string $applicationNumber  Application number of the admission the fee belongs to
   - string $balance            Outstanding amount in rupees, for example 12500.00
   - string|null $dueDate       Due date as DD/MM/YYYY, or null when none is set
@@ -20,9 +20,7 @@
         <tr>
             <td style="padding:40px 30px;">
                 <h1 style="margin:0 0 24px;font-size:24px;color:#1a1a2e;text-align:center;"><?= htmlspecialchars($appName ?? '', ENT_QUOTES, 'UTF-8') ?></h1>
-                <p style="margin:0 0 16px;font-size:16px;color:#333;">Hello <?= htmlspecialchars($toName ?? '', ENT_QUOTES, 'UTF-8') ?>,</p>
-                <p style="margin:0 0 16px;font-size:16px;color:#333;">This is a reminder that your institute fee is still to be paid. Please pay it at the institute office.</p>
-                <p style="margin:0 0 16px;font-size:16px;color:#333;">आपकी फीस अभी बाकी है। कृपया इसे संस्थान के कार्यालय में जमा करें।</p>
+                <p style="margin:0 0 16px;font-size:16px;color:#333;"><?= nl2br(htmlspecialchars($message, ENT_QUOTES, 'UTF-8')) ?></p>
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                     <tr>
                         <td style="background:#f8f9fa;border:1px solid #e2e8f0;border-radius:6px;padding:16px;text-align:center;">

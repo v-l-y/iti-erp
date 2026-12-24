@@ -106,6 +106,8 @@ CREATE TABLE institutes (
 
     contact_number VARCHAR(15) NULL,
     email VARCHAR(191) NULL,
+    -- The college's own wording for fee reminders; NULL uses ReminderMessageApi::DEFAULT_MESSAGE.
+    fee_reminder_message VARCHAR(1000) NULL,
 
     status ENUM('ACTIVE', 'INACTIVE')
         NOT NULL DEFAULT 'ACTIVE',

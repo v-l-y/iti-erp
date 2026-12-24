@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/FeeReminders.php';
 require_once __DIR__ . '/../Institute/InstituteMailboxApi.php';
 require_once __DIR__ . '/../Institute/MessageSenderApi.php';
+require_once __DIR__ . '/../Institute/ReminderMessageApi.php';
 
 final class FeeReminderApi extends ApiModule
 {
@@ -22,6 +23,7 @@ final class FeeReminderApi extends ApiModule
         ApiResponse::json([
             'data' => FeeReminders::owing($this->db, $instituteId),
             'channels' => $this->channels($instituteId),
+            'message' => ReminderMessageApi::message($this->db, $instituteId),
         ]);
     }
 

@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
+import ReminderWay from './ReminderWay.vue'
 
 // The college's own mailbox: fee reminders are sent from it. The saved password never comes back to the screen.
 const props = defineProps({ instituteId: { type: [Number, String], required: true }, suggested: { type: String, default: '' } })
@@ -73,16 +74,11 @@ async function save() {
 </script>
 
 <template>
-  <div class="flex align-items-center justify-content-between gap-3 flex-wrap py-2">
-    <div class="flex-1" style="min-width: 14rem">
-      <div class="font-medium">Email</div>
-      <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
-      <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
-      <span v-if="mailbox">Sent from <strong>{{ mailbox.email_address }}</strong></span>
-      <span v-else-if="loaded" class="text-color-secondary">Not set up: the bulk Email button stays off.</span>
-    </div>
-    <Button v-if="loaded" :label="mailbox ? 'Change' : 'Set up'" :aria-label="mailbox ? 'Change Email' : 'Set up Email'" icon="pi pi-envelope" severity="secondary" @click="open" />
-  </div>
+  <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
+  <ReminderWay v-if="loaded" label="Email" icon="pi pi-envelope" :on="Boolean(mailbox)" :notice="notice" @open="open">
+    <template #setting>{{ mailbox ? `Sent from ${mailbox.email_address}` : 'Needs the college email and its app password.' }}</template>
+    <template #message><slot name="message" /></template>
+  </ReminderWay>
   <Dialog v-model:visible="editing" modal header="College email for fee reminders" :closable="!saving" :style="{ width: 'min(560px, 95vw)' }">
     <form class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
       <div class="flex flex-column gap-2">

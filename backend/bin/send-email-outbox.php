@@ -13,6 +13,7 @@ require_once __DIR__ . '/../src/Core/bootstrap.php';
 require_once __DIR__ . '/../src/Modules/Fees/FeeReminders.php';
 require_once __DIR__ . '/../src/Modules/Institute/InstituteMailboxApi.php';
 require_once __DIR__ . '/../src/Modules/Institute/MessageSenderApi.php';
+require_once __DIR__ . '/../src/Modules/Institute/ReminderMessageApi.php';
 
 const OUTBOX_MAX_ATTEMPTS = 5;
 
@@ -147,6 +148,7 @@ try {
                         (string) $reminder['application_number'],
                         (string) $reminder['balance'],
                         $reminder['next_due_date'],
+                        ReminderMessageApi::message($db, (int) $row['institute_id']),
                         $row['institute_name']
                     ),
                     default => false,
