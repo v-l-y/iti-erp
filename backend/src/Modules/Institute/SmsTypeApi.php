@@ -171,7 +171,7 @@ final class SmsTypeApi extends ApiModule
             }
         }
         if (!MessageSenderApi::ready($this->db, $instituteId)['SMS']) {
-            ApiResponse::error('REMINDER_CHANNEL_NOT_SET_UP', 'The college SMS is not set up, so nothing was sent. The Principal adds it on the Message settings page.', 422);
+            ApiResponse::error('REMINDER_CHANNEL_NOT_SET_UP', 'The college SMS is not set up, so nothing was sent. The Principal adds it in Send message → Settings.', 422);
         }
 
         $dayStart = (new DateTimeImmutable('today', new DateTimeZone('Asia/Kolkata')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');

@@ -1,11 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import FeeReminderSettings from '../components/FeeReminderSettings.vue'
-import SmsSettings from '../components/SmsSettings.vue'
+import FeeReminderSettings from './FeeReminderSettings.vue'
+import SmsSettings from './SmsSettings.vue'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
 
-// The college's own email, WhatsApp and SMS accounts and their texts. Only the Principal opens this page.
+// The college's own email, WhatsApp and SMS accounts and their texts. Only the Principal sees them.
 const instituteId = computed(() => session.activeInstitute?.id)
 const profile = ref(null) // the messages carry the institute's name and contact number
 const error = ref('')
@@ -21,7 +21,6 @@ watch(instituteId, async id => {
 
 <template>
   <div class="flex flex-column gap-3">
-    <h1 class="m-0 text-3xl font-bold">Message settings</h1>
     <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
     <template v-if="profile">
       <FeeReminderSettings :key="`reminder-${instituteId}`" :institute-id="instituteId" :institute-name="profile.official_name" :email="profile.email || ''" :phone="profile.contact_number || ''" />

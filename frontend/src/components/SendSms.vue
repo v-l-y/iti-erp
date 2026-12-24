@@ -4,8 +4,8 @@ import { apiGet, apiMutate } from '../lib/api'
 import { smsTo, whatsappTo } from '../lib/feeReminder'
 import { sessionLabel } from '../lib/labels'
 import { can, session } from '../lib/session'
-import ConfirmSend from '../components/ConfirmSend.vue'
-import MessageHistory from '../components/MessageHistory.vue'
+import ConfirmSend from './ConfirmSend.vue'
+import MessageHistory from './MessageHistory.vue'
 import { fillBlanks, firstValues, textParts } from '../lib/smsTypes'
 
 // Sends a saved SMS type from the college's account, to one trainee or to one session and trade. Any other text can
@@ -44,7 +44,7 @@ const text = name => type.value
 const bulkHint = computed(() => {
   if (!type.value) return 'Your own message goes to one trainee at a time. Bulk needs a saved SMS type, approved on DLT.'
   if (!can('messages.bulk')) return 'You can send to one trainee. The Principal gives the permission for bulk.'
-  if (!ready.value) return 'Bulk SMS is off: the college SMS account is not set up. The Principal adds it on the Message settings page, under SMS settings.'
+  if (!ready.value) return 'Bulk SMS is off: the college SMS account is not set up. The Principal adds it in Send message → Settings, under SMS settings.'
   if (!filled.value) return 'Fill in the blanks of the message.'
   return sessionId.value && tradeId.value ? '' : 'Choose session and trade for bulk.'
 })
@@ -112,13 +112,7 @@ async function send(enrollmentId = null) {
 
 <template>
   <div class="flex flex-column gap-3">
-    <div class="flex flex-wrap align-items-start justify-content-between gap-2">
-      <div>
-        <h1 class="m-0 text-3xl font-bold">Send SMS</h1>
-        <p class="mt-1 mb-0 text-color-secondary">Notices, invitations and other messages to current trainees. Fee reminders are under Fees → Fee reminder.</p>
-      </div>
-      <MessageHistory kind="SMS" />
-    </div>
+    <div class="flex justify-content-end"><MessageHistory kind="SMS" /></div>
     <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
     <Message v-if="sent" severity="success" :closable="false" role="status">{{ sent }}</Message>
     <Card>
@@ -127,7 +121,7 @@ async function send(enrollmentId = null) {
           <div class="flex flex-column gap-1">
             <label for="sms-type">SMS type</label>
             <Select v-model="typeId" input-id="sms-type" :options="options" option-label="label" option-value="value" :disabled="loading || sending !== null" class="w-full md:w-20rem" />
-            <small v-if="!loading && !types.length" class="text-color-secondary">No SMS type is saved yet. {{ can('users.manage') ? 'Add' : 'The Principal adds' }} notices and invitations on the Message settings page, under SMS settings.</small>
+            <small v-if="!loading && !types.length" class="text-color-secondary">No SMS type is saved yet. {{ can('users.manage') ? 'Add' : 'The Principal adds' }} notices and invitations in Send message → Settings, under SMS settings.</small>
           </div>
           <div v-if="!type" class="flex flex-column gap-1">
             <label for="sms-own">Message</label>

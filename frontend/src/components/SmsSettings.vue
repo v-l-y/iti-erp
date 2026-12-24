@@ -5,7 +5,7 @@ import { focusLostToError } from '../lib/focus'
 import { blankCount, fillBlanks, suggestions } from '../lib/smsTypes'
 import MessageSenders from './MessageSenders.vue'
 
-// The college SMS account, and each text the Principal had approved on DLT for Send SMS.
+// The college SMS account, and each text the Principal had approved on DLT for Send message.
 const props = defineProps({
   instituteId: { type: [Number, String], required: true },
   instituteName: { type: String, required: true },

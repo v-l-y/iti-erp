@@ -5,7 +5,7 @@ import { approvedReminder } from '../lib/feeReminder'
 import { focusLostToError } from '../lib/focus'
 import ReminderWay from './ReminderWay.vue'
 
-// The college's own SMS or WhatsApp account. The SMS account also carries the notices of Send SMS. A saved key never comes back to the screen.
+// The college's own SMS or WhatsApp account. The SMS account also carries the notices of Send message. A saved key never comes back to the screen.
 const props = defineProps({
   instituteId: { type: [Number, String], required: true },
   instituteName: { type: String, required: true },
