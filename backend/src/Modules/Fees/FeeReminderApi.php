@@ -23,7 +23,7 @@ final class FeeReminderApi extends ApiModule
         ]);
     }
 
-    /** Emails everyone who should get a reminder, or only the trainee of `account_id` when it is given. */
+    /** Emails the trainees of one trade and session who should get a reminder, or only the trainee of `account_id`. */
     private function send(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
@@ -32,10 +32,16 @@ final class FeeReminderApi extends ApiModule
             ApiResponse::error('EMAIL_NOT_SENT', 'Email sending is not set up on the server, so no reminder was sent.', 422);
         }
         $body = $this->validatedBody();
-        $accountId = null;
+        $id = static fn(string $key): int|false => filter_var($body[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $accountId = $tradeId = $sessionId = null;
         if (array_key_exists('account_id', $body)) {
-            $accountId = filter_var($body['account_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            $accountId = $id('account_id');
             if ($accountId === false) ApiResponse::error('VALIDATION_FAILED', 'Choose the fee account to remind.', 422);
+        } else {
+            // There is no "everyone" send: a bulk reminder always names its trade and session.
+            $tradeId = $id('trade_id');
+            $sessionId = $id('session_id');
+            if ($tradeId === false || $sessionId === false) ApiResponse::error('VALIDATION_FAILED', 'Choose the trade and the session to remind.', 422);
         }
         $pdo = $this->db;
         $pdo->beginTransaction();
@@ -52,6 +58,7 @@ final class FeeReminderApi extends ApiModule
             $queued = 0;
             foreach (FeeReminders::owing($pdo, $instituteId, $accountId) as $row) {
                 if ($row['state'] !== FeeReminders::READY) continue;
+                if ($accountId === null && ((int) $row['trade_id'] !== $tradeId || (int) $row['session_id'] !== $sessionId)) continue;
                 $queue->execute([$instituteId, $row['id'], $row['email'], $row['full_name'], $instituteName]);
                 $queued++;
             }

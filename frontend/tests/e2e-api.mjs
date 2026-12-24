@@ -1508,7 +1508,12 @@ async function testFeeReminders() {
   assertStatus(await req(`${base}/fee-reminders`), 401, 'Reminder list needs a sign-in');
   assertErrorCode(await req(`${base}/fee-reminders/send`, { method: 'POST', headers: { Cookie: principalSession.cookie }, body: '{}' }), 'CSRF_FAILED', 'Sending reminders needs the CSRF token');
   const later = list.data.data.find(row => row.state === 'DUE_LATER');
+  assert(list.data.data.every(r => Number(r.trade_id) > 0 && Number(r.session_id) > 0 && r.trade_name && r.session_year), 'Every row names its trade and session');
   if (list.data.email_ready) {
+    const send = body => withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, body);
+    const row = list.data.data[0];
+    assertErrorCode(await send({}), 'VALIDATION_FAILED', 'A bulk reminder without a trade and session is refused');
+    if (row) assertErrorCode(await send({ trade_id: row.trade_id }), 'VALIDATION_FAILED', 'A bulk reminder without a session is refused');
     if (later) assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, { account_id: later.id }), 'FEE_REMINDER_NOT_NEEDED', 'One trainee whose agreed due date is ahead gets no reminder');
     assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, { account_id: 'x' }), 'VALIDATION_FAILED', 'A wrong fee account is refused');
   } else {
