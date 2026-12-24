@@ -112,11 +112,7 @@ final class MembershipApi extends ApiModule
                     $instituteName = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
                     $instituteName->execute([$instituteId]);
                     $emailSent = $emailService->sendAdministratorInvitation($email, $username, $username, $temporaryPassword, $loginUrl, $instituteName->fetchColumn() ?: null);
-                    // Sent at once because the password is never stored; this row only keeps it in the message history.
-                    $pdo->prepare(
-                        "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, status, attempts, last_error, sent_at, queued_by)
-                         VALUES ('ADMINISTRATOR_ACCOUNT', ?, ?, ?, ?, 1, ?, IF(? = 'SENT', UTC_TIMESTAMP(6), NULL), ?)"
-                    )->execute([$userId, $email, $username, $state = $emailSent ? 'SENT' : 'FAILED', $emailSent ? null : mb_substr((string) $emailService->failure()['error'], 0, 500), $state, $session['user_id']]);
+                    $this->recordAccountEmail($userId, $email, $username, $emailSent ? null : (string) $emailService->failure()['error'], (int) $session['user_id']);
                 }
             } catch (Throwable $error) {
                 $emailSent = false;
@@ -788,5 +784,19 @@ final class MembershipApi extends ApiModule
             ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         return false;
+    }
+
+    /** Keeps an email that was sent at once, because its password is never stored, in the message history. */
+    private function recordAccountEmail(int $userId, string $email, string $username, ?string $error, int $sentBy): void
+    {
+        try {
+            $this->db->prepare(
+                "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, status, attempts, last_error, sent_at, queued_by)
+                 VALUES ('ADMINISTRATOR_ACCOUNT', ?, ?, ?, ?, 1, ?, IF(? = 'SENT', UTC_TIMESTAMP(6), NULL), ?)"
+            )->execute([$userId, $email, $username, $status = $error === null ? 'SENT' : 'FAILED', $error === null ? null : mb_substr(mb_scrub($error, 'UTF-8'), 0, 500, 'UTF-8'), $status, $sentBy]);
+        } catch (Throwable $failure) {
+            // The email has gone or failed already; a missing record must not change what the Principal is told.
+            error_log('Administrator account email was not recorded: ' . $failure->getMessage());
+        }
     }
 }

@@ -38,7 +38,7 @@ final class MessageHistoryApi extends ApiModule
         $query = $this->db->prepare(
             'SELECT o.id, o.kind, o.message_title, o.message_text, o.recipient_name, COALESCE(o.recipient_mobile, o.recipient_email) AS recipient,
                     o.status, o.last_error, o.created_at, o.sent_at, u.username AS sent_by,
-                    (o.status = \'PENDING\' AND o.attempts = 0 AND o.created_at < UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE) AS stuck
+                    (o.status = \'PENDING\' AND o.attempts = 0 AND o.created_at < UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE) AS waiting_long
              FROM email_outbox o LEFT JOIN users u ON u.id = o.queued_by
              WHERE o.created_at >= :from_time AND o.created_at < :to_time AND ' . $only . ' AND (' . implode(' OR ', $shown) . ')
              ORDER BY o.id DESC LIMIT ' . (self::LIMIT + 1)
@@ -48,7 +48,12 @@ final class MessageHistoryApi extends ApiModule
         $rows = $query->fetchAll();
         $more = count($rows) > self::LIMIT;
         $rows = array_slice($rows, 0, self::LIMIT);
-        foreach ($rows as &$row) $row['stuck'] = (bool) $row['stuck'];
-        ApiResponse::json(['data' => $rows, 'more' => $more]);
+        // A long queue also waits. The sending program has stopped only when it sent or tried nothing lately either.
+        $idle = in_array(1, array_map('intval', array_column($rows, 'waiting_long')), true) && !$this->db->query(
+            'SELECT EXISTS (SELECT 1 FROM email_outbox WHERE sent_at >= UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE
+                OR (status = \'PENDING\' AND attempts > 0 AND available_at >= UTC_TIMESTAMP(6) - INTERVAL 10 MINUTE))'
+        )->fetchColumn();
+        foreach ($rows as &$row) unset($row['waiting_long']);
+        ApiResponse::json(['data' => $rows, 'more' => $more, 'stopped' => $idle]);
     }
 }

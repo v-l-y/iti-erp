@@ -1570,7 +1570,7 @@ async function testMessageTypes() {
   const kinds = async who => (await req(history, { headers: { Cookie: who.cookie } })).data.data.map(row => row.kind);
   assert(Array.isArray(await kinds(principalSession)), 'The Principal reads the message history');
   const accountEmails = await req(`${history}?group=ACCOUNT`, { headers: { Cookie: principalSession.cookie } });
-  assert(accountEmails.status === 200 && accountEmails.data.more === false && accountEmails.data.data.every(row => !/^(FEE_REMINDER|CUSTOM)/.test(row.kind)), 'The message history shows one group on its own');
+  assert(accountEmails.status === 200 && accountEmails.data.more === false && typeof accountEmails.data.stopped === 'boolean' && accountEmails.data.data.every(row => !/^(FEE_REMINDER|CUSTOM)/.test(row.kind)), 'The message history shows one group on its own');
   const past = await req(`${history}?date_from=2020-01-01&date_to=2020-01-31`, { headers: { Cookie: principalSession.cookie } });
   assert(past.status === 200 && past.data.data.length === 0, 'The message history keeps to the chosen dates');
   assert(!(await kinds(adminSession)).some(kind => ['PASSWORD_RESET', 'STUDENT_ACTIVATION', 'PRINCIPAL_INVITATION', 'ADMINISTRATOR_ACCOUNT'].includes(kind)), 'An Administrator does not see account emails in the message history');

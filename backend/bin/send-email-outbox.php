@@ -44,6 +44,7 @@ try {
          WHERE status = 'SENDING'"
     )->execute();
     // Account emails first. College accounts take turns, 50 messages each at most, so a long queue of one never holds up another.
+    // Who goes first changes with each run: accounts that hang cannot use up the time of the others every time.
     $select = $db->prepare(
         "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_mobile, o.recipient_name, o.institute_name, o.token, o.attempts,
                 o.expires_at, o.institute_id, o.student_fee_account_id, o.message_title, o.message_text, o.template_id, o.template_language,
@@ -55,7 +56,7 @@ try {
          LEFT JOIN users u ON u.id = o.user_id
          LEFT JOIN institutes i ON i.id = o.institute_id
          WHERE NOT o.college OR o.turn <= 50
-         ORDER BY o.college, IF(o.college, o.turn, 0), o.id
+         ORDER BY o.college, IF(o.college, o.turn, 0), IF(o.college, RAND(), 0), o.id
          LIMIT 500"
     );
     $select->execute();
@@ -131,7 +132,7 @@ try {
             // An account email stays PENDING, because a second copy of it does no harm and a missing one does.
             $claim = $db->prepare("UPDATE email_outbox SET attempts = attempts + 1, status = ?, message_text = COALESCE(?, message_text) WHERE id = ? AND status = 'PENDING'");
             // The history shows what a reminder asked for.
-            $asked = $reminder === null ? null : 'Fee due: ₹' . $reminder['balance'] . ($reminder['next_due_date'] === null ? '' : ', due date ' . $reminder['next_due_date']);
+            $asked = $reminder === null ? null : 'Fee due: ₹' . $reminder['balance'] . ($reminder['next_due_date'] === null ? '' : ', due date ' . date('d/m/Y', strtotime($reminder['next_due_date'])));
             $claim->execute([$channel === false ? 'PENDING' : 'SENDING', $asked, $row['id']]);
             if ($claim->rowCount() !== 1) {
                 continue;

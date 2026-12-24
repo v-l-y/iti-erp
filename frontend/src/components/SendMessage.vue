@@ -128,7 +128,7 @@ async function send({ channel, enrollmentId }) {
     const result = await apiMutate(path('/send'), { channel, ...message, ...target })
     const label = ways.find(way => way.channel === channel).label
     sent.value = [
-      result.queued ? `${result.queued} ${label} waiting to be sent. Message history shows when each one is sent or has failed.` : 'No new message was sent.',
+      result.queued ? `${result.queued} ${label} waiting to be sent. The History tab shows when each one is sent or has failed.` : 'No new message was sent.',
       ...(result.repeated ? [`${result.repeated} left out: the same message already went to that ${channel === 'EMAIL' ? 'email' : 'number'} today.`] : []),
       ...(result.without_email ? [`${result.without_email} left out: no email.`] : []),
     ].join(' ')

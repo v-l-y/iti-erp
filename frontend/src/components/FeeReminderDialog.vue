@@ -138,7 +138,7 @@ watch(visible, open => {
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" modal header="Fee reminder" :closable="sending === null" :style="{ width: 'min(1000px, 95vw)' }">
+  <Dialog v-model:visible="visible" modal header="Fee reminder" :closable="sending === null" :close-on-escape="!historyOpen && !confirming" :style="{ width: 'min(1000px, 95vw)' }">
     <p class="mt-0">Everyone who owes fees is listed. Use Send in a row for one trainee, or choose a session and a trade for bulk. Nothing is sent by itself. A message from your own app is not recorded here.</p>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
     <Message v-if="!loading && !error && missing.length" class="mb-2" severity="warn" :closable="false">Not set up yet: {{ missing.map(way => `College ${way.label}`).join(', ') }}. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} in Send message → Settings.</Message>

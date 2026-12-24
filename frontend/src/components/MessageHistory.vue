@@ -41,7 +41,7 @@ const shown = computed(() => {
     && (!way.value || wayOf(row.kind) === way.value)
     && (!text || `${row.recipient_name || ''} ${row.recipient || ''}`.toLowerCase().includes(text)))
 })
-const stuck = computed(() => rows.value.some(row => row.stuck))
+const stopped = ref(false) // the sending program
 
 let latest = 0
 async function load() {
@@ -55,10 +55,12 @@ async function load() {
     if (request !== latest) return
     rows.value = answer.data
     more.value = answer.more
+    stopped.value = answer.stopped
   } catch (cause) {
     if (request !== latest) return
     rows.value = []
     more.value = false
+    stopped.value = false
     error.value = cause.message
   } finally {
     if (request === latest) loading.value = false
@@ -70,7 +72,7 @@ onMounted(load)
 <template>
   <div>
     <Message v-if="error" class="mb-2" severity="error" :closable="false">{{ error }}</Message>
-    <Message v-if="stuck" class="mb-2" severity="warn" :closable="false">Some messages have waited for more than 10 minutes. The sending program on the server may have stopped: tell whoever looks after the server.</Message>
+    <Message v-if="stopped" class="mb-2" severity="warn" :closable="false">Some messages have waited for more than 10 minutes. The sending program on the server may have stopped: tell whoever looks after the server.</Message>
     <Message v-if="more" class="mb-2" severity="info" :closable="false">Only the newest 1,000 messages are shown. Choose fewer days or one type to see the others.</Message>
     <div class="flex flex-wrap align-items-end gap-2 mb-3">
       <div class="flex flex-column gap-1">
