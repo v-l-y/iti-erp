@@ -27,6 +27,8 @@ export function DataTable(_, { attrs, slots }) {
   return h(PrimeDataTable, { scrollable: true, rowHover: true, paginator: true, rows: 25, alwaysShowPaginator: false, ...attrs }, {
     empty: () => h('div', { class: 'py-4 text-center text-color-secondary' }, 'No records yet'),
     ...slots,
+    // The rows are not here yet, so do not say that there are none.
+    ...(attrs.loading && { empty: () => h('div', { class: 'py-4 text-center text-color-secondary' }, 'Loading…') }),
     default: () => withSharedCells(slots.default?.() || []),
   })
 }

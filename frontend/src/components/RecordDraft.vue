@@ -78,7 +78,7 @@ const columns = computed(() => {
   const row = records.value[0]
   if (section.value.columns) return section.value.columns
   if (!row) return []
-  const hidden = new Set(['created_at', 'updated_at', 'institute_id'])
+  const hidden = new Set(['id', 'created_at', 'updated_at', 'institute_id'])
   const keys = Object.keys(row).filter(key => !hidden.has(key) && !key.endsWith('_id'))
   return keys.filter((key, index) => index < 7 || key === 'status' || key.endsWith('_status'))
 })
@@ -809,7 +809,7 @@ async function submitActionDueDate() {
             <Column v-for="(column, index) in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || columnTitle(column)" :class="{ 'pinned-first-column': section.pinFirstColumn && index === 0 }" >
               <template #body="{ data }">
                 <Tag v-if="isStatusColumn(column) && cellRaw(data, column) !== null && cellRaw(data, column) !== undefined && cellRaw(data, column) !== ''" :value="cellText(data, column)" :severity="statusSeverity(cellRaw(data, column))" />
-                <template v-else>{{ section.cellValue ? codeLabel(formatIst(section.cellValue(data, column)), column) : formatDetail(column, data[column]) }}</template>
+                <template v-else>{{ section.cellValue ? cellText(data, column) : formatDetail(column, data[column]) }}</template>
               </template>
             </Column>
             <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right">

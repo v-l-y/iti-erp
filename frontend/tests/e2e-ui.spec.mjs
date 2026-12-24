@@ -502,11 +502,11 @@ test.describe('Row action dialogs', () => {
     await more('Deactivate');
     const confirm = page.getByRole('dialog', { name: 'Deactivate' });
     await expect(confirm).toContainText('Deactivate Unit 1 for Electrician?');
-    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    await confirm.getByRole('button', { name: 'Go back' }).click();
     await expect(confirm).toBeHidden();
     expect(sent).toHaveLength(1);
     await more('Deactivate');
-    await Promise.all([listRead(), confirm.getByRole('button', { name: 'Confirm and continue' }).click()]);
+    await Promise.all([listRead(), confirm.getByRole('button', { name: 'Deactivate' }).click()]);
     await expect(confirm).toBeHidden();
     await expect.poll(() => sent).toEqual([
       ['affiliation', { affiliation_status: 'AFFILIATED', affiliation_order_number: 'ORDER-1', reason: 'Checked' }],

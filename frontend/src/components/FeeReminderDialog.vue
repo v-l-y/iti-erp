@@ -66,7 +66,7 @@ const today = {
 }
 /** What happened to this trainee's reminder today, one tag for each state. */
 function tags(row) {
-  if (row.states.EMAIL === 'DUE_LATER') return [{ value: `No reminder until the agreed due date, ${row.agreed_due_date}`, severity: 'secondary' }]
+  if (row.states.EMAIL === 'DUE_LATER') return [{ value: `No reminder until the agreed due date, ${formatIst(row.agreed_due_date)}`, severity: 'secondary' }]
   const found = Object.entries(today).flatMap(([state, [label, severity]]) => {
     const ways = bulkWays.filter(way => row.states[way.channel] === state).map(way => way.label)
     return ways.length ? [{ value: `${label}: ${ways.join(', ')}`, severity }] : []

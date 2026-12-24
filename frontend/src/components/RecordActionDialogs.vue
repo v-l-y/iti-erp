@@ -38,8 +38,8 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
       <i class="pi pi-exclamation-triangle" aria-hidden="true"></i><span>{{ confirmText }}</span>
     </div>
     <template #footer>
-      <Button label="Cancel" severity="secondary" type="button" @click="confirmVisible = false; emit('cancel')"/>
-      <Button label="Confirm and continue" icon="pi pi-check" type="button" @click="emit('confirm')"/>
+      <Button label="Go back" severity="secondary" type="button" @click="confirmVisible = false; emit('cancel')"/>
+      <Button :label="pending?.action.label || 'Confirm'" icon="pi pi-check" type="button" @click="emit('confirm')"/>
     </template>
   </Dialog>
 
@@ -60,7 +60,7 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
       </div>
     </form>
     <template #footer>
-      <Button label="Cancel" severity="secondary" type="button" @click="promptVisible = false; emit('cancel')"/>
+      <Button label="Go back" severity="secondary" type="button" @click="promptVisible = false; emit('cancel')"/>
       <Button label="Continue" icon="pi pi-check" type="submit" form="row-action-form"/>
     </template>
   </Dialog>

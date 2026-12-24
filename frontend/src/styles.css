@@ -68,3 +68,9 @@ textarea {
     position: static !important;
   }
 }
+
+/* One long word without spaces must not push the other columns out of sight. */
+.p-datatable .p-datatable-tbody > tr > td:not([colspan]):not(.p-datatable-frozen-column) {
+  max-width: 24rem;
+  overflow-wrap: break-word;
+}

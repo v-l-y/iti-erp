@@ -250,7 +250,7 @@ const definition = {
   subtitle: 'Capture trainee information, review the application and link approved enrollment',
   readiness: 'Applications & decisions connected',
   sections: [
-    { ...application, columns: [...application.columns, 'prn', 'pending_details_count'], rowActions: registerActions, cellValue: admissionListCell },
+    { ...application, columns: ['application_number', 'full_name', 'pending_details_count', 'batch_code', 'admission_status', 'portal_status', 'admitted_on', 'prn', 'state_registration_number'], rowActions: registerActions, cellValue: admissionListCell },
     {
       ...application,
       id: 'resubmit',
@@ -606,17 +606,17 @@ const definition = {
       serverPaging: true,
       columns: [
         'full_name',
+        'status',
         'prn',
-        'state_registration_number',
         'batch_code',
         'trade_name',
         'shift_name',
         'portal_status',
+        'fee_account_status',
+        'state_registration_number',
         'portal_return_stage',
-        'status',
         'confirmed_at',
         'confirmed_by_username',
-        'fee_account_status',
       ],
       columnLabels: { fee_account_status: 'Fee account', confirmed_by_username: 'Confirmed by' },
       cellValue: (row, column) =>

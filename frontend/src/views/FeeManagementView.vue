@@ -37,6 +37,7 @@ const definition={
     formTitle: values => values.head_id ? 'Edit fee head' : 'New fee head',
     emptyHint: 'Add the fee categories (tuition, caution money, etc.) your institute charges.',
     label: 'Fee heads', title: 'Fee heads',
+    columns: ['head_code', 'head_name', 'description', 'status'],
     description: 'Institute-specific fee categories referenced by fee structures and charges. An inactive head cannot be used in new drafts or in a draft that is activated.',
     endpoint: id => id ? `/api/institutes/${id}/fee-heads` : null,
     submitEndpoint: (values, id) => values.head_id ? `/api/institutes/${id}/fee-heads/${values.head_id}/update` : `/api/institutes/${id}/fee-heads`,

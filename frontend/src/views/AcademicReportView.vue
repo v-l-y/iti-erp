@@ -361,7 +361,9 @@ const portalStats = computed(() => [
             <Column field="batch_code" header="Batch" :sortable="true" />
             <Column field="trade_name" header="Trade" :sortable="true" />
             <Column field="shift_name" header="Shift" :sortable="true" />
-            <Column field="certificate.total_enrollments" header="Total Enrolled" :sortable="true" style="width: 130px" />
+            <Column field="certificate.total_enrollments" header="Total Enrolled" :sortable="true" style="width: 130px">
+              <template #body="{ data: row }">{{ row.certificate?.total_enrollments ?? 0 }}</template>
+            </Column>
             <Column field="certificate.completed_enrollments" header="Completed" :sortable="true" style="width: 130px">
               <template #body="{ data: row }"><Tag :value="row.certificate?.completed_enrollments ?? 0" severity="success" /></template>
             </Column>
