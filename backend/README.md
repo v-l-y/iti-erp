@@ -129,6 +129,8 @@ The permission-policy suite also creates then removes its second institute, and 
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/close` | Close a settled account |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/reopen` | Reopen account with outstanding due date and reason |
 | POST | `/api/institutes/<id>/fee-accounts/<account-id>/due-date` | Record a manual next due date change |
+| GET | `/api/institutes/<id>/mailbox` | Read the college mailbox for fee reminders, without its password (Principal) |
+| POST | `/api/institutes/<id>/mailbox` | Send a test email from the given mailbox and save it only if that works (Principal, step-up) |
 | GET | `/api/institutes/<id>/fee-reminders` | List everyone who owes fees with their reminder state |
 | POST | `/api/institutes/<id>/fee-reminders/send` | Queue the reminder email for every trainee in state `READY`, or only that of `account_id` |
 | GET | `/api/institutes/<id>/cash-drawers` | Read drawer history |

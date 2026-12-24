@@ -6,6 +6,7 @@ require_once __DIR__ . '/Core/bootstrap.php';
 // Load modules in dependency order; CLI tools only need the shared bootstrap.
 require_once __DIR__ . '/Modules/Auth/AccountLifecycleApi.php';
 require_once __DIR__ . '/Modules/Institute/InstituteSetupApi.php';
+require_once __DIR__ . '/Modules/Institute/InstituteMailboxApi.php';
 require_once __DIR__ . '/Modules/Institute/InstituteOperationsApi.php';
 require_once __DIR__ . '/Modules/Institute/MembershipApi.php';
 require_once __DIR__ . '/Modules/Institute/CertificateAuthorityApi.php';

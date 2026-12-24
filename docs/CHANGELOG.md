@@ -7,7 +7,8 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Fees → Fee reminder:** lists every trainee who owes fees and emails all of them a reminder with one button. A trainee whose last payment agreed (or kept) a due date that has not arrived yet is left out; nobody else is. The list shows who gets the email, who is left out and why, and who has no email and must be called.
 - **One trainee:** each row has its own Email, WhatsApp and SMS buttons. WhatsApp and SMS open that app with the message ready; the staff member presses send there, so they cost no gateway fee and the ERP does not record them. Automatic bulk SMS and WhatsApp need a paid provider (DLT registration for SMS, a WhatsApp Business account) and are not built.
 - Nothing is sent by itself. A trainee gets at most one email reminder a day, and none if the fee is paid before the email leaves. Administrator and Principal (`fees.manage`) can send.
-- **Database:** migration 0007.
+- **College email:** the reminder leaves from the college's own mailbox, in the college's name, never from the ERP's address. The Principal adds it once on the Institute profile page (Gmail app password, Hostinger or another mail server). A test email must go out before it is saved; the password is stored encrypted and never shown again. Until then no email reminder can be sent. Account emails (activation, password reset) still come from the ERP's address.
+- **Database:** migrations 0007 and 0008.
 
 ## 24 December 2026 — Age cut-off and session code
 

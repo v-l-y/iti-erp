@@ -350,6 +350,19 @@ CREATE TABLE email_outbox (
     CONSTRAINT fk_email_outbox_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The college's own mailbox, from which its fee reminders are sent. The password is encrypted (MailboxVault).
+CREATE TABLE institute_mailboxes (
+    institute_id BIGINT UNSIGNED PRIMARY KEY,
+    email_address VARCHAR(191) NOT NULL,
+    smtp_host VARCHAR(191) NOT NULL,
+    smtp_encryption ENUM('ssl','tls') NOT NULL,
+    password_cipher VARCHAR(1200) NOT NULL,
+    updated_by BIGINT UNSIGNED NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_institute_mailbox_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_institute_mailbox_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE auth_audit_logs (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     actor_user_id BIGINT UNSIGNED NULL,

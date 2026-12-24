@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/FeeReminders.php';
+require_once __DIR__ . '/../Institute/InstituteMailboxApi.php';
 
 final class FeeReminderApi extends ApiModule
 {
@@ -19,7 +20,7 @@ final class FeeReminderApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'fees.manage');
         ApiResponse::json([
             'data' => FeeReminders::owing($this->db, $instituteId),
-            'email_ready' => EmailService::getInstance()->isConfigured(),
+            'email_ready' => InstituteMailboxApi::exists($this->db, $instituteId),
         ]);
     }
 
@@ -28,8 +29,8 @@ final class FeeReminderApi extends ApiModule
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'fees.manage');
-        if (!EmailService::getInstance()->isConfigured()) {
-            ApiResponse::error('EMAIL_NOT_SENT', 'Email sending is not set up on the server, so no reminder was sent.', 422);
+        if (!InstituteMailboxApi::exists($this->db, $instituteId)) {
+            ApiResponse::error('EMAIL_NOT_SENT', 'The college email is not set up, so no reminder was sent. The Principal adds it on the Institute profile page.', 422);
         }
         $body = $this->validatedBody();
         $accountId = null;

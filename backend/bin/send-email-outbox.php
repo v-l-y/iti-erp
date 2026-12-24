@@ -11,6 +11,7 @@ if (PHP_SAPI !== 'cli') {
 }
 require_once __DIR__ . '/../src/Core/bootstrap.php';
 require_once __DIR__ . '/../src/Modules/Fees/FeeReminders.php';
+require_once __DIR__ . '/../src/Modules/Institute/InstituteMailboxApi.php';
 
 const OUTBOX_MAX_ATTEMPTS = 5;
 
@@ -100,7 +101,11 @@ try {
         $error = null;
         $sent = false;
         try {
-            if (!$emailService->isConfigured()) {
+            // A fee reminder leaves from the college's own mailbox, everything else from the ERP's.
+            $mailbox = $reminder === null ? null : InstituteMailboxApi::settings($db, (int) $row['institute_id']);
+            if ($reminder !== null && $mailbox === null) {
+                $error = 'The college mailbox is not set up';
+            } elseif ($reminder === null && !$emailService->isConfigured()) {
                 $error = 'Email service is not configured';
             } else {
                 $sent = match ($row['kind']) {
@@ -125,7 +130,7 @@ try {
                         24,
                         $row['institute_name']
                     ),
-                    'FEE_REMINDER' => $emailService->sendFeeReminder(
+                    'FEE_REMINDER' => $emailService->fromMailbox($mailbox, (string) $row['institute_name'])->sendFeeReminder(
                         $row['recipient_email'],
                         (string) ($row['recipient_name'] ?? ''),
                         (string) $reminder['application_number'],

@@ -63,7 +63,7 @@ watch(visible, open => {
   <Dialog v-model:visible="visible" modal header="Fee reminder" :closable="sending === null" :style="{ width: 'min(1000px, 95vw)' }">
     <p class="mt-0">An email goes to every trainee who owes fees, except where the due date agreed at the last payment has not arrived yet. To remind one trainee, use the buttons in their row: WhatsApp and SMS open with the message ready, and you press send there.</p>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
-    <Message v-if="!emailReady" severity="warn" :closable="false">Email sending is not set up on this server, so no reminder can be sent.</Message>
+    <Message v-if="!emailReady" severity="warn" :closable="false">The college email is not set up, so no email reminder can be sent. The Principal adds it on the Institute profile page.</Message>
     <Message v-if="sent !== null" class="mb-2" severity="success" :closable="false">{{ sent }} reminder{{ sent === 1 ? '' : 's' }} queued. The emails go out in the next few minutes.</Message>
     <DataTable :value="rows" :loading="loading" data-key="id" size="small" scrollable scroll-height="50vh">
       <template #empty>{{ loading ? 'Loading…' : error ? 'The list could not be loaded.' : 'No trainee owes fees.' }}</template>

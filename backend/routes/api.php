@@ -32,6 +32,7 @@ final class ApiRoutes
 
         $router->add('#^/api/institutes/initial$#', [new ModuleController('setup'), 'handle'], true, ['POST']);
         $router->add('#^/api/institutes/[1-9][0-9]*$#', [new ModuleController('setup'), 'handle'], true, ['GET', 'POST']);
+        $router->add('#^/api/institutes/[1-9][0-9]*/mailbox$#', [new ModuleController('mailbox'), 'handle'], true, ['GET', 'POST']);
         $router->add('#^/api/institutes/[1-9][0-9]*/memberships(?:/.*)?$#', [new ModuleController('access'), 'handle']);
         $router->add('#^/api/institutes/[1-9][0-9]*/student-users(?:/resend-activation)?$#', [new ModuleController('access'), 'handle'], true, ['POST']);
         $router->add('#^/api/institutes/[1-9][0-9]*/principal-invitations$#', [new ModuleController('access'), 'handle'], true, ['POST']);

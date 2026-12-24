@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import InstituteMailbox from '../components/InstituteMailbox.vue'
 import RecordDraft from '../components/RecordDraft.vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
@@ -88,6 +89,7 @@ async function save() {
         </div>
       </template>
     </Card>
+    <InstituteMailbox v-if="can('users.manage')" :key="instituteId" :institute-id="instituteId" :suggested="profile?.email || ''" />
     <Dialog v-model:visible="editing" modal header="Edit institute profile" :style="{ width: 'min(720px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <form class="flex flex-column gap-3" novalidate @submit.prevent="save">
         <div class="grid">

@@ -69,6 +69,40 @@ final class EmailService
     }
 
     /**
+     * The same service sending from an institute's own mailbox (see InstituteMailboxApi::settings), in the
+     * institute's name. Replies go to that mailbox.
+     */
+    public function fromMailbox(array $mailbox, string $instituteName): self
+    {
+        $service = clone $this;
+        $service->config = [
+            'host' => $mailbox['smtp_host'],
+            'port' => $mailbox['smtp_encryption'] === 'ssl' ? 465 : 587,
+            'username' => $mailbox['email_address'],
+            'password' => $mailbox['password'],
+            'encryption' => $mailbox['smtp_encryption'],
+            'from_address' => $mailbox['email_address'],
+            'from_name' => $instituteName,
+        ] + $this->config;
+        return $service;
+    }
+
+    /** Sends a test email from the mailbox to itself; false when the mail server refuses it. */
+    public function sendMailboxTest(): bool
+    {
+        // PHP's mail() ignores the mailbox settings, so without PHPMailer the test proves nothing.
+        if (!$this->usePhpMailer) return false;
+        $text = "This mailbox is ready. Fee reminders to trainees will be sent from this address.\n"
+            . 'यह ईमेल तैयार है। छात्रों को फीस रिमाइंडर इसी पते से जाएँगे।';
+        return $this->send(
+            [['email' => $this->config['from_address'], 'name' => $this->config['from_name']]],
+            $this->config['from_name'] . ': test email',
+            '<p>' . nl2br($text) . '</p>',
+            $text
+        );
+    }
+
+    /**
      * Name shown in an email's subject and text: the institute it is sent for, or MAIL_FROM_NAME when no
      * institute applies. The From display name always stays MAIL_FROM_NAME.
      */
@@ -302,7 +336,7 @@ final class EmailService
         );
     }
 
-    /** Send a trainee the balance of their fee account. */
+    /** Send a trainee the balance of their fee account. Call it on fromMailbox(), so it comes from the college. */
     public function sendFeeReminder(string $toEmail, string $toName, string $applicationNumber, string $balance, ?string $dueDate, ?string $instituteName = null): bool
     {
         $label = $this->label($instituteName);
@@ -318,9 +352,7 @@ final class EmailService
             [['email' => $toEmail, 'name' => $toName]],
             $label . ': fee reminder',
             $template['html'],
-            $template['text'],
-            $this->config['administrator_email'],
-            $this->supportName()
+            $template['text']
         );
     }
 
