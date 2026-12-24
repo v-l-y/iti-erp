@@ -180,7 +180,7 @@ final class BulkAdmissionImportApi extends ApiModule
             if ($required) $first[] = $column;
             else $rest[] = $column;
         }
-        $batch = ['name' => 'batch_code', 'label' => self::label('batch_code'), 'required' => true, 'note' => 'Already filled in by the template. Do not change it.', 'choices' => [], 'format' => 'already filled'];
+        $batch = ['name' => 'batch_code', 'label' => self::label('batch_code'), 'required' => true, 'note' => 'The file shows its trade, unit, shift and session code instead.', 'choices' => [], 'format' => null];
         ApiResponse::json(['data' => [...$first, $batch, ...$rest]]);
     }
 

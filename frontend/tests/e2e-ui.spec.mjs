@@ -409,7 +409,7 @@ test.describe('Bulk Operations', () => {
     await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [open, { ...open, id: 900001, batch_code: 'FULL-BATCH', occupied_seats: 20 },
       { ...open, id: 900002, batch_code: 'CLOSED-BATCH', admission_end_date: '2020-01-01' }] } }));
     await page.goto('/app/bulk-operations');
-    for (const [tab, count] of [['New Admissions (Excel)', 94], ['Old Admissions (Excel)', 9]]) {
+    for (const [tab, count] of [['New Admissions (Excel)', 97], ['Old Admissions (Excel)', 12]]) {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByText('2 batch(es) not shown')).toBeVisible();
       await expect(page.getByRole('checkbox', { name: /^Use / })).toHaveCount(1);
@@ -425,7 +425,7 @@ test.describe('Bulk Operations', () => {
     await page.goto('/app/bulk-operations');
     await page.getByRole('tab', { name: 'Old Admissions (Excel)' }).click();
     await expect(page.getByRole('button', { name: 'Download template' })).toBeDisabled();
-    await page.getByText('Columns and how to fill them (9)').click();
+    await page.getByText('Columns and how to fill them (12)').click();
     await expect(page.getByRole('row', { name: /Admission Date Yes DD\/MM\/YYYY/ })).toBeVisible();
     await page.getByRole('button', { name: 'Upload', exact: true }).click();
     await expect(page.getByText('Choose the filled Excel file.')).toBeVisible();
@@ -436,15 +436,15 @@ test.describe('Bulk Operations', () => {
     // As Excel saves it: shared strings, and numbers in cells that lost their Text format.
     const relations = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-    const strings = ['Student Name (CAPITAL LETTERS) *', 'Father Name *', 'Mobile 1 *', 'Mobile 2', 'Email (small letters) *', 'Batch *', 'Admission Date *', 'PRN', 'SRN', 'ravi  kumar', 'Suresh', 'NO-BATCH'];
+    const strings = ['Student Name (CAPITAL LETTERS) *', 'Father Name *', 'Mobile 1 *', 'Mobile 2', 'Email (small letters) *', 'Trade *', 'Unit *', 'Shift *', 'Session Code *', 'Admission Date *', 'PRN', 'SRN', 'ravi  kumar', 'Suresh', 'No Trade'];
     const text = (ref, index) => `<c r="${ref}" t="s"><v>${index}</v></c>`;
     const parts = {
       'xl/workbook.xml': `<workbook xmlns="${main}" xmlns:r="${relations}"><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>`,
       'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
       'xl/sharedStrings.xml': `<sst xmlns="${main}">${strings.map(value => `<si><t>${value}</t></si>`).join('')}</sst>`,
-      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetData><row r="1">${[...'ABCDEFGHI'].map((letter, index) => text(`${letter}1`, index)).join('')}</row>`
-        + `<row r="2">${text('A2', 9)}${text('B2', 10)}<c r="C2"><v>9801000001</v></c>${text('F2', 11)}<c r="G2"><v>45870</v></c><c r="H2"><v>1.23456789012346E+17</v></c></row>`
-        + `<row r="3">${text('F3', 11)}</row></sheetData></worksheet>`,
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetData><row r="1">${[...'ABCDEFGHIJKL'].map((letter, index) => text(`${letter}1`, index)).join('')}</row>`
+        + `<row r="2">${text('A2', 12)}${text('B2', 13)}<c r="C2"><v>9801000001</v></c>${text('F2', 14)}<c r="I2"><v>82025</v></c><c r="J2"><v>45870</v></c><c r="K2"><v>1.23456789012346E+17</v></c></row>`
+        + `<row r="3">${text('F3', 14)}</row></sheetData></worksheet>`,
     };
     const file = zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
     await page.setInputFiles('#old-admission-file', { name: 'old.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
@@ -454,6 +454,7 @@ test.describe('Bulk Operations', () => {
     await expect(row).toContainText('01/08/2025');
     await expect(row).toContainText('Mobile 2 is blank; Email is blank; SRN is blank');
     await expect(row).toContainText('PRN may have only letters and digits');
+    await expect(row).toContainText('82025');
     await expect(page.getByText('1 stopped')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Save 0 trainee(s)' })).toBeDisabled();
   });

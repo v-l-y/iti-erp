@@ -6,7 +6,7 @@ import { apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { admissionBlockReason, vacantSeats } from '../lib/seats'
 import { formatIst } from '../lib/datetime'
-import { OLD_ADMISSION_COLUMNS, admissionTemplate, readAdmissionFile, tradeText } from '../lib/admissionFile'
+import { OLD_ADMISSION_COLUMNS, admissionTemplate, fileColumns, readAdmissionFile, tradeText } from '../lib/admissionFile'
 
 const props = defineProps({
   kind: { type: String, required: true }, // new or old
@@ -31,15 +31,16 @@ const result = ref(null)
 const asking = ref(false)
 
 const isNew = computed(() => props.kind === 'new')
-const columns = computed(() => isNew.value
-  ? props.newColumns.map(({ name, label, ...column }) => ({ ...column, key: name, header: label })) : OLD_ADMISSION_COLUMNS)
+const columns = computed(() => fileColumns(isNew.value
+  ? props.newColumns.map(({ name, label, ...column }) => ({ ...column, key: name, header: label })) : OLD_ADMISSION_COLUMNS))
 // A new admission has too many columns for one table; these are enough to recognise the trainee.
 const shownColumns = computed(() => isNew.value
-  ? columns.value.filter(column => ['full_name', 'father_guardian_name', 'date_of_birth', 'mobile_number', 'batch_code', 'admitted_on'].includes(column.key)) : columns.value)
+  ? columns.value.filter(column => ['full_name', 'father_guardian_name', 'date_of_birth', 'mobile_number', 'session_code', 'admitted_on'].includes(column.key))
+  : columns.value.filter(column => !['trade', 'unit', 'shift'].includes(column.key))) // shown together, in one column
 const allowed = computed(() => isNew.value || props.disabled || can('admission.review'))
 const tradeOf = code => {
   const batch = props.batches.find(item => item.batch_code.toUpperCase() === String(code || '').toUpperCase())
-  return batch ? tradeText(batch) : '—'
+  return batch ? tradeText(batch) : code || '—'
 }
 const day = value => formatIst(String(value || '').replace(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`)) || '—'
 // Only batches that can take a trainee now: admission open and a seat free.
@@ -70,7 +71,7 @@ async function download() {
 const sent = ref([])
 const body = items => {
   if (!isNew.value) return { items }
-  const names = columns.value.map(column => column.key).filter(key => items.some(item => item[key]))
+  const names = props.newColumns.map(column => column.name).filter(key => items.some(item => item[key]))
   return { columns: names, rows: items.map(item => [item.row, ...names.map(name => item[name] || '')]) }
 }
 const send = (action, data) => apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/${isNew.value ? 'admissions' : 'old-admissions'}/${action}`, data, { timeoutMs: 180000 })
@@ -92,11 +93,11 @@ async function upload() {
   result.value = null
   checking.value = true
   try {
-    const items = await readAdmissionFile(file.value, columns.value)
+    const items = await readAdmissionFile(file.value, columns.value, props.batches)
     if (items.length > MAX_ROWS) throw new Error(`The file has ${items.length} trainees; one file holds up to ${MAX_ROWS}.`)
     const checked = (await send('check', body(items))).data
     // For new admissions the server answers with the errors only, so the Aadhaar number does not travel back.
-    if (isNew.value) checked.rows = checked.rows.map((row, index) => ({ ...items[index], ...row }))
+    checked.rows = checked.rows.map((row, index) => ({ ...items[index], ...row }))
     sent.value = items
     result.value = checked
     fileName.value = file.value.name
@@ -146,7 +147,7 @@ async function save(keepAs) {
       <Card>
         <template #title>1. Download the Excel Template</template>
         <template #content>
-          <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with trade, unit, shift and batch filled in. One file can hold all batches. Write each trainee's own admission date in the file.</p>
+          <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with trade, unit, shift and session code filled in. One file can hold all batches. Write each trainee's own admission date in the file.</p>
           <details class="mb-3">
             <summary class="cursor-pointer font-semibold">Columns and how to fill them ({{ columns.length }})</summary>
             <p v-if="isNew" class="text-color-secondary text-sm">Correspondence address is saved as the permanent address. Bank details, APAAR ID and more qualifications are added later through Edit.</p>

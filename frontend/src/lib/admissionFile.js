@@ -13,16 +13,25 @@ export const OLD_ADMISSION_COLUMNS = [
   { key: 'prn', header: 'PRN', format: 'CAPITAL LETTERS', width: 26, required: true, note: 'Letters and digits only, up to 30.' },
   { key: 'state_registration_number', header: 'SRN', format: 'CAPITAL LETTERS', width: 26, required: true, note: 'State registration number. Letters and digits only, up to 30.' },
 ]
-// Filled in the template already, so a row with nothing else is an unused seat. Trade, unit and shift are there only
-// for the reader: the batch code decides, and these three are not read from the file.
-const BATCH = 'batch_code'
-const FROM_BATCH = [
-  { header: 'Trade', format: 'already filled', width: 30, fill: batch => batch.trade_name },
-  { header: 'Unit', format: 'already filled', width: 22, fill: batch => `Unit ${batch.unit_number}` },
-  { header: 'Shift', format: 'already filled', width: 22, fill: batch => batch.shift_name },
+// Filled in the template already, so a row with nothing else is an unused seat. The file does not show the batch code,
+// which staff cannot read (owner decision, 25 December 2026): these four name one batch, and its code is looked up.
+const FILLED = 'Already filled in by the template. Do not change it.'
+const BATCH_COLUMNS = [
+  { key: 'trade', header: 'Trade', format: 'already filled', width: 30, required: true, note: FILLED, fill: batch => batch.trade_name },
+  { key: 'unit', header: 'Unit', format: 'already filled', width: 22, required: true, note: FILLED, fill: batch => `Unit ${batch.unit_number}` },
+  { key: 'shift', header: 'Shift', format: 'already filled', width: 22, required: true, note: FILLED, fill: batch => batch.shift_name },
+  { key: 'session_code', header: 'Session Code', format: 'already filled', width: 30, required: true, note: FILLED, fill: batch => batch.dgt_session_code },
 ]
-const withTrade = columns => columns.flatMap(column => column.key === BATCH ? [...FROM_BATCH, { ...column, fill: batch => batch.batch_code }] : [column])
+/** The columns as they stand in the file: the place of the batch code is taken by the four that name the batch. */
+export const fileColumns = columns => columns.flatMap(column => column.key === 'batch_code' ? BATCH_COLUMNS : [column])
 export const tradeText = batch => `${batch.trade_name} · Unit ${batch.unit_number} · ${batch.shift_name}`
+
+const plain = value => String(value ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
+/** The code of the one batch a row names, or else its words, which the server answers with "was not found". */
+function batchCode(row, batches) {
+  const found = batches.filter(batch => BATCH_COLUMNS.every(column => plain(column.fill(batch)) === plain(row[column.key])))
+  return found.length === 1 ? found[0].batch_code : BATCH_COLUMNS.map(column => plain(row[column.key]) || `(${column.header} blank)`).join(', ')
+}
 const MAX_BYTES = 5 * 1024 * 1024
 
 const escapeXml = value => String(value).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
@@ -30,10 +39,9 @@ const letter = index => (index > 25 ? letter(Math.floor(index / 26) - 1) : '') +
 
 const heading = column => `${column.header}${column.format ? ` (${column.format})` : ''}${column.required ? ' *' : ''}`
 
-/** @param {{batch_code: string, trade_name: string}[]} seats the batch of each row of the template */
-export async function admissionTemplate(fileColumns, seats, sheetName) {
+/** @param {object[]} seats the batch of each row of the template */
+export async function admissionTemplate(columns, seats, sheetName) {
   const { zipSync, strToU8 } = await import('fflate')
-  const columns = withTrade(fileColumns)
   // Style 1 is Text, so Excel keeps a long PRN and a leading zero as typed; style 2 is the same for the headings, in bold.
   const row = (values, number, style) => `<row r="${number}">${values.map((value, index) => value
     ? `<c r="${letter(index)}${number}" s="${style}" t="inlineStr"><is><t>${escapeXml(value)}</t></is></c>`
@@ -94,7 +102,7 @@ function numberText(raw, isDate) {
 }
 
 /** The filled rows of the first sheet, each with its Excel row number. Rows of unused seats are left out. */
-export async function readAdmissionFile(file, fileColumns) {
+export async function readAdmissionFile(file, expected, batches) {
   if (file.size > MAX_BYTES) throw new Error('The file is larger than 5 MB. Upload only the filled template.')
   const { unzipSync, strFromU8 } = await import('fflate')
   let parts
@@ -132,16 +140,16 @@ export async function readAdmissionFile(file, fileColumns) {
     const cells = elements(row, 'c').map((cell, index) => [cell.getAttribute('r') ? columnIndex(cell.getAttribute('r')) : index, cell])
     if (!columns) {
       const headers = cells.map(([index, cell]) => [index, cellText(cell).replace(/[(*].*$/, '').trim().toLowerCase()])
-      const found = new Map(headers.map(([index, header]) => [index, fileColumns.find(column => column.header.toLowerCase() === header)]).filter(([, column]) => column))
+      const found = new Map(headers.map(([index, header]) => [index, expected.find(column => column.header.toLowerCase() === header)]).filter(([, column]) => column))
       if (!found.size) return
-      const missing = fileColumns.filter(column => column.required && ![...found.values()].includes(column)).map(column => column.header)
+      const missing = expected.filter(column => column.required && ![...found.values()].includes(column)).map(column => column.header)
       if (missing.length) throw new Error(`Column missing in the file: ${missing.join(', ')}. Use the downloaded template without changing its headings.`)
       columns = found
       return
     }
     const values = Object.fromEntries(cells.filter(([index]) => columns.has(index)).map(([index, cell]) => [columns.get(index).key, cellText(cell, columns.get(index).format === 'DD/MM/YYYY')]))
-    if (fileColumns.some(column => column.key !== BATCH && values[column.key])) {
-      rows.push({ row: Number(row.getAttribute('r')) || position + 1, ...values })
+    if (expected.some(column => !column.fill && values[column.key])) {
+      rows.push({ row: Number(row.getAttribute('r')) || position + 1, ...values, batch_code: batchCode(values, batches) })
     }
   })
   if (!columns) throw new Error('The headings were not found in the first sheet. Use the downloaded template.')
