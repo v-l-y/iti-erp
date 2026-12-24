@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
 import { blankCount, fillBlanks, suggestions, whatsappTemplate } from '../lib/messageTypes'
+import { vReveal } from '../lib/reveal'
 
 // The messages staff choose from in Send message. Email needs only the text; SMS and WhatsApp also need their approval.
 const props = defineProps({
@@ -142,7 +143,7 @@ function remove() {
         <label for="type-test">Your mobile number for the test {{ tests.join(' and ') }}</label>
         <InputText id="type-test" v-model="form.test_mobile" inputmode="numeric" maxlength="10" fluid />
       </div>
-      <Message v-if="error" severity="error" class="error-notice" :closable="false">{{ error }}</Message>
+      <div v-if="error" v-reveal><Message severity="error" class="error-notice" :closable="false">{{ error }}</Message></div>
       <div class="flex flex-wrap justify-content-end gap-2">
         <Button v-if="form.id" :label="removing ? 'Press again to delete' : 'Delete'" icon="pi pi-trash" severity="danger" text type="button" class="mr-auto" :disabled="saving" @click="remove" />
         <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />

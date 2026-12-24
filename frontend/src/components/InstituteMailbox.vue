@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
 import ReminderWay from './ReminderWay.vue'
+import { vReveal } from '../lib/reveal'
 
 // The college's own mailbox: fee reminders and other messages are sent from it. The saved password never comes back to the screen.
 const props = defineProps({ instituteId: { type: [Number, String], required: true }, suggested: { type: String, default: '' } })
@@ -104,7 +105,7 @@ async function save() {
         <InputText id="mailbox-password" v-model="form.password" type="password" autocomplete="new-password" fluid />
         <small v-if="form.service === 'gmail'" class="text-color-secondary">Not the normal Gmail password. Turn on 2-Step Verification, then create one at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>.</small>
       </div>
-      <Message v-if="error" severity="error" class="error-notice" :closable="false">{{ error }}</Message>
+      <div v-if="error" v-reveal><Message severity="error" class="error-notice" :closable="false">{{ error }}</Message></div>
       <div class="flex justify-content-end gap-2">
         <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
         <Button label="Test and save" icon="pi pi-send" type="submit" :loading="saving" :disabled="saving" />

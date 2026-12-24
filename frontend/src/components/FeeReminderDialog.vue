@@ -7,6 +7,7 @@ import { codeLabel, sessionLabel } from '../lib/labels'
 import { fillMessage, mailLink, smsLink, whatsappLink } from '../lib/feeReminder'
 import ConfirmSend from './ConfirmSend.vue'
 import MessageHistory from './MessageHistory.vue'
+import { vReveal } from '../lib/reveal'
 
 // Lists everyone who owes fees and what was sent to them today; nothing leaves the college account without a confirmation.
 const visible = defineModel('visible', { type: Boolean, default: false })
@@ -150,9 +151,9 @@ watch(visible, open => {
 <template>
   <Dialog v-model:visible="visible" modal header="Fee reminder" :closable="sending === null" :close-on-escape="!historyOpen && !confirming && !menuOpen" :style="{ width: 'min(1100px, 95vw)' }">
     <p class="mt-0 hidden md:block">Everyone who owes fees is listed. Use Send in a row for one trainee, or choose a session and a trade for bulk. Nothing is sent by itself. A message from your own app is not recorded here.</p>
-    <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
+    <div v-if="error" v-reveal><Message severity="error" :closable="false">{{ error }}</Message></div>
     <Message v-if="!loading && !error && missing.length" class="mb-2" severity="warn" :closable="false">Not set up yet: {{ missing.map(way => `College ${way.label}`).join(', ') }}. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} in Send message → Settings.</Message>
-    <Message v-if="sent !== null" class="mb-2" severity="success" :closable="false">{{ sent }}</Message>
+    <div v-if="sent !== null" v-reveal><Message class="mb-2" severity="success" :closable="false">{{ sent }}</Message></div>
     <div class="flex flex-wrap align-items-end gap-2 md:gap-3 mb-3">
       <div class="flex flex-column gap-1 flex-1 md:flex-none" style="min-width: 8rem">
         <label for="reminder-session">Session</label>

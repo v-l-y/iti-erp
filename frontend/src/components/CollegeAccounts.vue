@@ -5,6 +5,7 @@ import { fillMessage } from '../lib/feeReminder'
 import { focusLostToError } from '../lib/focus'
 import InstituteMailbox from './InstituteMailbox.vue'
 import MessageSenders from './MessageSenders.vue'
+import { vReveal } from '../lib/reveal'
 
 // The college's own email, WhatsApp and SMS accounts, each with the fee reminder it sends. The message here is used by email and by messages from the staff member's own app.
 const props = defineProps({
@@ -80,7 +81,7 @@ async function save() {
         <div class="text-color-secondary text-sm mb-1">Example</div>
         <div class="surface-100 border-round p-2" style="white-space: pre-line">{{ example(draft) }}</div>
       </div>
-      <Message v-if="error" severity="error" class="error-notice" :closable="false">{{ error }}</Message>
+      <div v-if="error" v-reveal><Message severity="error" class="error-notice" :closable="false">{{ error }}</Message></div>
       <div class="flex flex-wrap justify-content-end gap-2">
         <Button label="Use standard text" severity="secondary" text type="button" class="mr-auto" :disabled="saving" @click="draft = wording.default_message" />
         <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />

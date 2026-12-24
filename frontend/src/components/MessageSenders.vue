@@ -4,6 +4,7 @@ import { apiGet, apiMutate } from '../lib/api'
 import { approvedReminder } from '../lib/feeReminder'
 import { focusLostToError } from '../lib/focus'
 import ReminderWay from './ReminderWay.vue'
+import { vReveal } from '../lib/reveal'
 
 // The college's own SMS or WhatsApp account. It carries fee reminders and the messages of Send message. A saved key never comes back to the screen.
 const props = defineProps({
@@ -110,7 +111,7 @@ async function save() {
         <label for="sender-test">Your mobile number for the test message</label>
         <InputText id="sender-test" v-model="form.test_mobile" inputmode="numeric" maxlength="10" autocomplete="off" fluid />
       </div>
-      <Message v-if="error" severity="error" class="error-notice" :closable="false">{{ error }}</Message>
+      <div v-if="error" v-reveal><Message severity="error" class="error-notice" :closable="false">{{ error }}</Message></div>
       <div class="flex justify-content-end gap-2">
         <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
         <Button label="Test and save" icon="pi pi-send" type="submit" :loading="saving" :disabled="saving" />

@@ -102,7 +102,7 @@ onMounted(load)
       <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :loading="loading" @click="load" />
     </div>
     <DataTable :value="shown" :loading="loading" data-key="id" size="small" scrollable paginator :rows="25" :always-show-paginator="false">
-      <template #empty>{{ loading ? 'Loading…' : error ? 'The history could not be loaded.' : 'No message found.' }}</template>
+      <template #empty>{{ loading ? 'Loading…' : error ? 'The history could not be loaded.' : from && to && from > to ? 'The From date is after the To date.' : 'No message found.' }}</template>
       <Column header="To"><template #body="{ data }"><div>{{ data.recipient_name || '—' }}</div><small class="text-color-secondary">{{ data.recipient }}</small></template></Column>
       <Column header="Status">
         <template #body="{ data }">
