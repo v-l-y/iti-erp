@@ -50,6 +50,7 @@ final class ModuleController
     {
         return (new BulkOperationsApi($db, $request))->bulkRoutes($request->method, $request->path, $session)
             || (new BulkAdmissionImportApi($db, $request))->admissionImportRoutes($request->method, $request->path, $session)
+            || (new OldAdmissionImportApi($db, $request))->oldAdmissionRoutes($request->method, $request->path, $session)
             || (new BulkFeeOperationsApi($db, $request))->feeOperationRoutes($request->method, $request->path, $session);
     }
 }

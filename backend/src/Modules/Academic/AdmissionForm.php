@@ -14,7 +14,7 @@ final class AdmissionForm
     public static function legacyFillFields(array $stored, array $student): array
     {
         $fields = [];
-        foreach ([self::AADHAAR_STUDENT_FIELDS, self::BASELINE_STUDENT_FIELDS, self::STATE_STUDENT_FIELDS, self::FORM_V2_STUDENT_FIELDS, self::APAAR_FORM_FIELDS] as $group) {
+        foreach ([self::OLD_RECORD_STUDENT_FIELDS, self::AADHAAR_STUDENT_FIELDS, self::BASELINE_STUDENT_FIELDS, self::STATE_STUDENT_FIELDS, self::FORM_V2_STUDENT_FIELDS, self::APAAR_FORM_FIELDS] as $group) {
             foreach ($group as $field) {
                 if (array_key_exists($field, $student) && ($stored[$field] ?? null) === null) $fields[] = $field;
             }
@@ -515,6 +515,9 @@ final class AdmissionForm
     }
 
     private const STATE_CATEGORIES = ['UR', 'EWS', 'BC', 'EBC', 'RCG', 'SC', 'ST'];
+
+    /** Details an old admission upload leaves empty (24 December 2026); every form application has them. */
+    private const OLD_RECORD_STUDENT_FIELDS = ['gender', 'date_of_birth', 'mother_name', 'category', 'highest_qualification', 'has_disability', 'economically_weaker_section'];
 
     /** Bihar reservation fields (5 December 2026); a trainee recorded earlier has them empty and gets them filled in. */
     private const STATE_STUDENT_FIELDS = ['state_reservation_category', 'bihar_domicile'];

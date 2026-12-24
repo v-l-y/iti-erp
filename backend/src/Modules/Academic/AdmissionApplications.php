@@ -270,7 +270,7 @@ final class AdmissionApplications extends ApiModule
         $pdo->beginTransaction();
         try {
             $query = $pdo->prepare(
-                'SELECT a.admission_status, a.application_number, a.student_id, a.batch_id, a.admitted_on, a.portal_status, a.prn, g.is_dst_affiliated,
+                'SELECT a.admission_status, a.application_number, a.student_id, a.batch_id, a.admitted_on, a.portal_status, a.prn, a.old_record, g.is_dst_affiliated,
                         a.eligibility_qualification_id, a.eligibility_verified_by, a.eligibility_verified_on,
                         a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_place, a.declared_on,
                         (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
@@ -304,8 +304,10 @@ final class AdmissionApplications extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('ENROLLMENT_ENDED', 'The enrollment of this admission is withdrawn or cancelled; its admission can no longer be edited.', 409);
             }
-            if ($current['prn'] !== null
-                || !in_array($current['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true)) {
+            // An old admission stays open, also after SIDH verification, until its awaited details are complete.
+            $detailsAwaited = (int) $current['old_record'] === 1 && $this->detailsAwaited($instituteId, $admissionId);
+            if (!$detailsAwaited && ($current['prn'] !== null
+                || !in_array($current['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true))) {
                 $pdo->rollBack();
                 ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'This admission is locked after the DET upload. Resolve corrections through Bihar DET or SIDH; only an official SENT_BACK reopens local editing.', 409);
             }
@@ -466,6 +468,14 @@ final class AdmissionApplications extends ApiModule
         }
 
         ApiResponse::json(['ok' => true, 'admission_status' => $isApprovedEdit ? 'APPROVED' : 'PENDING']);
+    }
+
+    private function detailsAwaited(int $instituteId, int $admissionId): bool
+    {
+        $query = $this->db->prepare('SELECT ' . AdmissionPortal::pendingDetailsSql() . ' FROM admissions a
+             JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.id = ? AND a.institute_id = ?');
+        $query->execute([$admissionId, $instituteId]);
+        return (int) $query->fetchColumn() > 0;
     }
 
     /** The declaration keeps its date while the answer, declarant and place stay the same. */

@@ -37,7 +37,7 @@ final class AdmissionReview extends ApiModule
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on, a.trainee_type, a.admission_status,
                     a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
-                    a.verification_status, a.prn, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
+                    a.verification_status, a.prn, a.old_record, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
                     (st.user_id IS NOT NULL) AS has_user_login,
                     EXISTS (SELECT 1 FROM users login_user WHERE login_user.id = st.user_id AND login_user.status = 'INVITED') AS login_pending,
                     EXISTS (SELECT 1 FROM student_qualifications q
@@ -83,7 +83,7 @@ final class AdmissionReview extends ApiModule
                     (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                     a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
-                    a.verification_status, a.prn, a.decision_on, a.decision_note,
+                    a.verification_status, a.prn, a.old_record, a.decision_on, a.decision_note,
                     a.application_number, a.admission_undertaking, a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_on,
                     eq.qualification_level AS eligibility_qualification, eq.subject_basis AS eligibility_subject_basis,
                     a.eligibility_verified_on, verifier.username AS eligibility_verified_by,
@@ -330,7 +330,7 @@ final class AdmissionReview extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $row = $pdo->prepare('SELECT a.student_id, a.admission_status, a.portal_status, a.prn, st.email FROM admissions a
+            $row = $pdo->prepare('SELECT a.student_id, a.admission_status, a.portal_status, a.prn, a.old_record, st.email FROM admissions a
                 JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
             $row->execute([$instituteId, $admissionId]);
             $admission = $row->fetch();
@@ -339,7 +339,8 @@ final class AdmissionReview extends ApiModule
                 ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
             }
             // The email is an upload field: it can be added only before the first DET upload / PRN lock.
-            if ($admission['prn'] !== null || !in_array($admission['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true)) {
+            // An old admission was uploaded before it was entered here, so its email may come later.
+            if (!(int) $admission['old_record'] && ($admission['prn'] !== null || !in_array($admission['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true))) {
                 $pdo->rollBack();
                 ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'An email can be added only before the DET upload. Resolve it through Bihar DET or SIDH.', 409);
             }

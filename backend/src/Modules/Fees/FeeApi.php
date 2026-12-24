@@ -489,19 +489,26 @@ final class FeeApi extends ApiModule
      */
     public static function structureForEnrollment(PDO $pdo, int $instituteId, int $enrollmentId, ?string $admissionDate = null): ?int
     {
+        $admission = $pdo->prepare('SELECT a.batch_id, a.admitted_on FROM enrollments e
+             JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id WHERE e.id = ? AND e.institute_id = ?');
+        $admission->execute([$enrollmentId, $instituteId]);
+        $row = $admission->fetch();
+        return $row ? self::structureForBatch($pdo, $instituteId, (int) $row['batch_id'], $admissionDate ?? $row['admitted_on']) : null;
+    }
+
+    /** The same rule for a batch and an admission date, before an enrollment exists. */
+    public static function structureForBatch(PDO $pdo, int $instituteId, int $batchId, string $admissionDate): ?int
+    {
         $stmt = $pdo->prepare(
-            "SELECT f.id FROM enrollments e
-             JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
-             JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+            "SELECT f.id FROM batches b
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
-             JOIN fee_structures f ON f.institute_id = e.institute_id AND f.cts_trade_id = u.cts_trade_id
-             WHERE e.id = ? AND e.institute_id = ? AND f.status IN ('ACTIVE', 'INACTIVE') AND f.activated_at IS NOT NULL
-               AND f.effective_from <= COALESCE(CAST(? AS DATE), a.admitted_on)
-               AND (f.effective_to IS NULL OR f.effective_to >= COALESCE(CAST(? AS DATE), a.admitted_on))
+             JOIN fee_structures f ON f.institute_id = b.institute_id AND f.cts_trade_id = u.cts_trade_id
+             WHERE b.id = ? AND b.institute_id = ? AND f.status IN ('ACTIVE', 'INACTIVE') AND f.activated_at IS NOT NULL
+               AND f.effective_from <= ? AND (f.effective_to IS NULL OR f.effective_to >= ?)
              ORDER BY f.effective_from DESC, f.version_no DESC, f.id DESC LIMIT 1"
         );
-        $stmt->execute([$enrollmentId, $instituteId, $admissionDate, $admissionDate]);
+        $stmt->execute([$batchId, $instituteId, $admissionDate, $admissionDate]);
         $id = $stmt->fetchColumn();
         return $id === false ? null : (int) $id;
     }

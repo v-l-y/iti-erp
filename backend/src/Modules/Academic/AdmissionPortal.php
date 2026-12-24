@@ -4,11 +4,10 @@ declare(strict_types=1);
 /** Official portal stage of an approved admission (DET upload, SIDH verification, sent back) and its awaited details. */
 final class AdmissionPortal extends ApiModule
 {
-    /** SQL condition: the application can still be edited, so its missing details are actionable. */
+    /** SQL condition: the application can still be edited (an old admission: also after verification), so its missing details are actionable. */
     public static function pendingDetailsLiveSql(): string
     {
-        return "a.prn IS NULL
-            AND a.portal_status IN ('NOT_TRACKED','SENT_BACK')
+        return "(a.old_record = 1 OR (a.prn IS NULL AND a.portal_status IN ('NOT_TRACKED','SENT_BACK')))
             AND a.admission_status IN ('PENDING','CORRECTION_REQUIRED','APPROVED')
             AND NOT EXISTS (SELECT 1 FROM enrollments live_e WHERE live_e.institute_id = a.institute_id
                             AND live_e.admission_id = a.id AND live_e.status IN ('WITHDRAWN','CANCELLED'))";
@@ -21,7 +20,10 @@ final class AdmissionPortal extends ApiModule
     public static function pendingDetailsSql(): string
     {
         $part = static fn(string $condition): string => "(CASE WHEN {$condition} THEN 1 ELSE 0 END)";
+        $old = static fn(string $column): string => $part("a.old_record = 1 AND {$column} IS NULL");
         return implode(' + ', [
+            ...array_map($old, ['st.date_of_birth', 'st.gender', 'st.mother_name', 'st.category', 'st.economically_weaker_section',
+                'st.has_disability', 'st.alternate_mobile', 'a.eligibility_qualification_id']),
             $part("st.email IS NULL OR TRIM(st.email) = ''"),
             $part('st.uid_hash IS NULL AND COALESCE(st.aadhaar_not_available, 0) = 0'),
             $part("st.nationality IS NULL OR TRIM(st.nationality) = ''"),
@@ -82,7 +84,7 @@ final class AdmissionPortal extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, st.email,
+            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, a.old_record, st.email,
                     st.uid_last4, st.aadhaar_not_available, st.nationality, st.state_reservation_category, st.economically_weaker_section, st.bihar_domicile,
                     st.perm_address_line, st.perm_village_city, st.perm_post_office, st.perm_police_station, st.perm_district, st.perm_state, st.perm_pin_code,
                     st.has_disability, st.pwd_category, st.pwd_percentage, st.udid_number,
@@ -111,7 +113,8 @@ final class AdmissionPortal extends ApiModule
                     $decision['fields'] === [] ? [] : ['fields' => $decision['fields']]);
             }
             // The application cannot be edited after the DET / SIDH upload, so every awaited detail is completed first.
-            if (in_array($status, AdmissionPortalPolicy::REQUIRES_UNDERTAKINGS, true)) {
+            // An old admission stays open for its details, so they do not hold back its official numbers.
+            if (!(int) $admission['old_record'] && in_array($status, AdmissionPortalPolicy::REQUIRES_UNDERTAKINGS, true)) {
                 $pending = self::pendingDetailLabels($admission);
                 if ($pending !== []) {
                     $pdo->rollBack();
