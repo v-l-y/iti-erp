@@ -43,13 +43,14 @@ const choices = (id, label) => [...new Map(rows.value.map(row => [row[id], { val
 const sessions = computed(() => choices('academic_session_id', 'session_year').map(item => ({ ...item, label: sessionLabel(item.label) })))
 const trades = computed(() => choices('cts_trade_id', 'trade_name'))
 const shown = computed(() => rows.value.filter(row => (!sessionId.value || row.academic_session_id === sessionId.value) && (!tradeId.value || row.cts_trade_id === tradeId.value)))
-const filled = computed(() => type.value ? values.value.every(value => value.trim()) : Boolean(own.value.trim() && subject.value.trim()))
+const filled = computed(() => type.value ? values.value.every(value => value.trim()) : Boolean(own.value.trim()))
 const text = name => type.value
   ? fillBlanks(type.value.message, values.value.map(value => value.trim() === '{name}' ? name : value.trim()))
   : own.value.trim().replaceAll('{name}', name)
 const title = computed(() => type.value ? type.value.title : subject.value.trim())
 /** Why the college cannot send this message by `way`, or ''. */
 function blocked(way) {
+  if (!way.approval && !type.value && own.value.trim() && !subject.value.trim()) return 'write the subject.'
   if (way.approval && !type.value) return `your own text can go by the college ${way.label} only after approval. Choose a saved message, or send it to one trainee from your own app.`
   if (way.approval && !type.value[way.approval]) return `this message has no ${way.label} approval yet. The Principal adds it in Settings.`
   if (!channels.value[way.channel]) return `the college ${way.label} is not set up. The Principal adds it in Settings.`
@@ -61,7 +62,7 @@ const off = computed(() => ways.map(way => ({ ...way, reason: blocked(way) })).f
 const receivers = way => way.channel === 'EMAIL' ? shown.value.filter(row => row.email) : shown.value
 const bulkHint = computed(() => {
   if (!can('messages.bulk')) return 'You can send to one trainee. The Principal gives the permission for bulk.'
-  if (!filled.value) return type.value ? 'Fill in the blanks of the message.' : 'Write the subject and the message.'
+  if (!filled.value) return type.value ? 'Fill in the blanks of the message.' : 'Write the message.'
   return sessionId.value && tradeId.value ? '' : 'Choose session and trade for bulk.'
 })
 const withoutEmail = computed(() => shown.value.filter(row => !row.email).length)
@@ -75,7 +76,7 @@ function openMenu(event, row) {
   menuItems.value = [
     ...(college.length ? [{ label: 'From the college', items: college.map(way => ({ label: `College ${way.label}`, icon: way.icon, command: () => askOne(way, row) })) }] : []),
     { label: 'From your own app', items: [
-      ...(row.email ? [{ label: 'My email app', icon: 'pi pi-envelope', url: mailTo(row.email, `${session.activeInstitute.official_name}: ${title.value}`, message), target: '_blank' }] : []),
+      ...(row.email ? [{ label: 'My email app', icon: 'pi pi-envelope', url: mailTo(row.email, [session.activeInstitute.official_name, title.value].filter(Boolean).join(': '), message), target: '_blank' }] : []),
       { label: 'My WhatsApp', icon: 'pi pi-whatsapp', url: whatsappTo(row.mobile_number, message), target: '_blank' },
       { label: 'My phone SMS (on a phone)', icon: 'pi pi-comment', url: smsTo(row.mobile_number, message) },
     ] },
@@ -213,7 +214,7 @@ async function send({ channel, enrollmentId }) {
           <Column header="Send to one">
             <template #body="{ data }">
               <Button v-if="filled" label="Send" icon="pi pi-send" size="small" severity="secondary" outlined aria-haspopup="true" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.enrollment_id" :disabled="sending !== null" @click="openMenu($event, data)" />
-              <small v-else class="text-color-secondary">{{ type ? 'Fill in the blanks first' : 'Write the subject and message first' }}</small>
+              <small v-else class="text-color-secondary">{{ type ? 'Fill in the blanks first' : 'Write the message first' }}</small>
             </template>
           </Column>
         </DataTable>
