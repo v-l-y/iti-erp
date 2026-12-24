@@ -6,8 +6,7 @@ import { session, can } from '../lib/session'
 import { codeLabel } from '../lib/labels'
 import { formatIst, rupee } from '../lib/datetime'
 import BulkFeeRows from '../components/BulkFeeRows.vue'
-import OldAdmissionImport from '../components/OldAdmissionImport.vue'
-import { admissionBlockReason } from '../lib/seats'
+import AdmissionFileImport from '../components/AdmissionFileImport.vue'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
@@ -27,18 +26,11 @@ const itemsError = ref('')
 // Import Admissions
 const importKind = ref('new')
 const importKinds = [
-  { id: 'new', label: 'New Admissions (CSV)' },
+  { id: 'new', label: 'New Admissions (Excel)' },
   { id: 'old', label: 'Old Admissions (Excel)' },
 ]
-const importForm = ref({ csv_content: '', batch_id: '' })
 const importColumns = ref([])
-const importFileName = ref('')
 const importBatchOptions = ref([])
-// As in Old Admissions: only batches that can take a trainee now.
-const openBatches = computed(() => importBatchOptions.value.filter(batch => !admissionBlockReason(batch)))
-const hiddenBatches = computed(() => importBatchOptions.value.length - openBatches.value.length)
-const importLoading = ref(false)
-const importResult = ref(null)
 const importReady = ref(false)
 const importLoadError = ref('')
 
@@ -112,36 +104,6 @@ async function loadImport() {
   }
 }
 
-function downloadTemplate() {
-  // The byte order mark makes Excel read and save the file as UTF-8.
-  const blob = new Blob(['\ufeff' + importColumns.value.map(column => column.name).join(',') + '\r\n'], { type: 'text/csv;charset=utf-8' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = 'admission-import-template.csv'
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-}
-
-async function readImportFile(event) {
-  const file = event.target.files?.[0]
-  if (!file) return
-  importForm.value.csv_content = await file.text()
-  importFileName.value = file.name
-  event.target.value = ''
-}
-
-async function processImport() {
-  if (previewMode.value) return
-  const id = importResult.value.id
-  if (!await processOperation(id)) return
-  importResult.value = null
-  // Show the processed operation in the unfiltered History list, as processQueued() does.
-  historyFilters.value = { type: '', status: '' }
-  showHistory()
-  if (canAny(['admission.view', 'fees.view'])) await loadOperations()
-  if (canReadOperation({ operation_type: 'ADMISSION_IMPORT' })) await loadOperationItems(id)
-}
-
 async function loadOperationItems(operationId) {
   try {
     itemsLoading.value = true
@@ -153,36 +115,6 @@ async function loadOperationItems(operationId) {
     itemsError.value = e.message || 'Failed to load operation items'
   } finally {
     itemsLoading.value = false
-  }
-}
-
-async function submitImport() {
-  if (previewMode.value) return
-  if (!importForm.value.csv_content.trim()) {
-    error.value = 'Choose the CSV file or paste its text.'
-    return
-  }
-  if (!importForm.value.batch_id) {
-    error.value = 'Choose the batch.'
-    return
-  }
-  try {
-    importLoading.value = true
-    error.value = ''
-    success.value = ''
-    const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/admissions/import`, {
-      csv_content: importForm.value.csv_content,
-      batch_id: Number(importForm.value.batch_id),
-    })
-    importResult.value = res
-    success.value = `File accepted: ${res.total_records} trainee(s) read. Press "Save applications" to check and save them.`
-    importForm.value = { csv_content: '', batch_id: '' }
-    importFileName.value = ''
-    if (canAny(['admission.view', 'fees.view'])) await loadOperations()
-  } catch (e) {
-    error.value = e.message || 'Import failed'
-  } finally {
-    importLoading.value = false
   }
 }
 
@@ -217,7 +149,7 @@ async function processQueued(operationId) {
   await showInHistory(operationId)
 }
 
-// An old admission file is saved in one step, so only its result is shown.
+// An admission file is saved in one step, so only its result is shown.
 async function showSavedFile(operationId, count) {
   error.value = ''
   success.value = `All ${count} trainee(s) of the file are saved.`
@@ -278,60 +210,7 @@ onMounted(() => {
     <!-- Import Admissions Tab -->
     <div v-if="activeTab === 'import'" class="flex flex-column gap-3">
       <SectionTabs v-model="importKind" :tabs="importKinds" label="Admissions to import" />
-      <OldAdmissionImport v-if="importKind === 'old'" :batches="importBatchOptions" :ready="importReady" :load-error="importLoadError" :disabled="previewMode" :saved="showSavedFile" @reload="loadImport" />
-      <Card v-if="importKind === 'new'">
-        <template #title>Import Admissions from CSV</template>
-        <template #content>
-          <p class="mt-0 text-color-secondary">Download the template, fill one trainee per row and upload it. Every row is checked by the same rules as the admission form. Correct rows are saved as pending applications; a row with a mistake is not saved and its reason is shown. Correct those rows and upload only them again.</p>
-          <div class="flex flex-wrap gap-2 mb-3">
-            <Button label="Download template" icon="pi pi-download" severity="secondary" :disabled="!importColumns.length" @click="downloadTemplate" />
-          </div>
-          <LoadError v-if="importLoadError" class="mb-3" :message="importLoadError" @retry="loadImport" />
-          <details v-if="importReady" class="mb-3">
-            <summary class="cursor-pointer font-semibold">Columns and how to fill them ({{ importColumns.length }})</summary>
-            <p class="text-color-secondary text-sm">Correspondence address is saved as the permanent address. Bank details, APAAR ID and more qualifications are added later through Edit.</p>
-            <DataTable :value="importColumns" scroll-height="320px" :paginator="false">
-              <Column field="name" header="Column" />
-              <Column field="required" header="Required"><template #body="{ data }">{{ data.required ? 'Yes' : 'As needed' }}</template></Column>
-              <Column field="note" header="What to enter" />
-            </DataTable>
-          </details>
-          <div class="flex flex-column gap-3">
-            <div class="flex flex-column gap-2">
-              <label id="import-batch-label">Batch <span class="text-red-500">*</span></label>
-              <Select v-model="importForm.batch_id" aria-labelledby="import-batch-label" :options="openBatches" option-label="batch_code" option-value="id" :placeholder="importReady || importLoadError ? 'Select a batch with open admission' : 'Loading…'" :empty-message="importReady ? (hiddenBatches ? 'No batch has open admission and a free seat.' : 'No active batch yet. Create it on the Batch page.') : importLoadError ? 'The batches could not be loaded.' : 'Loading…'" filter fluid>
-                <template #option="{ option }">{{ option.batch_code }} - {{ option.trade_name }} - Unit {{ option.unit_number }} - {{ option.shift_name }} · seats filled {{ option.occupied_seats }}/{{ option.seat_capacity }}</template>
-                <template #value="{ value, placeholder }">
-                  <span v-if="value">{{ importBatchOptions.find(b => b.id === value)?.batch_code || value }}</span>
-                  <span v-else class="text-color-secondary">{{ placeholder }}</span>
-                </template>
-              </Select>
-              <small v-if="importReady && hiddenBatches" class="text-color-secondary">{{ hiddenBatches }} batch(es) not shown: admission is closed or all seats are filled.</small>
-            </div>
-            <div class="flex flex-column gap-2">
-              <label for="import-file">CSV file <span class="text-red-500">*</span></label>
-              <input id="import-file" type="file" accept=".csv,text/csv" @change="readImportFile" />
-              <small class="text-color-secondary">{{ importFileName ? `Selected: ${importFileName}` : 'In Excel, save as "CSV UTF-8". Format the mobile and Aadhaar columns as Text first.' }}</small>
-            </div>
-            <div class="flex flex-column gap-2">
-              <label for="import-text">Or paste the CSV, with the column names in the first row</label>
-              <Textarea id="import-text" v-model="importForm.csv_content" rows="6" class="font-mono" />
-            </div>
-            <div>
-              <Button label="Upload" icon="pi pi-upload" :loading="importLoading" :disabled="previewMode" @click="submitImport" />
-            </div>
-          </div>
-        </template>
-      </Card>
-
-      <Card v-if="importKind === 'new' && importResult">
-        <template #content>
-          <strong>{{ importResult.total_records }} trainee(s) ready to be checked and saved</strong>
-          <div class="mt-3">
-            <Button label="Save applications" icon="pi pi-check" :loading="loading" :disabled="previewMode" @click="processImport" />
-          </div>
-        </template>
-      </Card>
+      <AdmissionFileImport :key="importKind" :kind="importKind" :new-columns="importColumns" :batches="importBatchOptions" :ready="importReady" :load-error="importLoadError" :disabled="previewMode" :saved="showSavedFile" @reload="loadImport" />
     </div>
 
     <!-- One entry list per tab, so a refund is never sent as a waiver. -->

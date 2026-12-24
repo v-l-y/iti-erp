@@ -402,20 +402,22 @@ test.describe('Bulk Operations', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
-  test('New admissions offer only batches with open admission and a free seat', async ({ page }) => {
+  test('New and old admissions share one screen and offer only batches with open admission and a free seat', async ({ page }) => {
     await loginAsPrincipal(page);
-    await page.route('**/api/institutes/*/batches', async route => {
-      const response = await route.fetch();
-      const body = await response.json();
-      const open = body.data.find(batch => batch.status === 'ACTIVE' && batch.admission_status === 'Open');
-      body.data = [open, { ...open, id: 900001, batch_code: 'FULL-BATCH', occupied_seats: open.seat_capacity }, { ...open, id: 900002, batch_code: 'CLOSED-BATCH', admission_end_date: '2020-01-01' }];
-      await route.fulfill({ response, json: body });
-    });
+    const open = { id: 900000, batch_code: 'OPEN-BATCH', status: 'ACTIVE', trade_name: 'Fitter', unit_number: 1, shift_name: 'Shift 1', shift_number: 1, seat_capacity: 20, occupied_seats: 6,
+      affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', unit_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I' };
+    await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [open, { ...open, id: 900001, batch_code: 'FULL-BATCH', occupied_seats: 20 },
+      { ...open, id: 900002, batch_code: 'CLOSED-BATCH', admission_end_date: '2020-01-01' }] } }));
     await page.goto('/app/bulk-operations');
-    await expect(page.getByText('2 batch(es) not shown')).toBeVisible();
-    await page.getByRole('combobox', { name: 'Batch' }).click();
-    await expect(page.getByRole('option')).toHaveCount(1);
-    await expect(page.getByRole('option')).toContainText(/seats filled \d+\/\d+/);
+    for (const [tab, count] of [['New Admissions (Excel)', 94], ['Old Admissions (Excel)', 9]]) {
+      await page.getByRole('tab', { name: tab }).click();
+      await expect(page.getByText('2 batch(es) not shown')).toBeVisible();
+      await expect(page.getByRole('checkbox', { name: /^Use / })).toHaveCount(1);
+      await expect(page.getByRole('row', { name: 'OPEN-BATCH Fitter · Unit 1 · Shift 1 6/20' })).toBeVisible();
+      await expect(page.getByText(`Columns and how to fill them (${count})`)).toBeVisible();
+      await page.getByRole('button', { name: 'Upload', exact: true }).click();
+      await expect(page.getByText('Choose the filled Excel file.')).toBeVisible();
+    }
   });
 
   test('Old admission file is read and checked before anything is saved', async ({ page }) => {

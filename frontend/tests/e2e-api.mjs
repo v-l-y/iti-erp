@@ -2022,6 +2022,53 @@ async function testOldAdmissions() {
   cli('update', String(intake.id), intake.admission_start_date, intake.admission_end_date, intake.training_start_date, intake.training_period_end_date, intake.source_order_reference, 'E2E: restore the closing date');
 }
 
+// New admissions from one Excel file: every row goes through the rules of the admission form, and the whole file is saved
+// as pending applications, or nothing is (owner decision, 25 December 2026).
+async function testNewAdmissionFile() {
+  console.log('\n=== NEW ADMISSION FILE ===');
+  const base = `/api/institutes/${instituteId}`;
+  const read = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
+  // An Administrator enters new admissions; only the approval is the Principal's.
+  const send = (path, body = {}) => withCsrf(adminSession.cookie, adminSession.csrf, `${base}${path}`, body);
+  const columns = (await read('/bulk/admissions/columns')).data;
+  assert(columns.slice(0, 14).every(column => column.required) && columns[14].name === 'batch_code' && columns.slice(15).every(column => !column.required)
+    && new Set(columns.map(column => column.label)).size === columns.length && columns.every(column => !/[_(*]/.test(column.label)), 'The columns come with their own headings, the required ones first');
+  const batch = (await read('/batches')).data.find(b => b.status === 'ACTIVE' && b.admission_status === 'Open' && Number(b.seat_capacity) - Number(b.occupied_seats) > 3);
+  const today = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' });
+  const key = Date.now().toString().slice(-7);
+  const aadhaar = '234123412346';
+  let number = 0;
+  const trainee = (extra = {}) => ({ full_name: `new  trainee ${'abcdefghijklmnop'[number]}`, father_guardian_name: 'ram kumar', mother_name: 'sita devi', date_of_birth: '01/01/2005', gender: 'Female',
+    mobile_number: `95${key.slice(1)}${String(++number).padStart(2, '0')}`, email: `NEW${key}${number}@Test.Local`, category: 'General', economically_weaker_section: 'No', has_disability: 'No', qualification_level: '10th',
+    subject_basis: 'Science Mathematics', board_university: 'BSEB', passing_year: '2020', qualification_roll_number: '123456', mathematics_passed: 'Yes', science_passed: 'Yes', total_marks: '500', obtained_marks: '300',
+    science_total_marks: '100', science_obtained_marks: '60', mathematics_total_marks: '100', mathematics_obtained_marks: '60', nationality: 'Indian', perm_address_line: '1 Test St', perm_village_city: 'Patna',
+    perm_post_office: 'Patna GPO', perm_police_station: 'Kotwali', perm_district: 'Patna', perm_state: 'Bihar', perm_pin_code: '800001', admitted_on: today, batch_code: batch.batch_code, ...extra });
+  const file = list => {
+    const names = [...new Set(list.flatMap(item => Object.keys(item)))];
+    return { columns: names, rows: list.map((item, index) => [index + 2, ...names.map(name => item[name] ?? '')]) };
+  };
+  const first = trainee({ uid_number: aadhaar, aadhaar_not_available: 'No' }), second = trainee();
+  const bad = [trainee({ mobile_number: first.mobile_number }), trainee({ mother_name: '' }), trainee({ date_of_birth: '01/01/2020' }), trainee({ gender: 'X' }), trainee({ batch_code: 'NO-SUCH' }), trainee({ passing_year: '20' })];
+  const total = async () => (await read('/admissions?limit=1')).total;
+  const counted = await total();
+  const checked = await send('/bulk/admissions/check', file([first, ...bad, second]));
+  assertStatus(checked, 200, 'Check a file of new admissions');
+  const errors = checked.data.data?.rows.map(row => row.error) || [];
+  assert(errors[0] === null && errors.at(-1) === null && errors.slice(1, -1).every(Boolean) && /mobile/i.test(errors[1]) && /Mother Name is blank/.test(errors[2]), 'Good rows pass and each wrong row says why', JSON.stringify(errors));
+  assert(!JSON.stringify(checked.data).includes(aadhaar) && (await total()) === counted, 'Checking saves nothing and does not send the Aadhaar number back');
+  const refused = await send('/bulk/admissions/import', file([first, second, bad[1]]));
+  assert(refused.status === 422 && /^Nothing was saved\. Row 4: Mother Name is blank/.test(refused.data.error.message) && (await total()) === counted, 'One wrong row stops the whole file and nothing is saved', JSON.stringify(refused.data));
+  const twice = await Promise.all([1, 2].map(() => send('/bulk/admissions/import', file([first, second]))));
+  assert(twice.filter(result => result.status === 201 && result.data.successful === 2).length === 1 && (await total()) === counted + 2 && twice.some(result => [409, 422].includes(result.status)),
+    'A file sent twice is saved once', JSON.stringify(twice.map(result => result.data)));
+  const history = (await read(`/bulk/operations/${twice.find(result => result.status === 201)?.data.id}/items`)).data;
+  assert(history.length === 2 && history.every(item => item.status === 'SUCCESS' && item.result_data.application_number) && !JSON.stringify(history).includes(aadhaar), 'The history has the application numbers and no Aadhaar number');
+  const saved = (await read(`/admissions?limit=5&q=${first.mobile_number}`)).data[0];
+  const detail = (await read(`/admissions/${saved?.id}`)).data;
+  assert(saved?.admission_status === 'PENDING' && saved.full_name === 'NEW TRAINEE A' && detail.email === `new${key}1@test.local`, 'The trainee is a pending application in the decided letter case', JSON.stringify(saved));
+  assert((await send('/bulk/admissions/import', { columns: ['full_name', 'wrong'], rows: [[2, 'A', 'B']] })).status === 422, 'Unknown columns are refused');
+}
+
 async function testIntakeDatesAndFeeBalance() {
   console.log('\n=== INTAKE DATES & FEE BALANCE ===');
   const cli = fileURLToPath(new URL('../../backend/bin/academic-intake.php', import.meta.url));
@@ -2112,7 +2159,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

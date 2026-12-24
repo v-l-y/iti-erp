@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** Saves new, edited and resubmitted applications. The admission form and the CSV import use the same code. */
+/** Saves new, edited and resubmitted applications. The admission form and the admission file use the same code. */
 final class AdmissionApplications extends ApiModule
 {
     private readonly AdmissionChecks $checks;
@@ -22,7 +22,7 @@ final class AdmissionApplications extends ApiModule
     }
 
     /**
-     * Validates and saves one new application (PENDING). The admission form and the CSV import both use it, so every
+     * Validates and saves one new application (PENDING). The admission form and the admission file both use it, so every
      * rule is the same. The caller has checked the institute and the admission.manage permission.
      *
      * @return array{id: int, application_number: string, student_id: int, admission_status: string}
@@ -47,13 +47,15 @@ final class AdmissionApplications extends ApiModule
         }
 
         $pdo = $this->db;
-        $pdo->beginTransaction();
+        // An admission file saves many applications in one transaction of its own; it then commits or rolls back.
+        // An error answer ends the request and rolls an open transaction back (ApiResponse::json).
+        $ownTransaction = !$pdo->inTransaction();
+        if ($ownTransaction) $pdo->beginTransaction();
         try {
             $batchRow = $this->checks->lockAdmissionBatch($instituteId, $batchId);
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             // New admissions close with the intake's last admission date; an extension amends the intake dates.
             if ($today > $batchRow['admission_end_date']) {
-                $pdo->rollBack();
                 ApiResponse::error('ADMISSION_CLOSED', 'Admissions for this batch closed on ' . $batchRow['admission_end_date'] . '.', 409);
             }
             AdmissionEligibility::requireAdmissionDate($batchRow, $admittedOn, $today);
@@ -67,11 +69,9 @@ final class AdmissionApplications extends ApiModule
             );
             $courseYearPlan->execute([$instituteId, $batchId]);
             if (!$courseYearPlan->fetchColumn()) {
-                $pdo->rollBack();
                 ApiResponse::error('COURSE_YEAR_PLAN_REQUIRED', 'Create the batch Course Year 1 plan before recording an admission.', 422);
             }
             if ((int) $dual !== (int) $batchRow['is_dst_affiliated']) {
-                $pdo->rollBack();
                 ApiResponse::error('DUAL_MODE_MISMATCH', 'Dual Mode must match the ITSU DST affiliation.', 422);
             }
 
@@ -82,7 +82,6 @@ final class AdmissionApplications extends ApiModule
                 $findStudent->execute([$reuseId, $instituteId]);
                 $existing = $findStudent->fetch();
                 if (!$existing) {
-                    $pdo->rollBack();
                     ApiResponse::error('STUDENT_NOT_FOUND', 'Existing trainee does not belong to this institute.', 404);
                 }
                 // A trainee recorded before the final admission form gets the details that are still empty
@@ -92,7 +91,6 @@ final class AdmissionApplications extends ApiModule
                 $storedQualifications = $this->qualificationRecords->storedQualifications($instituteId, (int) $reuseId);
                 if (!AdmissionChecks::traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing, $admission['aadhaar_lookup_hashes'] ?? [])
                     || ($storedQualifications !== [] && !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $storedQualifications))) {
-                    $pdo->rollBack();
                     ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
                 }
                 $open = $pdo->prepare(
@@ -106,7 +104,6 @@ final class AdmissionApplications extends ApiModule
                 );
                 $open->execute([$instituteId, $reuseId]);
                 if ($open->fetchColumn()) {
-                    $pdo->rollBack();
                     ApiResponse::error('STUDENT_ADMISSION_EXISTS', 'Trainee already has an active or pending admission.', 409);
                 }
                 $studentId = (int) $reuseId;
@@ -166,15 +163,15 @@ final class AdmissionApplications extends ApiModule
             // The bulk importer uses this hook to mark its item in the same transaction as the admission,
             // so an interrupted import can recognise the admission it already created.
             if ($afterInsert !== null) $afterInsert($admissionId, $studentId, $applicationNumber);
-            $pdo->commit();
+            if ($ownTransaction) $pdo->commit();
         } catch (PDOException $error) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($ownTransaction && $pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
                 AdmissionChecks::duplicateError($error);
             }
             throw $error;
         } catch (Throwable $error) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($ownTransaction && $pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
         return ['id' => $admissionId, 'application_number' => $applicationNumber, 'student_id' => $studentId, 'admission_status' => 'PENDING'];
@@ -189,7 +186,6 @@ final class AdmissionApplications extends ApiModule
     {
         if ($stored === null || ($stored['uid_hash'] ?? null) === null) return;
         if (array_key_exists('uid_hash', $student) && $student['uid_hash'] === null) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
             $text = 'Aadhaar is already on record and cannot be cleared or changed to the no-Aadhaar route. Enter a new Aadhaar number to replace it.';
             ApiResponse::error('AADHAAR_ON_RECORD', $text, 409,
                 ['fields' => ['aadhaar_not_available' => $text]]);
@@ -200,7 +196,6 @@ final class AdmissionApplications extends ApiModule
     private function requireBankAccountOnRecord(array $admission, ?array $stored): void
     {
         if (!$admission['bank_account_kept'] || ($stored['bank_account_cipher'] ?? null) !== null) return;
-        if ($this->db->inTransaction()) $this->db->rollBack();
         $text = 'Give all four bank details (holder, bank, IFSC, account number) or leave them all blank.';
         ApiResponse::error('VALIDATION_FAILED', $text, 422, ['fields' => ['bank_account_number' => $text]]);
     }
@@ -226,7 +221,6 @@ final class AdmissionApplications extends ApiModule
         );
         $duplicate->execute($params);
         if ($duplicate->fetchColumn()) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error(
                 'STUDENT_REUSE_REQUIRED',
                 'This UID already belongs to an institute trainee. Select the existing trainee record.',

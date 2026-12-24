@@ -1,12 +1,16 @@
 <script setup>
-// Old admissions from one Excel file: template with the batch filled in, check, then Provisional or SIDH Verified.
+// New or old admissions from one Excel file, on the same screen: template with trade and batch filled in, check, then
+// the whole file is saved. New ones become pending applications; old ones are approved as Provisional or SIDH Verified.
 import { computed, ref } from 'vue'
 import { apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { admissionBlockReason, vacantSeats } from '../lib/seats'
-import { OLD_ADMISSION_COLUMNS, oldAdmissionTemplate, readOldAdmissions } from '../lib/oldAdmissionFile'
+import { formatIst } from '../lib/datetime'
+import { OLD_ADMISSION_COLUMNS, admissionTemplate, readAdmissionFile, tradeText } from '../lib/admissionFile'
 
 const props = defineProps({
+  kind: { type: String, required: true }, // new or old
+  newColumns: { type: Array, required: true }, // the server's columns of a new admission
   batches: { type: Array, required: true },
   ready: Boolean,
   loadError: { type: String, default: '' },
@@ -26,7 +30,18 @@ const saving = ref(false)
 const result = ref(null)
 const asking = ref(false)
 
-const allowed = computed(() => props.disabled || can('admission.review'))
+const isNew = computed(() => props.kind === 'new')
+const columns = computed(() => isNew.value
+  ? props.newColumns.map(({ name, label, ...column }) => ({ ...column, key: name, header: label })) : OLD_ADMISSION_COLUMNS)
+// A new admission has too many columns for one table; these are enough to recognise the trainee.
+const shownColumns = computed(() => isNew.value
+  ? columns.value.filter(column => ['full_name', 'father_guardian_name', 'date_of_birth', 'mobile_number', 'batch_code', 'admitted_on'].includes(column.key)) : columns.value)
+const allowed = computed(() => isNew.value || props.disabled || can('admission.review'))
+const tradeOf = code => {
+  const batch = props.batches.find(item => item.batch_code.toUpperCase() === String(code || '').toUpperCase())
+  return batch ? tradeText(batch) : '—'
+}
+const day = value => formatIst(String(value || '').replace(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`)) || '—'
 // Only batches that can take a trainee now: admission open and a seat free.
 const batchRows = computed(() => props.batches.filter(batch => !admissionBlockReason(batch)).map(batch => ({ ...batch, free_seats: vacantSeats(batch) })))
 const hiddenCount = computed(() => props.batches.length - batchRows.value.length)
@@ -40,10 +55,10 @@ const templateBlocked = computed(() => {
 async function download() {
   error.value = ''
   try {
-    const batchCodes = chosenRows.value.flatMap(batch => Array(batch.free_seats).fill(batch.batch_code))
+    const seats = chosenRows.value.flatMap(batch => Array(batch.free_seats).fill(batch))
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(await oldAdmissionTemplate(batchCodes))
-    link.download = 'old-admissions.xlsx'
+    link.href = URL.createObjectURL(await admissionTemplate(columns.value, seats, isNew.value ? 'New admissions' : 'Old admissions'))
+    link.download = `${props.kind}-admissions.xlsx`
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   } catch (cause) {
@@ -51,7 +66,14 @@ async function download() {
   }
 }
 
-const send = (action, body) => apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/old-admissions/${action}`, body, { timeoutMs: 180000 })
+// Values of a new admission are sent in one list per trainee, because a full file would repeat every column name.
+const sent = ref([])
+const body = items => {
+  if (!isNew.value) return { items }
+  const names = columns.value.map(column => column.key).filter(key => items.some(item => item[key]))
+  return { columns: names, rows: items.map(item => [item.row, ...names.map(name => item[name] || '')]) }
+}
+const send = (action, data) => apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/${isNew.value ? 'admissions' : 'old-admissions'}/${action}`, data, { timeoutMs: 180000 })
 
 function choose(event) {
   file.value = event.target.files?.[0] || null
@@ -70,9 +92,13 @@ async function upload() {
   result.value = null
   checking.value = true
   try {
-    const items = await readOldAdmissions(file.value)
+    const items = await readAdmissionFile(file.value, columns.value)
     if (items.length > MAX_ROWS) throw new Error(`The file has ${items.length} trainees; one file holds up to ${MAX_ROWS}.`)
-    result.value = (await send('check', { items })).data
+    const checked = (await send('check', body(items))).data
+    // For new admissions the server answers with the errors only, so the Aadhaar number does not travel back.
+    if (isNew.value) checked.rows = checked.rows.map((row, index) => ({ ...items[index], ...row }))
+    sent.value = items
+    result.value = checked
     fileName.value = file.value.name
   } catch (cause) {
     // The browser refuses a chosen file that was saved again in Excel since.
@@ -95,9 +121,10 @@ async function save(keepAs) {
   saving.value = true
   error.value = ''
   try {
-    const saved = await send('import', { keep_as: keepAs, items: good.value })
+    const saved = await send('import', isNew.value ? body(sent.value) : { keep_as: keepAs, items: good.value })
     // Saved from here on: clear the file so it cannot be sent twice.
     result.value = null
+    sent.value = []
     fileName.value = ''
     asking.value = false
     await props.saved(saved.id, saved.successful)
@@ -119,13 +146,14 @@ async function save(keepAs) {
       <Card>
         <template #title>1. Download the Excel Template</template>
         <template #content>
-          <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with the batch filled in. One file can hold all batches. Write each trainee's own admission date in the file.</p>
+          <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with trade, unit, shift and batch filled in. One file can hold all batches. Write each trainee's own admission date in the file.</p>
           <details class="mb-3">
-            <summary class="cursor-pointer font-semibold">Columns and how to fill them ({{ OLD_ADMISSION_COLUMNS.length }})</summary>
-            <DataTable :value="OLD_ADMISSION_COLUMNS" data-key="key" :paginator="false" class="mt-2">
+            <summary class="cursor-pointer font-semibold">Columns and how to fill them ({{ columns.length }})</summary>
+            <p v-if="isNew" class="text-color-secondary text-sm">Correspondence address is saved as the permanent address. Bank details, APAAR ID and more qualifications are added later through Edit.</p>
+            <DataTable :value="columns" data-key="key" scroll-height="320px" :paginator="false" class="mt-2">
               <Column field="header" header="Column" />
-              <Column header="Required"><template #body>Yes</template></Column>
-              <Column header="Write It As"><template #body="{ data }">{{ data.format.charAt(0).toUpperCase() + data.format.slice(1) }}</template></Column>
+              <Column header="Required"><template #body="{ data }">{{ data.required ? 'Yes' : 'As needed' }}</template></Column>
+              <Column header="Write It As"><template #body="{ data }">{{ data.format ? data.format.charAt(0).toUpperCase() + data.format.slice(1) : '—' }}</template></Column>
               <Column field="note" header="What to Enter" />
             </DataTable>
           </details>
@@ -133,10 +161,10 @@ async function save(keepAs) {
           <DataTable v-else :value="batchRows" :loading="!ready && !disabled" data-key="id">
             <template #empty>{{ hiddenCount ? 'No batch has open admission and a free seat.' : 'No active batch yet. Create it on the Batch page.' }}</template>
             <Column header="Use" style="width: 70px">
-              <template #body="{ data }"><Checkbox v-model="chosen" :value="data.id" :aria-label="`Use ${data.batch_code}`" /></template>
+              <template #body="{ data }"><Checkbox v-model="chosen" :value="data.id" :aria-label="`Use ${tradeText(data)}, ${data.batch_code}`" /></template>
             </Column>
             <Column field="batch_code" header="Batch" />
-            <Column header="Trade"><template #body="{ data }">{{ data.trade_name }} · Unit {{ data.unit_number }} · {{ data.shift_name }}</template></Column>
+            <Column header="Trade"><template #body="{ data }">{{ tradeText(data) }}</template></Column>
             <Column header="Seats Filled"><template #body="{ data }">{{ data.occupied_seats }}/{{ data.seat_capacity }}</template></Column>
           </DataTable>
           <small v-if="ready && hiddenCount" class="block mt-2 text-color-secondary">{{ hiddenCount }} batch(es) not shown: admission is closed or all seats are filled.</small>
@@ -151,8 +179,9 @@ async function save(keepAs) {
         <template #title>2. Fill and Upload It</template>
         <template #content>
           <ul class="mt-0 pl-3 text-color-secondary line-height-3">
-            <li>Every column is required. A row with a blank cell is stopped; Excel shows that cell in red.</li>
-            <li>Names, PRN and SRN are in capital letters and email in small letters, as the headings say. Text typed in another letter case is corrected when it is saved.</li>
+            <li v-if="isNew">Columns marked * are required; Excel shows a blank one in red. Fill the others where they apply to the trainee.</li>
+            <li v-else>Every column is required. A row with a blank cell is stopped; Excel shows that cell in red.</li>
+            <li>{{ isNew ? 'Names are' : 'Names, PRN and SRN are' }} in capital letters and email in small letters, as the headings say. Text typed in another letter case is corrected when it is saved.</li>
             <li>Rows you leave blank are ignored. Nothing is saved until you have seen the check below.</li>
           </ul>
           <label for="old-admission-file" class="block mb-2">Filled Excel file (.xlsx) <span class="text-red-500">*</span></label>
@@ -174,10 +203,12 @@ async function save(keepAs) {
           </div>
           <DataTable :value="result.batches" class="mb-3">
             <Column field="batch_code" header="Batch" />
+            <Column header="Trade"><template #body="{ data }">{{ tradeOf(data.batch_code) }}</template></Column>
             <Column header="Correct Rows"><template #body="{ data }">{{ data.good }} of {{ data.free_seats }} free seats</template></Column>
             <Column header="Fees">
               <template #body="{ data }">
                 <span v-if="data.error" class="text-red-500">{{ data.error }}</span>
+                <span v-else-if="isNew">After the Principal approves</span>
                 <span v-else-if="!data.good">—</span>
                 <span v-else-if="data.without_fee_structure">No fee structure for the admission date of {{ data.without_fee_structure }} trainee(s). They are saved; open their fee accounts after adding it in Fees.</span>
                 <span v-else>Fee accounts open on saving</span>
@@ -189,19 +220,27 @@ async function save(keepAs) {
             <Column header="Result" style="min-width: 220px">
               <template #body="{ data }"><span v-if="data.error" class="text-red-500">{{ data.error }}</span><Tag v-else severity="success" value="OK" /></template>
             </Column>
-            <Column v-for="column in OLD_ADMISSION_COLUMNS" :key="column.key" :field="column.key" :header="column.header">
-              <template v-if="column.key === 'admitted_on'" #body="{ data }">{{ (data.admitted_on || '—').split('-').reverse().join('/') }}</template>
-              <template v-else #body="{ data }">{{ data[column.key] || '—' }}</template>
+            <Column header="Trade" style="min-width: 200px"><template #body="{ data }">{{ tradeOf(data.batch_code) }}</template></Column>
+            <Column v-for="column in shownColumns" :key="column.key" :field="column.key" :header="column.header">
+              <template v-if="column.format === 'DD/MM/YYYY'" #body="{ data }">{{ day(data[column.key]) }}</template>
+              <template v-else #body="{ data }">{{ (column.format === 'CAPITAL LETTERS' ? data[column.key]?.toUpperCase() : data[column.key]) || '—' }}</template>
             </Column>
           </DataTable>
           <div class="flex flex-wrap align-items-center gap-3 mt-3">
             <Button :label="`Save ${good.length} trainee(s)`" icon="pi pi-check" :disabled="disabled || !good.length || Boolean(stopped.length)" @click="asking = true" />
-            <small class="text-color-secondary">{{ stopped.length ? 'Nothing is saved until every row is correct. Correct the stopped rows and upload the file again.' : 'All trainees are saved together: if there is any error, none is saved. You choose Provisional or SIDH Verified next.' }}</small>
+            <small class="text-color-secondary">{{ stopped.length ? 'Nothing is saved until every row is correct. Correct the stopped rows and upload the file again.' : 'All trainees are saved together: if there is any error, none is saved. ' + (isNew ? 'The Principal approves them later.' : 'You choose Provisional or SIDH Verified next.') }}</small>
           </div>
         </template>
       </Card>
 
-      <Dialog v-model:visible="asking" header="How Should These Trainees Be Kept?" :closable="!saving">
+      <Dialog v-if="isNew" v-model:visible="asking" header="Save These Applications?" size="small" :closable="!saving">
+        <p class="my-0">All {{ good.length }} trainee(s) are saved together as pending applications. The Principal approves each one under Admission.</p>
+        <template #footer>
+          <Button label="Back" severity="secondary" :disabled="saving" @click="asking = false" />
+          <Button label="Save applications" icon="pi pi-check" :loading="saving" :disabled="disabled" @click="save()" />
+        </template>
+      </Dialog>
+      <Dialog v-else v-model:visible="asking" header="How Should These Trainees Be Kept?" :closable="!saving">
         <p class="mt-0">The answer applies to all {{ good.length }} trainee(s). They are approved in your name and their seats are filled.</p>
         <div class="flex flex-column gap-3">
           <div class="surface-border border-1 border-round p-3">
