@@ -3,8 +3,9 @@ import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { formatIst, rupee } from '../lib/datetime'
-import { codeLabel, sessionLabel } from '../lib/labels'
+import { codeLabel, sessionLabel, statusSeverity } from '../lib/labels'
 import { session } from '../lib/session'
+import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -129,12 +130,12 @@ function retryCurrent() {
 onMounted(() => loadDashboard())
 
 const allTabs = [
-  { id: 'dashboard', label: 'Dashboard', icon: 'pi pi-home' },
-  { id: 'admission', label: 'Admission', icon: 'pi pi-id-card' },
-  { id: 'fees', label: 'Fee Account', icon: 'pi pi-wallet' },
-  { id: 'exams', label: 'Exam Results', icon: 'pi pi-graduation-cap' },
-  { id: 'certificates', label: 'Certificates', icon: 'pi pi-verified' },
-  { id: 'payments', label: 'Payment History', icon: 'pi pi-history' },
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'admission', label: 'Admission' },
+  { id: 'fees', label: 'Fee Account' },
+  { id: 'exams', label: 'Exam Results' },
+  { id: 'certificates', label: 'Certificates' },
+  { id: 'payments', label: 'Payment History' },
 ]
 const tabs = computed(() => allTabs.filter(tab => allowedTabIds.value.includes(tab.id)))
 
@@ -154,17 +155,6 @@ const formatDate = (date) => date ? formatIst(date).split(' ')[0] : '—'
 // A refunded allocation makes that part of the charge payable again; the backend exposes refunded_amount per charge.
 const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(row.waived) + Number(row.adjusted) + Number(row.refunded_amount || 0)
 
-const getStatusColor = (status) => {
-  const colors = {
-    APPROVED: 'success', PROVISIONAL: 'warn', PENDING: 'info', CORRECTION_REQUIRED: 'warn',
-    REJECTED: 'danger', WITHDRAWN: 'secondary', CANCELLED: 'secondary',
-    ACTIVE: 'success', COMPLETED: 'success', WITHDRAWN: 'warn', CANCELLED: 'danger',
-    OPEN: 'success', CLOSED: 'secondary', PENDING_STRUCTURE: 'warn',
-    PASS: 'success', FAIL: 'danger', ABSENT: 'warn', ISSUED: 'success', NOT_ISSUED: 'warn',
-    DET_UPLOADED: 'info', SIDH_VERIFIED: 'success', SENT_BACK: 'warn', NOT_TRACKED: 'secondary',
-  }
-  return colors[status] || 'secondary'
-}
 </script>
 
 <template>
@@ -177,7 +167,7 @@ const getStatusColor = (status) => {
       <span class="flex align-items-center gap-2">
         <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
         <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" variant="outlined" @click="retryCurrent" />
+        <Button label="Retry" size="small" severity="secondary" @click="retryCurrent" />
       </span>
     </Message>
 
@@ -193,7 +183,7 @@ const getStatusColor = (status) => {
               </div>
             </div>
             <div class="flex align-items-center flex-wrap gap-2">
-              <Tag :value="codeLabel(profile.enrollment_status || 'No active enrollment')" :severity="getStatusColor(profile.enrollment_status)" />
+              <Tag :value="codeLabel(profile.enrollment_status || 'No active enrollment')" :severity="statusSeverity(profile.enrollment_status)" />
               <span v-if="profile.batch_code" class="text-color-secondary text-sm">Batch: {{ profile.batch_code }}</span>
               <span v-if="profile.trade_name" class="text-color-secondary text-sm">{{ profile.trade_name }}</span>
             </div>
@@ -201,19 +191,13 @@ const getStatusColor = (status) => {
         </template>
       </Card>
 
-      <Tabs :value="activeTab" scrollable>
-        <TabList>
-          <Tab v-for="tab in tabs" :key="tab.id" :value="tab.id" @click="pickTab(tab.id)">
-            <i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}
-          </Tab>
-        </TabList>
-      </Tabs>
+      <SectionTabs :model-value="activeTab" @update:model-value="pickTab" :tabs="tabs" />
 
       <Message v-if="activeTab !== 'dashboard' && tabErrors[activeTab]" severity="error" class="error-notice" :closable="false" role="alert">
         <span class="flex align-items-center gap-2">
           <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
           <span class="flex-1">{{ tabErrors[activeTab] }}</span>
-          <Button label="Retry" size="small" variant="outlined" @click="retryCurrent" />
+          <Button label="Retry" size="small" severity="secondary" @click="retryCurrent" />
         </span>
       </Message>
 
@@ -222,7 +206,7 @@ const getStatusColor = (status) => {
         <Message v-if="dashboardErrors.length" severity="warn" class="error-notice" :closable="false" role="alert">
           <div class="flex flex-column gap-2">
             <span v-for="item in dashboardErrors" :key="item.tab">{{ item.message }}</span>
-            <Button label="Retry" size="small" variant="outlined" class="align-self-start" @click="loadTabData('dashboard')" />
+            <Button label="Retry" size="small" severity="secondary" class="align-self-start" @click="loadTabData('dashboard')" />
           </div>
         </Message>
         <div class="grid">
@@ -233,7 +217,7 @@ const getStatusColor = (status) => {
                   <i class="pi pi-id-card text-3xl text-primary" aria-hidden="true"></i>
                   <div class="flex flex-column min-w-0 flex-1">
                     <span class="text-color-secondary text-sm">Admission Status</span>
-                    <Tag :value="codeLabel(admission?.admission_status || 'Not found')" :severity="getStatusColor(admission?.admission_status)" />
+                    <Tag :value="codeLabel(admission?.admission_status || 'Not found')" :severity="statusSeverity(admission?.admission_status)" />
                   </div>
                 </div>
               </template>
@@ -292,7 +276,7 @@ const getStatusColor = (status) => {
                   <i class="pi pi-money-bill" aria-hidden="true"></i>
                 </span>
                 <div class="flex flex-column">
-                  <span class="font-medium">Payment {{ p.payment_number }} <Tag v-if="p.status !== 'POSTED'" :value="codeLabel(p.status)" :severity="getStatusColor(p.status)" /></span>
+                  <span class="font-medium">Payment {{ p.payment_number }} <Tag v-if="p.status !== 'POSTED'" :value="codeLabel(p.status)" :severity="statusSeverity(p.status)" /></span>
                   <span class="text-color-secondary text-sm">{{ rupee(p.amount) }} · {{ codeLabel(p.payment_method) }} · {{ formatDate(p.payment_date) }}</span>
                 </div>
               </div>
@@ -323,11 +307,11 @@ const getStatusColor = (status) => {
             </div>
             <div class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
               <span class="text-color-secondary text-xs font-semibold uppercase">Admission Status</span>
-              <Tag class="align-self-start mt-1" :value="codeLabel(admission.admission_status)" :severity="getStatusColor(admission.admission_status)" />
+              <Tag class="align-self-start mt-1" :value="codeLabel(admission.admission_status)" :severity="statusSeverity(admission.admission_status)" />
             </div>
             <div class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
               <span class="text-color-secondary text-xs font-semibold uppercase">Portal Status</span>
-              <Tag class="align-self-start mt-1" :value="codeLabel(admission.portal_status)" :severity="getStatusColor(admission.portal_status)" />
+              <Tag class="align-self-start mt-1" :value="codeLabel(admission.portal_status)" :severity="statusSeverity(admission.portal_status)" />
             </div>
           </div>
           <div v-else class="text-center text-color-secondary py-4">No admission data found</div>
@@ -342,7 +326,7 @@ const getStatusColor = (status) => {
               <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
                 <div class="flex align-items-center gap-2">
                   <span>Fee Account #{{ account.fee_account_id }}</span>
-                  <Tag :value="codeLabel(account.account_status)" :severity="getStatusColor(account.account_status)" />
+                  <Tag :value="codeLabel(account.account_status)" :severity="statusSeverity(account.account_status)" />
                 </div>
                 <span :class="Number(account.balance) > 0 ? 'text-red-500' : 'text-green-500'">
                   {{ Number(account.balance) === 0 ? 'Settled' : `${Number(account.balance) > 0 ? 'Outstanding' : 'Credit'}: ${rupee(Math.abs(Number(account.balance)))}` }}
@@ -350,7 +334,7 @@ const getStatusColor = (status) => {
               </div>
             </template>
             <template #content>
-              <DataTable v-if="account.charges?.length" :value="account.charges" responsive-layout="scroll" size="small">
+              <DataTable v-if="account.charges?.length" :value="account.charges">
                 <Column field="head_name" header="Fee Head" />
                 <Column header="Charged"><template #body="{ data }">{{ rupee(data.amount) }}</template></Column>
                 <Column header="Paid"><template #body="{ data }">{{ rupee(data.paid) }}</template></Column>
@@ -388,9 +372,9 @@ const getStatusColor = (status) => {
               <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
                 <div>
                   <div>{{ attempt.batch_code }} - {{ attempt.trade_name }}</div>
-                  <div class="text-color-secondary text-sm font-normal">Year {{ attempt.course_year }} · Attempt {{ attempt.attempt_number }} ({{ attempt.attempt_type }})</div>
+                  <div class="text-color-secondary text-sm font-normal">Year {{ attempt.course_year }} · Attempt {{ attempt.attempt_number }} ({{ codeLabel(attempt.attempt_type) }})</div>
                 </div>
-                <Tag :value="codeLabel(attempt.result_status)" :severity="getStatusColor(attempt.result_status)" />
+                <Tag :value="codeLabel(attempt.result_status)" :severity="statusSeverity(attempt.result_status)" />
               </div>
             </template>
             <template #content>
@@ -410,11 +394,11 @@ const getStatusColor = (status) => {
               </div>
               <div v-if="attempt.subjects?.length">
                 <h5 class="mt-0 mb-2 text-sm font-semibold">Subject Results</h5>
-                <DataTable :value="attempt.subjects" responsive-layout="scroll" size="small">
+                <DataTable :value="attempt.subjects">
                   <Column field="subject_name" header="Subject" />
                   <Column field="maximum_marks" header="Max Marks" />
                   <Column field="marks_obtained" header="Obtained" />
-                  <Column header="Status"><template #body="{ data }"><Tag :value="codeLabel(data.result_status)" :severity="getStatusColor(data.result_status)" /></template></Column>
+                  <Column field="result_status" header="Status" />
                 </DataTable>
               </div>
             </template>
@@ -430,7 +414,7 @@ const getStatusColor = (status) => {
             <template #title>
               <div class="flex align-items-center justify-content-between gap-2">
                 <span>{{ cert.trade_name }} - {{ cert.batch_code }}</span>
-                <Tag :value="codeLabel(cert.issue_status)" :severity="getStatusColor(cert.issue_status)" />
+                <Tag :value="codeLabel(cert.issue_status)" :severity="statusSeverity(cert.issue_status)" />
               </div>
             </template>
             <template #content>
@@ -452,14 +436,14 @@ const getStatusColor = (status) => {
       <Card v-if="activeTab === 'payments' && !tabErrors.payments">
         <template #title>Payment History</template>
         <template #content>
-          <DataTable v-if="paymentHistory.length" :value="paymentHistory" responsive-layout="scroll">
-            <Column field="receipt_number" header="Receipt" />
-            <Column field="receipt_book_number" header="Receipt book no." />
-            <Column field="payment_number" header="Payment #" />
+          <DataTable v-if="paymentHistory.length" :value="paymentHistory">
+            <Column field="receipt_number" header="Receipt Number" />
+            <Column field="receipt_book_number" header="Receipt Book" />
+            <Column field="payment_number" header="Payment Number" />
             <Column header="Amount"><template #body="{ data }">{{ rupee(data.amount) }}</template></Column>
-            <Column field="payment_method" header="Method"><template #body="{ data }">{{ codeLabel(data.payment_method) }}</template></Column>
+            <Column field="payment_method" header="Method" />
             <Column header="Date"><template #body="{ data }">{{ formatDate(data.payment_date) }}</template></Column>
-            <Column header="Status"><template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="getStatusColor(data.status)" /></template></Column>
+            <Column field="status" header="Status" />
           </DataTable>
           <div v-else class="text-center text-color-secondary py-4">No payment history found</div>
         </template>

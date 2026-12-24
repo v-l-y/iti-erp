@@ -30,7 +30,7 @@ const rupee=cents=>`Rs. ${(cents/100).toFixed(2)}`
 const paymentSplitText=(values,options)=>{if(!values.student_fee_account_id)return '';const charges=outstandingCharges(options);if(!charges.length)return 'No outstanding charge on this account.';const{parts,left}=splitPayment(values.amount,options);if(!Number(values.amount))return `Outstanding: ${charges.map(row=>`${row.head_name} ${rupee(Math.round(Number(row.remaining)*100))}`).join(' + ')}`;return parts.map(part=>`${part.head} ${rupee(part.amount)}`).join(' + ')+(left>0?` (exceeds outstanding by ${rupee(left)})`:'')}
 const definition={
   writePermission: 'fees.manage',
- title:'Fee management',subtitle:'Configure trade fees, student charges, collections and accounting history',readiness:'Fee workflows connected · account history available',
+ title:'Fees',subtitle:'Configure trade fees, student charges, collections and accounting history',readiness:'Fee workflows connected · account history available',
  sections:[
   {
     id: 'heads', writePermission: 'fees.sensitive', createLabel: 'New fee head',

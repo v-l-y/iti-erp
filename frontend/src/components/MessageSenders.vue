@@ -84,8 +84,8 @@ async function save() {
     <template #setting>{{ senders[channel] ? way.summary(senders[channel]) : way.needs }}</template>
     <template #message>{{ template(['{name}', '{amount}']) }}<small class="block mt-1 text-color-secondary">{{ way.approval }}</small></template>
   </ReminderWay>
-  <Dialog v-model:visible="editing" modal :header="`College ${way.label} account`" :closable="!saving" :style="{ width: 'min(560px, 95vw)' }">
-    <form class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
+  <Dialog v-model:visible="editing" :header="`College ${way.label} account`" :closable="!saving">
+    <form id="sender-form" class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
       <div>
         <p class="mt-0 mb-2">{{ way.help }}</p>
         <div class="surface-100 border-round p-2">{{ template(way.blanks) }}</div>
@@ -112,10 +112,10 @@ async function save() {
         <InputText id="sender-test" v-model="form.test_mobile" inputmode="numeric" maxlength="10" autocomplete="off" fluid />
       </div>
       <div v-if="error" v-reveal><Message severity="error" class="error-notice" :closable="false">{{ error }}</Message></div>
-      <div class="flex justify-content-end gap-2">
-        <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
-        <Button label="Test and save" icon="pi pi-send" type="submit" :loading="saving" :disabled="saving" />
-      </div>
     </form>
+    <template #footer>
+      <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
+      <Button label="Test and save" icon="pi pi-send" type="submit" form="sender-form" :loading="saving" :disabled="saving" />
+    </template>
   </Dialog>
 </template>

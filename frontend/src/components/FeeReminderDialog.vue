@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
-import { rupee } from '../lib/datetime'
+import { formatIst, rupee } from '../lib/datetime'
 import { can, session } from '../lib/session'
 import { codeLabel, sessionLabel } from '../lib/labels'
 import { fillMessage, mailLink, smsLink, whatsappLink } from '../lib/feeReminder'
@@ -17,8 +17,8 @@ const message = ref('') // the college's wording for the buttons of one trainee
 const channels = ref({}) // which bulk ways the college has set up
 const bulkWays = [
   { channel: 'EMAIL', label: 'Email', icon: 'pi pi-envelope' },
-  { channel: 'SMS', label: 'SMS', icon: 'pi pi-comment' },
   { channel: 'WHATSAPP', label: 'WhatsApp', icon: 'pi pi-whatsapp' },
+  { channel: 'SMS', label: 'SMS', icon: 'pi pi-comment' },
 ]
 const loading = ref(false)
 const sending = ref(null) // a bulk channel, or the fee account id being emailed
@@ -149,7 +149,7 @@ watch(visible, open => {
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" modal header="Fee reminder" :closable="sending === null" :close-on-escape="!historyOpen && !confirming && !menuOpen" :style="{ width: 'min(1100px, 95vw)' }">
+  <Dialog v-model:visible="visible" header="Fee reminder" :closable="sending === null" :close-on-escape="!historyOpen && !confirming && !menuOpen" size="large">
     <p class="mt-0 hidden md:block">Everyone who owes fees is listed. Use Send in a row for one trainee, or choose a session and a trade for bulk. Nothing is sent by itself. A message from your own app is not recorded here.</p>
     <div v-if="error" v-reveal><Message severity="error" :closable="false">{{ error }}</Message></div>
     <Message v-if="!loading && !error && missing.length" class="mb-2" severity="warn" :closable="false">Not set up yet: {{ missing.map(way => `College ${way.label}`).join(', ') }}. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} in Send message → Settings.</Message>
@@ -163,17 +163,17 @@ watch(visible, open => {
         <label for="reminder-trade">Trade</label>
         <Select v-model="tradeId" input-id="reminder-trade" :options="trades" option-label="label" option-value="value" placeholder="Choose trade" show-clear :disabled="sending !== null" class="w-full md:w-14rem" @change="sent = null" />
       </div>
-      <Button label="Reminder history" icon="pi pi-history" severity="secondary" outlined @click="historyOpen = true" />
-      <Dialog v-model:visible="historyOpen" modal header="Reminder history" :style="{ width: 'min(1000px, 95vw)' }"><MessageHistory group="REMINDER" /></Dialog>
+      <Button label="Reminder history" icon="pi pi-history" severity="secondary" @click="historyOpen = true" />
+      <Dialog v-model:visible="historyOpen" header="Reminder history" size="large"><MessageHistory group="REMINDER" /></Dialog>
     </div>
-    <DataTable :value="shown" :loading="loading" data-key="id" size="small" scrollable scroll-height="50vh">
+    <DataTable :value="shown" :loading="loading" data-key="id" scroll-height="50vh" :paginator="false">
       <template #empty>{{ loading ? 'Loading…' : error ? 'The list could not be loaded.' : rows.length ? 'No trainee of this session and trade owes fees.' : 'No trainee owes fees.' }}</template>
       <Column header="Trainee" style="min-width: 10rem">
         <template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.batch_code }}</small><small v-if="!['ACTIVE', 'PROVISIONAL'].includes(data.enrollment_status)" class="block text-color-secondary">Enrollment: {{ codeLabel(data.enrollment_status) }}</small></template>
       </Column>
       <Column header="Send to one">
         <template #body="{ data }">
-          <Button v-if="data.states.EMAIL !== 'DUE_LATER'" label="Send" icon="pi pi-send" size="small" severity="secondary" outlined aria-haspopup="true" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.id" :disabled="sending !== null" @click="openMenu($event, data)" />
+          <Button v-if="data.states.EMAIL !== 'DUE_LATER'" label="Send" icon="pi pi-send" size="small" severity="secondary" aria-haspopup="true" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.id" :disabled="sending !== null" @click="openMenu($event, data)" />
         </template>
       </Column>
       <Column header="College reminder" style="min-width: 10rem"><template #body="{ data }"><div class="flex flex-column align-items-start gap-1"><Tag v-for="tag in tags(data)" :key="tag.value" :value="tag.value" :severity="tag.severity" /></div></template></Column>
@@ -181,14 +181,14 @@ watch(visible, open => {
         <template #body="{ data }"><div>{{ data.email || 'No email on record' }}</div><small class="text-color-secondary">{{ data.mobile_number }}</small></template>
       </Column>
       <Column header="Fee due"><template #body="{ data }">{{ rupee(data.balance) }}</template></Column>
-      <Column header="Due date"><template #body="{ data }"><span class="white-space-nowrap">{{ data.next_due_date || 'Not set' }}</span></template></Column>
-      <Column header="Last payment"><template #body="{ data }"><span class="white-space-nowrap">{{ data.last_payment_on || 'None' }}</span></template></Column>
+      <Column header="Due date"><template #body="{ data }"><span class="white-space-nowrap">{{ formatIst(data.next_due_date) || '—' }}</span></template></Column>
+      <Column header="Last payment"><template #body="{ data }"><span class="white-space-nowrap">{{ formatIst(data.last_payment_on) || '—' }}</span></template></Column>
     </DataTable>
     <template #footer>
       <div class="flex flex-wrap justify-content-end gap-2 w-full">
         <span v-if="!loading && bulkHint" class="text-color-secondary mr-auto align-self-center">{{ bulkHint }}</span>
         <div v-if="!loading && nobody.length" class="text-color-secondary text-sm mr-auto align-self-center"><div v-for="line in nobody" :key="line">{{ line }}</div></div>
-        <Button label="Close" severity="secondary" outlined class="hidden md:inline-flex" :disabled="sending !== null" @click="visible = false" />
+        <Button label="Close" severity="secondary" class="hidden md:inline-flex" :disabled="sending !== null" @click="visible = false" />
         <Button v-for="way in bulkWays" :key="way.channel" :label="chosen && channels[way.channel] ? `Bulk ${way.label} (${receivers(way.channel).length})` : `Bulk ${way.label}`" :icon="way.icon" class="flex-auto md:flex-none" :loading="sending === way.channel" :disabled="sending !== null || loading || !mayBulk || !chosen || !channels[way.channel] || !receivers(way.channel).length" @click="askBulk(way)" />
       </div>
     </template>

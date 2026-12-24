@@ -4,7 +4,7 @@ import { field, select } from '../lib/fields'
 import { can } from '../lib/session'
 const definition = {
   writePermission: 'units.manage',
-  title: 'ITSU register', subtitle: 'Institute trade and shift unit mappings', readiness: 'Connected to backend',
+  title: 'ITSU', subtitle: 'Institute trade and shift unit mappings', readiness: 'Connected to backend',
   sections: [
     { id: 'register', createLabel: 'New ITSU', formTitle: 'New ITSU', emptyHint: 'Add a shift for each affiliated trade unit to make it available for batches.', columns: ['trade_name','shift_name','unit_number','unit_strength','is_dst_affiliated','affiliation_status','status'], label: 'ITSU mappings', title: 'Register ITSU', description: 'Register only unit/shift combinations covered by the official affiliation order. Confirm affiliation in Trade Units first.', endpoint: id => id ? `/api/institutes/${id}/itsu` : null, columnLabels: { is_dst_affiliated: 'DST affiliated' }, cellValue: (row, column) => column === 'is_dst_affiliated' ? (Number(row.is_dst_affiliated) ? 'Yes' : 'No') : row[column], toPayload: ({ is_dst_affiliated, status, ...data }) => ({ ...data, is_dst_affiliated: is_dst_affiliated === 'Yes' }), rowActions: [
         { label: 'Deactivate', icon: 'pi pi-ban', when: row => can('units.manage') && row.status === 'ACTIVE', endpoint: (row,id) => `/api/institutes/${id}/itsu/${row.id}/status`, payload: () => ({ status: 'INACTIVE' }), confirm: row => `Deactivate ${row.trade_name} · Unit ${row.unit_number} · ${row.shift_name}? Existing batches remain, but new batches cannot use it.` },

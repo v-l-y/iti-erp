@@ -1,5 +1,6 @@
 import { createApp } from 'vue'
 import PrimeVue from 'primevue/config'
+import { definePreset } from '@primeuix/themes'
 import Aura from '@primeuix/themes/aura'
 import Avatar from 'primevue/avatar'
 import Breadcrumb from 'primevue/breadcrumb'
@@ -7,9 +8,7 @@ import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Checkbox from 'primevue/checkbox'
 import Column from 'primevue/column'
-import DataTable from 'primevue/datatable'
 import DatePicker from 'primevue/datepicker'
-import Dialog from 'primevue/dialog'
 import Divider from 'primevue/divider'
 import Drawer from 'primevue/drawer'
 import Fieldset from 'primevue/fieldset'
@@ -31,6 +30,7 @@ import App from './App.vue'
 import router from './router'
 import { setUnauthorizedHandler } from './lib/api'
 import { clearSession } from './lib/session'
+import { DataTable, Dialog } from './lib/ui'
 import 'primeicons/primeicons.css'
 import 'primeflex/primeflex.css'
 import './styles.css'
@@ -40,13 +40,17 @@ setUnauthorizedHandler(() => {
   if (router.currentRoute.value.path !== '/login') router.replace('/login')
 })
 
+// Tables have one row height everywhere, so a page never sets a size.
+const tableCells = { headerCell: { padding: '0.5rem 0.625rem' }, bodyCell: { padding: '0.5rem 0.625rem' } }
+const Theme = definePreset(Aura, { components: { datatable: tableCells } })
+
 const app = createApp(App)
 app.use(router)
 // Button and tab captions stay on one line (PrimeFlex utility through pass-through, no CSS override):
 // a two-line "View application" in a table row reads badly; the table scrolls sideways instead.
 app.use(PrimeVue, {
-  theme: { preset: Aura, options: { darkModeSelector: '.app-dark' } },
-  pt: { button: { root: { class: 'white-space-nowrap' } }, tab: { root: { class: 'white-space-nowrap' } } },
+  theme: { preset: Theme, options: { darkModeSelector: '.app-dark' } },
+  pt: { datatable: { root: { class: 'text-sm' } }, button: { root: { class: 'white-space-nowrap' } }, tab: { root: { class: 'white-space-nowrap' } } },
 })
 app.component('Avatar', Avatar)
 app.component('Breadcrumb', Breadcrumb)

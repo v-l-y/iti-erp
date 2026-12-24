@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import DateField from './DateField.vue'
 import { apiGet } from '../lib/api'
 import { formatIst } from '../lib/datetime'
 import { can, session } from '../lib/session'
@@ -77,11 +78,11 @@ onMounted(load)
     <div class="flex flex-wrap align-items-end gap-2 mb-3">
       <div class="flex flex-column gap-1">
         <label for="history-from">From</label>
-        <InputText id="history-from" v-model="from" type="date" @change="load" />
+        <DateField v-model="from" input-id="history-from" class="w-11rem" @update:model-value="load" />
       </div>
       <div class="flex flex-column gap-1">
         <label for="history-to">To</label>
-        <InputText id="history-to" v-model="to" type="date" @change="load" />
+        <DateField v-model="to" input-id="history-to" class="w-11rem" @update:model-value="load" />
       </div>
       <div v-if="!group && groups.length > 1" class="flex flex-column gap-1">
         <label for="history-type">Type</label>
@@ -101,7 +102,7 @@ onMounted(load)
       </div>
       <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :loading="loading" @click="load" />
     </div>
-    <DataTable :value="shown" :loading="loading" data-key="id" size="small" scrollable paginator :rows="25" :always-show-paginator="false">
+    <DataTable :value="shown" :loading="loading" data-key="id">
       <template #empty>{{ loading ? 'Loading…' : error ? 'The history could not be loaded.' : from && to && from > to ? 'The From date is after the To date.' : 'No message found.' }}</template>
       <Column header="To"><template #body="{ data }"><div>{{ data.recipient_name || '—' }}</div><small class="text-color-secondary">{{ data.recipient }}</small></template></Column>
       <Column header="Status">

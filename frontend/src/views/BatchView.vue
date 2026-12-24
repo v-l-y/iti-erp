@@ -2,7 +2,7 @@
 import { can } from '../lib/session'
 import RecordDraft from '../components/RecordDraft.vue'
 import { field, select } from '../lib/fields'
-import { sessionLabel } from '../lib/labels'
+import { codeLabel, sessionLabel } from '../lib/labels'
 import { formatDetail } from '../lib/recordText'
 
 // The global calendar is maintained by a trusted operator; institutes consume it.
@@ -138,7 +138,8 @@ const definition = {
       readOnly: true,
       columns: ['batch_code', 'course_year', 'change_source', 'previous_training_calendar', 'new_training_calendar', 'previous_training_start_date', 'previous_expected_end_date', 'new_training_start_date', 'new_expected_end_date', 'previous_planning_status', 'new_planning_status', 'change_reason', 'changed_by', 'changed_at'],
       columnLabels: { change_source: 'Change Type', previous_training_calendar: 'Previous Calendar', new_training_calendar: 'New Calendar' },
-      cellValue: (row, column) => column === 'change_source' ? ({ MANUAL: 'Manual update', AUTO_CREATE: 'Created with batch', AUTO_LINK: 'Calendar linked', AUTO_DATES: 'Dates initialized' }[row[column]] || row[column]) : row[column],
+      cellValue: (row, column) => column === 'change_source' ? ({ MANUAL: 'Manual update', AUTO_CREATE: 'Created with batch', AUTO_LINK: 'Calendar linked', AUTO_DATES: 'Dates initialized' }[row[column]] || row[column])
+        : String(column).endsWith('_calendar') && row[column] ? String(row[column]).replace(/^(\d{4}) (\w+)$/, (_, year, pattern) => `${sessionLabel(year)} ${codeLabel(pattern)}`) : row[column],
       fields: [],
     },
   ],
@@ -148,7 +149,7 @@ const definition = {
 <template>
   <RecordDraft :definition="definition">
     <template #courseYears="{ records, loading, openForm }">
-      <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code" responsive-layout="scroll">
+      <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code">
         <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · Unit {{ data.unit_number }} · {{ data.shift_name }}</strong><span>{{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
         <Column header="Course Year"><template #body="{ data }">{{ data.course_year === 1 || Number(data.course_year) === 1 ? 'First Year' : 'Second Year' }}</template></Column>
         <Column field="training_session_year" header="Session"><template #body="{ data }">{{ data.training_session_year ? sessionLabel(data.training_session_year) : 'Calendar pending' }}</template></Column>

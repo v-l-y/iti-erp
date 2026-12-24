@@ -30,6 +30,14 @@ body {
   line-height: 1.5;
 }
 
+/* Browsers give form controls their own font; the section tabs are buttons and would show it. */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
 /* The first Tab stop of the workspace: shown only while it has the keyboard focus. */
 .skip-link {
   z-index: 20;

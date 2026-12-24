@@ -15,7 +15,7 @@ const fields = [
   field('email','Email address','email'),
 ]
 const definition = {
-  title: 'Institute profile', subtitle: 'Institute identity, address and contact details', readiness: 'First institute setup connected',
+  title: 'Institute', subtitle: 'Institute identity, address and contact details', readiness: 'First institute setup connected',
   sections: [{ id: 'profile', label: 'Institute profile', title: 'First institute setup', description: 'A verified, trusted-invited Principal can create their first institute once.', writeOnly: true, endpoint: () => session.institutes.length ? null : '/api/institutes/initial', toPayload: values => ({ ...values, email: values.email.trim() || null, contact_number: values.contact_number.trim() || null }), afterSave: refreshSession, validate: values => ({ official_name: String(values.official_name || '').length > 200 ? 'Use 200 characters or fewer.' : '', mis_code: String(values.mis_code || '').length > 30 ? 'Use 30 characters or fewer.' : '', address_line: String(values.address_line || '').length > 255 ? 'Use 255 characters or fewer.' : '', village_city: String(values.village_city || '').length > 150 ? 'Use 150 characters or fewer.' : '', block_locality: String(values.block_locality || '').length > 150 ? 'Use 150 characters or fewer.' : '', district: String(values.district || '').length > 100 ? 'Use 100 characters or fewer.' : '', contact_number: String(values.contact_number || '').length > 15 ? 'Use 15 characters or fewer.' : '', email: String(values.email || '').length > 191 ? 'Use 191 characters or fewer.' : '' }), fields }],
 }
 const editable = fields.filter(item => item.name !== 'mis_code')
@@ -69,7 +69,7 @@ async function save() {
 </script>
 <template>
   <section v-if="instituteId" class="flex flex-column gap-3">
-    <h1 class="m-0 text-3xl font-bold">Institute profile</h1>
+    <h1 class="m-0 text-3xl font-bold">Institute</h1>
     <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
     <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
     <Card>
@@ -88,8 +88,8 @@ async function save() {
         </div>
       </template>
     </Card>
-    <Dialog v-model:visible="editing" modal header="Edit institute profile" :style="{ width: 'min(720px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
-      <form class="flex flex-column gap-3" novalidate @submit.prevent="save">
+    <Dialog v-model:visible="editing" header="Edit institute profile" size="medium">
+      <form id="institute-form" class="flex flex-column gap-3" novalidate @submit.prevent="save">
         <div class="grid">
           <div class="col-12 flex flex-column gap-2">
             <label for="institute-mis-code">ITI MIS code</label>
@@ -102,11 +102,11 @@ async function save() {
           </div>
         </div>
         <Message v-if="error" severity="error" class="error-notice" :closable="false">{{ error }}</Message>
-        <div class="flex justify-content-end gap-2">
-          <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
-          <Button label="Save profile" icon="pi pi-save" type="submit" :loading="saving" :disabled="saving" />
-        </div>
       </form>
+      <template #footer>
+        <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
+        <Button label="Save profile" icon="pi pi-save" type="submit" form="institute-form" :loading="saving" :disabled="saving" />
+      </template>
     </Dialog>
   </section>
   <RecordDraft v-else :definition="definition" />

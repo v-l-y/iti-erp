@@ -70,8 +70,8 @@ async function save() {
       <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" channel="SMS" @saved="emit('saved')" />
     </template>
   </Card>
-  <Dialog v-model:visible="editing" modal header="Edit reminder message" :closable="!saving" :style="{ width: 'min(620px, 95vw)' }">
-    <form class="flex flex-column gap-3" novalidate @submit.prevent="save">
+  <Dialog v-model:visible="editing" header="Edit reminder message" :closable="!saving">
+    <form id="reminder-message-form" class="flex flex-column gap-3" novalidate @submit.prevent="save">
       <div class="flex flex-column gap-2">
         <label for="reminder-message">Message</label>
         <Textarea id="reminder-message" v-model="draft" rows="6" maxlength="1000" auto-resize fluid />
@@ -82,11 +82,11 @@ async function save() {
         <div class="surface-100 border-round p-2" style="white-space: pre-line">{{ example(draft) }}</div>
       </div>
       <div v-if="error" v-reveal><Message severity="error" class="error-notice" :closable="false">{{ error }}</Message></div>
-      <div class="flex flex-wrap justify-content-end gap-2">
-        <Button label="Use standard text" severity="secondary" text type="button" class="mr-auto" :disabled="saving" @click="draft = wording.default_message" />
-        <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
-        <Button label="Save message" icon="pi pi-save" type="submit" :loading="saving" :disabled="saving" />
-      </div>
     </form>
+    <template #footer>
+      <Button label="Use standard text" severity="secondary" text type="button" class="mr-auto" :disabled="saving" @click="draft = wording.default_message" />
+      <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
+      <Button label="Save message" icon="pi pi-save" type="submit" form="reminder-message-form" :loading="saving" :disabled="saving" />
+    </template>
   </Dialog>
 </template>

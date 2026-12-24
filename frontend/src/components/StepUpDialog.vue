@@ -26,14 +26,14 @@ onBeforeUnmount(() => { finish(null); setStepUpHandler(null) })
 </script>
 
 <template>
-  <Dialog :visible="visible" modal header="Confirm your password" :style="{ width: 'min(420px, 95vw)' }" @update:visible="finish(null)">
-    <form class="flex flex-column gap-3" @submit.prevent="finish(password)" @keydown.esc.stop.prevent="finish(null)">
+  <Dialog :visible="visible" header="Confirm your password" @update:visible="finish(null)">
+    <form id="step-up-form" class="flex flex-column gap-3" @submit.prevent="finish(password)" @keydown.esc.stop.prevent="finish(null)">
       <label for="step-up-password">This action needs your password again.</label>
       <Password input-id="step-up-password" v-model="password" toggle-mask :feedback="false" :input-props="{ autocomplete: 'current-password', autofocus: true }" required fluid />
-      <div class="flex justify-content-end gap-2">
-        <Button type="button" label="Cancel" severity="secondary" outlined @click="finish(null)" />
-        <Button type="submit" label="Confirm" :disabled="!password" />
-      </div>
     </form>
+    <template #footer>
+      <Button type="button" label="Cancel" severity="secondary" @click="finish(null)" />
+      <Button type="submit" form="step-up-form" label="Confirm" :disabled="!password" />
+    </template>
   </Dialog>
 </template>

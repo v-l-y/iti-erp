@@ -177,7 +177,7 @@ test.describe('Institute Setup & Core Masters', () => {
   test('Trade Units list and create', async ({ page }) => {
     await loginAsPrincipal(page);
     await page.getByRole('link', { name: 'Trade Unit', exact: true }).click();
-    await expect(page.locator('h1')).toContainText('Trade units');
+    await expect(page.locator('h1')).toContainText('Trade Unit');
     await expect(page.locator('button:has-text("New trade unit")').first()).toBeVisible({ timeout: 5000 });
   });
 
@@ -354,7 +354,7 @@ test.describe('Fees', () => {
   test('Fee heads list and create', async ({ page }) => {
     await loginAsPrincipal(page);
     await page.getByRole('link', { name: 'Fees', exact: true }).click();
-    await expect(page.locator('h1')).toContainText('Fee management');
+    await expect(page.locator('h1')).toContainText('Fees');
     await page.locator('button.section-button', { hasText: 'Fee heads' }).click();
     await expect(page.locator('button:has-text("New fee head")').first()).toBeVisible({ timeout: 5000 });
   });
@@ -488,7 +488,7 @@ test.describe('Row action dialogs', () => {
     }).toPass({ timeout: 20000 });
 
     await page.getByRole('button', { name: 'Confirm affiliation' }).click();
-    const prompt = page.getByRole('dialog', { name: 'Enter required information' });
+    const prompt = page.getByRole('dialog', { name: 'Confirm affiliation' });
     await prompt.getByRole('button', { name: 'Continue' }).click();
     await expect(prompt.getByRole('alert')).toHaveText('Enter a value to continue.');
     await prompt.locator('#row-action-prompt').fill(' ORDER-1 ');
@@ -500,7 +500,7 @@ test.describe('Row action dialogs', () => {
     await expect(page.getByText('Done.')).toBeVisible();
 
     await more('Deactivate');
-    const confirm = page.getByRole('dialog', { name: 'Confirm action' });
+    const confirm = page.getByRole('dialog', { name: 'Deactivate' });
     await expect(confirm).toContainText('Deactivate Unit 1 for Electrician?');
     await confirm.getByRole('button', { name: 'Cancel' }).click();
     await expect(confirm).toBeHidden();

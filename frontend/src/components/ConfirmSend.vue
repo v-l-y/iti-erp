@@ -11,15 +11,15 @@ const emit = defineEmits(['confirm'])
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" modal :header="title" :style="{ width: 'min(520px, 95vw)' }">
+  <Dialog v-model:visible="visible" :header="title">
     <p class="mt-0" style="white-space: pre-line">{{ text }}</p>
     <div v-if="example">
       <div class="text-color-secondary text-sm mb-1">Example</div>
       <div class="surface-100 border-round p-2" style="white-space: pre-line">{{ example }}</div>
     </div>
-    <div class="flex justify-content-end gap-2 mt-3">
+    <template #footer>
       <Button label="Cancel" severity="secondary" autofocus @click="visible = false" />
       <Button :label="sendLabel" icon="pi pi-send" @click="visible = false; emit('confirm')" />
-    </div>
+    </template>
   </Dialog>
 </template>

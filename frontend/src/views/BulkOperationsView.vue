@@ -6,6 +6,7 @@ import { session, can } from '../lib/session'
 import { codeLabel } from '../lib/labels'
 import { formatIst, rupee } from '../lib/datetime'
 import BulkFeeRows from '../components/BulkFeeRows.vue'
+import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
 const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
@@ -35,11 +36,11 @@ const historyError = ref('')
 const historyFilters = ref({ type: '', status: '' })
 
 const tabs = [
-  { id: 'import', label: 'Import Admissions', icon: 'pi pi-upload', permission: 'admission.manage' },
-  { id: 'payments', label: 'Batch Payments', icon: 'pi pi-money-bill', permission: 'fees.manage' },
-  { id: 'waivers', label: 'Batch Waivers', icon: 'pi pi-file-edit', permission: 'fees.manage' },
-  { id: 'refunds', label: 'Batch Refunds', icon: 'pi pi-undo', permission: 'fees.manage' },
-  { id: 'history', label: 'Operation History', icon: 'pi pi-history', permission: ['admission.view', 'fees.view'] },
+  { id: 'import', label: 'Import Admissions', permission: 'admission.manage' },
+  { id: 'payments', label: 'Batch Payments', permission: 'fees.manage' },
+  { id: 'waivers', label: 'Batch Waivers', permission: 'fees.manage' },
+  { id: 'refunds', label: 'Batch Refunds', permission: 'fees.manage' },
+  { id: 'history', label: 'Operation History', permission: ['admission.view', 'fees.view'] },
 ]
 const canAny = permission => Array.isArray(permission) ? permission.some(can) : can(permission)
 // Each tab and row action follows the same permission as its API endpoint.
@@ -61,14 +62,6 @@ const historyTypeOptions = [
 ]
 const historyStatusOptions = ['PENDING', 'PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED', 'CANCELLED'].map(value => ({ value, label: codeLabel(value) }))
 
-function getStatusSeverity(status) {
-  const colors = { PENDING: 'info', PROCESSING: 'warn', COMPLETED: 'success', PARTIAL: 'warn', FAILED: 'danger' }
-  return colors[status] || 'secondary'
-}
-function getItemStatusSeverity(status) {
-  const colors = { PENDING: 'info', PROCESSING: 'warn', SUCCESS: 'success', FAILED: 'danger', SKIPPED: 'secondary' }
-  return colors[status] || 'secondary'
-}
 
 let operationsVersion = 0
 async function loadOperations() {
@@ -257,19 +250,13 @@ onMounted(() => {
         <h1 class="m-0 text-3xl font-bold">Bulk Operations</h1>
         <p class="mt-1 mb-0 text-color-secondary">Import admissions, post batch payments, and create bulk waiver/refund requests</p>
       </div>
-      <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
+      <Tag v-if="previewMode" value="Blueprint preview" severity="warn" />
     </div>
 
     <Message v-if="success" severity="success" :closable="false" role="status">{{ success }}</Message>
     <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
 
-    <Tabs v-model:value="activeTab">
-      <TabList>
-        <Tab v-for="tab in visibleTabs" :key="tab.id" :value="tab.id">
-          <i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}
-        </Tab>
-      </TabList>
-    </Tabs>
+    <SectionTabs v-model="activeTab" :tabs="visibleTabs" />
 
     <!-- Import Admissions Tab -->
     <div v-if="activeTab === 'import'" class="flex flex-column gap-3">
@@ -278,12 +265,12 @@ onMounted(() => {
         <template #content>
           <p class="mt-0 text-color-secondary">Download the template, fill one trainee per row and upload it. Every row is checked by the same rules as the admission form. Correct rows are saved as pending applications; a row with a mistake is not saved and its reason is shown. Correct those rows and upload only them again.</p>
           <div class="flex flex-wrap gap-2 mb-3">
-            <Button label="Download template" icon="pi pi-download" variant="outlined" :disabled="!importColumns.length" @click="downloadTemplate" />
+            <Button label="Download template" icon="pi pi-download" severity="secondary" :disabled="!importColumns.length" @click="downloadTemplate" />
           </div>
           <details class="mb-3">
             <summary class="cursor-pointer font-semibold">Columns and how to fill them ({{ importColumns.length }})</summary>
             <p class="text-color-secondary text-sm">Correspondence address is saved as the permanent address. Bank details, APAAR ID and more qualifications are added later through Edit.</p>
-            <DataTable :value="importColumns" size="small" scrollable scroll-height="320px">
+            <DataTable :value="importColumns" scroll-height="320px" :paginator="false">
               <Column field="name" header="Column" />
               <Column field="required" header="Required"><template #body="{ data }">{{ data.required ? 'Yes' : 'As needed' }}</template></Column>
               <Column field="note" header="What to enter" />
@@ -345,7 +332,7 @@ onMounted(() => {
             <Select v-model="historyFilters.status" :options="historyStatusOptions" option-label="label" option-value="value" placeholder="All Statuses" show-clear fluid @update:model-value="loadOperations" />
           </div>
           <div class="col-12 xl:col-4 flex align-items-end">
-            <Button label="Refresh" icon="pi pi-refresh" variant="outlined" @click="loadOperations" />
+            <Button label="Refresh" icon="pi pi-refresh" severity="secondary" @click="loadOperations" />
           </div>
         </div>
 
@@ -353,13 +340,9 @@ onMounted(() => {
           <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading operations"></i>
         </div>
         <Message v-else-if="historyError" severity="error" class="error-notice" :closable="false">{{ historyError }}</Message>
-        <DataTable v-else :value="operations" responsive-layout="scroll" sort-field="created_at" :sort-order="-1">
-          <Column field="operation_type" header="Type" :sortable="true" style="width: 180px">
-            <template #body="{ data }">{{ codeLabel(data.operation_type) }}</template>
-          </Column>
-          <Column field="status" header="Status" :sortable="true" style="width: 130px">
-            <template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="getStatusSeverity(data.status)" /></template>
-          </Column>
+        <DataTable v-else :value="operations" sort-field="created_at" :sort-order="-1">
+          <Column field="operation_type" header="Type" :sortable="true" style="width: 180px" />
+          <Column field="status" header="Status" :sortable="true" style="width: 130px" />
           <Column field="total_records" header="Total Records" :sortable="true" style="width: 130px" />
           <Column field="processed_records" header="Processed" :sortable="true" style="width: 100px" />
           <Column field="successful_records" header="Successful" :sortable="true" style="width: 100px">
@@ -368,15 +351,9 @@ onMounted(() => {
           <Column field="failed_records" header="Failed" :sortable="true" style="width: 100px">
             <template #body="{ data }"><span class="text-red-500 font-semibold">{{ data.failed_records }}</span></template>
           </Column>
-          <Column field="created_at" header="Created" :sortable="true" style="width: 180px">
-            <template #body="{ data }">{{ formatIst(data.created_at) }}</template>
-          </Column>
-          <Column field="started_at" header="Started" :sortable="true" style="width: 180px">
-            <template #body="{ data }">{{ data.started_at ? formatIst(data.started_at) : '—' }}</template>
-          </Column>
-          <Column field="completed_at" header="Completed" :sortable="true" style="width: 180px">
-            <template #body="{ data }">{{ data.completed_at ? formatIst(data.completed_at) : '—' }}</template>
-          </Column>
+          <Column field="created_at" header="Created" :sortable="true" style="width: 180px" />
+          <Column field="started_at" header="Started" :sortable="true" style="width: 180px" />
+          <Column field="completed_at" header="Completed" :sortable="true" style="width: 180px" />
           <Column header="Actions" style="width: 150px">
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
@@ -394,11 +371,9 @@ onMounted(() => {
             <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading items"></i>
           </div>
           <Message v-else-if="itemsError" severity="error" class="error-notice" :closable="false">{{ itemsError }}</Message>
-          <DataTable v-else :value="operationItems" responsive-layout="scroll">
+          <DataTable v-else :value="operationItems">
             <Column field="row_number" header="Row" :sortable="true" style="width: 80px" />
-            <Column field="status" header="Status" :sortable="true" style="width: 130px">
-              <template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="getItemStatusSeverity(data.status)" /></template>
-            </Column>
+            <Column field="status" header="Status" :sortable="true" style="width: 130px" />
             <Column header="Trainee">
               <template #body="{ data }">{{ data.full_name || data.input_data?.full_name || 'Not found' }}<div class="text-color-secondary text-sm">{{ data.application_number || data.input_data?.mobile_number }}</div></template>
             </Column>
@@ -411,9 +386,7 @@ onMounted(() => {
             <Column field="error_message" header="Error" style="width: 300px">
               <template #body="{ data }"><span v-if="data.error_message" class="text-red-500">{{ data.error_message }}</span></template>
             </Column>
-            <Column field="processed_at" header="Processed At" :sortable="true" style="width: 180px">
-              <template #body="{ data }">{{ data.processed_at ? formatIst(data.processed_at) : '—' }}</template>
-            </Column>
+            <Column field="processed_at" header="Processed At" :sortable="true" style="width: 180px" />
           </DataTable>
         </div>
       </template>

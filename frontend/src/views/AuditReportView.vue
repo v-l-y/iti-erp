@@ -1,9 +1,10 @@
 <script setup>
 import { onMounted, ref, computed } from 'vue'
+import DateField from '../components/DateField.vue'
 import { useRoute } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
-import { formatIst } from '../lib/datetime'
+import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
 const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
@@ -19,14 +20,14 @@ const tableFirst = computed(() => (pagination.value.page - 1) * pagination.value
 let requestVersion = 0
 
 const allTabs = [
-  { id: 'audit-logs', label: 'Audit Logs', icon: 'pi pi-list' },
-  { id: 'principal', label: 'Principal Actions', icon: 'pi pi-user' },
-  { id: 'permissions', label: 'Permission Changes', icon: 'pi pi-shield' },
-  { id: 'exam-corrections', label: 'Exam Corrections', icon: 'pi pi-pencil' },
-  { id: 'certificates', label: 'Certificates Issued', icon: 'pi pi-verified' },
-  { id: 'fee-ops', label: 'Fee Sensitive Ops', icon: 'pi pi-money-bill' },
-  { id: 'login-history', label: 'Login History', icon: 'pi pi-sign-in' },
-  { id: 'event-summary', label: 'Event Summary', icon: 'pi pi-chart-bar' },
+  { id: 'audit-logs', label: 'Audit Logs' },
+  { id: 'principal', label: 'Principal Actions' },
+  { id: 'permissions', label: 'Permission Changes' },
+  { id: 'exam-corrections', label: 'Exam Corrections' },
+  { id: 'certificates', label: 'Certificates Issued' },
+  { id: 'fee-ops', label: 'Fee Sensitive Ops' },
+  { id: 'login-history', label: 'Login History' },
+  { id: 'event-summary', label: 'Event Summary' },
 ]
 const tabs = computed(() => allTabs.filter(tab => {
   if (!data.value) return true
@@ -124,10 +125,6 @@ onMounted(() => {
   loadReport()
 })
 
-const getOutcomeColor = (outcome) => {
-  const colors = { SUCCESS: 'success', DENIED: 'danger', FAILURE: 'warn' }
-  return colors[outcome] || 'secondary'
-}
 
 function applyFilters() {
   pagination.value.page = 1
@@ -153,10 +150,10 @@ function goToPage(event) {
   <div class="flex flex-column gap-3">
     <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
       <div>
-        <h1 class="m-0 text-3xl font-bold">Audit &amp; Compliance Report</h1>
+        <h1 class="m-0 text-3xl font-bold">Audit Report</h1>
         <p class="mt-1 mb-0 text-color-secondary">Principal actions, permission changes, exam corrections, certificates, fee operations &amp; login history</p>
       </div>
-      <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
+      <Tag v-if="previewMode" value="Blueprint preview" severity="warn" />
     </div>
 
     <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
@@ -167,18 +164,12 @@ function goToPage(event) {
       <span class="flex align-items-center gap-2">
         <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
         <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" variant="outlined" @click="loadReport" />
+        <Button label="Retry" size="small" severity="secondary" @click="loadReport" />
       </span>
     </Message>
 
     <div v-else-if="data" class="flex flex-column gap-4">
-      <Tabs v-model:value="activeTab">
-        <TabList>
-          <Tab v-for="tab in tabs" :key="tab.id" :value="tab.id">
-            <i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}
-          </Tab>
-        </TabList>
-      </Tabs>
+      <SectionTabs v-model="activeTab" :tabs="tabs" />
 
       <!-- Audit Logs Tab -->
       <Card v-if="activeTab === 'audit-logs'">
@@ -203,30 +194,26 @@ function goToPage(event) {
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
               <label for="audit-date-from">Date From</label>
-              <InputText id="audit-date-from" v-model="filters.date_from" type="date" @change="applyFilters" />
+              <DateField v-model="filters.date_from" input-id="audit-date-from" fluid @update:model-value="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
               <label for="audit-date-to">Date To</label>
-              <InputText id="audit-date-to" v-model="filters.date_to" type="date" @change="applyFilters" />
+              <DateField v-model="filters.date_to" input-id="audit-date-to" fluid @update:model-value="applyFilters" />
             </div>
             <div class="col-12 flex">
-              <Button label="Clear" icon="pi pi-filter-slash" variant="outlined" @click="clearFilters" />
+              <Button label="Clear" icon="pi pi-filter-slash" severity="secondary" @click="clearFilters" />
             </div>
           </div>
 
-          <DataTable :value="data.audit_logs" responsive-layout="scroll" :loading="loading" :lazy="true" :first="tableFirst" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[50, 100, 200]" @page="goToPage">
+          <DataTable :value="data.audit_logs" :loading="loading" :lazy="true" :first="tableFirst" :paginator="true" :rows="pagination.limit" :total-records="pagination.total" :rows-per-page-options="[50, 100, 200]" @page="goToPage">
             <Column field="event_code" header="Event" :sortable="true" style="width: 280px">
               <template #body="{ data }"><span class="font-mono text-sm text-color-secondary">{{ eventCodeLabels[data.event_code] || data.event_code }}</span></template>
             </Column>
-            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px">
-              <template #body="{ data }"><Tag :value="data.outcome" :severity="getOutcomeColor(data.outcome)" /></template>
-            </Column>
+            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px" />
             <Column field="actor_username" header="Actor" :sortable="true" style="width: 180px" />
             <Column field="target_username" header="Target" :sortable="true" style="width: 180px" />
             <Column field="record_label" header="Record" style="width: 240px" />
-            <Column field="occurred_at" header="Timestamp" :sortable="true" style="width: 200px">
-              <template #body="{ data }">{{ formatIst(data.occurred_at) }}</template>
-            </Column>
+            <Column field="occurred_at" header="Timestamp" :sortable="true" style="width: 200px" />
             <Column field="ip_address" header="IP" style="width: 140px" />
           </DataTable>
         </template>
@@ -236,13 +223,11 @@ function goToPage(event) {
       <Card v-if="activeTab === 'principal'">
         <template #title>Principal Actions Summary</template>
         <template #content>
-          <DataTable :value="data.principal_actions" responsive-layout="scroll" sort-field="count" :sort-order="-1">
+          <DataTable :value="data.principal_actions" sort-field="count" :sort-order="-1">
             <Column field="event_code" header="Action" :sortable="true" style="width: 350px">
               <template #body="{ data }">{{ eventCodeLabels[data.event_code] || data.event_code }}</template>
             </Column>
-            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px">
-              <template #body="{ data }"><Tag :value="data.outcome" :severity="getOutcomeColor(data.outcome)" /></template>
-            </Column>
+            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px" />
             <Column field="count" header="Count" :sortable="true" style="width: 100px" />
           </DataTable>
         </template>
@@ -252,18 +237,14 @@ function goToPage(event) {
       <Card v-if="activeTab === 'permissions'">
         <template #title>Permission Changes (Last 100)</template>
         <template #content>
-          <DataTable :value="data.permission_changes" responsive-layout="scroll" sort-field="occurred_at" :sort-order="-1">
+          <DataTable :value="data.permission_changes" sort-field="occurred_at" :sort-order="-1">
             <Column field="event_code" header="Action" :sortable="true" style="width: 300px">
               <template #body="{ data }">{{ eventCodeLabels[data.event_code] || data.event_code }}</template>
             </Column>
-            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px">
-              <template #body="{ data }"><Tag :value="data.outcome" :severity="getOutcomeColor(data.outcome)" /></template>
-            </Column>
+            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px" />
             <Column field="actor_username" header="Actor" :sortable="true" />
             <Column field="target_username" header="Target User" :sortable="true" />
-            <Column field="occurred_at" header="Timestamp" :sortable="true" style="width: 200px">
-              <template #body="{ data }">{{ formatIst(data.occurred_at) }}</template>
-            </Column>
+            <Column field="occurred_at" header="Timestamp" :sortable="true" style="width: 200px" />
           </DataTable>
         </template>
       </Card>
@@ -272,16 +253,14 @@ function goToPage(event) {
       <Card v-if="activeTab === 'exam-corrections' && data.exam_corrections">
         <template #title>Exam Result Corrections (Last 100)</template>
         <template #content>
-          <DataTable :value="data.exam_corrections" responsive-layout="scroll" sort-field="corrected_at" :sort-order="-1">
+          <DataTable :value="data.exam_corrections" sort-field="corrected_at" :sort-order="-1">
             <Column field="trainee_name" header="Trainee" :sortable="true" />
             <Column field="batch_code" header="Batch" :sortable="true" />
             <Column field="course_year" header="Year" :sortable="true" style="width: 80px" />
             <Column field="attempt_number" header="Attempt" :sortable="true" style="width: 100px" />
             <Column field="attempt_type" header="Type" :sortable="true" style="width: 120px" />
             <Column field="corrected_by" header="Corrected By" :sortable="true" />
-            <Column field="corrected_at" header="Corrected At" :sortable="true" style="width: 200px">
-              <template #body="{ data }">{{ formatIst(data.corrected_at) }}</template>
-            </Column>
+            <Column field="corrected_at" header="Corrected At" :sortable="true" style="width: 200px" />
             <Column field="reason" header="Reason" :sortable="true" style="width: 300px" />
           </DataTable>
         </template>
@@ -291,7 +270,7 @@ function goToPage(event) {
       <Card v-if="activeTab === 'certificates' && data.certificate_issues">
         <template #title>Certificates Issued (Last 100)</template>
         <template #content>
-          <DataTable :value="data.certificate_issues" responsive-layout="scroll" sort-field="issued_on" :sort-order="-1">
+          <DataTable :value="data.certificate_issues" sort-field="issued_on" :sort-order="-1">
             <Column field="certificate_number" header="NTC Number" :sortable="true" style="width: 200px" />
             <Column field="trainee_name" header="Trainee" :sortable="true" />
             <Column field="batch_code" header="Batch" :sortable="true" />
@@ -305,18 +284,14 @@ function goToPage(event) {
       <Card v-if="activeTab === 'fee-ops' && data.fee_sensitive_ops">
         <template #title>Fee Sensitive Operations (Last 100)</template>
         <template #content>
-          <DataTable :value="data.fee_sensitive_ops" responsive-layout="scroll" sort-field="occurred_at" :sort-order="-1">
+          <DataTable :value="data.fee_sensitive_ops" sort-field="occurred_at" :sort-order="-1">
             <Column field="event_code" header="Operation" :sortable="true" style="width: 350px">
               <template #body="{ data }">{{ eventCodeLabels[data.event_code] || data.event_code }}</template>
             </Column>
-            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px">
-              <template #body="{ data }"><Tag :value="data.outcome" :severity="getOutcomeColor(data.outcome)" /></template>
-            </Column>
+            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px" />
             <Column field="record_label" header="Record" :sortable="true" />
             <Column field="actor_username" header="Actor" :sortable="true" />
-            <Column field="occurred_at" header="Timestamp" :sortable="true" style="width: 200px">
-              <template #body="{ data }">{{ formatIst(data.occurred_at) }}</template>
-            </Column>
+            <Column field="occurred_at" header="Timestamp" :sortable="true" style="width: 200px" />
           </DataTable>
         </template>
       </Card>
@@ -325,15 +300,11 @@ function goToPage(event) {
       <Card v-if="activeTab === 'login-history'">
         <template #title>Login History (Last 100)</template>
         <template #content>
-          <DataTable :value="data.login_history" responsive-layout="scroll" sort-field="attempted_at" :sort-order="-1">
+          <DataTable :value="data.login_history" sort-field="attempted_at" :sort-order="-1">
             <Column field="username" header="User" :sortable="true" />
             <Column field="email" header="Email" :sortable="true" style="width: 250px" />
-            <Column field="outcome" header="Outcome" :sortable="true" style="width: 150px">
-              <template #body="{ data }"><Tag :value="data.outcome" :severity="getOutcomeColor(data.outcome)" /></template>
-            </Column>
-            <Column field="attempted_at" header="Attempted At" :sortable="true" style="width: 200px">
-              <template #body="{ data }">{{ formatIst(data.attempted_at) }}</template>
-            </Column>
+            <Column field="outcome" header="Outcome" :sortable="true" style="width: 150px" />
+            <Column field="attempted_at" header="Attempted At" :sortable="true" style="width: 200px" />
             <Column field="ip_address" header="IP" style="width: 140px" />
             <Column field="user_agent_summary" header="User Agent" style="width: 300px" />
           </DataTable>
@@ -344,13 +315,11 @@ function goToPage(event) {
       <Card v-if="activeTab === 'event-summary'">
         <template #title>Event Code Summary (All Time)</template>
         <template #content>
-          <DataTable :value="data.event_summary" responsive-layout="scroll" sort-field="count" :sort-order="-1">
+          <DataTable :value="data.event_summary" sort-field="count" :sort-order="-1">
             <Column field="event_code" header="Event" :sortable="true" style="width: 400px">
               <template #body="{ data }">{{ eventCodeLabels[data.event_code] || data.event_code }}</template>
             </Column>
-            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px">
-              <template #body="{ data }"><Tag :value="data.outcome" :severity="getOutcomeColor(data.outcome)" /></template>
-            </Column>
+            <Column field="outcome" header="Outcome" :sortable="true" style="width: 120px" />
             <Column field="count" header="Count" :sortable="true" style="width: 100px" />
           </DataTable>
         </template>

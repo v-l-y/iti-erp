@@ -80,8 +80,8 @@ async function save() {
     <template #setting>{{ mailbox ? `Sent from ${mailbox.email_address}` : 'Needs the college email and its app password.' }}</template>
     <template #message><slot name="message" /></template>
   </ReminderWay>
-  <Dialog v-model:visible="editing" modal header="College email" :closable="!saving" :style="{ width: 'min(560px, 95vw)' }">
-    <form class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
+  <Dialog v-model:visible="editing" header="College email" :closable="!saving">
+    <form id="mailbox-form" class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
       <div class="flex flex-column gap-2">
         <label for="mailbox-service">Email service</label>
         <Select v-model="form.service" input-id="mailbox-service" :options="services" option-label="label" option-value="value" fluid />
@@ -106,10 +106,10 @@ async function save() {
         <small v-if="form.service === 'gmail'" class="text-color-secondary">Not the normal Gmail password. Turn on 2-Step Verification, then create one at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>.</small>
       </div>
       <div v-if="error" v-reveal><Message severity="error" class="error-notice" :closable="false">{{ error }}</Message></div>
-      <div class="flex justify-content-end gap-2">
-        <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
-        <Button label="Test and save" icon="pi pi-send" type="submit" :loading="saving" :disabled="saving" />
-      </div>
     </form>
+    <template #footer>
+      <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
+      <Button label="Test and save" icon="pi pi-send" type="submit" form="mailbox-form" :loading="saving" :disabled="saving" />
+    </template>
   </Dialog>
 </template>

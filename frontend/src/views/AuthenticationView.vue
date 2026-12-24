@@ -1,11 +1,11 @@
 <script setup>
+import { codeLabel } from '../lib/labels'
 import { permissionChoices, principalPermissionChoices, studentPermissionChoices } from '../lib/permissions'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
 import { can, session } from '../lib/session'
-import { formatIst } from '../lib/datetime'
 
 const permissions = computed(() => session.permissions.map(permission_code => ({ permission_code })))
 const memberships = ref([])
@@ -189,7 +189,6 @@ async function savePermissions() {
         <p class="mt-1 mb-0 text-color-secondary">Review the signed-in account, institute memberships and server-granted access.</p>
       </div>
       <div class="flex align-items-center gap-2 flex-wrap">
-        <Tag value="Live access context" severity="success" />
       </div>
     </div>
 
@@ -217,7 +216,7 @@ async function savePermissions() {
               </div>
               <div class="col-12 md:col-6 flex flex-column gap-1 p-3 surface-50 border-round">
                 <span class="text-color-secondary text-xs font-semibold uppercase">Active role</span>
-                <span class="font-medium">{{ session.role || 'No institute selected' }}</span>
+                <span class="font-medium">{{ codeLabel(session.role) || 'No institute selected' }}</span>
               </div>
               <div class="col-12 md:col-6 flex flex-column gap-1 p-3 surface-50 border-round">
                 <span class="text-color-secondary text-xs font-semibold uppercase">Active institute</span>
@@ -233,7 +232,7 @@ async function savePermissions() {
           <template #title>Institute memberships</template>
           <template #content>
             <p class="mt-0 text-color-secondary text-sm">Active institute access attached to this account.</p>
-            <DataTable :value="session.institutes" responsive-layout="scroll">
+            <DataTable :value="session.institutes">
               <Column field="official_name" header="Institute" />
               <Column field="mis_code" header="MIS code" />
               <Column field="role" header="Role" />
@@ -261,18 +260,16 @@ async function savePermissions() {
       </template>
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">Manage users within the selected institute.</p>
-        <DataTable :value="memberships" :loading="loading" responsive-layout="scroll">
+        <DataTable :value="memberships" :loading="loading">
           <Column field="username" header="Username" />
           <Column field="email" header="Email" />
           <Column field="role" header="Role" />
-          <Column field="granted_at" header="Granted">
-            <template #body="{ data }">{{ formatIst(data.granted_at) }}</template>
-          </Column>
+          <Column field="granted_at" header="Granted" />
           <Column header="Actions">
             <template #body="{ data }">
               <div class="flex flex-wrap gap-2">
                 <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role)" label="Permissions" icon="pi pi-key" size="small" severity="secondary" @click="openPermissions(data)" />
-                <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role) && Number(data.user_id) !== Number(session.user?.id)" label="Revoke" icon="pi pi-user-minus" size="small" severity="danger" @click="openRevoke(data)" />
+                <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role) && Number(data.user_id) !== Number(session.user?.id)" label="Revoke" icon="pi pi-user-minus" size="small" severity="danger" variant="outlined" @click="openRevoke(data)" />
               </div>
             </template>
           </Column>
@@ -297,7 +294,7 @@ async function savePermissions() {
           </template>
           <template #content>
             <p class="mt-0 text-color-secondary text-sm">Server grants for the selected institute membership.</p>
-            <DataTable :value="permissions" responsive-layout="scroll">
+            <DataTable :value="permissions">
               <Column field="permission_code" header="Permission" />
               <template #empty>
                 <div class="flex flex-column align-items-center gap-1 py-4 text-center">
@@ -320,8 +317,8 @@ async function savePermissions() {
       </div>
     </div>
 
-    <Dialog v-model:visible="grantDialog" modal header="Create Administrator account" :style="{ width: 'min(720px, 96vw)' }">
-      <form class="flex flex-column gap-3" @submit.prevent="grantAdministrator">
+    <Dialog v-model:visible="grantDialog" header="Create Administrator account" size="medium">
+      <form id="access-form" class="flex flex-column gap-3" @submit.prevent="grantAdministrator">
         <p class="mt-0">Create an account when no Administrator is active. Revoke all current active Administrator accounts first if any exist. The new Administrator must replace the temporary password at first sign-in.</p>
         <div class="grid">
           <div class="col-12 flex flex-column gap-2">
@@ -347,30 +344,30 @@ async function savePermissions() {
           </div>
         </fieldset>
         <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
-        <div class="flex justify-content-end gap-2">
-          <Button label="Cancel" severity="secondary" type="button" @click="grantDialog = false" />
-          <Button label="Create Administrator" icon="pi pi-user-plus" type="submit" :loading="saving" />
-        </div>
       </form>
+      <template #footer>
+        <Button label="Cancel" severity="secondary" type="button" @click="grantDialog = false" />
+        <Button label="Create Administrator" icon="pi pi-user-plus" type="submit" form="access-form" :loading="saving" />
+      </template>
     </Dialog>
 
-    <Dialog v-model:visible="revokeDialog" modal :header="selectedMembership?.role === 'STUDENT' ? 'Revoke student access' : 'Revoke Administrator access'" :style="{ width: 'min(520px, 95vw)' }">
-      <form class="flex flex-column gap-3" @submit.prevent="revokeMembership">
+    <Dialog v-model:visible="revokeDialog" :header="selectedMembership?.role === 'STUDENT' ? 'Revoke student access' : 'Revoke Administrator access'">
+      <form id="access-form-2" class="flex flex-column gap-3" @submit.prevent="revokeMembership">
         <p class="mt-0">Revoke access for {{ selectedMembership?.username }} ({{ selectedMembership?.email }}).</p>
         <div class="flex flex-column gap-2">
           <label for="revoke-reason">Reason <span class="text-red-500">*</span></label>
           <Textarea id="revoke-reason" v-model="reason" rows="3" auto-resize required maxlength="100" />
         </div>
         <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
-        <div class="flex justify-content-end gap-2">
-          <Button label="Cancel" severity="secondary" type="button" @click="revokeDialog = false" />
-          <Button label="Revoke access" icon="pi pi-user-minus" severity="danger" type="submit" :loading="saving" :disabled="!reason.trim()" />
-        </div>
       </form>
+      <template #footer>
+        <Button label="Cancel" severity="secondary" type="button" @click="revokeDialog = false" />
+        <Button label="Revoke access" icon="pi pi-user-minus" severity="danger" type="submit" form="access-form-2" :loading="saving" :disabled="!reason.trim()" />
+      </template>
     </Dialog>
 
-    <Dialog v-model:visible="principalDialog" modal header="Invite or replace Principal" :style="{ width: 'min(720px, 96vw)' }" @hide="resetPrincipalDialog">
-      <form class="flex flex-column gap-3" @submit.prevent="invitePrincipal">
+    <Dialog v-model:visible="principalDialog" header="Invite or replace Principal" size="medium" @hide="resetPrincipalDialog">
+      <form id="access-form-3" class="flex flex-column gap-3" @submit.prevent="invitePrincipal">
         <p class="mt-0">The current Principal stays active until the new Principal accepts the one-time invitation and sets a password. Permissions apply only to this institute.</p>
         <div class="grid">
           <div class="col-12 flex flex-column gap-2">
@@ -391,15 +388,15 @@ async function savePermissions() {
           </div>
         </fieldset>
         <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
-        <div class="flex justify-content-end gap-2">
-          <Button label="Cancel" severity="secondary" type="button" @click="principalDialog = false" />
-          <Button label="Create invitation" icon="pi pi-send" type="submit" :loading="saving" />
-        </div>
       </form>
+      <template #footer>
+        <Button label="Cancel" severity="secondary" type="button" @click="principalDialog = false" />
+        <Button label="Create invitation" icon="pi pi-send" type="submit" form="access-form-3" :loading="saving" />
+      </template>
     </Dialog>
 
-    <Dialog v-model:visible="permissionsDialog" modal :header="editingDialogTitle" :style="{ width: 'min(720px, 96vw)' }">
-      <form class="flex flex-column gap-3" @submit.prevent="savePermissions">
+    <Dialog v-model:visible="permissionsDialog" :header="editingDialogTitle" size="medium">
+      <form id="access-form-4" class="flex flex-column gap-3" @submit.prevent="savePermissions">
         <p class="mt-0">Choose the permissions for {{ editingMembership?.username }} in this institute. Unchecked permissions are revoked and recorded.</p>
         <fieldset class="border-1 surface-border border-round p-3 m-0 flex flex-column gap-2">
           <legend class="font-semibold px-1">{{ editingMembership?.role === 'STUDENT' ? 'Student portal permissions' : 'Institute permissions' }}</legend>
@@ -409,13 +406,13 @@ async function savePermissions() {
           </div>
         </fieldset>
         <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
-        <div class="flex justify-content-end gap-2">
-          <Button label="Cancel" severity="secondary" type="button" @click="permissionsDialog = false" />
-          <Button label="Save permissions" icon="pi pi-check" type="submit" :loading="saving" />
-        </div>
       </form>
+      <template #footer>
+        <Button label="Cancel" severity="secondary" type="button" @click="permissionsDialog = false" />
+        <Button label="Save permissions" icon="pi pi-check" type="submit" form="access-form-4" :loading="saving" />
+      </template>
     </Dialog>
-    <Dialog v-model:visible="credentialDialog" modal header="Sign-in details not emailed" :style="{ width: 'min(560px, 96vw)' }" @hide="credentialDetails = null">
+    <Dialog v-model:visible="credentialDialog" header="Sign-in details not emailed" @hide="credentialDetails = null">
       <div v-if="credentialDetails" class="flex flex-column gap-3">
         <Message severity="warn" :closable="false" role="status">{{ credentialDetails.message }}</Message>
         <div class="surface-50 border-round p-3 flex flex-column gap-2">
@@ -429,10 +426,10 @@ async function savePermissions() {
           </div>
           <small class="text-color-secondary">This password is shown only once. It is not stored or logged.</small>
         </div>
-        <div class="flex justify-content-end">
-          <Button label="Done" severity="secondary" @click="credentialDialog = false" />
-        </div>
       </div>
+      <template #footer>
+        <Button label="Done" severity="secondary" @click="credentialDialog = false" />
+      </template>
     </Dialog>
   </div>
 </template>

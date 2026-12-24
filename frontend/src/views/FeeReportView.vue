@@ -3,9 +3,9 @@ import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
-import { codeLabel } from '../lib/labels'
-import { rupee, formatIst } from '../lib/datetime'
+import { rupee, wholeRupees } from '../lib/datetime'
 import { printFeeReport } from '../lib/feeReportPrint'
+import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,13 +50,13 @@ const go = path => router.push(prefix.value + path)
 
 // Tab configs
 const tabs = [
-  { id: 'overview', label: 'Overview', icon: 'pi pi-chart-bar' },
-  { id: 'monthly', label: 'Monthly Trends', icon: 'pi pi-chart-line' },
-  { id: 'batch', label: 'By Batch/Trade', icon: 'pi pi-sitemap' },
-  { id: 'aging', label: 'Aging Analysis', icon: 'pi pi-calendar-clock' },
-  { id: 'heads', label: 'Fee Heads', icon: 'pi pi-list' },
-  { id: 'workflows', label: 'Workflows', icon: 'pi pi-file-edit' },
-  { id: 'drawers', label: 'Cash Drawers', icon: 'pi pi-box' },
+  { id: 'overview', label: 'Overview' },
+  { id: 'monthly', label: 'Monthly Trends' },
+  { id: 'batch', label: 'By Batch/Trade' },
+  { id: 'aging', label: 'Aging Analysis' },
+  { id: 'heads', label: 'Fee Heads' },
+  { id: 'workflows', label: 'Workflows' },
+  { id: 'drawers', label: 'Cash Drawers' },
 ]
 
 const metrics = computed(() => data.value ? [
@@ -64,8 +64,8 @@ const metrics = computed(() => data.value ? [
   { label: 'Open Accounts', value: formatNumber(data.value.overall?.open_accounts), icon: 'pi pi-lock-open', color: 'var(--p-green-500)' },
   { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-400)' },
   { label: 'Pending Structure', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
-  { label: 'Total Outstanding', value: rupee(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-500)' },
-  { label: 'Credit Owed to Trainees', value: rupee(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-500)' },
+  { label: 'Total Outstanding', value: wholeRupees(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-500)' },
+  { label: 'Credit Owed to Trainees', value: wholeRupees(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-500)' },
 ] : [])
 </script>
 
@@ -73,12 +73,12 @@ const metrics = computed(() => data.value ? [
   <div class="flex flex-column gap-3">
     <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
       <div>
-        <h1 class="m-0 text-3xl font-bold">Fee Collection Report</h1>
+        <h1 class="m-0 text-3xl font-bold">Fee Report</h1>
         <p class="mt-1 mb-0 text-color-secondary">Institute-wide fee summary, trends and aging analysis</p>
       </div>
       <div class="flex align-items-center gap-2">
         <Button v-if="data && !previewMode" label="Print report" icon="pi pi-print" :disabled="loading" @click="printReport" />
-        <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
+        <Tag v-if="previewMode" value="Blueprint preview" severity="warn" />
       </div>
     </div>
 
@@ -92,18 +92,12 @@ const metrics = computed(() => data.value ? [
       <span class="flex align-items-center gap-2">
         <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
         <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" variant="outlined" @click="loadReport" />
+        <Button label="Retry" size="small" severity="secondary" @click="loadReport" />
       </span>
     </Message>
 
     <div v-else-if="data" class="flex flex-column gap-4">
-      <Tabs v-model:value="activeTab">
-        <TabList>
-          <Tab v-for="tab in tabs" :key="tab.id" :value="tab.id">
-            <i :class="tab.icon" class="mr-2" aria-hidden="true"></i>{{ tab.label }}
-          </Tab>
-        </TabList>
-      </Tabs>
+      <SectionTabs v-model="activeTab" :tabs="tabs" />
 
       <!-- Overview Tab -->
       <div v-if="activeTab === 'overview'" class="flex flex-column gap-4">
@@ -117,7 +111,7 @@ const metrics = computed(() => data.value ? [
                     <i :class="metric.icon" class="text-xl" aria-hidden="true"></i>
                   </span>
                   <div class="flex flex-column min-w-0 flex-1">
-                    <span class="text-2xl font-bold">{{ metric.value }}</span>
+                    <span class="text-xl font-bold white-space-nowrap">{{ metric.value }}</span>
                     <span class="text-color-secondary text-sm">{{ metric.label }}</span>
                   </div>
                 </div>
@@ -191,19 +185,15 @@ const metrics = computed(() => data.value ? [
         <Card>
           <template #title>Recent receipts</template>
           <template #content>
-            <DataTable v-if="data.recent_receipts?.length" :value="data.recent_receipts" responsive-layout="scroll">
-              <Column field="receipt_number" header="Receipt" />
-              <Column field="receipt_book_number" header="Receipt book no." />
-              <Column field="status" header="Status">
-                <template #body="{ data }">
-                  <Tag :value="codeLabel(data.status)" :severity="data.status === 'VOID' ? 'danger' : 'success'" />
-                </template>
-              </Column>
-              <Column field="payment_number" header="Payment #" />
-              <Column field="full_name" header="Student" />
+            <DataTable v-if="data.recent_receipts?.length" :value="data.recent_receipts">
+              <Column field="receipt_number" header="Receipt Number" />
+              <Column field="receipt_book_number" header="Receipt Book" />
+              <Column field="status" header="Status" />
+              <Column field="payment_number" header="Payment Number" />
+              <Column field="full_name" header="Trainee" />
               <Column header="Amount"><template #body="{ data }">{{ rupee(data.received_amount) }}</template></Column>
-              <Column field="payment_method" header="Method"><template #body="{ data }">{{ codeLabel(data.payment_method) }}</template></Column>
-              <Column header="Issued"><template #body="{ data }">{{ formatIst(data.issued_at) }}</template></Column>
+              <Column field="payment_method" header="Method" />
+              <Column field="issued_at" header="Issued" />
             </DataTable>
             <p v-else class="mb-0 text-color-secondary">No receipts yet.</p>
           </template>
@@ -214,7 +204,7 @@ const metrics = computed(() => data.value ? [
       <Card v-if="activeTab === 'monthly'">
         <template #title>Monthly Collections (Last 12 Months)</template>
         <template #content>
-          <DataTable :value="data.monthly_collections" responsive-layout="scroll" sort-mode="single">
+          <DataTable :value="data.monthly_collections">
             <Column field="month" header="Month" :sortable="true" />
             <Column field="payment_count" header="Payments" :sortable="true">
               <template #body="{ data }">{{ formatNumber(data.payment_count) }}</template>
@@ -248,7 +238,7 @@ const metrics = computed(() => data.value ? [
       <Card v-if="activeTab === 'batch'">
         <template #title>Outstanding by Batch / Trade</template>
         <template #content>
-          <DataTable :value="data.by_batch" responsive-layout="scroll" sort-field="outstanding" :sort-order="-1">
+          <DataTable :value="data.by_batch" sort-field="outstanding" :sort-order="-1">
             <Column field="trade_name" header="Trade" :sortable="true">
               <template #body="{ data }">{{ data.trade_name }} ({{ data.dgt_trade_code }})</template>
             </Column>
@@ -325,7 +315,7 @@ const metrics = computed(() => data.value ? [
       <Card v-if="activeTab === 'heads'">
         <template #title>Fee Head Breakdown</template>
         <template #content>
-          <DataTable :value="data.fee_heads" responsive-layout="scroll" sort-field="charged_total" :sort-order="-1">
+          <DataTable :value="data.fee_heads" sort-field="charged_total" :sort-order="-1">
             <Column field="head_code" header="Code" :sortable="true" />
             <Column field="head_name" header="Fee Head" :sortable="true" />
             <Column field="charge_count" header="Charges" :sortable="true">

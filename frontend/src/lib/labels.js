@@ -3,7 +3,7 @@
 const ACRONYMS = new Set([
   'OBC', 'BC', 'EBC', 'UR', 'RCG', 'SC', 'ST', 'EWS', 'PWD',
   'CTS', 'NTC', 'SIDH', 'DET', 'AITT', 'DGT', 'ITI', 'ITSU',
-  'UID', 'SRN', 'PRN', 'NCVT', 'DST', 'UPI', 'IFSC', 'UDID', 'APAAR'
+  'I', 'II', 'UID', 'SRN', 'PRN', 'NCVT', 'DST', 'UPI', 'IFSC', 'UDID', 'APAAR'
 ])
 const CODE = /^(?:[A-Z]+(?:_[A-Z]+)*|\d{1,2}TH)$/
 const IDENTIFIER_KEY = /(code|number|reference|prn|username|name|_by|^id|_id|university|college|registration|round|guardian|place)$/i
@@ -28,13 +28,13 @@ export function codeLabel(value, key = '') {
 const STATUS_SEVERITY = {
   ACTIVE: 'success', APPROVED: 'success', PASS: 'success', VERIFIED: 'success', SIDH_VERIFIED: 'success',
   ISSUED: 'success', COMPLETED: 'success', AFFILIATED: 'success', POSTED: 'success', CONFIRMED: 'success',
-  EXECUTED: 'success', PAID: 'success',
-  PENDING: 'warn', PROVISIONAL: 'warn', CORRECTION_REQUIRED: 'warn', SENT_BACK: 'warn', SUSPENDED: 'warn', ABSENT: 'warn',
+  EXECUTED: 'success', PAID: 'success', SUCCESS: 'success',
+  PENDING: 'warn', PROCESSING: 'warn', PARTIAL: 'warn', FAILURE: 'warn', PROVISIONAL: 'warn', CORRECTION_REQUIRED: 'warn', SENT_BACK: 'warn', SUSPENDED: 'warn', ABSENT: 'warn',
   NOT_ISSUED: 'warn', PENDING_STRUCTURE: 'warn',
   REJECTED: 'danger', FAIL: 'danger', CANCELLED: 'danger', DEAFFILIATED: 'danger', REVERSED: 'danger',
-  VOID: 'danger', INELIGIBLE: 'danger',
+  VOID: 'danger', FAILED: 'danger', DENIED: 'danger', INELIGIBLE: 'danger',
   OPEN: 'info', DET_UPLOADED: 'info', MIGRATED: 'info', PLANNED: 'info',
-  NOT_TRACKED: 'secondary', WITHDRAWN: 'secondary', CLOSED: 'secondary',
+  NOT_TRACKED: 'secondary', WITHDRAWN: 'secondary', CLOSED: 'secondary', SKIPPED: 'secondary',
 }
 export function statusSeverity(value) {
   return STATUS_SEVERITY[String(value ?? '').toUpperCase()] || 'secondary'

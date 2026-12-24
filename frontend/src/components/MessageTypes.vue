@@ -90,7 +90,7 @@ function remove() {
       <Button label="Add message type" icon="pi pi-plus" size="small" class="mb-3" :disabled="loading || Boolean(loadError)" @click="open()" />
       <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
       <Message v-if="notice" class="mb-2" severity="success" :closable="false" role="status">{{ notice }}</Message>
-      <DataTable v-if="types.length" :value="types" :loading="loading" data-key="id" size="small" scrollable>
+      <DataTable v-if="types.length" :value="types" :loading="loading" data-key="id">
         <Column header="Title"><template #body="{ data }"><span class="font-bold">{{ data.title }}</span></template></Column>
         <Column header="Message" style="min-width: 18rem"><template #body="{ data }"><span style="white-space: pre-line">{{ fillBlanks(data.message, []) }}</span></template></Column>
         <Column header="Can go by">
@@ -102,14 +102,14 @@ function remove() {
             </div>
           </template>
         </Column>
-        <Column>
-          <template #body="{ data }"><Button icon="pi pi-pencil" size="small" severity="secondary" text :aria-label="`Edit ${data.title}`" @click="open(data)" /></template>
+        <Column header="Actions">
+          <template #body="{ data }"><Button label="Edit" icon="pi pi-pencil" size="small" severity="secondary" :aria-label="`Edit ${data.title}`" @click="open(data)" /></template>
         </Column>
       </DataTable>
     </template>
   </Card>
-  <Dialog v-model:visible="editing" modal :header="form.id ? 'Edit message type' : 'Add message type'" :closable="!saving" :style="{ width: 'min(620px, 95vw)' }">
-    <form class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
+  <Dialog v-model:visible="editing" :header="form.id ? 'Edit message type' : 'Add message type'" :closable="!saving">
+    <form id="message-type-form" class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
       <div v-if="!form.id">
         <div class="mb-2">Start from an example, or write your own:</div>
         <div class="flex flex-wrap gap-2">
@@ -144,11 +144,11 @@ function remove() {
         <InputText id="type-test" v-model="form.test_mobile" inputmode="numeric" maxlength="10" fluid />
       </div>
       <div v-if="error" v-reveal><Message severity="error" class="error-notice" :closable="false">{{ error }}</Message></div>
-      <div class="flex flex-wrap justify-content-end gap-2">
-        <Button v-if="form.id" :label="removing ? 'Press again to delete' : 'Delete'" icon="pi pi-trash" severity="danger" text type="button" class="mr-auto" :disabled="saving" @click="remove" />
-        <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
-        <Button :label="tests.length ? 'Test and save' : 'Save'" icon="pi pi-save" type="submit" :loading="saving" :disabled="saving" />
-      </div>
     </form>
+    <template #footer>
+      <Button v-if="form.id" :label="removing ? 'Press again to delete' : 'Delete'" icon="pi pi-trash" severity="danger" text type="button" class="mr-auto" :disabled="saving" @click="remove" />
+      <Button label="Cancel" severity="secondary" type="button" :disabled="saving" @click="editing = false" />
+      <Button :label="tests.length ? 'Test and save' : 'Save'" icon="pi pi-save" type="submit" form="message-type-form" :loading="saving" :disabled="saving" />
+    </template>
   </Dialog>
 </template>

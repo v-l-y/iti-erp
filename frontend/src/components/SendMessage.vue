@@ -210,12 +210,12 @@ async function send({ channel, enrollmentId }) {
     </Card>
     <Card>
       <template #content>
-        <DataTable :value="shown" :loading="loading" data-key="enrollment_id" size="small" scrollable paginator :rows="25" :always-show-paginator="false">
+        <DataTable :value="shown" :loading="loading" data-key="enrollment_id">
           <template #empty>{{ loading ? 'Loading…' : 'No current trainee here.' }}</template>
           <Column header="Trainee"><template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.application_number }}</small></template></Column>
           <Column header="Send to one">
             <template #body="{ data }">
-              <Button v-if="filled" label="Send" icon="pi pi-send" size="small" severity="secondary" outlined aria-haspopup="true" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.enrollment_id" :disabled="sending !== null" @click="openMenu($event, data)" />
+              <Button v-if="filled" label="Send" icon="pi pi-send" size="small" severity="secondary" aria-haspopup="true" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.enrollment_id" :disabled="sending !== null" @click="openMenu($event, data)" />
               <small v-else class="text-color-secondary">{{ type ? 'Fill in the blanks first' : 'Write the message first' }}</small>
             </template>
           </Column>

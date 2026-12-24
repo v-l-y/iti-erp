@@ -3,8 +3,7 @@ import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
-import { codeLabel } from '../lib/labels'
-import { formatIst, rupee } from '../lib/datetime'
+import { rupee, wholeRupees } from '../lib/datetime'
 
 const route = useRoute()
 const router = useRouter()
@@ -80,8 +79,8 @@ const metricCards = computed(() => {
   }
   if (d.fees) {
     cards.push({ label: 'Open Fee Accounts', value: formatNumber(d.fees.open_accounts), icon: 'pi pi-wallet', color: 'success', link: '/fees?tab=accounts' })
-    cards.push({ label: 'Collected (30d)', value: rupee(d.fees.collected_amount ?? 0), icon: 'pi pi-chart-line', color: 'success', link: '/fees?tab=accounts' })
-    cards.push({ label: 'Total Outstanding', value: rupee(d.fees.total_outstanding ?? 0), icon: 'pi pi-money-bill', color: 'danger', link: '/fees?tab=accounts' })
+    cards.push({ label: 'Collected (30d)', value: wholeRupees(d.fees.collected_amount), icon: 'pi pi-chart-line', color: 'success', link: '/fees?tab=accounts' })
+    cards.push({ label: 'Total Outstanding', value: wholeRupees(d.fees.total_outstanding), icon: 'pi pi-money-bill', color: 'danger', link: '/fees?tab=accounts' })
   }
   if (d.exams) {
     cards.push({ label: 'Exam Pass Rate', value: formatPercent(d.exams.passed_attempts, d.exams.total_attempts) + '%', icon: 'pi pi-percentage', color: 'info', link: '/examinations?tab=attempts' })
@@ -126,18 +125,6 @@ const portalStatus = computed(() => {
   ]
 })
 
-function getStatusSeverity(status) {
-  const map = { APPROVED: 'success', PROVISIONAL: 'warn', PENDING: 'info', CORRECTION_REQUIRED: 'warn', REJECTED: 'danger', WITHDRAWN: 'secondary', CANCELLED: 'secondary' }
-  return map[status] || 'secondary'
-}
-function getPortalSeverity(status) {
-  const map = { SIDH_VERIFIED: 'success', DET_UPLOADED: 'info', SENT_BACK: 'warn', NOT_TRACKED: 'secondary' }
-  return map[status] || 'secondary'
-}
-function getResultSeverity(status) {
-  const map = { PASS: 'success', FAIL: 'danger', ABSENT: 'warn', PENDING: 'info' }
-  return map[status] || 'secondary'
-}
 function go(path) {
   router.push(prefix.value + path)
 }
@@ -147,10 +134,10 @@ function go(path) {
   <div>
     <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2 mb-4">
       <div>
-        <h1 class="m-0 text-3xl font-bold">Dashboard</h1>
+        <h1 class="m-0 text-3xl font-bold">Overview</h1>
         <p class="mt-1 mb-0 text-color-secondary">Institute overview — key metrics at a glance</p>
       </div>
-      <Tag :value="previewMode ? 'Blueprint preview' : 'Live workspace'" :severity="previewMode ? 'warn' : 'success'" />
+      <Tag v-if="previewMode" value="Blueprint preview" severity="warn" />
     </div>
 
     <Message v-if="!previewMode && session.firstSetupAvailable && !session.institutes.length" severity="success" :closable="false" class="mb-4">
@@ -168,7 +155,7 @@ function go(path) {
       <span class="flex align-items-center gap-2">
         <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
         <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" variant="outlined" @click="loadDashboard" />
+        <Button label="Retry" size="small" severity="secondary" @click="loadDashboard" />
       </span>
     </Message>
 
@@ -182,7 +169,7 @@ function go(path) {
                   <i :class="card.icon" class="text-lg" aria-hidden="true"></i>
                 </span>
                 <div class="flex flex-column min-w-0 flex-1">
-                  <span class="text-2xl font-bold">{{ card.value }}</span>
+                  <span class="text-xl font-bold white-space-nowrap">{{ card.value }}</span>
                   <span class="text-color-secondary text-sm">{{ card.label }}</span>
                 </div>
                 <Button class="ml-auto" icon="pi pi-arrow-right" text rounded :aria-label="`${card.label}: view details`" @click="go(card.link)" />
@@ -309,51 +296,39 @@ function go(path) {
             </TabList>
             <TabPanels>
               <TabPanel v-if="data.admissions" value="admissions">
-                <DataTable :value="data.recent_activity?.admissions || []" responsive-layout="scroll" size="small">
+                <DataTable :value="data.recent_activity?.admissions || []">
                   <Column header="Application">
                     <template #body="{ data: row }">{{ row.application_number || '#' + row.id }}</template>
                   </Column>
                   <Column field="full_name" header="Trainee" />
                   <Column field="batch_code" header="Batch" />
-                  <Column header="Status">
-                    <template #body="{ data: row }"><Tag :value="codeLabel(row.admission_status)" :severity="getStatusSeverity(row.admission_status)" /></template>
-                  </Column>
-                  <Column header="Portal">
-                    <template #body="{ data: row }"><Tag :value="codeLabel(row.portal_status)" :severity="getPortalSeverity(row.portal_status)" /></template>
-                  </Column>
-                  <Column header="Date">
-                    <template #body="{ data: row }">{{ formatIst(row.created_at) }}</template>
-                  </Column>
+                  <Column field="admission_status" header="Status" />
+                  <Column field="portal_status" header="Portal" />
+                  <Column field="created_at" header="Date" />
                   <template #empty>No recent admissions</template>
                 </DataTable>
               </TabPanel>
               <TabPanel v-if="data.fees" value="payments">
-                <DataTable :value="data.recent_activity?.payments || []" responsive-layout="scroll" size="small">
-                  <Column field="payment_number" header="Receipt" />
+                <DataTable :value="data.recent_activity?.payments || []">
+                  <Column field="payment_number" header="Payment Number" />
                   <Column field="full_name" header="Trainee" />
                   <Column header="Amount">
                     <template #body="{ data: row }">{{ rupee(row.amount) }}</template>
                   </Column>
-                  <Column field="payment_method" header="Method"><template #body="{ data: row }">{{ codeLabel(row.payment_method) }}</template></Column>
-                  <Column header="Date">
-                    <template #body="{ data: row }">{{ formatIst(row.payment_date) }}</template>
-                  </Column>
+                  <Column field="payment_method" header="Method" />
+                  <Column field="payment_date" header="Date" />
                   <template #empty>No recent payments</template>
                 </DataTable>
               </TabPanel>
               <TabPanel v-if="data.exams" value="exam_results">
-                <DataTable :value="data.recent_activity?.exam_results || []" responsive-layout="scroll" size="small">
+                <DataTable :value="data.recent_activity?.exam_results || []">
                   <Column field="full_name" header="Trainee" />
                   <Column field="batch_code" header="Batch" />
                   <Column header="Year">
                     <template #body="{ data: row }">Year {{ row.course_year }}</template>
                   </Column>
-                  <Column header="Result">
-                    <template #body="{ data: row }"><Tag :value="codeLabel(row.result_status)" :severity="getResultSeverity(row.result_status)" /></template>
-                  </Column>
-                  <Column header="Declared">
-                    <template #body="{ data: row }">{{ formatIst(row.result_declared_on) }}</template>
-                  </Column>
+                  <Column field="result_status" header="Result" />
+                  <Column field="result_declared_on" header="Declared" />
                   <template #empty>No recent exam results</template>
                 </DataTable>
               </TabPanel>

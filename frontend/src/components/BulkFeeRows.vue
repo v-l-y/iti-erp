@@ -2,10 +2,11 @@
 // Entry rows for batch payments, waivers and refunds. The trainee is chosen by name; the account number, the split
 // over charges and the final checks belong to the server.
 import { computed, ref } from 'vue'
+import DateField from './DateField.vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
 import { codeLabel } from '../lib/labels'
-import { rupee } from '../lib/datetime'
+import { formatIst, rupee } from '../lib/datetime'
 
 const props = defineProps({
   kind: { type: String, required: true }, // payment, waiver or refund
@@ -158,7 +159,7 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
             </div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :for="`bulk-due-${row.key}`">Next due date{{ needsDue(row, index) ? ' *' : '' }}</label>
-              <InputText :id="`bulk-due-${row.key}`" v-model="row.due" type="date" :invalid="Boolean(fieldError(index, 'due'))" />
+              <DateField v-model="row.due" :input-id="`bulk-due-${row.key}`" :invalid="Boolean(fieldError(index, 'due'))" />
               <small v-if="fieldError(index, 'due')" class="text-red-500">{{ fieldError(index, 'due') }}</small>
               <small v-else class="text-color-secondary">Only when some balance remains. Empty keeps the recorded date.</small>
             </div>
@@ -183,11 +184,11 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
     </template>
   </Card>
 
-  <Dialog v-model:visible="reviewing" modal :closable="!sending" :close-on-escape="!sending" :header="`Check ${countText}`" :style="{ width: 'min(760px, 95vw)' }">
-    <DataTable :value="rows" data-key="key" size="small" scrollable scroll-height="50vh">
+  <Dialog v-model:visible="reviewing" :closable="!sending" :close-on-escape="!sending" :header="`Check ${countText}`" size="medium">
+    <DataTable :value="rows" data-key="key" scroll-height="50vh" :paginator="false">
       <Column header="Trainee"><template #body="{ data }">{{ data.account?.full_name }}<div class="text-color-secondary text-sm">{{ data.account?.application_number }}</div></template></Column>
       <Column v-if="config.methods" header="Method"><template #body="{ data }">{{ codeLabel(data.method) }}<div v-if="data.method !== 'CASH'" class="text-color-secondary text-sm">{{ data.reference }}</div></template></Column>
-      <Column v-if="kind === 'payment'" header="Next due date"><template #body="{ data }">{{ data.due || data.account?.next_due_date || '—' }}</template></Column>
+      <Column v-if="kind === 'payment'" header="Next due date"><template #body="{ data }">{{ formatIst(data.due || data.account?.next_due_date) || '—' }}</template></Column>
       <Column v-else header="Reason"><template #body="{ data }">{{ data.reason }}</template></Column>
       <Column header="Amount"><template #body="{ data }">{{ rupee(data.amount) }}</template></Column>
     </DataTable>
