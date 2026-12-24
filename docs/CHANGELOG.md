@@ -10,6 +10,11 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - The batch must be active and its admission closing date must not have passed, as for every admission.
 - **Database:** migrations 0014 and 0015.
 
+## 25 December 2026 — Payment date in batch payments
+
+- **Bulk Operations → Batch Payments** now has the Payment date that Fees → Record payment already had. Empty means today. Before, a payment received earlier but entered here was recorded with the day it was entered. A date in the future, or before the admission or the opening of the fee account, stops the list before anything is saved.
+- The list to check before posting also shows the payment date and the receipt book number.
+
 ## 24 December 2026 — Fee reminder
 
 - **Fees → Fee reminder:** lists every trainee who owes fees. A group email goes to one session and one trade: its button works only when both are chosen, and there is no "email everyone". A trainee whose last payment agreed (or kept) a due date that has not arrived yet is left out; nobody else is. The list shows who gets the email, who is left out and why, and who has no email and must be called.

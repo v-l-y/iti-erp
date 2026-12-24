@@ -1863,6 +1863,7 @@ async function testBulkFees() {
   const row = extra => ({ student_fee_account_id: before.id, amount: '10.00', payment_method: 'UPI', reference_number: 'BULK-' + randomBytes(5).toString('hex'), ...extra });
   const operations = async () => (await read('/bulk/operations')).data.length;
   const count = await operations();
+  const paidOn = (await read(`/enrollments?limit=100&offset=0&q=`)).data.find(e => Number(e.id) === Number(flowEnrollmentId))?.admitted_on;
 
   const bad = await send('/bulk/payments', { payments: [row(), row({ student_fee_account_id: '' }), row({ amount: '' }), row({ reference_number: '' }), row({ amount: balance.toFixed(2) })] });
   assertStatus(bad, 422, 'Batch with unusable rows refused');
@@ -1874,6 +1875,8 @@ async function testBulkFees() {
   assertErrorCode(await send('/bulk/payments', { payments: [row({ payment_method: 'CASH', reference_number: '' })] }), 'CASH_DRAWER_REQUIRED', 'Cash rows need an open drawer');
   assertErrorCode(await send('/bulk/waiver-refund', { type: 'waiver', requests: [{ student_fee_account_id: before.id, amount: '5.00', reason: '' }] }), 'BULK_ROWS_INVALID', 'Waiver without a reason refused');
   assertErrorCode(await send('/bulk/waiver-refund', { type: 'refund', requests: [{ student_fee_account_id: before.id, amount: '5.00', refund_method: 'CASH', reason: 'x' }] }), 'BULK_ROWS_INVALID', 'Refund above the available credit refused');
+  const badDates = await send('/bulk/payments', { payments: [row(), row({ payment_date: '2999-01-01' }), row({ payment_date: '2001-01-01' }), row({ payment_date: '31/12/2025' })] });
+  assert(badDates.status === 422 && JSON.stringify(badDates.data.error.details?.rows?.map(item => item.row)) === '[2,3,4]', 'A payment date in the future, before the admission or badly written stops the batch', badDates.data.error?.message);
   assert(await operations() === count, 'A refused batch leaves no operation behind');
 
   const dropped = await send('/bulk/payments', { payments: [row()] });
@@ -1888,12 +1891,14 @@ async function testBulkFees() {
   assert((await read(`/bulk/operations/${dropped.data.id}/items`)).data[0].status === 'SKIPPED', 'Rows of a cancelled batch are skipped');
   assert(Number((await account()).balance) === balance, 'Cancelled batch posts nothing');
 
-  const queued = await send('/bulk/payments', { payments: [row(), row()] });
+  const queued = await send('/bulk/payments', { payments: [row(), row({ payment_date: paidOn })] });
   assertStatus(queued, 201, 'Queue two payments of one trainee');
   const processed = await send(`/bulk/operations/${queued.data.id}/process`);
   assert(processed.status === 200 && processed.data.successful === 2 && processed.data.failed === 0, 'Both payments posted without naming a charge', JSON.stringify(processed.data));
   const items = (await read(`/bulk/operations/${queued.data.id}/items`)).data;
   assert(items.every(item => item.status === 'SUCCESS' && /^RCT\//.test(item.result_data?.receipt_number)) && new Set(items.map(item => item.result_data.receipt_number)).size === 2, 'Each row shows its own receipt number');
+  const posted = (await read(`/fee-accounts/${before.id}/receipts`));
+  assert(JSON.stringify(posted).includes(paidOn), 'A payment entered later keeps the day it was received', paidOn);
   assert(Math.abs(Number((await account()).balance) - (balance - 20)) < 0.001, 'Balance reduced once per row');
   assertErrorCode(await send(`/bulk/operations/${queued.data.id}/cancel`), 'INVALID_OPERATION_STATE', 'Processed batch cannot be cancelled');
   const waiver = await send('/bulk/waiver-refund', { type: 'waiver', requests: [{ student_fee_account_id: before.id, amount: '5.00', reason: 'E2E concession' }] });
