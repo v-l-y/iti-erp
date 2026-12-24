@@ -57,6 +57,7 @@ final class FeeReminderApi extends ApiModule
                 ApiResponse::error('VALIDATION_FAILED', 'Choose the session and the trade to remind.', 422);
             }
         }
+        if ($accountId === null) $this->authorizeInstitute($session, $instituteId, 'messages.bulk');
         if (!$this->channels($instituteId)[$channel]) {
             $label = ['EMAIL' => 'email', 'SMS' => 'SMS', 'WHATSAPP' => 'WhatsApp'][$channel];
             ApiResponse::error('REMINDER_CHANNEL_NOT_SET_UP', "The college {$label} is not set up, so no reminder was sent. The Principal adds it on the Institute profile page.", 422);
@@ -70,23 +71,24 @@ final class FeeReminderApi extends ApiModule
             $instituteName = (string) $institute->fetchColumn();
             // A reminder that could not be delivered within a day is dropped; the next send starts afresh.
             $queue = $pdo->prepare(
-                "INSERT INTO email_outbox (kind, institute_id, student_fee_account_id, recipient_email, recipient_mobile, recipient_name, institute_name, expires_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
+                "INSERT INTO email_outbox (kind, institute_id, student_fee_account_id, recipient_email, recipient_mobile, recipient_name, institute_name, queued_by, expires_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)"
             );
-            $queued = 0;
-            foreach (FeeReminders::owing($pdo, $instituteId, $accountId) as $row) {
-                if ($row['states'][$channel] !== FeeReminders::READY) continue;
-                if ($accountId === null && ((int) $row['academic_session_id'] !== $sessionId || (int) $row['cts_trade_id'] !== $tradeId)) continue;
+            $rows = array_filter(FeeReminders::owing($pdo, $instituteId, $accountId), static fn(array $row): bool =>
+                in_array($row['states'][$channel], FeeReminders::CAN_SEND, true)
+                && ($accountId !== null || ((int) $row['academic_session_id'] === $sessionId && (int) $row['cts_trade_id'] === $tradeId)));
+            $queued = count($rows);
+            if ($channel === 'SMS') MessageSenderApi::requireSmsLeft($pdo, $instituteId, $queued);
+            foreach ($rows as $row) {
                 $queue->execute([
                     FeeReminders::CHANNELS[$channel], $instituteId, $row['id'],
                     $channel === 'EMAIL' ? $row['email'] : null, $channel === 'EMAIL' ? null : $row['mobile_number'],
-                    $row['full_name'], $instituteName,
+                    $row['full_name'], $instituteName, $session['user_id'],
                 ]);
-                $queued++;
             }
             if ($accountId !== null && $queued === 0) {
                 $pdo->rollBack();
-                ApiResponse::error('FEE_REMINDER_NOT_NEEDED', 'This trainee cannot get this reminder now: the fee is paid or due later, there is no email, or one was already sent today.', 409);
+                ApiResponse::error('FEE_REMINDER_NOT_NEEDED', 'This trainee cannot get this reminder now: the fee is paid or due later, there is no email, or one is waiting or was already sent today.', 409);
             }
             // One entry for the send; email_outbox keeps each trainee's reminder.
             if ($queued > 0) $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_REMINDERS_QUEUED', 'SUCCESS', $accountId === null ? null : 'fee_account', $accountId);

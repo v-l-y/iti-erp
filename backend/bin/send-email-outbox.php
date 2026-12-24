@@ -18,6 +18,9 @@ require_once __DIR__ . '/../src/Modules/Institute/SmsTypeApi.php';
 
 const OUTBOX_MAX_ATTEMPTS = 5;
 
+/** An error text that fits the column. A provider may explain itself in Hindi, so it is cut by letters, not bytes. */
+$short = static fn(?string $error): string => mb_substr(mb_scrub((string) $error, 'UTF-8'), 0, 500, 'UTF-8');
+
 try {
     $db = Database::connection();
     $lock = $db->prepare('SELECT GET_LOCK(?, 0)');
@@ -33,11 +36,17 @@ try {
         "UPDATE email_outbox SET status = 'CANCELLED', token = NULL, last_error = 'Queued email expired'
          WHERE status = 'PENDING' AND expires_at IS NOT NULL AND expires_at <= UTC_TIMESTAMP(6)"
     )->execute();
+    // A college message left in SENDING belongs to a run that stopped halfway. It may have gone out, so it is not sent again.
+    $db->prepare(
+        "UPDATE email_outbox SET status = 'UNCLEAR', last_error = 'The sending program stopped while sending this message'
+         WHERE status = 'SENDING'"
+    )->execute();
     $select = $db->prepare(
         "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_mobile, o.recipient_name, o.institute_name, o.token, o.attempts,
-                o.expires_at, o.institute_id, o.student_fee_account_id, o.sms_template_id, o.sms_values, u.username
+                o.expires_at, o.institute_id, o.student_fee_account_id, o.sms_template_id, o.sms_values, u.username, i.status AS institute_status
          FROM email_outbox o
          LEFT JOIN users u ON u.id = o.user_id
+         LEFT JOIN institutes i ON i.id = o.institute_id
          WHERE o.status = 'PENDING' AND o.available_at <= UTC_TIMESTAMP(6)
          ORDER BY o.kind LIKE 'FEE_REMINDER%' OR o.kind = 'CUSTOM_SMS', o.id
          LIMIT 50"
@@ -45,7 +54,7 @@ try {
     $select->execute();
     $rows = $select->fetchAll();
 
-    $counts = ['sent' => 0, 'retry' => 0, 'failed' => 0, 'cancelled' => 0];
+    $counts = ['sent' => 0, 'retry' => 0, 'failed' => 0, 'unclear' => 0, 'cancelled' => 0];
     $cancel = $db->prepare(
         "UPDATE email_outbox SET status = 'CANCELLED', token = NULL, last_error = ?
          WHERE id = ? AND status = 'PENDING'"
@@ -57,136 +66,156 @@ try {
     );
 
     foreach ($rows as $row) {
-        $reminder = null;
-        $channel = array_search($row['kind'], FeeReminders::CHANNELS, true);
-        if ($channel !== false) {
-            // The amount is read now: a trainee who paid since the reminder was queued gets none.
-            $reminder = FeeReminders::stillOwing($db, (int) $row['institute_id'], (int) $row['student_fee_account_id']);
-            if ($reminder === null) {
-                $cancel->execute(['Fee was paid or is due later', $row['id']]);
-                $counts['cancelled']++;
-                continue;
-            }
-        } elseif ($row['kind'] === SmsTypeApi::KIND) {
-            $channel = 'SMS';
-        } else {
-            $purpose = match ($row['kind']) {
-                'PASSWORD_RESET' => 'PASSWORD_RESET',
-                'PRINCIPAL_INVITATION', 'STUDENT_ACTIVATION' => 'INVITATION',
-                default => null,
-            };
-            if ($purpose === null || !is_string($row['token']) || $row['token'] === '') {
-                $cancel->execute(['Unsupported or empty outbox payload', $row['id']]);
-                $counts['cancelled']++;
-                continue;
-            }
-            try {
-                $token = OutboxTokens::decrypt($row['token']);
-            } catch (Throwable) {
-                $cancel->execute(['Queued email token is unreadable', $row['id']]);
-                $counts['cancelled']++;
-                continue;
-            }
-            // Never send a link whose token was superseded, consumed or expired.
-            $tokenUsable->execute([hash('sha256', $token), $row['user_id'], $purpose]);
-            if (!$tokenUsable->fetchColumn()) {
-                $tokenUsable->closeCursor();
-                $cancel->execute(['Token is no longer valid', $row['id']]);
-                $counts['cancelled']++;
-                continue;
-            }
-            $tokenUsable->closeCursor();
-        }
-
-        $claim = $db->prepare("UPDATE email_outbox SET attempts = attempts + 1 WHERE id = ? AND status = 'PENDING'");
-        $claim->execute([$row['id']]);
-        if ($claim->rowCount() !== 1) {
-            continue;
-        }
-        $attempts = (int) $row['attempts'] + 1;
-        $error = null;
-        $sent = false;
-        $retry = true;
         try {
-            // A fee reminder or a college SMS leaves from the college's own mailbox or number, everything else from the ERP's mailbox.
-            $sender = match ($channel) {
-                false => null,
-                'EMAIL' => InstituteMailboxApi::settings($db, (int) $row['institute_id']),
-                default => MessageSenderApi::settings($db, (int) $row['institute_id'], $channel),
-            };
-            if ($channel !== false && $sender === null) {
-                $error = 'The college ' . $channel . ' is not set up';
-            } elseif ($channel === 'SMS' || $channel === 'WHATSAPP') {
-                // A college SMS carries its own approved text; a reminder uses the one saved with the account.
-                $values = $reminder === null
-                    ? json_decode((string) $row['sms_values'], true, 2, JSON_THROW_ON_ERROR)
-                    : [(string) $row['recipient_name'], (string) $reminder['balance']];
-                if ($reminder === null) $sender['template_id'] = $row['sms_template_id'];
-                ['sent' => $sent, 'retry' => $retry, 'error' => $error] = MessageGateway::send($channel, $sender, $row['recipient_mobile'], $values);
-            } elseif ($reminder === null && !$emailService->isConfigured()) {
-                $error = 'Email service is not configured';
-            } else {
-                $sent = match ($row['kind']) {
-                    'PASSWORD_RESET' => $emailService->sendPasswordReset(
-                        $row['recipient_email'],
-                        (string) ($row['recipient_name'] ?? ''),
-                        $token,
-                        30,
-                        $row['institute_name']
-                    ),
-                    'PRINCIPAL_INVITATION' => $emailService->sendPrincipalInvitation(
-                        $row['recipient_email'],
-                        (string) ($row['recipient_name'] ?? ''),
-                        $token,
-                        24
-                    ),
-                    'STUDENT_ACTIVATION' => $emailService->sendStudentActivation(
-                        $row['recipient_email'],
-                        (string) ($row['recipient_name'] ?? ''),
-                        (string) ($row['username'] ?? ''),
-                        $token,
-                        24,
-                        $row['institute_name']
-                    ),
-                    'FEE_REMINDER' => $emailService->fromMailbox($sender, (string) $row['institute_name'])->sendFeeReminder(
-                        $row['recipient_email'],
-                        (string) ($row['recipient_name'] ?? ''),
-                        (string) $reminder['application_number'],
-                        (string) $reminder['balance'],
-                        $reminder['next_due_date'],
-                        ReminderMessageApi::message($db, (int) $row['institute_id']),
-                        $row['institute_name']
-                    ),
-                    default => false,
-                };
-                if (!$sent) {
-                    $error = 'Email send failed';
+            $reminder = null;
+            $channel = array_search($row['kind'], FeeReminders::CHANNELS, true);
+            if ($row['kind'] === SmsTypeApi::KIND) $channel = 'SMS';
+            if ($channel !== false && $row['institute_status'] !== 'ACTIVE') {
+                $cancel->execute(['The institute is not active', $row['id']]);
+                $counts['cancelled']++;
+                continue;
+            }
+            if ($channel !== false && $row['kind'] !== SmsTypeApi::KIND) {
+                // The amount is read now: a trainee who paid since the reminder was queued gets none.
+                $reminder = FeeReminders::stillOwing($db, (int) $row['institute_id'], (int) $row['student_fee_account_id']);
+                if ($reminder === null) {
+                    $cancel->execute(['Fee was paid or is due later', $row['id']]);
+                    $counts['cancelled']++;
+                    continue;
                 }
+            } elseif ($channel === false) {
+                $purpose = match ($row['kind']) {
+                    'PASSWORD_RESET' => 'PASSWORD_RESET',
+                    'PRINCIPAL_INVITATION', 'STUDENT_ACTIVATION' => 'INVITATION',
+                    default => null,
+                };
+                if ($purpose === null || !is_string($row['token']) || $row['token'] === '') {
+                    $cancel->execute(['Unsupported or empty outbox payload', $row['id']]);
+                    $counts['cancelled']++;
+                    continue;
+                }
+                try {
+                    $token = OutboxTokens::decrypt($row['token']);
+                } catch (Throwable) {
+                    $cancel->execute(['Queued email token is unreadable', $row['id']]);
+                    $counts['cancelled']++;
+                    continue;
+                }
+                // Never send a link whose token was superseded, consumed or expired.
+                $tokenUsable->execute([hash('sha256', $token), $row['user_id'], $purpose]);
+                if (!$tokenUsable->fetchColumn()) {
+                    $tokenUsable->closeCursor();
+                    $cancel->execute(['Token is no longer valid', $row['id']]);
+                    $counts['cancelled']++;
+                    continue;
+                }
+                $tokenUsable->closeCursor();
+            }
+
+            // A college message is marked first: if this run stops halfway, the next one must not send it a second time.
+            // An account email stays PENDING, because a second copy of it does no harm and a missing one does.
+            $claim = $db->prepare("UPDATE email_outbox SET attempts = attempts + 1, status = ? WHERE id = ? AND status = 'PENDING'");
+            $claim->execute([$channel === false ? 'PENDING' : 'SENDING', $row['id']]);
+            if ($claim->rowCount() !== 1) {
+                continue;
+            }
+            $attempts = (int) $row['attempts'] + 1;
+            $error = null;
+            $sent = false;
+            $retry = true;
+            $unclear = false;
+            try {
+                // A fee reminder or a college SMS leaves from the college's own mailbox or number, everything else from the ERP's mailbox.
+                $sender = match ($channel) {
+                    false => null,
+                    'EMAIL' => InstituteMailboxApi::settings($db, (int) $row['institute_id']),
+                    default => MessageSenderApi::settings($db, (int) $row['institute_id'], $channel),
+                };
+                if ($channel !== false && $sender === null) {
+                    $error = 'The college ' . $channel . ' is not set up';
+                } elseif ($channel === 'SMS' || $channel === 'WHATSAPP') {
+                    // A college SMS carries its own approved text; a reminder uses the one saved with the account.
+                    $values = $reminder === null
+                        ? json_decode((string) $row['sms_values'], true, 2, JSON_THROW_ON_ERROR)
+                        : [(string) $row['recipient_name'], (string) $reminder['balance']];
+                    if ($reminder === null) $sender['template_id'] = $row['sms_template_id'];
+                    ['sent' => $sent, 'retry' => $retry, 'unclear' => $unclear, 'error' => $error] = MessageGateway::send($channel, $sender, $row['recipient_mobile'], $values);
+                } elseif ($reminder === null && !$emailService->isConfigured()) {
+                    $error = 'Email service is not configured';
+                } else {
+                    $sent = match ($row['kind']) {
+                        'PASSWORD_RESET' => $emailService->sendPasswordReset(
+                            $row['recipient_email'],
+                            (string) ($row['recipient_name'] ?? ''),
+                            $token,
+                            30,
+                            $row['institute_name']
+                        ),
+                        'PRINCIPAL_INVITATION' => $emailService->sendPrincipalInvitation(
+                            $row['recipient_email'],
+                            (string) ($row['recipient_name'] ?? ''),
+                            $token,
+                            24
+                        ),
+                        'STUDENT_ACTIVATION' => $emailService->sendStudentActivation(
+                            $row['recipient_email'],
+                            (string) ($row['recipient_name'] ?? ''),
+                            (string) ($row['username'] ?? ''),
+                            $token,
+                            24,
+                            $row['institute_name']
+                        ),
+                        'FEE_REMINDER' => $emailService->fromMailbox($sender, (string) $row['institute_name'])->sendFeeReminder(
+                            $row['recipient_email'],
+                            (string) ($row['recipient_name'] ?? ''),
+                            (string) $reminder['application_number'],
+                            (string) $reminder['balance'],
+                            $reminder['next_due_date'],
+                            ReminderMessageApi::message($db, (int) $row['institute_id']),
+                            $row['institute_name']
+                        ),
+                        default => false,
+                    };
+                    if (!$sent) {
+                        $error = 'Email send failed';
+                    }
+                }
+            } catch (Throwable $exception) {
+                $error = $exception->getMessage();
+            }
+
+            if ($sent) {
+                $db->prepare(
+                    "UPDATE email_outbox SET status = 'SENT', token = NULL, sent_at = UTC_TIMESTAMP(6), last_error = NULL
+                     WHERE id = ? AND status IN ('PENDING', 'SENDING')"
+                )->execute([$row['id']]);
+                $counts['sent']++;
+            } elseif ($unclear) {
+                $db->prepare("UPDATE email_outbox SET status = 'UNCLEAR', last_error = ? WHERE id = ? AND status = 'SENDING'")
+                    ->execute([$short($error), $row['id']]);
+                $counts['unclear']++;
+            } elseif (!$retry || $attempts >= OUTBOX_MAX_ATTEMPTS) {
+                $db->prepare(
+                    "UPDATE email_outbox SET status = 'FAILED', token = NULL, last_error = ?
+                     WHERE id = ? AND status IN ('PENDING', 'SENDING')"
+                )->execute([$short($error), $row['id']]);
+                $counts['failed']++;
+            } else {
+                $delaySeconds = min(3600, 60 * (2 ** ($attempts - 1)));
+                $db->prepare(
+                    "UPDATE email_outbox
+                     SET status = 'PENDING', last_error = ?, available_at = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL {$delaySeconds} SECOND)
+                     WHERE id = ? AND status IN ('PENDING', 'SENDING')"
+                )->execute([$short($error), $row['id']]);
+                $counts['retry']++;
             }
         } catch (Throwable $exception) {
-            $error = $exception->getMessage();
-        }
-
-        if ($sent) {
-            $db->prepare(
-                "UPDATE email_outbox SET status = 'SENT', token = NULL, sent_at = UTC_TIMESTAMP(6), last_error = NULL
-                 WHERE id = ? AND status = 'PENDING'"
-            )->execute([$row['id']]);
-            $counts['sent']++;
-        } elseif (!$retry || $attempts >= OUTBOX_MAX_ATTEMPTS) {
-            $db->prepare(
-                "UPDATE email_outbox SET status = 'FAILED', token = NULL, last_error = ?
-                 WHERE id = ? AND status = 'PENDING'"
-            )->execute([substr((string) $error, 0, 500), $row['id']]);
+            // One bad row must not hold back the messages behind it. A college message that was already on its way
+            // stays in SENDING, and the next run marks it UNCLEAR.
+            fwrite(STDERR, "Email outbox row {$row['id']}: " . $exception->getMessage() . PHP_EOL);
+            $db->prepare("UPDATE email_outbox SET status = 'FAILED', token = NULL, last_error = ? WHERE id = ? AND status = 'PENDING'")
+                ->execute([$short($exception->getMessage()), $row['id']]);
             $counts['failed']++;
-        } else {
-            $delaySeconds = min(3600, 60 * (2 ** ($attempts - 1)));
-            $db->prepare(
-                "UPDATE email_outbox
-                 SET last_error = ?, available_at = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL {$delaySeconds} SECOND)
-                 WHERE id = ? AND status = 'PENDING'"
-            )->execute([substr((string) $error, 0, 500), $row['id']]);
-            $counts['retry']++;
         }
     }
 

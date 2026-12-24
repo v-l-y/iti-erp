@@ -6,14 +6,13 @@ import { focusLostToError } from '../lib/focus'
 import InstituteMailbox from './InstituteMailbox.vue'
 import MessageSenders from './MessageSenders.vue'
 
-// Everything the Principal sets for fee reminders. The message here is used by email and by the buttons for one trainee.
+// Everything the Principal sets for fee reminders. The message here is used by email and by messages from the staff member's own app.
 const props = defineProps({
   instituteId: { type: [Number, String], required: true },
   instituteName: { type: String, required: true },
   email: { type: String, default: '' },
   phone: { type: String, default: '' },
 })
-const emit = defineEmits(['sms-saved'])
 const path = `/api/institutes/${props.instituteId}/reminder-message`
 const wording = ref(null)
 const editing = ref(false)
@@ -53,19 +52,19 @@ async function save() {
   <Card>
     <template #title>Fee reminder settings</template>
     <template #content>
-      <p class="mt-0 mb-1">Save a setting to turn on its bulk button in Fees → Fee reminder. The buttons for one trainee always work.</p>
-      <p class="mt-0 text-color-secondary">जिसकी setting भरेंगे, उसका bulk बटन चालू होगा। एक-एक छात्र वाले बटन हमेशा चलते हैं।</p>
+      <p class="mt-0 mb-1">Save a setting to send reminders from the college in Fees → Fee reminder. The SMS account is below, under SMS settings. Sending from your own app needs no setting.</p>
+      <p class="mt-0 text-color-secondary">जिसकी setting भरेंगे, वह college की तरफ से जाएगा। SMS की setting नीचे SMS settings में है। अपने app से भेजना हमेशा चलता है।</p>
       <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
       <InstituteMailbox :institute-id="instituteId" :suggested="email">
         <template #message>
           <template v-if="wording">
             <div style="white-space: pre-line">{{ wording.message }}</div>
-            <small class="block mt-1 text-color-secondary">Also used by the buttons for one trainee.</small>
+            <small class="block mt-1 text-color-secondary">Also used when staff send from their own app. College SMS and WhatsApp keep their approved text.</small>
             <Button label="Edit message" icon="pi pi-pencil" size="small" text class="mt-1 px-0" @click="edit" />
           </template>
         </template>
       </InstituteMailbox>
-      <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" @sms-saved="emit('sms-saved')" />
+      <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" channel="WHATSAPP" />
     </template>
   </Card>
   <Dialog v-model:visible="editing" modal header="Edit reminder message" :closable="!saving" :style="{ width: 'min(620px, 95vw)' }">

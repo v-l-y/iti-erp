@@ -5,13 +5,14 @@ import { approvedReminder } from '../lib/feeReminder'
 import { focusLostToError } from '../lib/focus'
 import ReminderWay from './ReminderWay.vue'
 
-// The college's own SMS and WhatsApp accounts for bulk fee reminders. A saved key never comes back to the screen.
+// The college's own SMS or WhatsApp account. The SMS account also carries the notices of Send SMS. A saved key never comes back to the screen.
 const props = defineProps({
   instituteId: { type: [Number, String], required: true },
   instituteName: { type: String, required: true },
   phone: { type: String, default: '' },
+  channel: { type: String, required: true, validator: value => ['SMS', 'WHATSAPP'].includes(value) },
 })
-const emit = defineEmits(['sms-saved'])
+const emit = defineEmits(['saved'])
 const ways = {
   SMS: {
     label: 'SMS', icon: 'pi pi-comment', senderLabel: 'Sender ID (6 letters, from DLT)', templateLabel: 'Message ID (from Fast2SMS)', secretLabel: 'Fast2SMS API key', blanks: ['{#var#}', '{#var#}'],
@@ -33,12 +34,11 @@ const path = `/api/institutes/${props.instituteId}/message-senders`
 const senders = ref(null)
 const loadError = ref('')
 const editing = ref(false)
-const channel = ref('SMS')
 const saving = ref(false)
 const error = ref('')
-const notice = ref({})
+const notice = ref('')
 const form = reactive({ sender_id: '', template_id: '', template_language: 'en', secret: '', test_mobile: '' })
-const way = computed(() => ways[channel.value])
+const way = computed(() => ways[props.channel])
 const template = blanks => approvedReminder(blanks, props.instituteName, props.phone)
 
 onMounted(async () => {
@@ -46,12 +46,11 @@ onMounted(async () => {
   catch (cause) { loadError.value = cause.message }
 })
 
-function open(name) {
-  const current = senders.value[name]
-  channel.value = name
+function open() {
+  const current = senders.value[props.channel]
   Object.assign(form, { sender_id: current?.sender_id || '', template_id: current?.template_id || '', template_language: current?.template_language || 'en', secret: '', test_mobile: '' })
   error.value = ''
-  notice.value = {}
+  notice.value = ''
   editing.value = true
 }
 
@@ -59,16 +58,16 @@ async function save() {
   if (saving.value) return
   error.value = ''
   const payload = Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim()]))
-  if (channel.value === 'SMS') delete payload.template_language
+  if (props.channel === 'SMS') delete payload.template_language
   if (Object.values(payload).some(value => !value)) { error.value = 'Fill in every field.'; return }
   saving.value = true
   try {
     // The server sends the test message before it answers.
-    senders.value = (await apiMutate(`${path}/${channel.value.toLowerCase()}`, payload, { timeoutMs: 60000 })).data
+    senders.value = (await apiMutate(`${path}/${props.channel.toLowerCase()}`, payload, { timeoutMs: 60000 })).data
     editing.value = false
     form.secret = ''
-    if (channel.value === 'SMS') emit('sms-saved')
-    notice.value = { [channel.value]: `Saved. A test message was sent to ${payload.test_mobile}: check that it arrived.` }
+    emit('saved')
+    notice.value = `Saved. A test message was sent to ${payload.test_mobile}: check that it arrived.`
   } catch (cause) {
     error.value = cause.message
   } finally {
@@ -80,13 +79,11 @@ async function save() {
 
 <template>
   <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
-  <template v-if="senders">
-    <ReminderWay v-for="(item, name) in ways" :key="name" :label="item.label" :icon="item.icon" :on="Boolean(senders[name])" :notice="notice[name]" @open="open(name)">
-      <template #setting>{{ senders[name] ? item.summary(senders[name]) : item.needs }}</template>
-      <template #message>{{ template(['{name}', '{amount}']) }}<small class="block mt-1 text-color-secondary">{{ item.approval }}</small></template>
-    </ReminderWay>
-  </template>
-  <Dialog v-model:visible="editing" modal :header="`College ${way.label} for bulk reminders`" :closable="!saving" :style="{ width: 'min(560px, 95vw)' }">
+  <ReminderWay v-if="senders" :label="way.label" :icon="way.icon" :on="Boolean(senders[channel])" :notice="notice" @open="open">
+    <template #setting>{{ senders[channel] ? way.summary(senders[channel]) : way.needs }}</template>
+    <template #message>{{ template(['{name}', '{amount}']) }}<small class="block mt-1 text-color-secondary">{{ way.approval }}</small></template>
+  </ReminderWay>
+  <Dialog v-model:visible="editing" modal :header="`College ${way.label} account`" :closable="!saving" :style="{ width: 'min(560px, 95vw)' }">
     <form class="flex flex-column gap-3" novalidate autocomplete="off" @submit.prevent="save">
       <div>
         <p class="mt-0 mb-2">{{ way.help }}</p>

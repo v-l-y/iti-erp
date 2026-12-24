@@ -138,7 +138,7 @@ final class SmsTypeApi extends ApiModule
 
     private function type(int $instituteId, int $typeId): array
     {
-        $query = $this->db->prepare('SELECT template_id, message FROM institute_sms_types WHERE institute_id = ? AND id = ?');
+        $query = $this->db->prepare('SELECT title, template_id, message FROM institute_sms_types WHERE institute_id = ? AND id = ?');
         $query->execute([$instituteId, $typeId]);
         return $query->fetch() ?: ApiResponse::error('SMS_TYPE_NOT_FOUND', 'This SMS type does not exist any more.', 404);
     }
@@ -158,6 +158,7 @@ final class SmsTypeApi extends ApiModule
             'academic_session_id' => ['required' => $target !== ['enrollment_id']] + $id + ['label' => 'Session'],
             'cts_trade_id' => ['required' => $target !== ['enrollment_id']] + $id + ['label' => 'Trade'],
         ]);
+        if ($target !== ['enrollment_id']) $this->authorizeInstitute($session, $instituteId, 'messages.bulk');
         $type = $this->type($instituteId, (int) $body['type_id']);
         $values = array_map(static fn(mixed $value): string => is_string($value) ? trim($value) : '', $body['sms_values']);
         if (count($values) !== preg_match_all(self::BLANK, $type['message'])) {
@@ -174,7 +175,7 @@ final class SmsTypeApi extends ApiModule
         }
 
         $dayStart = (new DateTimeImmutable('today', new DateTimeZone('Asia/Kolkata')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
-        $queued = $repeated = 0;
+        $repeated = 0;
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
@@ -184,13 +185,14 @@ final class SmsTypeApi extends ApiModule
             $instituteName = (string) $institute->fetchColumn();
             $already = $pdo->prepare(
                 "SELECT 1 FROM email_outbox
-                 WHERE institute_id = ? AND student_fee_account_id IS NULL AND kind = ? AND created_at >= ? AND status IN ('PENDING', 'SENT')
+                 WHERE institute_id = ? AND student_fee_account_id IS NULL AND kind = ? AND created_at >= ? AND status NOT IN ('FAILED', 'CANCELLED')
                    AND recipient_mobile = ? AND sms_template_id = ? AND BINARY sms_values = ? LIMIT 1"
             );
             $queue = $pdo->prepare(
-                'INSERT INTO email_outbox (kind, institute_id, recipient_mobile, recipient_name, institute_name, sms_template_id, sms_values, expires_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)'
+                'INSERT INTO email_outbox (kind, institute_id, recipient_mobile, recipient_name, institute_name, sms_title, sms_template_id, sms_values, queued_by, expires_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6) + INTERVAL 24 HOUR)'
             );
+            $messages = [];
             foreach ($this->current($instituteId) as $row) {
                 foreach ($target as $key) if ((int) $row[$key] !== (int) $body[$key]) continue 2;
                 $filled = json_encode(
@@ -203,9 +205,11 @@ final class SmsTypeApi extends ApiModule
                     $repeated++;
                     continue;
                 }
-                $queue->execute([self::KIND, $instituteId, $row['mobile_number'], $row['full_name'], $instituteName, $type['template_id'], $filled]);
-                $queued++;
+                $messages[] = [self::KIND, $instituteId, $row['mobile_number'], $row['full_name'], $instituteName, $type['title'], $type['template_id'], $filled, $session['user_id']];
             }
+            $queued = count($messages);
+            MessageSenderApi::requireSmsLeft($pdo, $instituteId, $queued);
+            foreach ($messages as $message) $queue->execute($message);
             if ($queued > 0) $this->audit((int) $session['user_id'], null, $instituteId, 'SMS_QUEUED', 'SUCCESS', 'sms_type', (int) $body['type_id']);
             $pdo->commit();
         } catch (Throwable $error) {

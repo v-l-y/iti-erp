@@ -340,17 +340,21 @@ CREATE TABLE email_outbox (
     recipient_mobile CHAR(10) NULL,
     recipient_name VARCHAR(150) NULL,
     institute_name VARCHAR(200) NULL,
-    -- CUSTOM_SMS only: the approved message and its filled blanks, a JSON list.
+    -- CUSTOM_SMS only: the title of its SMS type, the approved message and its filled blanks, a JSON list.
+    sms_title VARCHAR(60) NULL,
     sms_template_id VARCHAR(30) NULL,
     sms_values VARCHAR(1000) NULL,
     token VARCHAR(256) NULL,
-    status ENUM('PENDING','SENT','FAILED','CANCELLED') NOT NULL DEFAULT 'PENDING',
+    -- SENDING: handed to the college's mail, SMS or WhatsApp service now. UNCLEAR: no clear answer came, so it may have arrived.
+    status ENUM('PENDING','SENDING','SENT','UNCLEAR','FAILED','CANCELLED') NOT NULL DEFAULT 'PENDING',
     attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
     available_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     expires_at DATETIME(6) NULL,
     last_error VARCHAR(500) NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     sent_at DATETIME(6) NULL,
+    -- Who pressed Send, for a college message.
+    queued_by BIGINT UNSIGNED NULL,
     KEY idx_email_outbox_status (status, available_at, id),
     KEY idx_email_outbox_user_kind (user_id, kind, status),
     KEY idx_email_outbox_fee_account (institute_id, student_fee_account_id, kind, created_at),

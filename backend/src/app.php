@@ -10,6 +10,7 @@ require_once __DIR__ . '/Modules/Institute/InstituteMailboxApi.php';
 require_once __DIR__ . '/Modules/Institute/MessageSenderApi.php';
 require_once __DIR__ . '/Modules/Institute/ReminderMessageApi.php';
 require_once __DIR__ . '/Modules/Institute/SmsTypeApi.php';
+require_once __DIR__ . '/Modules/Institute/MessageHistoryApi.php';
 require_once __DIR__ . '/Modules/Institute/InstituteOperationsApi.php';
 require_once __DIR__ . '/Modules/Institute/MembershipApi.php';
 require_once __DIR__ . '/Modules/Institute/CertificateAuthorityApi.php';

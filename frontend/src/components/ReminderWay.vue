@@ -1,5 +1,5 @@
 <script setup>
-// One way to send bulk fee reminders: its setting, its message, and whether its bulk button works.
+// One way to send from the college: its setting, its fee reminder message, and whether it is on.
 defineProps({ label: { type: String, required: true }, icon: { type: String, required: true }, on: Boolean, notice: { type: String, default: '' } })
 defineEmits(['open'])
 </script>
@@ -17,12 +17,12 @@ defineEmits(['open'])
         <slot name="setting" />
       </div>
       <div class="col-12 md:col-6">
-        <div class="text-color-secondary text-sm mb-1">Message</div>
+        <div class="text-color-secondary text-sm mb-1">Fee reminder message</div>
         <slot name="message" />
       </div>
       <div class="col-12 md:col-3">
-        <div class="text-color-secondary text-sm mb-1">Feature</div>
-        <Tag :value="on ? `Bulk ${label}: on` : `Bulk ${label}: off`" :severity="on ? 'success' : 'secondary'" />
+        <div class="text-color-secondary text-sm mb-1">Status</div>
+        <Tag :value="on ? `College ${label}: on` : `College ${label}: off`" :severity="on ? 'success' : 'secondary'" />
         <small v-if="!on" class="block mt-1 text-color-secondary">Turns on when the setting is saved.</small>
       </div>
     </div>

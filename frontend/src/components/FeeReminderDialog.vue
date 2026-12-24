@@ -2,19 +2,21 @@
 import { computed, ref, watch } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { rupee } from '../lib/datetime'
-import { session } from '../lib/session'
-import { sessionLabel } from '../lib/labels'
-import { mailLink, smsLink, whatsappLink } from '../lib/feeReminder'
+import { can, session } from '../lib/session'
+import { codeLabel, sessionLabel } from '../lib/labels'
+import { fillMessage, mailLink, smsLink, whatsappLink } from '../lib/feeReminder'
+import ConfirmSend from './ConfirmSend.vue'
+import MessageHistory from './MessageHistory.vue'
 
-// Lists everyone who owes fees and says who gets the reminder now; nothing is sent until Send is pressed.
+// Lists everyone who owes fees and what was sent to them today; nothing leaves the college account without a confirmation.
 const visible = defineModel('visible', { type: Boolean, default: false })
 const rows = ref([])
 const message = ref('') // the college's wording for the buttons of one trainee
 const channels = ref({}) // which bulk ways the college has set up
 const bulkWays = [
-  { channel: 'EMAIL', label: 'Email', icon: 'pi pi-envelope' },
-  { channel: 'SMS', label: 'SMS', icon: 'pi pi-comment' },
-  { channel: 'WHATSAPP', label: 'WhatsApp', icon: 'pi pi-whatsapp' },
+  { channel: 'EMAIL', label: 'Email', icon: 'pi pi-envelope', setting: 'Fee reminder settings' },
+  { channel: 'SMS', label: 'SMS', icon: 'pi pi-comment', setting: 'SMS settings' },
+  { channel: 'WHATSAPP', label: 'WhatsApp', icon: 'pi pi-whatsapp', setting: 'Fee reminder settings' },
 ]
 const loading = ref(false)
 const sending = ref(null) // a bulk channel, or the fee account id being emailed
@@ -30,18 +32,67 @@ const trades = computed(() => choices('cts_trade_id', 'trade_name'))
 const shown = computed(() => rows.value.filter(row => (!sessionId.value || row.academic_session_id === sessionId.value) && (!tradeId.value || row.cts_trade_id === tradeId.value)))
 // A bulk reminder always goes to one session and one trade, never to everyone at once.
 const chosen = computed(() => Boolean(sessionId.value && tradeId.value))
-const count = channel => shown.value.filter(row => row.states[channel] === 'READY').length
-const missing = computed(() => bulkWays.filter(way => !channels.value[way.channel]).map(way => way.label))
+// A reminder refused today can be sent again; one that is waiting, sent or unclear cannot.
+const canSend = (row, channel) => ['READY', 'FAILED'].includes(row.states[channel])
+const receivers = channel => shown.value.filter(row => canSend(row, channel))
+const missing = computed(() => bulkWays.filter(way => !channels.value[way.channel]))
+const mayBulk = computed(() => can('messages.bulk'))
+const bulkHint = computed(() => {
+  if (!mayBulk.value) return 'You can send to one trainee. The Principal gives the permission for bulk.'
+  if (missing.value.length === bulkWays.length) return 'Bulk is not set up yet.'
+  return chosen.value ? '' : 'Choose session and trade for bulk.'
+})
+const confirming = ref(false)
+const ask = ref({}) // the send waiting for a yes
+const menu = ref(null)
+const menuItems = ref([])
 
-function status(row) {
-  if (row.states.EMAIL === 'DUE_LATER') return `No reminder: due date agreed at last payment is ${row.agreed_due_date}`
-  const sentToday = bulkWays.filter(way => row.states[way.channel] === 'SENT_TODAY').map(way => way.label)
-  if (sentToday.length) return `Sent today: ${sentToday.join(', ')}`
-  return row.states.EMAIL === 'NO_EMAIL' ? 'Gets SMS and WhatsApp only: no email on record' : 'Will get the reminder'
+const today = {
+  WAITING: ['Waiting to be sent', 'info'],
+  SENT_TODAY: ['Sent today', 'success'],
+  UNCLEAR: ['Not sure if it arrived', 'warn'],
+  FAILED: ['Failed today', 'danger'],
 }
-function severity(row) {
-  if (Object.values(row.states).some(state => state === 'DUE_LATER' || state === 'SENT_TODAY')) return 'secondary'
-  return row.states.EMAIL === 'NO_EMAIL' ? 'warn' : 'success'
+/** What happened to this trainee's reminder today, one tag for each state. */
+function tags(row) {
+  if (row.states.EMAIL === 'DUE_LATER') return [{ value: `No reminder until the agreed due date, ${row.agreed_due_date}`, severity: 'secondary' }]
+  const found = Object.entries(today).flatMap(([state, [label, severity]]) => {
+    const ways = bulkWays.filter(way => row.states[way.channel] === state).map(way => way.label)
+    return ways.length ? [{ value: `${label}: ${ways.join(', ')}`, severity }] : []
+  })
+  return found.length ? found : [{ value: 'Not sent today', severity: 'secondary' }]
+}
+
+function openMenu(event, row) {
+  const name = session.activeInstitute.official_name
+  const college = bulkWays.filter(way => channels.value[way.channel] && canSend(row, way.channel))
+  menuItems.value = [
+    ...(college.length ? [{ label: 'From the college', items: college.map(way => ({ label: `College ${way.label}`, icon: way.icon, command: () => askOne(way, row) })) }] : []),
+    { label: 'From your own app', items: [
+      ...(row.email ? [{ label: 'My email app', icon: 'pi pi-envelope', url: mailLink(row, message.value, name), target: '_blank' }] : []),
+      { label: 'My WhatsApp', icon: 'pi pi-whatsapp', url: whatsappLink(row, message.value, name), target: '_blank' },
+      { label: 'My phone SMS (on a phone)', icon: 'pi pi-comment', url: smsLink(row, message.value, name) },
+    ] },
+  ]
+  menu.value.toggle(event)
+}
+const cost = channel => channel === 'EMAIL' ? '' : ' Each message is charged to the college account.'
+function askOne(way, row) {
+  ask.value = {
+    channel: way.channel, accountId: row.id, title: `Send ${way.label} to ${row.full_name}?`,
+    text: `It goes from the college ${way.label} to ${way.channel === 'EMAIL' ? row.email : row.mobile_number}.${cost(way.channel)}`, sendLabel: `Send ${way.label}`,
+  }
+  confirming.value = true
+}
+function askBulk(way) {
+  const list = receivers(way.channel)
+  const label = (options, id) => options.find(item => item.value === id)?.label
+  ask.value = {
+    channel: way.channel, accountId: null, title: `Send ${way.label} to ${list.length} trainee${list.length === 1 ? '' : 's'}?`,
+    text: `Session ${label(sessions.value, sessionId.value)}, ${label(trades.value, tradeId.value)}. It goes from the college ${way.label} to everyone in the list who can get it today.${cost(way.channel)}`,
+    example: way.channel === 'EMAIL' ? fillMessage(message.value, list[0], session.activeInstitute.official_name) : '', sendLabel: `Send ${list.length} ${way.label}`,
+  }
+  confirming.value = true
 }
 
 async function load() {
@@ -67,7 +118,7 @@ async function send(channel, accountId = null) {
   try {
     const target = accountId === null ? { academic_session_id: sessionId.value, cts_trade_id: tradeId.value } : { account_id: accountId }
     const { queued } = await apiMutate(path('/send'), { channel, ...target })
-    sent.value = `${queued} ${bulkWays.find(way => way.channel === channel).label} reminder${queued === 1 ? '' : 's'} queued. They go out in the next few minutes.`
+    sent.value = `${queued} ${bulkWays.find(way => way.channel === channel).label} reminder${queued === 1 ? '' : 's'} waiting to be sent. Message history shows when each one is sent or has failed.`
     await load()
   } catch (cause) {
     error.value = cause.message
@@ -87,11 +138,11 @@ watch(visible, open => {
 
 <template>
   <Dialog v-model:visible="visible" modal header="Fee reminder" :closable="sending === null" :style="{ width: 'min(1000px, 95vw)' }">
-    <p class="mt-0">Choose a session and a trade, then send to everyone in them who owes fees, except where the due date agreed at the last payment has not arrived yet. To remind one trainee, use the buttons in their row: the message opens ready in your own app, and you press send there.</p>
+    <p class="mt-0">Everyone who owes fees is listed. Use Send in a row for one trainee, or choose a session and a trade for bulk. Nothing is sent by itself. A message from your own app is not recorded here.</p>
     <Message v-if="error" severity="error" :closable="false">{{ error }}</Message>
-    <Message v-if="!loading && !error && missing.length" class="mb-2" severity="warn" :closable="false">Bulk {{ missing.join(', ') }} {{ missing.length === 1 ? 'is' : 'are' }} off: not set up yet. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} on the Institute page, under Fee reminder settings.</Message>
+    <Message v-if="!loading && !error && missing.length" class="mb-2" severity="warn" :closable="false">Not set up yet: {{ missing.map(way => `College ${way.label}`).join(', ') }}. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} on the Institute page, under {{ [...new Set(missing.map(way => way.setting))].join(' and ') }}.</Message>
     <Message v-if="sent !== null" class="mb-2" severity="success" :closable="false">{{ sent }}</Message>
-    <div class="flex flex-wrap gap-3 mb-3">
+    <div class="flex flex-wrap align-items-end gap-3 mb-3">
       <div class="flex flex-column gap-1">
         <label for="reminder-session">Session</label>
         <Select v-model="sessionId" input-id="reminder-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose session" show-clear :disabled="sending !== null" class="w-14rem" @change="sent = null" />
@@ -100,25 +151,21 @@ watch(visible, open => {
         <label for="reminder-trade">Trade</label>
         <Select v-model="tradeId" input-id="reminder-trade" :options="trades" option-label="label" option-value="value" placeholder="Choose trade" show-clear :disabled="sending !== null" class="w-14rem" @change="sent = null" />
       </div>
+      <MessageHistory kind="REMINDER" class="md:ml-auto" />
     </div>
     <DataTable :value="shown" :loading="loading" data-key="id" size="small" scrollable scroll-height="50vh">
       <template #empty>{{ loading ? 'Loading…' : error ? 'The list could not be loaded.' : rows.length ? 'No trainee of this session and trade owes fees.' : 'No trainee owes fees.' }}</template>
       <Column header="Trainee">
-        <template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.batch_code }}</small></template>
+        <template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.batch_code }}</small><small v-if="!['ACTIVE', 'PROVISIONAL'].includes(data.enrollment_status)" class="block text-color-secondary">Enrollment: {{ codeLabel(data.enrollment_status) }}</small></template>
       </Column>
-      <Column header="Reminder"><template #body="{ data }"><Tag :value="status(data)" :severity="severity(data)" /></template></Column>
+      <Column header="College reminder"><template #body="{ data }"><div class="flex flex-column align-items-start gap-1"><Tag v-for="tag in tags(data)" :key="tag.value" :value="tag.value" :severity="tag.severity" /></div></template></Column>
       <Column header="Send to one">
         <template #body="{ data }">
-          <div v-if="data.states.EMAIL !== 'DUE_LATER'" class="flex gap-1">
-            <Button v-if="channels.EMAIL && data.states.EMAIL === 'READY'" icon="pi pi-envelope" size="small" severity="secondary" outlined :aria-label="`Email ${data.full_name}`" title="Email from the college address" :loading="sending === data.id" :disabled="sending !== null" @click="send('EMAIL', data.id)" />
-            <Button v-else-if="!channels.EMAIL && data.email" as="a" :href="mailLink(data, message, session.activeInstitute.official_name)" target="_blank" rel="noopener noreferrer" icon="pi pi-envelope" size="small" severity="secondary" outlined :aria-label="`Email ${data.full_name}`" title="Email (opens your email app)" />
-            <Button as="a" :href="whatsappLink(data, message, session.activeInstitute.official_name)" target="_blank" rel="noopener noreferrer" icon="pi pi-whatsapp" size="small" severity="secondary" outlined :aria-label="`WhatsApp ${data.full_name}`" title="WhatsApp" />
-            <Button as="a" :href="smsLink(data, message, session.activeInstitute.official_name)" icon="pi pi-comment" size="small" severity="secondary" outlined :aria-label="`SMS ${data.full_name}`" title="SMS (from a phone)" />
-          </div>
+          <Button v-if="data.states.EMAIL !== 'DUE_LATER'" label="Send" icon="pi pi-send" size="small" severity="secondary" outlined aria-haspopup="true" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.id" :disabled="sending !== null" @click="openMenu($event, data)" />
         </template>
       </Column>
       <Column header="Contact">
-        <template #body="{ data }"><div>{{ data.email || '—' }}</div><small class="text-color-secondary">{{ data.mobile_number }}</small></template>
+        <template #body="{ data }"><div>{{ data.email || 'No email on record' }}</div><small class="text-color-secondary">{{ data.mobile_number }}</small></template>
       </Column>
       <Column header="Fee due"><template #body="{ data }">{{ rupee(data.balance) }}</template></Column>
       <Column header="Due date"><template #body="{ data }">{{ data.next_due_date || 'Not set' }}</template></Column>
@@ -126,10 +173,12 @@ watch(visible, open => {
     </DataTable>
     <template #footer>
       <div class="flex flex-wrap justify-content-end gap-2 w-full">
-        <span v-if="!chosen" class="text-color-secondary mr-auto align-self-center">Choose session and trade for bulk.</span>
+        <span v-if="!loading && bulkHint" class="text-color-secondary mr-auto align-self-center">{{ bulkHint }}</span>
         <Button label="Close" severity="secondary" outlined :disabled="sending !== null" @click="visible = false" />
-        <Button v-for="way in bulkWays" :key="way.channel" :label="chosen && channels[way.channel] ? `${way.label} ${count(way.channel)}` : way.label" :aria-label="`Bulk ${way.label}`" :icon="way.icon" :loading="sending === way.channel" :disabled="sending !== null || loading || !chosen || !channels[way.channel] || count(way.channel) === 0" @click="send(way.channel)" />
+        <Button v-for="way in bulkWays" :key="way.channel" :label="chosen && channels[way.channel] ? `Bulk ${way.label} (${receivers(way.channel).length})` : `Bulk ${way.label}`" :icon="way.icon" :loading="sending === way.channel" :disabled="sending !== null || loading || !mayBulk || !chosen || !channels[way.channel] || !receivers(way.channel).length" @click="askBulk(way)" />
       </div>
     </template>
+    <Menu ref="menu" :model="menuItems" popup />
+    <ConfirmSend v-model:visible="confirming" :title="ask.title" :text="ask.text" :example="ask.example" :send-label="ask.sendLabel" @confirm="send(ask.channel, ask.accountId)" />
   </Dialog>
 </template>

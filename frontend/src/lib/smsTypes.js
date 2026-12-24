@@ -3,6 +3,12 @@ const BLANK = /\{#[a-z]+#\}/gi
 
 export const blankCount = message => (message.match(BLANK) || []).length
 
+/** The text around the blanks: one part more than there are blanks. */
+export const textParts = message => message.split(BLANK)
+
+/** What a blank most likely holds: after "Dear" it is the name of each trainee. */
+export const firstValues = message => textParts(message).slice(0, -1).map(part => /\bDear\s*$/i.test(part) ? '{name}' : '')
+
 /** Puts `values` into the blanks in order; an empty value leaves the blank visible as "____". */
 export function fillBlanks(message, values) {
   let index = 0

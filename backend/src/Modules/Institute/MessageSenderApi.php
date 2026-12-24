@@ -35,6 +35,25 @@ final class MessageSenderApi extends ApiModule
         return ['SMS' => in_array('SMS', $channels, true), 'WHATSAPP' => in_array('WHATSAPP', $channels, true)];
     }
 
+    /**
+     * Stops a send that would pass the college's daily SMS limit; each SMS costs money. Call it inside the transaction
+     * that queues the messages, with the institute row locked. A refused or cancelled SMS does not count.
+     */
+    public static function requireSmsLeft(PDO $db, int $instituteId, int $wanted): void
+    {
+        $limit = (int) ApiConfig::get('SMS_DAILY_LIMIT', '500');
+        $dayStart = (new DateTimeImmutable('today', new DateTimeZone('Asia/Kolkata')))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        $query = $db->prepare(
+            "SELECT COUNT(*) FROM email_outbox
+             WHERE institute_id = ? AND kind IN ('FEE_REMINDER_SMS', 'CUSTOM_SMS') AND status NOT IN ('FAILED', 'CANCELLED') AND created_at >= ?"
+        );
+        $query->execute([$instituteId, $dayStart]);
+        $left = max(0, $limit - (int) $query->fetchColumn());
+        if ($wanted <= $left) return;
+        $db->rollBack();
+        ApiResponse::error('SMS_DAILY_LIMIT', "Nothing was sent: this needs {$wanted} SMS, and only {$left} of today's {$limit} are left. Send again tomorrow, or to a smaller group.", 409);
+    }
+
     private function senders(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'users.manage');

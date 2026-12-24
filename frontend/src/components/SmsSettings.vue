@@ -3,9 +3,10 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { approvedReminder } from '../lib/feeReminder'
 import { focusLostToError } from '../lib/focus'
-import { blankCount, suggestions } from '../lib/smsTypes'
+import { blankCount, fillBlanks, suggestions } from '../lib/smsTypes'
+import MessageSenders from './MessageSenders.vue'
 
-// The SMS the college can send in bulk: the fee reminder, and each text the Principal had approved on DLT.
+// The college SMS account, and the SMS it can send: the fee reminder, and each text the Principal had approved on DLT.
 const props = defineProps({
   instituteId: { type: [Number, String], required: true },
   instituteName: { type: String, required: true },
@@ -32,11 +33,12 @@ function show(result) {
   types.value = result.data
   ready.value = result.ready
 }
-onMounted(async () => {
+async function load() {
   try { show(await apiGet(path)) }
   catch (cause) { loadError.value = cause.message }
   finally { loading.value = false }
-})
+}
+onMounted(load)
 
 function open(type = null) {
   Object.assign(form, { id: type?.id ?? null, title: type?.title || '', message: type?.message || '', template_id: type?.template_id || '', test_mobile: '' })
@@ -78,21 +80,20 @@ function remove() {
   <Card>
     <template #title>SMS settings</template>
     <template #content>
+      <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" channel="SMS" @saved="load" />
       <div class="flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
         <div>
-          <p class="mt-0 mb-1">The types of SMS the college can send. Fee reminders go from Fees → Fee reminder, the others from Send SMS.</p>
-          <p class="m-0 text-color-secondary">Bulk SMS में सिर्फ DLT से मंज़ूर message जाता है। एक छात्र को अपने फोन से कुछ भी लिखकर भेज सकते हैं।</p>
+          <p class="mt-0 mb-1">The SMS the college can send; ____ is filled in when sending. </p>
+          <p class="m-0 text-color-secondary">College SMS में सिर्फ DLT से मंज़ूर message जाता है। एक छात्र को अपने फोन से कुछ भी लिखकर भेज सकते हैं।</p>
         </div>
         <Button label="Add SMS type" icon="pi pi-plus" size="small" :disabled="loading || Boolean(loadError)" @click="open()" />
       </div>
       <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
       <Message v-if="notice" class="mb-2" severity="success" :closable="false" role="status">{{ notice }}</Message>
-      <Message v-if="!loading && !loadError && !ready" class="mb-2" severity="warn" :closable="false">Bulk SMS is off until the college SMS account is set up above, under Fee reminder settings.</Message>
       <DataTable v-if="!loadError" :value="rows" :loading="loading" data-key="id" size="small" scrollable>
         <Column header="Title"><template #body="{ data }"><span class="font-bold">{{ data.title }}</span></template></Column>
-        <Column header="Message" style="min-width: 18rem"><template #body="{ data }"><span style="white-space: pre-line">{{ data.message }}</span></template></Column>
-        <Column header="One trainee"><template #body><Tag value="On" severity="success" /></template></Column>
-        <Column header="Bulk"><template #body><Tag :value="ready ? 'On' : 'Off'" :severity="ready ? 'success' : 'secondary'" /></template></Column>
+        <Column header="Message" style="min-width: 18rem"><template #body="{ data }"><span style="white-space: pre-line">{{ fillBlanks(data.message, []) }}</span></template></Column>
+        <Column header="Sent from"><template #body="{ data }">{{ data.id ? 'Send SMS' : 'Fees → Fee reminder' }}</template></Column>
         <Column>
           <template #body="{ data }"><Button v-if="data.id" icon="pi pi-pencil" size="small" severity="secondary" text :aria-label="`Edit ${data.title}`" @click="open(data)" /></template>
         </Column>

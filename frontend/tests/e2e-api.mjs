@@ -1561,6 +1561,15 @@ async function testSmsTypes() {
   assertErrorCode(await admin.post('/send', { ...one, sms_values: ['{name}', 'x'.repeat(31)] }), 'VALIDATION_FAILED', 'A blank takes at most 30 characters');
   assertErrorCode(await admin.post('/send', { ...one, sms_values: ['{name}', 'a|b'] }), 'VALIDATION_FAILED', 'A blank cannot hold the separator');
   assertErrorCode(await admin.post('/send', { type_id: type.id, academic_session_id, sms_values: ['{name}', 'x'] }), 'VALIDATION_FAILED', 'A bulk SMS needs both the session and the trade');
+  const group = { type_id: type.id, academic_session_id, cts_trade_id: trainees.data.data[0].cts_trade_id, sms_values: ['{name}', 'x'] };
+  assertStatus(await admin.post('/send', group), 403, 'An Administrator without the bulk permission cannot send a bulk SMS');
+  assertErrorCode(await principal.post('/send', group), 'REMINDER_CHANNEL_NOT_SET_UP', 'The Principal may send a bulk SMS once the college SMS is set up');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-reminders/send`, { channel: 'EMAIL', academic_session_id: 1, cts_trade_id: 1 }), 403, 'An Administrator without the bulk permission cannot send bulk reminders');
+  const history = `/api/institutes/${instituteId}/message-history`;
+  assertStatus(await req(history), 401, 'The message history needs a sign-in');
+  const kinds = async who => (await req(history, { headers: { Cookie: who.cookie } })).data.data.map(row => row.kind);
+  assert(Array.isArray(await kinds(principalSession)), 'The Principal reads the message history');
+  assert(!(await kinds(adminSession)).some(kind => ['PASSWORD_RESET', 'STUDENT_ACTIVATION', 'PRINCIPAL_INVITATION'].includes(kind)), 'An Administrator does not see account emails in the message history');
   assertErrorCode(await admin.post('/send', { ...one, sms_values: ['{name}', 'x'] }), 'REMINDER_CHANNEL_NOT_SET_UP', 'No SMS is queued while the college SMS is not set up');
   assertStatus(await admin.post(`/${type.id}/delete`, {}), 403, 'An Administrator cannot delete an SMS type');
   assertStatus(await principal.post(`/${type.id}/delete`, {}), 200, 'The Principal deletes an SMS type');

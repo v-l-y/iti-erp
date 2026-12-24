@@ -12,7 +12,14 @@ final class FeeReminders
     public const READY = 'READY';
     public const DUE_LATER = 'DUE_LATER';
     public const NO_EMAIL = 'NO_EMAIL';
+    /** Queued, not sent yet. */
+    public const WAITING = 'WAITING';
     public const SENT_TODAY = 'SENT_TODAY';
+    /** No clear answer came back today, so it may have arrived; it can be sent again tomorrow. */
+    public const UNCLEAR = 'UNCLEAR';
+    /** Refused today; it can be sent again. */
+    public const FAILED = 'FAILED';
+    public const CAN_SEND = [self::READY, self::FAILED];
     /** Ways to send, each with its kind in email_outbox. */
     public const CHANNELS = ['EMAIL' => 'FEE_REMINDER', 'SMS' => 'FEE_REMINDER_SMS', 'WHATSAPP' => 'FEE_REMINDER_WHATSAPP'];
 
@@ -24,10 +31,14 @@ final class FeeReminders
     public static function owing(PDO $db, int $instituteId, ?int $accountId = null): array
     {
         $only = $accountId === null ? '' : ' AND student_fee_account_id = ?';
-        $lastSent = implode(', ', array_map(static fn(string $channel, string $kind): string =>
-            "(SELECT MAX(o.created_at) FROM email_outbox o
-              WHERE o.institute_id = a.institute_id AND o.student_fee_account_id = a.id
-                AND o.kind = '{$kind}' AND o.status IN ('PENDING', 'SENT')) AS last_{$channel}", array_keys(self::CHANNELS), self::CHANNELS));
+        $india = new DateTimeZone('Asia/Kolkata');
+        $dayStart = (new DateTimeImmutable('today', $india))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        // The newest reminder of today by each way, or one still waiting since yesterday.
+        $lastStatus = implode(', ', array_map(static fn(string $channel, string $kind): string =>
+            "(SELECT o.status FROM email_outbox o
+              WHERE o.institute_id = a.institute_id AND o.student_fee_account_id = a.id AND o.kind = '{$kind}'
+                AND (COALESCE(o.sent_at, o.created_at) >= '{$dayStart}' OR (o.status IN ('PENDING', 'SENDING') AND o.expires_at > UTC_TIMESTAMP(6)))
+              ORDER BY o.id DESC LIMIT 1) AS last_{$channel}", array_keys(self::CHANNELS), self::CHANNELS));
         // agreed_due_date is the date that stood right after the last posted payment: the date the payment set, or
         // the one it left unchanged. A later change by the Principal is undone here by taking that change's old date.
         $query = $db->prepare(
@@ -44,13 +55,13 @@ final class FeeReminders
                          ORDER BY u.created_at, u.id LIMIT 1) AS later_change_id
                  FROM (
                      SELECT a.id, a.institute_id, a.next_due_date, lb.balance,
-                            st.full_name, st.mobile_number, NULLIF(TRIM(st.email), '') AS email,
+                            e.status AS enrollment_status, st.full_name, st.mobile_number, NULLIF(TRIM(st.email), '') AS email,
                             ad.application_number, b.batch_code,
                             ses.id AS academic_session_id, ses.session_year, t.id AS cts_trade_id, t.trade_name,
                             (SELECT p.id FROM fee_payments p
                              WHERE p.institute_id = a.institute_id AND p.student_fee_account_id = a.id AND p.status = 'POSTED'
                              ORDER BY p.payment_date DESC, p.id DESC LIMIT 1) AS last_payment_id,
-                            {$lastSent}
+                            {$lastStatus}
                      FROM student_fee_accounts a
                      JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance
                            FROM student_fee_ledger_entries WHERE institute_id = ?{$only}
@@ -71,9 +82,7 @@ final class FeeReminders
         );
         $query->execute($accountId === null ? [$instituteId, $instituteId] : [$instituteId, $accountId, $instituteId]);
 
-        $india = new DateTimeZone('Asia/Kolkata');
         $today = (new DateTimeImmutable('now', $india))->format('Y-m-d');
-        $dayStart = (new DateTimeImmutable('today', $india))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         $rows = [];
         foreach ($query->fetchAll() as $row) {
             // The current date is checked too: a Principal who brought the agreed date forward wants the fee now.
@@ -85,7 +94,10 @@ final class FeeReminders
                 $row['states'][$channel] = match (true) {
                     $dueLater => self::DUE_LATER,
                     $channel === 'EMAIL' && $row['email'] === null => self::NO_EMAIL,
-                    $last !== null && $last >= $dayStart => self::SENT_TODAY,
+                    $last === 'PENDING' || $last === 'SENDING' => self::WAITING,
+                    $last === 'SENT' => self::SENT_TODAY,
+                    $last === 'UNCLEAR' => self::UNCLEAR,
+                    $last === 'FAILED' => self::FAILED,
                     default => self::READY,
                 };
             }

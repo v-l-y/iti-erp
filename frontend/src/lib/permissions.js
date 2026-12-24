@@ -7,6 +7,7 @@ export const permissionChoices = [
   ['examination.manage', 'Manage exams'],
   ['fees.view', 'View fees'], ['fees.manage', 'Daily fee operations'],
   ['student.accounts.manage', 'Create student logins'],
+  ['messages.bulk', 'Send messages in bulk'],
 ]
 export const studentPermissionChoices = [
   ['student.profile.view', 'View own dashboard and profile'],

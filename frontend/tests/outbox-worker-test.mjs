@@ -7,8 +7,10 @@
  *
  * Covers: a valid reset email is delivered and its stored token is erased; a token that was superseded
  * (invalidated by a newer request) or already consumed is cancelled without sending; legacy v1
- * ciphertext still decrypts while OUTBOX_ENCRYPTION_KEY (v2) is set.
+ * ciphertext still decrypts while OUTBOX_ENCRYPTION_KEY (v2) is set; a refused SMS with a long Hindi reason does
+ * not hold back the next one; an SMS with no clear answer, or left by a stopped worker, is not sent twice.
  */
+import http from 'node:http'
 import net from 'node:net'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -111,6 +113,46 @@ function startSmtpServer() {
   })
 }
 
+/** Stand-in for Fast2SMS: the last digit of the number picks the answer. */
+function startSmsServer() {
+  const numbers = []
+  const server = http.createServer((request, response) => {
+    let body = ''
+    request.on('data', (chunk) => { body += chunk })
+    request.on('end', () => {
+      const number = JSON.parse(body).numbers
+      numbers.push(number)
+      if (number.endsWith('1')) response.end(JSON.stringify({ return: false, message: 'a' + 'संदेश स्वीकृत नहीं है '.repeat(40) }))
+      else if (number.endsWith('2')) response.destroy()
+      else response.end(JSON.stringify({ return: true, request_id: 'x' }))
+    })
+  })
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, numbers, url: `http://127.0.0.1:${server.address().port}/` })))
+}
+
+async function testSms() {
+  const sms = await startSmsServer()
+  try {
+    const [refused, lost, accepted, stopped] = ['9000000001', '9000000002', '9000000003', '9000000004']
+    const ids = runFixture('seed-sms', stopped, refused, lost, accepted)
+    runFixture('mark-sending', ids[stopped])
+    const env = baseEnv({ SMS_API_URL: sms.url })
+    for (const run of [1, 2]) {
+      const worker = await runWorker(env)
+      log(`SMS run ${run} exits successfully`, worker.status === 0, (worker.stderr || '').trim())
+    }
+    const status = (number) => runFixture('row', ids[number])
+    log('SMS refused with a long Hindi reason is FAILED', status(refused).status === 'FAILED' && status(refused).last_error.includes('संदेश'), JSON.stringify(status(refused)))
+    log('the SMS behind it is SENT', status(accepted).status === 'SENT', JSON.stringify(status(accepted)))
+    log('SMS whose answer was lost is UNCLEAR', status(lost).status === 'UNCLEAR', JSON.stringify(status(lost)))
+    log('SMS left by a stopped worker is UNCLEAR', status(stopped).status === 'UNCLEAR', JSON.stringify(status(stopped)))
+    log('no SMS went out twice', [refused, lost, accepted].every((number) => sms.numbers.filter((item) => item === number).length === 1) && !sms.numbers.includes(stopped), sms.numbers.join(' '))
+  } finally {
+    sms.server.close()
+    runFixture('remove-sms-account')
+  }
+}
+
 /** Joined text of one SMTP message with quoted-printable soft line breaks removed. */
 function flattened(message) {
   return message.replace(/=\r\n/g, '').replace(/=3D/gi, '=')
@@ -177,6 +219,8 @@ async function run() {
     const consumedRow = runFixture('row', consumed.outbox_id)
     log('consumed row is CANCELLED', consumedRow.status === 'CANCELLED', JSON.stringify(consumedRow))
     log('consumed row token was erased', consumedRow.token_stored === false)
+
+    await testSms()
   } catch (error) {
     results.failed++
     results.errors.push('FATAL: ' + error.message)
