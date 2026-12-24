@@ -10,7 +10,8 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - Nothing is sent by itself. A trainee gets at most one reminder a day by each way, and none if the fee is paid before the message leaves. An SMS or WhatsApp message whose result is unclear is not tried again, so nobody is messaged or charged twice. Administrator and Principal (`fees.manage`) can send.
 - **College email:** the reminder leaves from the college's own mailbox, in the college's name, never from the ERP's address. The Principal adds it once on the Institute profile page (Gmail app password, Hostinger or another mail server). A test email must go out before it is saved; the password is stored encrypted and never shown again. Until then no email reminder can be sent. Account emails (activation, password reset) still come from the ERP's address.
 - **Message:** the Principal can change the wording used by email and by the buttons for one trainee, with {name}, {amount} and {institute} filled in. SMS and WhatsApp bulk text is fixed, because DLT or Meta must approve it.
-- **Database:** migrations 0007 to 0010.
+- **SMS settings (Institute page) and Send SMS:** besides the fee reminder, the Principal saves each SMS text approved on DLT as a type (notice, invitation, holiday, exam date), with a title and its Fast2SMS message ID. Under Send SMS, staff who manage admissions choose a type, fill its blanks and send it from the college account to one trainee or to one session and trade; the same SMS goes to a number once a day. Free text goes to one trainee only, from the staff member's own phone, because a college SMS must be approved on DLT.
+- **Database:** migrations 0007 to 0011.
 
 ## 24 December 2026 — Age cut-off and session code
 

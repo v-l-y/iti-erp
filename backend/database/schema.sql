@@ -340,6 +340,9 @@ CREATE TABLE email_outbox (
     recipient_mobile CHAR(10) NULL,
     recipient_name VARCHAR(150) NULL,
     institute_name VARCHAR(200) NULL,
+    -- CUSTOM_SMS only: the approved message and its filled blanks, a JSON list.
+    sms_template_id VARCHAR(30) NULL,
+    sms_values VARCHAR(1000) NULL,
     token VARCHAR(256) NULL,
     status ENUM('PENDING','SENT','FAILED','CANCELLED') NOT NULL DEFAULT 'PENDING',
     attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -381,6 +384,20 @@ CREATE TABLE institute_message_senders (
     PRIMARY KEY (institute_id, channel),
     CONSTRAINT fk_message_sender_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
     CONSTRAINT fk_message_sender_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- The college's DLT-approved SMS other than fee reminders, such as a notice or an invitation.
+CREATE TABLE institute_sms_types (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    title VARCHAR(60) NOT NULL,
+    template_id VARCHAR(30) NOT NULL,
+    message VARCHAR(1000) NOT NULL,
+    updated_by BIGINT UNSIGNED NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_sms_type_title (institute_id, title),
+    CONSTRAINT fk_sms_type_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_sms_type_user FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE auth_audit_logs (

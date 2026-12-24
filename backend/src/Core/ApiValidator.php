@@ -5,7 +5,7 @@ final class ApiValidator
 {
     /** The only request fields that hold a list or an object. A new one must be added here before it is accepted. */
     private const COLLECTION_FIELDS = ['allocations', 'declaration', 'items', 'payments', 'permissions', 'qualifications',
-        'requests', 'student', 'subject_marks', 'subjects'];
+        'requests', 'sms_values', 'student', 'subject_marks', 'subjects'];
 
     /** @return array<string, string> */
     public static function requestBodyErrors(array $data, int $maxText = 50000): array

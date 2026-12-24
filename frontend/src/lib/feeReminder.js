@@ -17,8 +17,14 @@ export function reminderText(row, message, instituteName) {
   ].join('\n')
 }
 
+/** The reminder text the college gets approved on DLT and by Meta for bulk sending. */
+export const approvedReminder = ([name, amount], instituteName, phone) =>
+  `Dear ${name}, your fee of Rs ${amount} is due at ${instituteName}. Please contact the institute office${phone ? `: ${phone}` : ''}.`
+
 // Mobile numbers are stored as 10 Indian digits (server rule).
-export const whatsappLink = (row, message, instituteName) => `https://wa.me/91${row.mobile_number}?text=${encodeURIComponent(reminderText(row, message, instituteName))}`
-export const smsLink = (row, message, instituteName) => `sms:+91${row.mobile_number}?body=${encodeURIComponent(reminderText(row, message, instituteName))}`
+export const whatsappTo = (mobile, text) => `https://wa.me/91${mobile}?text=${encodeURIComponent(text)}`
+export const smsTo = (mobile, text) => `sms:+91${mobile}?body=${encodeURIComponent(text)}`
+export const whatsappLink = (row, message, instituteName) => whatsappTo(row.mobile_number, reminderText(row, message, instituteName))
+export const smsLink = (row, message, instituteName) => smsTo(row.mobile_number, reminderText(row, message, instituteName))
 // Used while the college email is not set up.
 export const mailLink = (row, message, instituteName) => `mailto:${encodeURIComponent(row.email)}?subject=${encodeURIComponent(`${instituteName}: fee reminder`)}&body=${encodeURIComponent(reminderText(row, message, instituteName).replaceAll('\n', '\r\n'))}`

@@ -16,6 +16,7 @@ final class ModuleController
             'mailbox' => (new InstituteMailboxApi($db, $request))->mailboxRoutes($request->method, $request->path, $session),
             'message-senders' => (new MessageSenderApi($db, $request))->messageSenderRoutes($request->method, $request->path, $session),
             'reminder-message' => (new ReminderMessageApi($db, $request))->reminderMessageRoutes($request->method, $request->path, $session),
+            'sms-types' => (new SmsTypeApi($db, $request))->smsTypeRoutes($request->method, $request->path, $session),
             'access' => (new MembershipApi($db, $request))->accessRoutes($request->method, $request->path, $session),
             'core' => (new InstituteOperationsApi($db, $request))->coreRoutes($request->method, $request->path, $session),
             'academic' => (new AcademicAdmissionApi($db, $request))->academicAdmissionRoutes($request->method, $request->path, $session),

@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Delivers queued email, and SMS and WhatsApp fee reminders, outside the HTTP request.
+// Delivers queued email, and SMS and WhatsApp messages, outside the HTTP request.
 // Run from cron every minute, for example:
 //   * * * * * cd /path/to/backend && php bin/send-email-outbox.php >> /tmp/iti-email-outbox.log 2>&1
 // A process-wide named lock keeps overlapping cron runs from sending the same row twice.
@@ -14,6 +14,7 @@ require_once __DIR__ . '/../src/Modules/Fees/FeeReminders.php';
 require_once __DIR__ . '/../src/Modules/Institute/InstituteMailboxApi.php';
 require_once __DIR__ . '/../src/Modules/Institute/MessageSenderApi.php';
 require_once __DIR__ . '/../src/Modules/Institute/ReminderMessageApi.php';
+require_once __DIR__ . '/../src/Modules/Institute/SmsTypeApi.php';
 
 const OUTBOX_MAX_ATTEMPTS = 5;
 
@@ -34,11 +35,11 @@ try {
     )->execute();
     $select = $db->prepare(
         "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_mobile, o.recipient_name, o.institute_name, o.token, o.attempts,
-                o.expires_at, o.institute_id, o.student_fee_account_id, u.username
+                o.expires_at, o.institute_id, o.student_fee_account_id, o.sms_template_id, o.sms_values, u.username
          FROM email_outbox o
          LEFT JOIN users u ON u.id = o.user_id
          WHERE o.status = 'PENDING' AND o.available_at <= UTC_TIMESTAMP(6)
-         ORDER BY o.kind LIKE 'FEE_REMINDER%', o.id
+         ORDER BY o.kind LIKE 'FEE_REMINDER%' OR o.kind = 'CUSTOM_SMS', o.id
          LIMIT 50"
     );
     $select->execute();
@@ -66,6 +67,8 @@ try {
                 $counts['cancelled']++;
                 continue;
             }
+        } elseif ($row['kind'] === SmsTypeApi::KIND) {
+            $channel = 'SMS';
         } else {
             $purpose = match ($row['kind']) {
                 'PASSWORD_RESET' => 'PASSWORD_RESET',
@@ -105,18 +108,21 @@ try {
         $sent = false;
         $retry = true;
         try {
-            // A fee reminder leaves from the college's own mailbox or number, everything else from the ERP's mailbox.
+            // A fee reminder or a college SMS leaves from the college's own mailbox or number, everything else from the ERP's mailbox.
             $sender = match ($channel) {
                 false => null,
                 'EMAIL' => InstituteMailboxApi::settings($db, (int) $row['institute_id']),
                 default => MessageSenderApi::settings($db, (int) $row['institute_id'], $channel),
             };
-            if ($reminder !== null && $sender === null) {
+            if ($channel !== false && $sender === null) {
                 $error = 'The college ' . $channel . ' is not set up';
             } elseif ($channel === 'SMS' || $channel === 'WHATSAPP') {
-                ['sent' => $sent, 'retry' => $retry, 'error' => $error] = MessageGateway::send(
-                    $channel, $sender, $row['recipient_mobile'], (string) $row['recipient_name'], (string) $reminder['balance']
-                );
+                // A college SMS carries its own approved text; a reminder uses the one saved with the account.
+                $values = $reminder === null
+                    ? json_decode((string) $row['sms_values'], true, 2, JSON_THROW_ON_ERROR)
+                    : [(string) $row['recipient_name'], (string) $reminder['balance']];
+                if ($reminder === null) $sender['template_id'] = $row['sms_template_id'];
+                ['sent' => $sent, 'retry' => $retry, 'error' => $error] = MessageGateway::send($channel, $sender, $row['recipient_mobile'], $values);
             } elseif ($reminder === null && !$emailService->isConfigured()) {
                 $error = 'Email service is not configured';
             } else {

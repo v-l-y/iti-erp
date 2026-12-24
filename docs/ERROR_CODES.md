@@ -227,6 +227,8 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FEE_ACCOUNT_CLOSED` | Account is closed |
 | `FEE_REMINDER_NOT_NEEDED` | The chosen trainee cannot get an email reminder now |
 | `REMINDER_CHANNEL_NOT_SET_UP` | The college has not set up email, SMS or WhatsApp for bulk reminders, so nothing was sent |
+| `SMS_TYPE_EXISTS` | The college already has an SMS type with this title |
+| `SMS_TYPE_NOT_FOUND` | The SMS type was deleted |
 | `MESSAGE_TEST_FAILED` | The SMS or WhatsApp service refused the test message; nothing was saved |
 | `MAILBOX_TEST_FAILED` | The mail server refused the college email or its app password; nothing was saved |
 | `FEE_ACCOUNT_STATE_INVALID` | Account state is not valid for the action |

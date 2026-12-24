@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import FeeReminderSettings from '../components/FeeReminderSettings.vue'
+import SmsSettings from '../components/SmsSettings.vue'
 import RecordDraft from '../components/RecordDraft.vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
@@ -20,6 +21,7 @@ const definition = {
   sections: [{ id: 'profile', label: 'Institute profile', title: 'First institute setup', description: 'A verified, trusted-invited Principal can create their first institute once.', writeOnly: true, endpoint: () => session.institutes.length ? null : '/api/institutes/initial', toPayload: values => ({ ...values, email: values.email.trim() || null, contact_number: values.contact_number.trim() || null }), afterSave: refreshSession, validate: values => ({ official_name: String(values.official_name || '').length > 200 ? 'Use 200 characters or fewer.' : '', mis_code: String(values.mis_code || '').length > 30 ? 'Use 30 characters or fewer.' : '', address_line: String(values.address_line || '').length > 255 ? 'Use 255 characters or fewer.' : '', village_city: String(values.village_city || '').length > 150 ? 'Use 150 characters or fewer.' : '', block_locality: String(values.block_locality || '').length > 150 ? 'Use 150 characters or fewer.' : '', district: String(values.district || '').length > 100 ? 'Use 100 characters or fewer.' : '', contact_number: String(values.contact_number || '').length > 15 ? 'Use 15 characters or fewer.' : '', email: String(values.email || '').length > 191 ? 'Use 191 characters or fewer.' : '' }), fields }],
 }
 const editable = fields.filter(item => item.name !== 'mis_code')
+const smsSaved = ref(0) // reloads the SMS types once the college SMS account is saved
 const profile = ref(null)
 const loadError = ref('')
 const error = ref('')
@@ -89,7 +91,8 @@ async function save() {
         </div>
       </template>
     </Card>
-    <FeeReminderSettings v-if="can('users.manage')" :key="instituteId" :institute-id="instituteId" :institute-name="profile?.official_name || session.activeInstitute.official_name" :email="profile?.email || ''" :phone="profile?.contact_number || ''" />
+    <FeeReminderSettings v-if="can('users.manage')" :key="instituteId" :institute-id="instituteId" :institute-name="profile?.official_name || session.activeInstitute.official_name" :email="profile?.email || ''" :phone="profile?.contact_number || ''" @sms-saved="smsSaved++" />
+    <SmsSettings v-if="can('users.manage')" :key="`${instituteId}-${smsSaved}`" :institute-id="instituteId" :institute-name="profile?.official_name || session.activeInstitute.official_name" :phone="profile?.contact_number || ''" />
     <Dialog v-model:visible="editing" modal header="Edit institute profile" :style="{ width: 'min(720px, 95vw)' }" :breakpoints="{ '640px': '96vw' }">
       <form class="flex flex-column gap-3" novalidate @submit.prevent="save">
         <div class="grid">

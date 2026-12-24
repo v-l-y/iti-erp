@@ -2,37 +2,38 @@
 declare(strict_types=1);
 
 /**
- * Sends one fee reminder from a college's own SMS account (Fast2SMS, DLT route) or WhatsApp number (Meta Cloud API).
- * Both send a template approved beforehand, whose two blanks are the trainee's name and the amount.
+ * Sends one message from a college's own SMS account (Fast2SMS, DLT route) or WhatsApp number (Meta Cloud API).
+ * Both send a template approved beforehand, with its blanks filled in.
  */
 final class MessageGateway
 {
     /** A DLT template blank takes at most 30 characters. */
-    private const MAX_NAME = 30;
+    private const MAX_VALUE = 30;
 
     /**
      * `retry` is true only when the message certainly did not leave. After a lost answer it may have, and a second
      * try could send and charge it twice.
      *
      * @param array{sender_id: string, template_id: string, template_language: ?string, secret: string} $sender
+     * @param list<string> $values the blanks of the template, in order
      * @return array{sent: bool, retry: bool, error: ?string}
      */
-    public static function send(string $channel, array $sender, string $mobile, string $name, string $amount): array
+    public static function send(string $channel, array $sender, string $mobile, array $values): array
     {
         // Fast2SMS separates the blanks with "|"; WhatsApp refuses line breaks inside one.
-        $name = trim(preg_replace('/[|\s]+/u', ' ', $name));
-        preg_match('/\A.{0,' . self::MAX_NAME . '}/us', $name, $short);
-        $name = trim($short[0]);
+        $values = array_map(static function (string $value): string {
+            preg_match('/\A.{0,' . self::MAX_VALUE . '}/us', trim(preg_replace('/[|\s]+/u', ' ', $value)), $short);
+            return trim($short[0]);
+        }, $values);
         if ($channel === 'SMS') {
             return self::post(ApiConfig::get('SMS_API_URL', 'https://www.fast2sms.com/dev/bulkV2'), 'authorization: ' . $sender['secret'], [
                 'route' => 'dlt',
                 'sender_id' => $sender['sender_id'],
                 'message' => $sender['template_id'],
-                'variables_values' => $name . '|' . $amount,
+                'variables_values' => implode('|', $values),
                 'numbers' => $mobile,
             ], static fn(array $answer): bool => ($answer['return'] ?? false) === true);
         }
-        $text = static fn(string $value): array => ['type' => 'text', 'text' => $value];
         return self::post(
             rtrim(ApiConfig::get('WHATSAPP_API_URL', 'https://graph.facebook.com/v24.0'), '/') . '/' . $sender['sender_id'] . '/messages',
             'Authorization: Bearer ' . $sender['secret'],
@@ -43,7 +44,7 @@ final class MessageGateway
                 'template' => [
                     'name' => $sender['template_id'],
                     'language' => ['code' => $sender['template_language']],
-                    'components' => [['type' => 'body', 'parameters' => [$text($name), $text($amount)]]],
+                    'components' => [['type' => 'body', 'parameters' => array_map(static fn(string $value): array => ['type' => 'text', 'text' => $value], $values)]],
                 ],
             ],
             static fn(array $answer): bool => isset($answer['messages'][0]['id'])

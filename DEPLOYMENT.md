@@ -148,7 +148,7 @@ Also take a backup immediately before every upgrade.
    encrypts the trainee bank account numbers and drops the clear column, so older backups still hold them in clear.
    Migration 0007 (24 December 2026, fee reminders) changes only `email_outbox`. Apply it directly after uploading its
    code: until then the email worker stops with an error each minute, and queued emails wait. Migrations 0008
-   to 0010 (the college mailbox, SMS and WhatsApp senders, reminder wording) come with the same release. The server must allow outgoing connections to
+   to 0011 (the college mailbox, SMS and WhatsApp senders, reminder wording, SMS types) come with the same release. The server must allow outgoing connections to
    ports 465 and 587, and to www.fast2sms.com and graph.facebook.com.
 
 ## 7. Sign-in protection and proxies

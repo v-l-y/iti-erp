@@ -13,6 +13,7 @@ const props = defineProps({
   email: { type: String, default: '' },
   phone: { type: String, default: '' },
 })
+const emit = defineEmits(['sms-saved'])
 const path = `/api/institutes/${props.instituteId}/reminder-message`
 const wording = ref(null)
 const editing = ref(false)
@@ -64,7 +65,7 @@ async function save() {
           </template>
         </template>
       </InstituteMailbox>
-      <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" />
+      <MessageSenders :institute-id="instituteId" :institute-name="instituteName" :phone="phone" @sms-saved="emit('sms-saved')" />
     </template>
   </Card>
   <Dialog v-model:visible="editing" modal header="Edit reminder message" :closable="!saving" :style="{ width: 'min(620px, 95vw)' }">

@@ -1537,6 +1537,36 @@ async function testFeeReminders() {
   await wording((await get('/reminder-message')).data.data.default_message);
 }
 
+async function testSmsTypes() {
+  console.log('\n=== SMS TYPES ===');
+  const base = `/api/institutes/${instituteId}/sms-types`;
+  const as = who => ({ get: path => req(`${base}${path}`, { headers: { Cookie: who.cookie } }), post: (path, body) => withCsrf(who.cookie, who.csrf, `${base}${path}`, body) });
+  const principal = as(principalSession);
+  const admin = as(adminSession);
+  const notice = { title: 'Notice', template_id: '101', message: 'Dear {#var#}, notice: {#var#}.' };
+  assertStatus(await req(base), 401, 'SMS types need a sign-in');
+  assertStatus(await admin.post('', notice), 403, 'An Administrator cannot save an SMS type');
+  assertErrorCode(await principal.post('', { ...notice, template_id: 'abc' }), 'VALIDATION_FAILED', 'The message ID is a number');
+  const saved = await principal.post('', notice);
+  assertStatus(saved, 200, 'The Principal saves an SMS type');
+  const type = saved.data.data.find(item => item.title === 'Notice');
+  assertErrorCode(await principal.post('', notice), 'SMS_TYPE_EXISTS', 'Two SMS types cannot share a title');
+  assertStatus(await principal.post(`/${type.id}`, { ...notice, template_id: '102' }), 200, 'The Principal changes an SMS type');
+  assert((await admin.get('')).data.data.find(item => item.id === type.id)?.template_id === '102', 'An Administrator reads the changed SMS type');
+  const trainees = await admin.get('/trainees');
+  assert(trainees.status === 200 && trainees.data.data.length > 0, 'The current trainees are listed', JSON.stringify(trainees.data).slice(0, 200));
+  const one = { type_id: type.id, enrollment_id: trainees.data.data[0].enrollment_id };
+  const { academic_session_id } = trainees.data.data[0];
+  assertErrorCode(await admin.post('/send', { ...one, sms_values: ['{name}'] }), 'VALIDATION_FAILED', 'Every blank must be filled');
+  assertErrorCode(await admin.post('/send', { ...one, sms_values: ['{name}', 'x'.repeat(31)] }), 'VALIDATION_FAILED', 'A blank takes at most 30 characters');
+  assertErrorCode(await admin.post('/send', { ...one, sms_values: ['{name}', 'a|b'] }), 'VALIDATION_FAILED', 'A blank cannot hold the separator');
+  assertErrorCode(await admin.post('/send', { type_id: type.id, academic_session_id, sms_values: ['{name}', 'x'] }), 'VALIDATION_FAILED', 'A bulk SMS needs both the session and the trade');
+  assertErrorCode(await admin.post('/send', { ...one, sms_values: ['{name}', 'x'] }), 'REMINDER_CHANNEL_NOT_SET_UP', 'No SMS is queued while the college SMS is not set up');
+  assertStatus(await admin.post(`/${type.id}/delete`, {}), 403, 'An Administrator cannot delete an SMS type');
+  assertStatus(await principal.post(`/${type.id}/delete`, {}), 200, 'The Principal deletes an SMS type');
+  assertErrorCode(await admin.post('/send', { ...one, sms_values: ['{name}', 'x'] }), 'SMS_TYPE_NOT_FOUND', 'A deleted SMS type cannot be sent');
+}
+
 async function testFees() {
   console.log('\n=== FEES WORKFLOW ===');
   // Fee heads (fees.sensitive)
@@ -1942,7 +1972,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testSmsTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

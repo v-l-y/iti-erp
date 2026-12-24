@@ -71,7 +71,7 @@ final class MessageSenderApi extends ApiModule
             'template_language' => $sms ? null : $body['template_language'],
             'secret' => $body['secret'],
         ];
-        $test = MessageGateway::send($channel, $sender, $body['test_mobile'], 'Test', '1.00');
+        $test = MessageGateway::send($channel, $sender, $body['test_mobile'], ['Test', '1.00']);
         if (!$test['sent']) {
             ApiResponse::error('MESSAGE_TEST_FAILED', 'The test message was not accepted, so nothing was saved. The service said: ' . $test['error'], 422);
         }

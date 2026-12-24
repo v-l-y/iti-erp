@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
+import { approvedReminder } from '../lib/feeReminder'
 import { focusLostToError } from '../lib/focus'
 import ReminderWay from './ReminderWay.vue'
 
@@ -10,6 +11,7 @@ const props = defineProps({
   instituteName: { type: String, required: true },
   phone: { type: String, default: '' },
 })
+const emit = defineEmits(['sms-saved'])
 const ways = {
   SMS: {
     label: 'SMS', icon: 'pi pi-comment', senderLabel: 'Sender ID (6 letters, from DLT)', templateLabel: 'Message ID (from Fast2SMS)', secretLabel: 'Fast2SMS API key', blanks: ['{#var#}', '{#var#}'],
@@ -37,7 +39,7 @@ const error = ref('')
 const notice = ref({})
 const form = reactive({ sender_id: '', template_id: '', template_language: 'en', secret: '', test_mobile: '' })
 const way = computed(() => ways[channel.value])
-const template = ([name, amount]) => `Dear ${name}, your fee of Rs ${amount} is due at ${props.instituteName}. Please contact the institute office${props.phone ? `: ${props.phone}` : ''}.`
+const template = blanks => approvedReminder(blanks, props.instituteName, props.phone)
 
 onMounted(async () => {
   try { senders.value = (await apiGet(path)).data }
@@ -65,6 +67,7 @@ async function save() {
     senders.value = (await apiMutate(`${path}/${channel.value.toLowerCase()}`, payload, { timeoutMs: 60000 })).data
     editing.value = false
     form.secret = ''
+    if (channel.value === 'SMS') emit('sms-saved')
     notice.value = { [channel.value]: `Saved. A test message was sent to ${payload.test_mobile}: check that it arrived.` }
   } catch (cause) {
     error.value = cause.message
