@@ -276,7 +276,9 @@ jobs:
           JWT_SECRET: ${{ secrets.JWT_SECRET || 'test-jwt-secret-minimum-32-characters-long' }}
           TEST_DB_NAME: iti_erp_test
           TEST_DB_DISPOSABLE: '1'
-        run: php backend/tests/admission-review-db-tests.php
+        run: |
+          php backend/tests/admission-review-db-tests.php
+          php backend/tests/fee-reminder-db-tests.php
 
       - name: Cleanup servers
         if: always()

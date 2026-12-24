@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Delivers queued email (currently password-reset links) outside the HTTP request.
+// Delivers queued email (account links and fee reminders) outside the HTTP request.
 // Run from cron every minute, for example:
 //   * * * * * cd /path/to/backend && php bin/send-email-outbox.php >> /tmp/iti-email-outbox.log 2>&1
 // A process-wide named lock keeps overlapping cron runs from sending the same row twice.
@@ -10,6 +10,7 @@ if (PHP_SAPI !== 'cli') {
     exit(2);
 }
 require_once __DIR__ . '/../src/Core/bootstrap.php';
+require_once __DIR__ . '/../src/Modules/Fees/FeeReminders.php';
 
 const OUTBOX_MAX_ATTEMPTS = 5;
 
@@ -30,11 +31,11 @@ try {
     )->execute();
     $select = $db->prepare(
         "SELECT o.id, o.kind, o.user_id, o.recipient_email, o.recipient_name, o.institute_name, o.token, o.attempts,
-                o.expires_at, u.username
+                o.expires_at, o.institute_id, o.student_fee_account_id, u.username
          FROM email_outbox o
          LEFT JOIN users u ON u.id = o.user_id
          WHERE o.status = 'PENDING' AND o.available_at <= UTC_TIMESTAMP(6)
-         ORDER BY o.id
+         ORDER BY o.kind = 'FEE_REMINDER', o.id
          LIMIT 50"
     );
     $select->execute();
@@ -52,32 +53,43 @@ try {
     );
 
     foreach ($rows as $row) {
-        $purpose = match ($row['kind']) {
-            'PASSWORD_RESET' => 'PASSWORD_RESET',
-            'PRINCIPAL_INVITATION', 'STUDENT_ACTIVATION' => 'INVITATION',
-            default => null,
-        };
-        if ($purpose === null || !is_string($row['token']) || $row['token'] === '') {
-            $cancel->execute(['Unsupported or empty outbox payload', $row['id']]);
-            $counts['cancelled']++;
-            continue;
-        }
-        try {
-            $token = OutboxTokens::decrypt($row['token']);
-        } catch (Throwable) {
-            $cancel->execute(['Queued email token is unreadable', $row['id']]);
-            $counts['cancelled']++;
-            continue;
-        }
-        // Never send a link whose token was superseded, consumed or expired.
-        $tokenUsable->execute([hash('sha256', $token), $row['user_id'], $purpose]);
-        if (!$tokenUsable->fetchColumn()) {
+        $reminder = null;
+        if ($row['kind'] === 'FEE_REMINDER') {
+            // The amount is read now: a trainee who paid since the reminder was queued gets none.
+            $reminder = FeeReminders::stillOwing($db, (int) $row['institute_id'], (int) $row['student_fee_account_id']);
+            if ($reminder === null) {
+                $cancel->execute(['Fee was paid or is due later', $row['id']]);
+                $counts['cancelled']++;
+                continue;
+            }
+        } else {
+            $purpose = match ($row['kind']) {
+                'PASSWORD_RESET' => 'PASSWORD_RESET',
+                'PRINCIPAL_INVITATION', 'STUDENT_ACTIVATION' => 'INVITATION',
+                default => null,
+            };
+            if ($purpose === null || !is_string($row['token']) || $row['token'] === '') {
+                $cancel->execute(['Unsupported or empty outbox payload', $row['id']]);
+                $counts['cancelled']++;
+                continue;
+            }
+            try {
+                $token = OutboxTokens::decrypt($row['token']);
+            } catch (Throwable) {
+                $cancel->execute(['Queued email token is unreadable', $row['id']]);
+                $counts['cancelled']++;
+                continue;
+            }
+            // Never send a link whose token was superseded, consumed or expired.
+            $tokenUsable->execute([hash('sha256', $token), $row['user_id'], $purpose]);
+            if (!$tokenUsable->fetchColumn()) {
+                $tokenUsable->closeCursor();
+                $cancel->execute(['Token is no longer valid', $row['id']]);
+                $counts['cancelled']++;
+                continue;
+            }
             $tokenUsable->closeCursor();
-            $cancel->execute(['Token is no longer valid', $row['id']]);
-            $counts['cancelled']++;
-            continue;
         }
-        $tokenUsable->closeCursor();
 
         $claim = $db->prepare("UPDATE email_outbox SET attempts = attempts + 1 WHERE id = ? AND status = 'PENDING'");
         $claim->execute([$row['id']]);
@@ -111,6 +123,14 @@ try {
                         (string) ($row['username'] ?? ''),
                         $token,
                         24,
+                        $row['institute_name']
+                    ),
+                    'FEE_REMINDER' => $emailService->sendFeeReminder(
+                        $row['recipient_email'],
+                        (string) ($row['recipient_name'] ?? ''),
+                        (string) $reminder['application_number'],
+                        (string) $reminder['balance'],
+                        $reminder['next_due_date'],
                         $row['institute_name']
                     ),
                     default => false,

@@ -329,8 +329,11 @@ CREATE TABLE auth_password_reset_attempts (
 CREATE TABLE email_outbox (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     kind VARCHAR(32) NOT NULL,
-    user_id BIGINT UNSIGNED NOT NULL,
-    recipient_email VARCHAR(191) NOT NULL,
+    -- NULL for a fee reminder: it goes to a fee account, and the trainee may have no login.
+    user_id BIGINT UNSIGNED NULL,
+    institute_id BIGINT UNSIGNED NULL,
+    student_fee_account_id BIGINT UNSIGNED NULL,
+    recipient_email VARCHAR(254) NOT NULL,
     recipient_name VARCHAR(150) NULL,
     institute_name VARCHAR(200) NULL,
     token VARCHAR(256) NULL,
@@ -343,6 +346,7 @@ CREATE TABLE email_outbox (
     sent_at DATETIME(6) NULL,
     KEY idx_email_outbox_status (status, available_at, id),
     KEY idx_email_outbox_user_kind (user_id, kind, status),
+    KEY idx_email_outbox_fee_account (institute_id, student_fee_account_id, kind, created_at),
     CONSTRAINT fk_email_outbox_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -1351,6 +1355,9 @@ CREATE TABLE student_fee_accounts (
     CONSTRAINT fk_fee_account_enrollment FOREIGN KEY (institute_id, enrollment_id) REFERENCES enrollments(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_account_structure FOREIGN KEY (institute_id, fee_structure_id) REFERENCES fee_structures(institute_id, id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+ALTER TABLE email_outbox ADD CONSTRAINT fk_email_outbox_fee_account
+    FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT;
 
 CREATE TABLE student_fee_charges (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

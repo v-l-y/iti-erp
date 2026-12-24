@@ -32,7 +32,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `pending_principal_permissions` | Permissions applied atomically at handover |
 | `auth_login_attempts` | Rate-limit history using a privacy-preserving identifier hash |
 | `auth_password_reset_attempts` | Forgot-password request throttling history |
-| `email_outbox` | Queued emails (`PASSWORD_RESET`, `STUDENT_ACTIVATION`, `PRINCIPAL_INVITATION`) delivered by the outbox worker |
+| `email_outbox` | Queued emails (`PASSWORD_RESET`, `STUDENT_ACTIVATION`, `PRINCIPAL_INVITATION`, `FEE_REMINDER`) delivered by the outbox worker |
 | `auth_audit_logs` | Security and sensitive-action audit; `record_type` and `record_id` name the record (entries before 23 December 2026 have none) |
 
 ### Institute and core masters (6 tables)

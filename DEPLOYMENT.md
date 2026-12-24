@@ -143,6 +143,8 @@ Also take a backup immediately before every upgrade.
    Migrations 0004 to 0006 (23 December 2026) come with code that needs them: run them directly after uploading that
    code, at a quiet hour, because every action that writes an audit entry fails until they are applied. Migration 0006
    encrypts the trainee bank account numbers and drops the clear column, so older backups still hold them in clear.
+   Migration 0007 (24 December 2026, fee reminders) changes only `email_outbox`. Apply it directly after uploading its
+   code: until then the email worker stops with an error each minute, and queued emails wait.
 
 ## 7. Sign-in protection and proxies
 

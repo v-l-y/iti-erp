@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 24 December 2026 — Fee reminder
+
+- **Fees → Fee reminder:** lists every trainee who owes fees and emails all of them a reminder with one button. A trainee whose last payment agreed (or kept) a due date that has not arrived yet is left out; nobody else is. The list shows who gets the email, who is left out and why, and who has no email and must be called.
+- Nothing is sent by itself. A trainee gets at most one reminder a day, and none if the fee is paid before the email leaves. Administrator and Principal (`fees.manage`) can send.
+- **Database:** migration 0007.
+
 ## 24 December 2026 — Age cut-off and session code
 
 - **Admission form:** a trainee who turns 14 exactly on the session cut-off date (born 17 August 2012 for 2026) is accepted, as the API already did under the signed rule RCARD-03. DGT's SIDH checklist says "greater than 14 years", so SIDH may refuse that one birth date.

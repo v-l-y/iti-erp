@@ -1,5 +1,6 @@
 <script setup>
 import RecordDraft from '../components/RecordDraft.vue'
+import FeeReminderDialog from '../components/FeeReminderDialog.vue'
 import { field, text, select, date, money, note } from '../lib/fields'
 import { can, session } from '../lib/session'
 import { formatIst } from '../lib/datetime'
@@ -8,6 +9,7 @@ import { apiGet } from '../lib/api'
 import { openPrintTab, printFeeReceipt } from '../lib/feeReceiptPrint'
 import { feeReportHtml, printFeeStatement } from '../lib/feeReportPrint'
 const printing=ref(false)
+const reminding=ref(false)
 // The tab opens on the click itself: a browser blocks a tab opened after waiting for the server.
 async function printReport(){
   const tab=window.open('','_blank')
@@ -139,6 +141,8 @@ const definition={
   <RecordDraft :definition="definition">
     <template #header-actions>
       <Button v-if="can('fees.view')" label="Print fee report" icon="pi pi-print" severity="secondary" :loading="printing" @click="printReport" />
+      <Button v-if="can('fees.manage')" label="Fee reminder" icon="pi pi-envelope" severity="secondary" @click="reminding = true" />
+      <FeeReminderDialog v-model:visible="reminding" />
     </template>
     <template #form-context="{ section, references, loading }">
       <div v-if="section.id === 'accounts' && !loading" class="surface-100 border-round p-3 mb-3" role="status">

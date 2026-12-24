@@ -302,6 +302,28 @@ final class EmailService
         );
     }
 
+    /** Send a trainee the balance of their fee account. */
+    public function sendFeeReminder(string $toEmail, string $toName, string $applicationNumber, string $balance, ?string $dueDate, ?string $instituteName = null): bool
+    {
+        $label = $this->label($instituteName);
+        $template = $this->renderTemplate('fee-reminder', [
+            'toName' => $toName,
+            'applicationNumber' => $applicationNumber,
+            'balance' => $balance,
+            'dueDate' => $dueDate === null ? null : (new DateTimeImmutable($dueDate))->format('d/m/Y'),
+            'appName' => $label,
+            'appUrl' => $this->config['app_url'],
+        ]);
+        return $this->send(
+            [['email' => $toEmail, 'name' => $toName]],
+            $label . ': fee reminder',
+            $template['html'],
+            $template['text'],
+            $this->config['administrator_email'],
+            $this->supportName()
+        );
+    }
+
     /**
      * Send a student portal activation link. The student chooses their own password on activation;
      * the institute creator never receives the password or this token.

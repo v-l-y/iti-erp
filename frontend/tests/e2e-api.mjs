@@ -1495,6 +1495,23 @@ async function testBalanceRaceAndOpenSeats() {
     'The dashboard counts seats of planned and active batches only', JSON.stringify(seats));
 }
 
+// Everyone who owes is listed with a state; without SMTP settings (as in this suite) nothing can be sent.
+async function testFeeReminders() {
+  console.log('\n=== FEE REMINDERS ===');
+  const base = `/api/institutes/${instituteId}`;
+  const get = path => req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } });
+  const list = await get('/fee-reminders');
+  assertStatus(list, 200, 'Fee reminder list');
+  const owing = (await get('/fee-accounts?limit=100&offset=0&balance=DUE')).data.data;
+  assert(list.data.data.length === owing.length && owing.every(a => list.data.data.some(r => Number(r.id) === Number(a.id) && r.balance === a.balance)),
+    'Every account with a balance is on the reminder list', JSON.stringify(list.data));
+  assertStatus(await req(`${base}/fee-reminders`), 401, 'Reminder list needs a sign-in');
+  assertErrorCode(await req(`${base}/fee-reminders/send`, { method: 'POST', headers: { Cookie: principalSession.cookie }, body: '{}' }), 'CSRF_FAILED', 'Sending reminders needs the CSRF token');
+  if (!list.data.email_ready) {
+    assertErrorCode(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-reminders/send`, {}), 'EMAIL_NOT_SENT', 'No reminder is queued while email is not set up');
+  }
+}
+
 async function testFees() {
   console.log('\n=== FEES WORKFLOW ===');
   // Fee heads (fees.sensitive)
@@ -1900,7 +1917,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }
