@@ -131,7 +131,7 @@ async function save(keepAs) {
             <li>Names, PRN and SRN are in capital letters and email in small letters, as the headings say. Text typed in another letter case is corrected when it is saved.</li>
             <li>Rows you leave blank are ignored. Nothing is saved until you have seen the check below.</li>
           </ul>
-          <label for="old-admission-file" class="block mb-2">Filled Excel file (.xlsx)</label>
+          <label for="old-admission-file" class="block mb-2">Filled Excel file (.xlsx) <span class="text-red-500">*</span></label>
           <input id="old-admission-file" type="file" accept=".xlsx" :disabled="disabled || checking || saving" @change="upload" />
           <small v-if="fileName" class="block mt-2 text-color-secondary">Selected: {{ fileName }}</small>
           <LoadingState v-if="checking" />

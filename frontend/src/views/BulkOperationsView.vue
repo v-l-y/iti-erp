@@ -7,6 +7,7 @@ import { codeLabel } from '../lib/labels'
 import { formatIst, rupee } from '../lib/datetime'
 import BulkFeeRows from '../components/BulkFeeRows.vue'
 import OldAdmissionImport from '../components/OldAdmissionImport.vue'
+import { admissionBlockReason } from '../lib/seats'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
@@ -33,6 +34,9 @@ const importForm = ref({ csv_content: '', batch_id: '' })
 const importColumns = ref([])
 const importFileName = ref('')
 const importBatchOptions = ref([])
+// As in Old Admissions: only batches that can take a trainee now.
+const openBatches = computed(() => importBatchOptions.value.filter(batch => !admissionBlockReason(batch)))
+const hiddenBatches = computed(() => importBatchOptions.value.length - openBatches.value.length)
 const importLoading = ref(false)
 const importResult = ref(null)
 const importReady = ref(false)
@@ -155,11 +159,11 @@ async function loadOperationItems(operationId) {
 async function submitImport() {
   if (previewMode.value) return
   if (!importForm.value.csv_content.trim()) {
-    error.value = 'CSV content is required'
+    error.value = 'Choose the CSV file or paste its text.'
     return
   }
   if (!importForm.value.batch_id) {
-    error.value = 'Batch is required'
+    error.value = 'Choose the batch.'
     return
   }
   try {
@@ -294,14 +298,15 @@ onMounted(() => {
           </details>
           <div class="flex flex-column gap-3">
             <div class="flex flex-column gap-2">
-              <label>Batch <span class="text-red-500">*</span></label>
-              <Select v-model="importForm.batch_id" :options="importBatchOptions" option-label="batch_code" option-value="id" :placeholder="importReady || importLoadError ? 'Select an active batch' : 'Loading…'" :empty-message="importReady ? 'No active batch yet. Create it on the Batch page.' : importLoadError ? 'The batches could not be loaded.' : 'Loading…'" filter fluid>
-                <template #option="{ option }">{{ option.batch_code }} - {{ option.trade_name }} - Unit {{ option.unit_number }} - {{ option.shift_name }}</template>
+              <label id="import-batch-label">Batch <span class="text-red-500">*</span></label>
+              <Select v-model="importForm.batch_id" aria-labelledby="import-batch-label" :options="openBatches" option-label="batch_code" option-value="id" :placeholder="importReady || importLoadError ? 'Select a batch with open admission' : 'Loading…'" :empty-message="importReady ? (hiddenBatches ? 'No batch has open admission and a free seat.' : 'No active batch yet. Create it on the Batch page.') : importLoadError ? 'The batches could not be loaded.' : 'Loading…'" filter fluid>
+                <template #option="{ option }">{{ option.batch_code }} - {{ option.trade_name }} - Unit {{ option.unit_number }} - {{ option.shift_name }} · seats filled {{ option.occupied_seats }}/{{ option.seat_capacity }}</template>
                 <template #value="{ value, placeholder }">
                   <span v-if="value">{{ importBatchOptions.find(b => b.id === value)?.batch_code || value }}</span>
                   <span v-else class="text-color-secondary">{{ placeholder }}</span>
                 </template>
               </Select>
+              <small v-if="importReady && hiddenBatches" class="text-color-secondary">{{ hiddenBatches }} batch(es) not shown: admission is closed or all seats are filled.</small>
             </div>
             <div class="flex flex-column gap-2">
               <label for="import-file">CSV file <span class="text-red-500">*</span></label>

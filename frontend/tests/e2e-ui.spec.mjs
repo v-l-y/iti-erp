@@ -402,6 +402,22 @@ test.describe('Bulk Operations', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });
 
+  test('New admissions offer only batches with open admission and a free seat', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.route('**/api/institutes/*/batches', async route => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const open = body.data.find(batch => batch.status === 'ACTIVE' && batch.admission_status === 'Open');
+      body.data = [open, { ...open, id: 900001, batch_code: 'FULL-BATCH', occupied_seats: open.seat_capacity }, { ...open, id: 900002, batch_code: 'CLOSED-BATCH', admission_end_date: '2020-01-01' }];
+      await route.fulfill({ response, json: body });
+    });
+    await page.goto('/app/bulk-operations');
+    await expect(page.getByText('2 batch(es) not shown')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Batch' }).click();
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await expect(page.getByRole('option')).toContainText(/seats filled \d+\/\d+/);
+  });
+
   test('Old admission file is read and checked before anything is saved', async ({ page }) => {
     await loginAsPrincipal(page);
     await page.goto('/app/bulk-operations');
