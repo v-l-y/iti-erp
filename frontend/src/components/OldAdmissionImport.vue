@@ -1,5 +1,5 @@
 <script setup>
-// Old admissions from one Excel file: template with batch and date filled in, check, then Provisional or SIDH Verified.
+// Old admissions from one Excel file: template with the batch filled in, check, then Provisional or SIDH Verified.
 import { computed, ref } from 'vue'
 import DateField from './DateField.vue'
 import { apiMutate } from '../lib/api'
@@ -18,7 +18,7 @@ const props = defineProps({
 const emit = defineEmits(['reload'])
 
 const MAX_ROWS = 500
-const chosen = ref({}) // batch id => admission date, '' until it is given
+const chosen = ref({}) // batch id => admission date to fill in, '' to leave it to the file
 const error = ref('')
 const fileName = ref('')
 const checking = ref(false)
@@ -32,8 +32,6 @@ const chosenRows = computed(() => batchRows.value.filter(batch => batch.id in ch
 const seatCount = computed(() => chosenRows.value.reduce((sum, batch) => sum + batch.free_seats, 0))
 const templateBlocked = computed(() => {
   if (!chosenRows.value.length) return 'Tick at least one batch.'
-  const undated = chosenRows.value.find(batch => !chosen.value[batch.id])
-  if (undated) return `Give the admission date of ${undated.batch_code}.`
   return seatCount.value > MAX_ROWS ? `One file holds up to ${MAX_ROWS} trainees; these batches have ${seatCount.value} free seats. Tick fewer batches.` : ''
 })
 const lastDate = batch => pickerDate([todayInIndia(), String(batch.admission_end_date || '9999-12-31').slice(0, 10)].sort()[0])
@@ -118,7 +116,7 @@ async function save(keepAs) {
       <Card>
         <template #title>1. Download the Excel Template</template>
         <template #content>
-          <p class="mt-0 text-color-secondary">Tick the batches and give each its admission date. The template has one row for each free seat, with the batch and the date filled in. One file can hold all batches.</p>
+          <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with the batch filled in. One file can hold all batches. Write each trainee's own admission date in the file. If most of a batch joined on one day, give that date here and it is filled in; you can still change it for any trainee.</p>
           <LoadError v-if="loadError" class="mb-3" :message="loadError" @retry="emit('reload')" />
           <DataTable v-else :value="batchRows" :loading="!ready && !disabled" data-key="id">
             <template #empty>No active batch yet. Create it on the Batch page.</template>
@@ -128,7 +126,7 @@ async function save(keepAs) {
             <Column field="batch_code" header="Batch" />
             <Column header="Trade"><template #body="{ data }">{{ data.trade_name }} · Unit {{ data.unit_number }} · {{ data.shift_name }}</template></Column>
             <Column header="Free Seats"><template #body="{ data }">{{ data.free_seats }}</template></Column>
-            <Column header="Admission Date" style="width: 220px">
+            <Column header="Admission Date (Optional)" style="width: 220px">
               <template #body="{ data }">
                 <span v-if="data.blocked" class="text-color-secondary">{{ data.blocked }}</span>
                 <DateField v-else-if="data.id in chosen" v-model="chosen[data.id]" :max-date="lastDate(data)" :aria-label="`Admission date of ${data.batch_code}`" fluid />
@@ -147,7 +145,7 @@ async function save(keepAs) {
         <template #title>2. Fill and Upload It</template>
         <template #content>
           <ul class="mt-0 pl-3 text-color-secondary line-height-3">
-            <li>Student Name, Father Name and Mobile 1 are required. Mobile 2, Email, PRN and SRN may stay blank and be added later.</li>
+            <li>Student Name, Father Name, Mobile 1 and Admission Date (DD/MM/YYYY) are required. Mobile 2, Email, PRN and SRN may stay blank and be added later.</li>
             <li>Type in any letter case. Names, PRN and SRN are saved in capital letters and email in small letters.</li>
             <li>Rows you leave blank are ignored. Nothing is saved until you have seen the check below.</li>
           </ul>
