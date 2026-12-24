@@ -1,16 +1,18 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import MessageHistory from '../components/MessageHistory.vue'
 import MessageSettings from '../components/MessageSettings.vue'
 import SendMessage from '../components/SendMessage.vue'
 import { can } from '../lib/session'
 
-// Sending, and for the Principal the college's message settings, on one page.
+// Sending, for the Principal the college's message settings, and the record of what was sent, on one page.
 const route = useRoute()
 const router = useRouter()
 const tabs = computed(() => [
   ...(can('admission.manage') ? [{ id: 'send', label: 'Send', icon: 'pi pi-send' }] : []),
   ...(can('users.manage') ? [{ id: 'settings', label: 'Settings', icon: 'pi pi-cog' }] : []),
+  { id: 'history', label: 'History', icon: 'pi pi-history' },
 ])
 const activeTab = computed(() => (tabs.value.find(tab => tab.id === route.query.tab) || tabs.value[0])?.id)
 function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
@@ -29,5 +31,6 @@ function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
     </Tabs>
     <SendMessage v-if="activeTab === 'send'" />
     <MessageSettings v-else-if="activeTab === 'settings'" />
+    <Card v-else><template #content><MessageHistory /></template></Card>
   </div>
 </template>

@@ -129,8 +129,10 @@ try {
 
             // A college message is marked first: if this run stops halfway, the next one must not send it a second time.
             // An account email stays PENDING, because a second copy of it does no harm and a missing one does.
-            $claim = $db->prepare("UPDATE email_outbox SET attempts = attempts + 1, status = ? WHERE id = ? AND status = 'PENDING'");
-            $claim->execute([$channel === false ? 'PENDING' : 'SENDING', $row['id']]);
+            $claim = $db->prepare("UPDATE email_outbox SET attempts = attempts + 1, status = ?, message_text = COALESCE(?, message_text) WHERE id = ? AND status = 'PENDING'");
+            // The history shows what a reminder asked for.
+            $asked = $reminder === null ? null : 'Fee due: ₹' . $reminder['balance'] . ($reminder['next_due_date'] === null ? '' : ', due date ' . $reminder['next_due_date']);
+            $claim->execute([$channel === false ? 'PENDING' : 'SENDING', $asked, $row['id']]);
             if ($claim->rowCount() !== 1) {
                 continue;
             }

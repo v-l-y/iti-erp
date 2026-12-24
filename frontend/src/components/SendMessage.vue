@@ -5,7 +5,6 @@ import { mailTo, smsTo, whatsappTo } from '../lib/feeReminder'
 import { sessionLabel } from '../lib/labels'
 import { can, session } from '../lib/session'
 import ConfirmSend from './ConfirmSend.vue'
-import MessageHistory from './MessageHistory.vue'
 import { fillBlanks, firstValues, textParts } from '../lib/messageTypes'
 
 // Sends a notice, invitation or other message from the college's accounts, to one trainee or to one session and trade.
@@ -143,7 +142,6 @@ async function send({ channel, enrollmentId }) {
 
 <template>
   <div class="flex flex-column gap-3">
-    <div class="flex justify-content-end"><MessageHistory kind="CUSTOM" /></div>
     <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
     <Message v-if="sent" severity="success" :closable="false" role="status">{{ sent }}</Message>
     <Card>

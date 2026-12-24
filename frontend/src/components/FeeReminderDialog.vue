@@ -11,6 +11,7 @@ import MessageHistory from './MessageHistory.vue'
 // Lists everyone who owes fees and what was sent to them today; nothing leaves the college account without a confirmation.
 const visible = defineModel('visible', { type: Boolean, default: false })
 const rows = ref([])
+const historyOpen = ref(false)
 const message = ref('') // the college's wording for the buttons of one trainee
 const channels = ref({}) // which bulk ways the college has set up
 const bulkWays = [
@@ -151,7 +152,8 @@ watch(visible, open => {
         <label for="reminder-trade">Trade</label>
         <Select v-model="tradeId" input-id="reminder-trade" :options="trades" option-label="label" option-value="value" placeholder="Choose trade" show-clear :disabled="sending !== null" class="w-14rem" @change="sent = null" />
       </div>
-      <MessageHistory kind="REMINDER" />
+      <Button label="Message history" icon="pi pi-history" severity="secondary" outlined @click="historyOpen = true" />
+      <Dialog v-model:visible="historyOpen" modal header="Fee reminders sent" :style="{ width: 'min(1000px, 95vw)' }"><MessageHistory group="REMINDER" /></Dialog>
     </div>
     <DataTable :value="shown" :loading="loading" data-key="id" size="small" scrollable scroll-height="50vh">
       <template #empty>{{ loading ? 'Loading…' : error ? 'The list could not be loaded.' : rows.length ? 'No trainee of this session and trade owes fees.' : 'No trainee owes fees.' }}</template>

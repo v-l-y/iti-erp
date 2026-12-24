@@ -112,6 +112,11 @@ final class MembershipApi extends ApiModule
                     $instituteName = $pdo->prepare('SELECT official_name FROM institutes WHERE id = ?');
                     $instituteName->execute([$instituteId]);
                     $emailSent = $emailService->sendAdministratorInvitation($email, $username, $username, $temporaryPassword, $loginUrl, $instituteName->fetchColumn() ?: null);
+                    // Sent at once because the password is never stored; this row only keeps it in the message history.
+                    $pdo->prepare(
+                        "INSERT INTO email_outbox (kind, user_id, recipient_email, recipient_name, status, attempts, last_error, sent_at, queued_by)
+                         VALUES ('ADMINISTRATOR_ACCOUNT', ?, ?, ?, ?, 1, ?, IF(? = 'SENT', UTC_TIMESTAMP(6), NULL), ?)"
+                    )->execute([$userId, $email, $username, $state = $emailSent ? 'SENT' : 'FAILED', $emailSent ? null : mb_substr((string) $emailService->failure()['error'], 0, 500), $state, $session['user_id']]);
                 }
             } catch (Throwable $error) {
                 $emailSent = false;

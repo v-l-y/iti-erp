@@ -6,7 +6,6 @@ import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
 import { can, session } from '../lib/session'
 import { formatIst } from '../lib/datetime'
-import MessageHistory from '../components/MessageHistory.vue'
 
 const permissions = computed(() => session.permissions.map(permission_code => ({ permission_code })))
 const memberships = ref([])
@@ -190,7 +189,6 @@ async function savePermissions() {
         <p class="mt-1 mb-0 text-color-secondary">Review the signed-in account, institute memberships and server-granted access.</p>
       </div>
       <div class="flex align-items-center gap-2 flex-wrap">
-        <MessageHistory v-if="canManage" kind="ACCOUNT" label="Account emails" />
         <Tag value="Live access context" severity="success" />
       </div>
     </div>
