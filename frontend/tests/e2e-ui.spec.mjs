@@ -413,7 +413,7 @@ test.describe('Bulk Operations', () => {
     // As Excel saves it: shared strings, and numbers in cells that lost their Text format.
     const relations = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-    const strings = ['Student Name (CAPITAL LETTERS) *', 'Father Name *', 'Mobile 1 *', 'Mobile 2', 'Email (small letters) *', 'Batch *', 'Admission Date *', 'PRN', 'SRN', 'ravi  kumar', 'Suresh', 'NO-BATCH', '01/08/2025'];
+    const strings = ['Student Name (CAPITAL LETTERS) *', 'Father Name *', 'Mobile 1 *', 'Mobile 2', 'Email (small letters) *', 'Batch *', 'Admission Date *', 'PRN', 'SRN', 'ravi  kumar', 'Suresh', 'NO-BATCH'];
     const text = (ref, index) => `<c r="${ref}" t="s"><v>${index}</v></c>`;
     const parts = {
       'xl/workbook.xml': `<workbook xmlns="${main}" xmlns:r="${relations}"><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>`,
@@ -421,7 +421,7 @@ test.describe('Bulk Operations', () => {
       'xl/sharedStrings.xml': `<sst xmlns="${main}">${strings.map(value => `<si><t>${value}</t></si>`).join('')}</sst>`,
       'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetData><row r="1">${[...'ABCDEFGHI'].map((letter, index) => text(`${letter}1`, index)).join('')}</row>`
         + `<row r="2">${text('A2', 9)}${text('B2', 10)}<c r="C2"><v>9801000001</v></c>${text('F2', 11)}<c r="G2"><v>45870</v></c><c r="H2"><v>1.23456789012346E+17</v></c></row>`
-        + `<row r="3">${text('F3', 11)}${text('G3', 12)}</row></sheetData></worksheet>`,
+        + `<row r="3">${text('F3', 11)}</row></sheetData></worksheet>`,
     };
     const file = zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xml)])));
     await page.setInputFiles('#old-admission-file', { name: 'old.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(file) });

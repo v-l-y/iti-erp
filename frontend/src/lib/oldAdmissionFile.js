@@ -13,14 +13,14 @@ export const OLD_ADMISSION_COLUMNS = [
   { key: 'state_registration_number', header: 'SRN', format: 'CAPITAL LETTERS', width: 26 },
 ]
 // Filled in the template already, so a row with nothing else is an unused seat.
-const PREFILLED = ['batch_code', 'admitted_on']
+const PREFILLED = 'batch_code'
 const MAX_BYTES = 5 * 1024 * 1024
 
 const escapeXml = value => String(value).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch])
 const letter = index => String.fromCharCode(65 + index)
 
-/** @param {Array<{ batch_code: string, admitted_on: string }>} seats one entry per row of the template */
-export async function oldAdmissionTemplate(seats) {
+/** @param {string[]} batchCodes one entry per row of the template */
+export async function oldAdmissionTemplate(batchCodes) {
   const { zipSync, strToU8 } = await import('fflate')
   // Style 1 is Text, so Excel keeps a long PRN and a leading zero as typed; style 2 is the same for the headings, in bold.
   const row = (values, number, style) => `<row r="${number}">${values.map((value, index) => value
@@ -28,12 +28,12 @@ export async function oldAdmissionTemplate(seats) {
     : `<c r="${letter(index)}${number}" s="${style}"/>`).join('')}</row>`
   const rows = [
     row(OLD_ADMISSION_COLUMNS.map(column => `${column.header} (${column.format}) *`), 1, 2),
-    ...seats.map((seat, index) => row(OLD_ADMISSION_COLUMNS.map(column => seat[column.key] || ''), index + 2, 1)),
+    ...batchCodes.map((code, index) => row(OLD_ADMISSION_COLUMNS.map(column => column.key === PREFILLED ? code : ''), index + 2, 1)),
   ].join('')
   // Excel shows a blank cell in red as soon as anything else of that trainee is typed.
-  const typed = OLD_ADMISSION_COLUMNS.flatMap((column, index) => PREFILLED.includes(column.key) ? [] : [`$${letter(index)}2`]).join('&')
+  const typed = OLD_ADMISSION_COLUMNS.flatMap((column, index) => column.key === PREFILLED ? [] : [`$${letter(index)}2`]).join('&')
   const blankCell = escapeXml(`AND(LEN(TRIM(A2))=0,LEN(TRIM(${typed}))>0)`)
-  const cells = `A2:${letter(OLD_ADMISSION_COLUMNS.length - 1)}${seats.length + 1}`
+  const cells = `A2:${letter(OLD_ADMISSION_COLUMNS.length - 1)}${batchCodes.length + 1}`
   const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
   const relations = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
   const packageRelations = 'http://schemas.openxmlformats.org/package/2006/relationships'
@@ -117,7 +117,7 @@ export async function readOldAdmissions(file) {
       return
     }
     const values = Object.fromEntries(cells.filter(([index]) => columns.has(index)).map(([index, cell]) => [columns.get(index), cellText(cell, columns.get(index))]))
-    if (OLD_ADMISSION_COLUMNS.some(column => !PREFILLED.includes(column.key) && values[column.key])) {
+    if (OLD_ADMISSION_COLUMNS.some(column => column.key !== PREFILLED && values[column.key])) {
       rows.push({ row: Number(row.getAttribute('r')) || position + 1, ...values })
     }
   })

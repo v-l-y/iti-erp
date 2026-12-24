@@ -1,11 +1,9 @@
 <script setup>
 // Old admissions from one Excel file: template with the batch filled in, check, then Provisional or SIDH Verified.
 import { computed, ref } from 'vue'
-import DateField from './DateField.vue'
 import { apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
-import { admissionBlockReason, todayInIndia, vacantSeats } from '../lib/seats'
-import { pickerDate } from '../lib/datetime'
+import { admissionBlockReason, vacantSeats } from '../lib/seats'
 import { OLD_ADMISSION_COLUMNS, oldAdmissionTemplate, readOldAdmissions } from '../lib/oldAdmissionFile'
 
 const props = defineProps({
@@ -18,7 +16,7 @@ const props = defineProps({
 const emit = defineEmits(['reload'])
 
 const MAX_ROWS = 500
-const chosen = ref({}) // batch id => admission date to fill in, '' to leave it to the file
+const chosen = ref([]) // ids of the ticked batches
 const error = ref('')
 const fileName = ref('')
 const checking = ref(false)
@@ -28,30 +26,19 @@ const asking = ref(false)
 
 const allowed = computed(() => props.disabled || can('admission.review'))
 const batchRows = computed(() => props.batches.map(batch => ({ ...batch, free_seats: vacantSeats(batch), blocked: admissionBlockReason(batch) })))
-const chosenRows = computed(() => batchRows.value.filter(batch => batch.id in chosen.value))
+const chosenRows = computed(() => batchRows.value.filter(batch => chosen.value.includes(batch.id)))
 const seatCount = computed(() => chosenRows.value.reduce((sum, batch) => sum + batch.free_seats, 0))
 const templateBlocked = computed(() => {
   if (!chosenRows.value.length) return 'Tick at least one batch.'
   return seatCount.value > MAX_ROWS ? `One file holds up to ${MAX_ROWS} trainees; these batches have ${seatCount.value} free seats. Tick fewer batches.` : ''
 })
-const lastDate = batch => pickerDate([todayInIndia(), String(batch.admission_end_date || '9999-12-31').slice(0, 10)].sort()[0])
-
-function toggle(batch, on) {
-  const next = { ...chosen.value }
-  if (on) next[batch.id] = ''
-  else delete next[batch.id]
-  chosen.value = next
-}
 
 async function download() {
   error.value = ''
   try {
-    const seats = chosenRows.value.flatMap(batch => Array.from({ length: batch.free_seats }, () => ({
-      batch_code: batch.batch_code,
-      admitted_on: chosen.value[batch.id].split('-').reverse().join('/'),
-    })))
+    const batchCodes = chosenRows.value.flatMap(batch => Array(batch.free_seats).fill(batch.batch_code))
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(await oldAdmissionTemplate(seats))
+    link.href = URL.createObjectURL(await oldAdmissionTemplate(batchCodes))
     link.download = 'old-admissions.xlsx'
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
@@ -115,23 +102,17 @@ async function save(keepAs) {
       <Card>
         <template #title>1. Download the Excel Template</template>
         <template #content>
-          <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with the batch filled in. One file can hold all batches. Write each trainee's own admission date in the file. If most of a batch joined on one day, give that date here and it is filled in; you can still change it for any trainee.</p>
+          <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with the batch filled in. One file can hold all batches. Write each trainee's own admission date in the file.</p>
           <LoadError v-if="loadError" class="mb-3" :message="loadError" @retry="emit('reload')" />
           <DataTable v-else :value="batchRows" :loading="!ready && !disabled" data-key="id">
             <template #empty>No active batch yet. Create it on the Batch page.</template>
             <Column header="Use" style="width: 70px">
-              <template #body="{ data }"><Checkbox binary :model-value="data.id in chosen" :disabled="Boolean(data.blocked)" :aria-label="`Use ${data.batch_code}`" @update:model-value="toggle(data, $event)" /></template>
+              <template #body="{ data }"><Checkbox v-model="chosen" :value="data.id" :disabled="Boolean(data.blocked)" :aria-label="`Use ${data.batch_code}`" /></template>
             </Column>
             <Column field="batch_code" header="Batch" />
             <Column header="Trade"><template #body="{ data }">{{ data.trade_name }} · Unit {{ data.unit_number }} · {{ data.shift_name }}</template></Column>
             <Column header="Free Seats"><template #body="{ data }">{{ data.free_seats }}</template></Column>
-            <Column header="Admission Date (Optional)" style="width: 220px">
-              <template #body="{ data }">
-                <span v-if="data.blocked" class="text-color-secondary">{{ data.blocked }}</span>
-                <DateField v-else-if="data.id in chosen" v-model="chosen[data.id]" :max-date="lastDate(data)" :aria-label="`Admission date of ${data.batch_code}`" fluid />
-                <span v-else class="text-color-secondary">Tick the batch first</span>
-              </template>
-            </Column>
+            <Column header="Admission"><template #body="{ data }">{{ data.blocked || 'Open' }}</template></Column>
           </DataTable>
           <div class="flex flex-wrap align-items-center gap-3 mt-3">
             <Button label="Download template" icon="pi pi-download" severity="secondary" :disabled="Boolean(templateBlocked)" @click="download" />
