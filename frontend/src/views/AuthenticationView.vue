@@ -1,6 +1,6 @@
 <script setup>
 import { codeLabel } from '../lib/labels'
-import { permissionChoices, principalPermissionChoices, studentPermissionChoices } from '../lib/permissions'
+import { permissionChoices, permissionLabel, principalPermissionChoices, studentPermissionChoices } from '../lib/permissions'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
@@ -187,7 +187,7 @@ async function savePermissions() {
     <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
       <div>
         <h1 class="m-0 text-3xl font-bold">Users &amp; permissions</h1>
-        <p class="mt-1 mb-0 text-color-secondary">Review the signed-in account, institute memberships and server-granted access.</p>
+        <p class="mt-1 mb-0 text-color-secondary">Your account, the institutes you belong to, and who may do what in this institute.</p>
       </div>
       <div class="flex align-items-center gap-2 flex-wrap">
       </div>
@@ -205,7 +205,7 @@ async function savePermissions() {
         <Card class="h-full">
           <template #title>Current account</template>
           <template #content>
-            <p class="mt-0 text-color-secondary text-sm">Identity and login context for this session.</p>
+            <p class="mt-0 text-color-secondary text-sm">The account you are signed in with.</p>
             <div class="grid">
               <div class="col-12 md:col-6 flex flex-column gap-1 p-3 surface-50 border-round">
                 <span class="text-color-secondary text-xs font-semibold uppercase">Username</span>
@@ -295,9 +295,9 @@ async function savePermissions() {
             </div>
           </template>
           <template #content>
-            <p class="mt-0 text-color-secondary text-sm">Server grants for the selected institute membership.</p>
+            <p class="mt-0 text-color-secondary text-sm">What this account may do in the selected institute.</p>
             <DataTable :value="permissions">
-              <Column field="permission_code" header="Permission" />
+              <Column header="Permission"><template #body="{ data }">{{ permissionLabel(data.permission_code) }}</template></Column>
               <template #empty>
                 <div class="flex flex-column align-items-center gap-1 py-4 text-center">
                   <i class="pi pi-lock text-2xl text-color-secondary" aria-hidden="true"></i>

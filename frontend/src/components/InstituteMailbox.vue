@@ -77,7 +77,7 @@ async function save() {
 </script>
 
 <template>
-  <LoadError v-if="loadError" :message="loadError" @retry="load" />
+  <LoadError v-if="loadError" class="mb-2" :message="`College email: ${loadError}`" @retry="load" />
   <LoadingState v-else-if="!loaded" />
   <ReminderWay v-else label="Email" icon="pi pi-envelope" :on="Boolean(mailbox)" :notice="notice" @open="open">
     <template #setting>{{ mailbox ? `Sent from ${mailbox.email_address}` : 'Needs the college email and its app password.' }}</template>

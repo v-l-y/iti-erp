@@ -29,3 +29,5 @@ export const principalPermissionChoices = [...permissionChoices,
   ['admission.review','Review admissions / enrollment status'], ['examination.correct','Correct results'],
   ['certificate.issue','Issue certificates'], ['fees.approve','Approve fees'], ['fees.sensitive','Sensitive fee actions'],
 ]
+
+export const permissionLabel = code => [...principalPermissionChoices, ...studentPermissionChoices].find(([value]) => value === code)?.[1] || code

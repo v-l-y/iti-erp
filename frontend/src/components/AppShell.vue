@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { canSee, clearSession, refreshSession, session } from '../lib/session'
 import { apiLogout } from '../lib/api'
@@ -45,6 +45,12 @@ const navGroups = computed(() => visibleNavigationGroups.value.map(group => ({
     current: currentItem.value === item,
   })),
 })))
+// The menu is longer than a laptop screen: keep the open page's entry in view.
+const sideNav = ref(null)
+watch(navGroups, async () => {
+  await nextTick()
+  sideNav.value?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' })
+}, { immediate: true })
 function follow(navigate, event) {
   mobileOpen.value = false
   navigate(event)
@@ -99,7 +105,7 @@ async function signOut() {
 <template>
   <div class="flex min-h-screen">
     <a href="#main-content" class="skip-link fixed top-0 left-0 m-2 px-3 py-2 border-round bg-primary text-primary-contrast" @click.prevent="mainContent.focus()">Skip to main content</a>
-    <aside class="hidden md:flex flex-column surface-card border-right-1 surface-border" style="width: 18rem; position: sticky; top: 0; max-height: 100vh; overflow-y: auto;" aria-label="Main navigation">
+    <aside ref="sideNav" class="hidden md:flex flex-column surface-card border-right-1 surface-border" style="width: 18rem; position: sticky; top: 0; max-height: 100vh; overflow-y: auto;" aria-label="Main navigation">
       <div class="flex align-items-center gap-2 px-3 py-3 border-bottom-1 surface-border">
         <i class="pi pi-building text-2xl text-primary" aria-hidden="true"></i>
         <div class="flex flex-column">
@@ -221,7 +227,7 @@ async function signOut() {
 
       <footer class="flex align-items-center justify-content-between px-3 py-2 border-top-1 surface-border text-xs text-color-secondary">
         <span><i class="pi pi-circle-fill mr-1" aria-hidden="true"></i>{{ previewMode ? 'Preview environment' : 'Institute workspace' }}</span>
-        <span>{{ previewMode ? 'Preview only · changes are not saved' : 'Server permissions active' }}</span>
+        <span>{{ previewMode ? 'Preview only · changes are not saved' : '' }}</span>
       </footer>
     </div>
   </div>

@@ -81,7 +81,7 @@ const batchFilter = computed(() => {
 })
 const recordCount = computed(() => {
   const total = paging[activeTab.value].total
-  return search.value.trim() || batchFilter.value ? `${total} matching records` : `${total} saved records`
+  return search.value.trim() || batchFilter.value ? `${total} matching records` : `${total} records`
 })
 function clearBatchFilter() {
   const query = { ...route.query }
@@ -464,7 +464,7 @@ async function submit() {
         </div>
       </template>
       <template #content>
-        <p class="mt-0 text-color-secondary text-sm">Overall results are derived from the subject outcomes and checked by the backend.</p>
+        <p class="mt-0 text-color-secondary text-sm">The overall result is worked out from the subject results.</p>
         <DataTable :value="attempts" :loading="loading" lazy :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
           <Column field="enrollment_id" header="Enrollment" />
           <Column field="full_name" header="Trainee" />
@@ -651,7 +651,7 @@ async function submit() {
 
     <Dialog :visible="correctionDialogVisible" @update:visible="requestClose" :close-on-escape="!discardVisible" :header="resultReadOnly ? 'Exam result' : 'Correct exam result'" size="medium">
       <form id="exam-form-2" class="flex flex-column gap-3" @submit.prevent="submitCorrection" @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @keydown.esc.capture="escapeDialog(requestClose)">
-        <Message severity="info" :closable="false" role="note">Correct only the latest attempt for an active or completed enrollment before the certificate is issued. If a correction makes a completed enrollment fail, it reopens as ACTIVE. The backend recalculates the overall outcome and retains before/after snapshots with your reason.</Message>
+        <Message severity="info" :closable="false" role="note">Correct only the latest attempt for an active or completed enrollment before the certificate is issued. If a correction makes a completed enrollment fail, it reopens as Active. The overall result is worked out again, and the old and new results are kept with your reason.</Message>
         <fieldset class="grid border-1 surface-border border-round p-3 m-0" :disabled="resultReadOnly">
           <div class="col-12 flex flex-column gap-2">
             <label for="correction-subject">Subject / paper</label>

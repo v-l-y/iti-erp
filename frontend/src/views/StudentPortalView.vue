@@ -362,7 +362,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   <div>{{ attempt.batch_code }} - {{ attempt.trade_name }}</div>
                   <div class="text-color-secondary text-sm font-normal">Year {{ attempt.course_year }} · Attempt {{ attempt.attempt_number }} ({{ codeLabel(attempt.attempt_type) }})</div>
                 </div>
-                <Tag :value="codeLabel(attempt.result_status)" :severity="statusSeverity(attempt.result_status)" />
+                <Tag class="align-self-start" :value="codeLabel(attempt.result_status)" :severity="statusSeverity(attempt.result_status)" />
               </div>
             </template>
             <template #content>

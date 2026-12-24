@@ -81,7 +81,7 @@ async function save() {
 </script>
 
 <template>
-  <LoadError v-if="loadError" :message="loadError" @retry="load" />
+  <LoadError v-if="loadError" class="mb-2" :message="`College ${ways[channel].label}: ${loadError}`" @retry="load" />
   <LoadingState v-else-if="!senders" />
   <ReminderWay v-else :label="way.label" :icon="way.icon" :on="Boolean(senders[channel])" :notice="notice" @open="open">
     <template #setting>{{ senders[channel] ? way.summary(senders[channel]) : way.needs }}</template>

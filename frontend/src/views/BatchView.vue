@@ -88,8 +88,8 @@ const definition = {
       }),
       rowActions: [
         { label: 'Activate', icon: 'pi pi-play', permission: 'batch.status', when: row => row.status === 'PLANNED', endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'ACTIVE' }) },
-        { label: 'Complete', icon: 'pi pi-check', permission: 'batch.status', when: row => row.status === 'ACTIVE', endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'COMPLETED' }), confirm: row => `Mark batch ${row.batch_code} completed?` },
-        { label: 'Cancel batch', icon: 'pi pi-times', permission: 'batch.status', when: row => ['PLANNED', 'ACTIVE'].includes(row.status), endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'CANCELLED' }), confirm: row => `Cancel batch ${row.batch_code}?` },
+        { label: 'Complete', icon: 'pi pi-check', permission: 'batch.status', when: row => row.status === 'ACTIVE', endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'COMPLETED' }), confirm: row => `Mark batch ${row.batch_code} completed? This cannot be undone.` },
+        { label: 'Cancel batch', icon: 'pi pi-times', danger: true, permission: 'batch.status', when: row => ['PLANNED', 'ACTIVE'].includes(row.status), endpoint: (row, id) => instituteEndpoint(id, `batches/${row.id}/status`), payload: () => ({ status: 'CANCELLED' }), confirm: row => `Cancel batch ${row.batch_code}? This cannot be undone.` },
       ],
     },
     {

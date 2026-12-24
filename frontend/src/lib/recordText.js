@@ -11,7 +11,7 @@ export function humanize(value) {
 
 // In a list the person is always "Trainee" and the batch "Batch", as on the reports.
 const COLUMN_TITLES = { full_name: 'Trainee', batch_code: 'Batch', trade_name: 'Trade', shift_name: 'Shift', unit_number: 'Unit' }
-export const columnTitle = column => COLUMN_TITLES[column] || humanize(column)
+export const columnTitle = column => COLUMN_TITLES[column] || humanize(column.replace(/_by_(username|name)$/, '_by'))
 
 // Every table heading reads in Title Case, whichever page wrote it.
 export const titleCase = text => text.replace(/(^|\s)([a-z])/g, (_, gap, letter) => gap + letter.toUpperCase())

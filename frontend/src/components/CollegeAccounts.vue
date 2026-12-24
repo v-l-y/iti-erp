@@ -58,7 +58,7 @@ async function save() {
     <template #content>
       <p class="mt-0 mb-1">Fee reminders and the messages of this page are sent from these accounts. Sending from your own app needs no setting.</p>
       <p class="mt-0 text-color-secondary">जिसकी setting भरेंगे, वह college की तरफ से जाएगा। अपने app से भेजना हमेशा चलता है।</p>
-      <LoadError v-if="loadError" :message="loadError" @retry="load" />
+      <LoadError v-if="loadError" class="mb-2" :message="`Reminder text: ${loadError}`" @retry="load" />
       <InstituteMailbox :institute-id="instituteId" :suggested="email">
         <template #message>
           <template v-if="wording">

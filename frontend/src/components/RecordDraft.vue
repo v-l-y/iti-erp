@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
-import { formatIst } from '../lib/datetime'
+import { formatIst, rupee } from '../lib/datetime'
 import { focusLostToError } from '../lib/focus'
 import { columnTitle, formatDetail } from '../lib/recordText'
 import { codeLabel, isStatusColumn, statusSeverity } from '../lib/labels'
@@ -80,7 +80,9 @@ const columns = computed(() => {
   if (section.value.columns) return section.value.columns
   if (!row) return []
   const hidden = new Set(['id', 'created_at', 'updated_at', 'institute_id'])
-  const keys = Object.keys(row).filter(key => !hidden.has(key) && !key.endsWith('_id'))
+  // A user is shown by name; the bare user number beside it says nothing.
+  const named = key => `${key}_username` in row || `${key}_name` in row
+  const keys = Object.keys(row).filter(key => !hidden.has(key) && !key.endsWith('_id') && !(key.endsWith('_by') && named(key)))
   return keys.filter((key, index) => index < 7 || key === 'status' || key.endsWith('_status'))
 })
 const searchText = ref('')
@@ -316,7 +318,7 @@ async function loadDependentOptions(field) {
       .map(row => ({ row, remaining: Number(row.amount) - Number(row.paid_amount) - Number(row.waived_amount) + Number(row.adjusted_amount || 0) + Number(row.refunded_amount || 0) }))
       .filter(item => source.includeSettled || item.remaining > 0)
       .map(({ row, remaining }) => ({
-        label: `${row.head_name} · Charge #${row.id}${row.description && row.description !== row.head_name ? ` · ${row.description}` : ''} · Rs. ${remaining.toFixed(2)} remaining`,
+        label: `${row.head_name} · Charge #${row.id}${row.description && row.description !== row.head_name ? ` · ${row.description}` : ''} · ${rupee(remaining)} remaining`,
         value: Number(row.id),
         source: { ...row, remaining: Number(remaining.toFixed(2)) },
       }))
@@ -806,7 +808,7 @@ async function submitActionDueDate() {
               class="w-full xl:w-20rem"
               type="search"
               :aria-label="`Search ${section.title}`"
-              :placeholder="`Search ${section.title.toLocaleLowerCase()}…`"
+              placeholder="Search…"
             />
             <span v-if="previewMode || !endpoint" class="text-xs text-color-secondary flex align-items-center gap-1 white-space-nowrap">
               <i class="pi pi-database" aria-hidden="true"></i> Local preview

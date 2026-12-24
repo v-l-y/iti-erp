@@ -74,3 +74,19 @@ textarea {
   max-width: 24rem;
   overflow-wrap: break-word;
 }
+
+/* The words of an empty or loading table stay in the visible part when the table is wider than the screen. */
+.p-datatable-table-container:has(.p-datatable-empty-message) {
+  container-type: inline-size;
+}
+
+.p-datatable-empty-message > td > * {
+  position: sticky;
+  inset-inline-start: 0.75rem;
+  max-width: calc(100cqw - 1.5rem);
+}
+
+/* Three buttons do not fit one line on a phone. */
+.p-dialog-footer {
+  flex-wrap: wrap;
+}

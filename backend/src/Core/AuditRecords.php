@@ -26,6 +26,7 @@ final class AuditRecords
         'fee_structure' => ['Fee structure', 'SELECT id, structure_code FROM fee_structures WHERE institute_id = ? AND id IN (%s)'],
         'fee_head' => ['Fee head', 'SELECT id, head_code FROM fee_heads WHERE institute_id = ? AND id IN (%s)'],
         'batch' => ['Batch', 'SELECT id, batch_code FROM batches WHERE institute_id = ? AND id IN (%s)'],
+        'message_type' => ['Message type', 'SELECT id, title FROM institute_message_types WHERE institute_id = ? AND id IN (%s)'],
         'cash_drawer' => ['Cash drawer', null],
         'bulk_operation' => ['Bulk operation', null],
         'trade_unit' => ['Trade unit', null],

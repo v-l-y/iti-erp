@@ -62,6 +62,7 @@ async function loadReport() {
 onMounted(() => loadReport())
 
 const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
+const issuable = row => row.certificate?.certificates_pending > 0 && can('certificate.issue')
 function go(path, batchId, extraQuery = {}) {
   const target = router.resolve({ path: prefix.value + path, query: { ...extraQuery, batch_id: batchId } }).href
   window.open(target, '_blank', 'noopener,noreferrer')
@@ -160,7 +161,7 @@ const portalStats = computed(() => [
             <Column field="seat_capacity" header="Capacity" :sortable="true" />
             <Column field="training_start_date" header="Training Start" :sortable="true" />
             <Column field="training_period_end_date" header="Training End" :sortable="true" />
-            <Column header="Actions">
+            <Column v-if="(hasAdmissions && can('admission.view')) || (hasExams && can('examination.view'))" header="Actions">
               <template #body="{ data: row }">
                 <div class="flex gap-2">
                   <Button v-if="hasAdmissions && can('admission.view')" label="Admissions" size="small" variant="outlined" @click="go('/admissions', row.id, { tab: 'application' })" />
@@ -373,9 +374,9 @@ const portalStats = computed(() => [
                 </span>
               </template>
             </Column>
-            <Column header="Actions">
+            <Column v-if="enrichedBatches.some(issuable)" header="Actions">
               <template #body="{ data: row }">
-                <Button v-if="row.certificate && row.certificate.certificates_pending > 0 && can('certificate.issue')" label="Issue Certificates" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'certificates' })" />
+                <Button v-if="issuable(row)" label="Issue Certificates" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'certificates' })" />
               </template>
             </Column>
           </DataTable>

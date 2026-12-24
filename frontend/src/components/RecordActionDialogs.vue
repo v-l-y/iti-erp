@@ -39,7 +39,7 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
     </div>
     <template #footer>
       <Button label="Go back" severity="secondary" type="button" @click="confirmVisible = false; emit('cancel')"/>
-      <Button :label="pending?.action.label || 'Confirm'" icon="pi pi-check" type="button" @click="emit('confirm')"/>
+      <Button :label="pending?.action.label || 'Confirm'" icon="pi pi-check" :severity="pending?.action.danger ? 'danger' : undefined" type="button" @click="emit('confirm')"/>
     </template>
   </Dialog>
 

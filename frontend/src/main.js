@@ -46,7 +46,9 @@ setUnauthorizedHandler(() => {
 const tableCells = { headerCell: { padding: '0.5rem 0.625rem' }, bodyCell: { padding: '0.5rem 0.625rem' } }
 // Rows stay readable while a table loads again.
 const tableMask = { background: 'color-mix(in srgb, var(--p-content-background) 60%, transparent)', color: 'var(--p-primary-color)' }
-const Theme = definePreset(Aura, { components: { datatable: tableCells } })
+// Aura's own green is too light to read as text, or under white text; this one is dark enough (5.5:1 on white).
+const green = { color: '{primary.700}', hoverColor: '{primary.800}', activeColor: '{primary.900}' }
+const Theme = definePreset(Aura, { semantic: { colorScheme: { light: { primary: green } } }, components: { datatable: tableCells } })
 
 const app = createApp(App)
 app.use(router)
