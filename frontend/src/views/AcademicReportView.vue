@@ -135,17 +135,8 @@ const portalStats = computed(() => [
       <Tag v-if="previewMode" value="Blueprint preview" severity="warn" />
     </div>
 
-    <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
-      <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading report"></i>
-    </div>
-
-    <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">
-      <span class="flex align-items-center gap-2">
-        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-        <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" severity="secondary" @click="loadReport" />
-      </span>
-    </Message>
+    <LoadingState v-if="loading" />
+    <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
       <SectionTabs v-model="activeTab" :tabs="availableTabs" />
@@ -235,7 +226,6 @@ const portalStats = computed(() => [
                 <span v-else>—</span>
               </template>
             </Column>
-            <template #empty>No batches found</template>
           </DataTable>
         </template>
       </Card>

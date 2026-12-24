@@ -33,6 +33,8 @@ function show(result) {
   channels.value = result.channels
 }
 async function load() {
+  loading.value = true
+  loadError.value = ''
   try { show(await apiGet(path)) }
   catch (cause) { loadError.value = cause.message }
   finally { loading.value = false }
@@ -88,9 +90,10 @@ function remove() {
     <template #title>Message types</template>
     <template #content>
       <Button label="Add message type" icon="pi pi-plus" size="small" class="mb-3" :disabled="loading || Boolean(loadError)" @click="open()" />
-      <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
+      <LoadError v-if="loadError" :message="loadError" @retry="load" />
       <Message v-if="notice" class="mb-2" severity="success" :closable="false" role="status">{{ notice }}</Message>
-      <DataTable v-if="types.length" :value="types" :loading="loading" data-key="id">
+      <DataTable v-if="!loadError" :value="types" :loading="loading" data-key="id">
+        <template #empty>No message type yet. Add one for each notice or invitation you send often.</template>
         <Column header="Title"><template #body="{ data }"><span class="font-bold">{{ data.title }}</span></template></Column>
         <Column header="Message" style="min-width: 18rem"><template #body="{ data }"><span style="white-space: pre-line">{{ fillBlanks(data.message, []) }}</span></template></Column>
         <Column header="Can go by">

@@ -72,7 +72,6 @@ onMounted(load)
 
 <template>
   <div>
-    <Message v-if="error" class="mb-2" severity="error" :closable="false">{{ error }}</Message>
     <Message v-if="stopped" class="mb-2" severity="warn" :closable="false">Some messages have waited for more than 10 minutes. The sending program on the server may have stopped: tell whoever looks after the server.</Message>
     <Message v-if="more" class="mb-2" severity="info" :closable="false">Only the newest 1,000 messages are shown. Choose fewer days or one type to see the others.</Message>
     <div class="flex flex-wrap align-items-end gap-2 mb-3">
@@ -102,8 +101,9 @@ onMounted(load)
       </div>
       <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :loading="loading" @click="load" />
     </div>
-    <DataTable :value="shown" :loading="loading" data-key="id">
-      <template #empty>{{ loading ? 'Loading…' : error ? 'The history could not be loaded.' : from && to && from > to ? 'The From date is after the To date.' : 'No message found.' }}</template>
+    <LoadError v-if="error" :message="error" @retry="load" />
+    <DataTable v-else :value="shown" :loading="loading" data-key="id">
+      <template #empty>{{ from && to && from > to ? 'The From date is after the To date.' : rows.length ? 'No message matches the search.' : 'No message in these days.' }}</template>
       <Column header="To"><template #body="{ data }"><div>{{ data.recipient_name || '—' }}</div><small class="text-color-secondary">{{ data.recipient }}</small></template></Column>
       <Column header="Status">
         <template #body="{ data }">

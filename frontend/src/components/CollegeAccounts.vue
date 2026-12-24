@@ -24,10 +24,12 @@ const error = ref('')
 const loadError = ref('')
 const example = text => fillMessage(text, { full_name: 'Ravi Kumar', balance: '5000.00' }, props.instituteName)
 
-onMounted(async () => {
+async function load() {
+  loadError.value = ''
   try { wording.value = (await apiGet(path)).data }
   catch (cause) { loadError.value = cause.message }
-})
+}
+onMounted(load)
 function edit() {
   draft.value = wording.value.message
   error.value = ''
@@ -56,7 +58,7 @@ async function save() {
     <template #content>
       <p class="mt-0 mb-1">Fee reminders and the messages of this page are sent from these accounts. Sending from your own app needs no setting.</p>
       <p class="mt-0 text-color-secondary">जिसकी setting भरेंगे, वह college की तरफ से जाएगा। अपने app से भेजना हमेशा चलता है।</p>
-      <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
+      <LoadError v-if="loadError" :message="loadError" @retry="load" />
       <InstituteMailbox :institute-id="instituteId" :suggested="email">
         <template #message>
           <template v-if="wording">

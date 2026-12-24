@@ -42,10 +42,12 @@ const form = reactive({ sender_id: '', template_id: '', template_language: 'en',
 const way = computed(() => ways[props.channel])
 const template = blanks => approvedReminder(blanks, props.instituteName, props.phone)
 
-onMounted(async () => {
+async function load() {
+  loadError.value = ''
   try { senders.value = (await apiGet(path)).data }
   catch (cause) { loadError.value = cause.message }
-})
+}
+onMounted(load)
 
 function open() {
   const current = senders.value[props.channel]
@@ -79,8 +81,9 @@ async function save() {
 </script>
 
 <template>
-  <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
-  <ReminderWay v-if="senders" :label="way.label" :icon="way.icon" :on="Boolean(senders[channel])" :notice="notice" @open="open">
+  <LoadError v-if="loadError" :message="loadError" @retry="load" />
+  <LoadingState v-else-if="!senders" />
+  <ReminderWay v-else :label="way.label" :icon="way.icon" :on="Boolean(senders[channel])" :notice="notice" @open="open">
     <template #setting>{{ senders[channel] ? way.summary(senders[channel]) : way.needs }}</template>
     <template #message>{{ template(['{name}', '{amount}']) }}<small class="block mt-1 text-color-secondary">{{ way.approval }}</small></template>
   </ReminderWay>

@@ -11,6 +11,7 @@ const permissions = computed(() => session.permissions.map(permission_code => ({
 const memberships = ref([])
 const loading = ref(false)
 const saving = ref(false)
+const loadError = ref('')
 const error = ref('')
 const notice = ref('')
 const grantDialog = ref(false)
@@ -75,11 +76,11 @@ const principalInvitePath = computed(() => session.activeInstitute?.id ? `/api/i
 
 async function loadMemberships() {
   memberships.value = []
-  error.value = ''
+  loadError.value = ''
   if (!membershipPath.value || !canManage.value) return
   loading.value = true
   try { memberships.value = (await apiGet(membershipPath.value)).data || [] }
-  catch (cause) { error.value = cause.message }
+  catch (cause) { loadError.value = cause.message }
   finally { loading.value = false }
 }
 watch(() => [session.activeInstitute?.id, canManage.value], loadMemberships, { immediate: true })
@@ -260,7 +261,8 @@ async function savePermissions() {
       </template>
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">Manage users within the selected institute.</p>
-        <DataTable :value="memberships" :loading="loading">
+        <LoadError v-if="loadError" :message="loadError" @retry="loadMemberships" />
+        <DataTable v-else :value="memberships" :loading="loading">
           <Column field="username" header="Username" />
           <Column field="email" header="Email" />
           <Column field="role" header="Role" />
@@ -276,7 +278,7 @@ async function savePermissions() {
           <template #empty>
             <div class="flex flex-column align-items-center gap-1 py-4 text-center">
               <i class="pi pi-users text-2xl text-color-secondary" aria-hidden="true"></i>
-              <strong>No active memberships found</strong>
+              <strong>No active users yet</strong>
             </div>
           </template>
         </DataTable>

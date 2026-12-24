@@ -1,9 +1,10 @@
 // The one look of tables and dialogs. main.js registers these in place of PrimeVue's own DataTable and Dialog,
 // so a page writes <DataTable> and <Dialog> as usual and passes only what differs.
-import { h } from 'vue'
+import { defineComponent, h, Text } from 'vue'
 import Column from 'primevue/column'
 import PrimeDataTable from 'primevue/datatable'
 import PrimeDialog from 'primevue/dialog'
+import LoadingState from '../components/LoadingState.vue'
 import { cell, cellClass } from './recordCells'
 import { titleCase } from './recordText'
 
@@ -23,16 +24,24 @@ function withSharedCells(nodes) {
   })
 }
 
-export function DataTable(_, { attrs, slots }) {
-  return h(PrimeDataTable, { scrollable: true, rowHover: true, paginator: true, rows: 25, alwaysShowPaginator: false, ...attrs }, {
-    empty: () => h('div', { class: 'py-4 text-center text-color-secondary' }, 'No records yet'),
-    ...slots,
-    // The rows are not here yet, so do not say that there are none.
-    ...(attrs.loading && { empty: () => h('div', { class: 'py-4 text-center text-color-secondary' }, 'Loading…') }),
-    default: () => withSharedCells(slots.default?.() || []),
-  })
+const note = text => h('div', { class: 'py-4 text-center text-color-secondary' }, text)
+// A page may give plain words for its empty table, or its own block.
+function emptyText(nodes) {
+  if (!nodes) return note('No records yet')
+  return nodes.every(node => node.type === Text) ? note(nodes) : nodes
 }
-DataTable.inheritAttrs = false
+
+// PrimeVue draws the empty row again only when something it read there changes, so `loading` is a real prop and is read inside it.
+// Its own spinner covers the rows, so it is used only when there are rows.
+export const DataTable = defineComponent({
+  inheritAttrs: false,
+  props: { loading: Boolean },
+  setup: (props, { attrs, slots }) => () => h(PrimeDataTable, { scrollable: true, rowHover: true, paginator: true, rows: 25, alwaysShowPaginator: false, ...attrs, loading: props.loading && attrs.value?.length > 0 }, {
+    ...slots,
+    empty: () => props.loading ? h(LoadingState) : emptyText(slots.empty?.()),
+    default: () => withSharedCells(slots.default?.() || []),
+  }),
+})
 
 // Three widths: small for a question or a short form, medium for a form, large for a table.
 const WIDTHS = { small: '560px', medium: '860px', large: '1100px' }

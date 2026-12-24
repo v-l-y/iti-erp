@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
-import { session } from '../lib/session'
+import { can, session } from '../lib/session'
 import { rupee, wholeRupees } from '../lib/datetime'
 
 const route = useRoute()
@@ -104,7 +104,7 @@ const admissionFunnel = computed(() => {
   const a = data.value.admissions
   const total = a.total_admissions || 1
   return [
-    { label: 'Total Applications', value: a.total_admissions, pct: 100 },
+    { label: 'Total Applications', value: a.total_admissions, pct: a.total_admissions ? 100 : '0.0' },
     { label: 'Pending Review', value: a.pending_admissions, pct: (a.pending_admissions / total * 100).toFixed(1) },
     { label: 'Correction Required', value: a.correction_admissions, pct: (a.correction_admissions / total * 100).toFixed(1) },
     { label: 'Institute Approved', value: a.approved_admissions, pct: (a.approved_admissions / total * 100).toFixed(1) },
@@ -147,17 +147,10 @@ function go(path) {
       </span>
     </Message>
 
-    <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
-      <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading dashboard"></i>
-    </div>
+    <Message v-if="route.query.denied" class="mb-4" severity="warn" :closable="false" role="status">You do not have permission for that page. Ask the Principal if you need it.</Message>
 
-    <Message v-else-if="error" severity="error" class="error-notice" :closable="false">
-      <span class="flex align-items-center gap-2">
-        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-        <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" severity="secondary" @click="loadDashboard" />
-      </span>
-    </Message>
+    <LoadingState v-if="loading" />
+    <LoadError v-else-if="error" :message="error" @retry="loadDashboard" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
       <div class="grid">
@@ -205,7 +198,7 @@ function go(path) {
                   <Tag :value="s.label" :severity="s.color" />
                   <strong>{{ s.value }}</strong>
                 </div>
-                <Button label="Manage portal status" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/admissions?tab=portal')" />
+                <Button :label="can('admission.portal') ? 'Manage portal status' : 'View portal status'" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/admissions?tab=portal')" />
               </div>
             </template>
           </Card>

@@ -29,6 +29,8 @@ const importFileName = ref('')
 const importBatchOptions = ref([])
 const importLoading = ref(false)
 const importResult = ref(null)
+const importReady = ref(false)
+const importLoadError = ref('')
 
 // Operation History
 const historyLoading = ref(false)
@@ -84,24 +86,19 @@ async function loadOperations() {
   }
 }
 
-async function loadImportBatches() {
-  if (!session.activeInstitute?.id) return
-  try {
-    const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/batches`)
-    importBatchOptions.value = (res.data || []).filter(b => b.status === 'ACTIVE')
-  } catch (e) {
-    console.error('Failed to load batches:', e)
-  }
-}
-
 // The server owns the column list, so the screen and the template always match what the import accepts.
-async function loadImportColumns() {
+async function loadImport() {
   if (!session.activeInstitute?.id) return
+  importReady.value = false
+  importLoadError.value = ''
   try {
-    const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/bulk/admissions/columns`)
-    importColumns.value = res.data || []
+    const base = `/api/institutes/${session.activeInstitute.id}`
+    const [batches, columns] = await Promise.all([apiGet(`${base}/batches`), apiGet(`${base}/bulk/admissions/columns`)])
+    importBatchOptions.value = (batches.data || []).filter(b => b.status === 'ACTIVE')
+    importColumns.value = columns.data || []
+    importReady.value = true
   } catch (e) {
-    console.error('Failed to load the CSV columns:', e)
+    importLoadError.value = e.message || 'The batches could not be loaded'
   }
 }
 
@@ -139,9 +136,9 @@ async function loadOperationItems(operationId) {
   try {
     itemsLoading.value = true
     itemsError.value = ''
+    selectedOperation.value = operations.value.find(o => o.id === operationId) || null
     const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/bulk/operations/${operationId}/items`)
     operationItems.value = res.data || []
-    selectedOperation.value = operations.value.find(o => o.id === operationId) || null
   } catch (e) {
     itemsError.value = e.message || 'Failed to load operation items'
   } finally {
@@ -237,8 +234,7 @@ const recordNumber = row => RECORD_NUMBERS.map(key => row.result_data?.[key]).fi
 onMounted(() => {
   if (canAny(['admission.view', 'fees.view'])) loadOperations()
   if (can('admission.manage')) {
-    loadImportBatches()
-    loadImportColumns()
+    loadImport()
   }
 })
 </script>
@@ -267,7 +263,8 @@ onMounted(() => {
           <div class="flex flex-wrap gap-2 mb-3">
             <Button label="Download template" icon="pi pi-download" severity="secondary" :disabled="!importColumns.length" @click="downloadTemplate" />
           </div>
-          <details class="mb-3">
+          <LoadError v-if="importLoadError" class="mb-3" :message="importLoadError" @retry="loadImport" />
+          <details v-if="importReady" class="mb-3">
             <summary class="cursor-pointer font-semibold">Columns and how to fill them ({{ importColumns.length }})</summary>
             <p class="text-color-secondary text-sm">Correspondence address is saved as the permanent address. Bank details, APAAR ID and more qualifications are added later through Edit.</p>
             <DataTable :value="importColumns" scroll-height="320px" :paginator="false">
@@ -279,7 +276,7 @@ onMounted(() => {
           <div class="flex flex-column gap-3">
             <div class="flex flex-column gap-2">
               <label>Batch <span class="text-red-500">*</span></label>
-              <Select v-model="importForm.batch_id" :options="importBatchOptions" option-label="batch_code" option-value="id" placeholder="Select an active batch" filter fluid>
+              <Select v-model="importForm.batch_id" :options="importBatchOptions" option-label="batch_code" option-value="id" :placeholder="importReady || importLoadError ? 'Select an active batch' : 'Loading…'" :empty-message="importReady ? 'No active batch yet. Create it on the Batch page.' : importLoadError ? 'The batches could not be loaded.' : 'Loading…'" filter fluid>
                 <template #option="{ option }">{{ option.batch_code }} - {{ option.trade_name }} - Unit {{ option.unit_number }} - {{ option.shift_name }}</template>
                 <template #value="{ value, placeholder }">
                   <span v-if="value">{{ importBatchOptions.find(b => b.id === value)?.batch_code || value }}</span>
@@ -332,15 +329,13 @@ onMounted(() => {
             <Select v-model="historyFilters.status" :options="historyStatusOptions" option-label="label" option-value="value" placeholder="All Statuses" show-clear fluid @update:model-value="loadOperations" />
           </div>
           <div class="col-12 xl:col-4 flex align-items-end">
-            <Button label="Refresh" icon="pi pi-refresh" severity="secondary" @click="loadOperations" />
+            <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="historyLoading" @click="loadOperations" />
           </div>
         </div>
 
-        <div v-if="historyLoading" class="flex justify-content-center py-4">
-          <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading operations"></i>
-        </div>
-        <Message v-else-if="historyError" severity="error" class="error-notice" :closable="false">{{ historyError }}</Message>
-        <DataTable v-else :value="operations" sort-field="created_at" :sort-order="-1">
+        <LoadError v-if="historyError" :message="historyError" @retry="loadOperations" />
+        <DataTable v-else :value="operations" :loading="historyLoading" sort-field="created_at" :sort-order="-1">
+          <template #empty>{{ historyFilters.type || historyFilters.status ? 'No operation matches the filters.' : 'No bulk operation yet' }}</template>
           <Column field="operation_type" header="Type" :sortable="true" style="width: 180px" />
           <Column field="status" header="Status" :sortable="true" style="width: 130px" />
           <Column field="total_records" header="Total Records" :sortable="true" style="width: 130px" />
@@ -367,10 +362,8 @@ onMounted(() => {
 
         <div v-if="selectedOperation" class="mt-4 flex flex-column gap-2">
           <h3 class="m-0 text-lg font-bold">Rows of {{ codeLabel(selectedOperation.operation_type) }} created {{ formatIst(selectedOperation.created_at) }}</h3>
-          <div v-if="itemsLoading" class="flex justify-content-center py-4">
-            <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading items"></i>
-          </div>
-          <Message v-else-if="itemsError" severity="error" class="error-notice" :closable="false">{{ itemsError }}</Message>
+          <LoadingState v-if="itemsLoading" />
+          <LoadError v-else-if="itemsError" :message="itemsError" @retry="loadOperationItems(selectedOperation.id)" />
           <DataTable v-else :value="operationItems">
             <Column field="row_number" header="Row" :sortable="true" style="width: 80px" />
             <Column field="status" header="Status" :sortable="true" style="width: 130px" />

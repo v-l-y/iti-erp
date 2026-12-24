@@ -156,17 +156,8 @@ function goToPage(event) {
       <Tag v-if="previewMode" value="Blueprint preview" severity="warn" />
     </div>
 
-    <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
-      <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading report"></i>
-    </div>
-
-    <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">
-      <span class="flex align-items-center gap-2">
-        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-        <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" severity="secondary" @click="loadReport" />
-      </span>
-    </Message>
+    <LoadingState v-if="loading && !data" />
+    <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
       <SectionTabs v-model="activeTab" :tabs="tabs" />
@@ -215,6 +206,7 @@ function goToPage(event) {
             <Column field="record_label" header="Record" style="width: 240px" />
             <Column field="occurred_at" header="Timestamp" :sortable="true" style="width: 200px" />
             <Column field="ip_address" header="IP" style="width: 140px" />
+            <template #empty>{{ Object.values(filters).some(Boolean) ? 'No event matches the filters.' : 'No event yet' }}</template>
           </DataTable>
         </template>
       </Card>

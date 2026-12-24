@@ -20,6 +20,7 @@ const ways = [
 ]
 const rows = ref([])
 const loading = ref(true)
+const loadError = ref('')
 const error = ref('')
 const sent = ref('')
 const result = ref(null) // holds the answer to a send, above the list
@@ -105,7 +106,9 @@ function askBulk(way) {
   confirming.value = true
 }
 
-onMounted(async () => {
+async function load() {
+  loading.value = true
+  loadError.value = ''
   try {
     const [saved, trainees] = await Promise.all([apiGet(path('')), apiGet(path('/trainees'))])
     types.value = saved.data
@@ -113,11 +116,12 @@ onMounted(async () => {
     rows.value = trainees.data
     if (types.value.length) typeId.value = types.value[0].id
   } catch (cause) {
-    error.value = cause.message
+    loadError.value = cause.message
   } finally {
     loading.value = false
   }
-})
+}
+onMounted(load)
 
 async function send({ channel, enrollmentId }) {
   sending.value = enrollmentId ?? channel
@@ -145,7 +149,9 @@ async function send({ channel, enrollmentId }) {
 </script>
 
 <template>
-  <div class="flex flex-column gap-3">
+  <LoadingState v-if="loading" />
+  <LoadError v-else-if="loadError" :message="loadError" @retry="load" />
+  <div v-else class="flex flex-column gap-3">
     <div v-if="error || sent" ref="result">
       <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
       <Message v-if="sent" severity="success" :closable="false" role="status">{{ sent }}</Message>
@@ -155,8 +161,8 @@ async function send({ channel, enrollmentId }) {
         <div class="flex flex-column gap-3">
           <div class="flex flex-column gap-1">
             <label for="message-type">What to send</label>
-            <Select v-model="typeId" input-id="message-type" :options="options" option-label="label" option-value="value" :disabled="loading || sending !== null" class="w-full md:w-20rem" />
-            <small v-if="!loading && !types.length" class="text-color-secondary">No message is saved yet. {{ can('users.manage') ? 'Add' : 'The Principal adds' }} notices and invitations in Settings, under Message types.</small>
+            <Select v-model="typeId" input-id="message-type" :options="options" option-label="label" option-value="value" :disabled="sending !== null" class="w-full md:w-20rem" />
+            <small v-if="!types.length" class="text-color-secondary">No message is saved yet. {{ can('users.manage') ? 'Add' : 'The Principal adds' }} notices and invitations in Settings, under Message types.</small>
           </div>
           <template v-if="!type">
             <div class="flex flex-column gap-1">
@@ -192,15 +198,15 @@ async function send({ channel, enrollmentId }) {
           <div class="flex flex-wrap gap-3 align-items-end">
             <div class="flex flex-column gap-1">
               <label for="message-session">Session</label>
-              <Select v-model="sessionId" input-id="message-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose session" show-clear :disabled="sending !== null" class="w-14rem" />
+              <Select v-model="sessionId" input-id="message-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose session" show-clear :disabled="sending !== null || !rows.length" class="w-14rem" />
             </div>
             <div class="flex flex-column gap-1">
               <label for="message-trade">Trade</label>
-              <Select v-model="tradeId" input-id="message-trade" :options="trades" option-label="label" option-value="value" placeholder="Choose trade" show-clear :disabled="sending !== null" class="w-14rem" />
+              <Select v-model="tradeId" input-id="message-trade" :options="trades" option-label="label" option-value="value" placeholder="Choose trade" show-clear :disabled="sending !== null || !rows.length" class="w-14rem" />
             </div>
-            <Button v-for="way in ways" :key="way.channel" :label="bulkHint || blocked(way) || !receivers(way).length ? `Bulk ${way.label}` : `Bulk ${way.label} (${receivers(way).length})`" :icon="way.icon" :loading="sending === way.channel" :disabled="loading || sending !== null || Boolean(bulkHint || blocked(way)) || !receivers(way).length" @click="askBulk(way)" />
+            <Button v-for="way in ways" :key="way.channel" :label="bulkHint || blocked(way) || !receivers(way).length ? `Bulk ${way.label}` : `Bulk ${way.label} (${receivers(way).length})`" :icon="way.icon" :loading="sending === way.channel" :disabled="sending !== null || Boolean(bulkHint || blocked(way)) || !receivers(way).length" @click="askBulk(way)" />
           </div>
-          <div v-if="!loading" class="flex flex-column gap-1 text-sm text-color-secondary">
+          <div class="flex flex-column gap-1 text-sm text-color-secondary">
             <div v-if="bulkHint">{{ bulkHint }}</div>
             <div v-else-if="withoutEmail">{{ withoutEmail }} of these trainees {{ withoutEmail === 1 ? 'has' : 'have' }} no email.</div>
             <div v-for="way in off" :key="way.channel"><span class="font-medium">{{ way.label }} is off:</span> {{ way.reason }}</div>
@@ -210,8 +216,8 @@ async function send({ channel, enrollmentId }) {
     </Card>
     <Card>
       <template #content>
-        <DataTable :value="shown" :loading="loading" data-key="enrollment_id">
-          <template #empty>{{ loading ? 'Loading…' : 'No current trainee here.' }}</template>
+        <DataTable :value="shown" data-key="enrollment_id">
+          <template #empty>{{ rows.length ? 'No current trainee of this session and trade.' : 'No current trainee yet.' }}</template>
           <Column header="Trainee"><template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.application_number }}</small></template></Column>
           <Column header="Send to one">
             <template #body="{ data }">

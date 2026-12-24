@@ -74,7 +74,7 @@ const funnelStages = computed(() => {
   const f = data.value.funnel
   const total = f.total_applications || 1
   return [
-    { label: 'Total Applications', key: 'total_applications', value: f.total_applications, pct: 100 },
+    { label: 'Total Applications', key: 'total_applications', value: f.total_applications, pct: f.total_applications ? 100 : '0.0' },
     { label: 'Pending Review', key: 'pending', value: f.pending, pct: (f.pending / total * 100).toFixed(1) },
     { label: 'Correction Required', key: 'correction_required', value: f.correction_required, pct: (f.correction_required / total * 100).toFixed(1) },
     { label: 'Institute Approved', key: 'approved', value: f.approved, pct: (f.approved / total * 100).toFixed(1) },
@@ -167,17 +167,8 @@ function openApplication(id) {
       <Tag v-if="previewMode" value="Blueprint preview" severity="warn" />
     </div>
 
-    <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
-      <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading report"></i>
-    </div>
-
-    <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">
-      <span class="flex align-items-center gap-2">
-        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-        <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" severity="secondary" @click="loadReport" />
-      </span>
-    </Message>
+    <LoadingState v-if="loading && !data" />
+    <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
       <SectionTabs v-model="activeTab" :tabs="tabs" />
@@ -377,9 +368,8 @@ function openApplication(id) {
                 <Button label="View" size="small" severity="secondary" @click="openApplication(row.id)" />
               </template>
             </Column>
+            <template #empty>{{ Object.values(filters).some(Boolean) ? 'No applications match the filters.' : 'No applications yet' }}</template>
           </DataTable>
-
-          <div v-if="!data.applications?.length" class="text-center mt-3 text-color-secondary">No applications match the filters.</div>
         </template>
       </Card>
 

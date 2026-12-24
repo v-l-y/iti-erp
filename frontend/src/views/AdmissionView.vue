@@ -282,6 +282,7 @@ const definition = {
           // the original batch and re-checks everything.
           ...field('batch_id', 'Batch', 'select', false, [], '', false, {
             endpoint: id => (id ? `/api/institutes/${id}/batches` : null),
+            none: 'Create a batch first · पहले batch बनाएं',
             label: row => row.batch_code,
           }),
           hidden: true,
@@ -503,6 +504,8 @@ const definition = {
       id: 'verification',
       menuHidden: !can('admission.review'),
       serverPaging: true,
+      actsOnRecord: true,
+      emptyTitle: 'Nothing to review',
       emptyHint: 'No application is waiting for review.',
       createLabel: 'Review admission',
       formTitle: 'Review admission',
@@ -627,6 +630,7 @@ const definition = {
           : row[column],
       label: 'Enrollments',
       title: 'Provisional and confirmed enrollments',
+      emptyHint: 'An enrollment is created when an admission is approved.',
       description: 'Institute approval creates a provisional enrollment. Recording SIDH verification and its official PRN changes it to confirmed active; only confirmed trainees may take exams or complete the course.',
       endpoint: id => (id ? `/api/institutes/${id}/enrollments` : null),
       readOnly: true,

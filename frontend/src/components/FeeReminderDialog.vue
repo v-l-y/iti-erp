@@ -22,6 +22,7 @@ const bulkWays = [
 ]
 const loading = ref(false)
 const sending = ref(null) // a bulk channel, or the fee account id being emailed
+const loadError = ref('')
 const error = ref('')
 const sent = ref(null)
 const path = suffix => `/api/institutes/${session.activeInstitute.id}/fee-reminders${suffix}`
@@ -109,7 +110,7 @@ function askBulk(way) {
 
 async function load() {
   loading.value = true
-  error.value = ''
+  loadError.value = ''
   rows.value = []
   try {
     const result = await apiGet(path(''))
@@ -117,7 +118,7 @@ async function load() {
     channels.value = result.channels
     message.value = result.message
   } catch (cause) {
-    error.value = cause.message
+    loadError.value = cause.message
   } finally {
     loading.value = false
   }
@@ -152,22 +153,23 @@ watch(visible, open => {
   <Dialog v-model:visible="visible" header="Fee reminder" :closable="sending === null" :close-on-escape="!historyOpen && !confirming && !menuOpen" size="large">
     <p class="mt-0 hidden md:block">Everyone who owes fees is listed. Use Send in a row for one trainee, or choose a session and a trade for bulk. Nothing is sent by itself. A message from your own app is not recorded here.</p>
     <div v-if="error" v-reveal><Message severity="error" :closable="false">{{ error }}</Message></div>
-    <Message v-if="!loading && !error && missing.length" class="mb-2" severity="warn" :closable="false">Not set up yet: {{ missing.map(way => `College ${way.label}`).join(', ') }}. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} in Send message → Settings.</Message>
+    <Message v-if="!loading && !loadError && missing.length" class="mb-2" severity="warn" :closable="false">Not set up yet: {{ missing.map(way => `College ${way.label}`).join(', ') }}. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} in Send message → Settings.</Message>
     <div v-if="sent !== null" v-reveal><Message class="mb-2" severity="success" :closable="false">{{ sent }}</Message></div>
     <div class="flex flex-wrap align-items-end gap-2 md:gap-3 mb-3">
       <div class="flex flex-column gap-1 flex-1 md:flex-none" style="min-width: 8rem">
         <label for="reminder-session">Session</label>
-        <Select v-model="sessionId" input-id="reminder-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose session" show-clear :disabled="sending !== null" class="w-full md:w-14rem" @change="sent = null" />
+        <Select v-model="sessionId" input-id="reminder-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose session" show-clear :disabled="sending !== null || !rows.length" class="w-full md:w-14rem" @change="sent = null" />
       </div>
       <div class="flex flex-column gap-1 flex-1 md:flex-none" style="min-width: 8rem">
         <label for="reminder-trade">Trade</label>
-        <Select v-model="tradeId" input-id="reminder-trade" :options="trades" option-label="label" option-value="value" placeholder="Choose trade" show-clear :disabled="sending !== null" class="w-full md:w-14rem" @change="sent = null" />
+        <Select v-model="tradeId" input-id="reminder-trade" :options="trades" option-label="label" option-value="value" placeholder="Choose trade" show-clear :disabled="sending !== null || !rows.length" class="w-full md:w-14rem" @change="sent = null" />
       </div>
       <Button label="Reminder history" icon="pi pi-history" severity="secondary" @click="historyOpen = true" />
       <Dialog v-model:visible="historyOpen" header="Reminder history" size="large"><MessageHistory group="REMINDER" /></Dialog>
     </div>
-    <DataTable :value="shown" :loading="loading" data-key="id" scroll-height="50vh" :paginator="false">
-      <template #empty>{{ loading ? 'Loading…' : error ? 'The list could not be loaded.' : rows.length ? 'No trainee of this session and trade owes fees.' : 'No trainee owes fees.' }}</template>
+    <LoadError v-if="loadError" :message="loadError" @retry="load" />
+    <DataTable v-else :value="shown" :loading="loading" data-key="id" scroll-height="50vh" :paginator="false">
+      <template #empty>{{ rows.length ? 'No trainee of this session and trade owes fees.' : 'No trainee owes fees.' }}</template>
       <Column header="Trainee" style="min-width: 10rem">
         <template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.batch_code }}</small><small v-if="!['ACTIVE', 'PROVISIONAL'].includes(data.enrollment_status)" class="block text-color-secondary">Enrollment: {{ codeLabel(data.enrollment_status) }}</small></template>
       </Column>
@@ -186,7 +188,7 @@ watch(visible, open => {
     </DataTable>
     <template #footer>
       <div class="flex flex-wrap justify-content-end gap-2 w-full">
-        <span v-if="!loading && bulkHint" class="text-color-secondary mr-auto align-self-center">{{ bulkHint }}</span>
+        <span v-if="!loading && !loadError && bulkHint" class="text-color-secondary mr-auto align-self-center">{{ bulkHint }}</span>
         <div v-if="!loading && nobody.length" class="text-color-secondary text-sm mr-auto align-self-center"><div v-for="line in nobody" :key="line">{{ line }}</div></div>
         <Button label="Close" severity="secondary" class="hidden md:inline-flex" :disabled="sending !== null" @click="visible = false" />
         <Button v-for="way in bulkWays" :key="way.channel" :label="chosen && channels[way.channel] ? `Bulk ${way.label} (${receivers(way.channel).length})` : `Bulk ${way.label}`" :icon="way.icon" class="flex-auto md:flex-none" :loading="sending === way.channel" :disabled="sending !== null || loading || !mayBulk || !chosen || !channels[way.channel] || !receivers(way.channel).length" @click="askBulk(way)" />

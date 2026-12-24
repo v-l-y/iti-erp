@@ -23,14 +23,16 @@ const error = ref('')
 const notice = ref('')
 const form = reactive({ service: 'gmail', email_address: '', password: '', smtp_host: '', smtp_encryption: 'ssl' })
 
-onMounted(async () => {
+async function load() {
+  loadError.value = ''
   try {
     mailbox.value = (await apiGet(path)).data
     loaded.value = true
   } catch (cause) {
     loadError.value = cause.message
   }
-})
+}
+onMounted(load)
 
 function open() {
   const current = mailbox.value
@@ -75,8 +77,9 @@ async function save() {
 </script>
 
 <template>
-  <Message v-if="loadError" severity="error" class="error-notice" :closable="false">{{ loadError }}</Message>
-  <ReminderWay v-if="loaded" label="Email" icon="pi pi-envelope" :on="Boolean(mailbox)" :notice="notice" @open="open">
+  <LoadError v-if="loadError" :message="loadError" @retry="load" />
+  <LoadingState v-else-if="!loaded" />
+  <ReminderWay v-else label="Email" icon="pi pi-envelope" :on="Boolean(mailbox)" :notice="notice" @open="open">
     <template #setting>{{ mailbox ? `Sent from ${mailbox.email_address}` : 'Needs the college email and its app password.' }}</template>
     <template #message><slot name="message" /></template>
   </ReminderWay>

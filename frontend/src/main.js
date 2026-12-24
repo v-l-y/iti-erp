@@ -30,6 +30,8 @@ import App from './App.vue'
 import router from './router'
 import { setUnauthorizedHandler } from './lib/api'
 import { clearSession } from './lib/session'
+import LoadError from './components/LoadError.vue'
+import LoadingState from './components/LoadingState.vue'
 import { DataTable, Dialog } from './lib/ui'
 import 'primeicons/primeicons.css'
 import 'primeflex/primeflex.css'
@@ -42,6 +44,8 @@ setUnauthorizedHandler(() => {
 
 // Tables have one row height everywhere, so a page never sets a size.
 const tableCells = { headerCell: { padding: '0.5rem 0.625rem' }, bodyCell: { padding: '0.5rem 0.625rem' } }
+// Rows stay readable while a table loads again.
+const tableMask = { background: 'color-mix(in srgb, var(--p-content-background) 60%, transparent)', color: 'var(--p-primary-color)' }
 const Theme = definePreset(Aura, { components: { datatable: tableCells } })
 
 const app = createApp(App)
@@ -50,7 +54,7 @@ app.use(router)
 // a two-line "View application" in a table row reads badly; the table scrolls sideways instead.
 app.use(PrimeVue, {
   theme: { preset: Theme, options: { darkModeSelector: '.app-dark' } },
-  pt: { datatable: { root: { class: 'text-sm' } }, button: { root: { class: 'white-space-nowrap' } }, tab: { root: { class: 'white-space-nowrap' } } },
+  pt: { datatable: { root: { class: 'text-sm' }, mask: { style: tableMask } }, button: { root: { class: 'white-space-nowrap' } }, tab: { root: { class: 'white-space-nowrap' } } },
 })
 app.component('Avatar', Avatar)
 app.component('Breadcrumb', Breadcrumb)
@@ -67,6 +71,8 @@ app.component('Fieldset', Fieldset)
 app.component('InputNumber', InputNumber)
 app.component('InputText', InputText)
 app.component('Menu', Menu)
+app.component('LoadError', LoadError)
+app.component('LoadingState', LoadingState)
 app.component('Message', Message)
 app.component('Password', Password)
 app.component('ProgressBar', ProgressBar)

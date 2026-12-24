@@ -2,7 +2,7 @@
 import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
-import { session } from '../lib/session'
+import { can, session } from '../lib/session'
 import { rupee, wholeRupees } from '../lib/datetime'
 import { printFeeReport } from '../lib/feeReportPrint'
 import SectionTabs from '../components/SectionTabs.vue'
@@ -45,7 +45,10 @@ function printReport() {
   if (!printFeeReport(data.value, session.activeInstitute, session.user?.username, loadedAt.value)) printError.value = 'Allow pop-ups for this site to print the report.'
 }
 
+const hasAging = computed(() => Object.values(data.value?.aging || {}).some(count => Number(count) > 0))
+
 const formatNumber = (n) => Number(n ?? 0).toLocaleString()
+const manageWord = computed(() => can('fees.manage') ? 'Manage' : 'View')
 const go = path => router.push(prefix.value + path)
 
 // Tab configs
@@ -84,17 +87,8 @@ const metrics = computed(() => data.value ? [
 
     <Message v-if="printError" severity="error" class="error-notice" role="alert" @close="printError = ''">{{ printError }}</Message>
 
-    <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 200px;">
-      <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading report"></i>
-    </div>
-
-    <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">
-      <span class="flex align-items-center gap-2">
-        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-        <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" severity="secondary" @click="loadReport" />
-      </span>
-    </Message>
+    <LoadingState v-if="loading" />
+    <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
       <SectionTabs v-model="activeTab" :tabs="tabs" />
@@ -185,7 +179,7 @@ const metrics = computed(() => data.value ? [
         <Card>
           <template #title>Recent receipts</template>
           <template #content>
-            <DataTable v-if="data.recent_receipts?.length" :value="data.recent_receipts">
+            <DataTable :value="data.recent_receipts || []">
               <Column field="receipt_number" header="Receipt Number" />
               <Column field="receipt_book_number" header="Receipt Book" />
               <Column field="status" header="Status" />
@@ -194,8 +188,8 @@ const metrics = computed(() => data.value ? [
               <Column header="Amount"><template #body="{ data }">{{ rupee(data.received_amount) }}</template></Column>
               <Column field="payment_method" header="Method" />
               <Column field="issued_at" header="Issued" />
+              <template #empty>No receipts yet</template>
             </DataTable>
-            <p v-else class="mb-0 text-color-secondary">No receipts yet.</p>
           </template>
         </Card>
       </div>
@@ -305,8 +299,9 @@ const metrics = computed(() => data.value ? [
               </div>
             </div>
           </div>
+          <div v-if="!hasAging" class="py-4 text-center text-color-secondary">No open fee account owes fees.</div>
           <p class="mt-3 mb-0 p-3 surface-100 border-round text-color-secondary text-sm">
-            <i class="pi pi-info-circle mr-2" aria-hidden="true"></i> Based on <code>next_due_date</code> of open fee accounts with outstanding debit balance.
+            <i class="pi pi-info-circle mr-2" aria-hidden="true"></i> Counts open fee accounts that still owe fees, by their next due date.
           </p>
         </template>
       </Card>
@@ -355,7 +350,7 @@ const metrics = computed(() => data.value ? [
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.waivers?.rejected) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Approved Amount</span><strong>{{ rupee(data.waivers?.approved_amount) }}</strong></div>
               </div>
-              <Button label="Manage waivers" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=waivers')" />
+              <Button :label="`${manageWord} waivers`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=waivers')" />
             </template>
           </Card>
         </div>
@@ -371,7 +366,7 @@ const metrics = computed(() => data.value ? [
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.refunds?.rejected) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Paid Amount</span><strong>{{ rupee(data.refunds?.paid_amount) }}</strong></div>
               </div>
-              <Button label="Manage refunds" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=refunds')" />
+              <Button :label="`${manageWord} refunds`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=refunds')" />
             </template>
           </Card>
         </div>
@@ -387,7 +382,7 @@ const metrics = computed(() => data.value ? [
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.reversals?.rejected) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Reversed Amount</span><strong>{{ rupee(data.reversals?.reversed_amount) }}</strong></div>
               </div>
-              <Button label="Manage reversals" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=reversals')" />
+              <Button :label="`${manageWord} reversals`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=reversals')" />
             </template>
           </Card>
         </div>
@@ -396,7 +391,7 @@ const metrics = computed(() => data.value ? [
             <template #title>Adjustments</template>
             <template #content>
               <p class="mt-0 text-color-secondary">View adjustment requests in Fee Management.</p>
-              <Button label="Manage adjustments" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/fees?tab=adjustments')" />
+              <Button :label="`${manageWord} adjustments`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/fees?tab=adjustments')" />
             </template>
           </Card>
         </div>

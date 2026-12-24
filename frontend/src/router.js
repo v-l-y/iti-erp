@@ -67,9 +67,9 @@ router.beforeEach(async (to) => {
   if (session.role === 'STUDENT') return to.meta.studentOnly ? true : { path: '/app/student-portal' }
   // Staff are already signed in: the student portal is not theirs, so return them to their overview.
   if (to.meta.studentOnly) return { path: '/app' }
-  // A screen whose menu entry this account cannot see (missing permission) goes back to the overview.
+  // A screen whose menu entry this account cannot see (missing permission) goes back to the overview, which says so.
   const items = navigationFor(to.path)
-  if (items.length && !items.some(canSee)) return { path: '/app' }
+  if (items.length && !items.some(canSee)) return { path: '/app', query: { denied: '1' } }
   return true
 })
 

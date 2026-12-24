@@ -19,7 +19,7 @@ const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_n
 
 <template>
   <Dialog v-model:visible="visible" :header="title" size="large">
-    <div v-if="loading" class="text-color-secondary">Loading records…</div>
+    <LoadingState v-if="loading" />
     <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
     <div v-else-if="record" class="flex flex-column gap-3">
       <div v-if="followUps.length" class="flex flex-wrap gap-2">

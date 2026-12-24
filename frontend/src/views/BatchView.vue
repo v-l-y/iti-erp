@@ -68,6 +68,7 @@ const definition = {
         field('itsu_register_id', 'Trade Unit and Shift (ITSU)', 'select', true, [], 'Choose an active ITSU with confirmed affiliation', false, {
           endpoint: id => instituteEndpoint(id, 'itsu'),
           filter: row => row.status === 'ACTIVE' && row.affiliation_status === 'AFFILIATED' && row.affiliation_order_number && [row.unit_status, row.trade_status, row.shift_status].every(status => status === 'ACTIVE'),
+          none: 'Add an ITSU first',
           label: row => `${row.trade_name} — Unit ${row.unit_number} — ${row.shift_name}`,
         }),
         {
@@ -136,6 +137,7 @@ const definition = {
       description: 'Read-only audit showing the previous and new course-year dates, status, reason and operator.',
       endpoint: id => instituteEndpoint(id, 'course-year-date-history'),
       readOnly: true,
+      emptyHint: 'Changes to training dates appear here.',
       columns: ['batch_code', 'course_year', 'change_source', 'previous_training_calendar', 'new_training_calendar', 'previous_training_start_date', 'previous_expected_end_date', 'new_training_start_date', 'new_expected_end_date', 'previous_planning_status', 'new_planning_status', 'change_reason', 'changed_by', 'changed_at'],
       columnLabels: { change_source: 'Change Type', previous_training_calendar: 'Previous Calendar', new_training_calendar: 'New Calendar' },
       cellValue: (row, column) => column === 'change_source' ? ({ MANUAL: 'Manual update', AUTO_CREATE: 'Created with batch', AUTO_LINK: 'Calendar linked', AUTO_DATES: 'Dates initialized' }[row[column]] || row[column])
@@ -148,7 +150,7 @@ const definition = {
 
 <template>
   <RecordDraft :definition="definition">
-    <template #courseYears="{ records, loading, openForm }">
+    <template #courseYears="{ records, loading, searching, openForm }">
       <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code">
         <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · Unit {{ data.unit_number }} · {{ data.shift_name }}</strong><span>{{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
         <Column header="Course Year"><template #body="{ data }">{{ data.course_year === 1 || Number(data.course_year) === 1 ? 'First Year' : 'Second Year' }}</template></Column>
@@ -156,13 +158,13 @@ const definition = {
         <Column header="Training Start" class="white-space-nowrap"><template #body="{ data }">{{ data.training_start_date ? formatDetail('training_start_date', data.training_start_date) : 'Dates pending' }}</template></Column>
         <Column header="Training End" class="white-space-nowrap"><template #body="{ data }">{{ data.expected_end_date ? formatDetail('expected_end_date', data.expected_end_date) : 'Dates pending' }}</template></Column>
         <Column header="Status"><template #body="{ data }">{{ {PLANNED:'Planned',CONFIRMED:'Dates confirmed',COMPLETED:'Completed'}[data.planning_status] || data.planning_status }}</template></Column>
-        <Column header="Actions"><template #body="{ data }"><Button v-if="can('batch.manage')" label="Update training dates" icon="pi pi-pencil" size="small" severity="secondary" @click="openForm({course_year_id:data.id,training_start_date:data.training_start_date || '',expected_end_date:data.expected_end_date || '',planning_status:data.planning_status})" /></template></Column>
-        <template #empty>No training plans match. Plans are created automatically with a batch.</template>
+        <Column v-if="can('batch.manage')" header="Actions"><template #body="{ data }"><Button label="Update training dates" icon="pi pi-pencil" size="small" severity="secondary" @click="openForm({course_year_id:data.id,training_start_date:data.training_start_date || '',expected_end_date:data.expected_end_date || '',planning_status:data.planning_status})" /></template></Column>
+        <template #empty>{{ searching ? 'No training plans match the search.' : 'No training plans yet. They are created with each batch.' }}</template>
       </DataTable>
     </template>
     <template #form-context="{ section, form, references }">
-      <div v-if="section.id === 'batches' && (!(references.itsu_register_id || []).length || form.itsu_register_id || form.academic_intake_id)" class="surface-100 border-round p-3 mb-3" aria-live="polite">
-        <p v-if="!(references.itsu_register_id || []).length" class="m-0" role="status">No eligible ITSU is available. Confirm trade-unit affiliation and active status first. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>
+      <div v-if="section.id === 'batches' && (references.itsu_register_id?.length === 0 || form.itsu_register_id || form.academic_intake_id)" class="surface-100 border-round p-3 mb-3" aria-live="polite">
+        <p v-if="references.itsu_register_id?.length === 0" class="m-0" role="status">No eligible ITSU is available. Confirm trade-unit affiliation and active status first. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>
         <p v-if="form.itsu_register_id" class="mb-0">Admission capacity: <strong>{{ references.itsu_register_id?.find(item => Number(item.value) === Number(form.itsu_register_id))?.source.unit_strength }}</strong> seats from the affiliated trade unit.</p>
         <template v-for="item in (references.academic_intake_id || []).filter(item => Number(item.value) === Number(form.academic_intake_id))" :key="item.value">
           <p>Academic Session: {{ sessionLabel(item.source.dgt_session) }} · Session Code: {{ item.source.dgt_session_code }}</p>

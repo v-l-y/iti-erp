@@ -1,5 +1,5 @@
 <script setup>
-import { permissionLabel } from '../lib/permissions'
+import { missingPermission } from '../lib/permissions'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
@@ -39,6 +39,7 @@ const listError = ref('')
 const invalidDates = ref({})
 const notice = ref('')
 const referenceOptions = ref({})
+const optionStates = ref({}) // field name: 'loading' or 'failed'
 const requestAttemptFingerprint = ref('')
 const requestAttemptKey = ref('')
 const detailRecord = ref(null)
@@ -187,10 +188,12 @@ const visibleFields = computed(() => section.value.fields.filter(item => !isHidd
 const tr = text => section.value.translate?.(text) ?? text
 
 // Codes, registration numbers and dates read wrongly when broken across lines (PrimeFlex utility, no custom CSS).
+// A form that acts on an existing record (menuHidden, actsOnRecord) cannot add the first one.
+const canAddFirst = computed(() => canCreate.value && !section.value.noCreate && !section.value.menuHidden && !section.value.actsOnRecord)
 function createDisabledReason() {
   if (canCreate.value || previewMode.value) return undefined
   const permission = [section.value.writePermission || module.value.writePermission].flat().filter(Boolean)[0]
-  return permission ? `Needs the "${permissionLabel(permission)}" permission for this institute.` : undefined
+  return permission ? missingPermission(permission) : undefined
 }
 function cellRaw(data, column) {
   return section.value.cellValue ? section.value.cellValue(data, column) : data[column]
@@ -225,12 +228,14 @@ async function loadRecords() {
   loading.value = false
   records.value = []
   referenceOptions.value = {}
+  optionStates.value = {}
   apiError.value = ''
   if (!endpoint.value || previewMode.value || section.value.writeOnly) return
   loading.value = true
   try {
     // Pickers with optionsFrom.serverSearch load matches as the user types instead of the whole list.
     const dynamicFields = canCreate.value ? section.value.fields.filter(item => item.optionsFrom && !item.optionsFrom.serverSearch) : []
+    for (const item of dynamicFields) optionStates.value[item.name] = 'loading'
     const recordsPath = serverPaged.value ? pagedPath('') : endpoint.value
     const paths = [...new Set([recordsPath, ...dynamicFields.map(item => {
       const path = item.optionsFrom.endpoint
@@ -250,7 +255,9 @@ async function loadRecords() {
     for (const item of dynamicFields) {
       const source = item.optionsFrom
       const path = typeof source.endpoint === 'function' ? source.endpoint(session.activeInstitute?.id) : source.endpoint
-      const rows = resultByPath[path]?.data || []
+      if (!resultByPath[path]) { optionStates.value[item.name] = 'failed'; continue }
+      delete optionStates.value[item.name]
+      const rows = resultByPath[path].data || []
       referenceOptions.value[item.name] = rows.filter(row => !source.filter || source.filter(row)).map(row => ({ label: source.label(row), value: row[source.value || 'id'], source: row }))
     }
     const initial = section.value.initialValues?.(route.query, referenceOptions.value)
@@ -260,12 +267,22 @@ async function loadRecords() {
       openForm(initial)
     }
   } catch (error) {
-    if (version === loadVersion) listError.value = error.status === 403
+    if (version !== loadVersion) return
+    for (const name of Object.keys(optionStates.value)) optionStates.value[name] = 'failed'
+    listError.value = error.status === 403
       ? 'You do not have permission to view this register in this institute. Ask the Principal to grant the matching view permission.'
       : error.message
   } finally {
     if (version === loadVersion && pendingQuery === null) loading.value = false
   }
+}
+// What a list without choices says: it must not claim there is nothing while they load or after a failure.
+function emptyOptions(field, none = field.optionsFrom?.none || 'Nothing to choose from yet') {
+  const state = optionStates.value[field.name]
+  if (state === 'loading') return tr('Loading…')
+  if (state === 'failed') return tr('The list could not be loaded. Close this and press Refresh.')
+  if (field.loadOptionsFrom && !form.value[field.loadOptionsFrom.accountField] && field.loadOptionsFrom.accountField) return tr('Choose the account first')
+  return tr(none)
 }
 function optionsFor(field) {
   if (field.loadOptionsFrom) return referenceOptions.value[field.name] || []
@@ -287,10 +304,13 @@ async function loadDependentOptions(field) {
     && session.activeInstitute?.id === instituteId && accountOf() === accountId
   referenceOptions.value[field.name] = []
   form.value[field.name] = ''
+  delete optionStates.value[field.name]
   if (!accountId) return
+  optionStates.value[field.name] = 'loading'
   try {
     const response = await apiGet(source.endpoint(accountId, instituteId))
     if (!isCurrent()) return
+    delete optionStates.value[field.name]
     const rows = response.data?.[source.rowsKey || 'charges'] || []
     referenceOptions.value[field.name] = rows
       .map(row => ({ row, remaining: Number(row.amount) - Number(row.paid_amount) - Number(row.waived_amount) + Number(row.adjusted_amount || 0) + Number(row.refunded_amount || 0) }))
@@ -301,7 +321,9 @@ async function loadDependentOptions(field) {
         source: { ...row, remaining: Number(remaining.toFixed(2)) },
       }))
   } catch (error) {
-    if (isCurrent()) apiError.value = error.message
+    if (!isCurrent()) return
+    optionStates.value[field.name] = 'failed'
+    apiError.value = error.message
   }
 }
 const dependentLoads = new Set()
@@ -422,14 +444,18 @@ async function searchOptions(field, query = '') {
   if (!path) return
   const version = (optionSearchVersions[field.name] || 0) + 1
   optionSearchVersions[field.name] = version
+  optionStates.value[field.name] = 'loading'
   try {
     const result = await apiGet(`${path}${path.includes('?') ? '&' : '?'}limit=${SEARCH_LIMIT}&offset=0&q=${encodeURIComponent(query.trim())}${source.serverQuery ? `&${source.serverQuery}` : ''}`)
     if (optionSearchVersions[field.name] !== version) return
+    delete optionStates.value[field.name]
     const found = (result?.data || []).filter(row => !source.filter || source.filter(row))
       .map(row => ({ label: source.label(row), value: row[source.value || 'id'], source: row, searchText: Object.values(row).filter(v => v !== null && typeof v !== 'object').join(' ') }))
     const current = (referenceOptions.value[field.name] || []).find(option => option.value === form.value[field.name])
     referenceOptions.value[field.name] = current && !found.some(option => option.value === current.value) ? [current, ...found] : found
   } catch (error) {
+    if (optionSearchVersions[field.name] !== version) return
+    optionStates.value[field.name] = 'failed'
     apiError.value = error.message
   }
 }
@@ -790,8 +816,8 @@ async function submitActionDueDate() {
       </template>
       <template #content>
         <div class="flex flex-column gap-3">
-          <Message v-if="listError" severity="error" class="error-notice" :closable="false" role="alert">{{ listError }}</Message>
-          <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :open-form="openForm" />
+          <LoadError v-if="listError" :message="listError" @retry="loadRecords" />
+          <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :searching="Boolean(searchText)" :open-form="openForm" />
           <DataTable
             v-else
             :value="filteredRecords"
@@ -812,7 +838,7 @@ async function submitActionDueDate() {
                 <template v-else>{{ section.cellValue ? cellText(data, column) : formatDetail(column, data[column]) }}</template>
               </template>
             </Column>
-            <Column v-if="section.rowActions?.length" header="Actions" frozen align-frozen="right">
+            <Column v-if="filteredRecords.some(row => visibleActions(row).length)" header="Actions" frozen align-frozen="right">
               <template #body="{ data }">
                 <div class="flex align-items-center gap-2" :data-row-actions="data.id">
                   <template v-for="(action, index) in visibleActions(data)" :key="action.label">
@@ -828,14 +854,14 @@ async function submitActionDueDate() {
             <template #empty>
               <div class="flex flex-column align-items-center justify-content-center gap-2 py-6 text-center">
                 <i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'" class="text-4xl text-color-secondary" aria-hidden="true"></i>
-                <strong class="text-lg">{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? 'No records yet' : 'This workflow is not connected yet')) }}</strong>
-                <span class="text-color-secondary max-w-30rem">{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (canCreate && !section.noCreate ? (section.emptyHint || 'Create a record to start using this register.') : 'Saved records will appear here when available.') : 'This workflow needs a backend connection before it can save records.')) }}</span>
-                <Button v-if="canCreate && !section.noCreate && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" />
+                <strong class="text-lg">{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? (section.emptyTitle || 'No records yet') : 'This workflow is not connected yet')) }}</strong>
+                <span class="text-color-secondary max-w-30rem">{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (section.emptyHint || (canAddFirst ? `Use “${section.createLabel || 'Create record'}” to add the first one.` : 'Saved records will appear here.')) : 'This workflow needs a backend connection before it can save records.')) }}</span>
+                <Button v-if="canAddFirst && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" />
               </div>
             </template>
           </DataTable>
           <div v-if="!listError && !$slots[section.id]" class="flex justify-content-between gap-2 text-xs text-color-secondary">
-            <span>{{ serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : `${totalRecords} records`) : (filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records`) }}</span>
+            <span>{{ loading ? '\u00a0' : serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : `${totalRecords} records`) : (filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records`) }}</span>
             <span v-if="previewMode || !endpoint">Local preview: changes are not saved</span>
           </div>
           <Menu ref="actionMenu" :model="actionMenuItems" popup />
@@ -859,6 +885,7 @@ async function submitActionDueDate() {
       :preview-mode="previewMode"
       :connected="Boolean(endpoint)"
       :options-for="optionsFor"
+      :empty-options="emptyOptions"
       :is-required="isRequired"
       :tr="tr"
       @submit="submitForm"

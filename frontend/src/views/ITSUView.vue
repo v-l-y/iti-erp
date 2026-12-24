@@ -10,7 +10,7 @@ const definition = {
         { label: 'Deactivate', icon: 'pi pi-ban', when: row => can('units.manage') && row.status === 'ACTIVE', endpoint: (row,id) => `/api/institutes/${id}/itsu/${row.id}/status`, payload: () => ({ status: 'INACTIVE' }), confirm: row => `Deactivate ${row.trade_name} · Unit ${row.unit_number} · ${row.shift_name}? Existing batches remain, but new batches cannot use it.` },
         { label: 'Activate', icon: 'pi pi-check', when: row => can('units.manage') && row.status === 'INACTIVE', endpoint: (row,id) => `/api/institutes/${id}/itsu/${row.id}/status`, payload: () => ({ status: 'ACTIVE' }) },
       ], fields: [
-      field('trade_unit_id','Trade unit','select',true,[],'Choose an institute trade unit',false,{ endpoint: id => id ? `/api/institutes/${id}/trade-units` : null, filter: row => row.status === 'ACTIVE' && row.affiliation_status === 'AFFILIATED', label: row => `${row.trade_name} · Unit ${row.unit_number}` }),
+      field('trade_unit_id','Trade unit','select',true,[],'Choose an institute trade unit',false,{ endpoint: id => id ? `/api/institutes/${id}/trade-units` : null, none: 'Add a trade unit and confirm its affiliation first', filter: row => row.status === 'ACTIVE' && row.affiliation_status === 'AFFILIATED', label: row => `${row.trade_name} · Unit ${row.unit_number}` }),
       field('shift_id','Shift','select',true,[],'Choose a shared shift',false,{ endpoint: id => id ? `/api/master/shifts?institute_id=${id}` : null, label: row => `Shift ${row.shift_number} · ${row.shift_name}` }),
       select('is_dst_affiliated','DST affiliated',['Yes','No']),
     ]},

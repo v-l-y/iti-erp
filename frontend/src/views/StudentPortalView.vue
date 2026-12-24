@@ -5,6 +5,7 @@ import { apiGet } from '../lib/api'
 import { formatIst, rupee } from '../lib/datetime'
 import { codeLabel, sessionLabel, statusSeverity } from '../lib/labels'
 import { session } from '../lib/session'
+import { studentNavigation } from '../navigation'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
@@ -61,9 +62,10 @@ const feeTotal = computed(() => {
   if (!feeAccountRows.value.length) return null
   return feeAccountRows.value.reduce((sum, account) => sum + Number(account.balance || 0), 0)
 })
-const dashboardErrors = computed(() => Object.entries(tabErrors.value)
+// Sections that fail for the same reason give one message.
+const dashboardErrors = computed(() => [...new Set(Object.entries(tabErrors.value)
   .filter(([name]) => readers[name] && canRead(name))
-  .map(([tab, message]) => ({ tab, message })))
+  .map(([, message]) => message))])
 
 async function loadProfile() {
   const version = ++profileVersion
@@ -129,14 +131,8 @@ function retryCurrent() {
 
 onMounted(() => loadDashboard())
 
-const allTabs = [
-  { id: 'dashboard', label: 'Dashboard' },
-  { id: 'admission', label: 'Admission' },
-  { id: 'fees', label: 'Fee Account' },
-  { id: 'exams', label: 'Exam Results' },
-  { id: 'certificates', label: 'Certificates' },
-  { id: 'payments', label: 'Payment History' },
-]
+// The tabs and the page heading carry the names of the side menu.
+const allTabs = studentNavigation.map(item => ({ id: item.tabs[0], label: item.label }))
 const tabs = computed(() => allTabs.filter(tab => allowedTabIds.value.includes(tab.id)))
 
 function pickTab(tab) {
@@ -159,19 +155,11 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
 
 <template>
   <div class="flex flex-column gap-4">
-    <div v-if="loading" class="flex align-items-center justify-content-center" style="min-height: 300px;">
-      <i class="pi pi-spin pi-spinner" style="font-size: 2rem;" aria-label="Loading"></i>
-    </div>
+    <h1 class="m-0 text-3xl font-bold">{{ allTabs.find(tab => tab.id === activeTab)?.label }}</h1>
+    <LoadError v-if="error" :message="error" @retry="retryCurrent" />
+    <LoadingState v-else-if="!profile" />
 
-    <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">
-      <span class="flex align-items-center gap-2">
-        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-        <span class="flex-1">{{ error }}</span>
-        <Button label="Retry" size="small" severity="secondary" @click="retryCurrent" />
-      </span>
-    </Message>
-
-    <template v-else-if="profile">
+    <template v-else>
       <Card>
         <template #content>
           <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3">
@@ -193,19 +181,14 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
 
       <SectionTabs :model-value="activeTab" @update:model-value="pickTab" :tabs="tabs" />
 
-      <Message v-if="activeTab !== 'dashboard' && tabErrors[activeTab]" severity="error" class="error-notice" :closable="false" role="alert">
-        <span class="flex align-items-center gap-2">
-          <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
-          <span class="flex-1">{{ tabErrors[activeTab] }}</span>
-          <Button label="Retry" size="small" severity="secondary" @click="retryCurrent" />
-        </span>
-      </Message>
+      <LoadingState v-if="loading" />
+      <LoadError v-else-if="activeTab !== 'dashboard' && tabErrors[activeTab]" :message="tabErrors[activeTab]" @retry="retryCurrent" />
 
       <!-- Dashboard Tab -->
-      <div v-if="activeTab === 'dashboard'" class="flex flex-column gap-4">
+      <div v-if="!loading && activeTab === 'dashboard'" class="flex flex-column gap-4">
         <Message v-if="dashboardErrors.length" severity="warn" class="error-notice" :closable="false" role="alert">
           <div class="flex flex-column gap-2">
-            <span v-for="item in dashboardErrors" :key="item.tab">{{ item.message }}</span>
+            <span v-for="message in dashboardErrors" :key="message">{{ message }}</span>
             <Button label="Retry" size="small" severity="secondary" class="align-self-start" @click="loadTabData('dashboard')" />
           </div>
         </Message>
@@ -217,7 +200,8 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   <i class="pi pi-id-card text-3xl text-primary" aria-hidden="true"></i>
                   <div class="flex flex-column min-w-0 flex-1">
                     <span class="text-color-secondary text-sm">Admission Status</span>
-                    <Tag :value="codeLabel(admission?.admission_status || 'Not found')" :severity="statusSeverity(admission?.admission_status)" />
+                    <Tag v-if="admission && !tabErrors.admission" class="align-self-start" :value="codeLabel(admission.admission_status)" :severity="statusSeverity(admission.admission_status)" />
+                    <span v-else class="text-sm text-color-secondary">{{ tabErrors.admission ? 'Could not be loaded' : 'No admission yet' }}</span>
                   </div>
                 </div>
               </template>
@@ -230,7 +214,8 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   <i class="pi pi-wallet text-3xl text-primary" aria-hidden="true"></i>
                   <div class="flex flex-column min-w-0 flex-1">
                     <span class="text-color-secondary text-sm">Fee Balance</span>
-                      <span v-if="feeTotal !== null" class="text-xl font-bold" :class="feeTotal > 0 ? 'text-red-500' : feeTotal < 0 ? 'text-green-500' : ''">
+                      <span v-if="tabErrors.fees" class="text-sm text-color-secondary">Could not be loaded</span>
+                      <span v-else-if="feeTotal !== null" class="text-xl font-bold" :class="feeTotal > 0 ? 'text-red-500' : feeTotal < 0 ? 'text-green-500' : ''">
                         {{ feeTotal < 0 ? `Credit ${rupee(Math.abs(feeTotal))}` : rupee(feeTotal) }}
                       </span>
                       <span v-else class="text-sm text-color-secondary">No fee account created yet</span>
@@ -246,7 +231,8 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   <i class="pi pi-graduation-cap text-3xl text-primary" aria-hidden="true"></i>
                   <div class="flex flex-column min-w-0 flex-1">
                     <span class="text-color-secondary text-sm">Exam Results</span>
-                    <span class="text-xl font-bold">{{ examResults.length }}</span>
+                    <span v-if="tabErrors.exams" class="text-sm text-color-secondary">Could not be loaded</span>
+                    <span v-else class="text-xl font-bold">{{ examResults.length }}</span>
                   </div>
                 </div>
               </template>
@@ -259,7 +245,8 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   <i class="pi pi-verified text-3xl text-primary" aria-hidden="true"></i>
                   <div class="flex flex-column min-w-0 flex-1">
                     <span class="text-color-secondary text-sm">Certificates</span>
-                    <span class="text-xl font-bold">{{ certificates.length }}</span>
+                    <span v-if="tabErrors.certificates" class="text-sm text-color-secondary">Could not be loaded</span>
+                    <span v-else class="text-xl font-bold">{{ certificates.length }}</span>
                   </div>
                 </div>
               </template>
@@ -270,7 +257,8 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
         <Card v-if="canRead('payments')">
           <template #title>Recent Activity</template>
           <template #content>
-            <div v-if="paymentHistory.length" class="flex flex-column gap-2">
+            <div v-if="tabErrors.payments" class="text-center text-color-secondary py-3">Could not be loaded</div>
+            <div v-else-if="paymentHistory.length" class="flex flex-column gap-2">
               <div v-for="p in paymentHistory.slice(0, 5)" :key="p.id" class="flex align-items-center gap-3 p-3 surface-50 border-round">
                 <span class="flex align-items-center justify-content-center border-circle bg-primary text-primary-contrast" style="width: 2.5rem; height: 2.5rem;">
                   <i class="pi pi-money-bill" aria-hidden="true"></i>
@@ -281,13 +269,13 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                 </div>
               </div>
             </div>
-            <div v-else class="text-center text-color-secondary py-3">No recent payments</div>
+            <div v-else class="text-center text-color-secondary py-3">No payment yet</div>
           </template>
         </Card>
       </div>
 
       <!-- Admission Tab -->
-      <Card v-if="activeTab === 'admission' && !tabErrors.admission">
+      <Card v-if="!loading && activeTab === 'admission' && !tabErrors.admission">
         <template #title>Admission</template>
         <template #content>
           <div v-if="admission" class="grid">
@@ -314,18 +302,18 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
               <Tag class="align-self-start mt-1" :value="codeLabel(admission.portal_status)" :severity="statusSeverity(admission.portal_status)" />
             </div>
           </div>
-          <div v-else class="text-center text-color-secondary py-4">No admission data found</div>
+          <div v-else class="text-center text-color-secondary py-4">No admission yet</div>
         </template>
       </Card>
 
       <!-- Fees Tab -->
-      <div v-if="activeTab === 'fees' && !tabErrors.fees" class="flex flex-column gap-3">
+      <div v-if="!loading && activeTab === 'fees' && !tabErrors.fees" class="flex flex-column gap-3">
         <template v-if="feeAccountRows.length">
           <Card v-for="account in feeAccountRows" :key="account.fee_account_id">
             <template #title>
               <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
                 <div class="flex align-items-center gap-2">
-                  <span>Fee Account #{{ account.fee_account_id }}</span>
+                  <span>Fee account{{ account.structure_name ? ` · ${account.structure_name}` : '' }}</span>
                   <Tag :value="codeLabel(account.account_status)" :severity="statusSeverity(account.account_status)" />
                 </div>
                 <span :class="Number(account.balance) > 0 ? 'text-red-500' : 'text-green-500'">
@@ -361,11 +349,11 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
             </div>
           </template>
         </Card>
-        <Card v-if="!feeAccounts.length"><template #content><div class="text-center text-color-secondary py-4">No fee accounts found</div></template></Card>
+        <Card v-if="!feeAccounts.length"><template #content><div class="text-center text-color-secondary py-4">No fee account yet</div></template></Card>
       </div>
 
       <!-- Exams Tab -->
-      <div v-if="activeTab === 'exams' && !tabErrors.exams" class="flex flex-column gap-3">
+      <div v-if="!loading && activeTab === 'exams' && !tabErrors.exams" class="flex flex-column gap-3">
         <template v-if="examResults.length">
           <Card v-for="attempt in examResults" :key="attempt.id">
             <template #title>
@@ -404,11 +392,11 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
             </template>
           </Card>
         </template>
-        <Card v-else><template #content><div class="text-center text-color-secondary py-4">No exam results found</div></template></Card>
+        <Card v-else><template #content><div class="text-center text-color-secondary py-4">No exam result yet</div></template></Card>
       </div>
 
       <!-- Certificates Tab -->
-      <div v-if="activeTab === 'certificates' && !tabErrors.certificates" class="flex flex-column gap-3">
+      <div v-if="!loading && activeTab === 'certificates' && !tabErrors.certificates" class="flex flex-column gap-3">
         <template v-if="certificates.length">
           <Card v-for="cert in certificates" :key="cert.id">
             <template #title>
@@ -429,11 +417,11 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
             </template>
           </Card>
         </template>
-        <Card v-else><template #content><div class="text-center text-color-secondary py-4">No certificates found</div></template></Card>
+        <Card v-else><template #content><div class="text-center text-color-secondary py-4">No certificate yet</div></template></Card>
       </div>
 
       <!-- Payments Tab -->
-      <Card v-if="activeTab === 'payments' && !tabErrors.payments">
+      <Card v-if="!loading && activeTab === 'payments' && !tabErrors.payments">
         <template #title>Payment History</template>
         <template #content>
           <DataTable v-if="paymentHistory.length" :value="paymentHistory">
@@ -445,7 +433,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
             <Column header="Date"><template #body="{ data }">{{ formatDate(data.payment_date) }}</template></Column>
             <Column field="status" header="Status" />
           </DataTable>
-          <div v-else class="text-center text-color-secondary py-4">No payment history found</div>
+          <div v-else class="text-center text-color-secondary py-4">No payment yet</div>
         </template>
       </Card>
     </template>

@@ -11,19 +11,21 @@ const profile = ref(null) // the messages carry the institute's name and contact
 const error = ref('')
 const types = ref(null)
 
-watch(instituteId, async id => {
+async function load() {
   profile.value = null
   error.value = ''
-  if (!id) return
-  try { profile.value = (await apiGet(`/api/institutes/${id}`)).data }
+  if (!instituteId.value) return
+  try { profile.value = (await apiGet(`/api/institutes/${instituteId.value}`)).data }
   catch (cause) { error.value = cause.message }
-}, { immediate: true })
+}
+watch(instituteId, load, { immediate: true })
 </script>
 
 <template>
   <div class="flex flex-column gap-3">
-    <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
-    <template v-if="profile">
+    <LoadError v-if="error" :message="error" @retry="load" />
+    <LoadingState v-else-if="!profile" />
+    <template v-else>
       <CollegeAccounts :key="`accounts-${instituteId}`" :institute-id="instituteId" :institute-name="profile.official_name" :email="profile.email || ''" :phone="profile.contact_number || ''" @saved="types.load()" />
       <MessageTypes ref="types" :key="`types-${instituteId}`" :institute-id="instituteId" :institute-name="profile.official_name" />
     </template>
