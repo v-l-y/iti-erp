@@ -196,6 +196,7 @@ final class FeeApi extends ApiModule
         $global = $pdo->prepare('SELECT f.global_fee_head_id, f.amount FROM global_fees f WHERE f.trade_category = ? AND f.session_year = ? ORDER BY f.global_fee_head_id');
         $global->execute([$category, $year]);
         $global = $global->fetchAll();
+        if ($category === null) throw new DomainException('This trade is not marked Engineering or Non-Engineering, so its global fee is not known. The category must be added to the trade first.');
         if (!$global) throw new DomainException('There is no global fee for this trade in session ' . self::sessionLabel($year) . '. It must be added to the global fee first.');
         // The institute's own row of each global head: every charge and receipt points to a head of the institute.
         $pdo->prepare('INSERT INTO fee_heads (institute_id, head_code, head_name, charge_basis, global_fee_head_id)
