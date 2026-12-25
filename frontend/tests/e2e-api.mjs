@@ -1696,6 +1696,24 @@ async function testFees() {
   assert(olderActive.status === 200 && olderActive.data?.status === 'INACTIVE', 'An earlier session is activated without becoming the Active one', JSON.stringify(olderActive.data));
   assert((await listStructures()).find(item => item.id === activeNow?.id)?.status === 'ACTIVE', 'The latest session stays Active');
 
+  // A session that has not started: activated ahead, withdrawn, and a draft older than a change of the global fee.
+  const globalFee = (...args) => spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('../../backend/bin/global-master.php', import.meta.url)), 'fee', ...args], {
+    encoding: 'utf8', env: { ...process.env, DB_NAME: process.env.TEST_DB_NAME } });
+  assert(globalFee('next-session').status === 0, 'The next session of the global fee is added');
+  const ahead = await makeStructure({ cts_trade_id: trade.id, session_year: 2027 });
+  assertStatus(ahead, 201, 'The next session can be prepared');
+  assert(globalFee('set', '2027', trade.trade_category, 'DGT-CBT', '250').status === 0, 'An amount of the global fee is changed');
+  assertErrorCode(await changeStructure(ahead.data?.id, 'activate', {}, principalSession), 'GLOBAL_FEE_CHANGED', 'A draft with an old global amount cannot be activated');
+  assertStatus(await changeStructure(ahead.data?.id, 'update', {}), 200, 'Saving the draft again takes the new amount');
+  assertStatus(await changeStructure(ahead.data?.id, 'activate', {}, principalSession), 200, 'It can be activated then');
+  const statuses = async () => Object.fromEntries((await listStructures()).map(item => [item.id, item.status]));
+  let now = await statuses();
+  assert(now[ahead.data?.id] === 'ACTIVE' && now[activeNow?.id] === 'INACTIVE', 'The later session becomes the Active one');
+  assertStatus(await changeStructure(ahead.data?.id, 'withdraw', {}, principalSession), 200, 'Withdraw it before the session starts');
+  now = await statuses();
+  assert(now[ahead.data?.id] === 'DRAFT' && now[activeNow?.id] === 'ACTIVE', 'The session before it is Active again', JSON.stringify(now));
+  assertStatus(await changeStructure(ahead.data?.id, 'delete'), 200, 'Delete that draft');
+
   // Use the newest open fee account with an outstanding balance so seeded, partially-paid
   // charges from earlier runs do not break the allocation.
   const accounts = await req(`/api/institutes/${instituteId}/fee-accounts`, { headers: { Cookie: principalSession.cookie } });

@@ -324,6 +324,7 @@ final class FeeWorkflowApi extends ApiModule
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if(!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
+        if(($body['next_due_date']??null)!==null&&!DateValue::isValid($body['next_due_date']))ApiResponse::error('VALIDATION_FAILED','Next due date must be a valid YYYY-MM-DD date.',422);
         $decisionReason=$this->decisionReason($body,$decision);
         // Find the account before the transaction. A plain read inside it would fix the REPEATABLE READ snapshot before
         // the account lock is granted, and a payment saved while this approval waits would be missing from the balance.
