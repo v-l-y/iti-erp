@@ -139,7 +139,7 @@ The permission-policy suite also creates then removes its second institute, and 
 | GET | `/api/institutes/<id>/message-types/trainees` | List the trainees whose enrollment is running |
 | POST | `/api/institutes/<id>/message-types/send` | Queue a message by `channel` (`EMAIL`, `SMS`, `WHATSAPP`) for one `enrollment_id`, or one `academic_session_id` and `cts_trade_id` (the group also needs `messages.bulk`): `type_id` with its `blanks`, or by email a free `subject` and `message` |
 | GET | `/api/institutes/<id>/message-history` | Messages with their state, for `date_from` to `date_to` (default: the last 30 days) and optionally one `group` (`REMINDER`, `CUSTOM`, `ACCOUNT`): reminders (`fees.manage`), notices and other messages (`admission.manage`), account emails (`users.manage`) |
-| GET | `/api/institutes/<id>/fee-reminders` | List everyone who owes fees with their reminder state |
+| GET | `/api/institutes/<id>/fee-reminders` | List everyone who owes fees now with their reminder state; `balance` leaves out a course year that has not started, `total_balance` has it |
 | POST | `/api/institutes/<id>/fee-reminders/send` | Queue the reminder by `channel` (`EMAIL`, `SMS`, `WHATSAPP`) for every trainee whose state for it is `READY`, out of one `academic_session_id` and `cts_trade_id` (both required), or only that of `account_id` |
 | GET | `/api/institutes/<id>/cash-drawers` | Read drawer history |
 | GET | `/api/institutes/<id>/cash-drawer-movements` | Read institute cash inflows, outflows and manual adjustments with reasons |
