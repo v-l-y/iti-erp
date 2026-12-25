@@ -28,6 +28,12 @@ final class AdmissionEligibility
                 $text = 'An Other qualification counts for trade eligibility only as an equivalent qualification, with the basis of its equivalence.';
                 ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', $text, 422, ['fields' => ['eligibility_qualification' => $text]]);
             }
+            // SIDH gets the level recorded as the highest qualification, so that one has to meet the trade.
+            $highest = $student['highest_qualification'] ?? null;
+            if ($highest !== null && AdmissionQualifications::QUALIFICATION_RANK[$highest] < AdmissionQualifications::QUALIFICATION_RANK[$trade['entry_qualification_level']]) {
+                ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']}", 422,
+                    ['fields' => ['highest_qualification' => "Needs {$trade['entry_qualification']}"]]);
+            }
         } elseif ($rank < AdmissionQualifications::QUALIFICATION_RANK[$trade['entry_qualification_level']]) {
             ApiResponse::error('TRADE_QUALIFICATION_NOT_MET', "{$trade['trade_name']} entry qualification: {$trade['entry_qualification']}", 422,
                 ['fields' => ['eligibility_qualification' => "Needs {$trade['entry_qualification']}"]]);

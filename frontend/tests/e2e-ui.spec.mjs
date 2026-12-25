@@ -409,7 +409,7 @@ test.describe('Bulk Operations', () => {
     await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [open, { ...open, id: 900001, batch_code: 'FULL-BATCH', occupied_seats: 20 },
       { ...open, id: 900002, batch_code: 'CLOSED-BATCH', admission_end_date: '2020-01-01' }] } }));
     await page.goto('/app/bulk-operations');
-    for (const [tab, count] of [['New Admissions (Excel)', 41], ['Old Admissions (Excel)', 12]]) {
+    for (const [tab, count] of [['New Admissions (Excel)', 42], ['Old Admissions (Excel)', 12]]) {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByText('2 batch(es) not shown')).toBeVisible();
       await expect(page.getByRole('checkbox', { name: /^Use / })).toHaveCount(1);
@@ -434,7 +434,7 @@ test.describe('Bulk Operations', () => {
     });
     await page.goto('/app/bulk-operations');
     await page.getByLabel(/^Also add the \d+ optional columns/).check();
-    await expect(page.getByText('Columns and how to fill them (116)')).toBeVisible();
+    await expect(page.getByText('Columns and how to fill them (117)')).toBeVisible();
 
     const good = { Trade: 'Fitter', Unit: 'Unit 1', Shift: 'Shift 1', 'Session Code': '82026', 'Trainee Name': 'asha  devi', 'Father Name': 'Ram', 'Mother Name': 'Sita', 'Date of Birth': '05/01/2005', Gender: 'Female',
       'Mobile Number': '98010 00001', 'Email ID': 'Asha@Test.Local', Aadhaar: 'Trainee has Aadhaar', 'UID / Aadhaar Number': '2341 2341 2346', 'Category (SIDH)': 'General', 'Economic Weaker Section (EWS)': 'No', 'Person With Disability (PwD)': 'No', Qualification: '10th / Matriculation', Subjects: 'Science & Maths',
@@ -471,7 +471,7 @@ test.describe('Bulk Operations', () => {
     expect(sent.items).toEqual([{ row: 2, batch_id: 900000, dgt_session_code: '82026', admitted_on: '2026-08-10', trainee_type: 'TRAINEE', is_dual_mode: false, other_quota: 'NONE', medical_fitness_certified: false, hostel_required: false,
       anti_ragging_undertaking: false, admission_undertaking: false, declaration: { accepted: false, declared_by: 'APPLICANT' }, eligibility_qualification: '10TH',
       student: { full_name: 'ASHA DEVI', father_guardian_name: 'RAM', mother_name: 'SITA', date_of_birth: '2005-01-05', gender: 'FEMALE', mobile_number: '9801000001', email: 'asha@test.local', uid_number: '234123412346', category: 'GENERAL', economically_weaker_section: false, has_disability: false,
-        aadhaar_not_available: false, nationality: 'Indian', marital_status: 'UNMARRIED', corr_same_as_permanent: true },
+        aadhaar_not_available: false, highest_qualification: '10TH', nationality: 'Indian', marital_status: 'UNMARRIED', corr_same_as_permanent: true },
       qualifications: [{ qualification_level: '10TH', subject_basis: 'SCIENCE_MATHEMATICS', mathematics_passed: true, science_passed: true, board_university: 'BSEB', roll_number: '0123', passing_year: 2020, result_type: 'MARKS',
         total_marks: 500, obtained_marks: 300.5, subject_marks: [{ subject: 'Science', max_marks: 100, obtained_marks: 60 }, { subject: 'Mathematics', max_marks: 100, obtained_marks: 55 }] }] }]);
   });

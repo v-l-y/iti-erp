@@ -279,7 +279,7 @@ final class SidhSyncCommand
 
         $select = 'SELECT a.id, a.institute_id, a.admission_status, a.portal_status, a.portal_return_stage, a.portal_reference,
                           a.verification_status, a.prn, a.state_registration_number, a.admission_source,
-                          a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, a.old_record, a.portal_updated_by, a.created_by, st.email,
+                          a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, a.old_record, a.portal_updated_by, a.created_by, st.email, st.highest_qualification, a.eligibility_qualification_id AS eligibility_qualification,
                           st.uid_last4, st.aadhaar_not_available, st.nationality, st.state_reservation_category, st.economically_weaker_section,
                           st.bihar_domicile, st.perm_address_line, st.perm_village_city, st.perm_post_office, st.perm_police_station,
                           st.perm_district, st.perm_state, st.perm_pin_code, st.has_disability, st.pwd_category, st.pwd_percentage, st.udid_number,

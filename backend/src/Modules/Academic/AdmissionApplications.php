@@ -195,7 +195,7 @@ final class AdmissionApplications extends ApiModule
 
     /**
      * SIDH refuses a trainee without these (DGT CTS calendar 2026, Annexure-II: every field but the Aadhaar number is
-     * mandatory; rows 3, 9 and 20), so a new application needs them. An application saved before this rule, or an old
+     * mandatory; rows 3, 9, 11 and 20), so a new application needs them. An application saved before this rule, or an old
      * admission, can still be edited while the same detail stays blank, but a detail on record cannot be removed.
      */
     private function requireSidhDetails(array $student, ?array $stored, bool $edit): void
@@ -204,6 +204,7 @@ final class AdmissionApplications extends ApiModule
             'email' => trim((string) ($row['email'] ?? '')) === '',
             'uid_number' => empty($row['aadhaar_not_available']) && ($row['uid_hash'] ?? null) === null,
             'pwd_category' => !empty($row['has_disability']) && ($row['pwd_category'] ?? null) === null,
+            'highest_qualification' => ($row['highest_qualification'] ?? null) === null,
         ]);
         // Leaving the Aadhaar number out keeps the one on record.
         $gaps = $missing([...$student, 'uid_hash' => $student['uid_hash'] ?? $stored['uid_hash'] ?? null]);
@@ -213,6 +214,7 @@ final class AdmissionApplications extends ApiModule
             'email' => 'Email is required: SIDH needs a separate email for every trainee.',
             'uid_number' => 'Enter the Aadhaar number, or choose No Aadhaar if the trainee has none.',
             'pwd_category' => 'Choose the PwD category: SIDH needs it when Person With Disability is Yes.',
+            'highest_qualification' => 'Choose the highest qualification: SIDH does not accept Other.',
         ], $gaps);
         ApiResponse::error('VALIDATION_FAILED', implode(' ', $fields), 422, ['fields' => $fields]);
     }

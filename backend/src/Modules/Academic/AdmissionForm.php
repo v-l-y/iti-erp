@@ -87,7 +87,7 @@ final class AdmissionForm
         $emailLength = $email === null ? 0 : Text::length($email);
         $gender = $student['gender'];
         $category = $student['category'];
-        // Optional: left blank, the highest of the recorded qualifications is saved.
+        // Left blank, the highest of the recorded qualifications is saved; an Other card alone has no level to take.
         $qualification = ($student['highest_qualification'] ?? '') === '' ? null : $student['highest_qualification'];
         $hasDisability = $student['has_disability'];
         $ews = $student['economically_weaker_section'];
@@ -193,13 +193,14 @@ final class AdmissionForm
         [$qualifications, $eligibility, $subjectMarksMissing] = AdmissionQualifications::validateQualifications($body, $qualification, $dob);
         // The qualification cards are the source of truth for the highest qualification. A client may omit
         // the field (it is derived) or send the value shown by the form, but it may not declare a higher
-        // qualification than every recorded card.
+        // qualification than every recorded card. Only an Other card, whose level the ERP does not know, may be higher.
         $recordedHighest = AdmissionQualifications::highestRecordedQualification($qualifications);
-        if ($qualification !== null && $qualification !== $recordedHighest) {
+        if ($qualification !== null && $qualification !== $recordedHighest
+            && !in_array('OTHER', array_column($qualifications, 'qualification_level'), true)) {
             $text = 'The highest qualification must be the highest qualification recorded on the cards.';
             ApiResponse::error('HIGHEST_QUALIFICATION_MISMATCH', $text, 422, ['fields' => ['highest_qualification' => $text]]);
         }
-        $qualification = $recordedHighest;
+        $qualification ??= $recordedHighest;
         // The undertakings are printed with the saved application, so "not signed yet" (false) saves; approval needs both.
         $admissionUndertaking = $body['admission_undertaking'] ?? false;
         if (!is_bool($admissionUndertaking)) {

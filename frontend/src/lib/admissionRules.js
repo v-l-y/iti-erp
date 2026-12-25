@@ -235,7 +235,7 @@ function formV2Errors(values) {
 }
 
 // --- SECTION 5: DGT & BIHAR QUALIFICATION LOGIC (STRICTLY REGULATORY) ---
-const levelOptions = [
+export const levelOptions = [
   { label: '8th', value: '8TH' },
   { label: '10th', value: '10TH' },
   { label: '12th', value: '12TH' },
@@ -688,6 +688,11 @@ export function validateApplication(values, references) {
         : '',
     // The first card is the one counted for the trade, so its trade check is shown on the cards.
     qualifications: qualificationError(values, birthDate) || eligibilityError(values, batch),
+    // SIDH gets this level, so for an Other qualification it has to meet the trade.
+    highest_qualification:
+      values.eligibility_qualification === 'OTHER' && levelRank[values.highest_qualification] < levelRank[batch?.entry_qualification_level]
+        ? `${batch.trade_name} requires ${batch.entry_qualification}.`
+        : '',
     declaration_accepted: '',
     ...formV2Errors(values),
     apaar_consent_form_attached:

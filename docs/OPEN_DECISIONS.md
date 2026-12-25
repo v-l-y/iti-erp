@@ -8,14 +8,14 @@ These are settled and recorded here only so they are not reopened by mistake:
 
 - Only the **Principal** can invite or replace an institute Principal (`users.manage` is Principal-only).
 - The **4 December 2026 nine-section admission form** is the approved baseline.
-- The fields that DGT makes mandatory for the SIDH upload are required on a new application: email, Aadhaar number or No Aadhaar, and PwD category when disabled (owner decision 25 December 2026, replacing 17 December for these three). The SRN is issued at the upload. Applications saved earlier without them, and old admissions, stay editable and complete them before DET upload.
+- The fields that DGT makes mandatory for the SIDH upload are required on a new application: email, Aadhaar number or No Aadhaar, PwD category when disabled, and the highest qualification when a card is Other (owner decision 25 December 2026, replacing 17 December for these three). The SRN is issued at the upload. Applications saved earlier without them, and old admissions, stay editable and complete them before DET upload.
 - Optional admission details may be blank at save and approval and completed later until DET upload; approval checks legal eligibility only, and an approved admission stays approved while its details are corrected before DET upload (owner decision 17 December 2026).
 - SIDH verification and PRN are not prerequisites for internal admission approval. Approval creates a PROVISIONAL enrollment; PRN confirmation is required before it becomes confirmed ACTIVE for exams/completion (owner instruction, 16 December 2026).
 - Exam pass marks are 60% Trade Practical/Formative and 33% other applicable subjects.
 - Fee structure selection uses the structure in force on the trainee's admission date.
 - Bihar reservation categories follow the implemented schema rules (RCG female-only; EWS only with General + EWS Yes; SC/ST agreement; domicile required).
 - Bihar `EBC`/`BC` and central `OBC` are distinct lists; there is no automatic conversion between them. A reservation is valid only under the Bihar rules for a Bihar-domicile candidate, and the certificate's issuing authority and domicile must be checked where a reserved category is claimed (confirmed 6 December 2026).
-- Seat matrix and instructor IPRN are removed from the current Private ITI ERP scope.
+- Seat matrix and instructor IPRN are removed from the current Private ITI ERP scope. The owner wants both checked by the ERP in future (25 December 2026); until then they are looked up on SIDH.
 - Late admission dates beyond the permitted cutoff are rejected.
 - There is no permanent delete functionality.
 - Admission document upload and mobile OTP verification are **future features** (owner decision 9 December 2026); until then the ERP keeps the document checklist and printed form only.

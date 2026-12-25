@@ -37,6 +37,7 @@ const SHOWN_WHEN = [
   [/^residential_/, 'When Bihar permanent resident is Yes.'],
   [/^uid_/, 'When the trainee has Aadhaar.'],
   [/^(pwd_|udid_)/, 'When Person With Disability is Yes.'],
+  [/^highest_/, 'When Qualification is Other.'],
   [/^other_quota_/, 'When another quota is claimed.'],
   [/^corr_/, 'When the correspondence address is not the same.'],
   [/^medical_/, 'When the medical fitness certificate is received.'],

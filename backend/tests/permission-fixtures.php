@@ -392,7 +392,7 @@ try {
 
     // A trainee as saved before the SIDH fields became required (25 December 2026): email, Aadhaar answer and PwD category blank.
     if ($action === 'forget-sidh-details') {
-        $blank = $pdo->prepare('UPDATE students SET email = NULL, aadhaar_not_available = NULL, has_disability = 1, pwd_category = NULL WHERE id = ?');
+        $blank = $pdo->prepare('UPDATE students SET email = NULL, aadhaar_not_available = NULL, has_disability = 1, pwd_category = NULL, highest_qualification = NULL WHERE id = ?');
         $blank->execute([(int) ($argv[2] ?? 0)]);
         echo json_encode(['updated' => $blank->rowCount()], JSON_THROW_ON_ERROR);
         exit(0);

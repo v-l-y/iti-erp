@@ -187,6 +187,8 @@ final class AdmissionPortalPolicy
             }
         }
         if ($missing($row['email'] ?? null)) $labels[] = 'Email';
+        // Only an Other qualification leaves it blank: its level is chosen by staff.
+        if ($missing($row['highest_qualification'] ?? null) && !$missing($row['eligibility_qualification'] ?? null)) $labels[] = 'Highest qualification';
         if (($row['uid_last4'] ?? null) === null && !($row['aadhaar_not_available'] ?? false)) $labels[] = 'Aadhaar';
         if ($missing($row['nationality'] ?? null)) $labels[] = 'Nationality';
         if (($row['admission_source'] ?? null) === null) $labels[] = 'Admission source';

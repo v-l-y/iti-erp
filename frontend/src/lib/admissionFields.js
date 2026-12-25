@@ -34,6 +34,7 @@ import {
   info,
   iticatSource,
   levelLabel,
+  levelOptions,
   levelRank,
   notIticat,
   notes,
@@ -159,12 +160,13 @@ const reusedFields = [
   'apaar_id',
 ]
 
-// SIDH refuses a trainee without these (DGT CTS calendar 2026, Annexure-II rows 3, 9 and 20), so a new admission needs
+// SIDH refuses a trainee without these (DGT CTS calendar 2026, Annexure-II rows 3, 9, 11 and 20), so a new admission needs
 // them. An application saved without one, when they could still be added later, can be edited with it blank.
 export const awaitedDetails = row => [
   !row.email && 'email',
   !(row.uid_masked && row.uid_masked !== 'Not given') && !Number(row.aadhaar_not_available) && 'uid_number',
   Number(row.has_disability) && !row.pwd_category && 'pwd_category',
+  !row.highest_qualification && 'highest_qualification',
 ].filter(Boolean).join(' ')
 const sidhRequired = name => values => !String(values.awaited_details || '').split(' ').includes(name)
 
@@ -220,26 +222,29 @@ export const savedTraineeValues = row => ({
     : [emptyQualification()],
 })
 
-// The highest qualification is never typed: it is the highest card recorded (12th and Diploma rank equal; the later
-// one wins). An "Other" card has no known level and does not count.
+const hasOtherCard = values => (values.qualifications || []).some(row => row.qualification_level === 'OTHER')
+// The highest qualification is the highest card recorded (12th and Diploma rank equal; the later one wins). The level of
+// an "Other" card is not known, so with one the staff can choose it, never below the other cards.
 function highestValues(values) {
   const best = (values.qualifications || [])
     .filter(row => levelRank[row.qualification_level])
     .reduce((top, row) => (!top || levelRank[row.qualification_level] > levelRank[top.qualification_level]
       || (levelRank[row.qualification_level] === levelRank[top.qualification_level] && Number(row.passing_year) > Number(top.passing_year))
       ? row : top), null)
-  const level = best?.qualification_level || ''
+  const fromCards = best?.qualification_level || ''
+  const chosen = hasOtherCard(values) && values.highest_qualification !== values.highest_from_cards ? values.highest_qualification : ''
+  const level = chosen && levelRank[chosen] >= (levelRank[fromCards] || 0) ? chosen : fromCards
   return {
     highest_qualification: level,
+    highest_from_cards: fromCards,
     highest_qualification_text: bilingualText(level ? levelLabel(level) : 'Add a qualification card below'),
   }
 }
 export const withHighest = derive => (values, references) => {
+  // The level on an earlier trainee's record was not taken from the cards that were in the form before.
+  const add = found => ({ ...found, ...highestValues({ ...values, ...(found && 'highest_qualification' in found ? { highest_from_cards: '' } : {}), ...found }) })
   const derived = derive(values, references)
-  if (derived && typeof derived.then === 'function') {
-    return derived.then(found => ({ ...(found || {}), ...highestValues({ ...values, ...(found || {}) }) }))
-  }
-  return { ...(derived || {}), ...highestValues({ ...values, ...(derived || {}) }) }
+  return derived && typeof derived.then === 'function' ? derived.then(add) : add(derived)
 }
 
 export function applicationValues(values, references) {
@@ -602,6 +607,13 @@ const officialFields = [
       ),
     ],
     rowDetails: qualificationDetails,
+  },
+  // SIDH takes one of five levels, and Other is not among them (DGT CTS calendar 2026, Annexure-II row 11).
+  {
+    ...select('highest_qualification', 'Highest Qualification', levelOptions, false),
+    required: sidhRequired('highest_qualification'),
+    hidden: values => !hasOtherCard(values),
+    hint: 'SIDH does not accept Other. Choose the level the certificate is equal to, not below the other qualifications.',
   },
   // Kept as a value (sent to the API) without a field: it is always the first card.
   { name: 'eligibility_qualification', label: 'Qualification for trade eligibility', type: 'text', hidden: () => true },

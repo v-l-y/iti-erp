@@ -614,6 +614,19 @@ async function testAdmissionFlow() {
   const inflatedHighest = await another({}, { highest_qualification: 'GRADUATE_AND_ABOVE' });
   assertStatus(inflatedHighest, 422, 'Highest qualification above every recorded card is refused');
   assertErrorCode(inflatedHighest, 'HIGHEST_QUALIFICATION_MISMATCH', 'Highest qualification mismatch is named');
+  // SIDH takes no Other (DGT Annexure-II row 11), so the level is chosen for it and has to meet the trade.
+  const otherCard = { ...admissionBody.qualifications[0], qualification_level: 'OTHER', qualification_name: 'Fauqania', subject_basis: 'EQUIVALENT', equivalence_basis: 'Board equivalence order', mathematics_passed: null, science_passed: null };
+  const otherOnly = highest_qualification => another({ qualifications: [otherCard], eligibility_qualification: 'OTHER' }, { highest_qualification });
+  const noLevel = await otherOnly(null);
+  assert(noLevel.status === 422 && Boolean((noLevel.data?.error?.details?.fields ?? noLevel.data?.error?.fields)?.highest_qualification),
+    'An Other qualification alone needs the highest qualification', JSON.stringify(noLevel.data));
+  assertErrorCode(await otherOnly('8TH'), 'TRADE_QUALIFICATION_NOT_MET', 'An Other qualification below the trade entry level is refused');
+  const levelled = await otherOnly('10TH');
+  assertStatus(levelled, 201, 'An Other qualification with its level is saved');
+  assert((await req(`/api/institutes/${instituteId}/admissions/${levelled.data?.id}`, { headers: { Cookie: adminSession.cookie } })).data?.data?.highest_qualification === '10TH',
+    'The chosen level is stored as the highest qualification');
+  assertStatus(await another({ qualifications: [admissionBody.qualifications[0], { ...otherCard, roll_number: 'OTH-2' }] }, { highest_qualification: '12TH' }), 201,
+    'An Other qualification can be above the other cards');
   // Session age cut-off (RCARD-03): 14 on 17 August 2026, that day included.
   const passed2026 = { qualifications: [{ ...admissionBody.qualifications[0], passing_year: 2026 }] };
   assertStatus(await another(passed2026, { date_of_birth: '2012-08-17' }), 201, 'A 14th birthday on the session cut-off date is accepted');

@@ -25,6 +25,7 @@ final class AdmissionPortal extends ApiModule
             ...array_map($old, ['st.date_of_birth', 'st.gender', 'st.mother_name', 'st.category', 'st.economically_weaker_section',
                 'st.has_disability', 'st.alternate_mobile', 'a.eligibility_qualification_id']),
             $part("st.email IS NULL OR TRIM(st.email) = ''"),
+            $part('st.highest_qualification IS NULL AND a.eligibility_qualification_id IS NOT NULL'),
             $part('st.uid_hash IS NULL AND COALESCE(st.aadhaar_not_available, 0) = 0'),
             $part("st.nationality IS NULL OR TRIM(st.nationality) = ''"),
             $part('a.admission_source IS NULL'),
@@ -85,6 +86,7 @@ final class AdmissionPortal extends ApiModule
         $pdo->beginTransaction();
         try {
             $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, a.old_record, st.email,
+                    st.highest_qualification, a.eligibility_qualification_id AS eligibility_qualification,
                     st.uid_last4, st.aadhaar_not_available, st.nationality, st.state_reservation_category, st.economically_weaker_section, st.bihar_domicile,
                     st.perm_address_line, st.perm_village_city, st.perm_post_office, st.perm_police_station, st.perm_district, st.perm_state, st.perm_pin_code,
                     st.has_disability, st.pwd_category, st.pwd_percentage, st.udid_number,
