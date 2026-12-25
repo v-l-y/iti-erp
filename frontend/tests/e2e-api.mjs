@@ -1473,7 +1473,7 @@ async function testExamCertificate() {
   const examPage = (await register('limit=2')).data;
   assert(examPage?.data?.length === 2 && examPage.total > 2 && (await register('limit=2&offset=2')).data?.data?.[0]?.subject_result_id !== examPage.data[0].subject_result_id,
     'The exam register is served one page at a time', JSON.stringify({ total: examPage?.total }));
-  const trainedRows = (await register(`limit=100&q=${enr.id}`)).data?.data?.filter(row => Number(row.enrollment_id) === Number(enr.id)) || [];
+  const trainedRows = (await register(`limit=100&q=${encodeURIComponent(enr.application_number)}`)).data?.data?.filter(row => Number(row.enrollment_id) === Number(enr.id)) || [];
   const lastAttempt = Math.max(...trainedRows.map(row => Number(row.attempt_number)));
   assert(trainedRows.length > 0 && trainedRows.every(row => Number(row.certificate_issued) === 1
     && Number(row.is_latest_attempt) === Number(Number(row.attempt_number) === lastAttempt || trainedRows.every(other => Number(other.course_year) !== Number(row.course_year) || Number(other.attempt_number) <= Number(row.attempt_number)))),
