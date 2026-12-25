@@ -581,8 +581,8 @@ final class FeePosting
         $shares = self::waiverShares($pdo, $instituteId, $accountId, $amount, $unpaid, $scope, $courseYear, $nextYear);
         $free = array_sum(array_column($shares, 0));
         if ($free < $amount) {
-            throw new FeePostingException('WAIVER_VALIDATION_FAILED', 'Waiver amount cannot be more than what is unpaid on the fee it covers (₹'
-                . Money::formatCents($free) . ($reserved > 0 ? ', less the waivers already waiting for approval' : '') . ').');
+            throw new FeePostingException('WAIVER_VALIDATION_FAILED', 'Waiver amount cannot be more than ₹' . Money::formatCents($free) . ', what is still unpaid on the fee it covers'
+                . ($reserved > 0 ? ' after the waivers already waiting for approval.' : '.'));
         }
         $split = [];
         foreach ($shares as [$part, $charges]) $split += self::shareOut($part, $charges);
