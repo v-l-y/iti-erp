@@ -14,7 +14,9 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - A structure can be printed for the fee board at the gate with the trade category and duration (letter 2970: institute name, Principal's or Director's signature, office phone).
 - Each trade has a category from the DGT trade list: `php backend/bin/global-master.php trade category <id> <ENGINEERING|NON_ENGINEERING>`.
 - No order covers a course shorter than a year (the part fee) or says whether the 5% also applies to a trainee's second year; both follow the ERP's own rule above.
-- **Database:** migrations 0016 to 0020.
+- **Waivers and concessions:** a waiver is asked for in rupees, by percent, or by a concession of the institute. It covers the whole fee or only the training fee, for the whole course or one year. The Principal sets the concessions in Fees → Concessions (percent, group, what it is given on). A new fee account asks by itself for the highest concession of the trainee's group (girls and women, SC/ST, BC/EBC, EWS, PwD, by the admission record); one for a brother or sister, or for paying at once, is chosen by the staff. The same concession is not given twice. The fee goes down only after the Principal approves.
+- No concession is set beforehand: DGT's fee letter of 2022, its Affiliation Norms 2025 and the Bihar orders read name none for private ITIs. Concessions found are for government institutes (such as DGT's order of 16 February 2023 for women in NSTIs). The default is the training fee, because the CBT fee goes to NIMI and the practical fee to the State.
+- **Database:** migrations 0016 to 0022.
 
 ## 25 December 2026 — Trainee search in the exam and certificate forms
 

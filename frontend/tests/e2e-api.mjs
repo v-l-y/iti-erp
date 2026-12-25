@@ -1508,6 +1508,21 @@ async function testBalanceRaceAndOpenSeats() {
   const allocations = (await read(`/fee-accounts/${before.id}`)).data.charges
     .map(charge => { const amount = Math.min(left, Number(charge.amount) - Number(charge.paid_amount) - Number(charge.waived_amount)); left -= Math.max(amount, 0); return { charge_id: charge.id, amount: amount.toFixed(2) }; })
     .filter(item => Number(item.amount) > 0);
+  // Concessions: only the Principal sets them; one is given once, only to its group, and a waiver is asked for in one way.
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-concessions`, { concession_name: 'E2E', applies_to: 'CHOSEN', percent: '1' }), 403, 'Staff cannot add a concession');
+  const sibling = await send('/fee-concessions', { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '1.5', charge_scope: 'ALL' });
+  assertStatus(sibling, 201, 'The Principal adds a concession');
+  assertStatus(await send('/fee-concessions', { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '2' }), 409, 'Two concessions cannot have one name');
+  for (const percent of ['0', '100.01', 'x', null]) assertStatus(await send('/fee-concessions', { concession_name: 'E2E bad', applies_to: 'CHOSEN', percent }), 422, `A concession of ${percent} percent is refused`);
+  const ask = body => send('/fee-waivers', { fee_account_id: before.id, reason: 'E2E concession', ...body });
+  assertStatus(await ask({ amount: '5.00', percent: '5' }), 422, 'An amount and a percent together are refused');
+  assertStatus(await ask({ percent: '5', charge_scope: 'EXAM' }), 422, 'An unknown part of the fee is refused');
+  const given = await ask({ fee_concession_id: sibling.data?.id });
+  assertStatus(given, 201, 'A concession is asked for a trainee');
+  assertErrorCode(await ask({ fee_concession_id: sibling.data?.id }), 'CONCESSION_ALREADY_GIVEN', 'The same concession is not given twice');
+  assertStatus(await send(`/fee-concessions/${sibling.data?.id}/update`, { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '3', charge_scope: 'ALL', status: 'INACTIVE' }), 200, 'The Principal changes a concession');
+  assertStatus(await send(`/fee-waivers/${given.data?.id}/decision`, { decision: 'REJECTED', decision_reason: 'E2E' }), 200, 'The Principal rejects the request');
+  assertStatus(await ask({ fee_concession_id: sibling.data?.id }), 422, 'An inactive concession is refused');
   const waiver = await send('/fee-waivers', { fee_account_id: before.id, amount: share, reason: 'E2E race' });
   assertStatus(waiver, 201, 'Request a waiver of most of the balance');
   // Hold the account row so that the payment queues first and the approval behind it, as with two busy counters.

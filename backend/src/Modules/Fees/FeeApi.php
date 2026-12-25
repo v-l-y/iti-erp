@@ -50,6 +50,62 @@ final class FeeApi extends ApiModule
         ApiResponse::json(['id' => $headId], 201);
     }
 
+    public function feeConcessions(array $session, int $instituteId): never
+    {
+        $this->authorizeInstitute($session, $instituteId, 'fees.view');
+        $stmt = $this->db->prepare('SELECT id, concession_name, applies_to, percent, charge_scope, course_year, status FROM fee_concessions WHERE institute_id = ? ORDER BY status, concession_name');
+        $stmt->execute([$instituteId]);
+        ApiResponse::json(['data' => $stmt->fetchAll()]);
+    }
+
+    /** Adds or changes a concession. A change counts for new requests only: a waiver keeps the terms it was asked with. */
+    public function saveFeeConcession(array $session, int $instituteId, ?int $concessionId = null): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'fees.sensitive');
+        $body = $this->validatedBody();
+        $name = is_scalar($body['concession_name'] ?? null) ? trim((string) $body['concession_name']) : '';
+        $group = $body['applies_to'] ?? null;
+        $scope = $body['charge_scope'] ?? 'TRAINING';
+        $year = ($body['course_year'] ?? null) === null || $body['course_year'] === '' ? null : filter_var($body['course_year'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2]]);
+        $status = $body['status'] ?? 'ACTIVE';
+        if ($name === '' || Text::length($name) > 100 || !in_array($group, FeeConcessions::GROUPS, true) || !in_array($scope, FeeConcessions::SCOPES, true)
+            || $year === false || !in_array($status, ['ACTIVE', 'INACTIVE'], true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Concession details are invalid.', 422);
+        }
+        try {
+            $percent = FeePosting::percentInput($body['percent'] ?? null);
+        } catch (FeePostingException $error) {
+            ApiResponse::error($error->errorCode, $error->getMessage(), $error->status);
+        }
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            if ($concessionId === null) {
+                $pdo->prepare('INSERT INTO fee_concessions (institute_id, concession_name, applies_to, percent, charge_scope, course_year, status) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$instituteId, $name, $group, $percent, $scope, $year, $status]);
+                $id = (int) $pdo->lastInsertId();
+            } else {
+                $find = $pdo->prepare('SELECT id FROM fee_concessions WHERE id = ? AND institute_id = ? FOR UPDATE');
+                $find->execute([$concessionId, $instituteId]);
+                if (!$find->fetchColumn()) {
+                    $pdo->rollBack();
+                    ApiResponse::error('CONCESSION_NOT_FOUND', 'Concession was not found.', 404);
+                }
+                $pdo->prepare('UPDATE fee_concessions SET concession_name = ?, applies_to = ?, percent = ?, charge_scope = ?, course_year = ?, status = ? WHERE id = ? AND institute_id = ?')
+                    ->execute([$name, $group, $percent, $scope, $year, $status, $concessionId, $instituteId]);
+                $id = $concessionId;
+            }
+            $this->audit((int) $session['user_id'], null, $instituteId, $concessionId === null ? 'FEE_CONCESSION_CREATED' : 'FEE_CONCESSION_UPDATED', 'SUCCESS', 'fee_concession', $id);
+            $pdo->commit();
+        } catch (PDOException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ((string) $error->getCode() === '23000') ApiResponse::error('CONCESSION_EXISTS', 'A concession with this name already exists.', 409);
+            throw $error;
+        }
+        ApiResponse::json(['id' => $id], $concessionId === null ? 201 : 200);
+    }
+
     public function feeStructures(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'fees.view');
@@ -569,6 +625,7 @@ final class FeeApi extends ApiModule
                 $ledger->execute([$instituteId, $accountId, $chargeId, Money::formatCents($cents), $userId]);
             }
         }
+        FeeConcessions::requestForNewAccount($pdo, $instituteId, $accountId, $userId);
         return $accountId;
     }
 
@@ -779,6 +836,12 @@ final class FeeApi extends ApiModule
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             if ($method !== 'GET') ApiResponse::error('METHOD_NOT_ALLOWED', 'The global fee is managed from the server CLI.', 405);
             $this->globalFees($session, (int) $m[1]);
+        }
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/fee-concessions(?:/([1-9][0-9]*)/update)?$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method === 'GET' && !isset($m[2])) $this->feeConcessions($session, (int) $m[1]);
+            if ($method === 'POST') $this->saveFeeConcession($session, (int) $m[1], isset($m[2]) ? (int) $m[2] : null);
+            ApiResponse::error('METHOD_NOT_ALLOWED', 'Method is not allowed for this endpoint.', 405);
         }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/(fee-heads|fee-structures)$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);

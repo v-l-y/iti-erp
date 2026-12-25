@@ -315,7 +315,9 @@ final class FeeWorkflowApi extends ApiModule
             if(!$accountId)ApiResponse::error('VALIDATION_FAILED','Waiver request is invalid.',422);
             try {
                 $result=(new FeePosting($this->db,$this->auditLogger))->requestWaiver(
-                    $instituteId,(int)$session['user_id'],(int)$accountId,$body['amount']??null,(string)($body['reason']??'')
+                    $instituteId,(int)$session['user_id'],(int)$accountId,$body['amount']??null,
+                    is_scalar($body['reason']??'')?(string)($body['reason']??''):'',
+                    array_intersect_key($body,['percent'=>1,'charge_scope'=>1,'course_year'=>1,'fee_concession_id'=>1])
                 );
             } catch (FeePostingException $error) {
                 ApiResponse::error($error->errorCode,$error->getMessage(),$error->status);
@@ -342,8 +344,8 @@ final class FeeWorkflowApi extends ApiModule
             if(!$w||$w['status']!=='PENDING'||(int)$w['student_fee_account_id']!==$accountId){ $pdo->rollBack();ApiResponse::error('WAIVER_NOT_PENDING','Waiver was not found or is not pending.',409);}
             $waiveCents=Money::parseCents($w['amount']);
             if($decision==='APPROVED'){
-                // The waiver covers the whole fee structure: the server splits it over every unpaid head.
-                try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents); }
+                // The server splits the waiver over every unpaid head it covers.
+                try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents,0,$w['charge_scope'],$w['course_year']===null?null:(int)$w['course_year']); }
                 catch(FeePostingException $error){ throw new DomainException($error->getMessage()); }
                 $pdo->prepare("UPDATE fee_waivers SET status='APPROVED',decision_reason=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$decisionReason,$session['user_id'],$waiverId,$instituteId]);
                 $insert=$pdo->prepare('INSERT INTO fee_waiver_allocations (institute_id,fee_waiver_id,student_fee_charge_id,student_fee_account_id,allocated_amount) VALUES (?,?,?,?,?)');
@@ -559,7 +561,7 @@ final class FeeWorkflowApi extends ApiModule
         [$select, $from, $alias, $number] = match ($kind) {
             'fee-adjustments' => ['SELECT a.id,a.student_fee_account_id,a.student_fee_charge_id,a.adjustment_number,a.adjustment_type,a.amount,a.reason,a.decision_reason,a.status,(SELECT username FROM users WHERE users.id=a.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=a.approved_by) AS decided_by_name,a.created_at,st.full_name',
                 'FROM student_fee_charge_adjustments a ' . sprintf($trainee, 'a.student_fee_account_id', 'a'), 'a', 'a.adjustment_number'],
-            'fee-waivers' => ['SELECT w.id,w.student_fee_account_id,w.waiver_number,w.amount,w.reason,w.decision_reason,w.status,(SELECT username FROM users WHERE users.id=w.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=w.approved_by) AS decided_by_name,w.created_at,st.full_name',
+            'fee-waivers' => ['SELECT w.id,w.student_fee_account_id,w.waiver_number,w.amount,w.percent,w.charge_scope,w.course_year,(SELECT concession_name FROM fee_concessions WHERE fee_concessions.id=w.fee_concession_id) AS concession_name,w.reason,w.decision_reason,w.status,(SELECT username FROM users WHERE users.id=w.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=w.approved_by) AS decided_by_name,w.created_at,st.full_name',
                 'FROM fee_waivers w ' . sprintf($trainee, 'w.student_fee_account_id', 'w'), 'w', 'w.waiver_number'],
             'fee-refunds' => ['SELECT r.id,r.student_fee_account_id,r.refund_number,r.amount,r.refund_method,r.reference_number,r.reason,r.cancelled_reason,r.decision_reason,r.status,(SELECT username FROM users WHERE users.id=r.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=r.approved_by) AS decided_by_name,r.created_at,st.full_name',
                 'FROM fee_refunds r ' . sprintf($trainee, 'r.student_fee_account_id', 'r'), 'r', 'r.refund_number'],

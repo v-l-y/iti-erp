@@ -121,6 +121,36 @@ $check($total === '30511.00' && array_column($lines, 0) === ['T-CAT', 'E-CAT'], 
 $check($total === '15462.00', 'A six-month trade pays half the training fee and the full examination fee', $total);
 [$total, $lines] = $charged($old, 24);
 $check($total === '44413.00' && count($lines) === 2, 'A whole-course fee is still charged once for the whole course', $total);
+// Waivers: by percent, on the training fee or one year, and the institute's concessions for a trainee's group.
+$student = $db->query("SELECT student_id FROM enrollments WHERE id = {$case['enrollment_id']}")->fetchColumn();
+$db->prepare("UPDATE students SET gender = 'FEMALE', category = 'SC', state_reservation_category = 'SC', bihar_domicile = 1 WHERE id = ?")->execute([$student]);
+$db->prepare('UPDATE cts_trades SET duration_months = 24 WHERE id = ?')->execute([$case['cts_trade_id']]);
+$concession = static fn(string $name, string $group, string $percent, ?int $year = null) => $db->prepare(
+    "INSERT INTO fee_concessions (institute_id, concession_name, applies_to, percent, course_year) VALUES (?, ?, ?, ?, ?)")->execute([$institute, $name, $group, $percent, $year]);
+$concession('T Girls', 'FEMALE', '10.00', 1);
+$concession('T SC ST', 'SC_ST', '10.00');
+$concession('T PwD', 'PWD', '50.00');
+$concession('T Staff', 'CHOSEN', '90.00');
+$account = FeeApi::postFeeAccount($db, $institute, (int) $case['enrollment_id'], $second, $user);
+$made = $db->query("SELECT w.amount, w.status, c.concession_name FROM fee_waivers w JOIN fee_concessions c ON c.id = w.fee_concession_id WHERE w.student_fee_account_id = {$account}")->fetchAll(PDO::FETCH_NUM);
+$check($made === [['6020.00', 'PENDING', 'T SC ST']], 'A new account asks once, for the highest concession of the trainee', json_encode($made));
+$splitOf = static function (int $amount, string $scope, ?int $year) use ($db, $institute, $account): array|string {
+    try {
+        $split = FeePosting::waiverSplit($db, $institute, $account, $amount, 0, $scope, $year);
+    } catch (FeePostingException $error) {
+        return $error->errorCode;
+    }
+    $names = $db->query("SELECT id, description FROM student_fee_charges WHERE student_fee_account_id = {$account}")->fetchAll(PDO::FETCH_KEY_PAIR);
+    return array_combine(array_map(static fn(int $id): string => $names[$id], array_keys($split)), array_values($split));
+};
+foreach ([
+    ['A waiver on the training fee of the first year', $splitOf(500000, 'TRAINING', 1), ['T-CAT - Year 1' => 500000]],
+    ['A waiver on the training fee is shared by both years', $splitOf(500000, 'TRAINING', null), ['T-CAT - Year 1' => 250000, 'T-CAT - Year 2' => 250000]],
+    ['The whole fee of the second year can be waived', $splitOf(3051100, 'ALL', 2), ['T-CAT - Year 2' => 3009800, 'E-CAT - Year 2' => 41300]],
+    ['A waiver above the fee it covers is refused', $splitOf(3009801, 'TRAINING', 1), 'WAIVER_VALIDATION_FAILED'],
+] as [$label, $got, $want]) $check($got === $want, $label, json_encode($got));
+$percent = static fn(string $value, string $scope, ?int $year): int => FeePosting::percentAmount($db, $institute, $account, ['percent' => $value, 'charge_scope' => $scope, 'course_year' => $year]);
+$check($percent('10.00', 'TRAINING', 1) === 301000 && $percent('100.00', 'ALL', null) === 6102200, 'A percent is of the fee it covers, to the nearest rupee');
 $db->rollBack();
 
 echo "Passed: {$passed}  Failed: {$failed}\n";

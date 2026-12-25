@@ -146,6 +146,7 @@ The permission-policy suite also creates then removes its second institute, and 
 | POST | `/api/institutes/<id>/cash-drawers/open` | Open a collector drawer |
 | POST | `/api/institutes/<id>/cash-drawers/close` | Reconcile and close drawer |
 | POST | `/api/institutes/<id>/cash-drawers/adjustments` | Post manual cash-in/cash-out movement |
+| GET, POST | `/api/institutes/<id>/fee-concessions`, `/<concession-id>/update` | Read the institute's fee concessions; add or change one (Principal) |
 | POST | `/api/institutes/<id>/fee-adjustments` | Request charge adjustment |
 | POST | `/api/institutes/<id>/fee-adjustments/<id>/decision` | Approve/reject adjustment and post ledger entry |
 | POST | `/api/institutes/<id>/fee-waivers` | Request waiver |

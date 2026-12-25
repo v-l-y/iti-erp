@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/FeeConcessions.php';
 
 /**
  * A fee posting rejected by a business rule. Callers map it to an API error; the shared posting
@@ -460,13 +461,66 @@ final class FeePosting
     }
 
     /**
-     * A waiver applies to the whole fee structure: it is split over every charge (fee head) of the
-     * account that still has an unpaid amount, in proportion to that unpaid amount. Leftover paise go
+     * The charges a waiver covers, each with its amount after approved adjustments: [charge_id => paise]. A session's
+     * structure posts each line once per course year, first year first; a whole-course structure has no separate years.
+     */
+    private static function chargesInScope(PDO $pdo, int $instituteId, int $accountId, string $scope, ?int $courseYear): array
+    {
+        $query = $pdo->prepare(
+            "SELECT c.id, c.amount, c.source_structure_item_id, h.charge_basis, s.session_year,
+                COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad
+                    WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id AND ad.status = 'APPROVED'), 0) AS adjusted
+             FROM student_fee_charges c JOIN fee_heads h ON h.id = c.fee_head_id AND h.institute_id = c.institute_id
+             JOIN fee_structures s ON s.id = c.fee_structure_id AND s.institute_id = c.institute_id
+             WHERE c.institute_id = ? AND c.student_fee_account_id = ? ORDER BY c.id"
+        );
+        $query->execute([$instituteId, $accountId]);
+        $covered = $times = [];
+        foreach ($query->fetchAll() as $charge) {
+            if ($courseYear !== null && $charge['session_year'] === null) {
+                throw new FeePostingException('WAIVER_VALIDATION_FAILED', 'This account has one fee for the whole course, so the waiver cannot be for one year.');
+            }
+            $year = $times[$charge['source_structure_item_id'] ?? "c{$charge['id']}"] = ($times[$charge['source_structure_item_id'] ?? "c{$charge['id']}"] ?? 0) + 1;
+            if (($scope === 'TRAINING' && $charge['charge_basis'] !== 'TRAINING') || ($courseYear !== null && $year !== $courseYear)) continue;
+            $covered[(int) $charge['id']] = max(0, Money::parseCents((string) $charge['amount']) + Money::parseSignedCents((string) $charge['adjusted']));
+        }
+        if ($covered === []) {
+            throw new FeePostingException('WAIVER_VALIDATION_FAILED', $scope === 'TRAINING' && $courseYear === null
+                ? 'This account has no separate training fee. Choose the whole fee.' : 'This account has no such fee in that year.');
+        }
+        return $covered;
+    }
+
+    /** @return array{percent: string, charge_scope: string, course_year: ?int, fee_concession_id: int} */
+    public static function concessionTerms(array $concession): array
+    {
+        return [
+            'percent' => (string) $concession['percent'],
+            'charge_scope' => (string) $concession['charge_scope'],
+            'course_year' => $concession['course_year'] === null ? null : (int) $concession['course_year'],
+            'fee_concession_id' => (int) $concession['id'],
+        ];
+    }
+
+    /** The paise a percent comes to on the fee it covers, to the nearest rupee. */
+    public static function percentAmount(PDO $pdo, int $instituteId, int $accountId, array $terms): int
+    {
+        $base = array_sum(self::chargesInScope($pdo, $instituteId, $accountId, $terms['charge_scope'], $terms['course_year']));
+        // The percent has two decimals, so parseCents gives hundredths of a percent.
+        $amount = min($base, intdiv($base * (int) Money::parseCents($terms['percent']) + 500000, 1000000) * 100);
+        if ($amount < 1) throw new FeePostingException('WAIVER_VALIDATION_FAILED', 'This percent comes to less than one rupee.');
+        return $amount;
+    }
+
+    /**
+     * A waiver covers the whole fee, or only the training fee and/or one course year: it is split over every charge it
+     * covers that still has an unpaid amount, in proportion to that unpaid amount. Leftover paise go
      * one by one to the oldest charges. Returns [charge_id => cents]. Call inside a transaction after
      * locking the account row; the charge rows are locked here.
      */
-    public static function waiverSplit(PDO $pdo, int $instituteId, int $accountId, int $amount, int $reserved = 0): array
+    public static function waiverSplit(PDO $pdo, int $instituteId, int $accountId, int $amount, int $reserved = 0, string $scope = 'ALL', ?int $courseYear = null): array
     {
+        $covered = self::chargesInScope($pdo, $instituteId, $accountId, $scope, $courseYear);
         $charges = $pdo->prepare(
             "SELECT c.id, c.amount,
                 COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p
@@ -498,6 +552,11 @@ final class FeePosting
                 $unpaid[(int) $charge['id']] = $left;
             }
         }
+        $inScope = array_intersect_key($unpaid, $covered);
+        $scopeTotal = array_sum($inScope);
+        if ($amount > $scopeTotal && $scopeTotal < array_sum($unpaid)) {
+            throw new FeePostingException('WAIVER_VALIDATION_FAILED', 'Waiver amount cannot be more than what is unpaid on the fee it covers (₹' . Money::formatCents($scopeTotal) . ').');
+        }
         $total = array_sum($unpaid);
         // A credit on one head (for example after a credit adjustment) lowers what the trainee really owes.
         // The waiver is also capped at the account's ledger balance, so it never turns into refundable credit.
@@ -514,6 +573,7 @@ final class FeePosting
                 422
             );
         }
+        [$unpaid, $total] = [$inScope, $scopeTotal];
         $split = [];
         $given = 0;
         foreach ($unpaid as $chargeId => $left) {
@@ -556,13 +616,26 @@ final class FeePosting
         return $quotient;
     }
 
-    /** Creates a pending waiver request on the whole fee structure; approval stays in the workflow API. */
-    public function requestWaiver(int $instituteId, int $actorId, int $accountId, mixed $amountInput, string $reason): array
+    /** Creates a pending waiver request by amount, percent or concession; approval stays in the workflow API. $input: percent, charge_scope, course_year, fee_concession_id. */
+    public function requestWaiver(int $instituteId, int $actorId, int $accountId, mixed $amountInput, string $reason, array $input = []): array
     {
-        $amount = Money::parseCents($amountInput);
-        if (!$accountId || $amount === false || $amount < 1 || trim($reason) === '' || Text::length($reason) > Text::MAX_REASON) {
-            throw new FeePostingException('VALIDATION_FAILED', 'Waiver request is invalid.', 422);
+        $invalid = static fn(string $message) => new FeePostingException('VALIDATION_FAILED', $message, 422);
+        $given = static fn(string $key): bool => ($input[$key] ?? null) !== null && $input[$key] !== '';
+        $hasAmount = $amountInput !== null && $amountInput !== '';
+        if ((int) $hasAmount + (int) $given('percent') + (int) $given('fee_concession_id') !== 1) {
+            throw $invalid('Give one of: a concession, an amount or a percent.');
         }
+        if (!$accountId || trim($reason) === '' || Text::length($reason) > Text::MAX_REASON) throw $invalid('Waiver request is invalid.');
+        $amount = $hasAmount ? Money::parseCents($amountInput) : null;
+        if ($hasAmount && ($amount === false || $amount < 1)) throw $invalid('Waiver request is invalid.');
+        $terms = [
+            'percent' => $given('percent') ? self::percentInput($input['percent']) : null,
+            'charge_scope' => $given('charge_scope') ? $input['charge_scope'] : 'ALL',
+            'course_year' => $given('course_year') ? filter_var($input['course_year'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2]]) : null,
+            'fee_concession_id' => null,
+        ];
+        if (!in_array($terms['charge_scope'], FeeConcessions::SCOPES, true)) throw $invalid('Choose the whole fee or the training fee.');
+        if ($terms['course_year'] === false) throw $invalid('Choose the whole course, the first year or the second year.');
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
@@ -571,14 +644,23 @@ final class FeePosting
             if (!$account->fetchColumn()) {
                 throw new FeePostingException('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request a waiver.', 409);
             }
-            // Pending waivers of this account are counted, so together they never exceed the unpaid fee.
-            $pending = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PENDING'");
-            $pending->execute([$instituteId, $accountId]);
-            self::waiverSplit($pdo, $instituteId, $accountId, $amount, Money::parseCents((string) $pending->fetchColumn()));
-            $number = DocumentNumber::next($pdo, $instituteId, 'WVR');
-            $stmt = $pdo->prepare('INSERT INTO fee_waivers (institute_id, student_fee_account_id, waiver_number, amount, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?)');
-            $stmt->execute([$instituteId, $accountId, $number, Money::formatCents($amount), trim($reason), $actorId]);
-            $id = (int) $pdo->lastInsertId();
+            if ($given('fee_concession_id')) {
+                $query = $pdo->prepare("SELECT * FROM fee_concessions WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'");
+                $query->execute([(int) filter_var($input['fee_concession_id'], FILTER_VALIDATE_INT), $instituteId]);
+                $concession = $query->fetch();
+                if (!$concession) throw $invalid('Choose an active concession of this institute.');
+                if (!in_array($concession['applies_to'], FeeConcessions::groupsOf($pdo, $instituteId, $accountId), true)) {
+                    throw new FeePostingException('CONCESSION_NOT_FOR_TRAINEE', 'By the admission record, this trainee is not in the group of this concession.', 422);
+                }
+                $used = $pdo->prepare("SELECT waiver_number FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND fee_concession_id = ? AND status IN ('PENDING', 'APPROVED') LIMIT 1");
+                $used->execute([$instituteId, $accountId, $concession['id']]);
+                if ($number = $used->fetchColumn()) {
+                    throw new FeePostingException('CONCESSION_ALREADY_GIVEN', "This trainee already has this concession (waiver {$number}).", 409);
+                }
+                $terms = self::concessionTerms($concession);
+            }
+            $amount ??= self::percentAmount($pdo, $instituteId, $accountId, $terms);
+            $result = self::insertWaiver($pdo, $instituteId, $actorId, $accountId, $amount, trim($reason), $terms);
             $pdo->commit();
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) {
@@ -586,7 +668,32 @@ final class FeePosting
             }
             throw $error;
         }
-        return ['id' => $id, 'waiver_number' => $number, 'status' => 'PENDING'];
+        return $result;
+    }
+
+    /** A percent above 0 and up to 100 with at most two decimals. */
+    public static function percentInput(mixed $value): string
+    {
+        $percent = Money::parseCents($value);
+        if ($percent === false || $percent < 1 || $percent > 10000) {
+            throw new FeePostingException('VALIDATION_FAILED', 'The percent must be more than 0 and not above 100.', 422);
+        }
+        return Money::formatCents($percent);
+    }
+
+    /** Saves a pending waiver that fits what is unpaid. Call inside a transaction with the account row locked. */
+    public static function insertWaiver(PDO $pdo, int $instituteId, int $actorId, int $accountId, int $amount, string $reason, array $terms): array
+    {
+        // Pending waivers of this account are counted, so together they never exceed the unpaid fee.
+        $pending = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PENDING'");
+        $pending->execute([$instituteId, $accountId]);
+        self::waiverSplit($pdo, $instituteId, $accountId, $amount, Money::parseCents((string) $pending->fetchColumn()), $terms['charge_scope'], $terms['course_year']);
+        $number = DocumentNumber::next($pdo, $instituteId, 'WVR');
+        $pdo->prepare('INSERT INTO fee_waivers (institute_id, student_fee_account_id, waiver_number, amount, fee_concession_id, percent, charge_scope, course_year, reason, requested_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$instituteId, $accountId, $number, Money::formatCents($amount), $terms['fee_concession_id'], $terms['percent'], $terms['charge_scope'], $terms['course_year'], $reason, $actorId]);
+        $id = (int) $pdo->lastInsertId();
+        return ['id' => $id, 'waiver_number' => $number, 'amount' => Money::formatCents($amount), 'status' => 'PENDING'];
     }
 
     /** Creates a pending refund request against verified net account credit. */

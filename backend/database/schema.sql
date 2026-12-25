@@ -1621,12 +1621,35 @@ CREATE TABLE fee_receipts (
     CONSTRAINT fk_fee_receipt_issued_by FOREIGN KEY (issued_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The institute's own fee concessions: a percent for a group of trainees. CHOSEN is given by the staff.
+CREATE TABLE fee_concessions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    concession_name VARCHAR(100) NOT NULL,
+    applies_to ENUM('CHOSEN','FEMALE','SC_ST','BC_EBC','EWS','PWD') NOT NULL,
+    percent DECIMAL(5,2) NOT NULL,
+    charge_scope ENUM('ALL','TRAINING') NOT NULL DEFAULT 'TRAINING',
+    course_year TINYINT UNSIGNED NULL,
+    status ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_fee_concession_name (institute_id, concession_name),
+    UNIQUE KEY uq_fee_concession_tenant (institute_id, id),
+    CONSTRAINT fk_fee_concession_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_fee_concession_percent CHECK (percent > 0 AND percent <= 100),
+    CONSTRAINT chk_fee_concession_year CHECK (course_year IS NULL OR course_year IN (1, 2))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE fee_waivers (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     student_fee_account_id BIGINT UNSIGNED NOT NULL,
     waiver_number VARCHAR(60) NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
+    fee_concession_id BIGINT UNSIGNED NULL,
+    percent DECIMAL(5,2) NULL,
+    charge_scope ENUM('ALL','TRAINING') NOT NULL DEFAULT 'ALL',
+    course_year TINYINT UNSIGNED NULL,
     reason TEXT NOT NULL,
     decision_reason TEXT NULL,
     status ENUM('PENDING','APPROVED','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
@@ -1637,6 +1660,7 @@ CREATE TABLE fee_waivers (
     UNIQUE KEY uq_waiver_number (institute_id, waiver_number),
     UNIQUE KEY uq_fee_waiver_account_tenant (institute_id, id, student_fee_account_id),
     CONSTRAINT fk_waiver_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_waiver_concession FOREIGN KEY (institute_id, fee_concession_id) REFERENCES fee_concessions(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_waiver_approval CHECK (status <> 'APPROVED' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
     CONSTRAINT chk_waiver_amount CHECK (amount > 0),
     CONSTRAINT fk_fee_waiver_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
