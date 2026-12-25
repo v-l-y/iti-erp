@@ -642,11 +642,11 @@ async function testAdmissionFlow() {
     principalSession.cookie,
     principalSession.csrf,
     `/api/institutes/${instituteId}/admissions/${unansweredDocuments.data?.id}/decision`,
-    { decision: 'APPROVED' }
+    { decision: 'APPROVED', admission_undertaking: true }
   );
   assert(
     missingUndertakingDecision.status === 200 && missingUndertakingDecision.data?.admission_status === 'APPROVED',
-    'Approval does not wait for signed undertakings; they can be recorded later'
+    'Approval records the signed admission undertaking and does not wait for the anti-ragging one'
   );
   const missingMedical = await another({ medical_fitness_certified: null });
   assertStatus(missingMedical, 201, 'Blank medical fitness answer can be saved');
@@ -664,7 +664,8 @@ async function testAdmissionFlow() {
     const unsigned = await another({ [name]: false, residential_certificate_number: null });
     assertStatus(unsigned, 201, `Saved with ${name} No and no residential certificate number`);
     const decided = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${unsigned.data?.id}/decision`, { decision: 'APPROVED', eligibility_verified: false });
-    assert(decided.status === 200 && decided.data?.admission_status === 'APPROVED', `Approval succeeds with ${name} No; it can be recorded later`);
+    assert(name === 'admission_undertaking' ? decided.status === 422 && decided.data?.error?.code === 'UNDERTAKING_REQUIRED' : decided.status === 200 && decided.data?.admission_status === 'APPROVED',
+      `Approval with ${name} No: ${name === 'admission_undertaking' ? 'refused, DGT asks for it at admission' : 'it can be recorded later'}`, JSON.stringify(decided.data));
   }
   // Approval does not wait for the undertakings or declaration, but DET / SIDH upload does. Edit must be able
   // to fill them in on the approved application before the upload.
@@ -675,8 +676,8 @@ async function testAdmissionFlow() {
   assertStatus(docCreated, 201, 'Admission with awaited undertakings and declaration saved');
   const docId = docCreated.data?.id;
   if (docId) {
-    const docApproved = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${docId}/decision`, { decision: 'APPROVED' });
-    assert(docApproved.status === 200 && docApproved.data?.admission_status === 'APPROVED', 'Approval still allows awaited undertakings and declaration');
+    const docApproved = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${docId}/decision`, { decision: 'APPROVED', admission_undertaking: true });
+    assert(docApproved.status === 200 && docApproved.data?.admission_status === 'APPROVED', 'Approval still allows the awaited anti-ragging undertaking and declaration');
     const docPath = `/api/institutes/${instituteId}/admissions/${docId}`;
     const docDet = () => withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/portal-status`, {
       portal_status: 'DET_UPLOADED', portal_reference: 'DOC-REF-' + uniqueSuffix.toString().slice(-4), state_registration_number: 'DOC' + uniqueSuffix,

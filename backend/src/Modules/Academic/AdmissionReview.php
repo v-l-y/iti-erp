@@ -46,7 +46,7 @@ final class AdmissionReview extends ApiModule
                             JOIN cts_trades t ON t.id = u.cts_trade_id
                             WHERE q.id = a.eligibility_qualification_id AND (q.qualification_level = 'OTHER'
                               OR q.subject_basis = 'EQUIVALENT'
-                              OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis = 'VOCATIONAL_SAME_SECTOR'))) AS eligibility_needs_verification,
+                              OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis = 'VOCATIONAL_SAME_SECTOR'))) AS eligibility_needs_verification, a.admission_undertaking,
                     (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                     (CASE WHEN " . AdmissionPortal::pendingDetailsLiveSql() . "
                           THEN (" . AdmissionPortal::pendingDetailsSql() . ") ELSE 0 END) AS pending_details_count",
@@ -192,9 +192,9 @@ final class AdmissionReview extends ApiModule
             }
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             if ($decision === 'APPROVED') {
-                // Approval checks the admission's legal eligibility (date, age, trade qualification, result,
-                // seat and equivalence verification) only. Optional details, certificates, undertakings and the
-                // declaration may still be awaited and can be completed until DET upload.
+                // Approval checks the admission's legal eligibility (date, age, trade qualification, result, seat and
+                // equivalence verification) and the signed admission undertaking. Optional details, certificates, the
+                // anti-ragging undertaking and the declaration may still be awaited until DET upload.
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->checks->lockAdmissionBatch($instituteId, $batchId);
                 AdmissionEligibility::requireAdmissionDate($batch, $admission['admitted_on'], $today);
@@ -218,8 +218,15 @@ final class AdmissionReview extends ApiModule
                     ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED', 'Confirm that the vocational subject or equivalent qualification was checked against the original certificate.', 422,
                         ['fields' => ['eligibility_verified' => 'Confirm the certificate check before approving.']]);
                 }
+                // DGT CTS calendar 2026, para 6.2(b): the ITI obtains the undertaking "at the time of admission". The
+                // application is printed for it after saving, so it is recorded on the form or here, with the approval.
+                if (!(int) $admission['admission_undertaking'] && ($body['admission_undertaking'] ?? null) !== true) {
+                    $pdo->rollBack();
+                    ApiResponse::error('UNDERTAKING_REQUIRED', 'Approve after the trainee has signed the admission undertaking (no active admission in another CTS course).', 422,
+                        ['fields' => ['admission_undertaking' => 'Get the undertaking signed, then choose Yes.']]);
+                }
                 $update = $pdo->prepare(
-                    "UPDATE admissions SET admission_status = 'APPROVED', decision_on = ?, decision_note = ?,
+                    "UPDATE admissions SET admission_status = 'APPROVED', admission_undertaking = 1, decision_on = ?, decision_note = ?,
                         eligibility_verified_by = ?, eligibility_verified_on = ? WHERE id = ? AND institute_id = ?"
                 );
                 $update->execute([$today, $note, $verifyEligibility ? $session['user_id'] : null, $verifyEligibility ? $today : null, $admissionId, $instituteId]);

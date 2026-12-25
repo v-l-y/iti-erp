@@ -677,7 +677,7 @@ const officialFields = [
   {
     ...select('admission_undertaking', 'Signed admission undertaking on file', yesNoOptions, false),
     defaultValue: 'No',
-    hint: 'Print form, obtain signature, then set to Yes via Edit. Can be recorded after admission until DET upload.',
+    hint: 'Print form, obtain signature, then set to Yes via Edit. The Principal needs it to approve.',
   },
 
   // SECTION 7: IDENTITY & DIGITAL VERIFICATION (SIDH Aadhaar & APAAR)
@@ -691,7 +691,7 @@ const officialFields = [
     dependentOptions: values => (values.original_aadhaar_recorded || values.uid_on_record)
       ? aadhaarOptions.slice(0, 1)
       : aadhaarOptions,
-    hint: 'Choose No Aadhaar only when the trainee has none; SIDH then verifies without Aadhaar.',
+    hint: 'Choose No Aadhaar when the trainee has none or does not agree to Aadhaar verification; a Nodal ITI then verifies the original certificates.',
     group: '7. Identity & digital verification',
   },
   {
