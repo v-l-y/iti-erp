@@ -131,20 +131,6 @@ const definition={
       field('items', 'Additional fees of the institute (optional)', 'feeItems', false, [], 'Enter the amount for one year. DGT’s Affiliation Norms 2025, para 7.2(vi), make charging above the normative fee a ground of de-affiliation.', false, { endpoint: id => id ? `/api/institutes/${id}/fee-heads?scope=additional` : null, none: 'Add an additional fee head first', filter: row => row.status === 'ACTIVE', label: row => row.head_name }),
     ],
   },
-  {
-    id: 'oldStructures', label: 'Old trade fees', title: 'Old whole-course fee structures', readOnly: true, fields: [],
-    description: 'Kept as history for the trainees admitted on them. Once a trade has a fee structure for a session, new admissions use that one.',
-    emptyHint: 'No whole-course fee structure was used here.',
-    endpoint: id => id ? `/api/institutes/${id}/fee-structures?scope=trade` : null,
-    columns: ['trade_name', 'version_no', 'effective_from', 'total_amount', 'status'], columnLabels: { trade_name: 'Trade', total_amount: 'Whole course fee' },
-    rowActions: [
-      { label: 'Fee items', icon: 'pi pi-list', detailsEndpoint: (row, id) => `/api/institutes/${id}/fee-structures?scope=trade`, detailSummaryTitle: 'Fee structure', detailsTransform: (rows, row) => {
-        const s = rows.find(item => item.id === row.id) || row
-        return { account: { trade: s.trade_name, structure_code: s.structure_code, status: s.status, effective_from: s.effective_from, effective_to: s.effective_to, total_amount: s.total_amount }, fee_items: (s.fee_items || []).map(({ head_name, head_code, amount }) => ({ head_name, head_code, amount })) }
-      } },
-      deleteDraft,
-    ],
-  },
   {id:'accounts',serverPaging:true,pinFirstColumn:true,writePermission:'fees.sensitive',createLabel:'Open fee account',formTitle:'Open fee account',emptyHint:'Open a fee account for each enrolled trainee to raise the initial charges.',columns:['full_name','application_number','batch_code','balance','next_due_date','account_status'],label:'Student accounts & charges',title:'Fee account and initial charges',description:'Choose an approved enrollment. The fee of the trade and session is applied and its charges are added to the account.',endpoint:id=>id?`/api/institutes/${id}/fee-accounts`:null,rowActions:[
     // Collections, due dates and reopening work on this same account list; their forms open for the chosen row.
     // A settled account takes no due date (server: DUE_DATE_BALANCE_MISMATCH); one left on it can still be cleared.

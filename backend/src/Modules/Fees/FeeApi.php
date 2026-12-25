@@ -117,10 +117,9 @@ final class FeeApi extends ApiModule
         );
         $stmt->execute([$instituteId]);
         $structures = $stmt->fetchAll();
-        // The screen lists session fees and the older whole-course ones apart: ?scope=session or ?scope=trade.
-        $scope = $_GET['scope'] ?? null;
-        if (in_array($scope, ['session', 'trade'], true)) {
-            $structures = array_values(array_filter($structures, static fn (array $row): bool => ($row['session_year'] !== null) === ($scope === 'session')));
+        // The screen lists only the fees made for a session (?scope=session), not the older whole-course ones.
+        if (($_GET['scope'] ?? null) === 'session') {
+            $structures = array_values(array_filter($structures, static fn (array $row): bool => $row['session_year'] !== null));
         }
         $items = $this->db->prepare(
             'SELECT i.fee_structure_id, i.fee_head_id, h.head_code, h.head_name, h.charge_basis, h.global_fee_head_id, i.amount

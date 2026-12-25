@@ -22,7 +22,7 @@ function page(title, subtitle, institute, printedBy, body) {
   .void td{color:#777}.void b{color:#b91c1c}.sign{margin-top:16mm;display:flex;justify-content:space-between;break-inside:avoid}.sign div{border-top:1px solid #111;padding-top:3px;min-width:45mm;text-align:center}
   </style></head><body>
   <div class="head"><h1>${esc(institute?.official_name || 'Institute')}</h1><small>MIS code ${esc(institute?.mis_code || '-')}</small><strong>${esc(title)}</strong>
-  <small>${esc(subtitle)}</small><small>Printed on ${esc(when(now()))} by ${esc(printedBy || '-')}</small></div>
+  ${subtitle ? `<small>${esc(subtitle)}</small>` : ''}<small>Printed on ${esc(when(now()))} by ${esc(printedBy || '-')}</small></div>
   ${body}</body></html>`
 }
 
@@ -119,8 +119,8 @@ export function feeChartHtml(structure, institute, printedBy) {
   const chart = sessionTable(structure)
   const cells = amounts => amounts.map(amount => `<td class="n">${amount === null ? '-' : esc(rupee(amount))}</td>`).join('')
   const rows = chart.rows.map(row => `<tr><td>${esc(row.name)}${row.steps.map(step => `<br><small>${esc(step.label)}: ${esc(rupee(step.amount))}</small>`).join('')}</td>${cells(row.amounts)}</tr>`).join('')
-  return page(`Fee Structure, Academic Session ${sessionLabel(structure.session_year)}`, `${chart.title}${structure.status === 'DRAFT' ? ' (DRAFT)' : ''}`, institute, printedBy, `
-  <table><tr>${[['Trade category', CATEGORY_LABELS[structure.trade_category] || '-'], ['Trade duration', durationText(Number(structure.duration_months))]]
+  return page(`Fee Structure, Academic Session ${sessionLabel(structure.session_year)}`, structure.status === 'DRAFT' ? 'DRAFT' : '', institute, printedBy, `
+  <table><tr><th style="width:20%">Trade</th><td colspan="3">${esc(chart.title)}</td></tr><tr>${[['Trade category', CATEGORY_LABELS[structure.trade_category] || '-'], ['Trade duration', durationText(Number(structure.duration_months))]]
     .map(([label, value]) => `<th style="width:20%">${esc(label)}</th><td style="width:30%">${esc(value)}</td>`).join('')}</tr></table>
   <table><thead><tr><th>Particulars</th>${chart.years.map(year => `<th class="n">${esc(year)}</th>`).join('')}</tr></thead><tbody>${rows}
   <tr class="total"><td>Total</td>${cells(chart.totals)}</tr></tbody></table>
