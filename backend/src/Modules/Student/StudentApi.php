@@ -77,7 +77,7 @@ final class StudentApi extends ApiModule
         if ($accountIds) {
             $placeholders = implode(',', array_fill(0, count($accountIds), '?'));
             $chargesSql = "
-                SELECT c.id, c.student_fee_account_id, h.head_name, c.amount, c.charged_at,
+                SELECT c.id, c.student_fee_account_id, COALESCE(c.description, h.head_name) AS head_name, c.amount, c.charged_at,
                        COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa
                            JOIN fee_payments p ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
                            WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0) as paid,

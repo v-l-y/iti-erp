@@ -116,7 +116,7 @@ The permission-policy suite also creates then removes its second institute, and 
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/certificate/issue` | Issue certificate after passing eligibility check |
 | GET | `/api/institutes/<id>/certificate-records` | Read institute-scoped CTS certificate register |
 | GET/POST | `/api/institutes/<id>/fee-heads` | Read/create fee heads |
-| GET/POST | `/api/institutes/<id>/fee-structures` | Read/create trade-specific fee structure drafts |
+| GET/POST | `/api/institutes/<id>/fee-structures` | Read/create fee structure drafts of a trade category and session |
 | POST | `/api/institutes/<id>/fee-structures/<structure-id>/activate` | Activate a structure and retire its current active version |
 | GET | `/api/institutes/<id>/fee-accounts` | Read account/ledger balances |
 | GET | `/api/institutes/<id>/fee-accounts/<account-id>` | Read account summary, charges, payments, receipts, ledger and due-date history |
@@ -217,6 +217,8 @@ $G trade create "Mechanic Diesel" "DGT/1006" 12 24 1006
 $G trade create "Data Entry Operator" "DGT/2015" 6 24 2015
 for id in 1 2 3; do $G trade entry $id 10TH SCIENCE_MATHEMATICS 14 - "Passed 10th class examination" "with Science and Mathematics or with vocational subject in same sector or its equivalent."; done
 $G trade entry 4 10TH ANY 14 - "Passed 10th class examination"
+for id in 1 2 3; do $G trade category $id ENGINEERING; done
+$G trade category 4 NON_ENGINEERING
 CAL="DGT CTS Training Calendar Session 2026, File No. DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 08.05.2026"
 EXT="DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 09.10.2026 (final extension of CTS 2026-27 admission closing date)"
 WHY="Final extension of the admission closing date (initially 08.08.2026, extended up to 22.09.2026 by orders of 12.08, 27.08, 01.09 and 15.09.2026) to 15.10.2026"

@@ -512,7 +512,7 @@ final class AdmissionApplications extends ApiModule
     }
 
     /**
-     * The fee account was posted from the structure in force on the admission date. A date under another structure is
+     * The fee account was posted from the structure that applied at admission. A date that would change the structure is
      * refused, naming both, so posted (perhaps paid) charges are neither rewritten nor silently left wrong.
      */
     private function requireSameFeeStructure(int $instituteId, int $admissionId, string $currentDate, string $newDate): void
@@ -527,7 +527,9 @@ final class AdmissionApplications extends ApiModule
         $account = $query->fetch();
         if (!$account) return;
         $applicable = FeeApi::structureForEnrollment($this->db, $instituteId, (int) $account['enrollment_id'], $newDate);
-        if ($applicable === (int) $account['fee_structure_id']) return;
+        // The date also decides nothing when the same structure applies on both dates (a session's structure covers all of it).
+        if ($applicable === (int) $account['fee_structure_id']
+            || $applicable === FeeApi::structureForEnrollment($this->db, $instituteId, (int) $account['enrollment_id'], $currentDate)) return;
         $describe = function (int $structureId) use ($instituteId): string {
             $structure = $this->db->prepare(
                 'SELECT s.structure_code, COALESCE(SUM(i.amount), 0) AS total FROM fee_structures s

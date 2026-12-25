@@ -1,9 +1,12 @@
 <script setup>
 import RecordDraft from '../components/RecordDraft.vue'
 import FeeReminderDialog from '../components/FeeReminderDialog.vue'
+import FeeSessionTables from '../components/FeeSessionTables.vue'
 import { field, text, select, date, money, note } from '../lib/fields'
 import { can, session } from '../lib/session'
 import { formatIst, rupee } from '../lib/datetime'
+import { sessionLabel } from '../lib/labels'
+import { YEARLY_INCREASE, withIncrease } from '../lib/feeSessionTable'
 import { ref } from 'vue'
 import { apiGet } from '../lib/api'
 import { openPrintTab, printFeeReceipt } from '../lib/feeReceiptPrint'
@@ -28,27 +31,32 @@ const outstandingCharges=options=>(options.charge_id||[]).map(item=>item.source)
 const splitPayment=(amount,options)=>{let left=Math.round(Number(amount||0)*100);const parts=[];for(const row of outstandingCharges(options)){if(left<=0)break;const take=Math.min(left,Math.round(Number(row.remaining)*100));parts.push({charge_id:Number(row.id),head:row.head_name,amount:take});left-=take}return{parts,left}}
 const fromPaise=paise=>rupee(paise/100)
 const paymentSplitText=(values,options)=>{if(!values.student_fee_account_id)return '';const charges=outstandingCharges(options);if(!charges.length)return 'No outstanding charge on this account.';const{parts,left}=splitPayment(values.amount,options);if(!Number(values.amount))return `Outstanding: ${charges.map(row=>`${row.head_name} ${fromPaise(Math.round(Number(row.remaining)*100))}`).join(' + ')}`;return parts.map(part=>`${part.head} ${fromPaise(part.amount)}`).join(' + ')+(left>0?` (exceeds outstanding by ${fromPaise(left)})`:'')}
+const lastSession=Number(indiaToday().slice(0,4))+1
+const sessionYears=Array.from({length:lastSession-2021},(_,index)=>lastSession-index).map(year=>({label:sessionLabel(year),value:year}))
+const nextSessionItems=row=>(row.fee_items||[]).map(item=>({fee_head_id:item.fee_head_id,amount:item.charge_basis==='TRAINING'?withIncrease(Number(item.amount)):Number(item.amount)}))
+const chargeBases=[{label:'Training fee: every year, 5% increase',value:'TRAINING'},{label:'Every year (exam fees)',value:'EVERY_YEAR'},{label:'First year only (admission fee)',value:'FIRST_YEAR'}]
 const definition={
   writePermission: 'fees.manage',
- title:'Fees',subtitle:'Configure trade fees, student charges, collections and accounting history',readiness:'Fee workflows connected · account history available',
+ title:'Fees',subtitle:'Set the fee of each trade category and session, student charges, collections and accounting history',readiness:'Fee workflows connected · account history available',
  sections:[
   {
     id: 'heads', writePermission: 'fees.sensitive', createLabel: 'New fee head',
     formTitle: values => values.head_id ? 'Edit fee head' : 'New fee head',
     emptyHint: 'Add the fee categories (tuition, caution money, etc.) your institute charges.',
     label: 'Fee heads', title: 'Fee heads',
-    columns: ['head_code', 'head_name', 'description', 'status'],
+    columns: ['head_code', 'head_name', 'charge_basis', 'description', 'status'], columnLabels: { charge_basis: 'Charged' }, cellValue: (row, column) => (column === 'charge_basis' ? chargeBases.find(item => item.value === row.charge_basis)?.label : row[column]),
     description: 'Institute-specific fee categories referenced by fee structures and charges. An inactive head cannot be used in new drafts or in a draft that is activated.',
     endpoint: id => id ? `/api/institutes/${id}/fee-heads` : null,
     submitEndpoint: (values, id) => values.head_id ? `/api/institutes/${id}/fee-heads/${values.head_id}/update` : `/api/institutes/${id}/fee-heads`,
-    toPayload: ({ head_code, head_name, description, status }) => ({ head_code, head_name, description: description || null, status: status || 'ACTIVE' }),
+    toPayload: ({ head_code, head_name, charge_basis, description, status }) => ({ head_code, head_name, charge_basis, description: description || null, status: status || 'ACTIVE' }),
     rowActions: [
-      { label: 'Edit fee head', icon: 'pi pi-pencil', permission: 'fees.sensitive', openForm: row => ({ head_id: row.id, head_code: row.head_code, head_name: row.head_name, description: row.description || '', status: row.status }) },
+      { label: 'Edit fee head', icon: 'pi pi-pencil', permission: 'fees.sensitive', openForm: row => ({ head_id: row.id, head_code: row.head_code, head_name: row.head_name, charge_basis: row.charge_basis, description: row.description || '', status: row.status }) },
     ],
     fields: [
       { ...text('head_id', 'Fee head'), hidden: true },
       text('head_code', 'Head code', true),
       text('head_name', 'Head name', true),
+      { ...select('charge_basis', 'Charged', chargeBases), defaultValue: 'EVERY_YEAR', hint: 'Applies to fees set by category and session.' },
       note('description', 'Description'),
       { ...field('status', 'Status', 'select', false, ['ACTIVE', 'INACTIVE']), defaultValue: 'ACTIVE', hidden: values => !values.head_id },
     ],
@@ -56,32 +64,34 @@ const definition={
   {
     id: 'structures', createLabel: 'New fee structure',
     formTitle: values => values.structure_id ? 'Edit fee structure draft' : 'New fee structure',
-    emptyHint: 'Create a fee structure for each CTS trade of the institute, then activate it. A future Effective from date can be activated now and applies from that date.',
-    label: 'Fee structures', title: 'Institute and CTS trade fee structure',
-    description: 'Add one or more fee-head items to the draft, then activate it from the saved record list. Applicability is institute + CTS trade. A future Effective from date can be activated now: it applies from that date and earlier admission dates keep the earlier structure.',
+    emptyHint: 'Create the fee of Engineering or Non-Engineering trades for a session, then activate it.',
+    label: 'Fee structures', title: 'Fee by trade category and session',
+    description: 'One fee for all Engineering trades and one for all Non-Engineering trades, for each academic session. Amounts are for one year; a two-year trade is charged for both years at the rate of the admission session. Only the latest session is Active. Earlier ones still apply to trainees of their own session.',
     endpoint: id => id ? `/api/institutes/${id}/fee-structures` : null,
     submitEndpoint: (values, id) => values.structure_id ? `/api/institutes/${id}/fee-structures/${values.structure_id}/update` : `/api/institutes/${id}/fee-structures`,
-    toPayload: ({ cts_trade_id, structure_code, structure_name, effective_from, effective_to, items }) => ({ cts_trade_id, structure_code, structure_name, effective_from, effective_to: effective_to || null, items: items.map(item => ({ fee_head_id: Number(item.fee_head_id), amount: Number(item.amount).toFixed(2) })) }),
-    columns: ['trade_name', 'structure_code', 'structure_name', 'version_no', 'effective_from', 'effective_to', 'total_amount', 'status'],
+    toPayload: ({ trade_category, session_year, items }) => ({ trade_category, session_year: Number(session_year), items: items.map(item => ({ fee_head_id: Number(item.fee_head_id), amount: Number(item.amount).toFixed(2) })) }),
+    columns: ['applies_to', 'session_year', 'version_no', 'total_amount', 'fee_basis', 'status'], columnLabels: { session_year: 'Session', total_amount: 'Fee', fee_basis: 'Fee is for' },
     rowActions: [
-      { label: 'Fee items', icon: 'pi pi-list', detailsEndpoint: (row, id) => `/api/institutes/${id}/fee-structures`, detailSummaryTitle: 'Fee structure', detailsTransform: (rows, row) => { const s = rows.find(item => item.id === row.id) || row; return { account: { trade_name: s.trade_name, structure_code: s.structure_code, version_no: s.version_no, effective_from: s.effective_from, effective_to: s.effective_to, status: s.status, total_amount: s.total_amount }, fee_items: (s.fee_items || []).map(({ head_name, head_code, amount }) => ({ head_name, head_code, amount })) } } },
-      { label: 'Edit draft', icon: 'pi pi-pencil', permission: 'fees.manage', when: row => row.status === 'DRAFT', openForm: row => ({ structure_id: row.id, cts_trade_id: row.cts_trade_id, structure_code: row.structure_code, structure_name: row.structure_name, effective_from: row.effective_from, effective_to: row.effective_to || '', items: (row.fee_items || []).map(item => ({ fee_head_id: item.fee_head_id, amount: Number(item.amount) })) }) },
+      { label: 'Fee items', icon: 'pi pi-list', detailsEndpoint: (row, id) => `/api/institutes/${id}/fee-structures`, detailSummaryTitle: 'Fee structure', detailsTransform: (rows, row) => {
+        const s = rows.find(item => item.id === row.id) || row
+        const scope = s.session_year ? { session_year: s.session_year } : { effective_from: s.effective_from, effective_to: s.effective_to, total_amount: s.total_amount }
+        return { account: { applies_to: s.applies_to, structure_code: s.structure_code, status: s.status, ...scope }, fee_items: (s.fee_items || []).map(({ head_name, head_code, amount }) => ({ head_name, head_code, amount })) }
+      } },
+      { label: `Next session (+${YEARLY_INCREASE}%)`, icon: 'pi pi-arrow-up-right', permission: 'fees.manage', when: row => row.next_session_open && row.status !== 'DRAFT', openForm: row => ({ trade_category: row.trade_category, session_year: row.session_year + 1, items: nextSessionItems(row) }) },
+      { label: 'Edit draft', icon: 'pi pi-pencil', permission: 'fees.manage', when: row => row.status === 'DRAFT' && Boolean(row.session_year), openForm: row => ({ structure_id: row.id, trade_category: row.trade_category, session_year: row.session_year, items: (row.fee_items || []).map(item => ({ fee_head_id: item.fee_head_id, amount: Number(item.amount) })) }) },
       { label: 'Delete draft', icon: 'pi pi-trash', danger: true, permission: 'fees.manage', when: row => row.status === 'DRAFT', confirm: row => `Delete the draft "${row.structure_name}" (version ${row.version_no})? This cannot be undone.`, endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/delete` },
-      { label: 'Activate', permission: 'fees.approve', icon: 'pi pi-check', when: row => row.status === 'DRAFT', endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/activate` },
-      { label: 'Withdraw activation', permission: 'fees.approve', icon: 'pi pi-undo', when: row => row.status === 'ACTIVE' && row.not_yet_effective, confirm: row => `Withdraw the future activation of "${row.structure_name}" (from ${row.effective_from})? It becomes a draft again and stops being scheduled.`, endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/withdraw` },
+      { label: 'Activate', permission: 'fees.approve', icon: 'pi pi-check', when: row => row.status === 'DRAFT' && Boolean(row.session_year), endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/activate` },
+      { label: 'Withdraw activation', permission: 'fees.approve', icon: 'pi pi-undo', when: row => row.status === 'ACTIVE' && row.not_yet_effective, confirm: row => `Withdraw the activation of "${row.structure_name}"? The session has not started, so it becomes a draft again.`, endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/withdraw` },
     ],
     fields: [
       { ...text('structure_id', 'Fee structure'), hidden: true },
-      { ...field('cts_trade_id', 'CTS trade', 'select', true, [], 'Only trades of this institute are listed. If a trade is missing, add its trade unit and confirm the affiliation first (Trade Unit page).', false, { endpoint: id => id ? `/api/master/cts-trades?institute_id=${id}&scope=institute` : null, none: 'Add a trade unit and confirm its affiliation first', label: row => `${row.trade_name} - ${row.dgt_trade_code}` }), hidden: values => Boolean(values.structure_id) },
-      text('structure_code', 'Structure code', true),
-      text('structure_name', 'Structure name', true),
-      { ...date('effective_from', 'Effective from', true), hint: "A future date can be activated now: the structure applies to admissions from this date. A fee account charges the structure in force on the trainee's admission date, so earlier admissions keep the earlier structure." },
-      date('effective_to', 'Effective to'),
-      field('items', 'Fee heads and amounts', 'feeItems', true, [], 'Add each active fee head once with its amount. Inactive heads are listed only through the draft until they are replaced.', false, { endpoint: id => id ? `/api/institutes/${id}/fee-heads` : null, none: 'Add a fee head first', filter: row => row.status === 'ACTIVE', label: row => row.head_name }),
+      { ...select('trade_category', 'Trade category', [{ label: 'Engineering', value: 'ENGINEERING' }, { label: 'Non-Engineering', value: 'NON_ENGINEERING' }]), hint: 'As in the DGT trade list: Electrician, Fitter and Mechanic Diesel are Engineering.', hidden: values => Boolean(values.structure_id) },
+      { ...select('session_year', 'Academic session', sessionYears), hidden: values => Boolean(values.structure_id) },
+      field('items', 'Fee heads and amounts for one year', 'feeItems', true, [], 'Enter the amount of one year. Add each fee head once.', false, { endpoint: id => id ? `/api/institutes/${id}/fee-heads` : null, none: 'Add a fee head first', filter: row => row.status === 'ACTIVE', label: row => row.head_name }),
     ],
   },
 
-  {id:'accounts',serverPaging:true,pinFirstColumn:true,writePermission:'fees.sensitive',createLabel:'Open fee account',formTitle:'Open fee account',emptyHint:'Open a fee account for each enrolled trainee to raise the initial charges.',columns:['full_name','application_number','batch_code','balance','next_due_date','account_status'],label:'Student accounts & charges',title:'Fee account and initial charges',description:'Choose an approved enrollment. The trade’s fee structure in force on the admission date is applied and its charges are added to the account.',endpoint:id=>id?`/api/institutes/${id}/fee-accounts`:null,rowActions:[
+  {id:'accounts',serverPaging:true,pinFirstColumn:true,writePermission:'fees.sensitive',createLabel:'Open fee account',formTitle:'Open fee account',emptyHint:'Open a fee account for each enrolled trainee to raise the initial charges.',columns:['full_name','application_number','batch_code','balance','next_due_date','account_status'],label:'Student accounts & charges',title:'Fee account and initial charges',description:'Choose an approved enrollment. The fee of the trade’s category and session is applied and its charges are added to the account.',endpoint:id=>id?`/api/institutes/${id}/fee-accounts`:null,rowActions:[
     // Collections, due dates and reopening work on this same account list; their forms open for the chosen row.
     // A settled account takes no due date (server: DUE_DATE_BALANCE_MISMATCH); one left on it can still be cleared.
     {label:'Record payment',icon:'pi pi-wallet',permission:'fees.manage',section:'payments',when:row=>row.account_status==='OPEN'&&Number(row.balance)>0,openForm:row=>({student_fee_account_id:Number(row.id)})},
@@ -145,10 +155,13 @@ const definition={
       <Button v-if="can('fees.manage')" label="Fee reminder" icon="pi pi-envelope" severity="secondary" @click="reminding = true" />
       <FeeReminderDialog v-model:visible="reminding" />
     </template>
+    <template #list-extra="{ section, records }">
+      <FeeSessionTables v-if="section.id === 'structures'" :structures="records" />
+    </template>
     <template #form-context="{ section, references, loading }">
       <div v-if="section.id === 'accounts' && !loading" class="surface-100 border-round p-3 mb-3" role="status">
         <p v-if="!(references.enrollment_id || []).length" class="mt-0">Type the trainee's name, SRN or mobile in Enrollment to find an active enrollment without a fee account. If none appears, approve the admission first.</p>
-        <p class="mt-0">The trade's fee structure in force on the admission date is applied. If none is active, the account cannot be opened. <RouterLink to="/app/fees?tab=structures">Open fee structures</RouterLink></p>
+        <p class="mt-0">The fee of the trade's category and session is applied. If there is none, the account cannot be opened. <RouterLink to="/app/fees?tab=structures">Open fee structures</RouterLink></p>
         <p class="mb-0">SIDH verification and PRN are recorded separately; they do not block opening the fee account.</p>
       </div>
     </template>

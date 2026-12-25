@@ -815,6 +815,7 @@ async function submitActionDueDate() {
             <span v-if="previewMode || !endpoint">Local preview: changes are not saved</span>
           </div>
           <Menu ref="actionMenu" :model="actionMenuItems" popup />
+          <slot name="list-extra" :section="section" :records="filteredRecords" />
         </div>
       </template>
     </Card>

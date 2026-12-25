@@ -51,7 +51,9 @@ final class FeeReadApi extends ApiModule
              JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id
              JOIN batches b ON b.id=ad.batch_id AND b.institute_id=ad.institute_id
              JOIN fee_structures fs ON fs.id=a.fee_structure_id AND fs.institute_id=a.institute_id
-             JOIN cts_trades t ON t.id=fs.cts_trade_id
+             JOIN itsu_register g ON g.id=b.itsu_register_id AND g.institute_id=b.institute_id
+             JOIN trade_units u ON u.id=g.trade_unit_id AND u.institute_id=g.institute_id
+             JOIN cts_trades t ON t.id=u.cts_trade_id
              WHERE a.institute_id=? AND a.id=?'
         );
         $account->execute([$instituteId,$accountId]);
@@ -59,7 +61,7 @@ final class FeeReadApi extends ApiModule
         if(!$row)ApiResponse::error('FEE_ACCOUNT_NOT_FOUND','Fee account was not found.',404);
 
         $queries=[
-            'charges'=>['SELECT c.id,c.fee_head_id,h.head_name,c.description,c.amount,c.charged_at,
+            'charges'=>['SELECT c.id,c.fee_head_id,COALESCE(c.description,h.head_name) AS head_name,c.description,c.amount,c.charged_at,
                                COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id AND p.status=\'POSTED\'),0) AS paid_amount,
                                COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id AND w.status=\'APPROVED\'),0) AS waived_amount
                                ,COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted_amount
@@ -243,7 +245,7 @@ final class FeeReadApi extends ApiModule
         $items=[];
         if($ids!==[]){
             $stmt=$this->db->prepare(
-                'SELECT pa.fee_payment_id,h.head_code,h.head_name,pa.allocated_amount AS amount
+                'SELECT pa.fee_payment_id,h.head_code,COALESCE(c.description,h.head_name) AS head_name,pa.allocated_amount AS amount
                  FROM fee_payment_allocations pa
                  JOIN student_fee_charges c ON c.id=pa.student_fee_charge_id AND c.institute_id=pa.institute_id
                  JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id

@@ -737,9 +737,10 @@ async function testAdmissionFlow() {
     if (h.status === 201) feeHeadIds.push(h.data.id);
   }
   if (feeHeadIds.length === 2) {
+    const feeTrades = (await req(`/api/master/cts-trades?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } })).data.data;
+    const flowCategory = feeTrades.find(t => t.id === batch.cts_trade_id).trade_category;
     const fs = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures`, {
-      cts_trade_id: batch.cts_trade_id, structure_code: 'FS-FLOW', structure_name: 'Flow trade structure',
-      effective_from: '2026-01-01', items: feeHeadIds.map(id => ({ fee_head_id: id, amount: '1000.00' }))
+      trade_category: flowCategory, session_year: batch.dgt_session, items: feeHeadIds.map(id => ({ fee_head_id: id, amount: '1000.00' }))
     });
     assertStatus(fs, 201, 'Fee structure for the admission trade (setup)');
     if (fs.status === 201) {
@@ -1658,8 +1659,7 @@ async function testFees() {
   const trades = await req(`/api/master/cts-trades?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
   const trade = trades.data.data[0];
   const struct = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures`, {
-    cts_trade_id: trade.id, structure_code: 'FS-001', structure_name: 'Test Structure',
-    effective_from: '2026-01-01', items: [{ fee_head_id: 1, amount: '1000.00' }, { fee_head_id: 2, amount: '1000.00' }]
+    trade_category: trade.trade_category, session_year: 2026, items: [{ fee_head_id: 1, amount: '1000.00' }, { fee_head_id: 2, amount: '1000.00' }]
   });
   if (struct.status === 409) { log('Fee structure', true, 'Already exists'); }
   else { assertStatus(struct, 201, 'Create fee structure DRAFT'); }
@@ -1671,6 +1671,18 @@ async function testFees() {
   } else {
     assertStatus(activate, 200, 'Activate fee structure');
   }
+  const makeStructure = (body) => withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures`, body);
+  const oneHead = [{ fee_head_id: 1, amount: '900.00' }];
+  assertStatus(await makeStructure({ cts_trade_id: trade.id, structure_code: 'OLD', structure_name: 'Old', effective_from: '2026-01-01', items: oneHead }), 422,
+    'A trade-wise fee structure is refused');
+  const listStructures = async () => (await req(`/api/institutes/${instituteId}/fee-structures`, { headers: { Cookie: principalSession.cookie } })).data.data;
+  const activeNow = (await listStructures()).find(row => row.trade_category === trade.trade_category && row.status === 'ACTIVE');
+  const older = await makeStructure({ trade_category: trade.trade_category, session_year: 2024, items: oneHead });
+  assertStatus(older, 201, 'Create the fee of an earlier session');
+  const olderActive = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-structures/${older.data?.id}/activate`, {});
+  assert(olderActive.status === 200 && olderActive.data?.status === 'INACTIVE', 'An earlier session is activated without becoming the Active one', JSON.stringify(olderActive.data));
+  const afterOlder = await listStructures();
+  assert(Boolean(activeNow) && afterOlder.find(row => row.id === activeNow.id)?.status === 'ACTIVE', 'The latest session stays Active');
 
   // Use the newest open fee account with an outstanding balance so seeded, partially-paid
   // charges from earlier runs do not break the allocation.

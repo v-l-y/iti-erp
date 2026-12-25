@@ -19,6 +19,8 @@ CREATE TABLE cts_trades (
 
     duration_months SMALLINT UNSIGNED NOT NULL,
     unit_strength SMALLINT UNSIGNED NOT NULL,
+    -- "Trade Type" of the DGT CTS trade list; the fee structure is set for this category.
+    trade_category ENUM('ENGINEERING','NON_ENGINEERING') NULL,
     -- DGT curriculum "Entry Qualification" and "Minimum Age" for this trade, recorded with
     -- global-master.php trade entry. Admissions are refused until the required values are present.
     -- entry_qualification: the syllabus wording (required); entry_subjects: the syllabus subject
@@ -1332,6 +1334,9 @@ CREATE TABLE fee_heads (
     head_code VARCHAR(40) NOT NULL,
     head_name VARCHAR(150) NOT NULL,
     description VARCHAR(500) NULL,
+    -- TRAINING: every year, with DGT's yearly increase, in part for a course shorter than a year. EVERY_YEAR: every year
+    -- in full (examination fees). FIRST_YEAR: once, in the first year (admission fee).
+    charge_basis ENUM('TRAINING','EVERY_YEAR','FIRST_YEAR') NOT NULL DEFAULT 'EVERY_YEAR',
     status ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -1346,7 +1351,11 @@ CREATE TABLE fee_heads (
 CREATE TABLE fee_structures (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
-    cts_trade_id BIGINT UNSIGNED NOT NULL,
+    -- A structure is for a trade category and session, with amounts for one year of training.
+    -- Older structures are for one trade, with amounts for the whole course; they are kept as history.
+    cts_trade_id BIGINT UNSIGNED NULL,
+    trade_category ENUM('ENGINEERING','NON_ENGINEERING') NULL,
+    session_year SMALLINT UNSIGNED NULL,
     structure_code VARCHAR(50) NOT NULL,
     structure_name VARCHAR(150) NOT NULL,
     version_no SMALLINT UNSIGNED NOT NULL,
@@ -1357,6 +1366,8 @@ CREATE TABLE fee_structures (
     -- NULLs for DRAFT/INACTIVE permit multiple historical versions.
     active_trade_id BIGINT UNSIGNED GENERATED ALWAYS AS
         (CASE WHEN status = 'ACTIVE' THEN cts_trade_id ELSE NULL END) STORED,
+    active_category VARCHAR(20) GENERATED ALWAYS AS
+        (CASE WHEN status = 'ACTIVE' THEN trade_category ELSE NULL END) STORED,
     -- User FK deferred until the users table is defined in the ERP baseline.
     created_by BIGINT UNSIGNED NULL,
     activated_by BIGINT UNSIGNED NULL,
@@ -1367,6 +1378,8 @@ CREATE TABLE fee_structures (
     UNIQUE KEY uq_fee_structure_version (institute_id, structure_code, version_no),
     UNIQUE KEY uq_fee_structure_trade_version (institute_id, cts_trade_id, version_no),
     UNIQUE KEY uq_fee_structure_active_trade (institute_id, active_trade_id),
+    UNIQUE KEY uq_fee_structure_category_version (institute_id, trade_category, session_year, version_no),
+    UNIQUE KEY uq_fee_structure_active_category (institute_id, active_category),
     UNIQUE KEY uq_fee_structure_tenant (institute_id, id),
     KEY idx_fee_structure_trade_status (institute_id, cts_trade_id, status),
     CONSTRAINT fk_fee_structure_institute FOREIGN KEY (institute_id)
@@ -1374,6 +1387,9 @@ CREATE TABLE fee_structures (
     CONSTRAINT fk_fee_structure_trade FOREIGN KEY (cts_trade_id)
         REFERENCES cts_trades(id) ON DELETE RESTRICT,
     CONSTRAINT chk_fee_structure_version CHECK (version_no > 0),
+    CONSTRAINT chk_fee_structure_scope CHECK
+        ((cts_trade_id IS NOT NULL AND trade_category IS NULL AND session_year IS NULL)
+         OR (cts_trade_id IS NULL AND trade_category IS NOT NULL AND session_year IS NOT NULL)),
     CONSTRAINT chk_fee_structure_dates CHECK
         (effective_to IS NULL OR effective_to >= effective_from),
     CONSTRAINT chk_fee_structure_activation CHECK

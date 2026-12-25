@@ -12,6 +12,7 @@ final class GlobalMasterCommand
     php backend/bin/global-master.php <kind> update <id> <fields>
     php backend/bin/global-master.php <kind> status <id> <status>
     php backend/bin/global-master.php trade entry <id> <8TH|10TH|12TH> <ANY|SCIENCE_MATHEMATICS> <minimum-age> <maximum-age|-> "<entry qualification text>" ["<subject condition text>"]
+    php backend/bin/global-master.php trade category <id> <ENGINEERING|NON_ENGINEERING>   (Trade Type in the DGT CTS trade list; the fee follows it)
 
     trade fields: "Trade name" DGT-code duration-months unit-strength [trade-code]
     Entry rules come from the trade's DGT curriculum ("Entry Qualification", "Minimum Age"):
@@ -38,8 +39,8 @@ final class GlobalMasterCommand
         if ($kind === 'year') {
             throw new InvalidArgumentException('Academic Year Master is retired. Use php backend/bin/academic-intake.php.');
         }
-        if (!$table || !in_array($action, ['list', 'create', 'update', 'status', 'entry'], true)
-            || ($action === 'entry' && $kind !== 'trade')) {
+        if (!$table || !in_array($action, ['list', 'create', 'update', 'status', 'entry', 'category'], true)
+            || (in_array($action, ['entry', 'category'], true) && $kind !== 'trade')) {
             throw new InvalidArgumentException(self::USAGE);
         }
         $db = Database::connection();
@@ -72,6 +73,11 @@ final class GlobalMasterCommand
                 $rules = $this->entryRules($args);
                 $set = implode(' = ?, ', array_keys($rules)) . ' = ?';
                 $db->prepare("UPDATE cts_trades SET $set WHERE id = ?")->execute([...array_values($rules), $id]);
+            } elseif ($action === 'category') {
+                if (count($args) !== 1 || !in_array($args[0], ['ENGINEERING', 'NON_ENGINEERING'], true)) {
+                    throw new InvalidArgumentException('Choose ENGINEERING or NON_ENGINEERING.');
+                }
+                $db->prepare('UPDATE cts_trades SET trade_category = ? WHERE id = ?')->execute([$args[0], $id]);
             } elseif ($action === 'status') {
                 $allowed = ['ACTIVE', 'INACTIVE'];
                 if (count($args) !== 1 || !in_array($args[0], $allowed, true)) {

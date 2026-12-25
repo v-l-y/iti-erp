@@ -289,6 +289,7 @@ jobs:
         run: |
           php backend/tests/admission-review-db-tests.php
           php backend/tests/fee-reminder-db-tests.php
+          php backend/tests/category-fee-db-tests.php
 
       - name: Cleanup servers
         if: always()

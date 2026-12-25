@@ -9,16 +9,16 @@ INSERT IGNORE INTO roles (code, name, status) VALUES
 ('STUDENT', 'Student', 'ACTIVE');
 
 -- CTS Trades (minimal set for testing)
-INSERT IGNORE INTO cts_trades (trade_name, dgt_trade_code, trade_code, duration_months, unit_strength,
+INSERT IGNORE INTO cts_trades (trade_name, dgt_trade_code, trade_code, duration_months, unit_strength, trade_category,
     entry_qualification, entry_subjects, minimum_age_years, maximum_age_years,
     entry_qualification_level, entry_subject_rule, status) VALUES
-('Electrician', 'DGT/1001', '1001', 24, 20,
+('Electrician', 'DGT/1001', '1001', 24, 20, 'ENGINEERING',
  '10th class examination passed with Science and Mathematics', 'Science and Mathematics', 14, NULL,
  '10TH', 'SCIENCE_MATHEMATICS', 'ACTIVE'),
-('Fitter', 'DGT/1002', '1002', 24, 20,
+('Fitter', 'DGT/1002', '1002', 24, 20, 'ENGINEERING',
  '10th class examination passed with Science and Mathematics', 'Science and Mathematics', 14, NULL,
  '10TH', 'SCIENCE_MATHEMATICS', 'ACTIVE'),
-('Data Entry Operator', 'DGT/2015', '2015', 6, 24,
+('Data Entry Operator', 'DGT/2015', '2015', 6, 24, 'NON_ENGINEERING',
  '10th class examination passed', NULL, 14, NULL,
  '10TH', 'ANY', 'ACTIVE');
 
