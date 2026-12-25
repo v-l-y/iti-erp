@@ -1,5 +1,5 @@
 import { codeLabel, sessionLabel } from './labels'
-import { sessionTable } from './feeSessionTable'
+import { CATEGORY_LABELS, sessionTable } from './feeSessionTable'
 import { formatIst, rupee } from './datetime'
 import { esc, openPrintTab } from './feeReceiptPrint'
 
@@ -110,6 +110,9 @@ export function feeStatementHtml(d, institute, printedBy) {
 }
 const CORRECTION = { WAIVER: 'Waiver', DEBIT: 'Adjustment: charge added', CREDIT: 'Adjustment: charge reduced', REFUND: 'Refund paid', REVERSAL: 'Payment reversed' }
 
+/** A trade's length as "2 years (24 months)"; a course that is not whole years only in months. */
+const durationText = months => !months ? '-' : months % 12 ? `${months} months` : `${months / 12} year${months === 12 ? '' : 's'} (${months} months)`
+
 /** A trade's fee for an academic session, year by year, for the fee board that Bihar's DET asks private ITIs to show
     with the institute's name, the Principal's or Director's signature and the office phone (letter 2970, 24 October 2024). */
 export function feeChartHtml(structure, institute, printedBy) {
@@ -117,6 +120,8 @@ export function feeChartHtml(structure, institute, printedBy) {
   const cells = amounts => amounts.map(amount => `<td class="n">${amount === null ? '-' : esc(rupee(amount))}</td>`).join('')
   const rows = chart.rows.map(row => `<tr><td>${esc(row.name)}${row.steps.map(step => `<br><small>${esc(step.label)}: ${esc(rupee(step.amount))}</small>`).join('')}</td>${cells(row.amounts)}</tr>`).join('')
   return page(`Fee Structure, Academic Session ${sessionLabel(structure.session_year)}`, `${chart.title}${structure.status === 'DRAFT' ? ' (DRAFT)' : ''}`, institute, printedBy, `
+  <table><tr>${[['Trade category', CATEGORY_LABELS[structure.trade_category] || '-'], ['Trade duration', durationText(Number(structure.duration_months))]]
+    .map(([label, value]) => `<th style="width:20%">${esc(label)}</th><td style="width:30%">${esc(value)}</td>`).join('')}</tr></table>
   <table><thead><tr><th>Particulars</th>${chart.years.map(year => `<th class="n">${esc(year)}</th>`).join('')}</tr></thead><tbody>${rows}
   <tr class="total"><td>Total</td>${cells(chart.totals)}</tr></tbody></table>
   <p>Whole course: <strong>${esc(rupee(chart.course))}</strong></p>
