@@ -33,7 +33,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `NOT_FOUND` | 404 | No route or handler matched |
 | `METHOD_NOT_ALLOWED` | 405 | Method not accepted; `Allow` header lists allowed methods |
 | `DATA_CONFLICT` | 409 | Database constraint conflicts with existing data |
-| `PAYLOAD_TOO_LARGE` | 413 | Body exceeds 1 MB |
+| `PAYLOAD_TOO_LARGE` | 413 | Body exceeds 2 MB |
 | `VALIDATION_FAILED` | 422 | Request shape or route-specific field rules failed |
 | `LOGIN_RATE_LIMITED` | 429 | Login attempt limit reached |
 | `LOGIN_BUSY` | 429 | Too many sign-ins from the same connection or account are waiting; the password was not checked and no attempt is counted |

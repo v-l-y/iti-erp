@@ -78,9 +78,14 @@ function fileColumn(item, inCard) {
     note: NOTES[item.name] || [shownWhen(item), typeof item.hint === 'string' ? item.hint : ''].filter(Boolean).join(' '),
   }
 }
+/** Whether the form asks for this column with these answers. */
+const asked = (column, values) => {
+  const card = values.qualifications[0]
+  return column.inCard ? !column.item.when || column.item.when(card, values) : !isHidden(column.item, values)
+}
 const starting = (column, batch) => {
   const { values } = formFor(batch)
-  return textOf(column.item, column.inCard ? values.qualifications[0][column.key] : values[column.key])
+  return asked(column, values) ? textOf(column.item, column.inCard ? values.qualifications[0][column.key] : values[column.key]) : ''
 }
 // Any batch will do to learn which columns the form fills in by itself.
 const SAMPLE = { id: 1, dgt_session: 2026, entry_qualification_level: '10TH', entry_subject_rule: 'SCIENCE_MATHEMATICS' }
@@ -148,11 +153,13 @@ export function submitRow(row, batches) {
   }
   if (problems.length) return { error: `${problems.join('; ')}.` }
   values.bank_account_confirm = values.bank_account_number
+  // A level written in the file is the staff's own choice, also when it equals the form's starting level.
+  if (row.highest_qualification) values.highest_from_cards = ''
   Object.assign(values, section.deriveValues(values, references))
 
   // The form does not ask for these, so nothing could be typed there; in a file they would be lost without a word.
-  const asked = column => (column.inCard ? !column.item.when || column.item.when(card, values) : !isHidden(column.item, values))
-  problems.push(...given.filter(column => !asked(column)).map(column => `${column.header}: clear this cell, the form does not ask for it with this trainee's other answers.`))
+  // A cell left as the template filled it in was not typed by anyone.
+  problems.push(...given.filter(column => !asked(column, values) && row[column.key] !== column.fill?.(batch)).map(column => `${column.header}: clear this cell, the form does not ask for it with this trainee's other answers.`))
   for (const [name, message] of Object.entries(formErrors(section, values, references))) {
     const header = ALL_COLUMNS.find(column => column.key === name)?.header
     problems.push(message === 'This field is required' ? `${header} is blank.` : header ? `${header}: ${message}` : message.replace(/^Qualification #1(?: \([^)]*\))?: /, ''))

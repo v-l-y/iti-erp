@@ -59,7 +59,7 @@ HTTP request -> public/index.php -> ApiKernel -> ApiRouter -> ApiMiddleware
 
 - `backend/routes/api.php` maps URL paths to controllers; controllers dispatch to module handlers.
 - Request paths are taken from the URL path, without the query string. IDs in institute paths must be positive decimal integers.
-- API request bodies are expected to be JSON objects. An empty body is treated as an empty object; malformed JSON, JSON scalars and JSON lists are rejected before module dispatch. Request bodies are limited to 1 MB and module payloads pass shared structure validation before route-specific field and business rules.
+- API request bodies are expected to be JSON objects. An empty body is treated as an empty object; malformed JSON, JSON scalars and JSON lists are rejected before module dispatch. Request bodies are limited to 2 MB and module payloads pass shared structure validation before route-specific field and business rules.
 - Responses use JSON with `Content-Type: application/json; charset=utf-8` and `Cache-Control: no-store`.
 - The API uses PDO with exception mode, associative fetches and native prepared statements.
 - The backend is the authority for validation, permissions and institute boundaries. Frontend state is not authorization.
@@ -97,7 +97,7 @@ Shared error codes used by the kernel/helpers (the full catalogue, including mod
 | 403 | `CSRF_FAILED` | CSRF token is missing or invalid |
 | 404 | `NOT_FOUND` | No route or handler matched the request |
 | 409 | `DATA_CONFLICT` | A database constraint conflicts with existing data |
-| 413 | `PAYLOAD_TOO_LARGE` | Request body exceeds 1 MB |
+| 413 | `PAYLOAD_TOO_LARGE` | Request body exceeds 2 MB |
 | 422 | `VALIDATION_FAILED` | Request shape or route-specific field rules failed |
 | 429 | `LOGIN_RATE_LIMITED` | Login attempt limit was reached |
 | 429 | `LOGIN_BUSY` | The sign-in waited 15 seconds behind others from the same connection; the password was not checked |

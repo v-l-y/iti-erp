@@ -543,7 +543,7 @@ final class FeeApi extends ApiModule
             }
             if ($requestedStructure !== null && $requestedStructure !== $structureId) {
                 $pdo->rollBack();
-                ApiResponse::error('FEE_STRUCTURE_NOT_APPLICABLE', "Fee structure #{$structureId} applies: it was in force on the admission date.", 422);
+                ApiResponse::error('FEE_STRUCTURE_NOT_APPLICABLE', 'Another fee structure of this trade applies: the one in force on the admission date.', 422);
             }
             $status = $pdo->prepare('SELECT status FROM enrollments WHERE id = ? AND institute_id = ? FOR UPDATE');
             $status->execute([$enrollmentId, $instituteId]);
@@ -568,7 +568,7 @@ final class FeeApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id' => $accountId, 'message' => "Fee account #{$accountId} opened" . ($ended ? ' (recovery for an ended enrollment).' : '.')], 201);
+        ApiResponse::json(['id' => $accountId, 'message' => 'Fee account opened' . ($ended ? ' (recovery for an ended enrollment).' : '.')], 201);
     }
 
     public function feePayment(array $session, int $instituteId, int $accountId): never

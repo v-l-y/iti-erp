@@ -8,7 +8,8 @@
  */
 
 import { test, expect } from '@playwright/test';
-import { strToU8, zipSync } from 'fflate';
+import { readFileSync } from 'node:fs';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const API_BASE = process.env.API_BASE || 'http://127.0.0.1:8080';
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://127.0.0.1:5173';
@@ -474,6 +475,50 @@ test.describe('Bulk Operations', () => {
         aadhaar_not_available: false, highest_qualification: '10TH', nationality: 'Indian', marital_status: 'UNMARRIED', corr_same_as_permanent: true },
       qualifications: [{ qualification_level: '10TH', subject_basis: 'SCIENCE_MATHEMATICS', mathematics_passed: true, science_passed: true, board_university: 'BSEB', roll_number: '0123', passing_year: 2020, result_type: 'MARKS',
         total_marks: 500, obtained_marks: 300.5, subject_marks: [{ subject: 'Science', max_marks: 100, obtained_marks: 60 }, { subject: 'Mathematics', max_marks: 100, obtained_marks: 55 }] }] }]);
+  });
+
+  test('The downloaded template is accepted with its filled cells as they are', async ({ page }) => {
+    await loginAsPrincipal(page);
+    const batch = { id: 900000, batch_code: 'OPEN-BATCH', status: 'ACTIVE', trade_name: 'Fitter', unit_number: 1, shift_name: 'Shift 1', shift_number: 1, seat_capacity: 20, occupied_seats: 16,
+      affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', unit_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I',
+      dgt_session: 2026, dgt_session_code: '82026', entry_qualification_level: '10TH', entry_subject_rule: 'SCIENCE_MATHEMATICS', entry_qualification: '10th class examination passed', is_dst_affiliated: 0,
+      admission_start_date: '2020-01-01', admission_end_date: '2099-12-31', training_start_date: '2026-08-17' };
+    await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [batch] } }));
+    let sent = null;
+    await page.route('**/bulk/admissions/check', route => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: { data: { rows: sent.items.map(item => ({ row: item.row, error: null })) } } });
+    });
+    await page.goto('/app/bulk-operations');
+    const trainee = { 'Trainee Name': 'ASHA DEVI', 'Father Name': 'RAM', 'Mother Name': 'SITA', 'Date of Birth': '05/01/2005', Gender: 'Female', 'Mobile Number': '9801000001', 'Email ID': 'asha@test.local', 'UID / Aadhaar Number': '234123412346',
+      'Category (SIDH)': 'General', 'Board / University': 'BSEB', 'Roll Number': '0123', 'Passing year': '2020', 'Result Type': 'Marks', 'Total marks': '500', 'Obtained marks': '300', 'Science Marks (Obtained)': '60', 'Science Marks (Total)': '100',
+      'Mathematics Marks (Obtained)': '55', 'Mathematics Marks (Total)': '100', 'Mathematics (as on the marksheet)': 'Passed', 'Science (as on the marksheet)': 'Passed', 'Admission Date': '10/08/2026' };
+    const other = { ...trainee, Qualification: 'Other', 'Name of the qualification': 'Madhyama', Subjects: 'Equivalent qualification', 'Basis of equivalence': 'Board letter 12', 'Mathematics (as on the marksheet)': '', 'Science (as on the marksheet)': '', 'Science Marks (Obtained)': '', 'Science Marks (Total)': '', 'Mathematics Marks (Obtained)': '', 'Mathematics Marks (Total)': '' };
+    for (const allColumns of [false, true]) {
+      if (allColumns) await page.getByLabel(/^Also add the \d+ optional columns/).check();
+      await page.getByRole('checkbox', { name: /^Use / }).check();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download template' }).click()]);
+      const parts = unzipSync(new Uint8Array(readFileSync(await download.path())));
+      const sheet = 'xl/worksheets/sheet1.xml';
+      let xml = strFromU8(parts[sheet]);
+      const columns = Object.fromEntries([...xml.matchAll(/<c r="([A-Z]+)1"[^>]*><is><t>([^<]*)</g)].map(([, letters, heading]) => [heading.replace(/ \*$/, '').trim(), letters]));
+      const columnOf = name => columns[name] ?? Object.entries(columns).find(([heading]) => heading.startsWith(`${name} (`))?.[1];
+      [trainee, { ...other, 'Highest Qualification': '10th' }, { ...other, 'Highest Qualification': '12th' }, other].forEach((row, index) => {
+        for (const [name, value] of Object.entries(row)) {
+          expect(columnOf(name), name).toBeTruthy();
+          const cell = `${columnOf(name)}${index + 2}`;
+          xml = xml.replace(new RegExp(`<c r="${cell}"[^>]*?(?:/>|>.*?</c>)`), value ? `<c r="${cell}" t="inlineStr"><is><t>${value}</t></is></c>` : '');
+        }
+      });
+      parts[sheet] = strToU8(xml);
+      await page.setInputFiles('#old-admission-file', { name: 'filled.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(zipSync(parts)) });
+      await page.getByRole('button', { name: 'Upload', exact: true }).click();
+      await expect(page.getByText('3 correct')).toBeVisible();
+      await expect(page.getByText('1 stopped')).toBeVisible();
+      await expect(page.getByText('Highest Qualification is blank.')).toBeVisible();
+      expect(sent.items.map(item => [item.row, item.student.highest_qualification])).toEqual([[2, '10TH'], [3, '10TH'], [4, '12TH']]);
+      await page.reload();
+    }
   });
 
   test('Old admission file is read and checked before anything is saved', async ({ page }) => {

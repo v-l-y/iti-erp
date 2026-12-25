@@ -280,8 +280,8 @@ final class AdmissionReview extends ApiModule
             throw $error;
         }
         $message = match ($feeAccount['status'] ?? null) {
-            'OPENED' => "Admission approved. Provisional enrollment #{$feeAccount['enrollment_id']} created and fee account #{$feeAccount['id']} opened. SIDH verification and PRN are still required to confirm enrollment.",
-            'PENDING_STRUCTURE' => "Admission approved. Provisional enrollment #{$feeAccount['enrollment_id']} created. Fee account pending: fee structure required for this trade. SIDH verification and PRN are still required.",
+            'OPENED' => 'Admission approved. Provisional enrollment created and fee account opened. SIDH verification and PRN are still required to confirm enrollment.',
+            'PENDING_STRUCTURE' => 'Admission approved. Provisional enrollment created. Fee account pending: fee structure required for this trade. SIDH verification and PRN are still required.',
             default => null,
         };
         ApiResponse::json(['ok' => true, 'admission_status' => $decision]
