@@ -1356,6 +1356,8 @@ CREATE TABLE fee_structures (
     cts_trade_id BIGINT UNSIGNED NULL,
     trade_category ENUM('ENGINEERING','NON_ENGINEERING') NULL,
     session_year SMALLINT UNSIGNED NULL,
+    -- The State order that allows a training fee above DGT's normative fee.
+    state_order_reference VARCHAR(150) NULL,
     structure_code VARCHAR(50) NOT NULL,
     structure_name VARCHAR(150) NOT NULL,
     version_no SMALLINT UNSIGNED NOT NULL,

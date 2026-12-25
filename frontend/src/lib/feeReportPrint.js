@@ -1,4 +1,5 @@
-import { codeLabel } from './labels'
+import { codeLabel, sessionLabel } from './labels'
+import { sessionTable } from './feeSessionTable'
 import { formatIst, rupee } from './datetime'
 import { esc, openPrintTab } from './feeReceiptPrint'
 
@@ -109,5 +110,19 @@ export function feeStatementHtml(d, institute, printedBy) {
 }
 const CORRECTION = { WAIVER: 'Waiver', DEBIT: 'Adjustment: charge added', CREDIT: 'Adjustment: charge reduced', REFUND: 'Refund paid', REVERSAL: 'Payment reversed' }
 
+/** The fee of a category and academic session as a First Year / Second Year chart, for the fee board that Bihar's DET asks private ITIs to show
+    with the institute's name, the Principal's or Director's signature and the office phone (letter 2970, 24 October 2024). */
+export function feeChartHtml(structure, institute, printedBy) {
+  const chart = sessionTable(structure)
+  const rows = chart.rows.map(row => `<tr><td>${esc(row.name)}${row.steps.map(step => `<br><small>${esc(step.label)}: ${esc(rupee(step.amount))}</small>`).join('')}</td><td class="n">${esc(rupee(row.first))}</td><td class="n">${row.second === null ? '-' : esc(rupee(row.second))}</td></tr>`).join('')
+  return page(`Fee Structure, Academic Session ${sessionLabel(structure.session_year)}`, `${structure.applies_to}${structure.status === 'DRAFT' ? ' (DRAFT)' : ''}`, institute, printedBy, `
+  <table><thead><tr><th>Particulars</th><th class="n">First Year</th><th class="n">Second Year</th></tr></thead><tbody>${rows}
+  <tr class="total"><td>Total</td><td class="n">${esc(rupee(chart.first))}</td><td class="n">${esc(rupee(chart.second))}</td></tr></tbody></table>
+  <p>Two-year trade, whole course: <strong>${esc(rupee(chart.course))}</strong>. One-year trade: <strong>${esc(rupee(chart.first))}</strong>. For a course shorter than a year, the training fee is charged in proportion to its months.</p>
+  ${chart.norm && chart.training <= chart.norm ? '<p>Training fee within the normative fee of DGT letter DGE&amp;T-19/19/2012-CD (Pt), 6 April 2022.</p>' : ''}${structure.state_order_reference ? `<p>State order: ${esc(structure.state_order_reference)}</p>` : ''}
+  <p>Office phone: <strong>${esc(institute?.contact_number || '____________________')}</strong></p>
+  <div class="sign"><div>Date</div><div>Principal / Director</div></div>`)
+}
+export const printFeeChart = (...values) => openPrintTab(feeChartHtml(...values))
 export const printFeeReport = (...values) => openPrintTab(feeReportHtml(...values))
 export const printFeeStatement = (...values) => openPrintTab(feeStatementHtml(...values))

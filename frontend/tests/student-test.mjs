@@ -320,7 +320,7 @@ async function runFullFlow() {
 
   // This suite can run on its own fresh disposable database; set up a trade fee structure before the late account opening.
   const feeHead = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, {
-    head_code: 'TUITION', head_name: 'Tuition Fee', description: 'Tuition for student portal test'
+    head_code: 'TUITION', head_name: 'Tuition Fee', description: 'Tuition for student portal test', charge_basis: 'TRAINING'
   });
   if (![201, 409].includes(feeHead.status)) log('Create fee head for student test', false, `got ${feeHead.status} ${JSON.stringify(feeHead.data)}`);
   const feeHeads = (await req(`/api/institutes/${instituteId}/fee-heads`, { headers: { Cookie: principalSession.cookie } })).data?.data || [];

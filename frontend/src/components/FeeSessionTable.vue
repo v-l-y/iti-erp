@@ -47,5 +47,11 @@ const table = computed(() => ({ ...props.structure, ...sessionTable(props.struct
         </tfoot>
       </table>
     </div>
+    <p v-if="table.norm" class="text-sm mt-2 mb-0">
+      <i :class="table.training > table.norm ? 'pi pi-exclamation-triangle' : 'pi pi-check-circle'" aria-hidden="true"></i>
+      <template v-if="table.training > table.norm"> Training fee is above DGT's limit of {{ rupee(table.norm) }} a year. State order: {{ table.state_order_reference }}.</template>
+      <template v-else> Training fee is within DGT's limit of {{ rupee(table.norm) }} a year.</template>
+      <span class="text-color-secondary"> DGT letter DGE&amp;T-19/19/2012-CD (Pt), 6 April 2022. Exam fees are as DGT sets them from time to time.</span>
+    </p>
   </section>
 </template>

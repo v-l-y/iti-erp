@@ -733,7 +733,7 @@ async function testAdmissionFlow() {
   // on a fresh database too. (Heads: Principal; structure: Administrator with fees.manage.)
   const feeHeadIds = [];
   for (const [code, name] of [['TUITION', 'Tuition Fee'], ['CAUTION', 'Caution Money']]) {
-    const h = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, { head_code: code, head_name: name, description: name });
+    const h = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, { head_code: code, head_name: name, description: name, charge_basis: code === 'TUITION' ? 'TRAINING' : 'EVERY_YEAR' });
     if (h.status === 201) feeHeadIds.push(h.data.id);
   }
   if (feeHeadIds.length === 2) {
@@ -1632,7 +1632,7 @@ async function testFees() {
   console.log('\n=== FEES WORKFLOW ===');
   // Fee heads (fees.sensitive)
   const head = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, {
-    head_code: 'TUITION', head_name: 'Tuition Fee', description: 'Monthly tuition'
+    head_code: 'TUITION', head_name: 'Tuition Fee', description: 'Monthly tuition', charge_basis: 'TRAINING'
   });
   if (head.status === 409) { log('Fee head', true, 'Already exists'); }
   else { assertStatus(head, 201, 'Create fee head'); }
@@ -1677,6 +1677,18 @@ async function testFees() {
     'A trade-wise fee structure is refused');
   const listStructures = async () => (await req(`/api/institutes/${instituteId}/fee-structures`, { headers: { Cookie: principalSession.cookie } })).data.data;
   const activeNow = (await listStructures()).find(row => row.trade_category === trade.trade_category && row.status === 'ACTIVE');
+  const norm2025 = trade.trade_category === 'ENGINEERING' ? 28665 : 23373;
+  assertStatus(await makeStructure({ trade_category: trade.trade_category, session_year: 2025, items: [{ fee_head_id: 2, amount: '900.00' }] }), 422, 'A structure without a training fee is refused');
+  const above = [{ fee_head_id: 1, amount: `${norm2025 + 1}.00` }];
+  const refused = await makeStructure({ trade_category: trade.trade_category, session_year: 2025, items: above });
+  assert(refused.status === 422 && /normative fee/.test(refused.data?.error?.message), 'A training fee above the DGT norm is refused without a State order', JSON.stringify(refused.data));
+  const allowed = await makeStructure({ trade_category: trade.trade_category, session_year: 2025, state_order_reference: 'Test order 1/2025', items: above });
+  assertStatus(allowed, 201, 'A State order allows a higher training fee');
+  const editDraft = body => withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures/${allowed.data?.id}/update`, body);
+  assertStatus(await editDraft({ items: above }), 422, 'Editing cannot drop the State order and keep the higher fee');
+  assertStatus(await editDraft({ items: [{ fee_head_id: 1, amount: `${norm2025}.00` }] }), 200, 'The DGT norm itself needs no State order');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures/${allowed.data?.id}/delete`, {}), 200, 'Delete that draft');
+  assertStatus(await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads/1/update`, { head_code: 'TUITION', head_name: 'Tuition Fee', charge_basis: 'EVERY_YEAR' }), 409, 'How a used fee head is charged cannot change');
   const older = await makeStructure({ trade_category: trade.trade_category, session_year: 2024, items: oneHead });
   assertStatus(older, 201, 'Create the fee of an earlier session');
   const olderActive = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-structures/${older.data?.id}/activate`, {});

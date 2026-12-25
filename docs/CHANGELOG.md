@@ -11,7 +11,11 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - The session of the trainee's batch decides the fee, not the admission date. Only the latest session is Active; earlier ones still apply to their own session. A new session without a fee structure is not charged an old rate: the account waits until the fee is added.
 - Trade-wise fee structures, and the accounts opened from them, stay as they are. An admission date can be changed when the fee stays the same on both dates.
 - Each trade has a category from the DGT trade list: `php backend/bin/global-master.php trade category <id> <ENGINEERING|NON_ENGINEERING>`.
-- **Database:** migrations 0016 to 0019.
+- **DGT limit:** the training fee may not pass DGT's normative fee of the session unless the State order that allows it is entered (letter of 6 April 2022, para 6; charging more than the norm is a ground of de-affiliation in DGT's Affiliation Norms 2025, para 7.2(vi)). The form fills the normative fee in; a lower fee is allowed.
+- The fee structure of a session can be printed for the fee board at the gate (Bihar DET letter 2970, 24 October 2024: institute name, Principal's or Director's signature, office phone). Bihar notification 1308 of 27 June 2022 adopts the DGT amounts and the 5% a year; letter 2970 gives the practical exam fee ₹200 and theory ₹213.
+- Old trade-wise fee structures have their own tab.
+- No order covers a course shorter than a year (the part fee) or says whether the 5% also applies to a trainee's second year; both follow the ERP's own rule above.
+- **Database:** migrations 0016 to 0020.
 
 ## 25 December 2026 — Trainee search in the exam and certificate forms
 
