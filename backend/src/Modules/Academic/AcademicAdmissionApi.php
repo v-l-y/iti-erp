@@ -302,6 +302,7 @@ final class AcademicAdmissionApi extends ApiModule
         // Trainee names, mobiles, PRN/SRN and fee status: only for staff of a screen that works with trainees,
         // not for every user who can view the institute profile.
         $this->authorizeInstituteAny($session, $instituteId, ['admission.view', 'examination.view', 'fees.view']);
+        $batchId = $this->request->integerQuery('batch_id');
         $this->respondList(
             "SELECT e.id, e.admission_id, e.student_id, a.application_number, st.full_name, st.mobile_number,
                     e.status, e.enrolled_at, e.confirmed_at, e.confirmed_by,
@@ -327,11 +328,10 @@ final class AcademicAdmissionApi extends ApiModule
              LEFT JOIN users confirmed_user ON confirmed_user.id = e.confirmed_by
              LEFT JOIN users ended_user ON ended_user.id = e.ended_by
              LEFT JOIN student_fee_accounts f ON f.institute_id = e.institute_id AND f.enrollment_id = e.id",
-            'e.institute_id = ?', [$instituteId], 'e.enrolled_at DESC, e.id DESC',
+            'e.institute_id = ?' . ($batchId === null ? '' : ' AND a.batch_id = ?'), $batchId === null ? [$instituteId] : [$instituteId, $batchId],
+            'e.enrolled_at DESC, e.id DESC',
             ['st.full_name', 'st.mobile_number', 'a.application_number', 'a.state_registration_number', 'a.prn', 'b.batch_code', 't.trade_name', 'e.status', 'CAST(e.id AS CHAR)'],
             ['status' => 'e.status', 'fee_account' => "COALESCE(f.account_status, 'PENDING_STRUCTURE')"],
-            null,
-            true,
         );
     }
 

@@ -1473,6 +1473,13 @@ async function testExamCertificate() {
   const examPage = (await register('limit=2')).data;
   assert(examPage?.data?.length === 2 && examPage.total > 2 && (await register('limit=2&offset=2')).data?.data?.[0]?.subject_result_id !== examPage.data[0].subject_result_id,
     'The exam register is served one page at a time', JSON.stringify({ total: examPage?.total }));
+  const enrollmentPage = async query => (await req(`/api/institutes/${instituteId}/enrollments${query}`, { headers: { Cookie: adminSession.cookie } })).data;
+  const allRows = await enrollmentPage('');
+  const batchRows = await enrollmentPage(`?limit=100&batch_id=${enr.batch_id}`);
+  assert(Number(allRows?.total) > 0 && allRows.limit === 50 && allRows.data.length <= 50,
+    'The enrollment list is paged even when no limit is asked for', JSON.stringify({ total: allRows?.total, limit: allRows?.limit }));
+  assert(batchRows?.data?.some(row => Number(row.id) === Number(enr.id)) && batchRows.data.every(row => Number(row.batch_id) === Number(enr.batch_id)),
+    'The enrollment list can be asked for one batch', JSON.stringify({ total: batchRows?.total }));
   const trainedRows = (await register(`limit=100&q=${encodeURIComponent(enr.application_number)}`)).data?.data?.filter(row => Number(row.enrollment_id) === Number(enr.id)) || [];
   const lastAttempt = Math.max(...trainedRows.map(row => Number(row.attempt_number)));
   assert(trainedRows.length > 0 && trainedRows.every(row => Number(row.certificate_issued) === 1
