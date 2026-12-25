@@ -8,14 +8,14 @@ These are settled and recorded here only so they are not reopened by mistake:
 
 - Only the **Principal** can invite or replace an institute Principal (`users.manage` is Principal-only).
 - The **4 December 2026 nine-section admission form** is the approved baseline.
-- Email may be left blank at admission entry and completed before DET upload (owner decision 17 December 2026, replacing 11 December); the DET / SIDH upload still requires it.
+- The fields that DGT makes mandatory for the SIDH upload are required on a new application: email, Aadhaar number or No Aadhaar, PwD category when disabled, and the highest qualification when a card is Other (owner decision 25 December 2026, replacing 17 December for these three). The SRN is issued at the upload. Applications saved earlier without them, and old admissions, stay editable and complete them before DET upload.
 - Optional admission details may be blank at save and approval and completed later until DET upload; approval checks legal eligibility only, and an approved admission stays approved while its details are corrected before DET upload (owner decision 17 December 2026).
 - SIDH verification and PRN are not prerequisites for internal admission approval. Approval creates a PROVISIONAL enrollment; PRN confirmation is required before it becomes confirmed ACTIVE for exams/completion (owner instruction, 16 December 2026).
 - Exam pass marks are 60% Trade Practical/Formative and 33% other applicable subjects.
 - Fee structure selection uses the structure in force on the trainee's admission date.
 - Bihar reservation categories follow the implemented schema rules (RCG female-only; EWS only with General + EWS Yes; SC/ST agreement; domicile required).
 - Bihar `EBC`/`BC` and central `OBC` are distinct lists; there is no automatic conversion between them. A reservation is valid only under the Bihar rules for a Bihar-domicile candidate, and the certificate's issuing authority and domicile must be checked where a reserved category is claimed (confirmed 6 December 2026).
-- Seat matrix and instructor IPRN are removed from the current Private ITI ERP scope.
+- Seat matrix and instructor IPRN are removed from the current Private ITI ERP scope. The owner wants both checked by the ERP in future (25 December 2026); until then they are looked up on SIDH.
 - Late admission dates beyond the permitted cutoff are rejected.
 - There is no permanent delete functionality.
 - Admission document upload and mobile OTP verification are **future features** (owner decision 9 December 2026); until then the ERP keeps the document checklist and printed form only.
@@ -25,7 +25,7 @@ These are settled and recorded here only so they are not reopened by mistake:
 
 | # | Topic | Current state | What is needed |
 |---|---|---|---|
-| 1 | **SIDH field mapping (the "22-vs-23" question)** | DGT CTS-2026 Annexure-II and the Annexure-I API sample both enumerate **22 fields**; no DGT-notified 23rd field was found. A separate 23-field checklist circulates from a State portal. The ERP stores the form but makes no upload-compatibility claim. | Confirm the accepted `TraineeType` value (Annexure-II says `Private`/`Trainee`; the API sample shows `Regular`) and the exact export mapping with DGT/State. Until then, no export claim or automatic upload. |
+| 1 | **SIDH field mapping (the "22-vs-23" question)** | DGT CTS-2026 Annexure-II and the Annexure-I API sample both enumerate **22 fields**; calendar para 2.5 says that SIDH "accepts 23 data fields", but no DGT document names the 23rd. A separate 23-field checklist circulates from a State portal. The ERP stores the form but makes no upload-compatibility claim. | Confirm the accepted `TraineeType` value (Annexure-II says `Private`/`Trainee`; the API sample shows `Regular`) and the exact export mapping with DGT/State. Until then, no export claim or automatic upload. |
 | 2 | **Late data entry for trainees admitted before the cutoff** | Not provided. The server rejects post-cutoff admission dates (`INVALID_ADMISSION_DATE`). | Owner decision on whether a controlled migration path is allowed, and what evidence/reference it must record. Do not backdate admissions without an approved rule. |
 | 3 | **Admission-type mapping** | Local values are `PRIVATE` and `TRAINEE` (shown as "Admission type"). The December 2026 review found no official mapping from a private/direct admission to a State quota, district or open seat. Government ITIs use the ITICAT 75% district + 25% open split; private ITIs largely admit directly outside that seat matrix. **Project decision (6 December 2026):** keep trainee type and reservation category independent; never derive quota from trainee type; apply quota logic only for a government institute with an ITICAT-sourced admission. | An official State/DGT mapping, if one is ever issued. Until then, no auto-mapping and no quota enforcement for private direct admissions. |
 | 4 | **Official exam identifiers and terminology** | The ERP records declared outcomes and AITT dates but does not claim official exam codes. | Approved DGT/NCVET terminology and identifiers. |

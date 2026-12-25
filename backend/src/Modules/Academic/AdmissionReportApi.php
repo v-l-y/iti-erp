@@ -221,6 +221,7 @@ final class AdmissionReportApi extends ApiModule
         $ageDist = $pdo->prepare(
             "SELECT
                 CASE
+                    WHEN st.date_of_birth IS NULL THEN 'Not recorded'
                     WHEN TIMESTAMPDIFF(YEAR, st.date_of_birth, a.admitted_on) < 16 THEN '<16'
                     WHEN TIMESTAMPDIFF(YEAR, st.date_of_birth, a.admitted_on) BETWEEN 16 AND 18 THEN '16-18'
                     WHEN TIMESTAMPDIFF(YEAR, st.date_of_birth, a.admitted_on) BETWEEN 19 AND 21 THEN '19-21'

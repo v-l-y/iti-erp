@@ -14,7 +14,7 @@ final class AdmissionForm
     public static function legacyFillFields(array $stored, array $student): array
     {
         $fields = [];
-        foreach ([self::AADHAAR_STUDENT_FIELDS, self::BASELINE_STUDENT_FIELDS, self::STATE_STUDENT_FIELDS, self::FORM_V2_STUDENT_FIELDS, self::APAAR_FORM_FIELDS] as $group) {
+        foreach ([self::OLD_RECORD_STUDENT_FIELDS, self::AADHAAR_STUDENT_FIELDS, self::BASELINE_STUDENT_FIELDS, self::STATE_STUDENT_FIELDS, self::FORM_V2_STUDENT_FIELDS, self::APAAR_FORM_FIELDS] as $group) {
             foreach ($group as $field) {
                 if (array_key_exists($field, $student) && ($stored[$field] ?? null) === null) $fields[] = $field;
             }
@@ -81,14 +81,13 @@ final class AdmissionForm
         if (!is_string($mobile) || ($emailValue !== null && !is_string($emailValue)) || !is_string($dob)) {
             ApiResponse::error('VALIDATION_FAILED', 'Mobile, email and date of birth must be valid text values.', 422);
         }
-        // Email can be awaited at admission entry; student login and the DET / SIDH upload still need it,
-        // and the register's Add email action or Edit application can record it before the upload.
+        // A new application needs an email (AdmissionApplications::requireSidhDetails); one saved without it stays editable.
         $email = $emailValue === null ? null : strtolower(trim($emailValue));
         if ($email === '') $email = null;
         $emailLength = $email === null ? 0 : Text::length($email);
         $gender = $student['gender'];
         $category = $student['category'];
-        // Optional: left blank, the highest of the recorded qualifications is saved.
+        // Left blank, the highest of the recorded qualifications is saved; an Other card alone has no level to take.
         $qualification = ($student['highest_qualification'] ?? '') === '' ? null : $student['highest_qualification'];
         $hasDisability = $student['has_disability'];
         $ews = $student['economically_weaker_section'];
@@ -194,13 +193,14 @@ final class AdmissionForm
         [$qualifications, $eligibility, $subjectMarksMissing] = AdmissionQualifications::validateQualifications($body, $qualification, $dob);
         // The qualification cards are the source of truth for the highest qualification. A client may omit
         // the field (it is derived) or send the value shown by the form, but it may not declare a higher
-        // qualification than every recorded card.
+        // qualification than every recorded card. Only an Other card, whose level the ERP does not know, may be higher.
         $recordedHighest = AdmissionQualifications::highestRecordedQualification($qualifications);
-        if ($qualification !== null && $qualification !== $recordedHighest) {
+        if ($qualification !== null && $qualification !== $recordedHighest
+            && !in_array('OTHER', array_column($qualifications, 'qualification_level'), true)) {
             $text = 'The highest qualification must be the highest qualification recorded on the cards.';
             ApiResponse::error('HIGHEST_QUALIFICATION_MISMATCH', $text, 422, ['fields' => ['highest_qualification' => $text]]);
         }
-        $qualification = $recordedHighest;
+        $qualification ??= $recordedHighest;
         // The undertakings are printed with the saved application, so "not signed yet" (false) saves; approval needs both.
         $admissionUndertaking = $body['admission_undertaking'] ?? false;
         if (!is_bool($admissionUndertaking)) {
@@ -346,7 +346,7 @@ final class AdmissionForm
         $nationality = self::optionalText($student['nationality'] ?? null, 50);
         if ($nationality !== null && !preg_match('/^[A-Za-z ]+$/D', $nationality)) $fail('nationality', 'Enter the nationality (for example Indian).');
 
-        // Aadhaar may be awaited (null): fill it before the DET / SIDH upload or mark the non-Aadhaar route.
+        // A new application needs the number or the non-Aadhaar route (AdmissionApplications::requireSidhDetails).
         $noAadhaar = $student['aadhaar_not_available'] ?? null;
         if ($noAadhaar !== null && !is_bool($noAadhaar)) $fail('aadhaar_not_available', 'Say whether the trainee has an Aadhaar number.');
         if ($noAadhaar === true && $uid !== null) $fail('uid_number', 'Leave Aadhaar blank when the trainee has no Aadhaar.');
@@ -515,6 +515,9 @@ final class AdmissionForm
     }
 
     private const STATE_CATEGORIES = ['UR', 'EWS', 'BC', 'EBC', 'RCG', 'SC', 'ST'];
+
+    /** Details an old admission upload leaves empty (24 December 2026); every form application has them. */
+    private const OLD_RECORD_STUDENT_FIELDS = ['gender', 'date_of_birth', 'mother_name', 'category', 'highest_qualification', 'has_disability', 'economically_weaker_section'];
 
     /** Bihar reservation fields (5 December 2026); a trainee recorded earlier has them empty and gets them filled in. */
     private const STATE_STUDENT_FIELDS = ['state_reservation_category', 'bihar_domicile'];

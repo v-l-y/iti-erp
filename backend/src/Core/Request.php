@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 final class ApiRequest
 {
-    private const MAX_BODY_BYTES = 1_048_576;
+    private const MAX_BODY_BYTES = 2_097_152;
     private ?array $decodedBody = null;
 
     public function __construct(
@@ -88,7 +88,7 @@ final class ApiRequest
             return $this->decodedBody;
         }
         if ($this->bodyTooLarge || strlen($this->rawBody) > self::MAX_BODY_BYTES) {
-            ApiResponse::error('PAYLOAD_TOO_LARGE', 'Request body must not exceed 1 MB.', 413);
+            ApiResponse::error('PAYLOAD_TOO_LARGE', 'Request body must not exceed 2 MB.', 413);
         }
         $raw = $this->rawBody;
         if (trim($raw) === '') {

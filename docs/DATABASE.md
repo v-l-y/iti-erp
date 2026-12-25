@@ -71,7 +71,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `certificate_issuing_authorities` | Institute certificate-issuing authorities |
 | `bulk_operations` | Bulk import/payment/waiver/refund operation headers |
 | `bulk_operation_items` | Per-row status, input, result and error for bulk operations |
-| `admissions` | Admission application, local status, official registration stage/return source, SRN/PRN, undertaking and declaration |
+| `admissions` | Admission application, local status, official registration stage/return source, SRN/PRN, undertaking and declaration. `old_record` marks one entered from the old admission file; only such a trainee may have an empty birth date, gender, mother name, category, disability or EWS answer |
 | `admission_review_history` | Local decisions and resubmission resets |
 | `admission_portal_history` | Append-only DET/SIDH observations |
 | `sidh_sync_log` | Trusted CLI SIDH sync run history |

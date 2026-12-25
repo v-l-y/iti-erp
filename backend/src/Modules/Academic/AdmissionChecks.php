@@ -131,7 +131,6 @@ final class AdmissionChecks
         }
         self::requireIntakeShift($row['training_pattern'], (int) $row['shift_number']);
         if (trim((string) $row['affiliation_order_number']) === '') {
-            $this->db->rollBack();
             ApiResponse::error('AFFILIATION_REQUIRED', 'Confirm the trade-unit affiliation order before admitting trainees.', 422);
         }
         $this->requireFreeItsu($instituteId, $batchId);
@@ -149,7 +148,6 @@ final class AdmissionChecks
         );
         $query->execute([$instituteId, $roll, $exceptAdmissionId ?? 0]);
         if ($query->fetchColumn()) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error('ITICAT_ROLL_IN_USE', 'This ITICAT roll number is already on another admission of this institute.', 409,
                 ['fields' => ['iticat_roll_number' => 'Already used on another admission.']]);
         }

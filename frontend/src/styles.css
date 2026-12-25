@@ -90,3 +90,23 @@ textarea {
 .p-dialog-footer {
   flex-wrap: wrap;
 }
+
+/* The browser's own file button, drawn like the app's secondary buttons. */
+input[type='file'] {
+  max-width: 100%;
+  font: inherit;
+}
+input[type='file']::file-selector-button {
+  margin-right: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--p-button-secondary-border-color);
+  border-radius: var(--p-button-border-radius);
+  background: var(--p-button-secondary-background);
+  color: var(--p-button-secondary-color);
+  font: inherit;
+  cursor: pointer;
+}
+input[type='file']:disabled::file-selector-button {
+  opacity: 0.6;
+  cursor: default;
+}

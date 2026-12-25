@@ -34,6 +34,7 @@ import {
   info,
   iticatSource,
   levelLabel,
+  levelOptions,
   levelRank,
   notIticat,
   notes,
@@ -159,6 +160,16 @@ const reusedFields = [
   'apaar_id',
 ]
 
+// SIDH refuses a trainee without these (DGT CTS calendar 2026, Annexure-II rows 3, 9, 11 and 20), so a new admission needs
+// them. An application saved without one, when they could still be added later, can be edited with it blank.
+export const awaitedDetails = row => [
+  !row.email && 'email',
+  !(row.uid_masked && row.uid_masked !== 'Not given') && !Number(row.aadhaar_not_available) && 'uid_number',
+  Number(row.has_disability) && !row.pwd_category && 'pwd_category',
+  !row.highest_qualification && 'highest_qualification',
+].filter(Boolean).join(' ')
+const sidhRequired = name => values => !String(values.awaited_details || '').split(' ').includes(name)
+
 export const savedTraineeValues = row => ({
   ...Object.fromEntries(reusedFields.map(name => [name, row[name] ?? ''])),
   has_disability: yesNoText(row.has_disability),
@@ -211,26 +222,29 @@ export const savedTraineeValues = row => ({
     : [emptyQualification()],
 })
 
-// The highest qualification is never typed: it is the highest card recorded (12th and Diploma rank equal; the later
-// one wins). An "Other" card has no known level and does not count.
+const hasOtherCard = values => (values.qualifications || []).some(row => row.qualification_level === 'OTHER')
+// The highest qualification is the highest card recorded (12th and Diploma rank equal; the later one wins). The level of
+// an "Other" card is not known, so with one the staff can choose it, never below the other cards.
 function highestValues(values) {
   const best = (values.qualifications || [])
     .filter(row => levelRank[row.qualification_level])
     .reduce((top, row) => (!top || levelRank[row.qualification_level] > levelRank[top.qualification_level]
       || (levelRank[row.qualification_level] === levelRank[top.qualification_level] && Number(row.passing_year) > Number(top.passing_year))
       ? row : top), null)
-  const level = best?.qualification_level || ''
+  const fromCards = best?.qualification_level || ''
+  const chosen = hasOtherCard(values) && values.highest_qualification !== values.highest_from_cards ? values.highest_qualification : ''
+  const level = chosen && levelRank[chosen] >= (levelRank[fromCards] || 0) ? chosen : fromCards
   return {
     highest_qualification: level,
+    highest_from_cards: fromCards,
     highest_qualification_text: bilingualText(level ? levelLabel(level) : 'Add a qualification card below'),
   }
 }
 export const withHighest = derive => (values, references) => {
+  // The level on an earlier trainee's record was not taken from the cards that were in the form before.
+  const add = found => ({ ...found, ...highestValues({ ...values, ...(found && 'highest_qualification' in found ? { highest_from_cards: '' } : {}), ...found }) })
   const derived = derive(values, references)
-  if (derived && typeof derived.then === 'function') {
-    return derived.then(found => ({ ...(found || {}), ...highestValues({ ...values, ...(found || {}) }) }))
-  }
-  return { ...(derived || {}), ...highestValues({ ...values, ...(derived || {}) }) }
+  return derived && typeof derived.then === 'function' ? derived.then(add) : add(derived)
 }
 
 export function applicationValues(values, references) {
@@ -406,7 +420,7 @@ const officialFields = [
   ),
   field('mobile_number', 'Mobile Number', 'tel', true, [], '10 digits; unique per trainee'),
   field('alternate_mobile', 'Alternate Mobile', 'tel', false, [], 'Optional parent/guardian mobile'),
-  field('email', 'Email ID', 'email', false, [], 'Required for student login and SIDH / DET upload; can be added before DET upload'),
+  { ...field('email', 'Email ID', 'email', false, [], 'Unique per trainee; used for the student login and the SIDH / DET upload'), required: sidhRequired('email') },
 
   // SECTION 3: CATEGORY & DISABILITY (SIDH Fields 10, 19, 20, 22 + Bihar Reservation)
   {
@@ -474,8 +488,7 @@ const officialFields = [
       { label: 'Motor Disability', value: 'MOTOR_DISABILITY' },
       { label: 'Mental Disability', value: 'MENTAL_DISABILITY' },
     ], false),
-    showClear: true,
-    hint: 'Optional if not known yet; can be added before DET upload',
+    required: sidhRequired('pwd_category'),
     hidden: v => v.has_disability !== 'Yes',
   },
   {
@@ -595,6 +608,13 @@ const officialFields = [
     ],
     rowDetails: qualificationDetails,
   },
+  // SIDH takes one of five levels, and Other is not among them (DGT CTS calendar 2026, Annexure-II row 11).
+  {
+    ...select('highest_qualification', 'Highest Qualification', levelOptions, false),
+    required: sidhRequired('highest_qualification'),
+    hidden: values => !hasOtherCard(values),
+    hint: 'SIDH does not accept Other. Choose the level the certificate is equal to, not below the other qualifications.',
+  },
   // Kept as a value (sent to the API) without a field: it is always the first card.
   { name: 'eligibility_qualification', label: 'Qualification for trade eligibility', type: 'text', hidden: () => true },
   {
@@ -669,7 +689,7 @@ const officialFields = [
   {
     ...select('admission_undertaking', 'Signed admission undertaking on file', yesNoOptions, false),
     defaultValue: 'No',
-    hint: 'Print form, obtain signature, then set to Yes via Edit. Can be recorded after admission until DET upload.',
+    hint: 'Print form, obtain signature, then set to Yes via Edit. The Principal needs it to approve.',
   },
 
   // SECTION 7: IDENTITY & DIGITAL VERIFICATION (SIDH Aadhaar & APAAR)
@@ -677,17 +697,19 @@ const officialFields = [
   {
     ...select('aadhaar_not_available', 'Aadhaar', [
       ...aadhaarOptions,
-    ], false),
+    ]),
     defaultValue: 'No',
     // A stored Aadhaar may be replaced with another number, but it cannot be silently cleared to the non-Aadhaar route.
     dependentOptions: values => (values.original_aadhaar_recorded || values.uid_on_record)
       ? aadhaarOptions.slice(0, 1)
       : aadhaarOptions,
-    hint: 'If the Aadhaar number is not available yet, leave the number blank; it must be recorded before the DET upload.',
+    hint: 'Choose No Aadhaar when the trainee has none or does not agree to Aadhaar verification; a Nodal ITI then verifies the original certificates.',
     group: '7. Identity & digital verification',
   },
   {
     ...field('uid_number', 'UID / Aadhaar Number', 'text', false, [], '12 digits (stored encrypted, shown masked)'),
+    // A number on record stays when the field is left blank.
+    required: values => !values.uid_on_record && !values.original_aadhaar_recorded && sidhRequired('uid_number')(values),
     hidden: values => values.aadhaar_not_available === 'Yes',
   },
   {

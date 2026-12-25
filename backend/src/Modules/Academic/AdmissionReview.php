@@ -37,7 +37,7 @@ final class AdmissionReview extends ApiModule
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on, a.trainee_type, a.admission_status,
                     a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
-                    a.verification_status, a.prn, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
+                    a.verification_status, a.prn, a.old_record, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
                     (st.user_id IS NOT NULL) AS has_user_login,
                     EXISTS (SELECT 1 FROM users login_user WHERE login_user.id = st.user_id AND login_user.status = 'INVITED') AS login_pending,
                     EXISTS (SELECT 1 FROM student_qualifications q
@@ -46,7 +46,7 @@ final class AdmissionReview extends ApiModule
                             JOIN cts_trades t ON t.id = u.cts_trade_id
                             WHERE q.id = a.eligibility_qualification_id AND (q.qualification_level = 'OTHER'
                               OR q.subject_basis = 'EQUIVALENT'
-                              OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis = 'VOCATIONAL_SAME_SECTOR'))) AS eligibility_needs_verification,
+                              OR (t.entry_subject_rule = 'SCIENCE_MATHEMATICS' AND q.subject_basis = 'VOCATIONAL_SAME_SECTOR'))) AS eligibility_needs_verification, a.admission_undertaking,
                     (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                     (CASE WHEN " . AdmissionPortal::pendingDetailsLiveSql() . "
                           THEN (" . AdmissionPortal::pendingDetailsSql() . ") ELSE 0 END) AS pending_details_count",
@@ -83,7 +83,7 @@ final class AdmissionReview extends ApiModule
                     (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                     a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
-                    a.verification_status, a.prn, a.decision_on, a.decision_note,
+                    a.verification_status, a.prn, a.old_record, a.decision_on, a.decision_note,
                     a.application_number, a.admission_undertaking, a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_on,
                     eq.qualification_level AS eligibility_qualification, eq.subject_basis AS eligibility_subject_basis,
                     a.eligibility_verified_on, verifier.username AS eligibility_verified_by,
@@ -192,9 +192,9 @@ final class AdmissionReview extends ApiModule
             }
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             if ($decision === 'APPROVED') {
-                // Approval checks the admission's legal eligibility (date, age, trade qualification, result,
-                // seat and equivalence verification) only. Optional details, certificates, undertakings and the
-                // declaration may still be awaited and can be completed until DET upload.
+                // Approval checks the admission's legal eligibility (date, age, trade qualification, result, seat and
+                // equivalence verification) and the signed admission undertaking. Optional details, certificates, the
+                // anti-ragging undertaking and the declaration may still be awaited until DET upload.
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->checks->lockAdmissionBatch($instituteId, $batchId);
                 AdmissionEligibility::requireAdmissionDate($batch, $admission['admitted_on'], $today);
@@ -218,8 +218,15 @@ final class AdmissionReview extends ApiModule
                     ApiResponse::error('ELIGIBILITY_VERIFICATION_REQUIRED', 'Confirm that the vocational subject or equivalent qualification was checked against the original certificate.', 422,
                         ['fields' => ['eligibility_verified' => 'Confirm the certificate check before approving.']]);
                 }
+                // DGT CTS calendar 2026, para 6.2(b): the ITI obtains the undertaking "at the time of admission". The
+                // application is printed for it after saving, so it is recorded on the form or here, with the approval.
+                if (!(int) $admission['admission_undertaking'] && ($body['admission_undertaking'] ?? null) !== true) {
+                    $pdo->rollBack();
+                    ApiResponse::error('UNDERTAKING_REQUIRED', 'Approve after the trainee has signed the admission undertaking (no active admission in another CTS course).', 422,
+                        ['fields' => ['admission_undertaking' => 'Get the undertaking signed, then choose Yes.']]);
+                }
                 $update = $pdo->prepare(
-                    "UPDATE admissions SET admission_status = 'APPROVED', decision_on = ?, decision_note = ?,
+                    "UPDATE admissions SET admission_status = 'APPROVED', admission_undertaking = 1, decision_on = ?, decision_note = ?,
                         eligibility_verified_by = ?, eligibility_verified_on = ? WHERE id = ? AND institute_id = ?"
                 );
                 $update->execute([$today, $note, $verifyEligibility ? $session['user_id'] : null, $verifyEligibility ? $today : null, $admissionId, $instituteId]);
@@ -273,8 +280,8 @@ final class AdmissionReview extends ApiModule
             throw $error;
         }
         $message = match ($feeAccount['status'] ?? null) {
-            'OPENED' => "Admission approved. Provisional enrollment #{$feeAccount['enrollment_id']} created and fee account #{$feeAccount['id']} opened. SIDH verification and PRN are still required to confirm enrollment.",
-            'PENDING_STRUCTURE' => "Admission approved. Provisional enrollment #{$feeAccount['enrollment_id']} created. Fee account pending: fee structure required for this trade. SIDH verification and PRN are still required.",
+            'OPENED' => 'Admission approved. Provisional enrollment created and fee account opened. SIDH verification and PRN are still required to confirm enrollment.',
+            'PENDING_STRUCTURE' => 'Admission approved. Provisional enrollment created. Fee account pending: fee structure required for this trade. SIDH verification and PRN are still required.',
             default => null,
         };
         ApiResponse::json(['ok' => true, 'admission_status' => $decision]
@@ -330,7 +337,7 @@ final class AdmissionReview extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $row = $pdo->prepare('SELECT a.student_id, a.admission_status, a.portal_status, a.prn, st.email FROM admissions a
+            $row = $pdo->prepare('SELECT a.student_id, a.admission_status, a.portal_status, a.prn, a.old_record, st.email FROM admissions a
                 JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
             $row->execute([$instituteId, $admissionId]);
             $admission = $row->fetch();
@@ -339,7 +346,8 @@ final class AdmissionReview extends ApiModule
                 ApiResponse::error('ADMISSION_NOT_FOUND', 'Admission was not found in this institute.', 404);
             }
             // The email is an upload field: it can be added only before the first DET upload / PRN lock.
-            if ($admission['prn'] !== null || !in_array($admission['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true)) {
+            // An old admission was uploaded before it was entered here, so its email may come later.
+            if (!(int) $admission['old_record'] && ($admission['prn'] !== null || !in_array($admission['portal_status'], ['NOT_TRACKED', 'SENT_BACK'], true))) {
                 $pdo->rollBack();
                 ApiResponse::error('OFFICIAL_ADMISSION_LOCKED', 'An email can be added only before the DET upload. Resolve it through Bihar DET or SIDH.', 409);
             }

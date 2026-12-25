@@ -702,10 +702,12 @@ CREATE TABLE students (
     uid_last4 CHAR(4) NULL,
     -- TRUE when the trainee has no Aadhaar (SIDH non-Aadhaar verification route); NULL for older records.
     aadhaar_not_available BOOLEAN NULL,
-    gender ENUM('MALE','FEMALE','OTHERS') NOT NULL,
-    date_of_birth DATE NOT NULL,
+    -- Gender, date of birth, mother, category, disability and EWS are NULL only for a trainee of an old admission
+    -- upload (admissions.old_record) whose details are still awaited; the admission form requires them.
+    gender ENUM('MALE','FEMALE','OTHERS') NULL,
+    date_of_birth DATE NULL,
     father_guardian_name VARCHAR(99) NOT NULL,
-    mother_name VARCHAR(99) NOT NULL,
+    mother_name VARCHAR(99) NULL,
     guardian_name VARCHAR(99) NULL,
     marital_status ENUM('UNMARRIED','MARRIED','WIDOWED','DIVORCED') NULL,
     blood_group ENUM('A+','A-','B+','B-','AB+','AB-','O+','O-') NULL,
@@ -732,14 +734,14 @@ CREATE TABLE students (
     corr_pin_code CHAR(6) NULL,
     -- SIDH upload fields (DGT CTS calendar 2026, Annexure-II);
     -- row 10 allows General, Other Backward Class, Schedule Castes and Schedule Tribes.
-    category ENUM('GENERAL','OBC','SC','ST') NOT NULL,
+    category ENUM('GENERAL','OBC','SC','ST') NULL,
     -- Optional on the form: left blank, the highest recorded qualification is saved (NULL when only an OTHER record exists).
     highest_qualification ENUM('8TH','10TH','12TH','DIPLOMA','GRADUATE_AND_ABOVE') NULL,
-    has_disability BOOLEAN NOT NULL,
+    has_disability BOOLEAN NULL,
     pwd_category ENUM('BLIND','DEAF','MOTOR_DISABILITY','MENTAL_DISABILITY') NULL,
     pwd_percentage TINYINT UNSIGNED NULL,
     udid_number VARCHAR(30) NULL,
-    economically_weaker_section BOOLEAN NOT NULL,
+    economically_weaker_section BOOLEAN NULL,
     -- Bihar reservation category and domicile (owner decision 5 December 2026), kept beside the SIDH category:
     -- BCECEB ITICAT prospectus section 5 (UR, SC, ST, EBC, BC, RCG, EWS) and the Bihar permanent-resident certificate.
     -- NULL only for trainees recorded before this field; required on every new or edited application.
@@ -1052,6 +1054,8 @@ CREATE TABLE admissions (
     -- non-domicile (all-India) sub-quota was selected. Filled at submission; used in seat allocation.
     quota_type_applied ENUM('UR','EWS','BC','EBC','RCG','SC','ST') NULL,
     non_domicile_quota_flag BOOLEAN NOT NULL DEFAULT FALSE,
+    -- An earlier session's admission entered from the old admission file with the few details at hand.
+    old_record BOOLEAN NOT NULL DEFAULT FALSE,
     created_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,

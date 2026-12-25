@@ -235,6 +235,7 @@ final class BulkFeeOperationsApi extends ApiModule
         $text = static fn($value): string => is_scalar($value) ? trim((string) $value) : '';
         $used = [];
         $needsDrawer = false;
+        $today = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
         $problems = [];
         foreach (array_values($rows) as $index => $row) {
             $row = is_array($row) ? $row : [];
@@ -253,6 +254,18 @@ final class BulkFeeOperationsApi extends ApiModule
                 if ($type === 'PAYMENT_POSTING') {
                     if ($reference === '' && in_array($method, ['UPI','BANK_TRANSFER','CARD','CHEQUE'], true)) $found[] = 'enter the transaction or cheque number';
                     if ($method === 'CASH') $needsDrawer = true;
+                    $paidOn = $text($row['payment_date'] ?? '');
+                    if ($paidOn !== '' && !DateValue::isValid($paidOn)) {
+                        $found[] = 'the payment date is not valid';
+                    } elseif ($paidOn > $today) {
+                        $found[] = 'the payment date cannot be in the future';
+                    } elseif ($paidOn !== '' && $account !== null) {
+                        try {
+                            FeePosting::assertPaymentDateAllowed($this->db, $instituteId, $accountId, $paidOn);
+                        } catch (FeePostingException $error) {
+                            $found[] = lcfirst(rtrim($error->getMessage(), '.'));
+                        }
+                    }
                 }
             }
             if ($type !== 'PAYMENT_POSTING' && $text($row['reason'] ?? '') === '') $found[] = 'enter the reason';

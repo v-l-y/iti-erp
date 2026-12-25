@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
 require_once __DIR__ . '/BulkAdmissionImportApi.php';
+require_once __DIR__ . '/OldAdmissionImportApi.php';
 require_once __DIR__ . '/BulkFeeOperationsApi.php';
 
 final class BulkOperationsApi extends ApiModule

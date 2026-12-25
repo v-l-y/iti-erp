@@ -33,7 +33,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `NOT_FOUND` | 404 | No route or handler matched |
 | `METHOD_NOT_ALLOWED` | 405 | Method not accepted; `Allow` header lists allowed methods |
 | `DATA_CONFLICT` | 409 | Database constraint conflicts with existing data |
-| `PAYLOAD_TOO_LARGE` | 413 | Body exceeds 1 MB |
+| `PAYLOAD_TOO_LARGE` | 413 | Body exceeds 2 MB |
 | `VALIDATION_FAILED` | 422 | Request shape or route-specific field rules failed |
 | `LOGIN_RATE_LIMITED` | 429 | Login attempt limit reached |
 | `LOGIN_BUSY` | 429 | Too many sign-ins from the same connection or account are waiting; the password was not checked and no attempt is counted |
@@ -139,12 +139,12 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SHARED_TRAINEE_PROFILE_LOCKED` | Trainee profile is linked to another institute/admission and locked |
 | `DUPLICATE_QUALIFICATION` | Same qualification level recorded twice |
 | `QUALIFICATION_ABOVE_HIGHEST` | Qualification record is above the declared highest level |
-| `HIGHEST_QUALIFICATION_MISMATCH` | The supplied highest qualification is not the highest qualification on the recorded cards (it may be omitted and derived) |
+| `HIGHEST_QUALIFICATION_MISMATCH` | The supplied highest qualification is not the highest qualification on the recorded cards (it may be omitted and derived, and may be higher only when a card is Other) |
 | `HIGHEST_QUALIFICATION_NOT_RECORDED` | No longer returned: the highest qualification is optional (12 December 2026) |
 | `SUBJECT_MARKS_REQUIRED` | The trade needs Science and Mathematics and a 10th record with marks lacks those two marks |
 | `RESULT_AWAITED` | Approval or DET / SIDH upload tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
-| `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No; or DET / SIDH upload was attempted while either signed undertaking is not Yes. Approval may wait for it (17 December 2026). |
+| `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No; or DET / SIDH upload was attempted while either signed undertaking is not Yes. Also when an application is approved without the signed admission undertaking (`admission_undertaking: true` with the decision records it; 25 December 2026). Approval may wait for the anti-ragging one. |
 | `DETAILS_PENDING` | DET / SIDH upload was attempted, by the manual endpoint or the trusted SIDH sync, while admission details are still pending (the message names them); the application cannot be edited after the upload. |
 | `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |
 | `DECLARATION_REQUIRED` | The declaration was marked accepted but the applicant / guardian name or place is missing, or DET / SIDH upload was attempted without an accepted declaration |

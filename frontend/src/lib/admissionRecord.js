@@ -29,7 +29,7 @@ import {
   traineeTypeText,
 } from './admissionPrint'
 import { codeLabel } from './labels'
-import { addressFields, applicationFields, applicationValues, savedTraineeValues, withHighest } from './admissionFields'
+import { addressFields, applicationFields, applicationValues, awaitedDetails, savedTraineeValues, withHighest } from './admissionFields'
 import { bilingual, bilingualText } from './admissionHindi'
 import { apiGet } from './api'
 import { session } from './session'
@@ -120,12 +120,12 @@ export const applicationView = d => ({
     '2. Mobile Number': d.mobile_number,
     '3. UID / Aadhaar Number': d.uid_masked || 'Not given',
     '4. Trainee Name': d.full_name,
-    '5. Gender': d.gender,
-    '6. Date of Birth': dateText(d.date_of_birth),
+    '5. Gender': d.gender || 'Not recorded',
+    '6. Date of Birth': dateText(d.date_of_birth) || 'Not recorded',
     '7. Father / Guardian Name': d.father_guardian_name,
-    '8. Mother Name': d.mother_name,
+    '8. Mother Name': d.mother_name || 'Not recorded',
     '9. Email ID': d.email || 'Not given',
-    '10. Category': d.category,
+    '10. Category': d.category || 'Not recorded',
     '11. Highest Qualification': d.highest_qualification ? levelLabel(d.highest_qualification) : 'Not recorded',
     '12. ITI MIS Code': d.mis_code,
     '13. Trade': d.trade_name,
@@ -134,10 +134,10 @@ export const applicationView = d => ({
     '16. Session': d.dgt_session_code,
     '17. Admission Date': dateText(d.admitted_on),
     '18. Trainee Type': traineeTypeText(d),
-    '19. Person With Disability': yesNoText(d.has_disability),
+    '19. Person With Disability': yesNoText(d.has_disability) || 'Not recorded',
     '20. PwD Category': d.pwd_category || '-',
     '21. Is Trainee Dual Mode': yesNoText(d.is_dual_mode),
-    '22. Economic Weaker Section': yesNoText(d.economically_weaker_section),
+    '22. Economic Weaker Section': yesNoText(d.economically_weaker_section) || 'Not recorded',
     'Bihar reservation category':
       stateCategoryOptions.find(item => item.value === d.state_reservation_category)?.label || 'Not recorded',
     'Bihar permanent resident': yesNoText(d.bihar_domicile) || 'Not recorded',
@@ -276,8 +276,8 @@ export const applicationSection = endpoint => ({
   formTitle: 'New admission · नया प्रशिक्षु प्रवेश',
   saveLabel: 'Save admission / प्रवेश सहेजें',
   deriveValues: withHighest(applicationValues),
-  // Both are worked out from the cards, so a server error about either is shown on the cards.
-  errorAliases: { eligibility_qualification: 'qualifications', highest_qualification: 'qualifications' },
+  // Always the first card, so a server error about it is shown on the cards.
+  errorAliases: { eligibility_qualification: 'qualifications' },
   label: 'Admission applications',
   title: 'Application & trainee details',
   description: 'Admission applications with their batch, SRN and review status.',
@@ -484,6 +484,7 @@ export async function prefillResubmission(values) {
     admitted_on: asDate(row.admitted_on),
     is_dual_mode: yesNo(row.is_dual_mode),
     prefilled_admission_id: row.id,
+    awaited_details: awaitedDetails(row),
     principal_note: row.admission_status === 'CORRECTION_REQUIRED' ? row.decision_note || '' : '',
     bc_ebc_certificate_number: row.bc_ebc_certificate_number || '',
     bc_ebc_certificate_issue_date: asDate(row.bc_ebc_certificate_issue_date),

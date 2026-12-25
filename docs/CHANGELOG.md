@@ -2,6 +2,30 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 25 December 2026 — Old admissions from one Excel file
+
+- **Bulk Operations → Import Admissions → Old Admissions (Excel):** for trainees of a running or past session who are not in the ERP yet. The Principal ticks batches (only those with open admission and a free seat are listed, with filled/total seats) and downloads a template with one row for each free seat, trade, unit, shift and session code filled in. Each trainee's own admission date is written in the file. Every column is required: Student Name, Father Name, Mobile 1, Mobile 2, Email, Batch, Admission Date, PRN and SRN. The headings say the letter case (names, PRN and SRN in capital letters, email in small letters), a blank cell of a started row turns red in Excel, other letter case and extra spaces are corrected on upload, and rows left blank are ignored. The CSV import for new admissions is unchanged.
+- **Check first:** every row is shown as it will be saved, or with the reason it is stopped, and each batch says whether a fee structure applies. **The file is saved as a whole or not at all:** one wrong row, or any error while saving, leaves nothing saved. The whole file is kept as Enrolled (Provisional) or SIDH Verified. With SIDH Verified, the trainees become verified and active; provisional ones can be verified later.
+- **New Admissions (Excel)** now uses the same screen and the same steps (it was a CSV file for one batch, and a file with a mistake was saved in part): tick batches with open admission and a free seat, download the template, upload, see every wrong row, then the whole file is saved or nothing. The rows are pending applications under the rules of the admission form, and the Principal approves them as before. **The file follows the admission form (owner decision, 25 December 2026):** its columns, starting values, checks and request are made from the form's own definition (`newAdmissionFile.js`, `formChecks.js`), so both ask for the same fields in the same cases and accept the same answers. The template has the columns that the form requires, always or because of another answer; a tick box adds the optional ones. A value in a cell that the form would not show is named, not dropped. Not in the file: a second qualification and the re-admission of an earlier trainee. The Aadhaar and bank account numbers are not kept in the import history.
+- Both templates have the trade, unit, shift and session code filled in; the batch code, which staff cannot read, is not in the file and is looked up from these four. Both screens have an Upload button and the list of columns.
+- **Missing details stay empty, never filled in.** They are listed as pending on the trainee and can be completed through Edit, also after SIDH verification. For these trainees only, they do not hold up fees, SIDH verification, exam or certificate, and SIDH verification does not need the DET step or undertakings first. Age and qualification are checked when they are entered.
+- The batch must be active and its admission closing date must not have passed, as for every admission.
+- **Database:** migrations 0014 and 0015.
+
+## 25 December 2026 — SIDH mandatory fields required on a new admission
+
+- A new admission, by form or Excel, needs every trainee field that DGT makes mandatory for the SIDH upload (CTS calendar 2026, Annexure-II). New among them: **Email**, **Aadhaar number** (or the answer No Aadhaar, because Annexure-II lets the number stay blank when the trainee has none) and **PwD Category** when the trainee has a disability. This replaces the 17 December decision for these three; the other details can still be completed until DET upload.
+- Applications saved earlier without them and old admissions can still be edited while the detail stays blank; a detail on record cannot be removed.
+- **Signed admission undertaking before approval:** DGT has the ITI obtain it at the time of admission (calendar para 6.2(b)). The Principal's review asks for it when the application does not have it yet, so no separate edit is needed. Admissions approved earlier and old admissions are not affected; the anti-ragging undertaking and the declaration are still needed only before the DET upload.
+- **Highest Qualification for an Other qualification:** SIDH takes only 8th, 10th, 12th, Diploma or Graduate and Above (Annexure-II row 11). When a card is Other, the form, the Excel file and the API need the level it is equal to; it cannot be below the other cards, and for the trade's own qualification it has to meet the trade's entry level. Without an Other card it still comes from the cards. An application saved earlier with it blank lists it as pending, and the DET upload waits for it.
+- No Aadhaar is also for a trainee who does not agree to Aadhaar verification (DGT letter 09.01.2026); the hint says so.
+- The Excel template of new admissions has these columns too. A row refused by the server names the column as the template does.
+
+## 25 December 2026 — Payment date in batch payments
+
+- **Bulk Operations → Batch Payments** now has the Payment date that Fees → Record payment already had. Empty means today. Before, a payment received earlier but entered here was recorded with the day it was entered. A date in the future, or before the admission or the opening of the fee account, stops the list before anything is saved.
+- The list to check before posting also shows the payment date and the receipt book number.
+
 ## 24 December 2026 — Fee reminder
 
 - **Fees → Fee reminder:** lists every trainee who owes fees. A group email goes to one session and one trade: its button works only when both are chosen, and there is no "email everyone". A trainee whose last payment agreed (or kept) a due date that has not arrived yet is left out; nobody else is. The list shows who gets the email, who is left out and why, and who has no email and must be called.

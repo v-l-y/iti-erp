@@ -31,13 +31,15 @@ const reviewEndpoint = id => {
   return base ? `${base}${base.includes('?') ? '&' : '?'}admission_status=PENDING,CORRECTION_REQUIRED` : null
 }
 const enrollmentEnded = row => ['WITHDRAWN', 'CANCELLED'].includes(row.enrollment_status)
+// An old admission stays open, also after SIDH verification, until its awaited details are complete.
+const awaitsOldDetails = row => Number(row.old_record) === 1 && Number(row.pending_details_count) > 0
 const editableAdmission = row =>
-  !row.prn &&
   !enrollmentEnded(row) &&
+  (awaitsOldDetails(row) || (!row.prn &&
   (row.admission_status === 'APPROVED'
     ? ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status)
     : ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status) &&
-      ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status))
+      ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status))))
 
 // --- VERHOEFF AADHAAR CHECKSUM ---
 
@@ -180,7 +182,7 @@ const registerActions = [
     icon: 'pi pi-pencil',
     permission: 'admission.manage',
     section: 'resubmit',
-    when: row => editableAdmission(row) && ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status),
+    when: editableAdmission,
     openForm: row => ({ admission_id: row.id }),
   },
   {
@@ -271,7 +273,7 @@ const definition = {
       fields: bilingual([
         field('admission_id', 'Application', 'select', true, [], '', false, {
           serverSearch: true,
-          serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED,APPROVED&portal_status=NOT_TRACKED,SENT_BACK',
+          serverQuery: 'admission_status=PENDING,CORRECTION_REQUIRED,APPROVED',
           endpoint: application.endpoint,
           filter: editableAdmission,
           label: row => `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.batch_code}`,
@@ -446,6 +448,9 @@ const definition = {
           DET_UPLOADED: ['NOT_TRACKED', 'SENT_BACK', 'DET_UPLOADED'],
           SIDH_VERIFIED: ['DET_UPLOADED', 'SENT_BACK', 'SIDH_VERIFIED'],
         }
+        // An old admission was registered on DET / SIDH before it was entered here.
+        const oldRecord = Number(admission?.old_record) === 1
+        if (oldRecord) allowedFrom.SIDH_VERIFIED.push('NOT_TRACKED')
         let transitionError = ''
         if (admission && status) {
           const current = admission.portal_status || 'NOT_TRACKED'
@@ -466,7 +471,7 @@ const definition = {
           portal_status:
             transitionError
               ? transitionError
-              : ['DET_UPLOADED', 'SIDH_VERIFIED'].includes(status) && admission && !Number(admission.has_email)
+              : ['DET_UPLOADED', 'SIDH_VERIFIED'].includes(status) && admission && !oldRecord && !Number(admission.has_email)
                 ? 'Record the trainee’s email first: DET upload and SIDH registration need it.'
                 : '',
           portal_return_stage:
@@ -544,6 +549,10 @@ const definition = {
             values.eligibility_verified !== 'Yes'
               ? 'Check the vocational or equivalent qualification against the certificate, then choose Yes.'
               : '',
+          admission_undertaking:
+            values.admission_status === 'APPROVED' && values.undertaking_needed === 'Yes' && values.admission_undertaking !== 'Yes'
+              ? 'Get the undertaking signed, then choose Yes.'
+              : '',
           decision_note:
             note.length > 500
               ? 'Use 500 characters or fewer.'
@@ -557,30 +566,36 @@ const definition = {
       deriveValues: (values, references) => {
         const row = references.admission_id?.find(item => item.value === values.admission_id)?.source
         const target = String(values.admission_id || '')
+        const checks = {
+          eligibility_check_needed: Number(row?.eligibility_needs_verification) ? 'Yes' : '',
+          undertaking_needed: row && !Number(row.admission_undertaking) ? 'Yes' : '',
+        }
         // A decision and its note belong to the application they were typed for. When the reviewer picks a
         // different application, clear them instead of carrying one applicant's answer on to the next.
         // The Approve / Return / Reject buttons open the form with their decision: keep it on the first run.
         if (values.review_target === undefined && target) {
-          return { review_target: target, eligibility_check_needed: Number(row?.eligibility_needs_verification) ? 'Yes' : '' }
+          return { review_target: target, ...checks }
         }
         if (values.review_target !== target) {
           return {
             review_target: target,
             admission_status: '',
             eligibility_verified: '',
+            admission_undertaking: '',
             decision_note: '',
-            eligibility_check_needed: Number(row?.eligibility_needs_verification) ? 'Yes' : '',
+            ...checks,
           }
         }
-        return { eligibility_check_needed: Number(row?.eligibility_needs_verification) ? 'Yes' : '' }
+        return checks
       },
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${Number(values.admission_id)}/decision`,
-      toPayload: ({ admission_status, decision_note, eligibility_verified }) => ({
+      toPayload: ({ admission_status, decision_note, eligibility_verified, admission_undertaking }) => ({
         decision: admission_status,
         ...(decision_note ? { decision_note } : {}),
         ...(admission_status === 'APPROVED' && eligibility_verified
           ? { eligibility_verified: eligibility_verified === 'Yes' }
           : {}),
+        ...(admission_status === 'APPROVED' && admission_undertaking === 'Yes' ? { admission_undertaking: true } : {}),
       }),
       fields: [
         field('admission_id', 'Admission to review', 'select', true, [], 'Choose the application to review', false, {
@@ -600,6 +615,12 @@ const definition = {
             false
           ),
           hidden: values => !(values.admission_status === 'APPROVED' && values.eligibility_check_needed === 'Yes'),
+        },
+        {
+          ...select('admission_undertaking', 'Admission undertaking signed by the trainee', yesNoOptions, false),
+          required: true,
+          hint: 'It says that the trainee has no active admission in another CTS course. DGT asks the ITI to obtain it at the time of admission (CTS calendar 2026, para 6.2).',
+          hidden: values => !(values.admission_status === 'APPROVED' && values.undertaking_needed === 'Yes'),
         },
         { ...field('decision_note', 'Decision note', 'textarea'), maxlength: 500 },
       ],

@@ -380,10 +380,10 @@ function openApplication(id) {
             <template #title>Category Breakdown</template>
             <template #content>
               <DataTable :value="data.category_breakdown" sort-field="count" :sort-order="-1">
-                <Column field="category" header="SIDH Category" :sortable="true" />
-                <Column field="state_reservation_category" header="Bihar Category" :sortable="true" />
+                <Column field="category" header="SIDH Category" :sortable="true"><template #body="{ data: row }">{{ row.category || 'Not recorded' }}</template></Column>
+                <Column field="state_reservation_category" header="Bihar Category" :sortable="true"><template #body="{ data: row }">{{ row.state_reservation_category || '—' }}</template></Column>
                 <Column field="has_disability" header="PwD" :sortable="true" style="width: 100px">
-                  <template #body="{ data: row }"><Tag :value="row.has_disability ? 'Yes' : 'No'" :severity="row.has_disability ? 'warn' : 'secondary'" /></template>
+                  <template #body="{ data: row }"><span v-if="row.has_disability === null">—</span><Tag v-else :value="row.has_disability ? 'Yes' : 'No'" :severity="row.has_disability ? 'warn' : 'secondary'" /></template>
                 </Column>
                 <Column field="count" header="Count" :sortable="true" />
               </DataTable>
@@ -395,7 +395,7 @@ function openApplication(id) {
             <template #title>Gender Distribution</template>
             <template #content>
               <DataTable :value="data.gender_breakdown" sort-field="count" :sort-order="-1">
-                <Column field="gender" header="Gender" :sortable="true" />
+                <Column field="gender" header="Gender" :sortable="true"><template #body="{ data: row }">{{ row.gender || 'Not recorded' }}</template></Column>
                 <Column field="count" header="Count" :sortable="true" />
               </DataTable>
             </template>

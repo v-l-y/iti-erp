@@ -22,7 +22,7 @@ final class AdmissionPortalPolicy
      *     state_registration_number?:?string,email?:?string,admission_source?:?string,
      *     enrollment_status?:?string,eligibility_result_type?:?string,
      *     admission_undertaking?:int|bool|string,anti_ragging_undertaking?:int|bool|string,
-     *     declaration_accepted?:int|bool|string} $current
+     *     declaration_accepted?:int|bool|string,old_record?:int|bool|string} $current
      * @param array{portal_status:string,prn?:?string,state_registration_number?:?string,return_stage?:?string} $incoming
      * @return array{ok:true,verification_status:string,prn:?string,state_registration_number:?string,return_stage:?string}
      *     |array{ok:false,code:string,message:string,status:int,fields:array<string,string>}
@@ -35,6 +35,8 @@ final class AdmissionPortalPolicy
         }
         $admissionStatus = (string) ($current['admission_status'] ?? '');
         $portalStatus = (string) ($current['portal_status'] ?? 'NOT_TRACKED');
+        // An old admission was registered on DET / SIDH before it was entered here: only its SRN and PRN are needed.
+        $oldRecord = (bool) (int) ($current['old_record'] ?? 0);
 
         // Leaving SIDH_VERIFIED is never allowed; mirrored local decisions keep their own states.
         if (!in_array($admissionStatus, self::OPEN_ADMISSION_STATUSES, true)
@@ -74,7 +76,7 @@ final class AdmissionPortalPolicy
             if ($status === 'DET_UPLOADED' && !in_array($portalStatus, ['NOT_TRACKED', 'SENT_BACK', 'DET_UPLOADED'], true)) {
                 return self::error('INVALID_PORTAL_TRANSITION', 'DET upload can follow local approval or a returned record, not SIDH verification.', 409);
             }
-            if ($status === 'SIDH_VERIFIED'
+            if ($status === 'SIDH_VERIFIED' && !$oldRecord
                 && !in_array($portalStatus, ['DET_UPLOADED', 'SENT_BACK', 'SIDH_VERIFIED'], true)) {
                 return self::error('INVALID_PORTAL_TRANSITION', 'Record the DET upload and SRN before SIDH verification.', 409);
             }
@@ -95,7 +97,7 @@ final class AdmissionPortalPolicy
         $resolvedSrn = $currentSrn ?? $incomingSrn;
 
         $email = $current['email'] ?? null;
-        if (($email === null || trim((string) $email) === '') && in_array($status, self::REQUIRES_SRN, true)) {
+        if (($email === null || trim((string) $email) === '') && !$oldRecord && in_array($status, self::REQUIRES_SRN, true)) {
             return self::error(
                 'EMAIL_REQUIRED_FOR_PORTAL',
                 'Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account.',
@@ -105,7 +107,7 @@ final class AdmissionPortalPolicy
         }
         // DET / SIDH upload needs the signed admission and anti-ragging undertakings on file. Approval may be
         // taken first, so this gate belongs here and must not depend on the admission still being unapproved.
-        if (in_array($status, self::REQUIRES_UNDERTAKINGS, true)
+        if (!$oldRecord && in_array($status, self::REQUIRES_UNDERTAKINGS, true)
             && (!(int) ($current['admission_undertaking'] ?? 0) || !(int) ($current['anti_ragging_undertaking'] ?? 0))) {
             return self::error(
                 'UNDERTAKING_REQUIRED',
@@ -115,7 +117,7 @@ final class AdmissionPortalPolicy
             );
         }
         // The accepted declaration is part of the admission record uploaded to DET / SIDH.
-        if (in_array($status, self::REQUIRES_UNDERTAKINGS, true) && !(int) ($current['declaration_accepted'] ?? 0)) {
+        if (!$oldRecord && in_array($status, self::REQUIRES_UNDERTAKINGS, true) && !(int) ($current['declaration_accepted'] ?? 0)) {
             return self::error(
                 'DECLARATION_REQUIRED',
                 'Record the accepted declaration (edit the application) before the DET / SIDH upload.',
@@ -168,14 +170,25 @@ final class AdmissionPortalPolicy
      */
     public static function pendingDetailLabels(array $row): array
     {
+        $oldRecord = (bool) (int) ($row['old_record'] ?? 0);
         if (!in_array($row['admission_status'] ?? null, ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'], true)
-            || ($row['prn'] ?? null) !== null
-            || !in_array($row['portal_status'] ?? null, ['NOT_TRACKED', 'SENT_BACK'], true)
+            || (!$oldRecord && (($row['prn'] ?? null) !== null
+                || !in_array($row['portal_status'] ?? null, ['NOT_TRACKED', 'SENT_BACK'], true)))
             || in_array($row['enrollment_status'] ?? null, ['WITHDRAWN', 'CANCELLED'], true)) return [];
         $missing = static fn(mixed $value): bool => $value === null || (is_string($value) && trim($value) === '');
         $complete = static fn(mixed ...$values): bool => array_filter($values, $missing) === [];
         $labels = [];
+        // Always present on a normal application; an old admission file does not carry them.
+        if ($oldRecord) {
+            foreach (['date_of_birth' => 'Date of birth', 'gender' => 'Gender', 'mother_name' => 'Mother name', 'category' => 'Category',
+                'economically_weaker_section' => 'EWS answer', 'has_disability' => 'Disability answer', 'alternate_mobile' => 'Alternate mobile',
+                'eligibility_qualification' => 'Qualification'] as $field => $label) {
+                if ($missing($row[$field] ?? null)) $labels[] = $label;
+            }
+        }
         if ($missing($row['email'] ?? null)) $labels[] = 'Email';
+        // Only an Other qualification leaves it blank: its level is chosen by staff.
+        if ($missing($row['highest_qualification'] ?? null) && !$missing($row['eligibility_qualification'] ?? null)) $labels[] = 'Highest qualification';
         if (($row['uid_last4'] ?? null) === null && !($row['aadhaar_not_available'] ?? false)) $labels[] = 'Aadhaar';
         if ($missing($row['nationality'] ?? null)) $labels[] = 'Nationality';
         if (($row['admission_source'] ?? null) === null) $labels[] = 'Admission source';

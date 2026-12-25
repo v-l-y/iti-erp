@@ -26,13 +26,14 @@ const config = computed(() => options[props.kind])
 const methods = computed(() => (config.value.methods || []).map(value => ({ value, label: codeLabel(value) })))
 
 let nextKey = 0
-const newRow = () => ({ key: ++nextKey, account: null, choices: [], amount: null, method: 'CASH', reference: '', book: '', due: '', dueReason: '', reason: '' })
+const newRow = () => ({ key: ++nextKey, account: null, choices: [], amount: null, method: 'CASH', reference: '', paidOn: '', book: '', due: '', dueReason: '', reason: '' })
 const rows = ref([newRow()])
 const error = ref('')
 const showMissing = ref(false)
 const reviewing = ref(false)
 const sending = ref(false)
 
+const indiaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 const cents = value => Math.round(Number(value || 0) * 100)
 // What can still be paid or waived, or (for a refund) the credit that can be returned.
 const available = account => Math.max(0, (props.kind === 'refund' ? -1 : 1) * cents(account?.balance))
@@ -49,6 +50,7 @@ function problems(row, index) {
   if (cents(row.amount) < 1) list.amount = 'Enter the amount.'
   else if (row.account && left(row, index) < 0) list.amount = `More than the ${balanceText(row.account)}${usedBefore(row, index) ? ' together with the rows above' : ''}.`
   if (needsReference(row) && !row.reference.trim()) list.reference = 'Enter the transaction or cheque number.'
+  if (props.kind === 'payment' && row.paidOn > indiaToday()) list.paidOn = 'The payment date cannot be in the future.'
   if (needsDue(row, index) && !row.due) list.due = 'Enter the next due date for the remaining balance.'
   if (props.kind !== 'payment' && !row.reason.trim()) list.reason = 'Enter the reason.'
   return list
@@ -102,7 +104,7 @@ function payload(row) {
   const common = { student_fee_account_id: Number(row.account.id), amount: (cents(row.amount) / 100).toFixed(2) }
   if (props.kind === 'waiver') return { ...common, reason: row.reason.trim() }
   if (props.kind === 'refund') return { ...common, refund_method: row.method, reference_number: row.reference.trim(), reason: row.reason.trim() }
-  return { ...common, payment_method: row.method, reference_number: row.reference.trim(), receipt_book_number: row.book.trim(), next_due_date: row.due, due_reason: row.dueReason.trim() }
+  return { ...common, payment_method: row.method, payment_date: row.paidOn || null, reference_number: row.reference.trim(), receipt_book_number: row.book.trim(), next_due_date: row.due, due_reason: row.dueReason.trim() }
 }
 async function submit() {
   if (props.disabled || sending.value) return
@@ -145,7 +147,7 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
               :empty-message="noChoice(row, kind === 'refund' ? 'No trainee has credit to return' : 'No trainee has a fee balance')"
               placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="noChoice(row, kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found')" fluid @before-show="search(row)" @filter="event => searchSoon(row, event.value)" />
             <small v-if="fieldError(index, 'account')" class="text-red-500">{{ fieldError(index, 'account') }}</small>
-            <small v-else-if="row.account" class="text-color-secondary">{{ row.account.batch_code }}<template v-if="kind === 'payment'"> · due {{ row.account.next_due_date || 'date not set' }}</template></small>
+            <small v-else-if="row.account" class="text-color-secondary">{{ row.account.batch_code }}<template v-if="kind === 'payment'"> · due {{ formatIst(row.account.next_due_date) || 'date not set' }}</template></small>
           </div>
           <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
             <label :for="`bulk-amount-${row.key}`">Amount (₹) *</label>
@@ -162,6 +164,12 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
             <small v-if="fieldError(index, 'reference')" class="text-red-500">{{ fieldError(index, 'reference') }}</small>
           </div>
           <template v-if="kind === 'payment'">
+            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
+              <label :for="`bulk-paid-on-${row.key}`">Payment date</label>
+              <DateField v-model="row.paidOn" :input-id="`bulk-paid-on-${row.key}`" :invalid="Boolean(fieldError(index, 'paidOn'))" />
+              <small v-if="fieldError(index, 'paidOn')" class="text-red-500">{{ fieldError(index, 'paidOn') }}</small>
+              <small v-else class="text-color-secondary">Empty means today. For an older payment, enter the day it was received.</small>
+            </div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :for="`bulk-book-${row.key}`">Receipt book no.</label>
               <InputText :id="`bulk-book-${row.key}`" v-model="row.book" maxlength="60" placeholder="Optional, from the printed book" />
@@ -197,7 +205,9 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
     <DataTable :value="rows" data-key="key" scroll-height="50vh" :paginator="false">
       <Column header="Trainee"><template #body="{ data }">{{ data.account?.full_name }}<div class="text-color-secondary text-sm">{{ data.account?.application_number }}</div></template></Column>
       <Column v-if="config.methods" header="Method"><template #body="{ data }">{{ codeLabel(data.method) }}<div v-if="data.method !== 'CASH'" class="text-color-secondary text-sm">{{ data.reference }}</div></template></Column>
-      <Column v-if="kind === 'payment'" header="Next due date"><template #body="{ data }">{{ formatIst(data.due || data.account?.next_due_date) || '—' }}</template></Column>
+      <Column v-if="kind === 'payment'" header="Payment Date"><template #body="{ data }">{{ formatIst(data.paidOn || indiaToday()) }}</template></Column>
+      <Column v-if="kind === 'payment'" header="Receipt Book No."><template #body="{ data }">{{ data.book.trim() || '—' }}</template></Column>
+      <Column v-if="kind === 'payment'" header="Next Due Date"><template #body="{ data }">{{ formatIst(data.due || data.account?.next_due_date) || '—' }}</template></Column>
       <Column v-else header="Reason"><template #body="{ data }">{{ data.reason }}</template></Column>
       <Column header="Amount"><template #body="{ data }">{{ rupee(data.amount) }}</template></Column>
     </DataTable>
