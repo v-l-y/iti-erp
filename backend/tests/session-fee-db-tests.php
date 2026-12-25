@@ -88,7 +88,7 @@ $check($total === '61022.00' && array_column($lines, 0) === ['T-CAT - Year 1', '
 [$total] = $charged($year2025, 24);
 $check($total === '60156.00', 'A first-year head is charged once', $total);
 // A reminder asks for a course year's fee once that year's training starts.
-$reminded = static function (int $structureId, int $months, string $yearTwoStart, string $credit = '0.00') use ($db, $institute, $case, $batch, $user): ?array {
+$reminded = static function (int $structureId, int $months, string $yearTwoStart, string $credit = '0.00', string $offYearTwo = '0.00') use ($db, $institute, $case, $batch, $user): ?array {
     $db->exec('SAVEPOINT remind');
     $db->prepare('UPDATE cts_trades SET duration_months = ? WHERE id = ?')->execute([$months, $case['cts_trade_id']]);
     $db->prepare("UPDATE batch_course_years SET planning_status = 'PLANNED', training_start_date = NULL, expected_end_date = NULL WHERE batch_id = ?")->execute([$batch]);
@@ -97,6 +97,9 @@ $reminded = static function (int $structureId, int $months, string $yearTwoStart
     $account = FeeApi::postFeeAccount($db, $institute, (int) $case['enrollment_id'], $structureId, $user);
     if ($credit !== '0.00') $db->prepare("INSERT INTO student_fee_ledger_entries (institute_id, student_fee_account_id, entry_type, source_type, source_id, debit_amount, credit_amount, posted_at, posted_by)
         VALUES (?, ?, 'PAYMENT', 'PAYMENT', 999999999, 0, ?, UTC_TIMESTAMP(), ?)")->execute([$institute, $account, $credit, $user]);
+    if ($offYearTwo !== '0.00') $db->prepare("INSERT INTO student_fee_charge_adjustments (institute_id, student_fee_account_id, student_fee_charge_id, adjustment_number, adjustment_type, amount, reason, status, requested_by, approved_by, approved_at)
+        SELECT institute_id, student_fee_account_id, id, 'T-ADJ', 'CREDIT', ?, 'x', 'APPROVED', ?, ?, UTC_TIMESTAMP() FROM student_fee_charges
+        WHERE student_fee_account_id = ? AND description = 'T-CAT - Year 2'")->execute([$offYearTwo, $user, $user, $account]);
     $row = FeeReminders::owing($db, $institute, $account)[0] ?? null;
     $db->exec('ROLLBACK TO SAVEPOINT remind');
     return $row === null ? null : [$row['balance'], $row['total_balance']];
@@ -107,6 +110,7 @@ foreach ([
     ['It is asked for from the day it starts', $reminded($second, 24, $day(0)), ['61022.00', '61022.00']],
     ['A part payment lowers what is due now', $reminded($second, 24, $day(1), '10000.00'), ['20511.00', '51022.00']],
     ['With the first year paid there is no reminder yet', $reminded($second, 24, $day(1), '30511.00'), null],
+    ['A second-year fee paid and then taken off lowers what is due now', $reminded($second, 24, $day(1), '60196.00', '60196.00'), ['413.00', '826.00']],
     ['A one-year trade is asked for in full', $reminded($second, 12, $day(1)), ['30511.00', '30511.00']],
     ['An older whole-course fee is asked for in full', $reminded($old, 24, $day(1)), ['44413.00', '44413.00']],
 ] as [$label, $got, $want]) $check($got === $want, $label, json_encode($got));

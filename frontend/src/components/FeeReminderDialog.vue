@@ -182,7 +182,7 @@ watch(visible, open => {
       <Column header="Contact">
         <template #body="{ data }"><div>{{ data.email || 'No email on record' }}</div><small class="text-color-secondary">{{ data.mobile_number }}</small></template>
       </Column>
-      <Column header="Fee due now"><template #body="{ data }"><div>{{ rupee(data.balance) }}</div><small v-if="data.total_balance !== data.balance" class="text-color-secondary">Whole course: {{ rupee(data.total_balance) }}</small></template></Column>
+      <Column header="Fee due now"><template #body="{ data }"><div>{{ rupee(data.balance) }}</div><small v-if="data.total_balance !== data.balance" class="text-color-secondary">Whole course balance: {{ rupee(data.total_balance) }}</small></template></Column>
       <Column header="Due date"><template #body="{ data }"><span class="white-space-nowrap">{{ formatIst(data.next_due_date) || '—' }}</span></template></Column>
       <Column header="Last payment"><template #body="{ data }"><span class="white-space-nowrap">{{ formatIst(data.last_payment_on) || '—' }}</span></template></Column>
     </DataTable>

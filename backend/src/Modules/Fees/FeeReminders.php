@@ -42,8 +42,9 @@ final class FeeReminders
               ORDER BY o.id DESC LIMIT 1) AS last_{$channel}", array_keys(self::CHANNELS), self::CHANNELS));
         // A session's structure posts each of its lines once per course year, first year first, so the order of a line's
         // charges is the course year. A whole-course structure posts each line once: all of it is due.
+        // A charge paid and then reduced is a credit for the whole account, so it never raises what is due now.
         $notStarted = "SELECT c.student_fee_account_id,
-                    SUM(c.amount
+                    SUM(GREATEST(0, c.amount
                         - COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa
                               JOIN fee_payments p ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
                               WHERE pa.institute_id = c.institute_id AND pa.student_fee_charge_id = c.id), 0)
@@ -54,7 +55,7 @@ final class FeeReminders
                               WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id AND ad.status = 'APPROVED'), 0)
                         + COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra
                               JOIN fee_refunds rf ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
-                              WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0)) AS amount
+                              WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0))) AS amount
              FROM (SELECT id, institute_id, student_fee_account_id, amount,
                           ROW_NUMBER() OVER (PARTITION BY student_fee_account_id, source_structure_item_id ORDER BY id) AS course_year
                    FROM student_fee_charges WHERE institute_id = ?{$only} AND source_structure_item_id IS NOT NULL) c
