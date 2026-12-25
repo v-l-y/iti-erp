@@ -1,8 +1,8 @@
 // The Excel files of new and old admissions: a template with one row per free seat, and the reading of the filled file.
 // Only the few parts of the .xlsx format this file needs; fflate packs and opens it.
 // `format` is written in the heading, for example "Email (small letters) *", and `note` is shown on the screen.
-// The columns of a new admission come from the server.
-export const OLD_ADMISSION_COLUMNS = [
+// The columns of a new admission are in newAdmissionFile.js.
+const OLD_COLUMNS = [
   { key: 'full_name', header: 'Student Name', format: 'CAPITAL LETTERS', width: 36, required: true, note: 'English letters, up to 99.' },
   { key: 'father_guardian_name', header: 'Father Name', format: 'CAPITAL LETTERS', width: 36, required: true, note: 'English letters, up to 99.' },
   { key: 'mobile_number', header: 'Mobile 1', format: '10 digits', width: 22, required: true, note: '10 digits beginning with 6 to 9, without +91.' },
@@ -16,21 +16,25 @@ export const OLD_ADMISSION_COLUMNS = [
 // Filled in the template already, so a row with nothing else is an unused seat. The file does not show the batch code,
 // which staff cannot read (owner decision, 25 December 2026): these four name one batch, and its code is looked up.
 const FILLED = 'Already filled in by the template. Do not change it.'
-const BATCH_COLUMNS = [
+export const BATCH_COLUMNS = [
   { key: 'trade', header: 'Trade', format: 'already filled', width: 30, required: true, note: FILLED, fill: batch => batch.trade_name },
   { key: 'unit', header: 'Unit', format: 'already filled', width: 22, required: true, note: FILLED, fill: batch => `Unit ${batch.unit_number}` },
   { key: 'shift', header: 'Shift', format: 'already filled', width: 22, required: true, note: FILLED, fill: batch => batch.shift_name },
   { key: 'session_code', header: 'Session Code', format: 'already filled', width: 30, required: true, note: FILLED, fill: batch => batch.dgt_session_code },
 ]
-/** The columns as they stand in the file: the place of the batch code is taken by the four that name the batch. */
-export const fileColumns = columns => columns.flatMap(column => column.key === 'batch_code' ? BATCH_COLUMNS : [column])
+/** In the file the place of the batch code is taken by the four columns that name the batch. */
+export const OLD_ADMISSION_COLUMNS = OLD_COLUMNS.flatMap(column => column.key === 'batch_code' ? BATCH_COLUMNS : [column])
 export const tradeText = batch => `${batch.trade_name} · Unit ${batch.unit_number} · ${batch.shift_name}`
 
 const plain = value => String(value ?? '').trim().replace(/\s+/g, ' ').toUpperCase()
-/** The code of the one batch a row names, or else its words, which the server answers with "was not found". */
-function batchCode(row, batches) {
+/** The one batch a row names; undefined when there is none, or more than one. */
+export function batchOf(row, batches) {
   const found = batches.filter(batch => BATCH_COLUMNS.every(column => plain(column.fill(batch)) === plain(row[column.key])))
-  return found.length === 1 ? found[0].batch_code : BATCH_COLUMNS.map(column => plain(row[column.key]) || `(${column.header} blank)`).join(', ')
+  return found.length === 1 ? found[0] : undefined
+}
+/** Its code, or else the words of the row, which the server answers with "was not found". */
+function batchCode(row, batches) {
+  return batchOf(row, batches)?.batch_code || BATCH_COLUMNS.map(column => plain(row[column.key]) || `(${column.header} blank)`).join(', ')
 }
 const MAX_BYTES = 5 * 1024 * 1024
 
@@ -38,6 +42,8 @@ const escapeXml = value => String(value).replace(/[&<>"]/g, ch => ({ '&': '&amp;
 const letter = index => (index > 25 ? letter(Math.floor(index / 26) - 1) : '') + String.fromCharCode(65 + index % 26)
 
 const heading = column => `${column.header}${column.format ? ` (${column.format})` : ''}${column.required ? ' *' : ''}`
+
+const headingName = text => text.replace(/\*\s*$/, '').trim().replace(/\s+/g, ' ').toLowerCase()
 
 /** @param {object[]} seats the batch of each row of the template */
 export async function admissionTemplate(columns, seats, sheetName) {
@@ -61,7 +67,7 @@ export async function admissionTemplate(columns, seats, sheetName) {
     else blocks.push([index, index])
   })
   const typed = blocks.map(([from, to]) => `COUNTIF($${letter(from)}2:$${letter(to)}2,"?*")+COUNT($${letter(from)}2:$${letter(to)}2)`).join('+')
-  const required = columns.map((column, index) => column.required && !column.fill ? range(index) : '').filter(Boolean).join(' ')
+  const required = columns.map((column, index) => column.required ? range(index) : '').filter(Boolean).join(' ')
   const blankCell = escapeXml(`AND(LEN(TRIM(A2))=0,${typed}>0)`)
   const lists = columns.map((column, index) => column.choices?.length
     ? `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${range(index)}"><formula1>${escapeXml(`"${column.choices.join(',')}"`)}</formula1></dataValidation>` : '').filter(Boolean)
@@ -139,8 +145,8 @@ export async function readAdmissionFile(file, expected, batches) {
   elements(sheet, 'row').forEach((row, position) => {
     const cells = elements(row, 'c').map((cell, index) => [cell.getAttribute('r') ? columnIndex(cell.getAttribute('r')) : index, cell])
     if (!columns) {
-      const headers = cells.map(([index, cell]) => [index, cellText(cell).replace(/[(*].*$/, '').trim().toLowerCase()])
-      const found = new Map(headers.map(([index, header]) => [index, expected.find(column => column.header.toLowerCase() === header)]).filter(([, column]) => column))
+      const headers = cells.map(([index, cell]) => [index, headingName(cellText(cell))])
+      const found = new Map(headers.map(([index, header]) => [index, expected.find(column => [column.header, heading(column)].some(name => headingName(name) === header))]).filter(([, column]) => column))
       if (!found.size) return
       const missing = expected.filter(column => column.required && ![...found.values()].includes(column)).map(column => column.header)
       if (missing.length) throw new Error(`Column missing in the file: ${missing.join(', ')}. Use the downloaded template without changing its headings.`)

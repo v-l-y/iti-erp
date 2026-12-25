@@ -6,6 +6,7 @@ import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { formatIst, rupee } from '../lib/datetime'
 import { focusLostToError } from '../lib/focus'
+import { apiValues, formErrors, isHidden as hiddenFor, isRequired as requiredFor, startingValues } from '../lib/formChecks'
 import { columnTitle, formatDetail } from '../lib/recordText'
 import { codeLabel, isStatusColumn, statusSeverity } from '../lib/labels'
 import Menu from 'primevue/menu'
@@ -183,8 +184,8 @@ watch(form, values => {
   }
 }, { deep: true })
 // A field may be shown or required only for some form states (for example the chosen action).
-function isHidden(f) { return typeof f.hidden === 'function' ? f.hidden(form.value) : Boolean(f.hidden) }
-function isRequired(f) { return typeof f.required === 'function' ? f.required(form.value) : Boolean(f.required) }
+function isHidden(f) { return hiddenFor(f, form.value) }
+function isRequired(f) { return requiredFor(f, form.value) }
 const visibleFields = computed(() => section.value.fields.filter(item => !isHidden(item)))
 // A section may show its own wording for the shared texts and messages (the admission form is English / Hindi).
 const tr = text => section.value.translate?.(text) ?? text
@@ -206,14 +207,8 @@ function cellText(data, column) {
 }
 
 function initForm() {
-  const defaults = {}
-  for (const f of section.value.fields) {
-    defaults[f.name] = f.type === 'feeItems'
-      ? [{ fee_head_id: '', amount: null }]
-      : f.type === 'rows' ? [f.newRow()] : f.defaultValue ?? ''
-  }
   invalidDates.value = {}
-  form.value = defaults
+  form.value = startingValues(section.value)
   errors.value = {}
   preview.value = false
   apiError.value = ''
@@ -491,61 +486,14 @@ function openForm(initialValues = {}) {
   for (const item of section.value.fields) if (normalized[item.name]) loadDependentOptionsFor(item)
 }
 function validate() {
-  const found = {}
-  for (const f of section.value.fields) {
-    if (isHidden(f)) continue
-    const raw = form.value[f.name]
-    const value = raw instanceof Date ? raw.toISOString() : String(raw ?? '').trim()
-    if (f.type === 'feeItems') {
-      if (!Array.isArray(raw) || raw.length < 1) found[f.name] = 'Add at least one fee head.'
-      else {
-        const heads = raw.map(item => String(item.fee_head_id || ''))
-        if (heads.some(head => !head)) found[f.name] = 'Choose a fee head for every item.'
-        else if (new Set(heads).size !== heads.length) found[f.name] = 'Each fee head can appear only once.'
-        else if (raw.some(item => item.amount === null || item.amount === '' || !Number.isFinite(Number(item.amount)) || Number(item.amount) < 0)) found[f.name] = 'Enter a valid nonnegative amount for every fee head.'
-      }
-      continue
-    }
-    if (isRequired(f) && !value) found[f.name] = 'This field is required'
-    if (value && f.type === 'number' && !Number.isFinite(Number(raw))) found[f.name] = 'Enter a valid number'
-    if (value && f.type === 'number' && Number(raw) < 0) found[f.name] = 'Must not be negative'
-    if (f.name === 'pin_code' && value && !/^\d{6}$/.test(value)) found[f.name] = 'Enter a six-digit PIN code'
-    if (f.name === 'mobile_number' && value && !/^[6-9]\d{9}$/.test(value)) found[f.name] = 'Enter a 10-digit mobile number'
-    if (f.name === 'uid_number' && value && !/^[2-9]\d{11}$/.test(value)) found[f.name] = 'Enter a 12-digit Aadhaar number starting with 2-9'
-    if (f.name === 'state_registration_number' && value && !/^[A-Za-z0-9]+$/.test(value)) found[f.name] = 'Use letters and numbers only'
-    if (f.type === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) found[f.name] = 'Enter a valid email address'
-    if (['full_name','father_guardian_name','mother_name'].includes(f.name) && value.length > 99) found[f.name] = 'Use 99 characters or fewer'
-    if (f.name === 'pwd_category' && ['No','NO',false,0].includes(form.value.has_disability) && value) found[f.name] = 'Clear the PWD category when disability is No'
-  }
-  const values = form.value
-  if (section.value.validate) {
-    for (const [name, message] of Object.entries(section.value.validate(values, referenceOptions.value))) {
-      if (!message) continue
-      if (name.endsWith('_cells') && typeof message === 'object') {
-        found[name] = message
-      } else {
-        found[name] = message
-      }
-    }
-  }
-  for (const name of Object.keys(invalidDates.value)) found[name] = `"${invalidDates.value[name]}" is invalid. Enter a date in DD/MM/YYYY format.`
-  // A hidden field cannot be corrected, and its value is not asked for, so it never blocks saving.
-  for (const f of section.value.fields) if (isHidden(f)) { delete found[f.name]; delete found[`${f.name}_cells`]; delete invalidDates.value[f.name] }
+  const found = formErrors(section.value, form.value, referenceOptions.value, invalidDates.value)
+  for (const f of section.value.fields) if (isHidden(f)) delete invalidDates.value[f.name]
   for (const name of Object.keys(found)) {
     if (!name.endsWith('_cells')) found[name] = tr(found[name])
   }
   errors.value = found
   preview.value = !Object.keys(found).filter(k => !k.endsWith('_cells')).length
   return preview.value
-}
-function apiValue(value) {
-  if (value instanceof Date) {
-    const year = value.getFullYear()
-    const month = String(value.getMonth() + 1).padStart(2, '0')
-    const day = String(value.getDate()).padStart(2, '0')
-    return `${year}-${month}-${day}`
-  }
-  return value
 }
 // After a failed save, scroll to the top error summary banner so the user sees every message clearly and can click to jump.
 // An answer that hides a field also hides its error: the control is no longer there to correct or focus.
@@ -585,7 +533,7 @@ async function submitForm() {
   saving.value = true
   apiError.value = ''
   try {
-    const values = Object.fromEntries(section.value.fields.map(field => [field.name, apiValue(form.value[field.name])]))
+    const values = apiValues(section.value, form.value)
     const payload = section.value.toPayload ? section.value.toPayload(values, referenceOptions.value) : values
     const submitPath = section.value.submitEndpoint
       ? section.value.submitEndpoint(values, session.activeInstitute?.id)

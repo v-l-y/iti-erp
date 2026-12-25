@@ -104,8 +104,8 @@ ok(source.includes("const levelMinimumAge = { '8TH': 12, '10TH': 14, '12TH': 16,
   'passing-year minimum by level matches the API (QUALIFICATION_MIN_AGE)')
 ok(source.includes('allowedFrom[status]') && source.includes('SENT_BACK: [\'DET_UPLOADED\', \'SENT_BACK\']'),
   'portal validation carries the server transition matrix')
-const draft = readFileSync(fileURLToPath(new URL('../src/components/RecordDraft.vue', import.meta.url)), 'utf8')
-ok(draft.includes('f.name === \'mobile_number\' && value && !/^[6-9]\\d{9}$/.test(value)'), 'mobile validation matches the API')
+const formChecks = readFileSync(fileURLToPath(new URL('../src/lib/formChecks.js', import.meta.url)), 'utf8')
+ok(formChecks.includes('f.name === \'mobile_number\' && value && !/^[6-9]\\d{9}$/.test(value)'), 'mobile validation matches the API')
 ok(/[\u0900-\u097F]/.test(bilingualText('Aadhaar is already on record and cannot be cleared or changed to the no-Aadhaar route. Enter a new Aadhaar number to replace it.')),
   'the recorded-Aadhaar guard message has a Hindi translation')
 ok(source.includes("if (values.prefilled_admission_id === id) {")

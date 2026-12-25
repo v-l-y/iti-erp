@@ -6,11 +6,11 @@ import { apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { admissionBlockReason, vacantSeats } from '../lib/seats'
 import { formatIst } from '../lib/datetime'
-import { OLD_ADMISSION_COLUMNS, admissionTemplate, fileColumns, readAdmissionFile, tradeText } from '../lib/admissionFile'
+import { OLD_ADMISSION_COLUMNS, admissionTemplate, readAdmissionFile, tradeText } from '../lib/admissionFile'
+import { newAdmissionColumns, submitRow } from '../lib/newAdmissionFile'
 
 const props = defineProps({
   kind: { type: String, required: true }, // new or old
-  newColumns: { type: Array, required: true }, // the server's columns of a new admission
   batches: { type: Array, required: true },
   ready: Boolean,
   loadError: { type: String, default: '' },
@@ -31,8 +31,9 @@ const result = ref(null)
 const asking = ref(false)
 
 const isNew = computed(() => props.kind === 'new')
-const columns = computed(() => fileColumns(isNew.value
-  ? props.newColumns.map(({ name, label, ...column }) => ({ ...column, key: name, header: label })) : OLD_ADMISSION_COLUMNS))
+const withOptional = ref(false) // the columns that the admission form does not require
+const optionalCount = newAdmissionColumns(true).length - newAdmissionColumns(false).length
+const columns = computed(() => isNew.value ? newAdmissionColumns(withOptional.value) : OLD_ADMISSION_COLUMNS)
 // A new admission has too many columns for one table; these are enough to recognise the trainee.
 const shownColumns = computed(() => isNew.value
   ? columns.value.filter(column => ['full_name', 'father_guardian_name', 'date_of_birth', 'mobile_number', 'session_code', 'admitted_on'].includes(column.key))
@@ -43,6 +44,21 @@ const tradeOf = code => {
   return batch ? tradeText(batch) : code || '—'
 }
 const day = value => formatIst(String(value || '').replace(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/, (_, d, m, y) => `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`)) || '—'
+
+// Each row first passes the admission form's own checks; the server then checks the rows that the form would send.
+async function checkNew(items) {
+  const rows = items.map(item => ({ ...item, ...submitRow(item, props.batches) }))
+  applications.value = rows.flatMap(row => row.application || [])
+  if (JSON.stringify(applications.value).length > 1000000) throw new Error('The file holds too much for one upload. Put half of the trainees in a second file.')
+  const answers = applications.value.length ? (await send('check', { items: applications.value })).data.rows : []
+  for (const { row, error } of answers) rows.find(item => item.row === row).error = error
+  const codes = [...new Set(rows.map(row => row.batch_code))]
+  return { rows, batches: codes.map(code => {
+    const batch = props.batches.find(item => item.batch_code === code)
+    return { batch_code: batch?.batch_code || '—', free_seats: batch ? vacantSeats(batch) : 0, good: rows.filter(row => row.batch_code === code && !row.error).length, error: batch ? null : 'No such batch' }
+  }) }
+}
+
 // Only batches that can take a trainee now: admission open and a seat free.
 const batchRows = computed(() => props.batches.filter(batch => !admissionBlockReason(batch)).map(batch => ({ ...batch, free_seats: vacantSeats(batch) })))
 const hiddenCount = computed(() => props.batches.length - batchRows.value.length)
@@ -67,13 +83,7 @@ async function download() {
   }
 }
 
-// Values of a new admission are sent in one list per trainee, because a full file would repeat every column name.
-const sent = ref([])
-const body = items => {
-  if (!isNew.value) return { items }
-  const names = props.newColumns.map(column => column.name).filter(key => items.some(item => item[key]))
-  return { columns: names, rows: items.map(item => [item.row, ...names.map(name => item[name] || '')]) }
-}
+const applications = ref([]) // new admissions as the admission form would send them
 const send = (action, data) => apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/${isNew.value ? 'admissions' : 'old-admissions'}/${action}`, data, { timeoutMs: 180000 })
 
 function choose(event) {
@@ -93,13 +103,13 @@ async function upload() {
   result.value = null
   checking.value = true
   try {
-    const items = await readAdmissionFile(file.value, columns.value, props.batches)
+    const items = await readAdmissionFile(file.value, isNew.value ? newAdmissionColumns(true) : columns.value, props.batches)
     if (items.length > MAX_ROWS) throw new Error(`The file has ${items.length} trainees; one file holds up to ${MAX_ROWS}.`)
-    const checked = (await send('check', body(items))).data
-    // For new admissions the server answers with the errors only, so the Aadhaar number does not travel back.
-    checked.rows = checked.rows.map((row, index) => ({ ...items[index], ...row }))
-    sent.value = items
-    result.value = checked
+    if (isNew.value) result.value = await checkNew(items)
+    else {
+      const checked = (await send('check', { items })).data
+      result.value = { ...checked, rows: checked.rows.map((row, index) => ({ ...items[index], ...row })) }
+    }
     fileName.value = file.value.name
   } catch (cause) {
     // The browser refuses a chosen file that was saved again in Excel since.
@@ -122,10 +132,10 @@ async function save(keepAs) {
   saving.value = true
   error.value = ''
   try {
-    const saved = await send('import', isNew.value ? body(sent.value) : { keep_as: keepAs, items: good.value })
+    const saved = await send('import', isNew.value ? { items: applications.value } : { keep_as: keepAs, items: good.value })
     // Saved from here on: clear the file so it cannot be sent twice.
     result.value = null
-    sent.value = []
+    applications.value = []
     fileName.value = ''
     asking.value = false
     await props.saved(saved.id, saved.successful)
@@ -150,7 +160,7 @@ async function save(keepAs) {
           <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with trade, unit, shift and session code filled in. One file can hold all batches. Write each trainee's own admission date in the file.</p>
           <details class="mb-3">
             <summary class="cursor-pointer font-semibold">Columns and how to fill them ({{ columns.length }})</summary>
-            <p v-if="isNew" class="text-color-secondary text-sm">Correspondence address is saved as the permanent address. Bank details, APAAR ID and more qualifications are added later through Edit.</p>
+            <p v-if="isNew" class="text-color-secondary text-sm">These are the fields of the admission form, and they are required in the same cases. A second qualification is added later through Edit.</p>
             <DataTable :value="columns" data-key="key" scroll-height="320px" :paginator="false" class="mt-2">
               <Column field="header" header="Column" />
               <Column header="Required"><template #body="{ data }">{{ data.required ? 'Yes' : 'As needed' }}</template></Column>
@@ -169,6 +179,10 @@ async function save(keepAs) {
             <Column header="Seats Filled"><template #body="{ data }">{{ data.occupied_seats }}/{{ data.seat_capacity }}</template></Column>
           </DataTable>
           <small v-if="ready && hiddenCount" class="block mt-2 text-color-secondary">{{ hiddenCount }} batch(es) not shown: admission is closed or all seats are filled.</small>
+          <div v-if="isNew" class="flex align-items-center gap-2 mt-3">
+            <Checkbox v-model="withOptional" binary input-id="optional-columns" />
+            <label for="optional-columns">Also add the {{ optionalCount }} optional columns of the admission form (email, address, Aadhaar and others)</label>
+          </div>
           <div class="flex flex-wrap align-items-center gap-3 mt-3">
             <Button label="Download template" icon="pi pi-download" severity="secondary" :disabled="Boolean(templateBlocked)" @click="download" />
             <small class="text-color-secondary">{{ templateBlocked || `${seatCount} rows, one for each free seat` }}</small>
@@ -180,7 +194,7 @@ async function save(keepAs) {
         <template #title>2. Fill and Upload It</template>
         <template #content>
           <ul class="mt-0 pl-3 text-color-secondary line-height-3">
-            <li v-if="isNew">Columns marked * are required; Excel shows a blank one in red. Fill the others where they apply to the trainee.</li>
+            <li v-if="isNew">Columns marked * are required; Excel shows a blank one in red. The others are needed in the same cases as in the admission form, for example marks when Result Type is Marks.</li>
             <li v-else>Every column is required. A row with a blank cell is stopped; Excel shows that cell in red.</li>
             <li>{{ isNew ? 'Names are' : 'Names, PRN and SRN are' }} in capital letters and email in small letters, as the headings say. Text typed in another letter case is corrected when it is saved.</li>
             <li>Rows you leave blank are ignored. Nothing is saved until you have seen the check below.</li>

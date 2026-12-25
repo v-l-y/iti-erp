@@ -409,7 +409,7 @@ test.describe('Bulk Operations', () => {
     await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [open, { ...open, id: 900001, batch_code: 'FULL-BATCH', occupied_seats: 20 },
       { ...open, id: 900002, batch_code: 'CLOSED-BATCH', admission_end_date: '2020-01-01' }] } }));
     await page.goto('/app/bulk-operations');
-    for (const [tab, count] of [['New Admissions (Excel)', 97], ['Old Admissions (Excel)', 12]]) {
+    for (const [tab, count] of [['New Admissions (Excel)', 37], ['Old Admissions (Excel)', 12]]) {
       await page.getByRole('tab', { name: tab }).click();
       await expect(page.getByText('2 batch(es) not shown')).toBeVisible();
       await expect(page.getByRole('checkbox', { name: /^Use / })).toHaveCount(1);
@@ -418,6 +418,60 @@ test.describe('Bulk Operations', () => {
       await page.getByRole('button', { name: 'Upload', exact: true }).click();
       await expect(page.getByText('Choose the filled Excel file.')).toBeVisible();
     }
+  });
+
+  test('New admission file is checked and sent like the admission form', async ({ page }) => {
+    await loginAsPrincipal(page);
+    const batch = { id: 900000, batch_code: 'OPEN-BATCH', status: 'ACTIVE', trade_name: 'Fitter', unit_number: 1, shift_name: 'Shift 1', shift_number: 1, seat_capacity: 20, occupied_seats: 6,
+      affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', unit_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I',
+      dgt_session: 2026, dgt_session_code: '82026', entry_qualification_level: '10TH', entry_subject_rule: 'SCIENCE_MATHEMATICS', entry_qualification: '10th class examination passed', is_dst_affiliated: 0,
+      admission_start_date: '2020-01-01', admission_end_date: '2099-12-31', training_start_date: '2026-08-17' };
+    await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [batch] } }));
+    let sent = null;
+    await page.route('**/bulk/admissions/check', route => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({ json: { data: { rows: sent.items.map(item => ({ row: item.row, error: null })) } } });
+    });
+    await page.goto('/app/bulk-operations');
+    await page.getByLabel(/^Also add the \d+ optional columns/).check();
+    await expect(page.getByText('Columns and how to fill them (116)')).toBeVisible();
+
+    const good = { Trade: 'Fitter', Unit: 'Unit 1', Shift: 'Shift 1', 'Session Code': '82026', 'Trainee Name': 'asha  devi', 'Father Name': 'Ram', 'Mother Name': 'Sita', 'Date of Birth': '05/01/2005', Gender: 'Female',
+      'Mobile Number': '98010 00001', 'Category (SIDH)': 'General', 'Economic Weaker Section (EWS)': 'No', 'Person With Disability (PwD)': 'No', Qualification: '10th / Matriculation', Subjects: 'Science & Maths',
+      'Board / University': 'bseb', 'Roll Number': '0123', 'Passing year': '2020', 'Result Type': 'Marks', 'Total marks': '500', 'Obtained marks': '300.5', 'Science Marks (Obtained)': '60', 'Science Marks (Total)': '100',
+      'Mathematics Marks (Obtained)': '55', 'Mathematics Marks (Total)': '100', 'Mathematics (as on the marksheet)': 'Passed', 'Science (as on the marksheet)': 'Passed', 'Admission Date': '10/08/2026', 'Trainee type': 'Regular (CTS)' };
+    const rows = [good,
+      { ...good, 'Mother Name': '', 'Total marks': '' }, // a required cell is blank
+      { ...good, 'Total marks': '' }, // required by another answer
+      { ...good, Unit: 'Unit 9' },
+      { ...good, 'EWS Certificate Number': 'E1', 'ITICAT Rank': '5' }, // fields that the form does not show
+      { ...good, 'Board / University': 'Bihar Board' },
+      { ...good, 'Economic Weaker Section (EWS)': 'Yes', 'Category (SIDH)': 'OBC' },
+      { ...good, 'Trainee Name': '', 'Father Name': '', 'Mother Name': '', 'Date of Birth': '', Gender: '', 'Mobile Number': '', 'Category (SIDH)': '', 'Board / University': '', 'Roll Number': '', 'Passing year': '', 'Total marks': '',
+        'Obtained marks': '', 'Science Marks (Obtained)': '', 'Science Marks (Total)': '', 'Mathematics Marks (Obtained)': '', 'Mathematics Marks (Total)': '', 'Mathematics (as on the marksheet)': '', 'Science (as on the marksheet)': '', 'Admission Date': '' }]; // an unused seat
+    const headings = [...Object.keys(good), 'EWS Certificate Number', 'ITICAT Rank'];
+    const xml = value => value.replace(/&/g, '&amp;');
+    const line = values => `<row>${values.map(value => `<c t="inlineStr"><is><t>${xml(value)}</t></is></c>`).join('')}</row>`;
+    const relations = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    const file = zipSync(Object.fromEntries(Object.entries({
+      'xl/workbook.xml': `<workbook xmlns="${main}" xmlns:r="${relations}"><sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+      'xl/_rels/workbook.xml.rels': '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+      'xl/worksheets/sheet1.xml': `<worksheet xmlns="${main}"><sheetData>${line(headings.map(name => `${name} *`))}${rows.map(row => line(headings.map(name => row[name] ?? ''))).join('')}</sheetData></worksheet>`,
+    }).map(([name, text]) => [name, strToU8(text)])));
+    await page.setInputFiles('#old-admission-file', { name: 'new.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from(file) });
+    await page.getByRole('button', { name: 'Upload', exact: true }).click();
+    await expect(page.getByText('1 correct')).toBeVisible();
+    await expect(page.getByText('6 stopped')).toBeVisible();
+    for (const text of ['Mother Name is blank.', 'Enter the total and obtained marks, or choose another result type.', 'No batch has this trade, unit, shift and session code.', 'EWS Certificate Number: clear this cell',
+      'ITICAT Rank: clear this cell', 'Board / University must be one of: BSEB, BBOSE, CBSE, ICSE, NIOS, Other', 'EWS applies only to the General (unreserved) category.']) await expect(page.getByText(text)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save 1 trainee(s)' })).toBeDisabled();
+    expect(sent.items).toEqual([{ row: 2, batch_id: 900000, dgt_session_code: '82026', admitted_on: '2026-08-10', trainee_type: 'TRAINEE', is_dual_mode: false, other_quota: 'NONE', medical_fitness_certified: false, hostel_required: false,
+      anti_ragging_undertaking: false, admission_undertaking: false, declaration: { accepted: false, declared_by: 'APPLICANT' }, eligibility_qualification: '10TH',
+      student: { full_name: 'ASHA DEVI', father_guardian_name: 'RAM', mother_name: 'SITA', date_of_birth: '2005-01-05', gender: 'FEMALE', mobile_number: '9801000001', category: 'GENERAL', economically_weaker_section: false, has_disability: false,
+        aadhaar_not_available: false, nationality: 'Indian', marital_status: 'UNMARRIED', corr_same_as_permanent: true },
+      qualifications: [{ qualification_level: '10TH', subject_basis: 'SCIENCE_MATHEMATICS', mathematics_passed: true, science_passed: true, board_university: 'BSEB', roll_number: '0123', passing_year: 2020, result_type: 'MARKS',
+        total_marks: 500, obtained_marks: 300.5, subject_marks: [{ subject: 'Science', max_marks: 100, obtained_marks: 60 }, { subject: 'Mathematics', max_marks: 100, obtained_marks: 55 }] }] }]);
   });
 
   test('Old admission file is read and checked before anything is saved', async ({ page }) => {

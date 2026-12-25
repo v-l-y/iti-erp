@@ -214,7 +214,7 @@ final class OldAdmissionImportApi extends ApiModule
         $find = $this->db->prepare('SELECT id, batch_code FROM batches WHERE institute_id = ? AND batch_code = ?');
         $find->execute([$instituteId, $code]);
         $found = $find->fetch();
-        if (!$found) return ['error' => "Batch {$code} was not found. Download the template again."] + $state;
+        if (!$found) return ['error' => "Batch {$code} was not found. Correct its trade, unit, shift and session code, or download the template again."] + $state;
         $state['id'] = (int) $found['id'];
         $state['batch_code'] = $found['batch_code'];
         // The same checks as saving, in a transaction that is always rolled back.

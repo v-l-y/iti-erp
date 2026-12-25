@@ -9,9 +9,8 @@ final class BulkAdmissionImportApi extends ApiModule
     // --- New admissions from one Excel file ---
 
     /**
-     * The columns of the file: name => [required, how to fill it]. "Required" columns must be filled in every row; the
-     * others are needed only in the case their note names. The admission form's own rules
-     * (AdmissionApplications::saveNewAdmission) decide whether a row is accepted; nothing is filled in by default.
+     * The columns of a CSV file queued before 25 December 2026: name => [required, how to fill it]. The Excel file of
+     * today is turned into the admission form's request by the screen (frontend/src/lib/newAdmissionFile.js).
      */
     private const IMPORT_COLUMNS = [
         'full_name' => [true, 'English letters, as on the certificate'],
@@ -138,8 +137,6 @@ final class BulkAdmissionImportApi extends ApiModule
     ];
 
     private const IMPORT_MAX_ROWS = 500;
-    private const IMPORT_CAPITALS = ['full_name', 'father_guardian_name', 'mother_name', 'guardian_name'];
-    private const IMPORT_MOBILES = ['mobile_number', 'alternate_mobile'];
 
     /** Column headings that are not simply the field name in words. */
     private const IMPORT_LABELS = [
@@ -150,38 +147,12 @@ final class BulkAdmissionImportApi extends ApiModule
         'institution_name' => 'School Name', 'cgpa' => 'CGPA', 'admitted_on' => 'Admission Date',
         'bc_ebc_certificate_number' => 'Caste Certificate Number', 'bc_ebc_certificate_issue_date' => 'Caste Certificate Issue Date',
         'iticat_roll_number' => 'ITICAT Roll Number', 'iticat_rank' => 'ITICAT Rank', 'iticat_registration_number' => 'ITICAT Registration Number',
-        'batch_code' => 'Batch',
     ];
 
     private static function label(string $name): string
     {
         return self::IMPORT_LABELS[$name]
             ?? str_replace(['Perm ', 'Ews ', 'Tc ', 'Iti ', 'Pin ', ' Of '], ['Permanent ', 'EWS ', 'TC ', 'ITI ', 'PIN ', ' of '], ucwords(str_replace('_', ' ', $name)));
-    }
-
-    /** The columns shown on the screen and written in the template: the required ones first, then the batch, then the rest. */
-    public function importColumns(array $session, int $instituteId): never
-    {
-        $this->authorizeInstitute($session, $instituteId, 'admission.manage');
-        $first = [];
-        $rest = [];
-        foreach (self::IMPORT_COLUMNS as $name => [$required, $note]) {
-            $choices = in_array($name, self::IMPORT_YES_NO, true) ? ['Yes', 'No'] : array_values(array_diff(self::IMPORT_CHOICES[$name] ?? [], $name === 'trainee_type' ? ['TRAINEE'] : []));
-            $column = ['name' => $name, 'label' => self::label($name), 'required' => $required, 'note' => $note, 'choices' => $choices,
-                'format' => match (true) {
-                    in_array($name, self::IMPORT_CAPITALS, true) => 'CAPITAL LETTERS',
-                    $name === 'email' => 'small letters',
-                    in_array($name, self::IMPORT_MOBILES, true) => '10 digits',
-                    in_array($name, self::IMPORT_DATES, true) => 'DD/MM/YYYY',
-                    $choices === ['Yes', 'No'] => 'Yes or No',
-                    $choices !== [] => 'choose from the list',
-                    default => null,
-                }];
-            if ($required) $first[] = $column;
-            else $rest[] = $column;
-        }
-        $batch = ['name' => 'batch_code', 'label' => self::label('batch_code'), 'required' => true, 'note' => 'The file shows its trade, unit, shift and session code instead.', 'choices' => [], 'format' => null];
-        ApiResponse::json(['data' => [...$first, $batch, ...$rest]]);
     }
 
     /** Checks the file and saves nothing: each row with its error or null, and each batch with its free seats. */
@@ -197,7 +168,7 @@ final class BulkAdmissionImportApi extends ApiModule
             $this->importFailed($instituteId, $error, 'The file could not be checked because of a server error. Upload it again.');
         }
         $this->db->rollBack();
-        ApiResponse::json(['data' => ['rows' => array_map(static fn(array $row): array => ['row' => $row['row'], 'error' => $row['error']], $checked['rows']), 'batches' => $checked['batches']]]);
+        ApiResponse::json(['data' => ['rows' => array_map(static fn(array $row): array => ['row' => $row['row'], 'error' => $row['error']], $checked)]]);
     }
 
     /**
@@ -212,7 +183,7 @@ final class BulkAdmissionImportApi extends ApiModule
         $actorId = (int) $session['user_id'];
         $this->db->beginTransaction();
         try {
-            $saved = $this->saveRows($instituteId, $actorId, $rows)['rows'];
+            $saved = $this->saveRows($instituteId, $actorId, $rows);
             foreach ($saved as $row) {
                 if ($row['error'] !== null) ApiResponse::error('VALIDATION_FAILED', "Nothing was saved. Row {$row['row']}: {$row['error']}", 422);
             }
@@ -227,10 +198,10 @@ final class BulkAdmissionImportApi extends ApiModule
                  VALUES (?, ?, ?, 'SUCCESS', ?, ?, 'admission', UTC_TIMESTAMP())"
             );
             foreach ($rows as $index => $row) {
-                // The Aadhaar number is only on the trainee record, encrypted; the history does not keep it.
-                unset($row['uid_number']);
+                // Only enough to recognise the row: the Aadhaar and bank account numbers stay on the trainee record, encrypted.
+                $kept = ['full_name' => $row['student']['full_name'], 'mobile_number' => $row['student']['mobile_number'], 'batch_id' => $row['batch_id']];
                 $result = $saved[$index]['saved'];
-                $item->execute([$operationId, $row['row'], json_encode($row, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                $item->execute([$operationId, $row['row'], json_encode($kept, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
                     json_encode(['id' => $result['id'], 'application_number' => $result['application_number'], 'student_id' => $result['student_id'], 'type' => 'admission'], JSON_THROW_ON_ERROR),
                     $result['id']]);
             }
@@ -250,91 +221,59 @@ final class BulkAdmissionImportApi extends ApiModule
     }
 
     /**
-     * The rows of the file, sent as `columns` (names) and `rows` (values in that order, the Excel row number first).
+     * The rows of the file: each is the admission form's own request, with the Excel row number as `row`.
      *
      * @return list<array<string, mixed>>
      */
     private function importRows(): array
     {
-        $body = $this->validatedBody();
-        $columns = $body['columns'] ?? null;
-        $lines = $body['rows'] ?? null;
-        $known = [...array_keys(self::IMPORT_COLUMNS), 'batch_code'];
-        if (!is_array($columns) || !array_is_list($columns) || array_filter($columns, static fn(mixed $name): bool => !in_array($name, $known, true)) !== []
-            || count(array_unique($columns)) !== count($columns)) {
-            ApiResponse::error('VALIDATION_FAILED', 'The columns of the file are not those of the template. Download the template again.', 422);
-        }
-        if (!is_array($lines) || !array_is_list($lines) || $lines === []) ApiResponse::error('VALIDATION_FAILED', 'The file has no trainee row.', 422);
-        if (count($lines) > self::IMPORT_MAX_ROWS) ApiResponse::error('VALIDATION_FAILED', 'Maximum ' . self::IMPORT_MAX_ROWS . ' trainees per file.', 422);
-        $rows = [];
-        foreach ($lines as $line) {
-            if (!is_array($line) || !array_is_list($line) || count($line) !== count($columns) + 1) ApiResponse::error('VALIDATION_FAILED', 'A row of the file does not fit its columns.', 422);
-            $row = ['row' => (int) array_shift($line)];
-            foreach ($columns as $index => $name) {
-                $value = is_string($line[$index]) || is_int($line[$index]) ? trim((string) preg_replace('/\s+/u', ' ', (string) $line[$index])) : '';
-                if ($value === '') continue;
-                if (in_array($name, self::IMPORT_CAPITALS, true) || $name === 'batch_code') $value = mb_strtoupper($value);
-                if ($name === 'email') $value = strtolower($value);
-                if ($name === 'uid_number' || in_array($name, self::IMPORT_MOBILES, true)) $value = str_replace(' ', '', $value);
-                $row[$name] = $value;
+        $items = $this->validatedBody()['items'] ?? null;
+        if (!is_array($items) || !array_is_list($items) || $items === []) ApiResponse::error('VALIDATION_FAILED', 'The file has no trainee row.', 422);
+        if (count($items) > self::IMPORT_MAX_ROWS) ApiResponse::error('VALIDATION_FAILED', 'Maximum ' . self::IMPORT_MAX_ROWS . ' trainees per file.', 422);
+        foreach ($items as $item) {
+            if (!is_array($item) || !is_int($item['row'] ?? null) || !is_int($item['batch_id'] ?? null)) {
+                ApiResponse::error('VALIDATION_FAILED', 'Every row needs its Excel row number and its batch.', 422);
             }
-            $rows[] = $row;
         }
-        return $rows;
+        return $items;
     }
 
     /**
      * Saves each row by the code of the admission form, inside the caller's transaction. A row with an error is undone
      * alone, so the check, which rolls everything back at the end, can name every wrong row by the real rules.
      *
-     * @return array{rows: list<array<string, mixed>>, batches: list<array<string, mixed>>}
+     * @return list<array<string, mixed>>
      */
     private function saveRows(int $instituteId, int $actorId, array $rows): array
     {
-        $batches = [];
-        $find = $this->db->prepare('SELECT id, batch_code FROM batches WHERE institute_id = ? AND batch_code = ?');
-        foreach ($rows as $row) {
-            $code = $row['batch_code'] ?? '';
-            if ($code === '' || isset($batches[$code])) continue;
-            $find->execute([$instituteId, $code]);
-            $found = $find->fetch();
-            $batches[$code] = ['id' => $found ? (int) $found['id'] : null, 'batch_code' => $found ? $found['batch_code'] : $code, 'free_seats' => 0, 'good' => 0,
-                'error' => $found ? null : "Batch {$code} was not found. Download the template again."];
-        }
         // Every batch is locked first and in one order, so two files cannot block each other.
-        uasort($batches, static fn(array $a, array $b): int => $a['id'] <=> $b['id']);
+        $batchIds = array_unique(array_column($rows, 'batch_id'));
+        sort($batchIds);
         $checks = new AdmissionChecks($this->db);
-        foreach ($batches as &$batch) {
-            if ($batch['id'] === null) continue;
+        foreach ($batchIds as $batchId) {
             try {
-                $locked = ApiResponse::capture(fn(): array => $checks->lockAdmissionBatch($instituteId, $batch['id']));
-                $batch['free_seats'] = max(0, (int) $locked['seat_capacity'] - $checks->occupiedSeatCount($instituteId, $batch['id']));
-                if (DateValue::todayIst() > $locked['admission_end_date']) $batch['error'] = 'Admissions for this batch closed on ' . AdmissionChecks::displayDate($locked['admission_end_date']) . '.';
-            } catch (ApiResponseException $error) {
-                $batch['error'] = $error->getMessage();
+                ApiResponse::capture(fn(): array => $checks->lockAdmissionBatch($instituteId, $batchId));
+            } catch (ApiResponseException) {
+                // The rows of this batch get the same answer below.
             }
         }
-        unset($batch);
 
         $applications = new AdmissionApplications($this->db, $this->request);
         $results = [];
         foreach ($rows as $row) {
-            $code = $row['batch_code'] ?? '';
-            $result = ['row' => $row['row'], 'error' => $code === '' ? 'Batch is blank.' : $batches[$code]['error'], 'saved' => null];
-            if ($result['error'] === null) {
-                $this->db->exec('SAVEPOINT admission_row');
-                try {
-                    $result['saved'] = ApiResponse::capture(fn(): array => $applications->saveNewAdmission($instituteId, $actorId,
-                        $this->admissionPayload($instituteId, ['batch_id' => $batches[$code]['id']] + $row)));
-                    $batches[$code]['good']++;
-                } catch (ApiResponseException | InvalidArgumentException $error) {
-                    $this->db->exec('ROLLBACK TO SAVEPOINT admission_row');
-                    $result['error'] = self::rowError($error);
-                }
+            $result = ['row' => $row['row'], 'error' => null, 'saved' => null];
+            // An earlier trainee is admitted again on the form, where staff choose the trainee.
+            unset($row['row'], $row['reuse_student_id']);
+            $this->db->exec('SAVEPOINT admission_row');
+            try {
+                $result['saved'] = ApiResponse::capture(fn(): array => $applications->saveNewAdmission($instituteId, $actorId, $row));
+            } catch (ApiResponseException $error) {
+                $this->db->exec('ROLLBACK TO SAVEPOINT admission_row');
+                $result['error'] = self::rowError($error);
             }
             $results[] = $result;
         }
-        return ['rows' => $results, 'batches' => array_values(array_map(static fn(array $batch): array => array_diff_key($batch, ['id' => true]), $batches))];
+        return $results;
     }
 
     /** The message of a refused row, with the columns it is about. */
@@ -507,12 +446,6 @@ final class BulkAdmissionImportApi extends ApiModule
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/admissions/(check|import)$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
             $m[2] === 'check' ? $this->checkAdmissions($session, (int) $m[1]) : $this->importAdmissions($session, (int) $m[1]);
-            return true;
-        }
-
-        if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/admissions/columns$#', $path, $m) === 1 && $method === 'GET') {
-            if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
-            $this->importColumns($session, (int) $m[1]);
             return true;
         }
 

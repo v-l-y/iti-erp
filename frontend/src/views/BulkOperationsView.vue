@@ -29,7 +29,6 @@ const importKinds = [
   { id: 'new', label: 'New Admissions (Excel)' },
   { id: 'old', label: 'Old Admissions (Excel)' },
 ]
-const importColumns = ref([])
 const importBatchOptions = ref([])
 const importReady = ref(false)
 const importLoadError = ref('')
@@ -88,16 +87,13 @@ async function loadOperations() {
   }
 }
 
-// The server owns the column list, so the screen and the template always match what the import accepts.
 async function loadImport() {
   if (!session.activeInstitute?.id) return
   importReady.value = false
   importLoadError.value = ''
   try {
-    const base = `/api/institutes/${session.activeInstitute.id}`
-    const [batches, columns] = await Promise.all([apiGet(`${base}/batches`), apiGet(`${base}/bulk/admissions/columns`)])
+    const batches = await apiGet(`/api/institutes/${session.activeInstitute.id}/batches`)
     importBatchOptions.value = (batches.data || []).filter(b => b.status === 'ACTIVE')
-    importColumns.value = columns.data || []
     importReady.value = true
   } catch (e) {
     importLoadError.value = e.message || 'The batches could not be loaded'
@@ -210,7 +206,7 @@ onMounted(() => {
     <!-- Import Admissions Tab -->
     <div v-if="activeTab === 'import'" class="flex flex-column gap-3">
       <SectionTabs v-model="importKind" :tabs="importKinds" label="Admissions to import" />
-      <AdmissionFileImport :key="importKind" :kind="importKind" :new-columns="importColumns" :batches="importBatchOptions" :ready="importReady" :load-error="importLoadError" :disabled="previewMode" :saved="showSavedFile" @reload="loadImport" />
+      <AdmissionFileImport :key="importKind" :kind="importKind" :batches="importBatchOptions" :ready="importReady" :load-error="importLoadError" :disabled="previewMode" :saved="showSavedFile" @reload="loadImport" />
     </div>
 
     <!-- One entry list per tab, so a refund is never sent as a waiver. -->
