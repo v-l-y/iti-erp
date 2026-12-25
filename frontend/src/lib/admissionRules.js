@@ -628,10 +628,10 @@ export function validateApplication(values, references) {
     const maximumAge = batch.maximum_age_years
     if (minimumAge !== null && minimumAge !== undefined && minimumAge !== ''
       && birthDate > isoYearsBefore(trainingStart, Number(minimumAge))) {
-      tradeAgeError = `${batch.trade_name} requires a minimum age of ${minimumAge} years on the session start date ${trainingStart}.`
+      tradeAgeError = `${batch.trade_name} requires a minimum age of ${minimumAge} years on the session start date ${dateText(trainingStart)}.`
     } else if (maximumAge !== null && maximumAge !== undefined && maximumAge !== ''
       && birthDate <= isoYearsBefore(trainingStart, Number(maximumAge) + 1)) {
-      tradeAgeError = `${batch.trade_name} allows a maximum age of ${maximumAge} years on the session start date ${trainingStart}.`
+      tradeAgeError = `${batch.trade_name} allows a maximum age of ${maximumAge} years on the session start date ${dateText(trainingStart)}.`
     }
   }
 

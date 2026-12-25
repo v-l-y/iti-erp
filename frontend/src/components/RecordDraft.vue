@@ -313,7 +313,7 @@ async function loadDependentOptions(field) {
       .map(row => ({ row, remaining: Number(row.amount) - Number(row.paid_amount) - Number(row.waived_amount) + Number(row.adjusted_amount || 0) + Number(row.refunded_amount || 0) }))
       .filter(item => source.includeSettled || item.remaining > 0)
       .map(({ row, remaining }) => ({
-        label: `${row.head_name} · Charge #${row.id}${row.description && row.description !== row.head_name ? ` · ${row.description}` : ''} · ${rupee(remaining)} remaining`,
+        label: `${row.head_name}${row.description && row.description !== row.head_name ? ` · ${row.description}` : ''} · ${rupee(remaining)} remaining`,
         value: Number(row.id),
         source: { ...row, remaining: Number(remaining.toFixed(2)) },
       }))
@@ -550,7 +550,7 @@ async function submitForm() {
     }
     const result = await apiMutate(submitPath, payload)
     dialogVisible.value = false
-    notice.value = result?.message || section.value.savedMessage?.(result) || (result?.id ? `Saved as record #${result.id}.` : 'Changes saved.')
+    notice.value = result?.message || section.value.savedMessage?.(result) || (result?.id ? 'Record saved.' : 'Changes saved.')
     if (result?.batch_code) notice.value = `Batch ${result.batch_code} saved.`
     if (section.value.afterSave) await section.value.afterSave()
     await loadRecords()

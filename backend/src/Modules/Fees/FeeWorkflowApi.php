@@ -153,7 +153,7 @@ final class FeeWorkflowApi extends ApiModule
         if ($net > 0 && $account['next_due_date'] !== null && $nextDue !== $account['next_due_date']
             && !$this->instituteAuthorizer->allows($actorId, $instituteId, 'fees.sensitive')) {
             if ($this->db->inTransaction()) $this->db->rollBack();
-            ApiResponse::error('DUE_DATE_CHANGE_FORBIDDEN', "Only the Principal can change the due date. Leave it as {$account['next_due_date']}.", 403);
+            ApiResponse::error('DUE_DATE_CHANGE_FORBIDDEN', 'Only the Principal can change the due date. Leave it as ' . DateValue::display($account['next_due_date']) . '.', 403);
         }
         if ($net > 0 && $nextDue === null) {
             if ($this->db->inTransaction()) $this->db->rollBack();

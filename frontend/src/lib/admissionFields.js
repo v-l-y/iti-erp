@@ -821,6 +821,7 @@ export const applicationFields = () => [
       {
         endpoint: id => (id ? `/api/institutes/${id}/batches` : null),
         filter: admissionBatchAvailable,
+        none: 'No batch has admission open with a free seat. Check the admission dates and seats on the Batch page.',
         label: row =>
           `${row.batch_code} - ${row.trade_name} - Unit ${row.unit_number} - ${row.shift_name} - ${vacantSeats(row)} vacant`,
       }

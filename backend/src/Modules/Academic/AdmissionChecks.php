@@ -67,12 +67,7 @@ final class AdmissionChecks
         $heldCount = (int) $held->fetchColumn();
         ApiResponse::error('SEAT_CAPACITY_REACHED', 'All seats for this batch have been filled.' . ($heldCount === 0 ? ''
             : " Seats kept by trainees withdrawn or cancelled after admissions closed on "
-                . self::displayDate($batch['admission_end_date']) . ": {$heldCount}."), 409);
-    }
-
-    public static function displayDate(string $date): string
-    {
-        return implode('/', array_reverse(explode('-', substr($date, 0, 10))));
+                . DateValue::display($batch['admission_end_date']) . ": {$heldCount}."), 409);
     }
 
     /**

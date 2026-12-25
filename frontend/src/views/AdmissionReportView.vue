@@ -79,7 +79,7 @@ const funnelStages = computed(() => {
     { label: 'Correction Required', key: 'correction_required', value: f.correction_required, pct: (f.correction_required / total * 100).toFixed(1) },
     { label: 'Institute Approved', key: 'approved', value: f.approved, pct: (f.approved / total * 100).toFixed(1) },
     { label: 'Provisional Enrollment', key: 'provisional', value: f.provisional, pct: (f.provisional / total * 100).toFixed(1) },
-    { label: 'Confirmed Active Enrollment', key: 'enrolled', value: f.enrolled, pct: (f.enrolled / total * 100).toFixed(1) },
+    { label: 'Confirmed Enrollment (Active or Completed)', key: 'enrolled', value: f.enrolled, pct: (f.enrolled / total * 100).toFixed(1) },
     { label: 'Fee Account Opened', key: 'fee_account_opened', value: f.fee_account_opened, pct: (f.fee_account_opened / total * 100).toFixed(1) },
     { label: 'Rejected', key: 'rejected', value: f.rejected, pct: (f.rejected / total * 100).toFixed(1) },
     { label: 'Withdrawn', key: 'withdrawn', value: f.withdrawn, pct: (f.withdrawn / total * 100).toFixed(1) },
@@ -106,7 +106,7 @@ const conversionRates = computed(() => {
   return [
     { label: 'Approval Rate', value: formatPercent(f.approved, f.total_applications), tone: 'text-green-500' },
     { label: 'Provisional Rate', value: formatPercent(f.provisional, f.approved), tone: 'text-orange-500' },
-    { label: 'Confirmed Active Rate', value: formatPercent(f.enrolled, f.approved), tone: 'text-primary' },
+    { label: 'Confirmed Rate', value: formatPercent(f.enrolled, f.approved), tone: 'text-primary' },
     { label: 'Fee Account Rate', value: formatPercent(f.fee_account_opened, f.approved), tone: 'text-cyan-500' },
     { label: 'SIDH Verification Rate', value: formatPercent(f.portal_verified, f.approved), tone: 'text-green-500' },
     { label: 'Rejection Rate', value: formatPercent(f.rejected, f.total_applications), tone: 'text-red-500' },
@@ -162,7 +162,7 @@ function openApplication(id) {
     <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
       <div>
         <h1 class="m-0 text-3xl font-bold">Admission Report</h1>
-        <p class="mt-1 mb-0 text-color-secondary">Funnel analysis: applications → institute approval → provisional enrollment → DET uploaded (SRN) → SIDH verified (PRN) → confirmed active enrollment</p>
+        <p class="mt-1 mb-0 text-color-secondary">Funnel analysis: applications → institute approval → provisional enrollment → DET uploaded (SRN) → SIDH verified (PRN) → confirmed enrollment</p>
       </div>
       <Tag v-if="previewMode" value="Blueprint preview" severity="warn" />
     </div>
@@ -251,7 +251,7 @@ function openApplication(id) {
             <Column field="provisional" header="Provisional" :sortable="true" style="width: 110px">
               <template #body="{ data: row }"><Tag :value="row.provisional" severity="warn" /></template>
             </Column>
-            <Column field="enrolled" header="Confirmed Active" :sortable="true" style="width: 140px">
+            <Column field="enrolled" header="Confirmed" :sortable="true" style="width: 140px">
               <template #body="{ data: row }"><Tag :value="row.enrolled" severity="success" /></template>
             </Column>
             <Column header="Enrollment %" style="width: 130px">

@@ -79,6 +79,8 @@ const batchFilter = computed(() => {
   const value = Number(route.query.batch_id)
   return Number.isInteger(value) && value > 0 ? value : null
 })
+const filteredBatchCode = computed(() => [...attempts.value, ...certificates.value, ...enrollments.value]
+  .find(row => Number(row.batch_id) === batchFilter.value)?.batch_code || '')
 const recordCount = computed(() => {
   const total = paging[activeTab.value].total
   return search.value.trim() || batchFilter.value ? `${total} matching records` : `${total} records`
@@ -215,7 +217,7 @@ function eligibility(record) {
   if (Number(record.passed_years) < Number(record.required_years)) return 'Passing result required'
   return record.enrollment_status === 'COMPLETED' ? 'Eligible' : 'Complete enrollment first'
 }
-function enrollmentLabel(row) { return `#${row.id} · ${row.full_name} · ${row.trade_name} · ${row.batch_code}` }
+function enrollmentLabel(row) { return `${row.application_number || '#' + row.id} · ${row.full_name} · ${row.trade_name} · ${row.batch_code}` }
 // The date pickers show DD/MM/YYYY like the admission form; the API takes YYYY-MM-DD.
 // Fee dues do not block the certificate (not a DGT condition); the issue dialog only warns.
 const feeDue = computed(() => {
@@ -449,7 +451,7 @@ async function submit() {
 
     <Message v-if="batchFilter" severity="info" :closable="false" role="status">
       <span class="flex flex-wrap align-items-center gap-2">
-        <span>Showing records for batch #{{ batchFilter }}.</span>
+        <span>Showing records of one batch{{ filteredBatchCode ? `: ${filteredBatchCode}` : '' }}.</span>
         <Button label="Clear batch filter" size="small" text type="button" @click="clearBatchFilter" />
       </span>
     </Message>
@@ -466,7 +468,7 @@ async function submit() {
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">The overall result is worked out from the subject results.</p>
         <DataTable :value="attempts" :loading="loading" lazy :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
-          <Column field="enrollment_id" header="Enrollment" />
+          <Column field="application_number" header="Application Number" />
           <Column field="full_name" header="Trainee" />
           <Column field="course_year" header="Course year" />
           <Column field="attempt_number" header="Attempt" />
@@ -501,7 +503,7 @@ async function submit() {
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">Completing an enrollment adds its certificate record here. Record the NTC number and date once every course year is passed and the enrollment is completed.</p>
         <DataTable :value="certificates" :loading="loading" lazy :first="paging.certificates.first" :total-records="paging.certificates.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
-          <Column field="enrollment_id" header="Enrollment" />
+          <Column field="application_number" header="Application Number" />
           <Column field="full_name" header="Trainee" />
           <Column field="certificate_type" header="Type" />
           <Column field="issue_status" header="Status" />

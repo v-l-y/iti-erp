@@ -538,7 +538,7 @@ final class AdmissionApplications extends ApiModule
             $row = $structure->fetch();
             return "{$row['structure_code']} (Rs. {$row['total']})";
         };
-        $text = 'Admission date cannot be changed to ' . AdmissionChecks::displayDate($newDate) . ': the fee account uses structure '
+        $text = 'Admission date cannot be changed to ' . DateValue::display($newDate) . ': the fee account uses structure '
             . $describe((int) $account['fee_structure_id']) . ', but on that date '
             . ($applicable === null ? 'no fee structure was in force.' : 'structure ' . $describe($applicable) . ' applies.');
         $this->db->rollBack();
