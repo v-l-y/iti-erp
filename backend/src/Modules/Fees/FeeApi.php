@@ -7,18 +7,15 @@ require_once __DIR__ . '/CashDrawer.php';
 
 final class FeeApi extends ApiModule
 {
-    private const CHARGE_BASES = ['TRAINING', 'EVERY_YEAR', 'FIRST_YEAR'];
+    // The training fee is only in the global fee (global_fee_heads); an institute's own heads are its additional charges.
+    private const CHARGE_BASES = ['EVERY_YEAR', 'FIRST_YEAR'];
 
     public function feeHeads(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'fees.view');
         $stmt = $this->db->prepare(
-            // latest_amount: what the latest session's fee structure charges for the head; it starts the next structure's form.
-            'SELECT h.id, h.head_code, h.head_name, h.description, h.charge_basis, h.status,
-                    (SELECT i.amount FROM fee_structure_items i JOIN fee_structures f ON f.id = i.fee_structure_id AND f.institute_id = i.institute_id
-                     WHERE i.institute_id = h.institute_id AND i.fee_head_id = h.id AND f.session_year IS NOT NULL
-                     ORDER BY f.session_year DESC, f.version_no DESC, f.id DESC LIMIT 1) AS latest_amount
-             FROM fee_heads h WHERE h.institute_id = ? ORDER BY h.head_name'
+            'SELECT id, head_code, head_name, description, charge_basis, global_fee_head_id, status
+             FROM fee_heads WHERE institute_id = ?' . (($_GET['scope'] ?? null) === 'additional' ? ' AND global_fee_head_id IS NULL' : '') . ' ORDER BY head_name'
         );
         $stmt->execute([$instituteId]);
         ApiResponse::json(['data' => $stmt->fetchAll()]);
@@ -37,6 +34,7 @@ final class FeeApi extends ApiModule
             || ($description !== null && Text::length($description) > 500) || !in_array($basis, self::CHARGE_BASES, true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Fee head details are invalid.', 422);
         }
+        self::refuseGlobalCode($code);
         $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare('INSERT INTO fee_heads (institute_id, head_code, head_name, description, charge_basis) VALUES (?, ?, ?, ?, ?)');
@@ -56,20 +54,20 @@ final class FeeApi extends ApiModule
     {
         $this->authorizeInstitute($session, $instituteId, 'fees.view');
         $stmt = $this->db->prepare(
-            'SELECT f.id, f.cts_trade_id, f.trade_category, f.session_year, f.state_order_reference, t.trade_name, f.structure_code, f.structure_name,
+            'SELECT f.id, f.cts_trade_id, f.session_year, t.trade_name, t.trade_category, t.duration_months, f.structure_code, f.structure_name,
                     f.version_no, f.effective_from, f.effective_to, f.status
-             FROM fee_structures f LEFT JOIN cts_trades t ON t.id = f.cts_trade_id
-             WHERE f.institute_id = ? ORDER BY f.trade_category IS NULL, f.session_year DESC, f.trade_category, t.trade_name, f.version_no DESC'
+             FROM fee_structures f JOIN cts_trades t ON t.id = f.cts_trade_id
+             WHERE f.institute_id = ? ORDER BY f.session_year DESC, t.trade_name, f.version_no DESC'
         );
         $stmt->execute([$instituteId]);
         $structures = $stmt->fetchAll();
-        // The screen lists session fees and the retired trade-wise ones apart: ?scope=session or ?scope=trade.
+        // The screen lists session fees and the older whole-course ones apart: ?scope=session or ?scope=trade.
         $scope = $_GET['scope'] ?? null;
         if (in_array($scope, ['session', 'trade'], true)) {
             $structures = array_values(array_filter($structures, static fn (array $row): bool => ($row['session_year'] !== null) === ($scope === 'session')));
         }
         $items = $this->db->prepare(
-            'SELECT i.fee_structure_id, i.fee_head_id, h.head_code, h.head_name, h.charge_basis, i.amount
+            'SELECT i.fee_structure_id, i.fee_head_id, h.head_code, h.head_name, h.charge_basis, h.global_fee_head_id, i.amount
              FROM fee_structure_items i JOIN fee_heads h ON h.id = i.fee_head_id AND h.institute_id = i.institute_id
              WHERE i.institute_id = ? ORDER BY i.id'
         );
@@ -78,17 +76,18 @@ final class FeeApi extends ApiModule
         // Each structure carries its own fee-head lines and total, so the list and its detail view show them.
         $byStructure = [];
         foreach ($items as $item) $byStructure[$item['fee_structure_id']][] = $item;
+        $globalFee = [];
+        foreach ($this->db->query('SELECT DISTINCT trade_category, session_year FROM global_fees') as $row) $globalFee[$row['trade_category'] . $row['session_year']] = true;
         $saved = [];
-        foreach ($structures as $row) $saved[$row['trade_category'] . $row['session_year']] = true;
+        foreach ($structures as $row) $saved[$row['cts_trade_id'] . '-' . $row['session_year']] = true;
         foreach ($structures as &$structure) {
             $lines = $byStructure[$structure['id']] ?? [];
             $structure['total_amount'] = Money::formatCents(array_sum(array_map(fn ($line) => Money::parseCents($line['amount']), $lines)));
-            $structure['fee_items'] = array_map(fn ($line) => ['fee_head_id' => (int) $line['fee_head_id'], 'head_code' => $line['head_code'], 'head_name' => $line['head_name'], 'charge_basis' => $line['charge_basis'], 'amount' => $line['amount']], $lines);
-            $structure['applies_to'] = $structure['trade_name'] ?? self::CATEGORIES[$structure['trade_category']] . ' trades';
+            $structure['fee_items'] = array_map(fn ($line) => ['fee_head_id' => (int) $line['fee_head_id'], 'head_code' => $line['head_code'], 'head_name' => $line['head_name'], 'charge_basis' => $line['charge_basis'], 'is_global' => $line['global_fee_head_id'] !== null, 'amount' => $line['amount']], $lines);
             $structure['fee_basis'] = $structure['session_year'] === null ? 'Whole course' : 'Per year';
-            // Offers the next session with the yearly increase only while that session has no structure.
-            $structure['next_session_open'] = $structure['session_year'] !== null && $structure['session_year'] < (int) substr(self::todayIst(), 0, 4) + 1
-                && !isset($saved[$structure['trade_category'] . ($structure['session_year'] + 1)]);
+            // Offers the next session only while the global fee has it and the trade has no structure for it.
+            $structure['next_session_open'] = $structure['session_year'] !== null && isset($globalFee[$structure['trade_category'] . ($structure['session_year'] + 1)])
+                && !isset($saved[$structure['cts_trade_id'] . '-' . ($structure['session_year'] + 1)]);
             // An activated structure whose start date is still ahead is a scheduled activation:
             // it can be withdrawn back to DRAFT while it has not started (see withdrawFeeStructure).
             $structure['not_yet_effective'] = $structure['status'] === 'ACTIVE' && $structure['effective_from'] > self::todayIst();
@@ -97,21 +96,29 @@ final class FeeApi extends ApiModule
         ApiResponse::json(['data' => $structures, 'items' => $items]);
     }
 
-    // Normative training fee of private ITIs a year: DGT letter DGE&T-19/19/2012-CD (Pt), 6 April 2022, 5% more every year
-    // from 2024. DGT's Affiliation Norms 2025, para 7.2(vi), make a higher fee a ground of de-affiliation. A State may fix
-    // its own norm. Mirrored in frontend/src/lib/feeSessionTable.js.
-    private const NORMATIVE_FEE = ['ENGINEERING' => 26000, 'NON_ENGINEERING' => 21200];
-
-    /** The normative training fee of a session in rupees, or null for a session before the 2022 letter. */
-    private static function normativeFee(string $category, int $year): ?int
+    /** The fee DGT sets, the same for every institute. Read only here: global-master.php fee manages it. */
+    public function globalFees(array $session, int $instituteId): never
     {
-        if ($year < 2022) return null;
-        $fee = self::NORMATIVE_FEE[$category];
-        for ($session = 2024; $session <= $year; $session++) $fee = (int) round($fee * 105 / 100);
-        return $fee;
+        $this->authorizeInstitute($session, $instituteId, 'fees.view');
+        $rows = $this->db->query(
+            'SELECT f.trade_category, f.session_year, h.id AS global_fee_head_id, h.head_code, h.head_name, h.charge_basis, f.amount
+             FROM global_fees f JOIN global_fee_heads h ON h.id = f.global_fee_head_id
+             ORDER BY f.session_year DESC, f.trade_category, h.id'
+        )->fetchAll();
+        // One row for each category and session, with its heads, as the screen lists it.
+        $fees = [];
+        foreach ($rows as $row) {
+            $key = $row['trade_category'] . '-' . $row['session_year'];
+            $fees[$key] ??= ['id' => $key, 'trade_category' => $row['trade_category'], 'session_year' => (int) $row['session_year'], 'fee_items' => []];
+            $fees[$key]['fee_items'][] = ['head_code' => $row['head_code'], 'head_name' => $row['head_name'], 'charge_basis' => $row['charge_basis'], 'is_global' => true, 'amount' => $row['amount']];
+        }
+        ApiResponse::json(['data' => array_values($fees)]);
     }
 
-    private const CATEGORIES = ['ENGINEERING' => 'Engineering', 'NON_ENGINEERING' => 'Non-Engineering'];
+    private static function refuseGlobalCode(string $code): void
+    {
+        if (str_starts_with($code, 'DGT-')) ApiResponse::error('VALIDATION_FAILED', 'Head codes starting with DGT- are kept for the global fee. Use another code.', 422);
+    }
 
     /** "2026-2027" for the session that starts in 2026, as the screens show it. */
     private static function sessionLabel(int $year): string
@@ -120,43 +127,43 @@ final class FeeApi extends ApiModule
     }
 
     /**
-     * A structure is for one trade category (DGT's Engineering / Non-Engineering) and one academic session. Its amounts
-     * are for one year of training; code, name and dates follow from the category and session.
+     * A structure is for one of the institute's trades and one academic session. The global fee of the trade's category and
+     * session is copied into it; the institute may add its own heads. Amounts are for one year of training; code, name and
+     * dates follow from the trade and session.
      */
     public function createFeeStructure(array $session, int $instituteId): never
     {
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'fees.manage');
         $body = $this->validatedBody();
-        $category = $body['trade_category'] ?? null;
+        $tradeId = filter_var($body['cts_trade_id'] ?? null, FILTER_VALIDATE_INT);
         $year = filter_var($body['session_year'] ?? null, FILTER_VALIDATE_INT);
-        $items = $body['items'] ?? null;
-        if (!is_string($category) || !isset(self::CATEGORIES[$category]) || $year === false || $year < 2014 || $year > (int) substr(self::todayIst(), 0, 4) + 1
-            || !is_array($items) || count($items) < 1) {
-            ApiResponse::error('VALIDATION_FAILED', 'Choose Engineering or Non-Engineering, the academic session and at least one fee head.', 422);
+        $items = $body['items'] ?? [];
+        if (!$tradeId || !$year || !is_array($items)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Choose the trade and the academic session.', 422);
         }
-        $stateOrder = self::stateOrder($body);
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $trade = $pdo->prepare("SELECT 1 FROM trade_units u JOIN cts_trades t ON t.id = u.cts_trade_id
-                 WHERE u.institute_id = ? AND t.trade_category = ? AND t.status = 'ACTIVE' AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED' LIMIT 1");
-            $trade->execute([$instituteId, $category]);
-            if (!$trade->fetchColumn()) {
+            $trade = $pdo->prepare("SELECT t.trade_name, t.dgt_trade_code, t.trade_category FROM trade_units u JOIN cts_trades t ON t.id = u.cts_trade_id
+                 WHERE u.institute_id = ? AND t.id = ? AND t.status = 'ACTIVE' AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED' LIMIT 1");
+            $trade->execute([$instituteId, $tradeId]);
+            $trade = $trade->fetch();
+            if (!$trade) {
                 $pdo->rollBack();
-                ApiResponse::error('TRADE_CATEGORY_NOT_IN_INSTITUTE', 'This institute has no affiliated ' . self::CATEGORIES[$category] . ' trade.', 422);
+                ApiResponse::error('TRADE_NOT_IN_INSTITUTE', 'Choose an affiliated trade of this institute.', 422);
             }
-            $next = $pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM fee_structures WHERE institute_id = ? AND trade_category = ? AND session_year = ? FOR UPDATE');
-            $next->execute([$instituteId, $category, $year]);
+            $next = $pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? FOR UPDATE');
+            $next->execute([$instituteId, $tradeId]);
             $version = (int) $next->fetchColumn();
             $label = self::sessionLabel($year);
             $pdo->prepare(
-                "INSERT INTO fee_structures (institute_id, trade_category, session_year, state_order_reference, structure_code, structure_name, version_no, effective_from, status, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?)"
-            )->execute([$instituteId, $category, $year, $stateOrder, ($category === 'ENGINEERING' ? 'ENG-' : 'NON-ENG-') . $year, self::CATEGORIES[$category] . " fee {$label}",
+                "INSERT INTO fee_structures (institute_id, cts_trade_id, session_year, structure_code, structure_name, version_no, effective_from, status, created_by)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?)"
+            )->execute([$instituteId, $tradeId, $year, substr($trade['dgt_trade_code'], 0, 45) . "-{$year}", preg_replace('/^(.{0,130}).*$/us', '$1', $trade['trade_name']) . " fee {$label}",
                 $version, "{$year}-04-01", $session['user_id']]);
             $structureId = (int) $pdo->lastInsertId();
-            $this->insertFeeStructureItems($pdo, $instituteId, $structureId, $items, $category, $year, $stateOrder);
+            $this->insertFeeStructureItems($pdo, $instituteId, $structureId, $items, $trade['trade_category'], $year);
             $pdo->commit();
         } catch (DomainException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -179,43 +186,39 @@ final class FeeApi extends ApiModule
         return (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
     }
 
-    private static function stateOrder(array $body): ?string
-    {
-        $order = $body['state_order_reference'] ?? null;
-        if ($order !== null && (!is_string($order) || Text::length(trim($order)) > 150)) {
-            ApiResponse::error('VALIDATION_FAILED', 'State order number must be at most 150 characters.', 422);
-        }
-        return $order === null || trim($order) === '' ? null : trim($order);
-    }
-
     /**
-     * Validate and insert the fee-head lines of a structure draft. Call inside the caller's transaction.
-     * The training fee is required and may pass DGT's normative fee only with a State order.
+     * Insert the lines of a structure draft: the global fee of the trade's category and session, then the institute's own
+     * additional heads. The global lines are copied, so a later change of the global fee never alters a saved structure.
+     * Call inside the caller's transaction.
      */
-    private function insertFeeStructureItems(PDO $pdo, int $instituteId, int $structureId, array $items, string $category, int $year, ?string $stateOrder): void
+    private function insertFeeStructureItems(PDO $pdo, int $instituteId, int $structureId, array $items, ?string $category, int $year): void
     {
+        $global = $pdo->prepare('SELECT f.global_fee_head_id, f.amount FROM global_fees f WHERE f.trade_category = ? AND f.session_year = ? ORDER BY f.global_fee_head_id');
+        $global->execute([$category, $year]);
+        $global = $global->fetchAll();
+        if (!$global) throw new DomainException('There is no global fee for this trade in session ' . self::sessionLabel($year) . '. It must be added to the global fee first.');
+        // The institute's own row of each global head: every charge and receipt points to a head of the institute.
+        $pdo->prepare('INSERT INTO fee_heads (institute_id, head_code, head_name, charge_basis, global_fee_head_id)
+             SELECT ?, g.head_code, g.head_name, g.charge_basis, g.id FROM global_fee_heads g
+             WHERE NOT EXISTS (SELECT 1 FROM fee_heads h WHERE h.institute_id = ? AND h.global_fee_head_id = g.id)')->execute([$instituteId, $instituteId]);
         $itemInsert = $pdo->prepare('INSERT INTO fee_structure_items (institute_id, fee_structure_id, fee_head_id, amount) VALUES (?, ?, ?, ?)');
-        $head = $pdo->prepare("SELECT charge_basis FROM fee_heads WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'");
+        $globalHead = $pdo->prepare('SELECT id FROM fee_heads WHERE institute_id = ? AND global_fee_head_id = ?');
+        foreach ($global as $line) {
+            $globalHead->execute([$instituteId, $line['global_fee_head_id']]);
+            $itemInsert->execute([$instituteId, $structureId, $globalHead->fetchColumn(), $line['amount']]);
+        }
+        $head = $pdo->prepare("SELECT 1 FROM fee_heads WHERE id = ? AND institute_id = ? AND status = 'ACTIVE' AND global_fee_head_id IS NULL");
         $usedHeads = [];
-        $training = 0;
         foreach ($items as $item) {
-            if (!is_array($item)) throw new DomainException('Invalid fee structure item.');
+            if (!is_array($item)) throw new DomainException('Invalid additional fee.');
             $headId = filter_var($item['fee_head_id'] ?? null, FILTER_VALIDATE_INT);
             $amount = Money::parseCents($item['amount'] ?? null);
-            if (!$headId || $amount === false) throw new DomainException('Invalid fee structure item.');
+            if (!$headId || !$amount) throw new DomainException('Choose the fee head and enter an amount above zero for each additional fee.');
             if (isset($usedHeads[$headId])) throw new DomainException('The same fee head is entered twice. Enter each fee head once.');
             $usedHeads[$headId] = true;
             $head->execute([$headId, $instituteId]);
-            $basis = $head->fetchColumn();
-            if ($basis === false) throw new DomainException('Fee head is not active in this institute.');
-            if ($basis === 'TRAINING') $training += $amount;
+            if ($head->fetchColumn() === false) throw new DomainException('An additional fee must use an active additional fee head of this institute.');
             $itemInsert->execute([$instituteId, $structureId, $headId, Money::formatCents($amount)]);
-        }
-        if ($training === 0) throw new DomainException('Add the training fee: a fee head charged as "Training fee" with its amount for one year.');
-        $limit = self::normativeFee($category, $year);
-        if ($limit !== null && $training > $limit * 100 && $stateOrder === null) {
-            throw new DomainException("The training fee is above DGT's normative fee of ₹" . number_format($limit) . ' a year for ' . self::CATEGORIES[$category]
-                . ' trades in session ' . self::sessionLabel($year) . '. Lower it, or enter the State order that allows a higher fee.');
         }
     }
 
@@ -227,16 +230,16 @@ final class FeeApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $stmt = $pdo->prepare('SELECT id, trade_category, session_year, status, effective_from FROM fee_structures WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $stmt = $pdo->prepare('SELECT id, cts_trade_id, session_year, status, effective_from FROM fee_structures WHERE id = ? AND institute_id = ? FOR UPDATE');
             $stmt->execute([$structureId, $instituteId]);
             $structure = $stmt->fetch();
             if (!$structure || $structure['status'] !== 'DRAFT') {
                 $pdo->rollBack();
                 ApiResponse::error('INVALID_FEE_STRUCTURE_STATE', 'Only a draft fee structure can be activated.', 409);
             }
-            if ($structure['trade_category'] === null) {
+            if ($structure['session_year'] === null) {
                 $pdo->rollBack();
-                ApiResponse::error('TRADE_WISE_FEE_RETIRED', 'Fees are now set for Engineering and Non-Engineering trades. Delete this draft and make one for the category and session.', 409);
+                ApiResponse::error('WHOLE_COURSE_FEE_RETIRED', 'Fee structures are now made for a trade and a session. Delete this draft and make a new one.', 409);
             }
             $count = $pdo->prepare('SELECT COUNT(*) FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?');
             $count->execute([$instituteId, $structureId]);
@@ -255,14 +258,14 @@ final class FeeApi extends ApiModule
                 ApiResponse::error('FEE_STRUCTURE_HEAD_INACTIVE', 'This draft uses an inactive fee head. Edit the draft to replace it before activating.', 422);
             }
             // Only the latest session shows as ACTIVE. An earlier session's structure is activated for its own admissions
-            // without taking that place, and trade-wise structures of the category give way.
-            $later = $pdo->prepare("SELECT 1 FROM fee_structures WHERE institute_id = ? AND trade_category = ? AND status = 'ACTIVE' AND session_year > ?");
-            $later->execute([$instituteId, $structure['trade_category'], $structure['session_year']]);
+            // without taking that place, and the trade's older whole-course structure gives way.
+            $later = $pdo->prepare("SELECT 1 FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE' AND session_year > ?");
+            $later->execute([$instituteId, $structure['cts_trade_id'], $structure['session_year']]);
             $status = $later->fetchColumn() ? 'INACTIVE' : 'ACTIVE';
             $pdo->prepare(
-                "UPDATE fee_structures f LEFT JOIN cts_trades t ON t.id = f.cts_trade_id SET f.status = 'INACTIVE'
-                 WHERE f.institute_id = ? AND f.status = 'ACTIVE' AND (t.trade_category = ? OR (f.trade_category = ? AND f.session_year <= ?))"
-            )->execute([$instituteId, $structure['trade_category'], $structure['trade_category'], $structure['session_year']]);
+                "UPDATE fee_structures SET status = 'INACTIVE'
+                 WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE' AND (session_year IS NULL OR session_year <= ?)"
+            )->execute([$instituteId, $structure['cts_trade_id'], $structure['session_year']]);
             $pdo->prepare(
                 "UPDATE fee_structures SET status = ?, activated_by = ?, activated_at = UTC_TIMESTAMP()
                  WHERE id = ? AND institute_id = ? AND status = 'DRAFT'"
@@ -283,15 +286,13 @@ final class FeeApi extends ApiModule
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'fees.manage');
         $body = $this->validatedBody();
-        $items = $body['items'] ?? null;
-        if (!is_array($items) || count($items) < 1) {
-            ApiResponse::error('VALIDATION_FAILED', 'Add at least one fee head.', 422);
-        }
-        $stateOrder = self::stateOrder($body);
+        $items = $body['items'] ?? [];
+        if (!is_array($items)) ApiResponse::error('VALIDATION_FAILED', 'Additional fees are invalid.', 422);
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $stmt = $pdo->prepare('SELECT id, trade_category, session_year, status FROM fee_structures WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $stmt = $pdo->prepare('SELECT f.id, f.cts_trade_id, f.session_year, f.status, t.trade_category FROM fee_structures f JOIN cts_trades t ON t.id = f.cts_trade_id
+                 WHERE f.id = ? AND f.institute_id = ? FOR UPDATE');
             $stmt->execute([$structureId, $instituteId]);
             $structure = $stmt->fetch();
             if (!$structure) {
@@ -302,16 +303,15 @@ final class FeeApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('INVALID_FEE_STRUCTURE_STATE', 'Only a draft fee structure can be edited. Activated structures are kept as history.', 409);
             }
-            if (($body['trade_category'] ?? $structure['trade_category']) !== $structure['trade_category']
+            if ((int) ($body['cts_trade_id'] ?? $structure['cts_trade_id']) !== (int) $structure['cts_trade_id']
                 || (int) ($body['session_year'] ?? $structure['session_year']) !== (int) $structure['session_year']) {
                 $pdo->rollBack();
-                ApiResponse::error('FEE_STRUCTURE_SCOPE_IMMUTABLE', 'The category and session of a saved draft cannot be changed. Delete the draft and create a new one.', 422);
+                ApiResponse::error('FEE_STRUCTURE_SCOPE_IMMUTABLE', 'The trade and session of a saved draft cannot be changed. Delete the draft and create a new one.', 422);
             }
             $pdo->prepare('DELETE FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?')
                 ->execute([$instituteId, $structureId]);
-            if ($structure['trade_category'] === null) throw new DomainException('This is a trade-wise draft. Delete it and make a fee structure for the category and session.');
-            $pdo->prepare('UPDATE fee_structures SET state_order_reference = ? WHERE id = ? AND institute_id = ?')->execute([$stateOrder, $structureId, $instituteId]);
-            $this->insertFeeStructureItems($pdo, $instituteId, $structureId, $items, $structure['trade_category'], (int) $structure['session_year'], $stateOrder);
+            if ($structure['session_year'] === null) throw new DomainException('This is an older whole-course draft. Delete it and make a fee structure for the trade and session.');
+            $this->insertFeeStructureItems($pdo, $instituteId, $structureId, $items, $structure['trade_category'], (int) $structure['session_year']);
             $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_UPDATED', 'SUCCESS', 'fee_structure', $structureId);
             $pdo->commit();
         } catch (DomainException $error) {
@@ -416,18 +416,23 @@ final class FeeApi extends ApiModule
             || !in_array($body['charge_basis'] ?? 'EVERY_YEAR', self::CHARGE_BASES, true) || !in_array($status, ['ACTIVE', 'INACTIVE'], true)) {
             ApiResponse::error('VALIDATION_FAILED', 'Fee head details are invalid.', 422);
         }
+        self::refuseGlobalCode($code);
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $stmt = $pdo->prepare('SELECT charge_basis FROM fee_heads WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $stmt = $pdo->prepare('SELECT charge_basis, global_fee_head_id FROM fee_heads WHERE id = ? AND institute_id = ? FOR UPDATE');
             $stmt->execute([$headId, $instituteId]);
-            $current = $stmt->fetchColumn();
-            if ($current === false) {
+            $current = $stmt->fetch();
+            if (!$current) {
                 $pdo->rollBack();
                 ApiResponse::error('FEE_HEAD_NOT_FOUND', 'Fee head was not found.', 404);
             }
-            $basis = $body['charge_basis'] ?? $current;
-            if ($basis !== $current) {
+            if ($current['global_fee_head_id'] !== null) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_HEAD_GLOBAL', 'This head belongs to the global fee and cannot be changed by an institute.', 409);
+            }
+            $basis = $body['charge_basis'] ?? $current['charge_basis'];
+            if ($basis !== $current['charge_basis']) {
                 $used = $pdo->prepare("SELECT 1 FROM fee_structure_items i JOIN fee_structures f ON f.id = i.fee_structure_id AND f.institute_id = i.institute_id
                      WHERE i.institute_id = ? AND i.fee_head_id = ? AND f.session_year IS NOT NULL LIMIT 1");
                 $used->execute([$instituteId, $headId]);
@@ -510,7 +515,7 @@ final class FeeApi extends ApiModule
         // was later deactivated (deactivation only stops the head being used in new structures).
         $items->execute([$instituteId, $structureId]);
         $items = $items->fetchAll(PDO::FETCH_ASSOC);
-        // A trade-wise structure holds the whole course's fee. A session's structure holds one year's fee and is charged
+        // A structure without a session holds the whole course's fee. A session's structure holds one year's fee and is charged
         // for every year of the course at the admission session's rate.
         $months = 12;
         if (($items[0]['session_year'] ?? null) !== null) {
@@ -563,17 +568,15 @@ final class FeeApi extends ApiModule
     }
 
     /**
-     * The activated structure (current or superseded) of the trade's category for the batch's session, highest version first.
-     * Sessions before the institute's first category structure keep the older rule: the trade's own structure in force on the
-     * admission date. A later session without a structure gets none, so an old rate is never charged by mistake.
+     * The activated structure (current or superseded) of the trade for the batch's session, highest version first. Sessions
+     * before the trade's first session structure keep the older rule: its whole-course structure in force on the admission date. A later session without a structure gets none, so an old rate is never charged by mistake.
      */
     public static function structureForBatch(PDO $pdo, int $instituteId, int $batchId, string $admissionDate): ?int
     {
         $batch = $pdo->prepare(
-            'SELECT u.cts_trade_id, t.trade_category, y.session_year FROM batches b
+            'SELECT u.cts_trade_id, y.session_year FROM batches b
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
-             JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN academic_intakes i ON i.id = b.academic_intake_id
              JOIN academic_sessions y ON y.id = i.academic_session_id
              WHERE b.id = ? AND b.institute_id = ?'
@@ -581,18 +584,18 @@ final class FeeApi extends ApiModule
         $batch->execute([$batchId, $instituteId]);
         $batch = $batch->fetch(PDO::FETCH_ASSOC);
         if (!$batch) return null;
-        $byCategory = $pdo->prepare(
+        $bySession = $pdo->prepare(
             "SELECT id, session_year FROM fee_structures
-             WHERE institute_id = ? AND trade_category = ? AND session_year <= ? AND status IN ('ACTIVE', 'INACTIVE') AND activated_at IS NOT NULL
+             WHERE institute_id = ? AND cts_trade_id = ? AND session_year <= ? AND status IN ('ACTIVE', 'INACTIVE') AND activated_at IS NOT NULL
              ORDER BY session_year DESC, version_no DESC LIMIT 1"
         );
-        $byCategory->execute([$instituteId, $batch['trade_category'], $batch['session_year']]);
-        if ($structure = $byCategory->fetch(PDO::FETCH_ASSOC)) {
+        $bySession->execute([$instituteId, $batch['cts_trade_id'], $batch['session_year']]);
+        if ($structure = $bySession->fetch(PDO::FETCH_ASSOC)) {
             return (int) $structure['session_year'] === (int) $batch['session_year'] ? (int) $structure['id'] : null;
         }
         $stmt = $pdo->prepare(
             "SELECT id FROM fee_structures
-             WHERE institute_id = ? AND cts_trade_id = ? AND status IN ('ACTIVE', 'INACTIVE') AND activated_at IS NOT NULL
+             WHERE institute_id = ? AND cts_trade_id = ? AND session_year IS NULL AND status IN ('ACTIVE', 'INACTIVE') AND activated_at IS NOT NULL
                AND effective_from <= ? AND (effective_to IS NULL OR effective_to >= ?)
              ORDER BY effective_from DESC, version_no DESC, id DESC LIMIT 1"
         );
@@ -627,11 +630,11 @@ final class FeeApi extends ApiModule
             $structureId = $eligible->fetchColumn() ? self::structureForEnrollment($pdo, $instituteId, $enrollmentId) : null;
             if ($structureId === null) {
                 $pdo->rollBack();
-                ApiResponse::error('FEE_ACCOUNT_NOT_ELIGIBLE', 'An institute-approved provisional or active enrollment and an activated fee structure for its trade category and session are required.', 422);
+                ApiResponse::error('FEE_ACCOUNT_NOT_ELIGIBLE', 'An institute-approved provisional or active enrollment and an activated fee structure for its trade and session are required.', 422);
             }
             if ($requestedStructure !== null && $requestedStructure !== $structureId) {
                 $pdo->rollBack();
-                ApiResponse::error('FEE_STRUCTURE_NOT_APPLICABLE', 'Another fee structure applies: the one of the trainee\'s trade category and session.', 422);
+                ApiResponse::error('FEE_STRUCTURE_NOT_APPLICABLE', 'Another fee structure applies: the one of the trainee\'s trade and session.', 422);
             }
             $status = $pdo->prepare('SELECT status FROM enrollments WHERE id = ? AND institute_id = ? FOR UPDATE');
             $status->execute([$enrollmentId, $instituteId]);
@@ -754,6 +757,11 @@ final class FeeApi extends ApiModule
 
     public function feeRoutes(string $method, string $path, ?array $session): bool
     {
+        if (preg_match('#^/api/institutes/([1-9][0-9]*)/fee-global$#', $path, $m) === 1) {
+            if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
+            if ($method !== 'GET') ApiResponse::error('METHOD_NOT_ALLOWED', 'The global fee is managed from the server CLI.', 405);
+            $this->globalFees($session, (int) $m[1]);
+        }
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/(fee-heads|fee-structures)$#', $path, $m) === 1) {
             if (!$session) ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401);
             $id = (int) $m[1];

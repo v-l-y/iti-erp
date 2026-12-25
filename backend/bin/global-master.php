@@ -12,7 +12,10 @@ final class GlobalMasterCommand
     php backend/bin/global-master.php <kind> update <id> <fields>
     php backend/bin/global-master.php <kind> status <id> <status>
     php backend/bin/global-master.php trade entry <id> <8TH|10TH|12TH> <ANY|SCIENCE_MATHEMATICS> <minimum-age> <maximum-age|-> "<entry qualification text>" ["<subject condition text>"]
-    php backend/bin/global-master.php trade category <id> <ENGINEERING|NON_ENGINEERING>   (Trade Type in the DGT CTS trade list; the fee follows it)
+    php backend/bin/global-master.php trade category <id> <ENGINEERING|NON_ENGINEERING>   (Trade Type in the DGT CTS trade list; the global fee follows it)
+    php backend/bin/global-master.php fee list
+    php backend/bin/global-master.php fee next-session
+    php backend/bin/global-master.php fee set <session-year> <ENGINEERING|NON_ENGINEERING> <head-code> <amount-for-one-year>
 
     trade fields: "Trade name" DGT-code duration-months unit-strength [trade-code]
     Entry rules come from the trade's DGT curriculum ("Entry Qualification", "Minimum Age"):
@@ -20,6 +23,9 @@ final class GlobalMasterCommand
       optional) are the syllabus wording; 8TH|10TH|12TH and ANY|SCIENCE_MATHEMATICS are the codes the admission check
       uses; maximum-age "-" means no upper age limit.
     Admissions to a trade are refused until its entry rules are recorded; "entry" works on linked trades too.
+    Global fee: what DGT sets for every private ITI, one year's amounts. "next-session" copies the latest session to the
+      next one with DGT's 5% on the training fee (letter DGE&T-19/19/2012-CD (Pt), 6 April 2022). "set" changes or adds one
+      amount after a new order (2026 = session 2026-2027). Fee structures already saved by institutes keep their amounts.
     shift fields: shift-number "Shift name"
     Academic Intakes: use php backend/bin/academic-intake.php instead.
     Trade and shift default to ACTIVE. Status values: ACTIVE, INACTIVE.
@@ -35,6 +41,10 @@ final class GlobalMasterCommand
         }
         $kind = array_shift($args);
         $action = array_shift($args);
+        if ($kind === 'fee') {
+            $this->fee((string) $action, $args);
+            return;
+        }
         $table = self::TABLES[$kind] ?? null;
         if ($kind === 'year') {
             throw new InvalidArgumentException('Academic Year Master is retired. Use php backend/bin/academic-intake.php.');
@@ -108,6 +118,37 @@ final class GlobalMasterCommand
             throw $error;
         }
         echo "$kind $id: $action successful.", PHP_EOL;
+    }
+
+    private function fee(string $action, array $args): void
+    {
+        $db = Database::connection();
+        if ($action === 'next-session' && !$args) {
+            $year = (int) $db->query('SELECT MAX(session_year) FROM global_fees')->fetchColumn();
+            $db->prepare("INSERT INTO global_fees (trade_category, session_year, global_fee_head_id, amount)
+                 SELECT f.trade_category, f.session_year + 1, f.global_fee_head_id, IF(h.charge_basis = 'TRAINING', ROUND(f.amount * 1.05), f.amount)
+                 FROM global_fees f JOIN global_fee_heads h ON h.id = f.global_fee_head_id WHERE f.session_year = ?")->execute([$year]);
+            echo 'Global fee added for session ', $year + 1, '-', $year + 2, '.', PHP_EOL;
+        } elseif ($action === 'set' && count($args) === 4) {
+            [$year, $category, $code, $amount] = $args;
+            $cents = Money::parseCents($amount);
+            $head = $db->prepare('SELECT id FROM global_fee_heads WHERE head_code = ?');
+            $head->execute([strtoupper($code)]);
+            $headId = $head->fetchColumn();
+            if (!ctype_digit($year) || (int) $year < 2014 || (int) $year > 2100 || !in_array($category, ['ENGINEERING', 'NON_ENGINEERING'], true) || !$cents || $headId === false) {
+                throw new InvalidArgumentException(self::USAGE);
+            }
+            $db->prepare('INSERT INTO global_fees (trade_category, session_year, global_fee_head_id, amount) VALUES (?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE amount = VALUES(amount)')->execute([$category, $year, $headId, Money::formatCents($cents)]);
+            echo 'Global fee saved.', PHP_EOL;
+        } elseif ($action === 'list' && !$args) {
+            foreach ($db->query('SELECT f.session_year, f.trade_category, h.head_code, f.amount FROM global_fees f
+                 JOIN global_fee_heads h ON h.id = f.global_fee_head_id ORDER BY f.session_year, f.trade_category, h.id') as $row) {
+                echo implode("\t", $row), PHP_EOL;
+            }
+        } else {
+            throw new InvalidArgumentException(self::USAGE);
+        }
     }
 
     private function fields(string $kind, array $args): array

@@ -6,7 +6,7 @@ import { field, text, select, date, money, note } from '../lib/fields'
 import { can, session } from '../lib/session'
 import { formatIst, rupee } from '../lib/datetime'
 import { sessionLabel } from '../lib/labels'
-import { YEARLY_INCREASE, normativeFee, sessionTable, withIncrease } from '../lib/feeSessionTable'
+import { CATEGORY_LABELS, sessionTable } from '../lib/feeSessionTable'
 import { ref } from 'vue'
 import { apiGet } from '../lib/api'
 import { openPrintTab, printFeeReceipt } from '../lib/feeReceiptPrint'
@@ -31,49 +31,52 @@ const outstandingCharges=options=>(options.charge_id||[]).map(item=>item.source)
 const splitPayment=(amount,options)=>{let left=Math.round(Number(amount||0)*100);const parts=[];for(const row of outstandingCharges(options)){if(left<=0)break;const take=Math.min(left,Math.round(Number(row.remaining)*100));parts.push({charge_id:Number(row.id),head:row.head_name,amount:take});left-=take}return{parts,left}}
 const fromPaise=paise=>rupee(paise/100)
 const paymentSplitText=(values,options)=>{if(!values.student_fee_account_id)return '';const charges=outstandingCharges(options);if(!charges.length)return 'No outstanding charge on this account.';const{parts,left}=splitPayment(values.amount,options);if(!Number(values.amount))return `Outstanding: ${charges.map(row=>`${row.head_name} ${fromPaise(Math.round(Number(row.remaining)*100))}`).join(' + ')}`;return parts.map(part=>`${part.head} ${fromPaise(part.amount)}`).join(' + ')+(left>0?` (exceeds outstanding by ${fromPaise(left)})`:'')}
-const lastSession=Number(indiaToday().slice(0,4))+1
-const sessionYears=Array.from({length:lastSession-2021},(_,index)=>lastSession-index).map(year=>({label:sessionLabel(year),value:year}))
-const nextSessionItems=row=>(row.fee_items||[]).map(item=>({fee_head_id:item.fee_head_id,amount:item.charge_basis==='TRAINING'?withIncrease(Number(item.amount)):Number(item.amount)}))
-// A new structure starts with DGT's normative training fee of the chosen category and session, which staff may lower,
-// and the other heads of the latest session's structure.
-// The amount follows a change of category or session only while it is still the one filled in here.
-let filledFee=null
-const normativeItems=(values,options)=>{
-  if(values.structure_id||!values.trade_category||!values.session_year)return
-  const norm=normativeFee(values.trade_category,Number(values.session_year)),head=options.items?.find(item=>item.source?.charge_basis==='TRAINING')
-  if(norm===null||!head||!Array.isArray(values.items))return
-  const blank=values.items.length===1&&!values.items[0].fee_head_id&&values.items[0].amount===null
-  if(blank){
-    filledFee=norm
-    const others=options.items.filter(item=>item.source?.charge_basis!=='TRAINING'&&item.source?.latest_amount!=null)
-    return{items:[{fee_head_id:head.value,amount:norm},...others.map(item=>({fee_head_id:item.value,amount:Number(item.source.latest_amount)}))]}
-  }
-  const row=values.items.find(item=>Number(item.fee_head_id)===Number(head.value))
-  if(!row||filledFee===null||norm===filledFee||Number(row.amount)!==filledFee)return
-  filledFee=norm
-  return{items:values.items.map(item=>item===row?{...item,amount:norm}:item)}
+const additionalItems=row=>(row.fee_items||[]).filter(item=>!item.is_global).map(item=>({fee_head_id:item.fee_head_id,amount:Number(item.amount)}))
+// The structure as it will be saved: the global fee of the chosen trade and session, then the additional heads typed so far.
+const chosenGlobalFee=(form,references)=>{
+  const trade=references.cts_trade_id?.find(item=>Number(item.value)===Number(form.cts_trade_id))?.source
+  const fee=trade&&references.session_year?.find(item=>item.source.trade_category===trade.trade_category&&Number(item.source.session_year)===Number(form.session_year))?.source
+  return fee?{trade,fee}:null
 }
-const trainingTotal=(values,options)=>(values.items||[]).filter(item=>options.items?.find(head=>Number(head.value)===Number(item.fee_head_id))?.source?.charge_basis==='TRAINING').reduce((sum,item)=>sum+Number(item.amount||0),0)
-const aboveNorm=(values,options)=>{const norm=normativeFee(values.trade_category,Number(values.session_year));return norm!==null&&trainingTotal(values,options)>norm}
+const structurePreview=(form,references)=>{
+  const chosen=chosenGlobalFee(form,references)
+  if(!chosen)return null
+  const heads=(form.items||[]).map(item=>({...references.items?.find(head=>Number(head.value)===Number(item.fee_head_id))?.source,amount:Number(item.amount||0)})).filter(item=>item.head_name)
+  return{trade_name:chosen.trade.trade_name,duration_months:chosen.trade.duration_months,trade_category:chosen.trade.trade_category,session_year:Number(form.session_year),fee_items:[...chosen.fee.fee_items,...heads]}
+}
 const yearFee=(row,column)=>{
   if(column==='session_year')return sessionLabel(row.session_year)
+  if(column==='trade_category')return CATEGORY_LABELS[row.trade_category]||'Not set'
   const table=sessionTable(row)
-  return{first_year:rupee(table.first),second_year:rupee(table.second),course_fee:rupee(table.course)}[column]??row[column]
+  return{first_year:rupee(table.totals[0]),second_year:table.totals.length>1?rupee(table.totals[1]):'—',course_fee:rupee(table.course)}[column]??row[column]
+}
+// The global fee has no trade: its heads are shown for one year of training.
+const globalCell=(row,column)=>{
+  const item=row.fee_items.find(fee=>fee.head_code===column)
+  return item?rupee(item.amount):column==='year_total'?rupee(sessionTable(row).totals[0]):yearFee(row,column)
 }
 const deleteDraft={label:'Delete draft',icon:'pi pi-trash',danger:true,permission:'fees.manage',when:row=>row.status==='DRAFT',confirm:row=>`Delete the draft "${row.structure_name}" (version ${row.version_no})? This cannot be undone.`,endpoint:(row,id)=>`/api/institutes/${id}/fee-structures/${row.id}/delete`}
-const chargeBases=[{label:'Training fee: every year, 5% increase',value:'TRAINING'},{label:'Every year (exam fees)',value:'EVERY_YEAR'},{label:'First year only (admission fee)',value:'FIRST_YEAR'}]
+const chargeBases=[{label:'Every year',value:'EVERY_YEAR'},{label:'First year only',value:'FIRST_YEAR'}]
 const definition={
   writePermission: 'fees.manage',
- title:'Fees',subtitle:'Set the fee of each trade category and session, student charges, collections and accounting history',readiness:'Fee workflows connected · account history available',
+ title:'Fees',subtitle:'Set the fee of each trade and session, student charges, collections and accounting history',readiness:'Fee workflows connected · account history available',
  sections:[
   {
+    id: 'globalFees', label: 'Global fee (DGT)', title: 'Global fee by trade category and session', readOnly: true, fields: [],
+    description: 'Set by DGT for all States and the same for every institute, so it cannot be changed here. Amounts are for one year of training. A fee structure takes them by itself.',
+    emptyHint: 'The global fee has not been added yet.',
+    endpoint: id => id ? `/api/institutes/${id}/fee-global` : null,
+    columns: ['session_year', 'trade_category', 'DGT-TRAINING', 'DGT-PRACTICAL', 'DGT-CBT', 'year_total'],
+    columnLabels: { session_year: 'Academic session', 'DGT-TRAINING': 'Training fee', 'DGT-PRACTICAL': 'Practical exam fee', 'DGT-CBT': 'CBT exam fee', year_total: 'Total for a year' }, cellValue: globalCell,
+  },
+  {
     id: 'heads', writePermission: 'fees.sensitive', createLabel: 'New fee head',
-    formTitle: values => values.head_id ? 'Edit fee head' : 'New fee head',
-    emptyHint: 'Add the fee categories (tuition, caution money, etc.) your institute charges.',
-    label: 'Fee heads', title: 'Fee heads',
+    formTitle: values => values.head_id ? 'Edit additional fee head' : 'New additional fee head',
+    emptyHint: 'Add a head for each other charge of your institute, for example admission fee or library fee.',
+    label: 'Additional fee heads', title: 'Additional fee heads',
     columns: ['head_code', 'head_name', 'charge_basis', 'description', 'status'], columnLabels: { charge_basis: 'Charged' }, cellValue: (row, column) => (column === 'charge_basis' ? chargeBases.find(item => item.value === row.charge_basis)?.label : row[column]),
-    description: 'Institute-specific fee categories referenced by fee structures and charges. An inactive head cannot be used in new drafts or in a draft that is activated.',
-    endpoint: id => id ? `/api/institutes/${id}/fee-heads` : null,
+    description: 'The institute’s own charges besides the global fee. Their amounts are entered in the fee structure of each trade and session. An inactive head cannot be used in a draft.',
+    endpoint: id => id ? `/api/institutes/${id}/fee-heads?scope=additional` : null,
     submitEndpoint: (values, id) => values.head_id ? `/api/institutes/${id}/fee-heads/${values.head_id}/update` : `/api/institutes/${id}/fee-heads`,
     toPayload: ({ head_code, head_name, charge_basis, description, status }) => ({ head_code, head_name, charge_basis, description: description || null, status: status || 'ACTIVE' }),
     rowActions: [
@@ -83,7 +86,7 @@ const definition={
       { ...text('head_id', 'Fee head'), hidden: true },
       text('head_code', 'Head code', true),
       text('head_name', 'Head name', true),
-      { ...select('charge_basis', 'Charged', chargeBases), defaultValue: 'EVERY_YEAR', hint: 'Applies to fees set by category and session.' },
+      { ...select('charge_basis', 'Charged', chargeBases), defaultValue: 'EVERY_YEAR' },
       note('description', 'Description'),
       { ...field('status', 'Status', 'select', false, ['ACTIVE', 'INACTIVE']), defaultValue: 'ACTIVE', hidden: values => !values.head_id },
     ],
@@ -91,38 +94,39 @@ const definition={
   {
     id: 'structures', createLabel: 'New fee structure',
     formTitle: values => values.structure_id ? 'Edit fee structure draft' : 'New fee structure',
-    emptyHint: 'Create the fee of Engineering or Non-Engineering trades for a session, then activate it.',
-    label: 'Fee structures', title: 'Fee by trade category and session',
-    description: 'One fee for all Engineering trades and one for all Non-Engineering trades, for each academic session. Amounts are for one year; a two-year trade is charged for both years at the rate of the admission session. Only the latest session is Active. Earlier ones still apply to trainees of their own session.',
+    emptyHint: 'Choose a trade and a session; the global fee comes in by itself. Then activate the structure.',
+    label: 'Fee structures', title: 'Fee structures by trade and session',
+    description: 'One structure for each trade and academic session: the global fee, and the institute’s additional fees if any. Only the latest session of a trade is Active. Earlier ones still apply to trainees of their own session.',
     endpoint: id => id ? `/api/institutes/${id}/fee-structures?scope=session` : null,
     submitEndpoint: (values, id) => values.structure_id ? `/api/institutes/${id}/fee-structures/${values.structure_id}/update` : `/api/institutes/${id}/fee-structures`,
-    toPayload: ({ trade_category, session_year, items, state_order_reference }) => ({ trade_category, session_year: Number(session_year), state_order_reference: state_order_reference || null, items: items.map(item => ({ fee_head_id: Number(item.fee_head_id), amount: Number(item.amount).toFixed(2) })) }),
-    columns: ['applies_to', 'session_year', 'first_year', 'second_year', 'course_fee', 'status'], columnLabels: { applies_to: 'Trades', session_year: 'Academic session', course_fee: 'Two-year course' }, cellValue: yearFee,
-    deriveValues: (values, options) => ({ ...normativeItems(values, options), ...(Boolean(values.above_norm) === aboveNorm(values, options) ? {} : { above_norm: aboveNorm(values, options) }) }),
-    validate: (values, options) => aboveNorm(values, options) && !String(values.state_order_reference || '').trim() ? { state_order_reference: 'Enter the State order that allows a fee above DGT’s limit, or lower the training fee.' } : trainingTotal(values, options) > 0 ? {} : { items: 'Add the training fee with its amount for one year.' },
+    toPayload: ({ cts_trade_id, session_year, items }) => ({ cts_trade_id: Number(cts_trade_id), session_year: Number(session_year), items: items.map(item => ({ fee_head_id: Number(item.fee_head_id), amount: Number(item.amount).toFixed(2) })) }),
+    columns: ['trade_name', 'trade_category', 'session_year', 'first_year', 'second_year', 'course_fee', 'status'], columnLabels: { trade_name: 'Trade', session_year: 'Academic session', course_fee: 'Whole course' }, cellValue: yearFee,
     rowActions: [
       { label: 'Fee items', icon: 'pi pi-list', detailsEndpoint: (row, id) => `/api/institutes/${id}/fee-structures`, detailActions: [{ label: 'Print fee structure', icon: 'pi pi-print', when: row => Boolean(row.session_year), run: (rows, row) => printFeeChart(rows.find(item => item.id === row.id) || row, session.activeInstitute, session.user?.username) || window.alert('Allow pop-ups for this site to print the fee structure.') }], detailsTransform: (rows, row) => {
         const s = rows.find(item => item.id === row.id) || row
         return { session_fee: s }
       } },
-      { label: `Next session (+${YEARLY_INCREASE}%)`, icon: 'pi pi-arrow-up-right', permission: 'fees.manage', when: row => row.next_session_open && row.status !== 'DRAFT', openForm: row => ({ trade_category: row.trade_category, session_year: row.session_year + 1, items: nextSessionItems(row) }) },
-      { label: 'Edit draft', icon: 'pi pi-pencil', permission: 'fees.manage', when: row => row.status === 'DRAFT' && Boolean(row.session_year), openForm: row => ({ structure_id: row.id, trade_category: row.trade_category, session_year: row.session_year, state_order_reference: row.state_order_reference || '', items: (row.fee_items || []).map(item => ({ fee_head_id: item.fee_head_id, amount: Number(item.amount) })) }) },
+      { label: 'Next session', icon: 'pi pi-arrow-up-right', permission: 'fees.manage', when: row => row.next_session_open && row.status !== 'DRAFT', openForm: row => ({ cts_trade_id: row.cts_trade_id, session_year: row.session_year + 1, items: additionalItems(row) }) },
+      { label: 'Edit draft', icon: 'pi pi-pencil', permission: 'fees.manage', when: row => row.status === 'DRAFT' && Boolean(row.session_year), openForm: row => ({ structure_id: row.id, cts_trade_id: row.cts_trade_id, session_year: row.session_year, items: additionalItems(row) }) },
       deleteDraft,
       { label: 'Activate', permission: 'fees.approve', icon: 'pi pi-check', when: row => row.status === 'DRAFT' && Boolean(row.session_year), endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/activate` },
       { label: 'Withdraw activation', permission: 'fees.approve', icon: 'pi pi-undo', when: row => row.status === 'ACTIVE' && row.not_yet_effective, confirm: row => `Withdraw the activation of "${row.structure_name}"? The session has not started, so it becomes a draft again.`, endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/withdraw` },
     ],
     fields: [
       { ...text('structure_id', 'Fee structure'), hidden: true },
-      { ...select('trade_category', 'Trade category', [{ label: 'Engineering', value: 'ENGINEERING' }, { label: 'Non-Engineering', value: 'NON_ENGINEERING' }]), hint: 'As in the DGT trade list: Electrician, Fitter and Mechanic Diesel are Engineering.', hidden: values => Boolean(values.structure_id) },
-      { ...select('session_year', 'Academic session', sessionYears), hidden: values => Boolean(values.structure_id) },
-      field('items', 'Fee heads and amounts for one year', 'feeItems', true, [], 'Enter the amount of one year. Add each fee head once.', false, { endpoint: id => id ? `/api/institutes/${id}/fee-heads` : null, none: 'Add a fee head first', filter: row => row.status === 'ACTIVE', label: row => row.head_name }),
-      { ...text('state_order_reference', 'State order number and date', values => Boolean(values.above_norm)), hidden: values => !values.above_norm, hint: 'Needed because the training fee is above DGT’s limit.' },
+      { ...field('cts_trade_id', 'Trade', 'select', true, [], '', false, { endpoint: id => id ? `/api/master/cts-trades?institute_id=${id}&scope=institute` : null, none: 'This institute has no affiliated trade', label: row => row.trade_name }), hidden: values => Boolean(values.structure_id) },
+      { ...field('session_year', 'Academic session', 'select', true, [], '', false, { endpoint: id => id ? `/api/institutes/${id}/fee-global` : null, none: 'Choose the trade first', label: row => sessionLabel(row.session_year) }), hidden: values => Boolean(values.structure_id),
+        dependentOptions: (form, references) => {
+          const category = references.cts_trade_id?.find(item => Number(item.value) === Number(form.cts_trade_id))?.source?.trade_category
+          return (references.session_year || []).filter(item => item.source.trade_category === category).map(item => ({ label: item.label, value: item.source.session_year }))
+        } },
+      field('items', 'Additional fees of the institute (optional)', 'feeItems', false, [], 'Enter the amount for one year. DGT’s Affiliation Norms 2025, para 7.2(vi), make charging above the normative fee a ground of de-affiliation.', false, { endpoint: id => id ? `/api/institutes/${id}/fee-heads?scope=additional` : null, none: 'Add an additional fee head first', filter: row => row.status === 'ACTIVE', label: row => row.head_name }),
     ],
   },
   {
-    id: 'oldStructures', label: 'Old trade fees', title: 'Old trade-wise fee structures', readOnly: true, fields: [],
-    description: 'Kept as history for the trainees admitted on them. New admissions use the fee of the trade category and session.',
-    emptyHint: 'No trade-wise fee structure was used here.',
+    id: 'oldStructures', label: 'Old trade fees', title: 'Old whole-course fee structures', readOnly: true, fields: [],
+    description: 'Kept as history for the trainees admitted on them. Once a trade has a fee structure for a session, new admissions use that one.',
+    emptyHint: 'No whole-course fee structure was used here.',
     endpoint: id => id ? `/api/institutes/${id}/fee-structures?scope=trade` : null,
     columns: ['trade_name', 'version_no', 'effective_from', 'total_amount', 'status'], columnLabels: { trade_name: 'Trade', total_amount: 'Whole course fee' },
     rowActions: [
@@ -133,7 +137,7 @@ const definition={
       deleteDraft,
     ],
   },
-  {id:'accounts',serverPaging:true,pinFirstColumn:true,writePermission:'fees.sensitive',createLabel:'Open fee account',formTitle:'Open fee account',emptyHint:'Open a fee account for each enrolled trainee to raise the initial charges.',columns:['full_name','application_number','batch_code','balance','next_due_date','account_status'],label:'Student accounts & charges',title:'Fee account and initial charges',description:'Choose an approved enrollment. The fee of the trade’s category and session is applied and its charges are added to the account.',endpoint:id=>id?`/api/institutes/${id}/fee-accounts`:null,rowActions:[
+  {id:'accounts',serverPaging:true,pinFirstColumn:true,writePermission:'fees.sensitive',createLabel:'Open fee account',formTitle:'Open fee account',emptyHint:'Open a fee account for each enrolled trainee to raise the initial charges.',columns:['full_name','application_number','batch_code','balance','next_due_date','account_status'],label:'Student accounts & charges',title:'Fee account and initial charges',description:'Choose an approved enrollment. The fee of the trade and session is applied and its charges are added to the account.',endpoint:id=>id?`/api/institutes/${id}/fee-accounts`:null,rowActions:[
     // Collections, due dates and reopening work on this same account list; their forms open for the chosen row.
     // A settled account takes no due date (server: DUE_DATE_BALANCE_MISMATCH); one left on it can still be cleared.
     {label:'Record payment',icon:'pi pi-wallet',permission:'fees.manage',section:'payments',when:row=>row.account_status==='OPEN'&&Number(row.balance)>0,openForm:row=>({student_fee_account_id:Number(row.id)})},
@@ -201,15 +205,14 @@ const definition={
       <FeeSessionTable v-if="record.session_fee" :structure="record.session_fee" />
     </template>
     <template #form-context="{ section, form, references, loading }">
-      <div v-if="section.id === 'structures' && normativeFee(form.trade_category, Number(form.session_year))" class="surface-100 border-round p-3 mb-3" role="status">
-        <p class="m-0">DGT's limit for the training fee in this session: <strong>{{ rupee(normativeFee(form.trade_category, Number(form.session_year))) }} a year</strong>. A lower fee is allowed. A higher one needs a State order.</p>
-        <p v-if="Number(form.session_year) >= 2027" class="mt-2 mb-0">DGT is to review the fee five years after its letter of April 2022. Check dgt.gov.in for a new fee order before saving.</p>
-      </div>
       <div v-if="section.id === 'accounts' && !loading" class="surface-100 border-round p-3 mb-3" role="status">
         <p v-if="!(references.enrollment_id || []).length" class="mt-0">Type the trainee's name, SRN or mobile in Enrollment to find an active enrollment without a fee account. If none appears, approve the admission first.</p>
-        <p class="mt-0">The fee of the trade's category and session is applied. If there is none, the account cannot be opened. <RouterLink to="/app/fees?tab=structures">Open fee structures</RouterLink></p>
+        <p class="mt-0">The fee of the trade and session is applied. If there is none, the account cannot be opened. <RouterLink to="/app/fees?tab=structures">Open fee structures</RouterLink></p>
         <p class="mb-0">SIDH verification and PRN are recorded separately; they do not block opening the fee account.</p>
       </div>
+    </template>
+    <template #form-summary="{ section, form, references }">
+      <FeeSessionTable v-if="section.id === 'structures' && structurePreview(form, references)" :structure="structurePreview(form, references)" />
     </template>
   </RecordDraft>
 </template>

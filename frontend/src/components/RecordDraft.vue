@@ -844,6 +844,7 @@ async function submitActionDueDate() {
       @picked="loadDependentOptionsFor"
     >
       <template #form-context="context"><slot name="form-context" v-bind="context" /></template>
+      <template #form-summary="context"><slot name="form-summary" v-bind="context" /></template>
     </RecordFormDialog>
 
     <RecordDetailDialog

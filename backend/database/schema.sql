@@ -1328,6 +1328,41 @@ CREATE TABLE student_certificate_corrections (
 -- transactions, locking, RBAC and audit enforcement.
 -- =======================================================
 
+-- The fee DGT sets for every private ITI, one year's amounts for each trade category and session (migration 0019 names
+-- the orders). Managed with global-master.php.
+CREATE TABLE global_fee_heads (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    head_code VARCHAR(40) NOT NULL,
+    head_name VARCHAR(150) NOT NULL,
+    charge_basis ENUM('TRAINING','EVERY_YEAR','FIRST_YEAR') NOT NULL,
+    UNIQUE KEY uq_global_fee_head_code (head_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE global_fees (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    trade_category ENUM('ENGINEERING','NON_ENGINEERING') NOT NULL,
+    session_year SMALLINT UNSIGNED NOT NULL,
+    global_fee_head_id BIGINT UNSIGNED NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_global_fee (trade_category, session_year, global_fee_head_id),
+    CONSTRAINT fk_global_fee_head FOREIGN KEY (global_fee_head_id) REFERENCES global_fee_heads(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_global_fee_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO global_fee_heads (id, head_code, head_name, charge_basis) VALUES
+    (1, 'DGT-TRAINING', 'Training fee', 'TRAINING'),
+    (2, 'DGT-PRACTICAL', 'Practical exam fee', 'EVERY_YEAR'),
+    (3, 'DGT-CBT', 'CBT exam fee (theory)', 'EVERY_YEAR');
+
+INSERT INTO global_fees (trade_category, session_year, global_fee_head_id, amount) VALUES
+    ('ENGINEERING', 2024, 1, 27300), ('ENGINEERING', 2024, 2, 200), ('ENGINEERING', 2024, 3, 213),
+    ('ENGINEERING', 2025, 1, 28665), ('ENGINEERING', 2025, 2, 200), ('ENGINEERING', 2025, 3, 213),
+    ('ENGINEERING', 2026, 1, 30098), ('ENGINEERING', 2026, 2, 200), ('ENGINEERING', 2026, 3, 213),
+    ('NON_ENGINEERING', 2024, 1, 22260), ('NON_ENGINEERING', 2024, 2, 200), ('NON_ENGINEERING', 2024, 3, 213),
+    ('NON_ENGINEERING', 2025, 1, 23373), ('NON_ENGINEERING', 2025, 2, 200), ('NON_ENGINEERING', 2025, 3, 213),
+    ('NON_ENGINEERING', 2026, 1, 24542), ('NON_ENGINEERING', 2026, 2, 200), ('NON_ENGINEERING', 2026, 3, 213);
+
 CREATE TABLE fee_heads (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
@@ -1337,12 +1372,17 @@ CREATE TABLE fee_heads (
     -- TRAINING: every year, with DGT's yearly increase, in part for a course shorter than a year. EVERY_YEAR: every year
     -- in full (examination fees). FIRST_YEAR: once, in the first year (admission fee).
     charge_basis ENUM('TRAINING','EVERY_YEAR','FIRST_YEAR') NOT NULL DEFAULT 'EVERY_YEAR',
+    -- Set on the institute's copy of a global head; NULL on the institute's own additional heads.
+    global_fee_head_id BIGINT UNSIGNED NULL,
     status ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
     UNIQUE KEY uq_fee_head_code (institute_id, head_code),
     UNIQUE KEY uq_fee_head_tenant (institute_id, id),
+    UNIQUE KEY uq_fee_head_global (institute_id, global_fee_head_id),
+    CONSTRAINT fk_fee_head_global FOREIGN KEY (global_fee_head_id)
+        REFERENCES global_fee_heads(id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_head_institute FOREIGN KEY (institute_id)
         REFERENCES institutes(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1351,13 +1391,10 @@ CREATE TABLE fee_heads (
 CREATE TABLE fee_structures (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
-    -- A structure is for a trade category and session, with amounts for one year of training.
-    -- Older structures are for one trade, with amounts for the whole course; they are kept as history.
-    cts_trade_id BIGINT UNSIGNED NULL,
-    trade_category ENUM('ENGINEERING','NON_ENGINEERING') NULL,
+    cts_trade_id BIGINT UNSIGNED NOT NULL,
+    -- The session the structure is for, with amounts for one year of training. NULL on older structures, whose amounts
+    -- are for the whole course; they are kept as history.
     session_year SMALLINT UNSIGNED NULL,
-    -- The State order that allows a training fee above DGT's normative fee.
-    state_order_reference VARCHAR(150) NULL,
     structure_code VARCHAR(50) NOT NULL,
     structure_name VARCHAR(150) NOT NULL,
     version_no SMALLINT UNSIGNED NOT NULL,
@@ -1368,8 +1405,6 @@ CREATE TABLE fee_structures (
     -- NULLs for DRAFT/INACTIVE permit multiple historical versions.
     active_trade_id BIGINT UNSIGNED GENERATED ALWAYS AS
         (CASE WHEN status = 'ACTIVE' THEN cts_trade_id ELSE NULL END) STORED,
-    active_category VARCHAR(20) GENERATED ALWAYS AS
-        (CASE WHEN status = 'ACTIVE' THEN trade_category ELSE NULL END) STORED,
     -- User FK deferred until the users table is defined in the ERP baseline.
     created_by BIGINT UNSIGNED NULL,
     activated_by BIGINT UNSIGNED NULL,
@@ -1380,8 +1415,6 @@ CREATE TABLE fee_structures (
     UNIQUE KEY uq_fee_structure_version (institute_id, structure_code, version_no),
     UNIQUE KEY uq_fee_structure_trade_version (institute_id, cts_trade_id, version_no),
     UNIQUE KEY uq_fee_structure_active_trade (institute_id, active_trade_id),
-    UNIQUE KEY uq_fee_structure_category_version (institute_id, trade_category, session_year, version_no),
-    UNIQUE KEY uq_fee_structure_active_category (institute_id, active_category),
     UNIQUE KEY uq_fee_structure_tenant (institute_id, id),
     KEY idx_fee_structure_trade_status (institute_id, cts_trade_id, status),
     CONSTRAINT fk_fee_structure_institute FOREIGN KEY (institute_id)
@@ -1389,9 +1422,6 @@ CREATE TABLE fee_structures (
     CONSTRAINT fk_fee_structure_trade FOREIGN KEY (cts_trade_id)
         REFERENCES cts_trades(id) ON DELETE RESTRICT,
     CONSTRAINT chk_fee_structure_version CHECK (version_no > 0),
-    CONSTRAINT chk_fee_structure_scope CHECK
-        ((cts_trade_id IS NOT NULL AND trade_category IS NULL AND session_year IS NULL)
-         OR (cts_trade_id IS NULL AND trade_category IS NOT NULL AND session_year IS NOT NULL)),
     CONSTRAINT chk_fee_structure_dates CHECK
         (effective_to IS NULL OR effective_to >= effective_from),
     CONSTRAINT chk_fee_structure_activation CHECK

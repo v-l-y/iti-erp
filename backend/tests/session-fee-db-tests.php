@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-// Fee of a trade category and session: which structure an admission gets and what its account is charged.
+// Fee of a trade and session: which structure an admission gets and what its account is charged.
 // Run after the API suite on the same dedicated TEST_DB_NAME disposable database. Everything is rolled back.
 if (PHP_SAPI !== 'cli') {
     exit(2);
@@ -44,9 +44,9 @@ $structure = static function (?int $year, int $version, string $status, string $
             $heads[] = (int) $db->lastInsertId();
         }
     }
-    $db->prepare('INSERT INTO fee_structures (institute_id, cts_trade_id, trade_category, session_year, structure_code, structure_name, version_no, effective_from, status, activated_by, activated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ' . ($status === 'DRAFT' ? 'NULL' : 'UTC_TIMESTAMP()') . ')')
-        ->execute([$institute, $year === null ? $case['cts_trade_id'] : null, $year === null ? null : 'ENGINEERING', $year, "CAT-{$year}", 'x', $version, $from, $status, $user]);
+    $db->prepare('INSERT INTO fee_structures (institute_id, cts_trade_id, session_year, structure_code, structure_name, version_no, effective_from, status, activated_by, activated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ' . ($status === 'DRAFT' ? 'NULL' : 'UTC_TIMESTAMP()') . ')')
+        ->execute([$institute, $case['cts_trade_id'], $year, "CAT-{$year}", 'x', $version, $from, $status, $user]);
     $id = (int) $db->lastInsertId();
     foreach ([[$heads[0], $training], [$heads[1], '413.00'], ...($year === 2025 ? [[$heads[2], '2000.00']] : [])] as [$head, $amount]) {
         $db->prepare('INSERT INTO fee_structure_items (institute_id, fee_structure_id, fee_head_id, amount) VALUES (?, ?, ?, ?)')->execute([$institute, $id, $head, $amount]);
@@ -56,24 +56,21 @@ $structure = static function (?int $year, int $version, string $status, string $
 // The database is kept out of the way of earlier suites: sessions far ahead, no other activated structure.
 $db->exec('UPDATE academic_sessions SET session_year = session_year + 50');
 $db->exec("UPDATE fee_structures SET status = 'INACTIVE', activated_at = NULL");
-$db->prepare("UPDATE cts_trades SET trade_category = 'ENGINEERING' WHERE id = ?")->execute([$case['cts_trade_id']]);
 
 $session(2024);
 $old = $structure(null, 901, 'INACTIVE', '2023-04-01', '44000.00');
-$check($applies('2024-08-01') === $old, 'Before any category fee, the trade-wise fee of the admission date applies');
-$year2025 = $structure(2025, 1, 'INACTIVE', '2025-04-01', '28665.00');
-$year2026 = $structure(2026, 1, 'INACTIVE', '2026-04-01', '30000.00');
-$check($applies('2024-08-01') === $old, 'A session before the first category fee keeps the trade-wise fee');
+$check($applies('2024-08-01') === $old, 'Before any session fee, the whole-course fee of the admission date applies');
+$year2025 = $structure(2025, 902, 'INACTIVE', '2025-04-01', '28665.00');
+$year2026 = $structure(2026, 903, 'INACTIVE', '2026-04-01', '30000.00');
+$check($applies('2024-08-01') === $old, 'A session before the first session fee keeps the whole-course fee');
 $session(2025);
 $check($applies('2025-08-01') === $year2025 && $applies('2026-07-01') === $year2025, 'The batch session decides, not the admission date');
 $session(2026);
-$second = $structure(2026, 2, 'ACTIVE', '2026-04-01', '30098.00');
-$structure(2026, 3, 'DRAFT', '2026-04-01', '1.00');
+$second = $structure(2026, 904, 'ACTIVE', '2026-04-01', '30098.00');
+$structure(2026, 905, 'DRAFT', '2026-04-01', '1.00');
 $check($applies('2026-05-06') === $second, 'The latest activated version applies and a draft does not');
 $session(2027);
 $check($applies('2027-08-01') === null, 'A session without its own fee gets none, not an older rate');
-$db->prepare('UPDATE cts_trades SET trade_category = NULL WHERE id = ?')->execute([$case['cts_trade_id']]);
-$check($applies('2027-08-01') === $old, 'A trade without a category keeps its trade-wise fee');
 
 $charged = static function (int $structureId, int $months) use ($db, $institute, $case, $user): array {
     $db->exec('SAVEPOINT one');
@@ -94,7 +91,7 @@ $check($total === '30511.00' && array_column($lines, 0) === ['T-CAT', 'E-CAT'], 
 [$total] = $charged($second, 6);
 $check($total === '15462.00', 'A six-month trade pays half the training fee and the full examination fee', $total);
 [$total, $lines] = $charged($old, 24);
-$check($total === '44413.00' && count($lines) === 2, 'A trade-wise fee is still charged once for the whole course', $total);
+$check($total === '44413.00' && count($lines) === 2, 'A whole-course fee is still charged once for the whole course', $total);
 $db->rollBack();
 
 echo "Passed: {$passed}  Failed: {$failed}\n";

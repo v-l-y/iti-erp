@@ -115,8 +115,9 @@ The permission-policy suite also creates then removes its second institute, and 
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/certificate` | Create NOT_ISSUED certificate record |
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/certificate/issue` | Issue certificate after passing eligibility check |
 | GET | `/api/institutes/<id>/certificate-records` | Read institute-scoped CTS certificate register |
-| GET/POST | `/api/institutes/<id>/fee-heads` | Read/create fee heads |
-| GET/POST | `/api/institutes/<id>/fee-structures` | Read/create fee structure drafts of a trade category and session |
+| GET/POST | `/api/institutes/<id>/fee-heads` | Read/create the institute's additional fee heads |
+| GET/POST | `/api/institutes/<id>/fee-structures` | Read/create fee structure drafts of a trade and session |
+| GET | `/api/institutes/<id>/fee-global` | Read the fee DGT sets by trade category and session |
 | POST | `/api/institutes/<id>/fee-structures/<structure-id>/activate` | Activate a structure and retire its current active version |
 | GET | `/api/institutes/<id>/fee-accounts` | Read account/ledger balances |
 | GET | `/api/institutes/<id>/fee-accounts/<account-id>` | Read account summary, charges, payments, receipts, ledger and due-date history |

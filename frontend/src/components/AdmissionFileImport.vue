@@ -225,7 +225,7 @@ async function save(keepAs) {
                 <span v-if="data.error" class="text-red-500">{{ data.error }}</span>
                 <span v-else-if="isNew">After the Principal approves</span>
                 <span v-else-if="!data.good">—</span>
-                <span v-else-if="data.without_fee_structure">No fee structure for this trade category and session ({{ data.without_fee_structure }} trainee(s)). They are saved; open their fee accounts after adding it in Fees.</span>
+                <span v-else-if="data.without_fee_structure">No fee structure for this trade and session ({{ data.without_fee_structure }} trainee(s)). They are saved; open their fee accounts after adding it in Fees.</span>
                 <span v-else>Fee accounts open on saving</span>
               </template>
             </Column>

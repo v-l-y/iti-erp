@@ -2,18 +2,16 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
-## 26 December 2026 — Fee by trade category and session (owner's instruction)
+## 26 December 2026 — Global fee and fee structures by trade and session (owner's instruction)
 
-- **The fee is set for Engineering and Non-Engineering trades, for each academic session,** no longer trade by trade. Amounts are for one year. A trainee is charged for every year of the course at the rate of the admission session.
-- **Next session (+5%)** on a fee structure opens the next session's form with the training fee raised by 5% and the other heads unchanged; the amounts can be edited before saving. Source: DGT letter DGE&T-19/19/2012-CD (Pt), 6 April 2022 (Engineering ₹26,000 and Non-Engineering ₹21,200 a year, 5% a year from 2024).
-- **Fee items of a fee structure shows the academic session's fee** like a printed fee chart: First Year, Second Year, the 5% increase of each year, every examination fee and the totals.
-- A fee head is charged as training fee (every year, with the increase), every year (examination fees) or in the first year only (admission fee).
-- The session of the trainee's batch decides the fee, not the admission date. Only the latest session is Active; earlier ones still apply to their own session. A new session without a fee structure is not charged an old rate: the account waits until the fee is added.
-- Trade-wise fee structures, and the accounts opened from them, stay as they are. An admission date can be changed when the fee stays the same on both dates.
+- **Global fee (DGT):** the training, practical exam and CBT exam fees of Engineering and Non-Engineering trades for each academic session are one master for every institute, read only on the Fees page. Sessions 2024-25 to 2026-27 are included. `php backend/bin/global-master.php fee next-session` adds the next one with 5% on the training fee; `fee set` changes one amount after a new order.
+- **No State column:** DGT letter DGE&T-19/19/2012-CD (Pt), 6 April 2022, sets ₹26,000 and ₹21,200 a year with 5% a year from 2024 for all States. Bihar notification 1308 of 27 June 2022 adopts it, and Bihar DET letter 2970 of 24 October 2024 gives the practical fee ₹200 and theory ₹213.
+- **Fee structure of an institute:** choose one of its trades and the session; the global fee comes in by itself and cannot be changed. The institute may add its own heads with amounts, charged every year or in the first year only. The form shows the First Year / Second Year table before saving. Next session copies the additional fees with the next global fee.
+- An additional fee is the institute's responsibility: DGT's Affiliation Norms 2025, para 7.2(vi), make charging above the normative fee a ground of de-affiliation. The form says so.
+- A trainee is charged for every year of the course at the rate of the batch's session, whatever the admission date. Only the latest session of a trade is Active; earlier ones still apply to their own session. A new session without a fee structure is not charged an old rate: the account waits until the structure is made.
+- A saved structure keeps its amounts when the global fee changes later. Older whole-course structures, and the accounts opened from them, stay as they are, on their own tab. An admission date can be changed when the fee stays the same on both dates.
+- A structure can be printed for the fee board at the gate (letter 2970: institute name, Principal's or Director's signature, office phone).
 - Each trade has a category from the DGT trade list: `php backend/bin/global-master.php trade category <id> <ENGINEERING|NON_ENGINEERING>`.
-- **DGT limit:** the training fee may not pass DGT's normative fee of the session unless the State order that allows it is entered (letter of 6 April 2022, para 6; charging more than the norm is a ground of de-affiliation in DGT's Affiliation Norms 2025, para 7.2(vi)). The form fills the normative fee in; a lower fee is allowed.
-- The fee structure of a session can be printed for the fee board at the gate (Bihar DET letter 2970, 24 October 2024: institute name, Principal's or Director's signature, office phone). Bihar notification 1308 of 27 June 2022 adopts the DGT amounts and the 5% a year; letter 2970 gives the practical exam fee ₹200 and theory ₹213.
-- Old trade-wise fee structures have their own tab.
 - No order covers a course shorter than a year (the part fee) or says whether the 5% also applies to a trainee's second year; both follow the ERP's own rule above.
 - **Database:** migrations 0016 to 0020.
 
