@@ -12,6 +12,12 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - The batch must be active and its admission closing date must not have passed, as for every admission.
 - **Database:** migrations 0014 and 0015.
 
+## 25 December 2026 — SIDH mandatory fields required on a new admission
+
+- A new admission, by form or Excel, needs every trainee field that DGT makes mandatory for the SIDH upload (CTS calendar 2026, Annexure-II). New among them: **Email**, **Aadhaar number** (or the answer No Aadhaar, because Annexure-II lets the number stay blank when the trainee has none) and **PwD Category** when the trainee has a disability. This replaces the 17 December decision for these three; the other details can still be completed until DET upload.
+- Applications saved earlier without them and old admissions can still be edited while the detail stays blank; a detail on record cannot be removed.
+- The Excel template of new admissions has these columns too. A row refused by the server names the column as the template does.
+
 ## 25 December 2026 — Payment date in batch payments
 
 - **Bulk Operations → Batch Payments** now has the Payment date that Fees → Record payment already had. Empty means today. Before, a payment received earlier but entered here was recorded with the day it was entered. A date in the future, or before the admission or the opening of the fee account, stops the list before anything is saved.

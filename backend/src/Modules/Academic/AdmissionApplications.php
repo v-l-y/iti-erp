@@ -108,6 +108,7 @@ final class AdmissionApplications extends ApiModule
                 }
                 $studentId = (int) $reuseId;
                 $this->requireAadhaarOnRecord($student, $existing);
+                $this->requireSidhDetails($student, $existing, false);
                 $this->requireBankAccountOnRecord($admission, $existing);
                 if ($fillIn !== []) {
                     // Quota fields belong in admissions table, not students table.
@@ -116,7 +117,7 @@ final class AdmissionApplications extends ApiModule
                     if ($studentForUpdate !== []) $this->updateStudent($instituteId, $studentId, $studentForUpdate);
                 }
             } else {
-                $this->requireAadhaarOnRecord($student, null);
+                $this->requireSidhDetails($student, null, false);
                 $this->requireBankAccountOnRecord($admission, null);
                 // UID is an identity signal. An explicit reuse is required when it already exists.
                 $this->requireUniqueUid($instituteId, $admission['aadhaar_lookup_hashes'] ?? [], null);
@@ -178,7 +179,7 @@ final class AdmissionApplications extends ApiModule
     }
 
     /**
-     * Aadhaar may be awaited at admission entry, but a number already recorded is identity evidence and cannot be
+     * A number already recorded is identity evidence and cannot be
      * erased by omitting a new number or switching to the non-Aadhaar route. A supplied, different valid number is
      * still allowed (the Edit action's explicit replacement flow).
      */
@@ -190,6 +191,30 @@ final class AdmissionApplications extends ApiModule
             ApiResponse::error('AADHAAR_ON_RECORD', $text, 409,
                 ['fields' => ['aadhaar_not_available' => $text]]);
         }
+    }
+
+    /**
+     * SIDH refuses a trainee without these (DGT CTS calendar 2026, Annexure-II: every field but the Aadhaar number is
+     * mandatory; rows 3, 9 and 20), so a new application needs them. An application saved before this rule, or an old
+     * admission, can still be edited while the same detail stays blank, but a detail on record cannot be removed.
+     */
+    private function requireSidhDetails(array $student, ?array $stored, bool $edit): void
+    {
+        $missing = static fn(array $row): array => array_filter([
+            'email' => trim((string) ($row['email'] ?? '')) === '',
+            'uid_number' => empty($row['aadhaar_not_available']) && ($row['uid_hash'] ?? null) === null,
+            'pwd_category' => !empty($row['has_disability']) && ($row['pwd_category'] ?? null) === null,
+        ]);
+        // Leaving the Aadhaar number out keeps the one on record.
+        $gaps = $missing([...$student, 'uid_hash' => $student['uid_hash'] ?? $stored['uid_hash'] ?? null]);
+        if ($edit) $gaps = array_diff_key($gaps, $missing($stored));
+        if ($gaps === []) return;
+        $fields = array_intersect_key([
+            'email' => 'Email is required: SIDH needs a separate email for every trainee.',
+            'uid_number' => 'Enter the Aadhaar number, or choose No Aadhaar if the trainee has none.',
+            'pwd_category' => 'Choose the PwD category: SIDH needs it when Person With Disability is Yes.',
+        ], $gaps);
+        ApiResponse::error('VALIDATION_FAILED', implode(' ', $fields), 422, ['fields' => $fields]);
     }
 
     /** An application that leaves the account number out keeps the one on record, so there must be one. */
@@ -379,6 +404,7 @@ final class AdmissionApplications extends ApiModule
             $stateFillKeys = AdmissionForm::legacyFillFields($storedRow, $student);
             $stateFill = array_intersect_key($student, array_flip($stateFillKeys));
             $this->requireAadhaarOnRecord($student, $storedRow);
+            $this->requireSidhDetails($student, $storedRow, true);
             $this->requireBankAccountOnRecord($admission, $storedRow);
             $this->checks->requireFreeIticatRoll($instituteId, $admission['admission_extra']['iticat_roll_number'], $admissionId);
             $hasProfileChanges = !AdmissionChecks::traineeDetailsMatch(array_diff_key($student, $stateFill), $storedRow, $admission['aadhaar_lookup_hashes'] ?? [])

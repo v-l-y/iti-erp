@@ -140,10 +140,10 @@ final class BulkAdmissionImportApi extends ApiModule
 
     /** Column headings that are not simply the field name in words. */
     private const IMPORT_LABELS = [
-        'full_name' => 'Student Name', 'father_guardian_name' => 'Father Name', 'mobile_number' => 'Mobile 1', 'alternate_mobile' => 'Mobile 2',
-        'uid_number' => 'Aadhaar Number', 'category' => 'SIDH Category', 'economically_weaker_section' => 'EWS', 'state_reservation_category' => 'Bihar Category',
-        'has_disability' => 'Disability', 'pwd_category' => 'Disability Type', 'pwd_percentage' => 'Disability Percentage', 'udid_number' => 'UDID Number',
-        'qualification_level' => 'Eligibility Examination', 'qualification_name' => 'Other Qualification Name', 'board_university' => 'Board',
+        'full_name' => 'Trainee Name', 'father_guardian_name' => 'Father Name', 'mobile_number' => 'Mobile Number', 'alternate_mobile' => 'Alternate Mobile', 'email' => 'Email ID',
+        'uid_number' => 'UID / Aadhaar Number', 'category' => 'Category (SIDH)', 'economically_weaker_section' => 'EWS', 'state_reservation_category' => 'Bihar Category',
+        'has_disability' => 'Disability', 'pwd_category' => 'PwD Category', 'pwd_percentage' => 'Disability Percentage', 'udid_number' => 'UDID Number',
+        'qualification_level' => 'Qualification', 'qualification_name' => 'Other Qualification Name', 'board_university' => 'Board / University',
         'institution_name' => 'School Name', 'cgpa' => 'CGPA', 'admitted_on' => 'Admission Date',
         'bc_ebc_certificate_number' => 'Caste Certificate Number', 'bc_ebc_certificate_issue_date' => 'Caste Certificate Issue Date',
         'iticat_roll_number' => 'ITICAT Roll Number', 'iticat_rank' => 'ITICAT Rank', 'iticat_registration_number' => 'ITICAT Registration Number',

@@ -81,8 +81,7 @@ final class AdmissionForm
         if (!is_string($mobile) || ($emailValue !== null && !is_string($emailValue)) || !is_string($dob)) {
             ApiResponse::error('VALIDATION_FAILED', 'Mobile, email and date of birth must be valid text values.', 422);
         }
-        // Email can be awaited at admission entry; student login and the DET / SIDH upload still need it,
-        // and the register's Add email action or Edit application can record it before the upload.
+        // A new application needs an email (AdmissionApplications::requireSidhDetails); one saved without it stays editable.
         $email = $emailValue === null ? null : strtolower(trim($emailValue));
         if ($email === '') $email = null;
         $emailLength = $email === null ? 0 : Text::length($email);
@@ -346,7 +345,7 @@ final class AdmissionForm
         $nationality = self::optionalText($student['nationality'] ?? null, 50);
         if ($nationality !== null && !preg_match('/^[A-Za-z ]+$/D', $nationality)) $fail('nationality', 'Enter the nationality (for example Indian).');
 
-        // Aadhaar may be awaited (null): fill it before the DET / SIDH upload or mark the non-Aadhaar route.
+        // A new application needs the number or the non-Aadhaar route (AdmissionApplications::requireSidhDetails).
         $noAadhaar = $student['aadhaar_not_available'] ?? null;
         if ($noAadhaar !== null && !is_bool($noAadhaar)) $fail('aadhaar_not_available', 'Say whether the trainee has an Aadhaar number.');
         if ($noAadhaar === true && $uid !== null) $fail('uid_number', 'Leave Aadhaar blank when the trainee has no Aadhaar.');

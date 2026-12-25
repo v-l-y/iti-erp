@@ -702,11 +702,11 @@ async function testAdmissionFlow() {
     }), 200, 'Approved admission can complete its pending details');
     assertStatus(await docDet(), 200, 'DET upload succeeds after undertakings, declaration and pending details are recorded');
   }
-  const pwdPending = await another({}, { has_disability: true });
-  assertStatus(pwdPending, 201, 'Disability Yes can be saved while the PwD category is awaited');
+  const pwdPending = await another({}, { has_disability: true, pwd_category: 'BLIND' });
+  assertStatus(pwdPending, 201, 'Disability Yes is saved with its category');
   if (pwdPending.data?.id) {
     const pwdDetail = await req(`/api/institutes/${instituteId}/admissions/${pwdPending.data.id}`, { headers: { Cookie: adminSession.cookie } });
-    assert(pwdDetail.data?.data?.pending_details?.includes('PwD details'), 'Pending details list the awaited PwD category');
+    assert(pwdDetail.data?.data?.pending_details?.includes('PwD details'), 'Pending details list the awaited PwD percentage and UDID');
     const pendingList = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers: { Cookie: adminSession.cookie } });
     assert(pendingList.data?.data?.some(row => row.id === pwdPending.data.id && Number(row.pending_details_count) > 0), 'Admission list counts the pending details of the row');
   }
@@ -1028,8 +1028,21 @@ async function testAdmissionReviewFixes() {
     },
     qualifications: [{ ...record, roll_number: 'PWT-' + suffix }],
   };
-  const pwdCreated = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, pwdBody);
-  assertStatus(pwdCreated, 201, 'Awaited PwD category and Aadhaar can be saved without blocking approval');
+  // SIDH's mandatory fields (owner decision, 25 December 2026): a new application needs all three.
+  const createPwd = student => withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, { ...pwdBody, student: { ...pwdBody.student, ...student } });
+  const gaps = await createPwd({ email: '' });
+  assert(gaps.status === 422 && ['email', 'uid_number', 'pwd_category'].every(name => gaps.data?.error?.details?.fields?.[name] ?? gaps.data?.error?.fields?.[name]),
+    'A new application needs the email, the Aadhaar answer and the PwD category', JSON.stringify(gaps.data));
+  const pwdCreated = await createPwd({ aadhaar_not_available: true, pwd_category: 'BLIND' });
+  assertStatus(pwdCreated, 201, 'No Aadhaar and a PwD category satisfy the SIDH fields');
+  const pwdPath = `/api/institutes/${instituteId}/admissions/${pwdCreated.data?.id}/resubmit`;
+  const editPwd = student => withCsrf(adminSession.cookie, adminSession.csrf, pwdPath, { ...pwdBody, student: { ...pwdBody.student, ...student } });
+  for (const [name, student] of [['email', { email: null, aadhaar_not_available: true, pwd_category: 'BLIND' }], ['Aadhaar answer', { pwd_category: 'BLIND' }], ['PwD category', { aadhaar_not_available: true }]]) {
+    assertStatus(await editPwd(student), 422, `An edit cannot remove the ${name} on record`);
+  }
+  runPermissionFixture('forget-sidh-details', pwdCreated.data?.student_id);
+  assertStatus(await editPwd({ email: null }), 200, 'An application saved earlier without these details can still be edited');
+  pwdBody.student.email = null;
   if (pwdCreated.status === 201) {
     const pwdApproved = await withCsrf(principalSession.cookie, principalSession.csrf,
       `/api/institutes/${instituteId}/admissions/${pwdCreated.data.id}/decision`,
@@ -1041,27 +1054,33 @@ async function testAdmissionReviewFixes() {
         { status: 'WITHDRAWN', ended_reason: 'Re-admission for awaited field regression test' });
       assertStatus(pwdWithdrawal, 200, 'Pending PwD admission enrollment can be withdrawn');
     }
+    const lateAadhaar = aadhaarNumber('2' + suffix + '0');
     const pwdReuseBody = {
       ...pwdBody,
       reuse_student_id: pwdCreated.data.student_id,
       student: {
         ...pwdBody.student,
+        email: `awaited.pwd.${suffix}@test.local`,
+        aadhaar_not_available: false,
+        uid_number: lateAadhaar,
         pwd_category: 'BLIND',
         pwd_percentage: 40,
         udid_number: 'UDID-' + suffix,
       },
     };
+    assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, { ...pwdReuseBody, student: { ...pwdReuseBody.student, email: null } }), 422,
+      'A re-admission needs the details too');
     const pwdReused = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, pwdReuseBody);
-    assertStatus(pwdReused, 201, 'Returning trainee can complete the awaited PwD category while being re-admitted');
+    assertStatus(pwdReused, 201, 'Returning trainee can complete the awaited details while being re-admitted');
     if (pwdReused.status === 201) {
       const pwdReusedDetail = (await req(`/api/institutes/${instituteId}/admissions/${pwdReused.data.id}`, { headers })).data?.data;
       assert(pwdReusedDetail?.pwd_category === 'BLIND' && !(pwdReusedDetail?.pending_details || []).includes('PwD details'),
         'The reused trainee PwD category is saved and no longer pending');
-      const lateAadhaar = aadhaarNumber('2' + suffix + '0');
+      const { uid_number: _onRecord, ...withoutNumber } = pwdReuseBody.student;
       const sharedAadhaarEdit = await withCsrf(adminSession.cookie, adminSession.csrf,
         `/api/institutes/${instituteId}/admissions/${pwdReused.data.id}/resubmit`,
-        { ...pwdReuseBody, student: { ...pwdReuseBody.student, uid_number: lateAadhaar } });
-      assertStatus(sharedAadhaarEdit, 200, 'Shared trainee can complete an awaited Aadhaar by editing the application');
+        { ...pwdReuseBody, student: withoutNumber });
+      assertStatus(sharedAadhaarEdit, 200, 'An edit without the Aadhaar number keeps the one on record');
       const sharedDetail = (await req(`/api/institutes/${instituteId}/admissions/${pwdReused.data.id}`, { headers })).data?.data;
       assert(String(sharedDetail?.uid_masked || '').endsWith(lateAadhaar.slice(-4))
         && !(sharedDetail?.pending_details || []).includes('Aadhaar'),
@@ -2040,7 +2059,7 @@ async function testNewAdmissionFile() {
     is_dual_mode: Number(batch.is_dst_affiliated) === 1, eligibility_qualification: '10TH', admission_undertaking: false, anti_ragging_undertaking: false, declaration: { accepted: false },
     student: { full_name: `NEW TRAINEE ${'ABCDEFGHIJKLMNOP'[number]}`, father_guardian_name: 'RAM KUMAR', mother_name: 'SITA DEVI', date_of_birth: '2005-01-01', gender: 'FEMALE',
       mobile_number: `95${key.slice(1)}${String(++number).padStart(2, '0')}`, email: `new${key}${number}@test.local`, category: 'GENERAL', economically_weaker_section: false, has_disability: false,
-      nationality: 'Indian', corr_same_as_permanent: true, ...student },
+      nationality: 'Indian', aadhaar_not_available: true, corr_same_as_permanent: true, ...student },
     qualifications: [{ qualification_level: '10TH', subject_basis: 'SCIENCE_MATHEMATICS', board_university: 'BSEB', passing_year: 2020, roll_number: '123456', mathematics_passed: true, science_passed: true,
       result_type: 'MARKS', total_marks: 500, obtained_marks: 300, subject_marks: ['Science', 'Mathematics'].map(subject => ({ subject, max_marks: 100, obtained_marks: 60 })), ...qualification }], ...extra });
   const file = list => ({ items: list.map((item, index) => ({ row: index + 2, ...item })) });

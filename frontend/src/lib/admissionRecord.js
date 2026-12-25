@@ -29,7 +29,7 @@ import {
   traineeTypeText,
 } from './admissionPrint'
 import { codeLabel } from './labels'
-import { addressFields, applicationFields, applicationValues, savedTraineeValues, withHighest } from './admissionFields'
+import { addressFields, applicationFields, applicationValues, awaitedDetails, savedTraineeValues, withHighest } from './admissionFields'
 import { bilingual, bilingualText } from './admissionHindi'
 import { apiGet } from './api'
 import { session } from './session'
@@ -484,6 +484,7 @@ export async function prefillResubmission(values) {
     admitted_on: asDate(row.admitted_on),
     is_dual_mode: yesNo(row.is_dual_mode),
     prefilled_admission_id: row.id,
+    awaited_details: awaitedDetails(row),
     principal_note: row.admission_status === 'CORRECTION_REQUIRED' ? row.decision_note || '' : '',
     bc_ebc_certificate_number: row.bc_ebc_certificate_number || '',
     bc_ebc_certificate_issue_date: asDate(row.bc_ebc_certificate_issue_date),

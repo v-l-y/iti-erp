@@ -4,7 +4,7 @@
 import { applicationFields } from './admissionFields'
 import { applicationSection } from './admissionRecord'
 import { BATCH_COLUMNS, batchOf, tradeText } from './admissionFile'
-import { apiValues, formErrors, isHidden, startingValues } from './formChecks'
+import { apiValues, formErrors, isHidden, isRequired, startingValues } from './formChecks'
 import { admissionBlockReason } from './seats'
 
 const section = applicationSection('')
@@ -35,6 +35,7 @@ const SHOWN_WHEN = [
   [/^(bc_ebc_|caste_)/, 'For Bihar category SC, ST, BC, EBC or RCG.'],
   [/^ews_/, 'When EWS is Yes.'],
   [/^residential_/, 'When Bihar permanent resident is Yes.'],
+  [/^uid_/, 'When the trainee has Aadhaar.'],
   [/^(pwd_|udid_)/, 'When Person With Disability is Yes.'],
   [/^other_quota_/, 'When another quota is claimed.'],
   [/^corr_/, 'When the correspondence address is not the same.'],
@@ -56,7 +57,8 @@ const textOf = (item, value) => (value === null || value === undefined ? '' : op
 function fileColumn(item, inCard) {
   const choices = optionsOf(item).map(option => option.label)
   // Without an address in the file there is nothing to compare, and the form starts with Yes.
-  const always = item.required === true && !item.when && !item.hidden && item.name !== 'corr_same_as_permanent'
+  const asked = isRequired(item, {}) && item.name !== 'corr_same_as_permanent'
+  const always = asked && !item.when && !item.hidden
   return {
     item,
     inCard,
@@ -64,7 +66,7 @@ function fileColumn(item, inCard) {
     header: HEADERS[item.name] || (item.name.startsWith('perm_') ? `Permanent: ${item.label}` : item.label),
     required: always,
     // In the short template: what the form requires, always or because of another answer.
-    needed: always || (inCard && !OPTIONAL_CARD_COLUMNS.includes(item.name)),
+    needed: always || (asked && typeof item.required === 'function') || (inCard && !OPTIONAL_CARD_COLUMNS.includes(item.name)),
     choices,
     format: CAPITALS.includes(item.name) ? 'CAPITAL LETTERS'
       : item.type === 'email' ? 'small letters'

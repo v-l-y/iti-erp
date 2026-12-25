@@ -159,6 +159,15 @@ const reusedFields = [
   'apaar_id',
 ]
 
+// SIDH refuses a trainee without these (DGT CTS calendar 2026, Annexure-II rows 3, 9 and 20), so a new admission needs
+// them. An application saved without one, when they could still be added later, can be edited with it blank.
+export const awaitedDetails = row => [
+  !row.email && 'email',
+  !(row.uid_masked && row.uid_masked !== 'Not given') && !Number(row.aadhaar_not_available) && 'uid_number',
+  Number(row.has_disability) && !row.pwd_category && 'pwd_category',
+].filter(Boolean).join(' ')
+const sidhRequired = name => values => !String(values.awaited_details || '').split(' ').includes(name)
+
 export const savedTraineeValues = row => ({
   ...Object.fromEntries(reusedFields.map(name => [name, row[name] ?? ''])),
   has_disability: yesNoText(row.has_disability),
@@ -406,7 +415,7 @@ const officialFields = [
   ),
   field('mobile_number', 'Mobile Number', 'tel', true, [], '10 digits; unique per trainee'),
   field('alternate_mobile', 'Alternate Mobile', 'tel', false, [], 'Optional parent/guardian mobile'),
-  field('email', 'Email ID', 'email', false, [], 'Required for student login and SIDH / DET upload; can be added before DET upload'),
+  { ...field('email', 'Email ID', 'email', false, [], 'Unique per trainee; used for the student login and the SIDH / DET upload'), required: sidhRequired('email') },
 
   // SECTION 3: CATEGORY & DISABILITY (SIDH Fields 10, 19, 20, 22 + Bihar Reservation)
   {
@@ -474,8 +483,7 @@ const officialFields = [
       { label: 'Motor Disability', value: 'MOTOR_DISABILITY' },
       { label: 'Mental Disability', value: 'MENTAL_DISABILITY' },
     ], false),
-    showClear: true,
-    hint: 'Optional if not known yet; can be added before DET upload',
+    required: sidhRequired('pwd_category'),
     hidden: v => v.has_disability !== 'Yes',
   },
   {
@@ -677,17 +685,19 @@ const officialFields = [
   {
     ...select('aadhaar_not_available', 'Aadhaar', [
       ...aadhaarOptions,
-    ], false),
+    ]),
     defaultValue: 'No',
     // A stored Aadhaar may be replaced with another number, but it cannot be silently cleared to the non-Aadhaar route.
     dependentOptions: values => (values.original_aadhaar_recorded || values.uid_on_record)
       ? aadhaarOptions.slice(0, 1)
       : aadhaarOptions,
-    hint: 'If the Aadhaar number is not available yet, leave the number blank; it must be recorded before the DET upload.',
+    hint: 'Choose No Aadhaar only when the trainee has none; SIDH then verifies without Aadhaar.',
     group: '7. Identity & digital verification',
   },
   {
     ...field('uid_number', 'UID / Aadhaar Number', 'text', false, [], '12 digits (stored encrypted, shown masked)'),
+    // A number on record stays when the field is left blank.
+    required: values => !values.uid_on_record && !values.original_aadhaar_recorded && sidhRequired('uid_number')(values),
     hidden: values => values.aadhaar_not_available === 'Yes',
   },
   {
