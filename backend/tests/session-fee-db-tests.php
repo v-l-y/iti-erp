@@ -134,9 +134,9 @@ $concession('T Staff', 'CHOSEN', '90.00');
 $account = FeeApi::postFeeAccount($db, $institute, (int) $case['enrollment_id'], $second, $user);
 $made = $db->query("SELECT w.amount, w.status, c.concession_name FROM fee_waivers w JOIN fee_concessions c ON c.id = w.fee_concession_id WHERE w.student_fee_account_id = {$account}")->fetchAll(PDO::FETCH_NUM);
 $check($made === [['6020.00', 'PENDING', 'T SC ST']], 'A new account asks once, for the highest concession of the trainee', json_encode($made));
-$splitOf = static function (int $amount, string $scope, ?int $year) use ($db, $institute, $account): array|string {
+$splitOf = static function (int $amount, string $scope, ?int $year, array $pending = [], bool $nextYear = false) use ($db, $institute, $account): array|string {
     try {
-        $split = FeePosting::waiverSplit($db, $institute, $account, $amount, 0, $scope, $year);
+        $split = FeePosting::waiverSplit($db, $institute, $account, $amount, $pending, $scope, $year, $nextYear);
     } catch (FeePostingException $error) {
         return $error->errorCode;
     }
@@ -147,6 +147,9 @@ foreach ([
     ['A waiver on the training fee of the first year', $splitOf(500000, 'TRAINING', 1), ['T-CAT - Year 1' => 500000]],
     ['A waiver on the training fee is shared by both years', $splitOf(500000, 'TRAINING', null), ['T-CAT - Year 1' => 250000, 'T-CAT - Year 2' => 250000]],
     ['The whole fee of the second year can be waived', $splitOf(3051100, 'ALL', 2), ['T-CAT - Year 2' => 3009800, 'E-CAT - Year 2' => 41300]],
+    ['What does not fit in the first year goes to the second year on approval', $splitOf(3100000, 'TRAINING', 1, [], true), ['T-CAT - Year 1' => 3009800, 'T-CAT - Year 2' => 90200]],
+    ['A second request cannot count on fee that a waiting one takes', $splitOf(2000000, 'TRAINING', 1, [['amount' => '20000.00', 'charge_scope' => 'TRAINING', 'course_year' => 1]]), 'WAIVER_VALIDATION_FAILED'],
+    ['A request that still fits beside a waiting one is taken', $splitOf(1009800, 'TRAINING', 1, [['amount' => '20000.00', 'charge_scope' => 'TRAINING', 'course_year' => 1]]), ['T-CAT - Year 1' => 1009800]],
     ['A waiver above the fee it covers is refused', $splitOf(3009801, 'TRAINING', 1), 'WAIVER_VALIDATION_FAILED'],
 ] as [$label, $got, $want]) $check($got === $want, $label, json_encode($got));
 $percent = static fn(string $value, string $scope, ?int $year): int => FeePosting::percentAmount($db, $institute, $account, ['percent' => $value, 'charge_scope' => $scope, 'course_year' => $year]);

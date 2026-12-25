@@ -515,12 +515,12 @@ final class FeePosting
     /**
      * A waiver covers the whole fee, or only the training fee and/or one course year: it is split over every charge it
      * covers that still has an unpaid amount, in proportion to that unpaid amount. Leftover paise go
-     * one by one to the oldest charges. Returns [charge_id => cents]. Call inside a transaction after
+     * one by one to the oldest charges. $pending are the waivers still waiting (amount, charge_scope,
+     * course_year). With $nextYear, what does not fit in the course year goes to the other one. Returns [charge_id => cents]. Call inside a transaction after
      * locking the account row; the charge rows are locked here.
      */
-    public static function waiverSplit(PDO $pdo, int $instituteId, int $accountId, int $amount, int $reserved = 0, string $scope = 'ALL', ?int $courseYear = null): array
+    public static function waiverSplit(PDO $pdo, int $instituteId, int $accountId, int $amount, array $pending = [], string $scope = 'ALL', ?int $courseYear = null, bool $nextYear = false): array
     {
-        $covered = self::chargesInScope($pdo, $instituteId, $accountId, $scope, $courseYear);
         $charges = $pdo->prepare(
             "SELECT c.id, c.amount,
                 COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p
@@ -552,11 +552,7 @@ final class FeePosting
                 $unpaid[(int) $charge['id']] = $left;
             }
         }
-        $inScope = array_intersect_key($unpaid, $covered);
-        $scopeTotal = array_sum($inScope);
-        if ($amount > $scopeTotal && $scopeTotal < array_sum($unpaid)) {
-            throw new FeePostingException('WAIVER_VALIDATION_FAILED', 'Waiver amount cannot be more than what is unpaid on the fee it covers (₹' . Money::formatCents($scopeTotal) . ').');
-        }
+        $reserved = array_sum(array_map(static fn(array $waiver): int => (int) Money::parseCents((string) $waiver['amount']), $pending));
         $total = array_sum($unpaid);
         // A credit on one head (for example after a credit adjustment) lowers what the trainee really owes.
         // The waiver is also capped at the account's ledger balance, so it never turns into refundable credit.
@@ -573,7 +569,34 @@ final class FeePosting
                 422
             );
         }
-        [$unpaid, $total] = [$inScope, $scopeTotal];
+        // Waivers already waiting take their part first, so two requests cannot count on the same unpaid fee.
+        foreach ($pending as $waiver) {
+            $waiting = self::waiverShares($pdo, $instituteId, $accountId, Money::parseCents((string) $waiver['amount']), $unpaid,
+                $waiver['charge_scope'], $waiver['course_year'] === null ? null : (int) $waiver['course_year'], true);
+            foreach ($waiting as [$part, $charges]) {
+                foreach (self::shareOut($part, $charges) as $chargeId => $cents) $unpaid[$chargeId] -= $cents;
+            }
+            $unpaid = array_filter($unpaid);
+        }
+        $shares = self::waiverShares($pdo, $instituteId, $accountId, $amount, $unpaid, $scope, $courseYear, $nextYear);
+        $free = array_sum(array_column($shares, 0));
+        if ($free < $amount) {
+            throw new FeePostingException('WAIVER_VALIDATION_FAILED', 'Waiver amount cannot be more than what is unpaid on the fee it covers (₹'
+                . Money::formatCents($free) . ($reserved > 0 ? ', less the waivers already waiting for approval' : '') . ').');
+        }
+        $split = [];
+        foreach ($shares as [$part, $charges]) $split += self::shareOut($part, $charges);
+        return $split;
+    }
+
+    /**
+     * Shares an amount over charges in proportion to what is unpaid on each; leftover paise go one by one to the oldest.
+     * @param array<int, int> $unpaid
+     * @return array<int, int>
+     */
+    private static function shareOut(int $amount, array $unpaid): array
+    {
+        $total = array_sum($unpaid);
         $split = [];
         $given = 0;
         foreach ($unpaid as $chargeId => $left) {
@@ -581,15 +604,29 @@ final class FeePosting
             $given += $split[$chargeId];
         }
         foreach ($unpaid as $chargeId => $left) {
-            if ($given >= $amount) {
-                break;
-            }
+            if ($given >= $amount) break;
             if ($split[$chargeId] < $left) {
                 $split[$chargeId]++;
                 $given++;
             }
         }
-        return array_filter($split, static fn (int $cents): bool => $cents > 0);
+        return array_filter($split, static fn(int $cents): bool => $cents > 0);
+    }
+
+    /**
+     * The charges that take a waiver, as [[paise, unpaid charges], ...]. What does not fit in its course year (paid
+     * before the Principal decided) goes to the same fee of the other year, so the trainee does not lose it.
+     */
+    private static function waiverShares(PDO $pdo, int $instituteId, int $accountId, int $amount, array $unpaid, string $scope, ?int $courseYear, bool $nextYear): array
+    {
+        $covered = array_intersect_key($unpaid, self::chargesInScope($pdo, $instituteId, $accountId, $scope, $courseYear));
+        $first = min($amount, array_sum($covered));
+        $shares = $first > 0 ? [[$first, $covered]] : [];
+        if ($amount > $first && $nextYear && $courseYear !== null) {
+            $other = array_diff_key(array_intersect_key($unpaid, self::chargesInScope($pdo, $instituteId, $accountId, $scope, null)), $covered);
+            if ($more = min($amount - $first, array_sum($other))) $shares[] = [$more, $other];
+        }
+        return $shares;
     }
 
     /**
@@ -685,9 +722,10 @@ final class FeePosting
     public static function insertWaiver(PDO $pdo, int $instituteId, int $actorId, int $accountId, int $amount, string $reason, array $terms): array
     {
         // Pending waivers of this account are counted, so together they never exceed the unpaid fee.
-        $pending = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PENDING'");
+        $pending = $pdo->prepare("SELECT amount, charge_scope, course_year FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PENDING' ORDER BY id");
         $pending->execute([$instituteId, $accountId]);
-        self::waiverSplit($pdo, $instituteId, $accountId, $amount, Money::parseCents((string) $pending->fetchColumn()), $terms['charge_scope'], $terms['course_year']);
+        // The terms of a concession are fixed, so when its year is already paid it goes to the other year.
+        self::waiverSplit($pdo, $instituteId, $accountId, $amount, $pending->fetchAll(), $terms['charge_scope'], $terms['course_year'], $terms['fee_concession_id'] !== null);
         $number = DocumentNumber::next($pdo, $instituteId, 'WVR');
         $pdo->prepare('INSERT INTO fee_waivers (institute_id, student_fee_account_id, waiver_number, amount, fee_concession_id, percent, charge_scope, course_year, reason, requested_by)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')

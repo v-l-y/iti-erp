@@ -345,7 +345,7 @@ final class FeeWorkflowApi extends ApiModule
             $waiveCents=Money::parseCents($w['amount']);
             if($decision==='APPROVED'){
                 // The server splits the waiver over every unpaid head it covers.
-                try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents,0,$w['charge_scope'],$w['course_year']===null?null:(int)$w['course_year']); }
+                try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents,[],$w['charge_scope'],$w['course_year']===null?null:(int)$w['course_year'],true); }
                 catch(FeePostingException $error){ throw new DomainException($error->getMessage()); }
                 $pdo->prepare("UPDATE fee_waivers SET status='APPROVED',decision_reason=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$decisionReason,$session['user_id'],$waiverId,$instituteId]);
                 $insert=$pdo->prepare('INSERT INTO fee_waiver_allocations (institute_id,fee_waiver_id,student_fee_charge_id,student_fee_account_id,allocated_amount) VALUES (?,?,?,?,?)');
