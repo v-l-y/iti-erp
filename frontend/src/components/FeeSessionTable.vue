@@ -45,6 +45,6 @@ const table = computed(() => sessionTable(props.structure))
         </tfoot>
       </table>
     </div>
-    <p class="text-sm text-color-secondary mt-2 mb-0">Training fee: DGT letter DGE&amp;T-19/19/2012-CD (Pt), 6 April 2022, set for all States. Exam fees are as DGT sets them from time to time.</p>
+    <p class="text-sm text-color-secondary mt-2 mb-0">Training fee: DGT letter DGE&amp;T-19/19/2012-CD (Pt), 6 April 2022, DGT's norm for all States; a State may fix its own. Exam fees are as DGT sets them from time to time.</p>
   </section>
 </template>

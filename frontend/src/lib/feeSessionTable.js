@@ -40,7 +40,7 @@ export function sessionTable(structure) {
   const totals = years.map((_, index) => add(rows.map(row => row.amounts[index])))
   return {
     title: structure.trade_name || `${CATEGORY_LABELS[structure.trade_category]} trades`,
-    years: years.map((part, index) => part < 12 ? `${years.length > 1 ? `${YEAR_NAMES[index]} ` : ''}(${part} months)` : YEAR_NAMES[index]),
+    years: years.map((part, index) => part < 12 ? years.length > 1 ? `${YEAR_NAMES[index]} (${part} months)` : `${part} months` : YEAR_NAMES[index]),
     rows, totals, course: add(totals),
   }
 }

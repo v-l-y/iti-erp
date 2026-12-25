@@ -63,7 +63,7 @@ const definition={
  sections:[
   {
     id: 'globalFees', label: 'Global fee (DGT)', title: 'Global fee by trade category and session', readOnly: true, fields: [],
-    description: 'Set by DGT for all States and the same for every institute, so it cannot be changed here. Amounts are for one year of training. A fee structure takes them by itself.',
+    description: 'DGT’s norm for all States, the same for every institute here, so it cannot be changed here. Amounts are for one year of training. A fee structure takes them by itself.',
     emptyHint: 'The global fee has not been added yet.',
     endpoint: id => id ? `/api/institutes/${id}/fee-global` : null,
     columns: ['session_year', 'trade_category', 'DGT-TRAINING', 'DGT-PRACTICAL', 'DGT-CBT', 'year_total'],
