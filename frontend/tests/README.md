@@ -5,6 +5,7 @@
 The API suite covers the separated admission/enrollment flow: institute approval creates `PROVISIONAL`; direct SIDH verification before DET upload is refused; provisional exam recording and completion are refused; `DET_UPLOADED` with SRN leaves enrollment provisional; `SENT_BACK` requires DET/SIDH source; PRN activation sets `confirmed_at`/`confirmed_by`; and dashboard/admission-report counts remain separate. Rehearse migration separately on a copied legacy database before applying it to any real data.
 
 Local verification on fresh disposable databases:
+- **25 December 2026 (trainee search in the exam form):** API 676/676, authentication security 59/59, permission policy 228/228, student role 114/114, outbox worker 26/26, Aadhaar key versions 31/31, environment guard 21/21, admission client 144/144, UI 36/36 (PHP 8.3, MariaDB 10.11).
 - **25 December 2026 (old admissions):** API 652/652, authentication security 59/59, admission review DB checks 10/10, permission policy 228/228, student role 114/114, admission client 144/144, UI 33/33, schema parity, environment guard 21/21.
 - **24 December 2026 (Second Year confirmed by the calendar):** API 556/556 on a fresh disposable database, schema parity, environment guard 21/21.
 - **22 December 2026 (batch/course-year review):** API 494/494 on a fresh disposable database, followed by admission review DB checks 10/10. The API suite now creates a two-year batch and checks its two course-year plans, the one-course-year REGULAR intake dates, the PLANNED Second Year before the next calendar, an out-of-order date refusal and the manual date history.
@@ -54,15 +55,15 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 
 | File | Description | Checks |
 |------|-------------|--------|
-| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 654 |
-| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 33 |
+| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 676 |
+| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 36 |
 | `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, cross-institute reads/writes across modules | 228 |
-| `auth-security.mjs` | Negative checks: wrong origin, CSRF token guard, expired/logged-out sessions, invitation/reset replay, expired tokens, reset session revocation | 42 |
-| `student-test.mjs` | Student role: activation, login, portal reads, permission boundaries, one mobile number per trainee and the shared-mobile sign-in safeguard | 102 |
-| `outbox-worker-test.mjs` | Runs the real email worker against a small local SMTP server: valid and legacy tokens are sent and erased; superseded and used tokens are cancelled | 19 |
-| `backend/tests/aadhaar-vault-test.php` | Aadhaar encryption key versions; no database | 25 |
-| `backend/tests/env-guard-test.php` | Local-only relaxations need `APP_ENV` development/testing and a loopback `APP_ORIGIN`; no database | 19 |
-| `admission-review-client.test.mjs` | Admission review client-side validation checks | 140 |
+| `auth-security.mjs` | Negative checks: wrong origin, CSRF token guard, expired/logged-out sessions, invitation/reset replay, expired tokens, reset session revocation | 59 |
+| `student-test.mjs` | Student role: activation, login, portal reads, permission boundaries, one mobile number per trainee and the shared-mobile sign-in safeguard | 114 |
+| `outbox-worker-test.mjs` | Runs the real email worker against a small local SMTP server: valid and legacy tokens are sent and erased; superseded and used tokens are cancelled | 26 |
+| `backend/tests/aadhaar-vault-test.php` | Aadhaar encryption key versions; no database | 31 |
+| `backend/tests/env-guard-test.php` | Local-only relaxations need `APP_ENV` development/testing and a loopback `APP_ORIGIN`; no database | 21 |
+| `admission-review-client.test.mjs` | Admission review client-side validation checks | 144 |
 | `backend/tests/admission-review-db-tests.php` | Disposable-database constraints and SIDH sync regressions | 10 |
 
 ## CI (GitHub Actions)
@@ -70,9 +71,9 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 The workflow `.github/workflows/ci.yml` runs on every push/PR:
 
 1. **Backend PHP Lint** — `php -l` on all source files, then `aadhaar-vault-test.php` and `env-guard-test.php`
-2. **Backend Schema Check** — Fresh MySQL 8.0, apply `schema.sql`, and `schema-parity-test.php` (baseline plus migrations equals `schema.sql`)
+2. **Backend Schema Check** — PHP 8.3 on fresh MariaDB 10.4 and MySQL 8.0, apply `schema.sql`, and `schema-parity-test.php` (baseline plus migrations equals `schema.sql`)
 3. **Frontend Build** — `npm run test:admission-client` and `npm run build`
-4. **API Tests** — Start PHP + Vite servers, run `e2e-api.mjs`, then `auth-security.mjs` and `admission-review-db-tests.php` on the same database
+4. **API Tests** — On MariaDB 10.4 and MySQL 8.0: start PHP + Vite servers, run `e2e-api.mjs`, then `auth-security.mjs` and `admission-review-db-tests.php` on the same database
 5. **UI Tests** — Start PHP + Vite preview, run Playwright `e2e-ui.spec.mjs`
 6. **Permission Policy** — Run `permission-policy.mjs` on a fresh database
 7. **Student Role** — Run `student-test.mjs` on a fresh database with placeholder SMTP settings that only queue the activation email, then `outbox-worker-test.mjs`

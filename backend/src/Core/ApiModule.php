@@ -37,14 +37,13 @@ abstract class ApiModule
     /**
      * Respond with a register list. `?limit=1..100&offset=N&q=text` returns one page with the total matching
      * count, and `q` searches the given columns on the server, so search covers every record rather than only
-     * the loaded page. Without `limit` the first page (50 rows) is returned. Pass $allowUnbounded = true only
-     * for small reference/master lists that callers rely on returning in full.
+     * the loaded page. Without `limit` the first page (50 rows) is returned.
      *
      * @param list<mixed> $params values for the placeholders in $where
      * @param list<string> $searchColumns SQL expressions matched with LIKE '%q%'
      * @param array<string, string> $filters optional query keys mapped to columns; `key=A,B` keeps rows whose column is A or B
      */
-    protected function respondList(string $select, string $from, string $where, array $params, string $order, array $searchColumns, array $filters = [], ?callable $transform = null, bool $allowUnbounded = false): never
+    protected function respondList(string $select, string $from, string $where, array $params, string $order, array $searchColumns, array $filters = [], ?callable $transform = null): never
     {
         foreach ($filters as $key => $column) {
             $value = $this->request->query($key);
@@ -56,17 +55,7 @@ abstract class ApiModule
             $where .= " AND {$column} IN (" . implode(',', array_fill(0, count($values), '?')) . ')';
             $params = [...$params, ...$values];
         }
-        $limitParam = $this->request->query('limit');
-        if ($limitParam === null && !$allowUnbounded) {
-            $limitParam = '50';
-        }
-        if ($limitParam === null) {
-            $stmt = $this->db->prepare("$select $from WHERE $where ORDER BY $order");
-            $stmt->execute($params);
-            $rows = $stmt->fetchAll();
-            ApiResponse::json(['data' => $transform ? $transform($rows) : $rows]);
-        }
-        $limit = filter_var($limitParam, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
+        $limit = filter_var($this->request->query('limit', '50'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100]]);
         $offset = filter_var($this->request->query('offset', '0'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         $search = $this->request->query('q', '');
         if ($limit === false || $offset === false || !is_string($search) || Text::length($search) > 100) {

@@ -10,8 +10,12 @@ import SectionTabs from '../components/SectionTabs.vue'
 
 const manageReason = computed(() => can('examination.manage') ? undefined : missingPermission('examination.manage'))
 const activeTab = ref('attempts')
+// Trainees offered in the form's picker: the first matches of what is typed, searched on the server.
 const enrollments = ref([])
-const enrollmentsLoaded = ref(false)
+const enrollmentsLoading = ref(false)
+// How many enrollments the institute has, for the notice when nobody can take an exam yet.
+const enrollmentCounts = ref(null)
+const filterBatchCode = ref('')
 const attempts = ref([])
 const certificates = ref([])
 // The server sends one page of each register and searches every record, not only the page shown.
@@ -79,8 +83,8 @@ const batchFilter = computed(() => {
   const value = Number(route.query.batch_id)
   return Number.isInteger(value) && value > 0 ? value : null
 })
-const filteredBatchCode = computed(() => [...attempts.value, ...certificates.value, ...enrollments.value]
-  .find(row => Number(row.batch_id) === batchFilter.value)?.batch_code || '')
+const filteredBatchCode = computed(() => [...attempts.value, ...certificates.value]
+  .find(row => Number(row.batch_id) === batchFilter.value)?.batch_code || filterBatchCode.value)
 const recordCount = computed(() => {
   const total = paging[activeTab.value].total
   return search.value.trim() || batchFilter.value ? `${total} matching records` : `${total} records`
@@ -91,7 +95,6 @@ function clearBatchFilter() {
   router.replace({ query })
 }
 const base = computed(() => !route.path.startsWith('/ui') && session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}` : null)
-const allowedEnrollments = computed(() => enrollments.value.filter(item => dialogMode.value === 'attempt' ? item.status === 'ACTIVE' : ['ACTIVE','COMPLETED'].includes(item.status)))
 const courseYearOptions = computed(() => {
   const selected = enrollments.value.find(item => Number(item.id) === Number(form.enrollment_id))
   return selected && Number(selected.duration_months) > 12 ? [1, 2] : [1]
@@ -134,36 +137,84 @@ async function loadRegister(first = 0) {
     if (version === registerVersion) loading.value = false
   }
 }
-async function loadEnrollments() {
+async function loadEnrollmentCounts() {
   if (!base.value || !can('examination.view')) return
-  enrollmentsFailed.value = false
+  const path = base.value
+  const count = async status => Number((await apiGet(`${path}/enrollments?limit=1&status=${status}`)).total) || 0
   try {
-    enrollments.value = (await apiGet(`${base.value}/enrollments`)).data || []
-    enrollmentsLoaded.value = true
+    const confirmed = await count('ACTIVE,COMPLETED')
+    const counts = { confirmed, provisional: confirmed ? 0 : await count('PROVISIONAL') }
+    if (path === base.value) enrollmentCounts.value = counts
   } catch (cause) {
-    enrollmentsFailed.value = true
-    error.value = cause.message
+    if (path === base.value) error.value = cause.message
   }
 }
+// A batch without any result yet is not in the registers, so its code comes from one of its trainees.
+async function loadFilterBatchCode() {
+  const batchId = batchFilter.value
+  filterBatchCode.value = ''
+  if (!base.value || !batchId || !can('examination.view')) return
+  try {
+    const page = await apiGet(`${base.value}/enrollments?limit=1&batch_id=${batchId}`)
+    if (batchId === batchFilter.value) filterBatchCode.value = page.data?.[0]?.batch_code || ''
+  } catch { /* The notice then shows without the code. */ }
+}
+const PICKER_LIMIT = 20
+let pickerVersion = 0
+let pickerTimer
+async function searchEnrollments(query = '') {
+  if (!base.value) return
+  clearTimeout(pickerTimer)
+  const version = ++pickerVersion
+  enrollmentsFailed.value = false
+  enrollmentsLoading.value = true
+  try {
+    const params = new URLSearchParams({ limit: PICKER_LIMIT, status: dialogMode.value === 'attempt' ? 'ACTIVE' : 'ACTIVE,COMPLETED', q: query.trim() })
+    const found = ((await apiGet(`${base.value}/enrollments?${params}`)).data || [])
+      .map(row => ({ ...row, label: enrollmentLabel(row), searchText: [row.mobile_number, row.prn, row.state_registration_number].filter(Boolean).join(' ') }))
+    if (version !== pickerVersion) return
+    // The chosen trainee stays in the list, so the field always shows it.
+    const chosen = enrollments.value.find(row => Number(row.id) === Number(form.enrollment_id))
+    enrollments.value = chosen && !found.some(row => row.id === chosen.id) ? [chosen, ...found] : found
+  } catch (cause) {
+    if (version !== pickerVersion) return
+    enrollmentsFailed.value = true
+    error.value = cause.message
+  } finally {
+    if (version === pickerVersion) enrollmentsLoading.value = false
+  }
+}
+function searchEnrollmentsSoon(query) {
+  clearTimeout(pickerTimer)
+  enrollmentsLoading.value = true
+  pickerTimer = setTimeout(() => searchEnrollments(query), 250)
+}
+// Each form starts with its own list; an existing record is looked up by its application number.
+function resetPicker(record = null) {
+  enrollments.value = []
+  searchEnrollments(record?.application_number || '')
+}
 // What the trainee list says when it has nothing to choose from.
-const noEnrollment = computed(() => enrollmentsFailed.value ? 'The trainees could not be loaded. Close this and press Refresh.'
-  : !enrollmentsLoaded.value ? 'Loading…' : 'No trainee with a confirmed enrollment yet')
+const noEnrollment = computed(() => enrollmentsFailed.value ? 'The trainees could not be loaded. Type again to retry.'
+  : enrollmentsLoading.value ? 'Loading…'
+    : enrollmentCounts.value && !enrollmentCounts.value.confirmed ? 'No trainee with a confirmed enrollment yet' : 'No matching trainee found')
 async function loadAll() {
   error.value = ''
-  await Promise.all([loadEnrollments(), loadRegister(paging[activeTab.value].first)])
+  await Promise.all([loadEnrollmentCounts(), loadRegister(paging[activeTab.value].first)])
 }
 let searchTimer
 function searchRegister() {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => loadRegister(), 300)
 }
-onBeforeUnmount(() => clearTimeout(searchTimer))
+onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(pickerTimer) })
 watch(() => session.activeInstitute?.id, () => {
   enrollments.value = []
-  enrollmentsLoaded.value = false
+  enrollmentCounts.value = null
   Object.assign(paging, { attempts: { first: 0, total: 0 }, certificates: { first: 0, total: 0 } })
   loadAll()
 }, { immediate: true })
+watch([() => session.activeInstitute?.id, batchFilter], loadFilterBatchCode, { immediate: true })
 watch([activeTab, batchFilter], ([tab], [previousTab]) => {
   clearTimeout(searchTimer)
   if (tab !== previousTab) search.value = ''
@@ -231,6 +282,7 @@ function openAttempt() {
   examHistory.value = { enrollmentId: null, attempts: [], subjects: [] }
   dialogMode.value = 'attempt'
   error.value = ''
+  resetPicker()
   dialogVisible.value = true
 }
 function openCertificate() {
@@ -238,6 +290,7 @@ function openCertificate() {
   dialogMode.value = 'certificate'
   draftEditing.value = false
   error.value = ''
+  resetPicker()
   dialogVisible.value = true
 }
 async function openCorrection(row) {
@@ -307,6 +360,7 @@ function openIssue(certificate) {
   Object.assign(form, { enrollment_id: certificate.enrollment_id, certificate_number: certificate.draft_certificate_number || '', issued_on: certificate.draft_issued_on || '', remarks: certificate.remarks || '' })
   dialogMode.value = 'issue'
   error.value = ''
+  resetPicker(certificate)
   dialogVisible.value = true
 }
 // Issued details stay on record: the Principal can correct them with a reason, everyone else sees the history.
@@ -320,6 +374,7 @@ async function openIssued(certificate) {
   }
   Object.assign(form, { enrollment_id: certificate.enrollment_id, certificate_number: certificate.certificate_number || '', issued_on: certificate.issued_on || '', remarks: certificate.remarks || '', reason: '' })
   dialogMode.value = 'issued'
+  resetPicker(certificate)
   dialogVisible.value = true
 }
 const officialDetails = computed(() => ['issue', 'issued'].includes(dialogMode.value))
@@ -434,8 +489,8 @@ async function submit() {
       </div>
     </div>
 
-    <Message v-if="base && enrollmentsLoaded && !registerError && !enrollments.some(row => ['ACTIVE','COMPLETED'].includes(row.status))" severity="info" :closable="false" role="status">
-      <template v-if="enrollments.some(row => row.status === 'PROVISIONAL')">
+    <Message v-if="base && enrollmentCounts && !registerError && !enrollmentCounts.confirmed" severity="info" :closable="false" role="status">
+      <template v-if="enrollmentCounts.provisional">
         No confirmed trainees yet. Record SIDH verification and the PRN on the admission to confirm its provisional enrollment before recording exam results or certificates.
         <RouterLink v-if="can('admission.view')" to="/app/admissions?tab=application">Open admissions</RouterLink>
       </template>
@@ -541,7 +596,7 @@ async function submit() {
         <div v-if="dialogMode === 'attempt'" class="grid">
           <div class="col-12 flex flex-column gap-2">
             <label for="exam-enrollment">Active enrollment <span class="text-red-500">*</span></label>
-            <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" filter auto-filter-focus filter-placeholder="Search by name" placeholder="Choose a trainee" :empty-message="noEnrollment" />
+            <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="enrollments" option-label="label" option-value="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus filter-placeholder="Name, application number, mobile or PRN" :empty-filter-message="noEnrollment" reset-filter-on-hide @before-show="searchEnrollments()" @filter="event => searchEnrollmentsSoon(event.value)" placeholder="Choose a trainee" :empty-message="noEnrollment" />
             <small class="text-color-secondary">{{ supplementaryPapers.length ? `Supplementary attempt: only the papers still failed or absent are listed (${supplementaryPapers.join(', ')}).` : 'Supplementary attempts are accepted only for previously failed or absent papers.' }}</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
@@ -611,7 +666,7 @@ async function submit() {
         <div v-else class="grid">
           <div class="col-12 flex flex-column gap-2">
             <label for="certificate-enrollment">Enrollment <span class="text-red-500">*</span></label>
-            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="allowedEnrollments" :option-label="enrollmentLabel" option-value="id" filter auto-filter-focus filter-placeholder="Search by name" placeholder="Choose a trainee" :empty-message="noEnrollment" />
+            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="enrollments" option-label="label" option-value="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus filter-placeholder="Name, application number, mobile or PRN" :empty-filter-message="noEnrollment" reset-filter-on-hide @before-show="searchEnrollments()" @filter="event => searchEnrollmentsSoon(event.value)" placeholder="Choose a trainee" :empty-message="noEnrollment" />
             <small v-if="feeDue && dialogMode !== 'issued'" class="text-orange-700" role="status">{{ feeDue }}</small>
             <small v-if="dialogMode === 'issue'" class="text-color-secondary">DGT gives the marksheet and certificate only after the trainee's OJT / project work marks are entered on SIDH.</small>
           </div>

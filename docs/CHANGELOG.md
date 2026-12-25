@@ -2,6 +2,14 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 25 December 2026 — Trainee search in the exam and certificate forms
+
+- The Exam and Certificate screens no longer load every enrollment of the institute. The trainee field searches the server by name, application number, mobile, PRN, SRN or batch, 20 at a time, so it stays quick with many years of records.
+- `GET /api/institutes/{id}/enrollments` is paged like every other register, also when no `limit` is given, and accepts `batch_id`.
+- In every form with a trainee search, closing the list without choosing no longer makes the chosen trainee look cleared.
+- The project folder has an `.htaccess` that stops Apache (XAMPP) from serving the source, settings or backups in it. The live package does not contain it.
+- CI uses PHP 8.3 and runs the schema check and the API tests on MariaDB 10.4 and MySQL 8.0.
+
 ## 25 December 2026 — Old admissions from one Excel file
 
 - **Bulk Operations → Import Admissions → Old Admissions (Excel):** for trainees of a running or past session who are not in the ERP yet. The Principal ticks batches (only those with open admission and a free seat are listed, with filled/total seats) and downloads a template with one row for each free seat, trade, unit, shift and session code filled in. Each trainee's own admission date is written in the file. Every column is required: Student Name, Father Name, Mobile 1, Mobile 2, Email, Batch, Admission Date, PRN and SRN. The headings say the letter case (names, PRN and SRN in capital letters, email in small letters), a blank cell of a started row turns red in Excel, other letter case and extra spaces are corrected on upload, and rows left blank are ignored. The CSV import for new admissions is unchanged.

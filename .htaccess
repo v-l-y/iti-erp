@@ -1,0 +1,10 @@
+# This folder holds the source code, local settings and backups. It is never a website: the local app runs on
+# Vite and PHP's own server, and the live package has its own .htaccess files (deploy/hostinger).
+# If a web server such as XAMPP's Apache can reach this folder, it must not hand out anything from it.
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

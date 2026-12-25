@@ -23,7 +23,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
           coverage: none
 
@@ -41,11 +41,16 @@ jobs:
           php backend/tests/env-guard-test.php
 
   backend-schema-check:
-    name: Backend Schema Validation
+    name: Backend Schema Validation (${{ matrix.database }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported MariaDB (as on the local XAMPP; the live site is on MariaDB too) and MySQL 8.
+        database: ['mariadb:10.4', 'mysql:8.0']
     services:
       mysql:
-        image: mysql:8.0
+        image: ${{ matrix.database }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: iti_erp_test
@@ -57,7 +62,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Install composer dependencies (if any)
@@ -132,12 +137,17 @@ jobs:
         run: npm run build
 
   api-tests:
-    name: API E2E Tests
+    name: API E2E Tests (${{ matrix.database }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported MariaDB (as on the local XAMPP; the live site is on MariaDB too) and MySQL 8.
+        database: ['mariadb:10.4', 'mysql:8.0']
     needs: [backend-lint, backend-schema-check, frontend-build]
     services:
       mysql:
-        image: mysql:8.0
+        image: ${{ matrix.database }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: iti_erp_test
@@ -149,7 +159,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Setup Node
@@ -304,7 +314,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Setup Node
@@ -437,7 +447,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Setup Node
@@ -506,7 +516,7 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           extensions: pdo, pdo_mysql, curl, mbstring, json, openssl
 
       - name: Setup Node
