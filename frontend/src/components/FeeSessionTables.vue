@@ -19,7 +19,7 @@ const tables = computed(() => {
   <div v-if="tables.length" class="grid mt-2">
     <section v-for="table in tables" :key="table.id" class="col-12 xl:col-6" :aria-labelledby="`fee-table-${table.id}`">
       <div class="flex align-items-center gap-2 mb-2">
-        <h3 :id="`fee-table-${table.id}`" class="m-0 text-base">{{ table.applies_to }}, Session {{ table.session_year }}-{{ table.session_year + 2 }}</h3>
+        <h3 :id="`fee-table-${table.id}`" class="m-0 text-base">{{ table.applies_to }}, admission session {{ table.session_year }}-{{ table.session_year + 1 }}</h3>
         <Tag :value="table.status === 'ACTIVE' ? 'Active' : table.status === 'DRAFT' ? 'Draft' : 'Inactive'" :severity="statusSeverity(table.status)" />
       </div>
       <div class="overflow-x-auto border-1 surface-border border-round">
@@ -50,7 +50,7 @@ const tables = computed(() => {
               <td class="p-2 text-right white-space-nowrap">{{ rupee(table.second) }}</td>
             </tr>
             <tr class="border-top-1 surface-border">
-              <td colspan="3" class="p-2 text-sm">Two-year trade, whole course: <strong>{{ rupee(table.course) }}</strong>. One-year trade: <strong>{{ rupee(table.first) }}</strong>.</td>
+              <td colspan="3" class="p-2 text-sm">Two-year trade, whole course: <strong>{{ rupee(table.course) }}</strong>. One-year trade: <strong>{{ rupee(table.first) }}</strong>. For a course shorter than a year, the training fee is charged in proportion to its months.</td>
             </tr>
           </tfoot>
         </table>
