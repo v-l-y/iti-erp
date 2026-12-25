@@ -26,7 +26,7 @@ final class AdmissionReportApi extends ApiModule
                 SUM(CASE WHEN a.portal_status = 'SIDH_VERIFIED' THEN 1 ELSE 0 END) AS portal_verified,
                 SUM(CASE WHEN a.prn IS NOT NULL AND a.prn <> '' THEN 1 ELSE 0 END) AS with_prn,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'PROVISIONAL' THEN 1 ELSE 0 END) AS provisional,
-                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'ACTIVE' THEN 1 ELSE 0 END) AS enrolled,
+                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status IN ('ACTIVE', 'COMPLETED') THEN 1 ELSE 0 END) AS enrolled,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' AND f.id IS NOT NULL THEN 1 ELSE 0 END) AS fee_account_opened
              FROM admissions a
              LEFT JOIN enrollments e ON e.admission_id = a.id AND e.institute_id = a.institute_id
@@ -55,7 +55,7 @@ final class AdmissionReportApi extends ApiModule
                 SUM(CASE WHEN a.portal_status = 'SIDH_VERIFIED' THEN 1 ELSE 0 END) AS portal_verified,
                 SUM(CASE WHEN a.prn IS NOT NULL AND a.prn <> '' THEN 1 ELSE 0 END) AS with_prn,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'PROVISIONAL' THEN 1 ELSE 0 END) AS provisional,
-                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status = 'ACTIVE' THEN 1 ELSE 0 END) AS enrolled,
+                SUM(CASE WHEN a.admission_status = 'APPROVED' AND e.status IN ('ACTIVE', 'COMPLETED') THEN 1 ELSE 0 END) AS enrolled,
                 SUM(CASE WHEN a.admission_status = 'APPROVED' AND f.id IS NOT NULL THEN 1 ELSE 0 END) AS fee_account_opened,
                 SUM(CASE WHEN " . SeatRule::occupiedSql('a') . " THEN 1 ELSE 0 END) AS occupied_seats,
                 t.unit_strength AS seat_capacity

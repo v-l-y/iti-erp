@@ -54,7 +54,7 @@ final class ExaminationApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'examination.view');
         [$where, $params] = $this->registerScope('a', $instituteId);
         $this->respondList(
-            'SELECT a.id, a.enrollment_id, e.status AS enrollment_status, st.full_name, ad.batch_id, b.batch_code, a.course_year, a.attempt_number,
+            'SELECT a.id, a.enrollment_id, ad.application_number, e.status AS enrollment_status, st.full_name, ad.batch_id, b.batch_code, a.course_year, a.attempt_number,
                     a.attempt_type, a.result_status, a.exam_date, a.result_declared_on,
                     r.id AS subject_result_id, r.subject_name, r.maximum_marks, r.marks_obtained, r.result_status AS subject_result,
                     ' . sprintf(self::LATEST_ATTEMPT, 'a') . " AS is_latest_attempt,
@@ -68,7 +68,7 @@ final class ExaminationApi extends ApiModule
              LEFT JOIN student_exam_subject_results r
                ON r.exam_attempt_id = a.id AND r.institute_id = a.institute_id',
             $where, $params, 'st.full_name, a.enrollment_id, a.course_year, a.attempt_number, r.subject_name, r.id',
-            ['st.full_name', 'b.batch_code', 'r.subject_name', 'r.result_status', 'a.result_status', 'a.attempt_type', 'CAST(a.enrollment_id AS CHAR)'],
+            ['st.full_name', 'b.batch_code', 'r.subject_name', 'r.result_status', 'a.result_status', 'a.attempt_type', 'ad.application_number'],
         );
     }
 
@@ -78,7 +78,7 @@ final class ExaminationApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'examination.view');
         [$where, $params] = $this->registerScope('c', $instituteId);
         $this->respondList(
-            "SELECT c.id, c.enrollment_id, st.full_name, ad.batch_id, b.batch_code, c.certificate_type,
+            "SELECT c.id, c.enrollment_id, ad.application_number, st.full_name, ad.batch_id, b.batch_code, c.certificate_type,
                     c.issue_status, c.certificate_number, c.issued_on, c.remarks, c.draft_certificate_number, c.draft_issued_on,
                     e.status AS enrollment_status, IF(t.duration_months > 12, 2, 1) AS required_years,
                     (SELECT COUNT(*) FROM student_exam_attempts x WHERE x.institute_id = c.institute_id AND x.enrollment_id = c.enrollment_id
@@ -93,7 +93,7 @@ final class ExaminationApi extends ApiModule
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
              JOIN cts_trades t ON t.id = u.cts_trade_id',
             $where, $params, 'st.full_name, c.id',
-            ['st.full_name', 'b.batch_code', 'c.certificate_number', 'c.draft_certificate_number', 'c.issue_status', 'c.remarks', 'CAST(c.enrollment_id AS CHAR)'],
+            ['st.full_name', 'b.batch_code', 'c.certificate_number', 'c.draft_certificate_number', 'c.issue_status', 'c.remarks', 'ad.application_number'],
         );
     }
 
@@ -238,7 +238,8 @@ final class ExaminationApi extends ApiModule
             if ($examDate <= $yearPlan['expected_end_date']) {
                 $pdo->rollBack();
                 ApiResponse::error('EXAM_BEFORE_TRAINING_END',
-                    "The AITT for Course Year {$courseYear} is held after its training period ends on {$yearPlan['expected_end_date']}.", 422);
+                    "The AITT for Course Year {$courseYear} is held after its training period ends on "
+                        . DateValue::display($yearPlan['expected_end_date']) . '.', 422);
             }
 
             $last = $pdo->prepare(

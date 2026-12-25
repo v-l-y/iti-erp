@@ -18,6 +18,12 @@ final class DateValue
         return (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
     }
 
+    /** A stored date as the screens show it: 31/08/2026. */
+    public static function display(string $date): string
+    {
+        return implode('/', array_reverse(explode('-', substr($date, 0, 10))));
+    }
+
     /** Batch admission status: Open up to and including the intake's effective closing date, Closed after it. */
     public static function admissionStatus(?string $endDate, string $today): string
     {

@@ -76,7 +76,7 @@ final class AdmissionEligibility
         $latestBirth = $start->modify("-{$years} years")->format('Y-m-d');
         if ($student['date_of_birth'] > $latestBirth) {
             ApiResponse::error('TRADE_MINIMUM_AGE_NOT_MET',
-                "{$trade['trade_name']} requires a minimum age of {$years} years on the session start date {$trade['training_start_date']}.", 422);
+                "{$trade['trade_name']} requires a minimum age of {$years} years on the session start date " . DateValue::display($trade['training_start_date']) . '.', 422);
         }
         if ($trade['maximum_age_years'] !== null) {
             $maximum = (int) $trade['maximum_age_years'];
@@ -84,7 +84,7 @@ final class AdmissionEligibility
             $tooOldBirth = $start->modify('-' . ($maximum + 1) . ' years')->format('Y-m-d');
             if ($student['date_of_birth'] <= $tooOldBirth) {
                 ApiResponse::error('TRADE_MAXIMUM_AGE_EXCEEDED',
-                    "{$trade['trade_name']} allows a maximum age of {$maximum} years on the session start date {$trade['training_start_date']}.", 422);
+                    "{$trade['trade_name']} allows a maximum age of {$maximum} years on the session start date " . DateValue::display($trade['training_start_date']) . '.', 422);
             }
         }
     }

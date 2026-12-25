@@ -158,7 +158,7 @@ final class OldAdmissionImportApi extends ApiModule
     {
         $batch = $checks->lockAdmissionBatch($instituteId, $batchId);
         if ($today > $batch['admission_end_date']) {
-            ApiResponse::error('ADMISSION_CLOSED', 'Admissions for this batch closed on ' . AdmissionChecks::displayDate($batch['admission_end_date'])
+            ApiResponse::error('ADMISSION_CLOSED', 'Admissions for this batch closed on ' . DateValue::display($batch['admission_end_date'])
                 . '. Extend the closing date of the session to enter its old admissions.', 409);
         }
         $plan = $this->db->prepare('SELECT 1 FROM batch_course_years WHERE institute_id = ? AND batch_id = ? AND course_year = 1');

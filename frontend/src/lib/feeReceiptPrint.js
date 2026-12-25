@@ -35,7 +35,7 @@ export function feeReceiptHtml(r, institute = {}) {
     <div><span>Receipt book no.</span><strong>${esc(r.receipt_book_number || '—')}</strong></div>
     <div><span>Payment number</span><strong>${esc(r.payment_number || '—')}</strong></div>
     <div><span>Date</span><strong>${esc(formatIst(r.issued_at || r.payment_date) || '—')}</strong></div>
-    <div><span>Student</span><strong>${esc(r.full_name || '—')}</strong></div>
+    <div><span>Trainee</span><strong>${esc(r.full_name || '—')}</strong></div>
     <div><span>Application number</span><strong>${esc(r.application_number || '—')}</strong></div>
     <div><span>Trade</span><strong>${esc(r.trade_name || '—')}</strong></div>
     <div><span>Method</span><strong>${esc(methodLabel(r.payment_method))}</strong></div>

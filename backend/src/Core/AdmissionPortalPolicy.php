@@ -206,9 +206,12 @@ final class AdmissionPortalPolicy
             && !$complete($row['residential_certificate_number'] ?? null, $row['residential_certificate_issue_date'] ?? null, $row['residential_certificate_authority'] ?? null)) {
             $labels[] = 'Residential certificate details';
         }
-        if (!$complete($row['perm_address_line'] ?? null, $row['perm_village_city'] ?? null, $row['perm_post_office'] ?? null,
-            $row['perm_police_station'] ?? null, $row['perm_district'] ?? null, $row['perm_state'] ?? null, $row['perm_pin_code'] ?? null)) {
-            $labels[] = 'Permanent address';
+        $addressParts = ['address_line' => 'address line', 'village_city' => 'village / city', 'post_office' => 'post office',
+            'police_station' => 'police station', 'district' => 'district', 'state' => 'state', 'pin_code' => 'PIN code'];
+        $blankParts = array_filter($addressParts, fn(string $part): bool => $missing($row["perm_{$part}"] ?? null), ARRAY_FILTER_USE_KEY);
+        if ($blankParts !== []) {
+            // A partly filled address names what is still blank.
+            $labels[] = 'Permanent address' . (count($blankParts) < count($addressParts) ? ' (' . implode(', ', $blankParts) . ')' : '');
         }
         if (!(int) ($row['declaration_accepted'] ?? 0)) $labels[] = 'Declaration';
         if (!(int) ($row['admission_undertaking'] ?? 0)) $labels[] = 'Admission undertaking';
