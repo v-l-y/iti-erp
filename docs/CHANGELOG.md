@@ -6,7 +6,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 - **The fee is set for Engineering and Non-Engineering trades, for each academic session,** no longer trade by trade. Amounts are for one year. A trainee is charged for every year of the course at the rate of the admission session.
 - **Next session (+5%)** on a fee structure opens the next session's form with the training fee raised by 5% and the other heads unchanged; the amounts can be edited before saving. Source: DGT letter DGE&T-19/19/2012-CD (Pt), 6 April 2022 (Engineering ₹26,000 and Non-Engineering ₹21,200 a year, 5% a year from 2024).
-- **Fee structures are shown session by session** like a printed fee chart: First Year, Second Year, the 5% increase of each year, every examination fee and the totals.
+- **Fee items of a fee structure shows the academic session's fee** like a printed fee chart: First Year, Second Year, the 5% increase of each year, every examination fee and the totals.
 - A fee head is charged as training fee (every year, with the increase), every year (examination fees) or in the first year only (admission fee).
 - The session of the trainee's batch decides the fee, not the admission date. Only the latest session is Active; earlier ones still apply to their own session. A new session without a fee structure is not charged an old rate: the account waits until the fee is added.
 - Trade-wise fee structures, and the accounts opened from them, stay as they are. An admission date can be changed when the fee stays the same on both dates.

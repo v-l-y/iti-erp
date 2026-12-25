@@ -34,6 +34,7 @@ const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_n
           </div>
         </dl>
       </section>
+      <slot :record="record" />
       <section v-for="([name,rows]) in sections" :key="name" class="flex flex-column gap-2">
         <h3 class="m-0 text-lg font-bold">{{ humanize(name) }} <span class="text-color-secondary">({{ rows.length }})</span></h3>
         <DataTable v-if="rows.length" :value="rows">

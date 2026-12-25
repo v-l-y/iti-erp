@@ -815,7 +815,6 @@ async function submitActionDueDate() {
             <span v-if="previewMode || !endpoint">Local preview: changes are not saved</span>
           </div>
           <Menu ref="actionMenu" :model="actionMenuItems" popup />
-          <slot name="list-extra" :section="section" :records="filteredRecords" />
         </div>
       </template>
     </Card>
@@ -855,7 +854,9 @@ async function submitActionDueDate() {
       :follow-ups="detailFollowUps"
       :loading="detailLoading"
       :error="detailError"
-    />
+    >
+      <template #default="{ record }"><slot name="details" :record="record" /></template>
+    </RecordDetailDialog>
 
     <RecordActionDialogs
       v-model:due-date-visible="actionDialogVisible"

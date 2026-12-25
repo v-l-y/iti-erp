@@ -1,7 +1,7 @@
 <script setup>
 import RecordDraft from '../components/RecordDraft.vue'
 import FeeReminderDialog from '../components/FeeReminderDialog.vue'
-import FeeSessionTables from '../components/FeeSessionTables.vue'
+import FeeSessionTable from '../components/FeeSessionTable.vue'
 import { field, text, select, date, money, note } from '../lib/fields'
 import { can, session } from '../lib/session'
 import { formatIst, rupee } from '../lib/datetime'
@@ -74,8 +74,8 @@ const definition={
     rowActions: [
       { label: 'Fee items', icon: 'pi pi-list', detailsEndpoint: (row, id) => `/api/institutes/${id}/fee-structures`, detailSummaryTitle: 'Fee structure', detailsTransform: (rows, row) => {
         const s = rows.find(item => item.id === row.id) || row
-        const scope = s.session_year ? { session_year: s.session_year } : { effective_from: s.effective_from, effective_to: s.effective_to, total_amount: s.total_amount }
-        return { account: { applies_to: s.applies_to, structure_code: s.structure_code, status: s.status, ...scope }, fee_items: (s.fee_items || []).map(({ head_name, head_code, amount }) => ({ head_name, head_code, amount })) }
+        if (s.session_year) return { session_fee: s }
+        return { account: { applies_to: s.applies_to, structure_code: s.structure_code, status: s.status, effective_from: s.effective_from, effective_to: s.effective_to, total_amount: s.total_amount }, fee_items: (s.fee_items || []).map(({ head_name, head_code, amount }) => ({ head_name, head_code, amount })) }
       } },
       { label: `Next session (+${YEARLY_INCREASE}%)`, icon: 'pi pi-arrow-up-right', permission: 'fees.manage', when: row => row.next_session_open && row.status !== 'DRAFT', openForm: row => ({ trade_category: row.trade_category, session_year: row.session_year + 1, items: nextSessionItems(row) }) },
       { label: 'Edit draft', icon: 'pi pi-pencil', permission: 'fees.manage', when: row => row.status === 'DRAFT' && Boolean(row.session_year), openForm: row => ({ structure_id: row.id, trade_category: row.trade_category, session_year: row.session_year, items: (row.fee_items || []).map(item => ({ fee_head_id: item.fee_head_id, amount: Number(item.amount) })) }) },
@@ -155,8 +155,8 @@ const definition={
       <Button v-if="can('fees.manage')" label="Fee reminder" icon="pi pi-envelope" severity="secondary" @click="reminding = true" />
       <FeeReminderDialog v-model:visible="reminding" />
     </template>
-    <template #list-extra="{ section, records }">
-      <FeeSessionTables v-if="section.id === 'structures'" :structures="records" />
+    <template #details="{ record }">
+      <FeeSessionTable v-if="record.session_fee" :structure="record.session_fee" />
     </template>
     <template #form-context="{ section, references, loading }">
       <div v-if="section.id === 'accounts' && !loading" class="surface-100 border-round p-3 mb-3" role="status">
