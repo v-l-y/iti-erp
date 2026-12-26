@@ -298,12 +298,16 @@ jobs:
           kill $VITE_PID 2>/dev/null || true
 
   ui-tests:
-    name: UI E2E Tests (Playwright)
+    name: UI E2E Tests (Playwright, ${{ matrix.database }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ['mariadb:10.4', 'mysql:8.0']
     needs: [backend-lint, backend-schema-check, frontend-build]
     services:
       mysql:
-        image: mysql:8.0
+        image: ${{ matrix.database }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: iti_erp_test
@@ -431,12 +435,16 @@ jobs:
           kill $VITE_PID 2>/dev/null || true
 
   permission-policy-test:
-    name: Permission Policy Tests
+    name: Permission Policy Tests (${{ matrix.database }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ['mariadb:10.4', 'mysql:8.0']
     needs: [backend-lint, backend-schema-check]
     services:
       mysql:
-        image: mysql:8.0
+        image: ${{ matrix.database }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: iti_erp_test
@@ -500,12 +508,16 @@ jobs:
           kill $PHP_PID 2>/dev/null || true
 
   student-tests:
-    name: Student Role Tests
+    name: Student Role Tests (${{ matrix.database }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: ['mariadb:10.4', 'mysql:8.0']
     needs: [backend-lint, backend-schema-check]
     services:
       mysql:
-        image: mysql:8.0
+        image: ${{ matrix.database }}
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: iti_erp_test

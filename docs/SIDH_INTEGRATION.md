@@ -4,6 +4,10 @@
 
 The ERP tracks the institute's **Bihar DET / SIDH** portal work. It does not upload to, log in to, or automate the State or central portal. Portal actions are performed by institute staff outside the ERP; the ERP records the observed state and official references so the local register matches the portal.
 
+## Trusted pull sync (CLI)
+
+`php backend/bin/sidh-sync.php` is a trusted server-shell tool that can pull observed portal statuses from the SIDH API configured with `SIDH_API_*` (see `backend/.env.example`). It is a read/status sync only: it never uploads an admission, logs in to the portal or generates SRN/PRN values. Use `--test` to check the connection, `--dry-run` to preview without writing sync-log, audit or portal-history rows, `--srn=<SRN>` for one admission, or `--institute-id=<id>` when `SIDH_API_INSTITUTE_CODE` is not set. Every non-dry run writes `sidh_sync_log`, and pulled records pass the same `DETAILS_PENDING` and transition gates as the manual portal endpoint. There is no HTTP API route for sync.
+
 ## Portal status
 
 `admissions.portal_status` has four values:

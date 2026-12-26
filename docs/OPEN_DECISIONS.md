@@ -45,3 +45,55 @@ Item 8 (Bihar BC/EBC vs central OBC) was confirmed on 6 December 2026 and moved 
 2. Update the affected document(s): `MASTER_BLUEPRINT.md`, the module blueprint/workflow, `DATABASE.md` or `PERMISSIONS.md`.
 3. Add a dated entry to `CHANGELOG.md`.
 4. Remove the row from this register.
+
+## Clarification request draft (for the owner to send)
+
+Public-source check on 26 December 2026: DGT's affiliation/admission page listed CTS/SIDH admission circulars up
+to 13 October 2026 (latest: SIDH de-activation of migrated discontinued trainees, Session 2026-27), and a DGT
+site search returned no CTS-2027 calendar. No official reply was found for the open items below. Until a
+written answer arrives, keep the current conservative handling; do not implement a guess.
+
+Copy this text onto the institute's letterhead or send it by email to the concerned DET / DGT / NCVET office:
+
+> **Subject:** Clarification on CTS-2026, SIDH upload fields, and NTC records for a Private ITI ERP
+>
+> Respected Sir/Madam,
+>
+> We maintain the institute's internal ERP register and map each trainee record to the DGT CTS-2026 and SIDH
+> requirements. Our register records only observed portal status; it does not upload to, log in to, or automate
+> the portal. Please clarify the following in writing so that our internal records follow the official rule:
+>
+> **A. SIDH upload and export**
+> 1. CTS-2026 Annexure-II and the Annexure-I API sample list 22 fields, while calendar para 2.5 mentions 23 data
+>    fields. What is the 23rd field, and what is the exact field mapping?
+> 2. What value should a Private ITI use for `TraineeType`: `Private` or `Trainee` (Annexure-II) or `Regular`
+>    (Annexure-I sample)?
+> 3. For a Private ITI's direct admissions, is there an official mapping to State quota, district or open seats,
+>    or should these admissions stay outside the ITICAT seat matrix?
+> 4. Is there an approved export file format or API for SIDH admission data, and is automated upload permitted?
+>    If yes, please share the specification.
+>
+> **B. Admission records and identity**
+> 5. For trainees admitted before the last date, is any late-data-entry or migration process permitted, and what
+>    evidence or approval must it record?
+> 6. In a Private ITI direct admission, how should a non-domicile candidate be treated - as UR/Management only,
+>    or as per the prospectus?
+> 7. Does DET require a hard block when the same Aadhaar/identity exists at another institute, or only a logged
+>    soft conflict? If a circular exists, please share it.
+>
+> **C. Exams, certificate, PwD and APAAR**
+> 8. What are the official exam identifiers/terminology and the complete mandatory field list for an NTC record
+>    or print recognised by DGT/NCVET?
+> 9. How do trade curriculum PwD eligibility codes (for example LD, LC, DW, AA, DEAF, HH) map to the four SIDH
+>    PwD categories (Blind, Deaf, Motor Disability, Mental Disability)?
+> 10. For trainees under 18, is a specific signed APAAR consent form required, and is there a prescribed format?
+>
+> **D. Future sessions**
+> 11. When will the CTS-2027 and later calendars, admission cut-offs and seat matrix be notified? We will load
+>    them as verified master data only after publication.
+>
+> We will update our internal register after receiving your written confirmation.
+>
+> Thanking you,
+> [Name], Principal
+> [Institute name, address, phone, email]

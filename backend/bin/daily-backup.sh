@@ -20,5 +20,9 @@ mkdir -p "$DIR"
 mysqldump --defaults-extra-file="$HOME/.my.cnf" --single-transaction --routines --triggers --no-tablespaces "$DB_NAME" \
   | gzip > "$OUT.part"
 mv "$OUT.part" "$OUT"
-find "$DIR" -name 'iti-erp-*.sql.gz' -mtime +30 -delete
+# Write a checksum beside the dump so a downloaded copy can be verified before a restore.
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "$DIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+fi
+find "$DIR" -name 'iti-erp-*.sql.gz*' -mtime +30 -delete
 echo "backup: $OUT $(wc -c < "$OUT") bytes"

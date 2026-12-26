@@ -2,7 +2,17 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
-## 26 December 2026 — Global fee and fee structures by trade and session (owner's instruction)
+## 26 December 2026 - Fresh test rerun, test tracking and CI database coverage
+
+- **Fresh disposable-database verification:** API 734/734, authentication security 59/59, permission policy 232/232, student role 114/114, outbox worker 26/26, UI 36/36, admission review DB checks 10/10, fee reminder rule checks all pass, session fee DB checks 40/40 (PHP 8.3, MariaDB 10.11).
+- **CI:** the UI, permission-policy and student-role jobs now run on both MariaDB 10.4 and MySQL 8.0, matching the API suite matrix.
+- **Tests tracked:** `backend/tests` and `frontend/tests` are no longer ignored by a directory-wide rule, so new test files are tracked without editing `.gitignore`. Only `**/tests/_output/` stays ignored.
+- **Backups:** `backend/bin/daily-backup.sh` writes a SHA-256 checksum beside each daily dump, and `DEPLOYMENT.md` explains checking a downloaded copy before a restore. On 26 December 2026 the actual script was run end to end against the local MariaDB database: the checksum matched, the gzipped dump restored into a disposable database with 66 tables, `schema-upgrade-check.php` passed, and the copied row counts matched the live database. The off-server copy is still an operator action (the hosting account is a single point of failure).
+- **Hostinger cron runbook:** `DEPLOYMENT.md` section 8 now spells out the hPanel cron for the outbox worker (`send-email-outbox.php`) and the optional read-only SIDH pull sync (`sidh-sync.php`), with the warning that no account email goes out until the outbox cron runs.
+- **DET clarification draft:** `docs/OPEN_DECISIONS.md` now carries a ready-to-send clarification request covering the open SIDH/TraineeType, export, late entry, domicile, Aadhaar duplicate, exam/certificate, PwD, APAAR and CTS-2027 questions. A public-source check on 26 December 2026 found no CTS-2027 calendar and no written answer to these items, so current conservative handling stays unchanged.
+- **SIDH documentation:** `docs/SIDH_INTEGRATION.md` now describes the trusted `sidh-sync.php` pull-only CLI beside the manual portal workflow.
+
+## 26 December 2026 - Global fee and fee structures by trade and session (owner's instruction)
 
 - **Global fee (DGT):** the training, practical exam and CBT exam fees of Engineering and Non-Engineering trades for each academic session are one master for every institute, read only on the Fees page. Sessions 2024-25 to 2026-27 are included. `php backend/bin/global-master.php fee next-session` adds the next one with 5% on the training fee; `fee set` changes one amount after a new order.
 - **No State column:** DGT letter DGE&T-19/19/2012-CD (Pt), 6 April 2022, sets ₹26,000 and ₹21,200 a year with 5% a year from 2024 for all States. Bihar notification 1308 of 27 June 2022 adopts it, and Bihar DET letter 2970 of 24 October 2024 gives the practical fee ₹200 and theory ₹213.
