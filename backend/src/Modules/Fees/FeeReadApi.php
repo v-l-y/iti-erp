@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/FeeApi.php';
 require_once __DIR__ . '/FeeReminders.php';
+require_once __DIR__ . '/LeaverFee.php';
 
 final class FeeReadApi extends ApiModule
 {
@@ -15,7 +16,8 @@ final class FeeReadApi extends ApiModule
         $this->respondList(
             'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,
                     st.full_name,st.mobile_number,ad.application_number,ad.state_registration_number,b.batch_code,COALESCE(lb.balance,0) AS balance,
-                    COALESCE((SELECT SUM(w.amount) FROM fee_waivers w WHERE w.institute_id=a.institute_id AND w.student_fee_account_id=a.id AND w.status=\'PENDING\'),0) AS pending_waiver',
+                    COALESCE((SELECT SUM(w.amount) FROM fee_waivers w WHERE w.institute_id=a.institute_id AND w.student_fee_account_id=a.id AND w.status=\'PENDING\'),0) AS pending_waiver,
+                    ' . LeaverFee::COLUMN . ' AS not_started_fee',
             // The institute's ledger is totalled once per account and joined, so the cost does not depend on
             // the database choosing the right index for a per-row subquery (it can pick a full scan per account).
             'FROM student_fee_accounts a

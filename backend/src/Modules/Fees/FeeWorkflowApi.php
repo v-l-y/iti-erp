@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/FeeApi.php';
+require_once __DIR__ . '/LeaverFee.php';
 
 final class FeeWorkflowApi extends ApiModule
 {
@@ -302,6 +303,64 @@ final class FeeWorkflowApi extends ApiModule
         ApiResponse::json(['ok'=>true,'status'=>$decision]);
     }
 
+    /**
+     * Takes off the fee of the course years that had not started when the trainee left, at the Principal's word: an approved
+     * credit adjustment per charge. What was already paid for them becomes credit, returned by the usual refund.
+     */
+    public function removeNotStartedFee(array $session, int $instituteId, int $accountId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'fees.approve');
+        $this->security->requireStepUp($session);
+        $body = $this->validatedBody();
+        $reason = is_scalar($body['reason'] ?? null) ? trim((string) $body['reason']) : '';
+        if ($reason === '' || Text::length($reason) > 500) {
+            ApiResponse::error('VALIDATION_FAILED', 'Give a reason of up to 500 characters.', 422);
+        }
+        $pdo = $this->db;
+        $actor = (int) $session['user_id'];
+        $pdo->beginTransaction();
+        try {
+            $account = $this->lockPostingAccount($instituteId, $accountId);
+            $charges = LeaverFee::charges($pdo, $instituteId, $accountId);
+            if ($charges === null) {
+                $pdo->rollBack();
+                ApiResponse::error('TRAINEE_NOT_LEFT', 'This is only for a trainee whose enrollment is withdrawn or cancelled.', 409);
+            }
+            if ($charges === []) {
+                $pdo->rollBack();
+                ApiResponse::error('NO_FEE_TO_REMOVE', 'There is no fee of a course year that had not started.', 409);
+            }
+            // A waiver still waiting was worked out on the fee of the whole course.
+            $waiting = $pdo->prepare("SELECT id FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PENDING' FOR UPDATE");
+            $waiting->execute([$instituteId, $accountId]);
+            $waivers = $waiting->fetchAll(PDO::FETCH_COLUMN);
+            $reject = $pdo->prepare("UPDATE fee_waivers SET status = 'REJECTED', decision_reason = ?, approved_by = ?, approved_at = UTC_TIMESTAMP() WHERE id = ? AND institute_id = ?");
+            foreach ($waivers as $waiverId) {
+                $reject->execute(['The trainee has left the course.', $actor, $waiverId, $instituteId]);
+                $this->audit($actor, null, $instituteId, 'FEE_WAIVER_REJECTED', 'SUCCESS', 'fee_waiver', (int) $waiverId);
+            }
+            $insert = $pdo->prepare(
+                "INSERT INTO student_fee_charge_adjustments (institute_id, student_fee_account_id, student_fee_charge_id, adjustment_number, adjustment_type, amount, reason, status, requested_by, approved_by, approved_at)
+                 VALUES (?, ?, ?, ?, 'CREDIT', ?, ?, 'APPROVED', ?, ?, UTC_TIMESTAMP())"
+            );
+            foreach ($charges as $chargeId => $cents) {
+                $insert->execute([$instituteId, $accountId, $chargeId, DocumentNumber::next($pdo, $instituteId, 'ADJ'), Money::formatCents($cents), $reason, $actor, $actor]);
+                $adjustmentId = (int) $pdo->lastInsertId();
+                $this->feeLedgerWriter->post($instituteId, $accountId, 'ADJUSTMENT', 'ADJUSTMENT', $adjustmentId, 0, $cents, $actor);
+                $this->audit($actor, null, $instituteId, 'FEE_ADJUSTMENT_APPROVED', 'SUCCESS', 'fee_adjustment', $adjustmentId);
+            }
+            $this->reconcilePostingDue($instituteId, $accountId, $account, 'ADJUSTMENT', $actor, $body['next_due_date'] ?? null, $reason);
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        $removed = Money::formatCents(array_sum($charges));
+        ApiResponse::json(['removed' => $removed, 'rejected_waivers' => count($waivers),
+            'message' => "₹{$removed} removed: the fee of the course year that had not started." . ($waivers ? ' The waiting waiver request is rejected.' : '')]);
+    }
+
     public function waiver(array $session, int $instituteId, string $action, ?int $waiverId=null): never
     {
         $this->security->csrfGuard($session);
@@ -580,12 +639,13 @@ final class FeeWorkflowApi extends ApiModule
 
     public function feeWorkflowRoutes(string $method,string $path,?array $session):bool
     {
-        if(!$session && preg_match('#^/api/institutes/[1-9][0-9]*/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals)(/|$)#',$path))ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
+        if(!$session && preg_match('#^/api/institutes/[1-9][0-9]*/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals|fee-accounts/[1-9][0-9]*/remove-not-started-fee)(/|$)#',$path))ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
         if($method==='GET'&&preg_match('#^/api/institutes/([1-9][0-9]*)/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals)$#',$path,$m)===1){
             $this->feeWorkflowRegistry($session,(int)$m[1],$m[2]);
         }
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-adjustments$#',$path,$m)===1&&$method==='POST')$this->feeAdjustment($session,(int)$m[1],'request');
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-adjustments/([1-9][0-9]*)/decision$#',$path,$m)===1&&$method==='POST')$this->feeAdjustment($session,(int)$m[1],'approve',(int)$m[2]);
+        if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)/remove-not-started-fee$#',$path,$m)===1&&$method==='POST')$this->removeNotStartedFee($session,(int)$m[1],(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-waivers$#',$path,$m)===1&&$method==='POST')$this->waiver($session,(int)$m[1],'request');
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-waivers/([1-9][0-9]*)/decision$#',$path,$m)===1&&$method==='POST')$this->waiver($session,(int)$m[1],'approve',(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-refunds$#',$path,$m)===1&&$method==='POST')$this->refund($session,(int)$m[1],'request');

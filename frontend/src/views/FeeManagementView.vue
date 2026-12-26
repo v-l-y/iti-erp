@@ -137,6 +137,13 @@ const definition={
     // A settled account takes no due date (server: DUE_DATE_BALANCE_MISMATCH); one left on it can still be cleared.
     {label:'Record payment',icon:'pi pi-wallet',permission:'fees.manage',section:'payments',when:row=>row.account_status==='OPEN'&&Number(row.balance)>0,openForm:row=>({student_fee_account_id:Number(row.id)})},
     {label:'Change due date',icon:'pi pi-calendar',permission:'fees.sensitive',section:'dueDates',when:row=>row.account_status==='OPEN'&&(Number(row.balance)>0||Boolean(row.next_due_date)),openForm:row=>({student_fee_account_id:Number(row.id)})},
+    // A trainee who left does not owe a course year that had not started; the Principal takes it off.
+    {label:'Remove next year fee',icon:'pi pi-user-minus',permission:'fees.approve',when:row=>Number(row.not_started_fee)>0,
+      collectDueDate:row=>!row.next_due_date&&Number(row.balance)-Number(row.not_started_fee)>0,
+      endpoint:(row,id)=>`/api/institutes/${id}/fee-accounts/${row.id}/remove-not-started-fee`,
+      prompt:{field:'reason',label:'Reason',title:'Remove next year fee',defaultValue:'Left the course before the next year started',
+        message:'This trainee has left, and this fee is for a course year that had not started. A payment already made for it becomes credit that you can refund. A waiting waiver request is rejected.',
+        context:row=>`${row.full_name} · ${rupee(row.not_started_fee)} will be removed · balance now ${rupee(row.balance)}`}},
     {label:'Reopen account',icon:'pi pi-replay',permission:'fees.sensitive',section:'reopen',when:row=>row.account_status==='CLOSED',openForm:row=>({account_id:Number(row.id)})},
     {label:'Account receipts',detailsEndpoint:(row,id)=>`/api/institutes/${id}/fee-accounts/${row.id}/receipts`},{
     label:'Close account',when:row=>can('fees.sensitive') && row.account_status==='OPEN' && Number(row.balance)===0 && !row.next_due_date,

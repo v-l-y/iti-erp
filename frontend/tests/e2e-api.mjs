@@ -2261,6 +2261,7 @@ async function testRefundReference() {
     assertStatus(await send(`/fee-accounts/${account.id}/payments`, { amount: account.balance, payment_method: 'UPI', reference_number: key, idempotency_key: key, allocations }), 201, 'Pay the account in full');
   }
   const [charge] = charges;
+  assertErrorCode(await send(`/fee-accounts/${account.id}/remove-not-started-fee`, { reason: 'E2E' }), 'TRAINEE_NOT_LEFT', 'The next year fee stays for a trainee on the course');
   const adjustment = await send('/fee-adjustments', { fee_account_id: account.id, charge_id: charge.id, adjustment_type: 'CREDIT', amount: '5.00', reason: 'E2E refund' });
   assertStatus(await send(`/fee-adjustments/${adjustment.data.id}/decision`, { decision: 'APPROVED' }), 200, 'Create credit to refund');
   const refund = await send('/fee-refunds', { fee_account_id: account.id, amount: '5.00', refund_method: 'UPI', reason: 'E2E refund' });

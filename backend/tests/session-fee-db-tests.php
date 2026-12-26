@@ -9,6 +9,7 @@ if (PHP_SAPI !== 'cli') {
 require_once __DIR__ . '/../src/Core/bootstrap.php';
 require_once __DIR__ . '/../src/Modules/Fees/FeeApi.php';
 require_once __DIR__ . '/../src/Modules/Fees/FeeReminders.php';
+require_once __DIR__ . '/../src/Modules/Fees/LeaverFee.php';
 
 $name = (string) ApiConfig::get('DB_NAME');
 if (ApiConfig::get('APP_ENV') !== 'testing' || getenv('TEST_DB_DISPOSABLE') !== '1' || $name !== getenv('TEST_DB_NAME')
@@ -119,6 +120,31 @@ foreach ([
 ] as [$label, $got, $want]) $check($got === $want, $label, json_encode($got));
 $check($laterYear === ['30511.00', '0.00', '30511.00', '30511.00', '413.00', '0.00', '0.00'],
     'The Fee Report counts the rest as the fee of a later course year', json_encode($laterYear));
+// A trainee who left does not owe the course years that had not started on that day (India time).
+$leaver = static function (int $structureId, string $yearTwoStart, ?string $leftAt, string $status = 'WITHDRAWN') use ($db, $institute, $case, $batch, $user): array {
+    $db->exec('SAVEPOINT leaver');
+    $db->prepare('UPDATE cts_trades SET duration_months = 24 WHERE id = ?')->execute([$case['cts_trade_id']]);
+    $db->prepare("UPDATE batch_course_years SET planning_status = 'PLANNED', training_start_date = NULL, expected_end_date = NULL WHERE batch_id = ?")->execute([$batch]);
+    $db->prepare('UPDATE academic_intakes i JOIN batches b ON b.academic_intake_id = i.id
+        SET i.training_start_date = DATE_SUB(?, INTERVAL 1 YEAR), i.training_period_end_date = ? WHERE b.id = ?')->execute([$yearTwoStart, $yearTwoStart, $batch]);
+    $account = FeeApi::postFeeAccount($db, $institute, (int) $case['enrollment_id'], $structureId, $user);
+    $db->prepare("INSERT INTO student_fee_charge_adjustments (institute_id, student_fee_account_id, student_fee_charge_id, adjustment_number, adjustment_type, amount, reason, status, requested_by, approved_by, approved_at)
+        SELECT institute_id, student_fee_account_id, id, 'T-LEFT', 'CREDIT', 100, 'x', 'APPROVED', ?, ?, UTC_TIMESTAMP() FROM student_fee_charges
+        WHERE student_fee_account_id = ? AND description = 'T-CAT - Year 2'")->execute([$user, $user, $account]);
+    if ($leftAt !== null) $db->prepare("UPDATE enrollments SET status = ?, ended_at = ?, ended_by = ?, ended_reason = 'x' WHERE id = ?")->execute([$status, $leftAt, $user, $case['enrollment_id']]);
+    $charges = LeaverFee::charges($db, $institute, $account);
+    $listed = $db->query('SELECT ' . LeaverFee::COLUMN . " FROM student_fee_accounts a JOIN enrollments e ON e.id = a.enrollment_id WHERE a.id = {$account}")->fetchColumn();
+    $db->exec('ROLLBACK TO SAVEPOINT leaver');
+    return [$charges === null ? null : Money::formatCents(array_sum($charges)), Money::formatCents(Money::parseCents((string) $listed))];
+};
+foreach ([
+    ['A trainee who left before the second year does not owe it, less what was taken off already', $leaver($second, $day(-10), $day(-20) . ' 05:00:00'), ['30411.00', '30411.00']],
+    ['One who left after it started owes it', $leaver($second, $day(-10), $day(-5) . ' 05:00:00'), ['0.00', '0.00']],
+    ['The leaving day is the day in India', $leaver($second, $day(-10), $day(-11) . ' 19:00:00'), ['0.00', '0.00']],
+    ['A cancelled enrollment is the same', $leaver($second, $day(30), $day(-1) . ' 05:00:00', 'CANCELLED'), ['30411.00', '30411.00']],
+    ['A trainee on the course keeps the whole fee', $leaver($second, $day(30), null), [null, '0.00']],
+    ['An older whole-course fee is not split', $leaver($old, $day(30), $day(-1) . ' 05:00:00'), ['0.00', '0.00']],
+] as [$label, $got, $want]) $check($got === $want, $label, json_encode($got));
 
 [$total, $lines] = $charged($second, 12);
 $check($total === '30511.00' && array_column($lines, 0) === ['T-CAT', 'E-CAT'], 'A one-year trade is charged one year', $total);
