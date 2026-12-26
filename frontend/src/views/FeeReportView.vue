@@ -47,7 +47,7 @@ function printReport() {
 
 const hasAging = computed(() => Object.values(data.value?.aging || {}).some(count => Number(count) > 0))
 
-const formatNumber = (n) => Number(n ?? 0).toLocaleString()
+const formatNumber = (n) => Number(n ?? 0).toLocaleString('en-IN')
 const manageWord = computed(() => can('fees.manage') ? 'Manage' : 'View')
 const go = path => router.push(prefix.value + path)
 
@@ -56,7 +56,7 @@ const tabs = [
   { id: 'overview', label: 'Overview' },
   { id: 'monthly', label: 'Monthly Trends' },
   { id: 'batch', label: 'By Batch/Trade' },
-  { id: 'aging', label: 'Aging Analysis' },
+  { id: 'aging', label: 'By Due Date' },
   { id: 'heads', label: 'Fee Heads' },
   { id: 'workflows', label: 'Workflows' },
   { id: 'drawers', label: 'Cash Drawers' },
@@ -66,7 +66,7 @@ const metrics = computed(() => data.value ? [
   { label: 'Total Fee Accounts', value: formatNumber(data.value.overall?.total_accounts), icon: 'pi pi-wallet', color: 'var(--p-primary-color)' },
   { label: 'Open Accounts', value: formatNumber(data.value.overall?.open_accounts), icon: 'pi pi-lock-open', color: 'var(--p-green-500)' },
   { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-400)' },
-  { label: 'Pending Structure', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
+  { label: 'Trainees Without Fee Account', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
   { label: 'Total Outstanding', value: wholeRupees(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-500)' },
   { label: 'Fee Due Now', value: wholeRupees(data.value.overall?.total_outstanding - data.value.overall?.later_year_fee), icon: 'pi pi-calendar', color: 'var(--p-red-500)' },
   { label: 'Later Course Year, Not Due Yet', value: wholeRupees(data.value.overall?.later_year_fee), icon: 'pi pi-clock', color: 'var(--p-surface-400)' },
@@ -79,7 +79,7 @@ const metrics = computed(() => data.value ? [
     <div class="flex flex-column md:flex-row md:align-items-start justify-content-between gap-2">
       <div>
         <h1 class="m-0 text-3xl font-bold">Fee Report</h1>
-        <p class="mt-1 mb-0 text-color-secondary">Institute-wide fee summary, trends and aging analysis</p>
+        <p class="mt-1 mb-0 text-color-secondary">Institute-wide fee summary, trends and due dates</p>
       </div>
       <div class="flex align-items-center gap-2">
         <Button v-if="data && !previewMode" label="Print report" icon="pi pi-print" :disabled="loading" @click="printReport" />
@@ -170,7 +170,7 @@ const metrics = computed(() => data.value ? [
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Closed</span><span class="text-xl font-bold">{{ formatNumber(data.cash_drawers?.closed_drawers) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Opening Total (open drawers)</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_opening) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Expected Closing</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_expected_closing) }}</span></div>
-                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Actual Closing</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Counted Closing</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Difference</span><span class="text-xl font-bold" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'text-green-500' : 'text-red-500'">{{ rupee(data.cash_drawers?.total_difference) }}</span></div>
                 </div>
               </template>
@@ -179,13 +179,12 @@ const metrics = computed(() => data.value ? [
         </div>
 
         <Card>
-          <template #title>Recent receipts</template>
+          <template #title>Latest Receipts</template>
           <template #content>
             <DataTable :value="data.recent_receipts || []">
               <Column field="receipt_number" header="Receipt Number" />
               <Column field="receipt_book_number" header="Receipt Book" />
               <Column field="status" header="Status" />
-              <Column field="payment_number" header="Payment Number" />
               <Column field="full_name" header="Trainee" />
               <Column header="Amount"><template #body="{ data }">{{ rupee(data.received_amount) }}</template></Column>
               <Column field="payment_method" header="Method" />
@@ -252,6 +251,9 @@ const metrics = computed(() => data.value ? [
                 <span :class="Number(data.outstanding) > 0 ? 'text-red-500 font-semibold' : ''">{{ rupee(data.outstanding) }}</span>
               </template>
             </Column>
+            <Column header="Due Now">
+              <template #body="{ data }">{{ rupee(data.outstanding - data.later_year_fee) }}</template>
+            </Column>
             <Column field="credit_balance" header="Credit Owed" :sortable="true">
               <template #body="{ data }">{{ rupee(data.credit_balance) }}</template>
             </Column>
@@ -261,7 +263,7 @@ const metrics = computed(() => data.value ? [
 
       <!-- Aging Analysis Tab -->
       <Card v-if="activeTab === 'aging'">
-        <template #title>Aging Analysis (Open Accounts)</template>
+        <template #title>Open Accounts by Due Date</template>
         <template #content>
           <div class="grid">
             <div v-if="Number(data.aging?.no_due_date) > 0" class="col-12 sm:col-6 xl:col-4">
@@ -278,26 +280,32 @@ const metrics = computed(() => data.value ? [
             </div>
             <div v-if="Number(data.aging?.due_today) > 0" class="col-12 sm:col-6 xl:col-4">
               <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-orange-500">
-                <i class="pi pi-calendar-day text-3xl text-orange-500" aria-hidden="true"></i>
+                <i class="pi pi-calendar text-3xl text-orange-500" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_today) }}</span><span class="text-color-secondary text-sm">Due Today</span></div>
               </div>
             </div>
             <div v-if="Number(data.aging?.due_this_week) > 0" class="col-12 sm:col-6 xl:col-4">
               <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-orange-500">
                 <i class="pi pi-calendar text-3xl text-orange-500" aria-hidden="true"></i>
-                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_this_week) }}</span><span class="text-color-secondary text-sm">Due This Week</span></div>
+                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_this_week) }}</span><span class="text-color-secondary text-sm">Due in the Next 7 Days</span></div>
               </div>
             </div>
             <div v-if="Number(data.aging?.due_this_month) > 0" class="col-12 sm:col-6 xl:col-4">
               <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-cyan-500">
                 <i class="pi pi-calendar-plus text-3xl text-cyan-500" aria-hidden="true"></i>
-                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_this_month) }}</span><span class="text-color-secondary text-sm">Due This Month</span></div>
+                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_this_month) }}</span><span class="text-color-secondary text-sm">Due in 8 to 30 Days</span></div>
               </div>
             </div>
             <div v-if="Number(data.aging?.due_later) > 0" class="col-12 sm:col-6 xl:col-4">
               <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-green-500">
-                <i class="pi pi-calendar-check text-3xl text-green-500" aria-hidden="true"></i>
+                <i class="pi pi-check-circle text-3xl text-green-500" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_later) }}</span><span class="text-color-secondary text-sm">Due Later</span></div>
+              </div>
+            </div>
+            <div v-if="Number(data.aging?.later_year_only) > 0" class="col-12 sm:col-6 xl:col-4">
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 surface-border">
+                <i class="pi pi-clock text-3xl text-color-secondary" aria-hidden="true"></i>
+                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.later_year_only) }}</span><span class="text-color-secondary text-sm">Owes Only a Later Course Year</span></div>
               </div>
             </div>
           </div>
@@ -431,13 +439,13 @@ const metrics = computed(() => data.value ? [
             <div class="col-12 sm:col-6 xl:col-4">
               <div class="p-3 surface-50 border-round border-top-3 border-primary text-center">
                 <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</div>
-                <div class="text-color-secondary text-sm">Actual Closing</div>
+                <div class="text-color-secondary text-sm">Counted Closing</div>
               </div>
             </div>
             <div class="col-12 sm:col-6 xl:col-4">
               <div class="p-3 surface-50 border-round border-top-3 text-center" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'border-green-500' : 'border-red-500'">
                 <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_difference) }}</div>
-                <div class="text-color-secondary text-sm">Total Difference</div>
+                <div class="text-color-secondary text-sm">Difference</div>
               </div>
             </div>
           </div>

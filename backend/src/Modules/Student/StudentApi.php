@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/../Fees/FeeReminders.php';
 require_once __DIR__ . '/../../Core/StudentInstituteResolver.php';
 
 final class StudentApi extends ApiModule
@@ -104,6 +105,7 @@ final class StudentApi extends ApiModule
 
         foreach ($accounts as &$account) {
             $account['charges'] = $chargesByAccount[$account['fee_account_id']] ?? [];
+            $account['later_year_fee'] = $account['fee_account_id'] ? FeeReminders::laterYearFee($this->db, $instituteId, (int) $account['fee_account_id']) : '0.00';
         }
         unset($account);
 

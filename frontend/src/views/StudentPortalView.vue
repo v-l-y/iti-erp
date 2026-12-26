@@ -336,6 +336,9 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   </template>
                 </Column>
               </DataTable>
+              <p v-if="Number(account.later_year_fee) > 0" class="mt-3 mb-0">
+                Due now: <strong>{{ rupee(account.balance - account.later_year_fee) }}</strong>. Later course year, not due yet: {{ rupee(account.later_year_fee) }}.
+              </p>
               <div v-if="account.next_due_date" class="mt-3 pt-3 border-top-1 surface-border text-color-secondary flex align-items-center gap-2">
                 <i class="pi pi-calendar" aria-hidden="true"></i> Next Due: {{ formatDate(account.next_due_date) }}
               </div>

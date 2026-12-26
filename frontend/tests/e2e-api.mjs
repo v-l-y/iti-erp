@@ -2271,7 +2271,10 @@ async function testRefundReference() {
   assertStatus(await send(`/fee-refunds/${refund.data.id}/pay`, { reference_number: 'UTR-E2E-1' }), 200, 'Pay the refund with its transaction number');
   const paid = (await get('/fee-refunds?limit=100&offset=0')).data.find(row => Number(row.id) === Number(refund.data.id));
   assert(paid?.status === 'PAID' && paid.reference_number === 'UTR-E2E-1', 'The refund keeps the transaction number', JSON.stringify(paid));
-  const overall = (await get('/fee-report')).overall, fees = (await get('/dashboard')).fees;
+  const report = await get('/fee-report'), { overall, aging } = report, fees = (await get('/dashboard')).fees;
+  const asked = (await get('/fee-reminders')).data.length, dated = ['no_due_date', 'overdue', 'due_today', 'due_this_week', 'due_this_month', 'due_later'].reduce((total, key) => total + Number(aging[key]), 0);
+  assert(dated === asked, 'The due-date counts of the Fee Report are the trainees a reminder asks', `${dated} ${asked}`);
+  assert(Math.abs(report.by_batch.reduce((total, row) => total + Number(row.later_year_fee), 0) - Number(overall.later_year_fee)) < 0.001, 'The later-year fee by batch adds up to the total');
   assert(overall.later_year_fee !== undefined && fees.later_year_fee === overall.later_year_fee, 'The Overview and the Fee Report split the same later-year fee', `${fees.later_year_fee} ${overall.later_year_fee}`);
 }
 

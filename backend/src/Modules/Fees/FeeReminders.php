@@ -24,7 +24,7 @@ final class FeeReminders
     public const CHANNELS = ['EMAIL' => 'FEE_REMINDER', 'SMS' => 'FEE_REMINDER_SMS', 'WHATSAPP' => 'FEE_REMINDER_WHATSAPP'];
 
     /** The unpaid fee, per account, of the course years whose training has not started. Parameters: institute, ($only), today in India. */
-    private static function notStartedSql(string $only = ''): string
+    public static function notStartedSql(string $only = ''): string
     {
         // A session's structure posts each of its lines once per course year, first year first, so the order of a line's
         // charges is the course year. A whole-course structure posts each line once: all of it is due.
@@ -56,15 +56,17 @@ final class FeeReminders
              GROUP BY c.student_fee_account_id";
     }
 
-    /** What the trainees owe for course years that have not started: a part of the outstanding total, not asked for yet. */
-    public static function laterYearFee(PDO $db, int $instituteId): string
+    /** What the trainees (or one account) owe for course years that have not started: a part of the balance, not asked for yet. */
+    public static function laterYearFee(PDO $db, int $instituteId, ?int $accountId = null): string
     {
+        $only = $accountId === null ? '' : ' AND student_fee_account_id = ?';
+        $scope = $accountId === null ? [$instituteId] : [$instituteId, $accountId];
         $query = $db->prepare(
-            'SELECT COALESCE(SUM(LEAST(later.amount, GREATEST(l.balance, 0))), 0) FROM (' . self::notStartedSql() . ') later
+            'SELECT COALESCE(SUM(LEAST(later.amount, GREATEST(l.balance, 0))), 0) FROM (' . self::notStartedSql($only) . ') later
              JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance FROM student_fee_ledger_entries
-                   WHERE institute_id = ? GROUP BY student_fee_account_id) l ON l.student_fee_account_id = later.student_fee_account_id'
+                   WHERE institute_id = ?' . $only . ' GROUP BY student_fee_account_id) l ON l.student_fee_account_id = later.student_fee_account_id'
         );
-        $query->execute([$instituteId, (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d'), $instituteId]);
+        $query->execute([...$scope, DateValue::todayIst(), ...$scope]);
         return (string) $query->fetchColumn();
     }
 
