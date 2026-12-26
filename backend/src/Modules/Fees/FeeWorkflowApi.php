@@ -404,6 +404,8 @@ final class FeeWorkflowApi extends ApiModule
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if($action==='approve'&&!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
         $decisionReason=$action==='approve'?$this->decisionReason($body,$decision):null;
+        $reference=is_scalar($body['reference_number']??null)?trim((string)$body['reference_number']):'';
+        if(Text::length($reference)>100)ApiResponse::error('VALIDATION_FAILED','The transaction number can have up to 100 characters.',422);
         $pdo->beginTransaction();
         try{
             $q=$pdo->prepare('SELECT * FROM fee_refunds WHERE id=? AND institute_id=? FOR UPDATE');$q->execute([$refundId,$instituteId]);$r=$q->fetch();
@@ -416,6 +418,9 @@ final class FeeWorkflowApi extends ApiModule
                 $balance=$pdo->prepare('SELECT SUM(debit_amount-credit_amount) FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=?');$balance->execute([$instituteId,$r['student_fee_account_id']]);$net=Money::parseSignedCents((string)$balance->fetchColumn());
                 $reserved=$pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM fee_refunds WHERE institute_id=? AND student_fee_account_id=? AND id<>? AND status IN ('PENDING','APPROVED')");$reserved->execute([$instituteId,$r['student_fee_account_id'],$refundId]);
                 if(Money::parseCents($r['amount']) > max(0,-$net-Money::parseCents((string)$reserved->fetchColumn()))){$pdo->rollBack();ApiResponse::error('REFUND_CREDIT_CHANGED','Available credit changed before payout.',409);}
+                // The transaction number exists only once the money is sent, so a request without one gives it here.
+                $reference=$reference!==''?$reference:trim((string)$r['reference_number']);
+                if($reference===''&&in_array($r['refund_method'],['UPI','BANK_TRANSFER'],true)){$pdo->rollBack();ApiResponse::error('REFUND_REFERENCE_REQUIRED','Enter the transaction number of the refund.',422);}
                 $drawerId=null;
                 if($r['refund_method']==='CASH'){
                     $d=$pdo->prepare("SELECT id FROM cash_drawer_sessions WHERE institute_id=? AND opened_by=? AND status='OPEN' FOR UPDATE");$d->execute([$instituteId,$session['user_id']]);$drawerId=$d->fetchColumn();
@@ -423,7 +428,7 @@ final class FeeWorkflowApi extends ApiModule
                     CashDrawer::requirePayoutCapacity($pdo, $instituteId, (int) $drawerId, Money::parseCents($r['amount']),
                         'Cash drawer balance is too low to pay this refund.');
                 }
-                $pdo->prepare("UPDATE fee_refunds SET status='PAID',paid_by=?,refunded_at=UTC_TIMESTAMP(),cash_drawer_session_id=? WHERE id=? AND institute_id=?")->execute([$session['user_id'],$drawerId,$refundId,$instituteId]);
+                $pdo->prepare("UPDATE fee_refunds SET status='PAID',paid_by=?,refunded_at=UTC_TIMESTAMP(),cash_drawer_session_id=?,reference_number=? WHERE id=? AND institute_id=?")->execute([$session['user_id'],$drawerId,$reference===''?null:$reference,$refundId,$instituteId]);
                 $amountCents=Money::parseCents($r['amount']);
                 $this->feeLedgerWriter->post($instituteId,(int)$r['student_fee_account_id'],'REFUND','REFUND',$refundId,$amountCents,0,(int)$session['user_id']);
                 $this->allocateRefundToCharges($instituteId, (int)$r['student_fee_account_id'], $refundId, $amountCents);

@@ -1521,6 +1521,8 @@ async function testBalanceRaceAndOpenSeats() {
   assertStatus(given, 201, 'A concession is asked for a trainee');
   assertErrorCode(await ask({ fee_concession_id: sibling.data?.id }), 'CONCESSION_ALREADY_GIVEN', 'The same concession is not given twice');
   assertStatus(await send(`/fee-concessions/${sibling.data?.id}/update`, { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '3', charge_scope: 'ALL', status: 'INACTIVE' }), 200, 'The Principal changes a concession');
+  const audited = (await read('/audit-report')).fee_sensitive_ops.find(row => row.event_code === 'FEE_CONCESSION_CREATED');
+  assert(audited?.record_label?.includes('E2E sibling'), 'The audit report names the new concession', JSON.stringify(audited));
   assertStatus(await send(`/fee-waivers/${given.data?.id}/decision`, { decision: 'REJECTED', decision_reason: 'E2E' }), 200, 'The Principal rejects the request');
   assertStatus(await ask({ fee_concession_id: sibling.data?.id }), 422, 'An inactive concession is refused');
   const waiver = await send('/fee-waivers', { fee_account_id: before.id, amount: share, reason: 'E2E race' });
@@ -2244,6 +2246,34 @@ async function testSecondYearCalendar() {
 
 // --- Main ---
 
+// A UPI or bank refund is requested before the money is sent, so its transaction number is given when it is paid.
+async function testRefundReference() {
+  console.log('\n=== REFUND TRANSACTION NUMBER ===');
+  const base = `/api/institutes/${instituteId}`;
+  const get = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
+  const send = (path, body = {}) => withCsrf(principalSession.cookie, principalSession.csrf, `${base}${path}`, body);
+  const account = (await get('/fee-accounts?limit=100&offset=0')).data.find(row => Number(row.enrollment_id) === Number(flowEnrollmentId));
+  const { charges } = (await get(`/fee-accounts/${account.id}`)).data;
+  if (Number(account.balance) > 0) {
+    const key = randomBytes(8).toString('hex');
+    const allocations = charges.map(c => ({ charge_id: c.id, amount: (Number(c.amount) - Number(c.paid_amount) - Number(c.waived_amount) + Number(c.adjusted_amount) + Number(c.refunded_amount)).toFixed(2) }))
+      .filter(row => Number(row.amount) > 0);
+    assertStatus(await send(`/fee-accounts/${account.id}/payments`, { amount: account.balance, payment_method: 'UPI', reference_number: key, idempotency_key: key, allocations }), 201, 'Pay the account in full');
+  }
+  const [charge] = charges;
+  const adjustment = await send('/fee-adjustments', { fee_account_id: account.id, charge_id: charge.id, adjustment_type: 'CREDIT', amount: '5.00', reason: 'E2E refund' });
+  assertStatus(await send(`/fee-adjustments/${adjustment.data.id}/decision`, { decision: 'APPROVED' }), 200, 'Create credit to refund');
+  const refund = await send('/fee-refunds', { fee_account_id: account.id, amount: '5.00', refund_method: 'UPI', reason: 'E2E refund' });
+  assertStatus(refund, 201, 'A UPI refund is requested without a transaction number');
+  assertStatus(await send(`/fee-refunds/${refund.data.id}/approve`, { decision: 'APPROVED' }), 200, 'Approve the refund');
+  assertErrorCode(await send(`/fee-refunds/${refund.data.id}/pay`), 'REFUND_REFERENCE_REQUIRED', 'A UPI refund is not paid without its transaction number');
+  assertStatus(await send(`/fee-refunds/${refund.data.id}/pay`, { reference_number: 'UTR-E2E-1' }), 200, 'Pay the refund with its transaction number');
+  const paid = (await get('/fee-refunds?limit=100&offset=0')).data.find(row => Number(row.id) === Number(refund.data.id));
+  assert(paid?.status === 'PAID' && paid.reference_number === 'UTR-E2E-1', 'The refund keeps the transaction number', JSON.stringify(paid));
+  const overall = (await get('/fee-report')).overall, fees = (await get('/dashboard')).fees;
+  assert(overall.later_year_fee !== undefined && fees.later_year_fee === overall.later_year_fee, 'The Overview and the Fee Report split the same later-year fee', `${fees.later_year_fee} ${overall.later_year_fee}`);
+}
+
 async function run() {
   console.log('╔═══════════════════════════════════════════════════════════╗');
   console.log('║  ITI ERP — End-to-End API Test Suite                      ║');
@@ -2259,7 +2289,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

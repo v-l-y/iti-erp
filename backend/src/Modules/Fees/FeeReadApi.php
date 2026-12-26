@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/FeeApi.php';
+require_once __DIR__ . '/FeeReminders.php';
 
 final class FeeReadApi extends ApiModule
 {
@@ -139,6 +140,11 @@ final class FeeReadApi extends ApiModule
             $balance->execute([$instituteId,$accountId]);$net=Money::parseSignedCents((string)$balance->fetchColumn());
             if($action==='close'&&($net!==0||$row['next_due_date']!==null)){
                 $pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_BALANCE_INVALID','Only a settled account can close.',409);
+            }
+            $waiting=$pdo->prepare("SELECT waiver_number FROM fee_waivers WHERE institute_id=? AND student_fee_account_id=? AND status='PENDING' LIMIT 1");
+            $waiting->execute([$instituteId,$accountId]);
+            if($action==='close'&&($number=$waiting->fetchColumn())){
+                $pdo->rollBack();ApiResponse::error('WAIVER_PENDING',"Waiver {$number} of this account is waiting. The Principal approves or rejects it before the account is closed.",409);
             }
             // A normal close is only allowed on a settled account, so its reopen needs no due date: the
             // account goes back to OPEN and remains settled until a later charge creates a balance. A
@@ -404,6 +410,7 @@ final class FeeReadApi extends ApiModule
         );
         $summary->execute([$instituteId, $instituteId]);
         $overall = $summary->fetch(PDO::FETCH_ASSOC);
+        $overall['later_year_fee'] = FeeReminders::laterYearFee($pdo, $instituteId);
 
         // An active enrollment with no fee account has no effective fee structure yet. These trainees are
         // shown as "Pending Structure" even though no empty account row exists to count.

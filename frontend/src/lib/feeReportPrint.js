@@ -55,6 +55,7 @@ export function feeReportHtml(d, institute, printedBy, loadedAt = now()) {
   return page('Fee Collection Report', `All trades, batches and trainees of the institute. Figures as of ${when(loadedAt)}`, institute, printedBy, `
   <h2>1. Summary</h2>${pairs([
     ['Fee accounts', count(overall.total_accounts)], ['Outstanding', rupee(overall.total_outstanding)],
+    ['Fee due now', rupee(overall.total_outstanding - overall.later_year_fee)], ['Later course year, not due yet', rupee(overall.later_year_fee)],
     ['Open accounts', count(overall.open_accounts)], ['Credit held for trainees', rupee(overall.total_credit)],
     ['Closed accounts', count(overall.closed_accounts)], ['Trainees without a fee account', count(overall.pending_structure)]])}
   <h2>2. Collection by month (last 12 months; reversed payments not counted)</h2>${table(months, [
@@ -92,7 +93,7 @@ export function feeStatementHtml(d, institute, printedBy) {
   const counted = payments.filter(row => row.status === 'POSTED')
   const amountOf = type => corrections.filter(row => row.entry_type === type).reduce((total, row) => total + paise(row.amount), 0)
   const balance = paise(account.balance)
-  return page('Fee Statement', `Fee account no. ${account.id}, ${codeLabel(account.account_status)}`, institute, printedBy, `
+  return page('Fee Statement', `Fee account: ${codeLabel(account.account_status)}`, institute, printedBy, `
   <table>${[[['Trainee', account.full_name], ['Application number', account.application_number || '-']], [['Trade', account.trade_name], ['Batch', account.batch_code || '-']],
     [['Mobile', account.mobile_number], ['Next due date', day(account.next_due_date) || 'Not set']]]
     .map(line => `<tr>${line.map(([label, value]) => `<th style="width:20%">${esc(label)}</th><td style="width:30%">${esc(value)}</td>`).join('')}</tr>`).join('')}</table>

@@ -68,6 +68,8 @@ const metrics = computed(() => data.value ? [
   { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-400)' },
   { label: 'Pending Structure', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
   { label: 'Total Outstanding', value: wholeRupees(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-500)' },
+  { label: 'Fee Due Now', value: wholeRupees(data.value.overall?.total_outstanding - data.value.overall?.later_year_fee), icon: 'pi pi-calendar', color: 'var(--p-red-500)' },
+  { label: 'Later Course Year, Not Due Yet', value: wholeRupees(data.value.overall?.later_year_fee), icon: 'pi pi-clock', color: 'var(--p-surface-400)' },
   { label: 'Credit Owed to Trainees', value: wholeRupees(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-500)' },
 ] : [])
 </script>

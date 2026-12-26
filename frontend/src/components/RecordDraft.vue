@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
-import { formatIst, rupee } from '../lib/datetime'
+import { rupee } from '../lib/datetime'
 import { focusLostToError } from '../lib/focus'
 import { apiValues, formErrors, isHidden as hiddenFor, isRequired as requiredFor, startingValues } from '../lib/formChecks'
 import { columnTitle, formatDetail } from '../lib/recordText'
@@ -203,7 +203,7 @@ function cellRaw(data, column) {
 }
 function cellText(data, column) {
   const raw = cellRaw(data, column)
-  return raw === null || raw === undefined || raw === '' ? '—' : codeLabel(formatIst(raw), column)
+  return raw === null || raw === undefined || raw === '' ? '—' : formatDetail(column, raw)
 }
 
 function initForm() {
@@ -782,7 +782,7 @@ async function submitActionDueDate() {
             responsive-layout="scroll"
             :loading="loading"
           >
-            <Column v-for="(column, index) in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || columnTitle(column)" :class="{ 'pinned-first-column': section.pinFirstColumn && index === 0 }" >
+            <Column v-for="(column, index) in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || columnTitle(column)" :class="{ 'pinned-first-column': section.pinFirstColumn && index === 0 }" :style="{ minWidth: section.columnWidths?.[column] }">
               <template #body="{ data }">
                 <Tag v-if="isStatusColumn(column) && cellRaw(data, column) !== null && cellRaw(data, column) !== undefined && cellRaw(data, column) !== ''" :value="cellText(data, column)" :severity="statusSeverity(cellRaw(data, column))" />
                 <template v-else>{{ section.cellValue ? cellText(data, column) : formatDetail(column, data[column]) }}</template>

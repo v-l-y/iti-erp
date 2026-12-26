@@ -80,7 +80,7 @@ const metricCards = computed(() => {
   if (d.fees) {
     cards.push({ label: 'Open Fee Accounts', value: formatNumber(d.fees.open_accounts), icon: 'pi pi-wallet', color: 'success', link: '/fees?tab=accounts' })
     cards.push({ label: 'Collected (30d)', value: wholeRupees(d.fees.collected_amount), icon: 'pi pi-chart-line', color: 'success', link: '/fees?tab=accounts' })
-    cards.push({ label: 'Total Outstanding', value: wholeRupees(d.fees.total_outstanding), icon: 'pi pi-money-bill', color: 'danger', link: '/fees?tab=accounts' })
+    cards.push({ label: 'Fee Due Now', value: wholeRupees(d.fees.total_outstanding - d.fees.later_year_fee), icon: 'pi pi-money-bill', color: 'danger', link: '/fees?tab=accounts' })
   }
   if (d.exams) {
     cards.push({ label: 'Exam Pass Rate', value: formatPercent(d.exams.passed_attempts, d.exams.total_attempts) + '%', icon: 'pi pi-percentage', color: 'info', link: '/examinations?tab=attempts' })
@@ -218,7 +218,7 @@ function go(path) {
                   <span class="text-xl font-bold">{{ rupee(data.fees?.collected_amount ?? 0) }}</span>
                 </div>
                 <div class="col-6 flex flex-column">
-                  <span class="text-color-secondary text-sm">Outstanding</span>
+                  <span class="text-color-secondary text-sm">Outstanding, all course years</span>
                   <span class="text-xl font-bold">{{ rupee(data.fees?.total_outstanding ?? 0) }}</span>
                 </div>
                 <div class="col-6 flex flex-column">

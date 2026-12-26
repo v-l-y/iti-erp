@@ -23,27 +23,13 @@ final class FeeReminders
     /** Ways to send, each with its kind in email_outbox. */
     public const CHANNELS = ['EMAIL' => 'FEE_REMINDER', 'SMS' => 'FEE_REMINDER_SMS', 'WHATSAPP' => 'FEE_REMINDER_WHATSAPP'];
 
-    /**
-     * Accounts with a fee to pay now, each with its reminder state per channel in `states`. `balance` is what is due now;
-     * `total_balance` also holds the fee of a course year that has not started.
-     *
-     * @return list<array<string, mixed>>
-     */
-    public static function owing(PDO $db, int $instituteId, ?int $accountId = null): array
+    /** The unpaid fee, per account, of the course years whose training has not started. Parameters: institute, ($only), today in India. */
+    private static function notStartedSql(string $only = ''): string
     {
-        $only = $accountId === null ? '' : ' AND student_fee_account_id = ?';
-        $india = new DateTimeZone('Asia/Kolkata');
-        $dayStart = (new DateTimeImmutable('today', $india))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
-        // The newest reminder of today by each way, or one still waiting since yesterday.
-        $lastStatus = implode(', ', array_map(static fn(string $channel, string $kind): string =>
-            "(SELECT o.status FROM email_outbox o
-              WHERE o.institute_id = a.institute_id AND o.student_fee_account_id = a.id AND o.kind = '{$kind}'
-                AND (COALESCE(o.sent_at, o.created_at) >= '{$dayStart}' OR (o.status IN ('PENDING', 'SENDING') AND o.expires_at > UTC_TIMESTAMP(6)))
-              ORDER BY o.id DESC LIMIT 1) AS last_{$channel}", array_keys(self::CHANNELS), self::CHANNELS));
         // A session's structure posts each of its lines once per course year, first year first, so the order of a line's
         // charges is the course year. A whole-course structure posts each line once: all of it is due.
         // A charge paid and then reduced is a credit for the whole account, so it never raises what is due now.
-        $notStarted = "SELECT c.student_fee_account_id,
+        return "SELECT c.student_fee_account_id,
                     SUM(GREATEST(0, c.amount
                         - COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa
                               JOIN fee_payments p ON p.id = pa.fee_payment_id AND p.institute_id = pa.institute_id AND p.status = 'POSTED'
@@ -68,6 +54,38 @@ final class FeeReminders
              WHERE c.course_year > 1
                AND COALESCE(cy.training_start_date, DATE_ADD(ain.training_start_date, INTERVAL c.course_year - 1 YEAR)) > ?
              GROUP BY c.student_fee_account_id";
+    }
+
+    /** What the trainees owe for course years that have not started: a part of the outstanding total, not asked for yet. */
+    public static function laterYearFee(PDO $db, int $instituteId): string
+    {
+        $query = $db->prepare(
+            'SELECT COALESCE(SUM(LEAST(later.amount, GREATEST(l.balance, 0))), 0) FROM (' . self::notStartedSql() . ') later
+             JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance FROM student_fee_ledger_entries
+                   WHERE institute_id = ? GROUP BY student_fee_account_id) l ON l.student_fee_account_id = later.student_fee_account_id'
+        );
+        $query->execute([$instituteId, (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d'), $instituteId]);
+        return (string) $query->fetchColumn();
+    }
+
+    /**
+     * Accounts with a fee to pay now, each with its reminder state per channel in `states`. `balance` is what is due now;
+     * `total_balance` also holds the fee of a course year that has not started.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function owing(PDO $db, int $instituteId, ?int $accountId = null): array
+    {
+        $only = $accountId === null ? '' : ' AND student_fee_account_id = ?';
+        $india = new DateTimeZone('Asia/Kolkata');
+        $dayStart = (new DateTimeImmutable('today', $india))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        // The newest reminder of today by each way, or one still waiting since yesterday.
+        $lastStatus = implode(', ', array_map(static fn(string $channel, string $kind): string =>
+            "(SELECT o.status FROM email_outbox o
+              WHERE o.institute_id = a.institute_id AND o.student_fee_account_id = a.id AND o.kind = '{$kind}'
+                AND (COALESCE(o.sent_at, o.created_at) >= '{$dayStart}' OR (o.status IN ('PENDING', 'SENDING') AND o.expires_at > UTC_TIMESTAMP(6)))
+              ORDER BY o.id DESC LIMIT 1) AS last_{$channel}", array_keys(self::CHANNELS), self::CHANNELS));
+        $notStarted = self::notStartedSql($only);
         // agreed_due_date is the date that stood right after the last posted payment: the date the payment set, or
         // the one it left unchanged. A later change by the Principal is undone here by taking that change's old date.
         $query = $db->prepare(

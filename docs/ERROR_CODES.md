@@ -252,6 +252,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ADJUSTMENT_NOT_PENDING` | Adjustment is not pending |
 | `WAIVER_CONFLICT` | Waiver changed before the operation |
 | `WAIVER_NOT_PENDING` | Waiver is not pending |
+| `WAIVER_PENDING` | The account cannot be closed while a waiver is waiting |
 | `CONCESSION_NOT_FOUND` | Concession was not found |
 | `CONCESSION_EXISTS` | The institute already has a concession with this name |
 | `CONCESSION_NOT_FOR_TRAINEE` | By the admission record, the trainee is not in the concession's group |
@@ -260,6 +261,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `REFUND_CONFLICT` | Refund changed before the operation |
 | `REFUND_CREDIT_EXCEEDED` | Refund exceeds verified refundable credit |
 | `REFUND_CREDIT_CHANGED` | Refundable credit changed before payout |
+| `REFUND_REFERENCE_REQUIRED` | A UPI or bank refund is paid only with its transaction number |
 | `REFUND_STATE_INVALID` | Refund state is not valid for the action |
 | `REFUND_NOT_CANCELLABLE` | Refund is not pending or approved, so it cannot be cancelled |
 | `REVERSAL_CONFLICT` | Reversal changed before the operation |
