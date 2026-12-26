@@ -2272,6 +2272,12 @@ async function testRefundReference() {
   assertStatus(await send(`/fee-refunds/${refund.data.id}/pay`, { reference_number: 'UTR-E2E-1' }), 200, 'Pay the refund with its transaction number');
   const paid = (await get('/fee-refunds?limit=100&offset=0')).data.find(row => Number(row.id) === Number(refund.data.id));
   assert(paid?.status === 'PAID' && paid.reference_number === 'UTR-E2E-1', 'The refund keeps the transaction number', JSON.stringify(paid));
+  for (const waiver of (await get('/fee-waivers?status=PENDING&limit=100&offset=0')).data.filter(row => Number(row.student_fee_account_id) === Number(account.id))) {
+    await send(`/fee-waivers/${waiver.id}/decision`, { decision: 'REJECTED', decision_reason: 'E2E close' });
+  }
+  const waiting = await send('/fee-adjustments', { fee_account_id: account.id, charge_id: charge.id, adjustment_type: 'CREDIT', amount: '5.00', reason: 'E2E close' });
+  assertErrorCode(await send(`/fee-accounts/${account.id}/close`), 'ADJUSTMENT_PENDING', 'An account is not closed while an adjustment is waiting');
+  assertStatus(await send(`/fee-adjustments/${waiting.data.id}/decision`, { decision: 'REJECTED', decision_reason: 'E2E close' }), 200, 'Reject the waiting adjustment');
   const report = await get('/fee-report'), { overall, aging } = report, fees = (await get('/dashboard')).fees;
   const asked = (await get('/fee-reminders')).data.length, dated = ['no_due_date', 'overdue', 'due_today', 'due_this_week', 'due_this_month', 'due_later'].reduce((total, key) => total + Number(aging[key]), 0);
   assert(dated === asked, 'The due-date counts of the Fee Report are the trainees a reminder asks', `${dated} ${asked}`);

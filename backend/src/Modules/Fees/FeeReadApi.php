@@ -150,6 +150,11 @@ final class FeeReadApi extends ApiModule
             if($action==='close'&&($number=$waiting->fetchColumn())){
                 $pdo->rollBack();ApiResponse::error('WAIVER_PENDING',"Waiver {$number} of this account is waiting. The Principal approves or rejects it before the account is closed.",409);
             }
+            $adjustment=$pdo->prepare("SELECT adjustment_number FROM student_fee_charge_adjustments WHERE institute_id=? AND student_fee_account_id=? AND status='PENDING' ORDER BY id LIMIT 1");
+            $adjustment->execute([$instituteId,$accountId]);
+            if($action==='close'&&($number=$adjustment->fetchColumn())){
+                $pdo->rollBack();ApiResponse::error('ADJUSTMENT_PENDING',"Adjustment {$number} of this account is waiting. The Principal approves or rejects it before the account is closed.",409);
+            }
             // A normal close is only allowed on a settled account, so its reopen needs no due date: the
             // account goes back to OPEN and remains settled until a later charge creates a balance. A
             // legacy closed account that still carries a debit needs a due date when it is reopened.
