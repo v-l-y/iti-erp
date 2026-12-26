@@ -61,7 +61,7 @@ const messages = [
   'Enter a 6-digit PIN code.', '1 field to fix', '3 fields to fix',
   'This batch is not affiliated under DST. Choose Regular (CTS).', 'This batch is affiliated under DST. Choose DST.',
   'EWS applies only to the General (unreserved) category.',
-  'Enter a date within the intake admission window and no later than today.',
+  'Enter a date in the year of the batch’s session, within its admission window and no later than today.',
   'Enter a valid 12-digit Aadhaar number (first digit 2-9, valid check digit).',
   'The result of the qualification used for trade eligibility is awaited. Record the result (edit the application) before approving it.',
   'Qualification #1 (10th): Board / University: 150 characters or fewer.',
