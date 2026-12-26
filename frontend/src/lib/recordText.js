@@ -17,10 +17,12 @@ export const columnTitle = column => COLUMN_TITLES[column] || humanize(column.re
 export const titleCase = text => text.replace(/(^|\s)([a-z])/g, (_, gap, letter) => gap + letter.toUpperCase())
 
 export function formatDetail(key, value) {
-  if (value !== null && value !== '' && /(amount|balance)$/.test(key) && Number.isFinite(Number(value))) {
+  if (value !== null && value !== '' && /(amount|balance|later_year_fee)$/.test(key) && Number.isFinite(Number(value))) {
     // A negative balance is money paid beyond the charges: shown as the trainee's credit.
     return /balance$/.test(key) && Number(value) < 0 ? `Credit ${rupees.format(-Number(value))}` : rupees.format(Number(value))
   }
   if (key === 'month' && /^\d{4}-\d{2}$/.test(value)) return new Date(`${value}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+  // A back-dated payment or receipt has no real clock time, so only its day is shown.
+  if (/^(payment_date|issued_at)$/.test(key) && value) return String(formatIst(value)).slice(0, 10)
   return codeLabel(formatIst(value), key) ?? '—'
 }

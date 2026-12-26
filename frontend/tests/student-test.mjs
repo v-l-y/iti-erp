@@ -325,9 +325,9 @@ async function runFullFlow() {
   if (![201, 409].includes(feeHead.status)) log('Create fee head for student test', false, `got ${feeHead.status} ${JSON.stringify(feeHead.data)}`);
   const feeHeads = (await req(`/api/institutes/${instituteId}/fee-heads`, { headers: { Cookie: principalSession.cookie } })).data?.data || [];
   const feeHeadId = feeHead.data?.id || feeHeads.find(h => h.head_code === 'TUITION')?.id;
+  const feeBatch = (await req(`/api/institutes/${instituteId}/batches`, { headers: { Cookie: principalSession.cookie } })).data.data.find(b => b.id === enr.batch_id);
   const studentFeeStructure = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures`, {
-    cts_trade_id: enr.cts_trade_id, structure_code: 'FS-STUDENT-' + Date.now(), structure_name: 'Student test fee structure',
-    effective_from: '2026-01-01', items: [{ fee_head_id: feeHeadId, amount: '1000.00' }]
+    cts_trade_id: feeBatch.cts_trade_id, session_year: feeBatch.dgt_session, items: [{ fee_head_id: feeHeadId, amount: '1000.00' }]
   });
   assertStatus(studentFeeStructure, 201, 'Create fee structure for student test');
   if (studentFeeStructure.status === 201) {

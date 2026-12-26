@@ -4,7 +4,7 @@ export const isHidden = (field, values) => (typeof field.hidden === 'function' ?
 export const isRequired = (field, values) => (typeof field.required === 'function' ? field.required(values) : Boolean(field.required))
 
 export const startingValues = section => Object.fromEntries(section.fields.map(field => [field.name, field.type === 'feeItems'
-  ? [{ fee_head_id: '', amount: null }]
+  ? field.required ? [{ fee_head_id: '', amount: null }] : []
   : field.type === 'rows' ? [field.newRow()] : field.defaultValue ?? '']))
 
 /** @param {Record<string, string>} invalidDates text typed into a date field that is not a date */
@@ -15,7 +15,7 @@ export function formErrors(section, values, references, invalidDates = {}) {
     const raw = values[f.name]
     const value = raw instanceof Date ? raw.toISOString() : String(raw ?? '').trim()
     if (f.type === 'feeItems') {
-      if (!Array.isArray(raw) || raw.length < 1) found[f.name] = 'Add at least one fee head.'
+      if (!Array.isArray(raw) || (raw.length < 1 && isRequired(f, values))) found[f.name] = 'Add at least one fee head.'
       else {
         const heads = raw.map(item => String(item.fee_head_id || ''))
         if (heads.some(head => !head)) found[f.name] = 'Choose a fee head for every item.'

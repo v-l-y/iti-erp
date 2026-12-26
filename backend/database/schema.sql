@@ -19,6 +19,8 @@ CREATE TABLE cts_trades (
 
     duration_months SMALLINT UNSIGNED NOT NULL,
     unit_strength SMALLINT UNSIGNED NOT NULL,
+    -- "Trade Type" of the DGT CTS trade list; the fee structure is set for this category.
+    trade_category ENUM('ENGINEERING','NON_ENGINEERING') NULL,
     -- DGT curriculum "Entry Qualification" and "Minimum Age" for this trade, recorded with
     -- global-master.php trade entry. Admissions are refused until the required values are present.
     -- entry_qualification: the syllabus wording (required); entry_subjects: the syllabus subject
@@ -1326,18 +1328,61 @@ CREATE TABLE student_certificate_corrections (
 -- transactions, locking, RBAC and audit enforcement.
 -- =======================================================
 
+-- The fee DGT sets for every private ITI, one year's amounts for each trade category and session (migration 0019 names
+-- the orders). Managed with global-master.php.
+CREATE TABLE global_fee_heads (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    head_code VARCHAR(40) NOT NULL,
+    head_name VARCHAR(150) NOT NULL,
+    charge_basis ENUM('TRAINING','EVERY_YEAR','FIRST_YEAR') NOT NULL,
+    UNIQUE KEY uq_global_fee_head_code (head_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE global_fees (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    trade_category ENUM('ENGINEERING','NON_ENGINEERING') NOT NULL,
+    session_year SMALLINT UNSIGNED NOT NULL,
+    global_fee_head_id BIGINT UNSIGNED NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_global_fee (trade_category, session_year, global_fee_head_id),
+    CONSTRAINT fk_global_fee_head FOREIGN KEY (global_fee_head_id) REFERENCES global_fee_heads(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_global_fee_amount CHECK (amount > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO global_fee_heads (id, head_code, head_name, charge_basis) VALUES
+    (1, 'DGT-TRAINING', 'Training fee', 'TRAINING'),
+    (2, 'DGT-PRACTICAL', 'Practical exam fee', 'EVERY_YEAR'),
+    (3, 'DGT-CBT', 'CBT exam fee (theory)', 'EVERY_YEAR');
+
+INSERT INTO global_fees (trade_category, session_year, global_fee_head_id, amount) VALUES
+    ('ENGINEERING', 2024, 1, 27300), ('ENGINEERING', 2024, 2, 200), ('ENGINEERING', 2024, 3, 213),
+    ('ENGINEERING', 2025, 1, 28665), ('ENGINEERING', 2025, 2, 200), ('ENGINEERING', 2025, 3, 213),
+    ('ENGINEERING', 2026, 1, 30098), ('ENGINEERING', 2026, 2, 200), ('ENGINEERING', 2026, 3, 213),
+    ('NON_ENGINEERING', 2024, 1, 22260), ('NON_ENGINEERING', 2024, 2, 200), ('NON_ENGINEERING', 2024, 3, 213),
+    ('NON_ENGINEERING', 2025, 1, 23373), ('NON_ENGINEERING', 2025, 2, 200), ('NON_ENGINEERING', 2025, 3, 213),
+    ('NON_ENGINEERING', 2026, 1, 24542), ('NON_ENGINEERING', 2026, 2, 200), ('NON_ENGINEERING', 2026, 3, 213);
+
 CREATE TABLE fee_heads (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     head_code VARCHAR(40) NOT NULL,
     head_name VARCHAR(150) NOT NULL,
     description VARCHAR(500) NULL,
+    -- TRAINING: every year, with DGT's yearly increase, in part for a course shorter than a year. EVERY_YEAR: every year
+    -- in full (examination fees). FIRST_YEAR: once, in the first year (admission fee).
+    charge_basis ENUM('TRAINING','EVERY_YEAR','FIRST_YEAR') NOT NULL DEFAULT 'EVERY_YEAR',
+    -- Set on the institute's copy of a global head; NULL on the institute's own additional heads.
+    global_fee_head_id BIGINT UNSIGNED NULL,
     status ENUM('ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'ACTIVE',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 
     UNIQUE KEY uq_fee_head_code (institute_id, head_code),
     UNIQUE KEY uq_fee_head_tenant (institute_id, id),
+    UNIQUE KEY uq_fee_head_global (institute_id, global_fee_head_id),
+    CONSTRAINT fk_fee_head_global FOREIGN KEY (global_fee_head_id)
+        REFERENCES global_fee_heads(id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_head_institute FOREIGN KEY (institute_id)
         REFERENCES institutes(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1347,6 +1392,9 @@ CREATE TABLE fee_structures (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     cts_trade_id BIGINT UNSIGNED NOT NULL,
+    -- The session the structure is for, with amounts for one year of training. NULL on older structures, whose amounts
+    -- are for the whole course; they are kept as history.
+    session_year SMALLINT UNSIGNED NULL,
     structure_code VARCHAR(50) NOT NULL,
     structure_name VARCHAR(150) NOT NULL,
     version_no SMALLINT UNSIGNED NOT NULL,
@@ -1451,6 +1499,7 @@ CREATE TABLE student_fee_charge_adjustments (
     adjustment_number VARCHAR(60) NOT NULL,
     adjustment_type ENUM('DEBIT','CREDIT') NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
+    not_started_fee TINYINT(1) NOT NULL DEFAULT 0,
     reason TEXT NOT NULL,
     decision_reason TEXT NULL,
     status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
@@ -1573,12 +1622,35 @@ CREATE TABLE fee_receipts (
     CONSTRAINT fk_fee_receipt_issued_by FOREIGN KEY (issued_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The institute's own fee concessions: a percent for a group of trainees. CHOSEN is given by the staff.
+CREATE TABLE fee_concessions (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    concession_name VARCHAR(100) NOT NULL,
+    applies_to ENUM('CHOSEN','FEMALE','SC_ST','BC_EBC','EWS','PWD') NOT NULL,
+    percent DECIMAL(5,2) NOT NULL,
+    charge_scope ENUM('ALL','TRAINING') NOT NULL DEFAULT 'TRAINING',
+    course_year TINYINT UNSIGNED NULL,
+    status ENUM('ACTIVE','INACTIVE') NOT NULL DEFAULT 'ACTIVE',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_fee_concession_name (institute_id, concession_name),
+    UNIQUE KEY uq_fee_concession_tenant (institute_id, id),
+    CONSTRAINT fk_fee_concession_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT chk_fee_concession_percent CHECK (percent > 0 AND percent <= 100),
+    CONSTRAINT chk_fee_concession_year CHECK (course_year IS NULL OR course_year IN (1, 2))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE fee_waivers (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
     student_fee_account_id BIGINT UNSIGNED NOT NULL,
     waiver_number VARCHAR(60) NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
+    fee_concession_id BIGINT UNSIGNED NULL,
+    percent DECIMAL(5,2) NULL,
+    charge_scope ENUM('ALL','TRAINING') NOT NULL DEFAULT 'ALL',
+    course_year TINYINT UNSIGNED NULL,
     reason TEXT NOT NULL,
     decision_reason TEXT NULL,
     status ENUM('PENDING','APPROVED','REJECTED','CANCELLED') NOT NULL DEFAULT 'PENDING',
@@ -1589,6 +1661,7 @@ CREATE TABLE fee_waivers (
     UNIQUE KEY uq_waiver_number (institute_id, waiver_number),
     UNIQUE KEY uq_fee_waiver_account_tenant (institute_id, id, student_fee_account_id),
     CONSTRAINT fk_waiver_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
+    CONSTRAINT fk_waiver_concession FOREIGN KEY (institute_id, fee_concession_id) REFERENCES fee_concessions(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT chk_waiver_approval CHECK (status <> 'APPROVED' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
     CONSTRAINT chk_waiver_amount CHECK (amount > 0),
     CONSTRAINT fk_fee_waiver_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,

@@ -236,12 +236,12 @@ final class AdmissionReview extends ApiModule
                 );
                 $enrollment->execute([$instituteId, $admissionId, $admission['student_id'], $session['user_id']]);
                 $enrollmentId = (int) $pdo->lastInsertId();
-                // Fees step: open the trainee's fee account from the trade's active fee structure.
+                // Fees step: open the trainee's fee account from the structure of its trade and session.
                 // Without an active structure the account can still be opened later from Fees.
                 $structureId = FeeApi::structureForEnrollment($pdo, $instituteId, $enrollmentId);
                 $feeAccount = $structureId === null
                     ? ['status' => 'PENDING_STRUCTURE', 'enrollment_id' => $enrollmentId,
-                       'message' => 'Fee account pending: no activated fee structure of this trade was in force on the admission date. Add one effective on or before that date in Fees, then open the account.']
+                       'message' => 'Fee account pending: no activated fee structure for this trade and session. Add it in Fees, then open the account.']
                     : ['status' => 'OPENED', 'enrollment_id' => $enrollmentId,
                        'id' => FeeApi::postFeeAccount($pdo, $instituteId, $enrollmentId, $structureId, (int) $session['user_id'])];
                 if ($structureId === null) {
@@ -281,7 +281,7 @@ final class AdmissionReview extends ApiModule
         }
         $message = match ($feeAccount['status'] ?? null) {
             'OPENED' => 'Admission approved. Provisional enrollment created and fee account opened. SIDH verification and PRN are still required to confirm enrollment.',
-            'PENDING_STRUCTURE' => 'Admission approved. Provisional enrollment created. Fee account pending: fee structure required for this trade. SIDH verification and PRN are still required.',
+            'PENDING_STRUCTURE' => 'Admission approved. Provisional enrollment created. Fee account pending: fee structure required for this trade and session. SIDH verification and PRN are still required.',
             default => null,
         };
         ApiResponse::json(['ok' => true, 'admission_status' => $decision]

@@ -89,9 +89,13 @@ final class AdmissionApplications extends ApiModule
                 // columns are fillable, never the other columns of a group whose trigger column is NULL.
                 $fillIn = AdmissionForm::legacyFillFields($existing, $student);
                 $storedQualifications = $this->qualificationRecords->storedQualifications($instituteId, (int) $reuseId);
-                if (!AdmissionChecks::traineeDetailsMatch(array_diff_key($student, array_flip($fillIn)), $existing, $admission['aadhaar_lookup_hashes'] ?? [])
-                    || ($storedQualifications !== [] && !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $storedQualifications))) {
-                    ApiResponse::error('STUDENT_DETAILS_MISMATCH', 'Existing trainee details must match the submitted record.', 409);
+                $different = AdmissionChecks::differentTraineeDetails(array_diff_key($student, array_flip($fillIn)), $existing, $admission['aadhaar_lookup_hashes'] ?? []);
+                if ($storedQualifications !== [] && !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $storedQualifications)) $different[] = 'qualification';
+                if ($different !== []) {
+                    $names = array_map(static fn(string $field): string => ['uid_hash' => 'Aadhaar number', 'uid_last_four' => 'Aadhaar number', 'bank_account_cipher' => 'bank account',
+                        'father_guardian_name' => "father's / guardian's name", 'has_disability' => 'PwD', 'economically_weaker_section' => 'EWS'][$field] ?? str_replace('_', ' ', $field), $different);
+                    ApiResponse::error('STUDENT_DETAILS_MISMATCH', "These details differ from this trainee's earlier record: " . implode(', ', array_unique($names))
+                        . '. Enter them as recorded; they can be corrected later with Edit.', 409);
                 }
                 $open = $pdo->prepare(
                     "SELECT 1 FROM admissions a
@@ -512,7 +516,7 @@ final class AdmissionApplications extends ApiModule
     }
 
     /**
-     * The fee account was posted from the structure in force on the admission date. A date under another structure is
+     * The fee account was posted from the structure that applied at admission. A date that would change the structure is
      * refused, naming both, so posted (perhaps paid) charges are neither rewritten nor silently left wrong.
      */
     private function requireSameFeeStructure(int $instituteId, int $admissionId, string $currentDate, string $newDate): void
@@ -527,7 +531,9 @@ final class AdmissionApplications extends ApiModule
         $account = $query->fetch();
         if (!$account) return;
         $applicable = FeeApi::structureForEnrollment($this->db, $instituteId, (int) $account['enrollment_id'], $newDate);
-        if ($applicable === (int) $account['fee_structure_id']) return;
+        // The date also decides nothing when the same structure applies on both dates (a session's structure covers all of it).
+        if ($applicable === (int) $account['fee_structure_id']
+            || $applicable === FeeApi::structureForEnrollment($this->db, $instituteId, (int) $account['enrollment_id'], $currentDate)) return;
         $describe = function (int $structureId) use ($instituteId): string {
             $structure = $this->db->prepare(
                 'SELECT s.structure_code, COALESCE(SUM(i.amount), 0) AS total FROM fee_structures s
@@ -536,7 +542,7 @@ final class AdmissionApplications extends ApiModule
             );
             $structure->execute([$structureId, $instituteId]);
             $row = $structure->fetch();
-            return "{$row['structure_code']} (Rs. {$row['total']})";
+            return "{$row['structure_code']} (" . Money::display(Money::parseCents((string) $row['total'])) . ')';
         };
         $text = 'Admission date cannot be changed to ' . DateValue::display($newDate) . ': the fee account uses structure '
             . $describe((int) $account['fee_structure_id']) . ', but on that date '

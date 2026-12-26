@@ -62,6 +62,7 @@ composer.lock
 !/backend/tests/env-guard-test.php
 !/backend/tests/outbox-fixtures.php
 !/backend/tests/fee-reminder-db-tests.php
+!/backend/tests/category-fee-db-tests.php
 /frontend/tests/*
 !/frontend/tests/e2e-ui.spec.mjs
 !/frontend/tests/e2e-api.mjs

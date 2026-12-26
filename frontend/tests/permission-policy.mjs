@@ -353,6 +353,8 @@ async function testPermissionFiltering() {
     { path: `/api/institutes/${instituteId}/enrollments/1/exams/1/subjects/1/correction`, body: { reason: 'Forged', result_status: 'PASS', result_declared_on: '2026-01-01' }, label: 'examination.correct' },
     { path: `/api/institutes/${instituteId}/enrollments/1/certificate/issue`, body: { certificate_number: 'FORGED', issued_on: '2026-01-01' }, label: 'certificate.issue' },
     { path: `/api/institutes/${instituteId}/fee-structures/1/activate`, body: {}, label: 'fees.approve' },
+    { path: `/api/institutes/${instituteId}/fee-accounts/1/remove-not-started-fee`, body: { reason: 'x' }, label: 'fees.approve (leaver fee)' },
+    { path: `/api/institutes/${instituteId}/fee-adjustments/1/decision`, body: { decision: 'APPROVED' }, label: 'fees.approve (requested leaver fee)' },
     { path: `/api/institutes/${instituteId}/memberships`, body: { email: 'forged@test.local', username: 'forged_admin', temporary_password: 'Pass123456!', permissions: ['institute.view'] }, label: 'users.manage' },
   ];
   for (const action of forbiddenActions) {

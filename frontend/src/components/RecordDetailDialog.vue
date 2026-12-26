@@ -1,7 +1,7 @@
 <script setup>
 // Read-only details of one record: an optional summary, then one table for each list it carries.
 import { computed } from 'vue'
-import { formatDetail, humanize } from '../lib/recordText'
+import { columnTitle, formatDetail, humanize } from '../lib/recordText'
 
 const visible = defineModel('visible', { type: Boolean, required: true })
 const props = defineProps({
@@ -29,15 +29,16 @@ const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_n
         <h3 class="m-0 text-lg font-bold">{{ summaryTitle }}</h3>
         <dl class="grid m-0">
           <div v-for="key in detailKeys(record.account)" :key="key" class="col-12 md:col-6 flex flex-column">
-            <dt class="text-color-secondary text-sm">{{ humanize(key) }}</dt>
+            <dt class="text-color-secondary text-sm">{{ columnTitle(key) }}</dt>
             <dd class="m-0 font-medium">{{ formatDetail(key, record.account[key]) }}</dd>
           </div>
         </dl>
       </section>
+      <slot :record="record" />
       <section v-for="([name,rows]) in sections" :key="name" class="flex flex-column gap-2">
         <h3 class="m-0 text-lg font-bold">{{ humanize(name) }} <span class="text-color-secondary">({{ rows.length }})</span></h3>
         <DataTable v-if="rows.length" :value="rows">
-          <Column v-for="column in detailKeys(rows[0])" :key="column" :field="column" :header="humanize(column)" />
+          <Column v-for="column in detailKeys(rows[0])" :key="column" :field="column" :header="columnTitle(column)" />
         </DataTable>
         <p v-else class="text-color-secondary text-sm m-0">No {{ humanize(name).toLocaleLowerCase() }} recorded yet.</p>
       </section>

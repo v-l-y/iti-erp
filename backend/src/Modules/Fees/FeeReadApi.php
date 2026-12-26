@@ -2,6 +2,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/FeeApi.php';
+require_once __DIR__ . '/FeeReminders.php';
+require_once __DIR__ . '/LeaverFee.php';
 
 final class FeeReadApi extends ApiModule
 {
@@ -13,7 +15,10 @@ final class FeeReadApi extends ApiModule
         $balance=match($this->request->query('balance')){'DUE'=>' AND lb.balance>0','CREDIT'=>' AND lb.balance<0',default=>''};
         $this->respondList(
             'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,
-                    st.full_name,st.mobile_number,ad.application_number,ad.state_registration_number,b.batch_code,COALESCE(lb.balance,0) AS balance',
+                    st.full_name,st.mobile_number,ad.application_number,ad.state_registration_number,b.batch_code,COALESCE(lb.balance,0) AS balance,
+                    COALESCE((SELECT SUM(w.amount) FROM fee_waivers w WHERE w.institute_id=a.institute_id AND w.student_fee_account_id=a.id AND w.status=\'PENDING\'),0) AS pending_waiver,
+                    ' . LeaverFee::COLUMN . ' AS not_started_fee,
+                    EXISTS(SELECT 1 FROM student_fee_charge_adjustments r WHERE r.institute_id=a.institute_id AND r.student_fee_account_id=a.id AND r.not_started_fee=1 AND r.status=\'PENDING\') AS removal_requested',
             // The institute's ledger is totalled once per account and joined, so the cost does not depend on
             // the database choosing the right index for a per-row subquery (it can pick a full scan per account).
             'FROM student_fee_accounts a
@@ -51,15 +56,18 @@ final class FeeReadApi extends ApiModule
              JOIN admissions ad ON ad.id=e.admission_id AND ad.institute_id=e.institute_id
              JOIN batches b ON b.id=ad.batch_id AND b.institute_id=ad.institute_id
              JOIN fee_structures fs ON fs.id=a.fee_structure_id AND fs.institute_id=a.institute_id
-             JOIN cts_trades t ON t.id=fs.cts_trade_id
+             JOIN itsu_register g ON g.id=b.itsu_register_id AND g.institute_id=b.institute_id
+             JOIN trade_units u ON u.id=g.trade_unit_id AND u.institute_id=g.institute_id
+             JOIN cts_trades t ON t.id=u.cts_trade_id
              WHERE a.institute_id=? AND a.id=?'
         );
         $account->execute([$instituteId,$accountId]);
         $row=$account->fetch();
         if(!$row)ApiResponse::error('FEE_ACCOUNT_NOT_FOUND','Fee account was not found.',404);
+        $row['later_year_fee']=FeeReminders::laterYearFee($pdo,$instituteId,$accountId);
 
         $queries=[
-            'charges'=>['SELECT c.id,c.fee_head_id,h.head_name,c.description,c.amount,c.charged_at,
+            'charges'=>['SELECT c.id,c.fee_head_id,COALESCE(c.description,h.head_name) AS head_name,c.amount,c.charged_at,
                                COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id AND p.status=\'POSTED\'),0) AS paid_amount,
                                COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id AND w.status=\'APPROVED\'),0) AS waived_amount
                                ,COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted_amount
@@ -136,6 +144,16 @@ final class FeeReadApi extends ApiModule
             $balance->execute([$instituteId,$accountId]);$net=Money::parseSignedCents((string)$balance->fetchColumn());
             if($action==='close'&&($net!==0||$row['next_due_date']!==null)){
                 $pdo->rollBack();ApiResponse::error('FEE_ACCOUNT_BALANCE_INVALID','Only a settled account can close.',409);
+            }
+            $waiting=$pdo->prepare("SELECT waiver_number FROM fee_waivers WHERE institute_id=? AND student_fee_account_id=? AND status='PENDING' LIMIT 1");
+            $waiting->execute([$instituteId,$accountId]);
+            if($action==='close'&&($number=$waiting->fetchColumn())){
+                $pdo->rollBack();ApiResponse::error('WAIVER_PENDING',"Waiver {$number} of this account is waiting. The Principal approves or rejects it before the account is closed.",409);
+            }
+            $adjustment=$pdo->prepare("SELECT adjustment_number FROM student_fee_charge_adjustments WHERE institute_id=? AND student_fee_account_id=? AND status='PENDING' ORDER BY id LIMIT 1");
+            $adjustment->execute([$instituteId,$accountId]);
+            if($action==='close'&&($number=$adjustment->fetchColumn())){
+                $pdo->rollBack();ApiResponse::error('ADJUSTMENT_PENDING',"Adjustment {$number} of this account is waiting. The Principal approves or rejects it before the account is closed.",409);
             }
             // A normal close is only allowed on a settled account, so its reopen needs no due date: the
             // account goes back to OPEN and remains settled until a later charge creates a balance. A
@@ -243,7 +261,7 @@ final class FeeReadApi extends ApiModule
         $items=[];
         if($ids!==[]){
             $stmt=$this->db->prepare(
-                'SELECT pa.fee_payment_id,h.head_code,h.head_name,pa.allocated_amount AS amount
+                'SELECT pa.fee_payment_id,h.head_code,COALESCE(c.description,h.head_name) AS head_name,pa.allocated_amount AS amount
                  FROM fee_payment_allocations pa
                  JOIN student_fee_charges c ON c.id=pa.student_fee_charge_id AND c.institute_id=pa.institute_id
                  JOIN fee_heads h ON h.id=c.fee_head_id AND h.institute_id=c.institute_id
@@ -401,6 +419,7 @@ final class FeeReadApi extends ApiModule
         );
         $summary->execute([$instituteId, $instituteId]);
         $overall = $summary->fetch(PDO::FETCH_ASSOC);
+        $overall['later_year_fee'] = FeeReminders::laterYearFee($pdo, $instituteId);
 
         // An active enrollment with no fee account has no effective fee structure yet. These trainees are
         // shown as "Pending Structure" even though no empty account row exists to count.
@@ -441,6 +460,7 @@ final class FeeReadApi extends ApiModule
                     COUNT(DISTINCT a.id) AS accounts,
                     SUM(CASE WHEN a.account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
                     COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS outstanding,
+                    COALESCE(SUM(LEAST(later.amount, GREATEST(l.balance, 0))), 0) AS later_year_fee,
                     COALESCE(SUM(GREATEST(-l.balance, 0)), 0) AS credit_balance
              FROM student_fee_accounts a
              JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
@@ -456,28 +476,35 @@ final class FeeReadApi extends ApiModule
                 WHERE institute_id = ?
                 GROUP BY student_fee_account_id
              ) l ON l.student_fee_account_id = a.id
+             LEFT JOIN (" . FeeReminders::notStartedSql() . ") later ON later.student_fee_account_id = a.id
              WHERE a.institute_id = ?
              GROUP BY b.id, b.batch_code, t.trade_name, t.dgt_trade_code, s.shift_name, u.unit_number, s.shift_number
              ORDER BY t.trade_name, u.unit_number, s.shift_number"
         );
-        $byBatch->execute([$instituteId, $instituteId]);
+        $today = DateValue::todayIst();
+        $byBatch->execute([$instituteId, $instituteId, $today, $instituteId]);
         $batchData = $byBatch->fetchAll();
 
         // --- Aging Analysis (buckets by next_due_date) ---
-        $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+        // An account that owes only a course year that has not started is not late: its fee is not asked for yet.
         $aging = $pdo->prepare(
             "SELECT
-                SUM(CASE WHEN a.next_due_date IS NULL AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS no_due_date,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date < ? AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS overdue,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date = ? AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS due_today,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > ? AND a.next_due_date <= DATE_ADD(?, INTERVAL 7 DAY) AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS due_this_week,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > DATE_ADD(?, INTERVAL 7 DAY) AND a.next_due_date <= DATE_ADD(?, INTERVAL 30 DAY) AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS due_this_month,
-                SUM(CASE WHEN a.next_due_date IS NOT NULL AND a.next_due_date > DATE_ADD(?, INTERVAL 30 DAY) AND COALESCE(l.balance, 0) > 0 THEN 1 ELSE 0 END) AS due_later
-             FROM student_fee_accounts a
-             LEFT JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance FROM student_fee_ledger_entries WHERE institute_id = ? GROUP BY student_fee_account_id) l ON l.student_fee_account_id = a.id
-             WHERE a.institute_id = ? AND a.account_status = 'OPEN'"
+                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date IS NULL THEN 1 ELSE 0 END) AS no_due_date,
+                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date < ? THEN 1 ELSE 0 END) AS overdue,
+                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date = ? THEN 1 ELSE 0 END) AS due_today,
+                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date > ? AND x.next_due_date <= DATE_ADD(?, INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS due_this_week,
+                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date > DATE_ADD(?, INTERVAL 7 DAY) AND x.next_due_date <= DATE_ADD(?, INTERVAL 30 DAY) THEN 1 ELSE 0 END) AS due_this_month,
+                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date > DATE_ADD(?, INTERVAL 30 DAY) THEN 1 ELSE 0 END) AS due_later,
+                SUM(CASE WHEN x.due_now <= 0 AND x.balance > 0 THEN 1 ELSE 0 END) AS later_year_only
+             FROM (
+                SELECT a.next_due_date, COALESCE(l.balance, 0) AS balance, COALESCE(l.balance, 0) - COALESCE(later.amount, 0) AS due_now
+                FROM student_fee_accounts a
+                LEFT JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance FROM student_fee_ledger_entries WHERE institute_id = ? GROUP BY student_fee_account_id) l ON l.student_fee_account_id = a.id
+                LEFT JOIN (" . FeeReminders::notStartedSql() . ") later ON later.student_fee_account_id = a.id
+                WHERE a.institute_id = ? AND a.account_status = 'OPEN'
+             ) x"
         );
-        $aging->execute([$today, $today, $today, $today, $today, $today, $today, $instituteId, $instituteId]);
+        $aging->execute([$today, $today, $today, $today, $today, $today, $today, $instituteId, $instituteId, $today, $instituteId]);
         $agingData = $aging->fetch(PDO::FETCH_ASSOC);
 
         // --- Waivers Summary ---
@@ -517,6 +544,17 @@ final class FeeReadApi extends ApiModule
         );
         $reversals->execute([$instituteId]);
         $reversalsData = $reversals->fetch(PDO::FETCH_ASSOC);
+
+        // --- Charge Adjustments Summary: the amount is what they added to (or took off) the charges ---
+        $adjustments = $pdo->prepare(
+            "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
+                    SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
+                    SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
+                    COALESCE(SUM(CASE WHEN status <> 'APPROVED' THEN 0 WHEN adjustment_type = 'DEBIT' THEN amount ELSE -amount END), 0) AS net_amount
+             FROM student_fee_charge_adjustments WHERE institute_id = ?"
+        );
+        $adjustments->execute([$instituteId]);
+        $adjustmentsData = $adjustments->fetch(PDO::FETCH_ASSOC);
 
         // --- Cash Drawer Summary ---
         $drawers = $pdo->prepare(
@@ -596,6 +634,7 @@ final class FeeReadApi extends ApiModule
             'waivers' => $waiversData,
             'refunds' => $refundsData,
             'reversals' => $reversalsData,
+            'adjustments' => $adjustmentsData,
             'cash_drawers' => $drawersData,
             'fee_heads' => $headData,
             'recent_receipts' => $recentData,

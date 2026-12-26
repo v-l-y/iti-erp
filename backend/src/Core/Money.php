@@ -24,6 +24,13 @@ final class Money
         return str_starts_with($value, '-') ? -$magnitude : $magnitude;
     }
 
+    /** For a message on the screen: 2771300 -> "₹27,713.00", grouped as in India. */
+    public static function display(int $cents): string
+    {
+        [$rupees, $paise] = explode('.', self::formatCents(abs($cents)));
+        return ($cents < 0 ? '-' : '') . '₹' . preg_replace('/(?<=\d)(?=(?:\d{2})*\d{3}$)/', ',', $rupees) . '.' . $paise;
+    }
+
     public static function formatCents(int $cents): string
     {
         $negative = $cents < 0;

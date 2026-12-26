@@ -842,7 +842,7 @@ export const applicationFields = () => [
       {
         serverSearch: true,
         endpoint: id => (id ? `/api/institutes/${id}/admissions` : null),
-        label: row => `#${row.student_id} · ${row.full_name} · ${row.mobile_number}`,
+        label: row => `${row.full_name} · ${row.mobile_number} · ${row.application_number}`,
         value: 'student_id',
       }
     ),

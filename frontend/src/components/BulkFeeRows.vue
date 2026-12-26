@@ -6,7 +6,7 @@ import DateField from './DateField.vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
 import { codeLabel } from '../lib/labels'
-import { formatIst, rupee } from '../lib/datetime'
+import { formatIst, rupee, waiverWaiting } from '../lib/datetime'
 
 const props = defineProps({
   kind: { type: String, required: true }, // payment, waiver or refund
@@ -148,6 +148,7 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
               placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="noChoice(row, kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found')" fluid @before-show="search(row)" @filter="event => searchSoon(row, event.value)" />
             <small v-if="fieldError(index, 'account')" class="text-red-500">{{ fieldError(index, 'account') }}</small>
             <small v-else-if="row.account" class="text-color-secondary">{{ row.account.batch_code }}<template v-if="kind === 'payment'"> · due {{ formatIst(row.account.next_due_date) || 'date not set' }}</template></small>
+            <small v-if="kind === 'payment' && waiverWaiting(row.account)" class="text-orange-700">{{ waiverWaiting(row.account) }}</small>
           </div>
           <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
             <label :for="`bulk-amount-${row.key}`">Amount (₹) *</label>

@@ -80,7 +80,7 @@ const metricCards = computed(() => {
   if (d.fees) {
     cards.push({ label: 'Open Fee Accounts', value: formatNumber(d.fees.open_accounts), icon: 'pi pi-wallet', color: 'success', link: '/fees?tab=accounts' })
     cards.push({ label: 'Collected (30d)', value: wholeRupees(d.fees.collected_amount), icon: 'pi pi-chart-line', color: 'success', link: '/fees?tab=accounts' })
-    cards.push({ label: 'Total Outstanding', value: wholeRupees(d.fees.total_outstanding), icon: 'pi pi-money-bill', color: 'danger', link: '/fees?tab=accounts' })
+    cards.push({ label: 'Fee Due Now', value: wholeRupees(d.fees.total_outstanding - d.fees.later_year_fee), icon: 'pi pi-money-bill', color: 'danger', link: '/fees?tab=accounts' })
   }
   if (d.exams) {
     cards.push({ label: 'Exam Pass Rate', value: formatPercent(d.exams.passed_attempts, d.exams.total_attempts) + '%', icon: 'pi pi-percentage', color: 'info', link: '/examinations?tab=attempts' })
@@ -91,6 +91,8 @@ const metricCards = computed(() => {
   if (d.pending_workflows) {
     cards.push({ label: 'Pending Waivers', value: formatNumber(d.pending_workflows.waivers), icon: 'pi pi-file-edit', color: 'warn', link: '/fees?tab=waivers' })
     cards.push({ label: 'Pending Refunds', value: formatNumber(d.pending_workflows.refunds), icon: 'pi pi-undo', color: 'warn', link: '/fees?tab=refunds' })
+    cards.push({ label: 'Pending Reversals', value: formatNumber(d.pending_workflows.reversals), icon: 'pi pi-replay', color: 'warn', link: '/fees?tab=reversals' })
+    cards.push({ label: 'Pending Adjustments', value: formatNumber(d.pending_workflows.adjustments), icon: 'pi pi-sliders-h', color: 'warn', link: '/fees?tab=adjustments' })
   }
   if (d.cash_drawers) {
     cards.push({ label: 'Open Cash Drawers', value: formatNumber(d.cash_drawers.open_drawers), icon: 'pi pi-box', color: 'secondary', link: '/fees?tab=cash' })
@@ -218,7 +220,7 @@ function go(path) {
                   <span class="text-xl font-bold">{{ rupee(data.fees?.collected_amount ?? 0) }}</span>
                 </div>
                 <div class="col-6 flex flex-column">
-                  <span class="text-color-secondary text-sm">Outstanding</span>
+                  <span class="text-color-secondary text-sm">Outstanding, all course years</span>
                   <span class="text-xl font-bold">{{ rupee(data.fees?.total_outstanding ?? 0) }}</span>
                 </div>
                 <div class="col-6 flex flex-column">

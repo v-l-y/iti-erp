@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
-import { formatIst, rupee } from '../lib/datetime'
+import { rupee } from '../lib/datetime'
 import { focusLostToError } from '../lib/focus'
 import { apiValues, formErrors, isHidden as hiddenFor, isRequired as requiredFor, startingValues } from '../lib/formChecks'
 import { columnTitle, formatDetail } from '../lib/recordText'
@@ -86,6 +86,7 @@ const columns = computed(() => {
   const keys = Object.keys(row).filter(key => !hidden.has(key) && !key.endsWith('_id') && !(key.endsWith('_by') && named(key)))
   return keys.filter((key, index) => index < 7 || key === 'status' || key.endsWith('_status'))
 })
+const counted = count => `${count} record${count === 1 ? '' : 's'}`
 const searchText = ref('')
 const firstRow = ref(0)
 watch([searchText, section, () => session.activeInstitute?.id], () => { firstRow.value = 0 })
@@ -203,7 +204,7 @@ function cellRaw(data, column) {
 }
 function cellText(data, column) {
   const raw = cellRaw(data, column)
-  return raw === null || raw === undefined || raw === '' ? '—' : codeLabel(formatIst(raw), column)
+  return raw === null || raw === undefined || raw === '' ? '—' : formatDetail(column, raw)
 }
 
 function initForm() {
@@ -782,7 +783,7 @@ async function submitActionDueDate() {
             responsive-layout="scroll"
             :loading="loading"
           >
-            <Column v-for="(column, index) in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || columnTitle(column)" :class="{ 'pinned-first-column': section.pinFirstColumn && index === 0 }" >
+            <Column v-for="(column, index) in columns" :key="column" :field="column" :header="section.columnLabels?.[column] || columnTitle(column)" :class="{ 'pinned-first-column': section.pinFirstColumn && index === 0 }" :style="{ minWidth: section.columnWidths?.[column] }">
               <template #body="{ data }">
                 <Tag v-if="isStatusColumn(column) && cellRaw(data, column) !== null && cellRaw(data, column) !== undefined && cellRaw(data, column) !== ''" :value="cellText(data, column)" :severity="statusSeverity(cellRaw(data, column))" />
                 <template v-else>{{ section.cellValue ? cellText(data, column) : formatDetail(column, data[column]) }}</template>
@@ -811,7 +812,7 @@ async function submitActionDueDate() {
             </template>
           </DataTable>
           <div v-if="!listError && !$slots[section.id]" class="flex justify-content-between gap-2 text-xs text-color-secondary">
-            <span>{{ loading ? '\u00a0' : serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : `${totalRecords} records`) : (filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records`) }}</span>
+            <span>{{ loading ? '\u00a0' : serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : counted(totalRecords)) : (filteredRecords.length === records.length ? counted(records.length) : `${filteredRecords.length} of ${records.length} records`) }}</span>
             <span v-if="previewMode || !endpoint">Local preview: changes are not saved</span>
           </div>
           <Menu ref="actionMenu" :model="actionMenuItems" popup />
@@ -844,6 +845,7 @@ async function submitActionDueDate() {
       @picked="loadDependentOptionsFor"
     >
       <template #form-context="context"><slot name="form-context" v-bind="context" /></template>
+      <template #form-summary="context"><slot name="form-summary" v-bind="context" /></template>
     </RecordFormDialog>
 
     <RecordDetailDialog
@@ -854,7 +856,9 @@ async function submitActionDueDate() {
       :follow-ups="detailFollowUps"
       :loading="detailLoading"
       :error="detailError"
-    />
+    >
+      <template #default="{ record }"><slot name="details" :record="record" /></template>
+    </RecordDetailDialog>
 
     <RecordActionDialogs
       v-model:due-date-visible="actionDialogVisible"

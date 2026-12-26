@@ -738,8 +738,7 @@ async function testAdmissionFlow() {
   }
   if (feeHeadIds.length === 2) {
     const fs = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures`, {
-      cts_trade_id: batch.cts_trade_id, structure_code: 'FS-FLOW', structure_name: 'Flow trade structure',
-      effective_from: '2026-01-01', items: feeHeadIds.map(id => ({ fee_head_id: id, amount: '1000.00' }))
+      cts_trade_id: batch.cts_trade_id, session_year: batch.dgt_session, items: feeHeadIds.map(id => ({ fee_head_id: id, amount: '1000.00' }))
     });
     assertStatus(fs, 201, 'Fee structure for the admission trade (setup)');
     if (fs.status === 201) {
@@ -1084,6 +1083,11 @@ async function testAdmissionReviewFixes() {
     };
     assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, { ...pwdReuseBody, student: { ...pwdReuseBody.student, email: null } }), 422,
       'A re-admission needs the details too');
+    const otherMother = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, { ...pwdReuseBody, student: { ...pwdReuseBody.student, mother_name: 'Other Name' } });
+    assertErrorCode(otherMother, 'STUDENT_DETAILS_MISMATCH', 'A re-admission with another detail is refused');
+    assert(/record: mother name\./.test(otherMother.data?.error?.message || ''), 'The refusal names the detail that differs');
+    const wrongYear = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, { ...pwdReuseBody, admitted_on: '2020-08-01' });
+    assertErrorCode(wrongYear, 'INVALID_ADMISSION_DATE', 'An admission date before the year of the session is refused');
     const pwdReused = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, pwdReuseBody);
     assertStatus(pwdReused, 201, 'Returning trainee can complete the awaited details while being re-admitted');
     if (pwdReused.status === 201) {
@@ -1509,6 +1513,23 @@ async function testBalanceRaceAndOpenSeats() {
   const allocations = (await read(`/fee-accounts/${before.id}`)).data.charges
     .map(charge => { const amount = Math.min(left, Number(charge.amount) - Number(charge.paid_amount) - Number(charge.waived_amount)); left -= Math.max(amount, 0); return { charge_id: charge.id, amount: amount.toFixed(2) }; })
     .filter(item => Number(item.amount) > 0);
+  // Concessions: only the Principal sets them; one is given once, only to its group, and a waiver is asked for in one way.
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-concessions`, { concession_name: 'E2E', applies_to: 'CHOSEN', percent: '1' }), 403, 'Staff cannot add a concession');
+  const sibling = await send('/fee-concessions', { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '1.5', charge_scope: 'ALL' });
+  assertStatus(sibling, 201, 'The Principal adds a concession');
+  assertStatus(await send('/fee-concessions', { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '2' }), 409, 'Two concessions cannot have one name');
+  for (const percent of ['0', '100.01', 'x', null]) assertStatus(await send('/fee-concessions', { concession_name: 'E2E bad', applies_to: 'CHOSEN', percent }), 422, `A concession of ${percent} percent is refused`);
+  const ask = body => send('/fee-waivers', { fee_account_id: before.id, reason: 'E2E concession', ...body });
+  assertStatus(await ask({ amount: '5.00', percent: '5' }), 422, 'An amount and a percent together are refused');
+  assertStatus(await ask({ percent: '5', charge_scope: 'EXAM' }), 422, 'An unknown part of the fee is refused');
+  const given = await ask({ fee_concession_id: sibling.data?.id });
+  assertStatus(given, 201, 'A concession is asked for a trainee');
+  assertErrorCode(await ask({ fee_concession_id: sibling.data?.id }), 'CONCESSION_ALREADY_GIVEN', 'The same concession is not given twice');
+  assertStatus(await send(`/fee-concessions/${sibling.data?.id}/update`, { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '3', charge_scope: 'ALL', status: 'INACTIVE' }), 200, 'The Principal changes a concession');
+  const audited = (await read('/audit-report')).fee_sensitive_ops.find(row => row.event_code === 'FEE_CONCESSION_CREATED');
+  assert(audited?.record_label?.includes('E2E sibling'), 'The audit report names the new concession', JSON.stringify(audited));
+  assertStatus(await send(`/fee-waivers/${given.data?.id}/decision`, { decision: 'REJECTED', decision_reason: 'E2E' }), 200, 'The Principal rejects the request');
+  assertStatus(await ask({ fee_concession_id: sibling.data?.id }), 422, 'An inactive concession is refused');
   const waiver = await send('/fee-waivers', { fee_account_id: before.id, amount: share, reason: 'E2E race' });
   assertStatus(waiver, 201, 'Request a waiver of most of the balance');
   // Hold the account row so that the payment queues first and the approval behind it, as with two busy counters.
@@ -1655,22 +1676,65 @@ async function testFees() {
   else { assertStatus(head2, 201, 'Create fee head 2'); }
 
   // Fee structure (fees.manage)
-  const trades = await req(`/api/master/cts-trades?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
-  const trade = trades.data.data[0];
-  const struct = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures`, {
-    cts_trade_id: trade.id, structure_code: 'FS-001', structure_name: 'Test Structure',
-    effective_from: '2026-01-01', items: [{ fee_head_id: 1, amount: '1000.00' }, { fee_head_id: 2, amount: '1000.00' }]
-  });
-  if (struct.status === 409) { log('Fee structure', true, 'Already exists'); }
-  else { assertStatus(struct, 201, 'Create fee structure DRAFT'); }
+  const get = async path => (await req(path, { headers: { Cookie: principalSession.cookie } })).data.data;
+  const trades = await get(`/api/master/cts-trades?institute_id=${instituteId}&scope=institute`);
+  const feeHeads = await get(`/api/institutes/${instituteId}/fee-heads`);
+  const ownHead = feeHeads.find(row => row.head_code === 'TUITION');
+  const globalHead = feeHeads.find(row => row.head_code === 'DGT-TRAINING');
+  const listStructures = () => get(`/api/institutes/${instituteId}/fee-structures`);
+  const activeNow = (await listStructures()).find(row => row.status === 'ACTIVE' && row.session_year && trades.some(item => item.id === row.cts_trade_id));
+  const trade = trades.find(item => item.id === activeNow?.cts_trade_id);
+  const makeStructure = body => withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-structures`, body);
+  const changeStructure = (id, action, body = {}, by = adminSession) => withCsrf(by.cookie, by.csrf, `/api/institutes/${instituteId}/fee-structures/${id}/${action}`, body);
 
-  // Activate structure (fees.approve — Principal)
-  const activate = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-structures/1/activate`, {});
-  if (activate.status === 409 && activate.data?.error?.code === 'INVALID_FEE_STRUCTURE_STATE') {
-    log('Activate fee structure', true, 'Already active (idempotent)');
-  } else {
-    assertStatus(activate, 200, 'Activate fee structure');
-  }
+  // The global fee: read only, the same for every institute.
+  const globalFees = await get(`/api/institutes/${instituteId}/fee-global`);
+  const training = (category, year) => globalFees.find(row => row.trade_category === category && row.session_year === year)?.fee_items.find(item => item.head_code === 'DGT-TRAINING')?.amount;
+  assert(training('ENGINEERING', 2026) === '30098.00' && training('NON_ENGINEERING', 2024) === '22260.00', 'The global fee of each category and session is listed', JSON.stringify(globalFees[0]));
+  assertStatus(await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-global`, {}), 405, 'An institute cannot change the global fee');
+  const saveHead = (path, body) => withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads${path}`, body);
+  assertStatus(await saveHead(`/${globalHead?.id}/update`, { head_code: 'X', head_name: 'Training' }), 409, 'An institute cannot change a global fee head');
+  assertStatus(await saveHead('', { head_code: 'TRAINING2', head_name: 'Training', charge_basis: 'TRAINING' }), 422, 'An institute cannot add its own training fee');
+  assertStatus(await saveHead('', { head_code: 'DGT-X', head_name: 'X' }), 422, 'Codes of the global fee are reserved');
+  assertStatus(await saveHead(`/${ownHead?.id}/update`, { head_code: 'TUITION', head_name: 'Tuition Fee', charge_basis: 'FIRST_YEAR' }), 409, 'How a used fee head is charged cannot change');
+
+  // A structure: the trade's global fee comes in by itself; the institute may add its own heads.
+  const extra = [{ fee_head_id: ownHead?.id, amount: '900.00' }];
+  assertErrorCode(await makeStructure({ cts_trade_id: 999999, session_year: 2024 }), 'TRADE_NOT_IN_INSTITUTE', 'A trade the institute does not run is refused');
+  assertStatus(await makeStructure({ cts_trade_id: trade.id, session_year: 2023 }), 422, 'A session without a global fee is refused');
+  assertStatus(await makeStructure({ cts_trade_id: trade.id }), 422, 'A structure needs a session');
+  assertStatus(await makeStructure({ cts_trade_id: trade.id, session_year: 2024, items: [{ fee_head_id: globalHead?.id, amount: '99999.00' }] }), 422, 'A global head cannot be sent with another amount');
+  assertStatus(await makeStructure({ cts_trade_id: trade.id, session_year: 2024, items: [...extra, ...extra] }), 422, 'The same additional head twice is refused');
+  const older = await makeStructure({ cts_trade_id: trade.id, session_year: 2024 });
+  assertStatus(older, 201, 'A structure without additional fees is saved');
+  const saved = async () => (await listStructures()).find(row => row.id === older.data?.id);
+  let row = await saved();
+  assert(row?.fee_items.length === 3 && row.fee_items.every(item => item.is_global) && row.fee_items[0].amount === training(trade.trade_category, 2024), 'It holds the global fee of its category and session', JSON.stringify(row));
+  assertStatus(await changeStructure(older.data?.id, 'update', { items: extra }), 200, 'An additional fee is added to the draft');
+  row = await saved();
+  assert(row?.fee_items.length === 4 && row.fee_items[3].amount === '900.00' && !row.fee_items[3].is_global, 'The draft holds the global fee and the additional one', JSON.stringify(row?.fee_items));
+  assertErrorCode(await changeStructure(older.data?.id, 'update', { session_year: 2026, items: [] }), 'FEE_STRUCTURE_SCOPE_IMMUTABLE', 'The session of a draft cannot change');
+  const olderActive = await changeStructure(older.data?.id, 'activate', {}, principalSession);
+  assert(olderActive.status === 200 && olderActive.data?.status === 'INACTIVE', 'An earlier session is activated without becoming the Active one', JSON.stringify(olderActive.data));
+  assert((await listStructures()).find(item => item.id === activeNow?.id)?.status === 'ACTIVE', 'The latest session stays Active');
+
+  // A session that has not started: activated ahead, withdrawn, and a draft older than a change of the global fee.
+  const globalFee = (...args) => spawnSync(process.env.PHP_BINARY || 'php', [fileURLToPath(new URL('../../backend/bin/global-master.php', import.meta.url)), 'fee', ...args], {
+    encoding: 'utf8', env: { ...process.env, DB_NAME: process.env.TEST_DB_NAME } });
+  assert(globalFee('next-session').status === 0, 'The next session of the global fee is added');
+  const ahead = await makeStructure({ cts_trade_id: trade.id, session_year: 2027 });
+  assertStatus(ahead, 201, 'The next session can be prepared');
+  assert(globalFee('set', '2027', trade.trade_category, 'DGT-CBT', '250').status === 0, 'An amount of the global fee is changed');
+  assertErrorCode(await changeStructure(ahead.data?.id, 'activate', {}, principalSession), 'GLOBAL_FEE_CHANGED', 'A draft with an old global amount cannot be activated');
+  assertStatus(await changeStructure(ahead.data?.id, 'update', {}), 200, 'Saving the draft again takes the new amount');
+  assertStatus(await changeStructure(ahead.data?.id, 'activate', {}, principalSession), 200, 'It can be activated then');
+  const statuses = async () => Object.fromEntries((await listStructures()).map(item => [item.id, item.status]));
+  let now = await statuses();
+  assert(now[ahead.data?.id] === 'ACTIVE' && now[activeNow?.id] === 'INACTIVE', 'The later session becomes the Active one');
+  assertStatus(await changeStructure(ahead.data?.id, 'withdraw', {}, principalSession), 200, 'Withdraw it before the session starts');
+  now = await statuses();
+  assert(now[ahead.data?.id] === 'DRAFT' && now[activeNow?.id] === 'ACTIVE', 'The session before it is Active again', JSON.stringify(now));
+  assertStatus(await changeStructure(ahead.data?.id, 'delete'), 200, 'Delete that draft');
 
   // Use the newest open fee account with an outstanding balance so seeded, partially-paid
   // charges from earlier runs do not break the allocation.
@@ -2187,6 +2251,45 @@ async function testSecondYearCalendar() {
 
 // --- Main ---
 
+// A UPI or bank refund is requested before the money is sent, so its transaction number is given when it is paid.
+async function testRefundReference() {
+  console.log('\n=== REFUND TRANSACTION NUMBER ===');
+  const base = `/api/institutes/${instituteId}`;
+  const get = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
+  const send = (path, body = {}) => withCsrf(principalSession.cookie, principalSession.csrf, `${base}${path}`, body);
+  const account = (await get('/fee-accounts?limit=100&offset=0')).data.find(row => Number(row.enrollment_id) === Number(flowEnrollmentId));
+  const { charges } = (await get(`/fee-accounts/${account.id}`)).data;
+  if (Number(account.balance) > 0) {
+    const key = randomBytes(8).toString('hex');
+    const allocations = charges.map(c => ({ charge_id: c.id, amount: (Number(c.amount) - Number(c.paid_amount) - Number(c.waived_amount) + Number(c.adjusted_amount) + Number(c.refunded_amount)).toFixed(2) }))
+      .filter(row => Number(row.amount) > 0);
+    assertStatus(await send(`/fee-accounts/${account.id}/payments`, { amount: account.balance, payment_method: 'UPI', reference_number: key, idempotency_key: key, allocations }), 201, 'Pay the account in full');
+  }
+  const [charge] = charges;
+  assertErrorCode(await send(`/fee-accounts/${account.id}/remove-not-started-fee`, { reason: 'E2E' }), 'TRAINEE_NOT_LEFT', 'The next year fee stays for a trainee on the course');
+  assertErrorCode(await send(`/fee-accounts/${account.id}/remove-not-started-fee/request`, { reason: 'E2E' }), 'TRAINEE_NOT_LEFT', 'Staff cannot request it for a trainee on the course');
+  const adjustment = await send('/fee-adjustments', { fee_account_id: account.id, charge_id: charge.id, adjustment_type: 'CREDIT', amount: '5.00', reason: 'E2E refund' });
+  assertStatus(await send(`/fee-adjustments/${adjustment.data.id}/decision`, { decision: 'APPROVED' }), 200, 'Create credit to refund');
+  const refund = await send('/fee-refunds', { fee_account_id: account.id, amount: '5.00', refund_method: 'UPI', reason: 'E2E refund' });
+  assertStatus(refund, 201, 'A UPI refund is requested without a transaction number');
+  assertStatus(await send(`/fee-refunds/${refund.data.id}/approve`, { decision: 'APPROVED' }), 200, 'Approve the refund');
+  assertErrorCode(await send(`/fee-refunds/${refund.data.id}/pay`), 'REFUND_REFERENCE_REQUIRED', 'A UPI refund is not paid without its transaction number');
+  assertStatus(await send(`/fee-refunds/${refund.data.id}/pay`, { reference_number: 'UTR-E2E-1' }), 200, 'Pay the refund with its transaction number');
+  const paid = (await get('/fee-refunds?limit=100&offset=0')).data.find(row => Number(row.id) === Number(refund.data.id));
+  assert(paid?.status === 'PAID' && paid.reference_number === 'UTR-E2E-1', 'The refund keeps the transaction number', JSON.stringify(paid));
+  for (const waiver of (await get('/fee-waivers?status=PENDING&limit=100&offset=0')).data.filter(row => Number(row.student_fee_account_id) === Number(account.id))) {
+    await send(`/fee-waivers/${waiver.id}/decision`, { decision: 'REJECTED', decision_reason: 'E2E close' });
+  }
+  const waiting = await send('/fee-adjustments', { fee_account_id: account.id, charge_id: charge.id, adjustment_type: 'CREDIT', amount: '5.00', reason: 'E2E close' });
+  assertErrorCode(await send(`/fee-accounts/${account.id}/close`), 'ADJUSTMENT_PENDING', 'An account is not closed while an adjustment is waiting');
+  assertStatus(await send(`/fee-adjustments/${waiting.data.id}/decision`, { decision: 'REJECTED', decision_reason: 'E2E close' }), 200, 'Reject the waiting adjustment');
+  const report = await get('/fee-report'), { overall, aging } = report, fees = (await get('/dashboard')).fees;
+  const asked = (await get('/fee-reminders')).data.length, dated = ['no_due_date', 'overdue', 'due_today', 'due_this_week', 'due_this_month', 'due_later'].reduce((total, key) => total + Number(aging[key]), 0);
+  assert(dated === asked, 'The due-date counts of the Fee Report are the trainees a reminder asks', `${dated} ${asked}`);
+  assert(Math.abs(report.by_batch.reduce((total, row) => total + Number(row.later_year_fee), 0) - Number(overall.later_year_fee)) < 0.001, 'The later-year fee by batch adds up to the total');
+  assert(overall.later_year_fee !== undefined && fees.later_year_fee === overall.later_year_fee, 'The Overview and the Fee Report split the same later-year fee', `${fees.later_year_fee} ${overall.later_year_fee}`);
+}
+
 async function run() {
   console.log('╔═══════════════════════════════════════════════════════════╗');
   console.log('║  ITI ERP — End-to-End API Test Suite                      ║');
@@ -2202,7 +2305,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

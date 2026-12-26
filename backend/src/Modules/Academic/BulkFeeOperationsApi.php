@@ -275,7 +275,7 @@ final class BulkFeeOperationsApi extends ApiModule
                 $balance = Money::parseSignedCents((string) $account['balance']);
                 $limit = max(0, $type === 'REFUND_REQUEST' ? -$balance : $balance);
                 if ($used[$accountId] > $limit) {
-                    $found[] = 'the amount is more than the ' . ($type === 'REFUND_REQUEST' ? 'available credit' : 'balance') . ' of Rs. ' . Money::formatCents($limit);
+                    $found[] = 'the amount is more than the ' . ($type === 'REFUND_REQUEST' ? 'available credit' : 'balance') . ' of ' . Money::display($limit);
                 } elseif ($type === 'PAYMENT_POSTING') {
                     $due = $text($row['next_due_date'] ?? '');
                     $recorded = $account['next_due_date'];

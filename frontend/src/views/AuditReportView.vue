@@ -74,6 +74,7 @@ const eventCodeLabels = {
   'FEE_ACCOUNT_OPENED': 'Fee Account Opened', 'FEE_ACCOUNT_RECOVERY_OPENED': 'Fee Account Recovery',
   'FEE_ACCOUNT_CLOSED': 'Fee Account Closed', 'FEE_ACCOUNT_REOPENED': 'Fee Account Reopened',
   'FEE_STRUCTURE_ACTIVATED': 'Fee Structure Activated', 'FEE_STRUCTURE_UPDATED': 'Fee Structure Draft Updated', 'FEE_STRUCTURE_DELETED': 'Fee Structure Draft Deleted', 'FEE_STRUCTURE_WITHDRAWN': 'Fee Structure Activation Withdrawn', 'FEE_HEAD_CREATED': 'Fee Head Created', 'FEE_HEAD_UPDATED': 'Fee Head Updated',
+  'FEE_CONCESSION_CREATED': 'Fee Concession Added', 'FEE_CONCESSION_UPDATED': 'Fee Concession Changed',
   'FEE_PAYMENT_POSTED': 'Payment Posted', 'FEE_WAIVER_APPROVED': 'Waiver Approved',
   'FEE_REFUND_APPROVED': 'Refund Approved', 'FEE_REFUND_PAID': 'Refund Paid',
   'FEE_REVERSAL_APPROVED': 'Reversal Approved', 'FEE_REVERSAL_EXECUTED': 'Reversal Executed',

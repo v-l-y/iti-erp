@@ -454,7 +454,8 @@ final class AcademicAdmissionApi extends ApiModule
                 : " Seat stays occupied: admissions closed on {$closing}.";
         }
         if ($fee && $fee['account_status'] === 'OPEN') {
-            $message .= " The fee account stays open with balance Rs. {$fee['balance']}; settle dues or refund any credit in Fees.";
+            $balance = Money::display(Money::parseSignedCents((string) $fee['balance']));
+            $message .= " The fee account stays open with balance {$balance}; settle dues or refund any credit in Fees.";
         }
         ApiResponse::json(['ok' => true, 'status' => $status, 'fee_account' => $fee ? [
             'id' => (int) $fee['id'], 'account_status' => $fee['account_status'], 'balance' => $fee['balance'],

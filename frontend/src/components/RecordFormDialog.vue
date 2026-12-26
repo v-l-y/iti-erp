@@ -200,7 +200,7 @@ function scrollToField(name) {
               <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
                 <Select v-model="item.fee_head_id" class="flex-1 min-w-0" :options="optionsFor(field)" :empty-message="emptyOptions(field)" :empty-filter-message="emptyOptions(field, 'No results found')" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
                 <InputNumber v-model="item.amount" class="flex-1 min-w-0" fluid :input-id="`${section.id}-${field.name}-fee-${index}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :use-grouping="true" mode="currency" currency="INR" locale="en-IN" :aria-label="`Amount for fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
-                <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
+                <Button v-if="form[field.name].length > 1 || !isRequired(field)" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
               </div>
               <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
             </div>
@@ -302,7 +302,7 @@ function scrollToField(name) {
             <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
               <Select v-model="item.fee_head_id" class="flex-1 min-w-0" :options="optionsFor(field)" :empty-message="emptyOptions(field)" :empty-filter-message="emptyOptions(field, 'No results found')" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
               <InputNumber v-model="item.amount" class="flex-1 min-w-0" fluid :input-id="`${section.id}-${field.name}-fee-${index}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :use-grouping="true" mode="currency" currency="INR" locale="en-IN" :aria-label="`Amount for fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
-              <Button v-if="form[field.name].length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
+              <Button v-if="form[field.name].length > 1 || !isRequired(field)" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
             </div>
             <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
           </div>
@@ -382,6 +382,7 @@ function scrollToField(name) {
         </div>
         </template>
       </div>
+      <slot name="form-summary" :section="section" :form="form" :references="references" />
       <div v-if="reviewed && previewMode" class="surface-100 border-round p-3 flex flex-column gap-2" aria-live="polite">
         <strong class="flex align-items-center gap-2"><i class="pi pi-check-circle" aria-hidden="true"></i> {{ connected && !previewMode ? 'Ready to save' : 'Draft reviewed' }}</strong>
         <span class="text-color-secondary">{{ connected && !previewMode ? 'Validation passed. Saving will submit this record to the institute API.' : 'Validation passed. This preview has not been saved or submitted.' }}</span>

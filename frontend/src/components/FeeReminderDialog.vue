@@ -151,7 +151,7 @@ watch(visible, open => {
 
 <template>
   <Dialog v-model:visible="visible" header="Fee reminder" :closable="sending === null" :close-on-escape="!historyOpen && !confirming && !menuOpen" size="large">
-    <p class="mt-0 hidden md:block">Everyone who owes fees is listed. Use Send in a row for one trainee, or choose a session and a trade for bulk. Nothing is sent by itself. A message from your own app is not recorded here.</p>
+    <p class="mt-0 hidden md:block">Everyone who owes fees is listed. The fee of the next course year is asked for once that year starts. Use Send in a row for one trainee, or choose a session and a trade for bulk. Nothing is sent by itself. A message from your own app is not recorded here.</p>
     <div v-if="error" v-reveal><Message severity="error" :closable="false">{{ error }}</Message></div>
     <Message v-if="!loading && !loadError && missing.length" class="mb-2" severity="warn" :closable="false">Not set up yet: {{ missing.map(way => `College ${way.label}`).join(', ') }}. The Principal adds {{ missing.length === 1 ? 'it' : 'them' }} in Send message → Settings.</Message>
     <div v-if="sent !== null" v-reveal><Message class="mb-2" severity="success" :closable="false">{{ sent }}</Message></div>
@@ -169,7 +169,7 @@ watch(visible, open => {
     </div>
     <LoadError v-if="loadError" :message="loadError" @retry="load" />
     <DataTable v-else :value="shown" :loading="loading" data-key="id" scroll-height="50vh" :paginator="false">
-      <template #empty>{{ rows.length ? 'No trainee of this session and trade owes fees.' : 'No trainee owes fees.' }}</template>
+      <template #empty>{{ rows.length ? 'No trainee of this session and trade owes fees.' : 'No trainee owes fees now.' }}</template>
       <Column header="Trainee" style="min-width: 10rem">
         <template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.batch_code }}</small><small v-if="!['ACTIVE', 'PROVISIONAL'].includes(data.enrollment_status)" class="block text-color-secondary">Enrollment: {{ codeLabel(data.enrollment_status) }}</small></template>
       </Column>
@@ -182,7 +182,7 @@ watch(visible, open => {
       <Column header="Contact">
         <template #body="{ data }"><div>{{ data.email || 'No email on record' }}</div><small class="text-color-secondary">{{ data.mobile_number }}</small></template>
       </Column>
-      <Column header="Fee due"><template #body="{ data }">{{ rupee(data.balance) }}</template></Column>
+      <Column header="Fee due now"><template #body="{ data }"><div>{{ rupee(data.balance) }}</div><small v-if="data.total_balance !== data.balance" class="text-color-secondary">Whole course balance: {{ rupee(data.total_balance) }}</small></template></Column>
       <Column header="Due date"><template #body="{ data }"><span class="white-space-nowrap">{{ formatIst(data.next_due_date) || '—' }}</span></template></Column>
       <Column header="Last payment"><template #body="{ data }"><span class="white-space-nowrap">{{ formatIst(data.last_payment_on) || '—' }}</span></template></Column>
     </DataTable>

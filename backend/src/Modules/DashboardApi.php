@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../Core/bootstrap.php';
+require_once __DIR__ . '/Fees/FeeReminders.php';
 
 final class DashboardApi extends ApiModule
 {
@@ -139,6 +140,8 @@ final class DashboardApi extends ApiModule
                 'total_outstanding' => 0, 'total_debit_balance' => 0, 'total_credit_balance' => 0
             ]);
 
+            $fees['later_year_fee'] = FeeReminders::laterYearFee($pdo, $instituteId);
+
             // --- Fee Collections (last 30 days) ---
             $collections = $pdo->prepare(
                 "SELECT
@@ -159,10 +162,13 @@ final class DashboardApi extends ApiModule
             $pendingRefunds->execute([$instituteId]);
             $pendingReversals = $pdo->prepare("SELECT COUNT(*) FROM fee_payment_reversals WHERE institute_id = ? AND status = 'PENDING'");
             $pendingReversals->execute([$instituteId]);
+            $pendingAdjustments = $pdo->prepare("SELECT COUNT(*) FROM student_fee_charge_adjustments WHERE institute_id = ? AND status = 'PENDING'");
+            $pendingAdjustments->execute([$instituteId]);
             $pendingWorkflow = [
                 'waivers' => (int) $pendingWaivers->fetchColumn(),
                 'refunds' => (int) $pendingRefunds->fetchColumn(),
                 'reversals' => (int) $pendingReversals->fetchColumn(),
+                'adjustments' => (int) $pendingAdjustments->fetchColumn(),
             ];
 
             // --- Cash Drawer Status ---

@@ -39,3 +39,7 @@ export function isoDate(value) {
   if (!(value instanceof Date) || Number.isNaN(value.getTime())) return ''
   return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
 }
+
+/** The notice for the staff while a waiver of a fee account waits: a fee that is already paid cannot be waived. */
+export const waiverWaiting = account => Number(account?.pending_waiver) > 0
+  ? `Waiver of ${rupee(account.pending_waiver)} waits for the Principal. It should be decided before the full fee is taken.` : ''

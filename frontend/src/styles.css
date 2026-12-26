@@ -62,6 +62,11 @@ textarea {
   }
 }
 
+/* The fixed Actions column has an edge, so a column half under it reads as scrolled, not as cut off. */
+.p-datatable .p-datatable-frozen-column {
+  border-inline-start: 1px solid var(--p-datatable-body-cell-border-color);
+}
+
 /* On phones and tablets a fixed Actions column covers most of the table, so there it scrolls with the other columns. */
 @media (max-width: 991px) {
   .p-datatable .p-datatable-frozen-column {

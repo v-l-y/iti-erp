@@ -115,8 +115,9 @@ The permission-policy suite also creates then removes its second institute, and 
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/certificate` | Create NOT_ISSUED certificate record |
 | POST | `/api/institutes/<id>/enrollments/<enrollment-id>/certificate/issue` | Issue certificate after passing eligibility check |
 | GET | `/api/institutes/<id>/certificate-records` | Read institute-scoped CTS certificate register |
-| GET/POST | `/api/institutes/<id>/fee-heads` | Read/create fee heads |
-| GET/POST | `/api/institutes/<id>/fee-structures` | Read/create trade-specific fee structure drafts |
+| GET/POST | `/api/institutes/<id>/fee-heads` | Read/create the institute's additional fee heads |
+| GET/POST | `/api/institutes/<id>/fee-structures` | Read/create fee structure drafts of a trade and session |
+| GET | `/api/institutes/<id>/fee-global` | Read the fee DGT sets by trade category and session |
 | POST | `/api/institutes/<id>/fee-structures/<structure-id>/activate` | Activate a structure and retire its current active version |
 | GET | `/api/institutes/<id>/fee-accounts` | Read account/ledger balances |
 | GET | `/api/institutes/<id>/fee-accounts/<account-id>` | Read account summary, charges, payments, receipts, ledger and due-date history |
@@ -138,13 +139,14 @@ The permission-policy suite also creates then removes its second institute, and 
 | GET | `/api/institutes/<id>/message-types/trainees` | List the trainees whose enrollment is running |
 | POST | `/api/institutes/<id>/message-types/send` | Queue a message by `channel` (`EMAIL`, `SMS`, `WHATSAPP`) for one `enrollment_id`, or one `academic_session_id` and `cts_trade_id` (the group also needs `messages.bulk`): `type_id` with its `blanks`, or by email a free `subject` and `message` |
 | GET | `/api/institutes/<id>/message-history` | Messages with their state, for `date_from` to `date_to` (default: the last 30 days) and optionally one `group` (`REMINDER`, `CUSTOM`, `ACCOUNT`): reminders (`fees.manage`), notices and other messages (`admission.manage`), account emails (`users.manage`) |
-| GET | `/api/institutes/<id>/fee-reminders` | List everyone who owes fees with their reminder state |
+| GET | `/api/institutes/<id>/fee-reminders` | List everyone who owes fees now with their reminder state; `balance` leaves out a course year that has not started, `total_balance` has it |
 | POST | `/api/institutes/<id>/fee-reminders/send` | Queue the reminder by `channel` (`EMAIL`, `SMS`, `WHATSAPP`) for every trainee whose state for it is `READY`, out of one `academic_session_id` and `cts_trade_id` (both required), or only that of `account_id` |
 | GET | `/api/institutes/<id>/cash-drawers` | Read drawer history |
 | GET | `/api/institutes/<id>/cash-drawer-movements` | Read institute cash inflows, outflows and manual adjustments with reasons |
 | POST | `/api/institutes/<id>/cash-drawers/open` | Open a collector drawer |
 | POST | `/api/institutes/<id>/cash-drawers/close` | Reconcile and close drawer |
 | POST | `/api/institutes/<id>/cash-drawers/adjustments` | Post manual cash-in/cash-out movement |
+| GET, POST | `/api/institutes/<id>/fee-concessions`, `/<concession-id>/update` | Read the institute's fee concessions; add or change one (Principal) |
 | POST | `/api/institutes/<id>/fee-adjustments` | Request charge adjustment |
 | POST | `/api/institutes/<id>/fee-adjustments/<id>/decision` | Approve/reject adjustment and post ledger entry |
 | POST | `/api/institutes/<id>/fee-waivers` | Request waiver |
@@ -217,6 +219,8 @@ $G trade create "Mechanic Diesel" "DGT/1006" 12 24 1006
 $G trade create "Data Entry Operator" "DGT/2015" 6 24 2015
 for id in 1 2 3; do $G trade entry $id 10TH SCIENCE_MATHEMATICS 14 - "Passed 10th class examination" "with Science and Mathematics or with vocational subject in same sector or its equivalent."; done
 $G trade entry 4 10TH ANY 14 - "Passed 10th class examination"
+for id in 1 2 3; do $G trade category $id ENGINEERING; done
+$G trade category 4 NON_ENGINEERING
 CAL="DGT CTS Training Calendar Session 2026, File No. DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 08.05.2026"
 EXT="DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 09.10.2026 (final extension of CTS 2026-27 admission closing date)"
 WHY="Final extension of the admission closing date (initially 08.08.2026, extended up to 22.09.2026 by orders of 12.08, 27.08, 01.09 and 15.09.2026) to 15.10.2026"

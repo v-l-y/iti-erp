@@ -135,7 +135,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `STUDENT_NOT_FOUND` | Trainee record not found |
 | `STUDENT_ADMISSION_EXISTS` | Trainee already has an active/pending admission |
 | `STUDENT_REUSE_REQUIRED` | Existing trainee must be selected explicitly |
-| `STUDENT_DETAILS_MISMATCH` | Submitted identity/profile does not match the stored trainee |
+| `STUDENT_DETAILS_MISMATCH` | Submitted identity/profile does not match the stored trainee; the message names the details that differ |
 | `SHARED_TRAINEE_PROFILE_LOCKED` | Trainee profile is linked to another institute/admission and locked |
 | `DUPLICATE_QUALIFICATION` | Same qualification level recorded twice |
 | `QUALIFICATION_ABOVE_HIGHEST` | Qualification record is above the declared highest level |
@@ -252,10 +252,20 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ADJUSTMENT_NOT_PENDING` | Adjustment is not pending |
 | `WAIVER_CONFLICT` | Waiver changed before the operation |
 | `WAIVER_NOT_PENDING` | Waiver is not pending |
+| `TRAINEE_NOT_LEFT` | The next year's fee is removed only for a withdrawn or cancelled enrollment |
+| `NO_FEE_TO_REMOVE` | The account has no fee of a course year that had not started |
+| `FEE_REMOVAL_ALREADY_REQUESTED` | A request to remove this trainee's next year fee is already waiting for the Principal |
+| `WAIVER_PENDING` | The account cannot be closed while a waiver is waiting |
+| `ADJUSTMENT_PENDING` | The account cannot be closed while a charge adjustment is waiting |
+| `CONCESSION_NOT_FOUND` | Concession was not found |
+| `CONCESSION_EXISTS` | The institute already has a concession with this name |
+| `CONCESSION_NOT_FOR_TRAINEE` | By the admission record, the trainee is not in the concession's group |
+| `CONCESSION_ALREADY_GIVEN` | The trainee already has a pending or approved waiver by this concession |
 | `WAIVER_VALIDATION_FAILED` | Waiver amount/allocation is invalid |
 | `REFUND_CONFLICT` | Refund changed before the operation |
 | `REFUND_CREDIT_EXCEEDED` | Refund exceeds verified refundable credit |
 | `REFUND_CREDIT_CHANGED` | Refundable credit changed before payout |
+| `REFUND_REFERENCE_REQUIRED` | A UPI or bank refund is paid only with its transaction number |
 | `REFUND_STATE_INVALID` | Refund state is not valid for the action |
 | `REFUND_NOT_CANCELLABLE` | Refund is not pending or approved, so it cannot be cancelled |
 | `REVERSAL_CONFLICT` | Reversal changed before the operation |

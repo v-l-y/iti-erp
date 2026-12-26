@@ -97,6 +97,10 @@ final class AdmissionEligibility
         if ($intake['admission_start_date'] !== null && $admittedOn < $intake['admission_start_date']) {
             ApiResponse::error('INVALID_ADMISSION_DATE', 'Admission date cannot precede the intake opening date.', 422);
         }
+        // Without an opening date this still stops a wrong year: no admission of a session is before its own year.
+        if ($admittedOn < $intake['dgt_session'] . '-01-01') {
+            ApiResponse::error('INVALID_ADMISSION_DATE', "Admission date cannot be before {$intake['dgt_session']}, the year of the batch's session.", 422);
+        }
         // DGT admission calendar: no admission after the notified last date. Extensions are
         // recorded by amending the intake dates (with the order reference), not per trainee.
         if ($admittedOn > $intake['admission_end_date']) {
