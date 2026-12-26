@@ -254,6 +254,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `WAIVER_NOT_PENDING` | Waiver is not pending |
 | `TRAINEE_NOT_LEFT` | The next year's fee is removed only for a withdrawn or cancelled enrollment |
 | `NO_FEE_TO_REMOVE` | The account has no fee of a course year that had not started |
+| `FEE_REMOVAL_ALREADY_REQUESTED` | A request to remove this trainee's next year fee is already waiting for the Principal |
 | `WAIVER_PENDING` | The account cannot be closed while a waiver is waiting |
 | `CONCESSION_NOT_FOUND` | Concession was not found |
 | `CONCESSION_EXISTS` | The institute already has a concession with this name |

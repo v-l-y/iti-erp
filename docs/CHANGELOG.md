@@ -19,7 +19,9 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - No concession is set beforehand: DGT's fee letter of 2022, its Affiliation Norms 2025 and the Bihar orders read name none for private ITIs. Concessions found are for government institutes (such as DGT's order of 16 February 2023 for women in NSTIs). The default is the training fee, because the CBT fee goes to NIMI and the practical fee to the State.
 - **A trainee who leaves:** the fee of a course year that had not started on the leaving date can be removed by the Principal, with a reason and password (Fees → Student accounts & charges → Remove next year fee). Money already paid for it becomes credit for a normal refund, and a waiting waiver is rejected. Nothing is removed by itself. No DGT or Bihar order was found on this; it is the ERP's own rule.
 - **Reports and refunds:** the Overview and the Fee Report show the fee due now apart from the fee of a course year that has not started (the reminder's rule). A UPI or bank refund is paid only with its transaction number. The printed fee statement no longer shows an internal number. An account that owes only a later course year is not counted as overdue, and the statement and the student portal show the due-now part. The receipt prints in the same A4 layout as the report, statement and fee structure.
-- **Database:** migrations 0016 to 0022.
+- **Request by staff:** staff with daily fee duties can request the same removal; it waits in Charge adjustments, and the fee stays until the Principal approves it. The Overview counts pending adjustments.
+- **Fee screens:** the status stands early in every fee list, the statement and portal lead with the fee due now, and the Fee Report counts charge adjustments.
+- **Database:** migrations 0016 to 0023.
 
 ## 25 December 2026 — Trainee search in the exam and certificate forms
 

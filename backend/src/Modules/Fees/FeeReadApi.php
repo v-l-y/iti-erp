@@ -17,7 +17,8 @@ final class FeeReadApi extends ApiModule
             'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,
                     st.full_name,st.mobile_number,ad.application_number,ad.state_registration_number,b.batch_code,COALESCE(lb.balance,0) AS balance,
                     COALESCE((SELECT SUM(w.amount) FROM fee_waivers w WHERE w.institute_id=a.institute_id AND w.student_fee_account_id=a.id AND w.status=\'PENDING\'),0) AS pending_waiver,
-                    ' . LeaverFee::COLUMN . ' AS not_started_fee',
+                    ' . LeaverFee::COLUMN . ' AS not_started_fee,
+                    EXISTS(SELECT 1 FROM student_fee_charge_adjustments r WHERE r.institute_id=a.institute_id AND r.student_fee_account_id=a.id AND r.not_started_fee=1 AND r.status=\'PENDING\') AS removal_requested',
             // The institute's ledger is totalled once per account and joined, so the cost does not depend on
             // the database choosing the right index for a per-row subquery (it can pick a full scan per account).
             'FROM student_fee_accounts a

@@ -1499,6 +1499,7 @@ CREATE TABLE student_fee_charge_adjustments (
     adjustment_number VARCHAR(60) NOT NULL,
     adjustment_type ENUM('DEBIT','CREDIT') NOT NULL,
     amount DECIMAL(12,2) NOT NULL,
+    not_started_fee TINYINT(1) NOT NULL DEFAULT 0,
     reason TEXT NOT NULL,
     decision_reason TEXT NULL,
     status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
