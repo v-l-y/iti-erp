@@ -1083,6 +1083,11 @@ async function testAdmissionReviewFixes() {
     };
     assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, { ...pwdReuseBody, student: { ...pwdReuseBody.student, email: null } }), 422,
       'A re-admission needs the details too');
+    const otherMother = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, { ...pwdReuseBody, student: { ...pwdReuseBody.student, mother_name: 'Other Name' } });
+    assertErrorCode(otherMother, 'STUDENT_DETAILS_MISMATCH', 'A re-admission with another detail is refused');
+    assert(/record: mother name\./.test(otherMother.data?.error?.message || ''), 'The refusal names the detail that differs');
+    const wrongYear = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, { ...pwdReuseBody, admitted_on: '2020-08-01' });
+    assertErrorCode(wrongYear, 'INVALID_ADMISSION_DATE', 'An admission date before the year of the session is refused');
     const pwdReused = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, pwdReuseBody);
     assertStatus(pwdReused, 201, 'Returning trainee can complete the awaited details while being re-admitted');
     if (pwdReused.status === 201) {

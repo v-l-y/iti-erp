@@ -177,12 +177,28 @@ $splitOf = static function (int $amount, string $scope, ?int $year, array $pendi
 foreach ([
     ['A waiver on the training fee of the first year', $splitOf(500000, 'TRAINING', 1), ['T-CAT - Year 1' => 500000]],
     ['A waiver on the training fee is shared by both years', $splitOf(500000, 'TRAINING', null), ['T-CAT - Year 1' => 250000, 'T-CAT - Year 2' => 250000]],
+    ['An odd amount is shared in whole rupees', $splitOf(573300, 'TRAINING', null), ['T-CAT - Year 1' => 286700, 'T-CAT - Year 2' => 286600]],
     ['The whole fee of the second year can be waived', $splitOf(3051100, 'ALL', 2), ['T-CAT - Year 2' => 3009800, 'E-CAT - Year 2' => 41300]],
     ['What does not fit in the first year goes to the second year on approval', $splitOf(3100000, 'TRAINING', 1, [], true), ['T-CAT - Year 1' => 3009800, 'T-CAT - Year 2' => 90200]],
     ['A second request cannot count on fee that a waiting one takes', $splitOf(2000000, 'TRAINING', 1, [['amount' => '20000.00', 'charge_scope' => 'TRAINING', 'course_year' => 1]]), 'WAIVER_VALIDATION_FAILED'],
     ['A request that still fits beside a waiting one is taken', $splitOf(1009800, 'TRAINING', 1, [['amount' => '20000.00', 'charge_scope' => 'TRAINING', 'course_year' => 1]]), ['T-CAT - Year 1' => 1009800]],
     ['A waiver above the fee it covers is refused', $splitOf(3009801, 'TRAINING', 1), 'WAIVER_VALIDATION_FAILED'],
 ] as [$label, $got, $want]) $check($got === $want, $label, json_encode($got));
+// Once the first year is paid, the due date moves to the day the second year starts.
+$db->prepare("UPDATE batch_course_years SET planning_status = 'PLANNED', training_start_date = NULL, expected_end_date = NULL WHERE batch_id = ?")->execute([$batch]);
+$db->prepare('UPDATE academic_intakes i JOIN batches b ON b.academic_intake_id = i.id
+    SET i.training_start_date = DATE_SUB(?, INTERVAL 1 YEAR), i.training_period_end_date = ? WHERE b.id = ?')->execute([$day(100), $day(100), $batch]);
+$dueAfter = static fn(int $balance, ?string $requested, ?string $recorded): ?string => FeePosting::dueDateAfter($db, $institute, $account, $balance, $requested, $recorded);
+$check($dueAfter(3051101, null, $day(-5)) === $day(-5), 'The due date stays while some of the first year is unpaid');
+$check($dueAfter(3051100, null, $day(-5)) === $day(100), 'With the first year paid the due date moves to the start of the second year');
+$check($dueAfter(3051100, $day(10), null) === $day(100) && $dueAfter(3051100, null, null) === $day(100), 'So does a date given with the payment, or none');
+$check($dueAfter(3051100, null, $day(130)) === $day(130) && $dueAfter(0, null, $day(130)) === null, 'A later date stays, and a paid account has none');
+$moved = static fn(?string $from) => $db->prepare("INSERT INTO fee_due_updates (institute_id, student_fee_account_id, previous_due_date, next_due_date, change_source, updated_by) VALUES (?, ?, ?, ?, 'PAYMENT', ?)")
+    ->execute([$institute, $account, $from, $day(100), $user]);
+$moved($day(-5));
+$check($dueAfter(6102200, null, $day(100)) === $day(-5), 'A reversal that makes the first year due again brings the old date back');
+$moved(null);
+$check($dueAfter(6102200, null, $day(100)) === $day(0), 'Without an old date it is due from today');
 $percent = static fn(string $value, string $scope, ?int $year): int => FeePosting::percentAmount($db, $institute, $account, ['percent' => $value, 'charge_scope' => $scope, 'course_year' => $year]);
 $check($percent('10.00', 'TRAINING', 1) === 301000 && $percent('100.00', 'ALL', null) === 6102200, 'A percent is of the fee it covers, to the nearest rupee');
 $db->rollBack();

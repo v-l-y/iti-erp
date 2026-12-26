@@ -4,6 +4,8 @@ export const esc = value => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
 export const when = value => formatIst(value) || ''
+// The day of a payment or receipt: a back-dated one has no real clock time.
+export const dayOf = value => when(value).slice(0, 10)
 export const now = () => new Date().toISOString().slice(0, 19)
 
 /** One A4 page frame for every fee print (report, statement, receipt, fee structure): institute, title, who printed it and page numbers. */

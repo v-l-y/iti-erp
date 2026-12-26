@@ -653,8 +653,9 @@ export function validateApplication(values, references) {
       admittedOn &&
       (admittedOn > today ||
         (batch?.admission_start_date && admittedOn < batch.admission_start_date) ||
+        (batch?.dgt_session && admittedOn < `${batch.dgt_session}-01-01`) ||
         (batch?.admission_end_date && admittedOn > batch.admission_end_date))
-        ? 'Enter a date within the intake admission window and no later than today.'
+        ? 'Enter a date in the year of the batch’s session, within its admission window and no later than today.'
         : '',
     economically_weaker_section:
       values.economically_weaker_section === 'Yes' && values.category && values.category !== 'GENERAL'

@@ -41,7 +41,8 @@ final class FeeReminders
                               WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id AND ad.status = 'APPROVED'), 0)
                         + COALESCE((SELECT SUM(ra.allocated_amount) FROM fee_refund_allocations ra
                               JOIN fee_refunds rf ON rf.id = ra.fee_refund_id AND rf.institute_id = ra.institute_id AND rf.status = 'PAID'
-                              WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0))) AS amount
+                              WHERE ra.institute_id = c.institute_id AND ra.student_fee_charge_id = c.id), 0))) AS amount,
+                    MIN(COALESCE(cy.training_start_date, DATE_ADD(ain.training_start_date, INTERVAL c.course_year - 1 YEAR))) AS starts_on
              FROM (SELECT id, institute_id, student_fee_account_id, amount,
                           ROW_NUMBER() OVER (PARTITION BY student_fee_account_id, source_structure_item_id ORDER BY id) AS course_year
                    FROM student_fee_charges WHERE institute_id = ?{$only} AND source_structure_item_id IS NOT NULL) c
@@ -68,6 +69,14 @@ final class FeeReminders
         );
         $query->execute([...$scope, DateValue::todayIst(), ...$scope]);
         return (string) $query->fetchColumn();
+    }
+
+    /** The day the training of the account's next course year with a fee starts, or null. */
+    public static function nextYearStart(PDO $db, int $instituteId, int $accountId): ?string
+    {
+        $query = $db->prepare(self::notStartedSql(' AND student_fee_account_id = ?'));
+        $query->execute([$instituteId, $accountId, DateValue::todayIst()]);
+        return ($query->fetch() ?: [])['starts_on'] ?? null;
     }
 
     /**

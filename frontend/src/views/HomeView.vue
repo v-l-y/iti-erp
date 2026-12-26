@@ -91,6 +91,7 @@ const metricCards = computed(() => {
   if (d.pending_workflows) {
     cards.push({ label: 'Pending Waivers', value: formatNumber(d.pending_workflows.waivers), icon: 'pi pi-file-edit', color: 'warn', link: '/fees?tab=waivers' })
     cards.push({ label: 'Pending Refunds', value: formatNumber(d.pending_workflows.refunds), icon: 'pi pi-undo', color: 'warn', link: '/fees?tab=refunds' })
+    cards.push({ label: 'Pending Reversals', value: formatNumber(d.pending_workflows.reversals), icon: 'pi pi-replay', color: 'warn', link: '/fees?tab=reversals' })
     cards.push({ label: 'Pending Adjustments', value: formatNumber(d.pending_workflows.adjustments), icon: 'pi pi-sliders-h', color: 'warn', link: '/fees?tab=adjustments' })
   }
   if (d.cash_drawers) {

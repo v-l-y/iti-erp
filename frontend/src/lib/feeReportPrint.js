@@ -2,7 +2,7 @@ import { codeLabel, sessionLabel } from './labels'
 import { CATEGORY_LABELS, sessionTable } from './feeSessionTable'
 import { rupee } from './datetime'
 import { formatDetail } from './recordText'
-import { details, esc, now, openPrintTab, page, when } from './printPage'
+import { dayOf, details, esc, now, openPrintTab, page, when } from './printPage'
 
 const paise = value => Math.round(Number(value ?? 0) * 100)
 const sum = (rows, key) => rows.reduce((total, row) => total + paise(row[key]), 0) / 100
@@ -67,7 +67,7 @@ export function feeReportHtml(d, institute, printedBy, loadedAt = now()) {
 }
 
 function receiptColumns(rows) {
-  return [['Receipt', row => `${esc(row.receipt_number)}${row.status === 'VOID' ? ' <b>VOID</b>' : ''}`, '', 'Total without VOID'], plain('Book no.', 'receipt_book_number'), ['Date', row => esc(when(row.issued_at))],
+  return [['Receipt', row => `${esc(row.receipt_number)}${row.status === 'VOID' ? ' <b>VOID</b>' : ''}`, '', 'Total without VOID'], plain('Book no.', 'receipt_book_number'), ['Date', row => esc(dayOf(row.issued_at))],
     ['Trainee', row => esc(row.full_name)], plain('Method', 'payment_method'), ['Amount', row => esc(rupee(row.received_amount)), 'n', rupee(sum(rows.filter(row => row.status !== 'VOID'), 'received_amount'))]]
 }
 
@@ -80,12 +80,12 @@ export function feeStatementHtml(d, institute, printedBy) {
   return page('Fee Statement', `Fee account: ${codeLabel(account.account_status)}`, institute, printedBy, `
   ${details([['Trainee', account.full_name], ['Application number', account.application_number], ['Trade', account.trade_name], ['Batch', account.batch_code],
     ['Mobile', account.mobile_number], ['Next due date', day(account.next_due_date) || 'Not set']])}
-  <h2>Charges</h2>${table(charges, [['Date', row => esc(when(row.charged_at).slice(0, 10)), '', 'Total'], ['Fee head', row => esc(row.head_name)], money('Amount', 'amount', charges), money('Refunded', 'refunded_amount', charges)], { empty: 'No charge yet.' })}
-  <h2>Payments</h2>${table(payments, [['Date', row => esc(when(row.payment_date)), '', 'Total without reversed'],
+  <h2>Charges</h2>${table(charges, [['Date', row => esc(dayOf(row.charged_at)), '', 'Total'], ['Fee head', row => esc(row.head_name)], money('Amount', 'amount', charges), money('Refunded', 'refunded_amount', charges)], { empty: 'No charge yet.' })}
+  <h2>Payments</h2>${table(payments, [['Date', row => esc(dayOf(row.payment_date)), '', 'Total without reversed'],
     ['Receipt', row => `${esc(row.receipt_number || '-')}${row.receipt_book_number ? ` / book ${esc(row.receipt_book_number)}` : ''}${row.status === 'POSTED' ? '' : ' <b>VOID</b>'}`],
     plain('Method', 'payment_method'), plain('Reference', 'reference_number'), ['Amount', row => esc(rupee(row.amount)), 'n', rupee(sum(counted, 'amount'))]],
   { empty: 'No payment yet.', rowClass: row => row.status === 'POSTED' ? '' : 'void' })}
-  <h2>Waivers, adjustments, refunds and reversals</h2>${table(corrections, [['Date', row => esc(when(row.decided_at).slice(0, 10))], ['Type', row => esc(CORRECTION[row.entry_type])], plain('Number', 'entry_number'),
+  <h2>Waivers, adjustments, refunds and reversals</h2>${table(corrections, [['Date', row => esc(dayOf(row.decided_at))], ['Type', row => esc(CORRECTION[row.entry_type])], plain('Number', 'entry_number'),
     ['Reason', row => esc(row.reason)], money('Amount', 'amount')], { empty: 'None.' })}
   <h2>Balance</h2>${pairs([['Charges', rupee(sum(charges, 'amount'))], ['Payments', rupee(sum(counted, 'amount'))],
     ['Adjustments added', rupee(amountOf('DEBIT') / 100)], ['Adjustments reduced', rupee(amountOf('CREDIT') / 100)], ['Refunds paid', rupee(amountOf('REFUND') / 100)], ['Waivers', rupee(amountOf('WAIVER') / 100)], ['Payments reversed', rupee(amountOf('REVERSAL') / 100)]])}

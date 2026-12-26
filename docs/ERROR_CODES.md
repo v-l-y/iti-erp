@@ -135,7 +135,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `STUDENT_NOT_FOUND` | Trainee record not found |
 | `STUDENT_ADMISSION_EXISTS` | Trainee already has an active/pending admission |
 | `STUDENT_REUSE_REQUIRED` | Existing trainee must be selected explicitly |
-| `STUDENT_DETAILS_MISMATCH` | Submitted identity/profile does not match the stored trainee |
+| `STUDENT_DETAILS_MISMATCH` | Submitted identity/profile does not match the stored trainee; the message names the details that differ |
 | `SHARED_TRAINEE_PROFILE_LOCKED` | Trainee profile is linked to another institute/admission and locked |
 | `DUPLICATE_QUALIFICATION` | Same qualification level recorded twice |
 | `QUALIFICATION_ABOVE_HIGHEST` | Qualification record is above the declared highest level |

@@ -1,6 +1,6 @@
 import { rupee } from './datetime'
 import { codeLabel } from './labels'
-import { details, esc, openPrintTab, page, when } from './printPage'
+import { dayOf, details, esc, openPrintTab, page } from './printPage'
 
 /**
  * Printable fee receipt. The ERP receipt number is authoritative; the printed receipt-book number is an optional
@@ -11,7 +11,7 @@ export function feeReceiptHtml(r, institute, printedBy) {
   const amount = r.received_amount ?? r.amount
   return page(isVoid ? 'Fee Receipt (VOID)' : 'Fee Receipt', '', institute, printedBy, `
   ${isVoid ? `<div class="void-mark">VOID. This receipt is cancelled.${r.void_reason ? ` Reason: ${esc(r.void_reason)}` : ''}</div>` : ''}
-  ${details([['Receipt number', r.receipt_number], ['Receipt book no.', r.receipt_book_number], ['Payment number', r.payment_number], ['Date', when(r.issued_at || r.payment_date)],
+  ${details([['Receipt number', r.receipt_number], ['Receipt book no.', r.receipt_book_number], ['Payment number', r.payment_number], ['Date', dayOf(r.issued_at || r.payment_date)],
     ['Trainee', r.full_name], ['Application number', r.application_number], ['Trade', r.trade_name], ['Issued by', r.issued_by],
     ['Payment method', codeLabel(r.payment_method)], ['Payment reference', r.payment_reference || r.reference_number]])}
   ${r.fee_items?.length ? `<h2>Fee received</h2><table><thead><tr><th>Fee head</th><th class="n">Amount</th></tr></thead><tbody>${r.fee_items.map(item =>

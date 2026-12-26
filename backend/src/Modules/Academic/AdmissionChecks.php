@@ -76,26 +76,33 @@ final class AdmissionChecks
      */
     public static function traineeDetailsMatch(array $submitted, array $stored, array $uidLookupHashes = []): bool
     {
+        return self::differentTraineeDetails($submitted, $stored, $uidLookupHashes) === [];
+    }
+
+    /** @return list<string> the submitted fields whose value is not the stored one */
+    public static function differentTraineeDetails(array $submitted, array $stored, array $uidLookupHashes = []): array
+    {
+        $different = [];
         foreach ($submitted as $field => $value) {
             // The Aadhaar ciphertext differs on every encryption; its keyed hash is compared instead.
             if ($field === 'uid_cipher') continue;
             if ($field === 'bank_account_cipher') {
-                if (!BankAccountVault::same($value, $stored[$field] ?? null)) return false;
+                if (!BankAccountVault::same($value, $stored[$field] ?? null)) $different[] = $field;
                 continue;
             }
             // Admission-level values carried with the student details (quota applied) are not trainee columns.
             if (!array_key_exists($field, $stored)) continue;
             // The stored hash may be from an older key version than the submitted (current) one.
             if ($field === 'uid_hash' && $uidLookupHashes !== []) {
-                if (!in_array((string) ($stored['uid_hash'] ?? ''), $uidLookupHashes, true)) return false;
+                if (!in_array((string) ($stored['uid_hash'] ?? ''), $uidLookupHashes, true)) $different[] = $field;
                 continue;
             }
             if (is_bool($value) ? (int) $value !== (int) $stored[$field]
                 : (string) ($value ?? '') !== (string) ($stored[$field] ?? '')) {
-                return false;
+                $different[] = $field;
             }
         }
-        return true;
+        return $different;
     }
 
     public function lockAdmissionBatch(int $instituteId, int $batchId): array

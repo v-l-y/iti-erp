@@ -169,8 +169,8 @@ const metrics = computed(() => data.value ? [
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Open</span><span class="text-xl font-bold">{{ formatNumber(data.cash_drawers?.open_drawers) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Closed</span><span class="text-xl font-bold">{{ formatNumber(data.cash_drawers?.closed_drawers) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Opening Total (open drawers)</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_opening) }}</span></div>
-                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Expected Closing</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_expected_closing) }}</span></div>
-                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Counted Closing</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Expected Closing (closed drawers)</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_expected_closing) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Counted Closing (closed drawers)</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Difference</span><span class="text-xl font-bold" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'text-green-500' : 'text-red-500'">{{ rupee(data.cash_drawers?.total_difference) }}</span></div>
                 </div>
               </template>
@@ -433,19 +433,19 @@ const metrics = computed(() => data.value ? [
             <div class="col-12 sm:col-6 xl:col-4">
               <div class="p-3 surface-50 border-round border-top-3 border-primary text-center">
                 <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_opening) }}</div>
-                <div class="text-color-secondary text-sm">Total Opening</div>
+                <div class="text-color-secondary text-sm">Opening Total (open drawers)</div>
               </div>
             </div>
             <div class="col-12 sm:col-6 xl:col-4">
               <div class="p-3 surface-50 border-round border-top-3 border-primary text-center">
                 <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_expected_closing) }}</div>
-                <div class="text-color-secondary text-sm">Expected Closing</div>
+                <div class="text-color-secondary text-sm">Expected Closing (closed drawers)</div>
               </div>
             </div>
             <div class="col-12 sm:col-6 xl:col-4">
               <div class="p-3 surface-50 border-round border-top-3 border-primary text-center">
                 <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</div>
-                <div class="text-color-secondary text-sm">Counted Closing</div>
+                <div class="text-color-secondary text-sm">Counted Closing (closed drawers)</div>
               </div>
             </div>
             <div class="col-12 sm:col-6 xl:col-4">
