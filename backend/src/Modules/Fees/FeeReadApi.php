@@ -539,6 +539,17 @@ final class FeeReadApi extends ApiModule
         $reversals->execute([$instituteId]);
         $reversalsData = $reversals->fetch(PDO::FETCH_ASSOC);
 
+        // --- Charge Adjustments Summary: the amount is what they added to (or took off) the charges ---
+        $adjustments = $pdo->prepare(
+            "SELECT COUNT(*) AS total, SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
+                    SUM(CASE WHEN status = 'APPROVED' THEN 1 ELSE 0 END) AS approved,
+                    SUM(CASE WHEN status = 'REJECTED' THEN 1 ELSE 0 END) AS rejected,
+                    COALESCE(SUM(CASE WHEN status <> 'APPROVED' THEN 0 WHEN adjustment_type = 'DEBIT' THEN amount ELSE -amount END), 0) AS net_amount
+             FROM student_fee_charge_adjustments WHERE institute_id = ?"
+        );
+        $adjustments->execute([$instituteId]);
+        $adjustmentsData = $adjustments->fetch(PDO::FETCH_ASSOC);
+
         // --- Cash Drawer Summary ---
         $drawers = $pdo->prepare(
             "SELECT
@@ -617,6 +628,7 @@ final class FeeReadApi extends ApiModule
             'waivers' => $waiversData,
             'refunds' => $refundsData,
             'reversals' => $reversalsData,
+            'adjustments' => $adjustmentsData,
             'cash_drawers' => $drawersData,
             'fee_heads' => $headData,
             'recent_receipts' => $recentData,

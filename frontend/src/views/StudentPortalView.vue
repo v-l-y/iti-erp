@@ -58,9 +58,11 @@ let tabRequestVersion = 0
 // The backend returns one row per enrollment, including enrollments that have no fee account yet.
 const feeAccountRows = computed(() => feeAccounts.value.filter(account => account.fee_account_id !== null && account.fee_account_id !== undefined))
 const feeAccountsWithoutRecords = computed(() => feeAccounts.value.filter(account => account.fee_account_id === null || account.fee_account_id === undefined))
+// The fee of a course year that has not started is not asked for yet.
+const dueNow = account => Math.round((Number(account.balance || 0) - Number(account.later_year_fee || 0)) * 100) / 100
 const feeTotal = computed(() => {
   if (!feeAccountRows.value.length) return null
-  return feeAccountRows.value.reduce((sum, account) => sum + Number(account.balance || 0), 0)
+  return feeAccountRows.value.reduce((sum, account) => sum + dueNow(account), 0)
 })
 // Sections that fail for the same reason give one message.
 const dashboardErrors = computed(() => [...new Set(Object.entries(tabErrors.value)
@@ -213,7 +215,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                 <div class="flex align-items-center gap-3">
                   <i class="pi pi-wallet text-3xl text-primary" aria-hidden="true"></i>
                   <div class="flex flex-column min-w-0 flex-1">
-                    <span class="text-color-secondary text-sm">Fee Balance</span>
+                    <span class="text-color-secondary text-sm">Fee Due Now</span>
                       <span v-if="tabErrors.fees" class="text-sm text-color-secondary">Could not be loaded</span>
                       <span v-else-if="feeTotal !== null" class="text-xl font-bold" :class="feeTotal > 0 ? 'text-red-500' : feeTotal < 0 ? 'text-green-500' : ''">
                         {{ feeTotal < 0 ? `Credit ${rupee(Math.abs(feeTotal))}` : rupee(feeTotal) }}
@@ -316,8 +318,8 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   <span>Fee account{{ account.structure_name ? ` · ${account.structure_name}` : '' }}</span>
                   <Tag :value="codeLabel(account.account_status)" :severity="statusSeverity(account.account_status)" />
                 </div>
-                <span :class="Number(account.balance) > 0 ? 'text-red-500' : 'text-green-500'">
-                  {{ Number(account.balance) === 0 ? 'Settled' : `${Number(account.balance) > 0 ? 'Outstanding' : 'Credit'}: ${rupee(Math.abs(Number(account.balance)))}` }}
+                <span :class="dueNow(account) > 0 ? 'text-red-500' : 'text-green-500'">
+                  {{ Number(account.balance) === 0 ? 'Settled' : dueNow(account) === 0 ? 'Nothing due now' : `${dueNow(account) > 0 ? 'Fee due now' : 'Credit'}: ${rupee(Math.abs(dueNow(account)))}` }}
                 </span>
               </div>
             </template>
@@ -337,7 +339,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                 </Column>
               </DataTable>
               <p v-if="Number(account.later_year_fee) > 0" class="mt-3 mb-0">
-                Due now: <strong>{{ rupee(account.balance - account.later_year_fee) }}</strong>. Later course year, not due yet: {{ rupee(account.later_year_fee) }}.
+                Later course year, not due yet: {{ rupee(account.later_year_fee) }}. Whole course balance: {{ rupee(account.balance) }}.
               </p>
               <div v-if="account.next_due_date" class="mt-3 pt-3 border-top-1 surface-border text-color-secondary flex align-items-center gap-2">
                 <i class="pi pi-calendar" aria-hidden="true"></i> Next Due: {{ formatDate(account.next_due_date) }}

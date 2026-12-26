@@ -400,8 +400,14 @@ const metrics = computed(() => data.value ? [
           <Card class="h-full">
             <template #title>Adjustments</template>
             <template #content>
-              <p class="mt-0 text-color-secondary">View adjustment requests in Fee Management.</p>
-              <Button :label="`${manageWord} adjustments`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/fees?tab=adjustments')" />
+              <div class="flex flex-column gap-2">
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.adjustments?.total) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-500"><span>Pending Review</span><strong>{{ formatNumber(data.adjustments?.pending) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-500"><span>Approved</span><strong>{{ formatNumber(data.adjustments?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.adjustments?.rejected) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Net Change in Charges</span><strong>{{ rupee(data.adjustments?.net_amount) }}</strong></div>
+              </div>
+              <Button :label="`${manageWord} adjustments`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=adjustments')" />
             </template>
           </Card>
         </div>

@@ -86,6 +86,7 @@ const columns = computed(() => {
   const keys = Object.keys(row).filter(key => !hidden.has(key) && !key.endsWith('_id') && !(key.endsWith('_by') && named(key)))
   return keys.filter((key, index) => index < 7 || key === 'status' || key.endsWith('_status'))
 })
+const counted = count => `${count} record${count === 1 ? '' : 's'}`
 const searchText = ref('')
 const firstRow = ref(0)
 watch([searchText, section, () => session.activeInstitute?.id], () => { firstRow.value = 0 })
@@ -811,7 +812,7 @@ async function submitActionDueDate() {
             </template>
           </DataTable>
           <div v-if="!listError && !$slots[section.id]" class="flex justify-content-between gap-2 text-xs text-color-secondary">
-            <span>{{ loading ? '\u00a0' : serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : `${totalRecords} records`) : (filteredRecords.length === records.length ? `${records.length} records` : `${filteredRecords.length} of ${records.length} records`) }}</span>
+            <span>{{ loading ? '\u00a0' : serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : counted(totalRecords)) : (filteredRecords.length === records.length ? counted(records.length) : `${filteredRecords.length} of ${records.length} records`) }}</span>
             <span v-if="previewMode || !endpoint">Local preview: changes are not saved</span>
           </div>
           <Menu ref="actionMenu" :model="actionMenuItems" popup />

@@ -14,7 +14,7 @@ export function page(title, subtitle, institute, printedBy, body) {
   .head{border-bottom:2px solid #111;padding-bottom:6px;margin-bottom:8px}h1{font-size:14pt;margin:0}.head strong{font-size:11pt}.head small{display:block;color:#444}
   h2{font-size:10.5pt;margin:12px 0 4px;break-after:avoid}p{margin:4px 0}
   table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:3px 5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eee;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow-wrap:normal}
-  .n{text-align:right;white-space:nowrap}thead{display:table-header-group}tr{break-inside:avoid}.total td{font-weight:700;border-top:2px solid #111}.small{font-size:7.5pt}.small th,.small td{padding:2px 3px}
+  .n{text-align:right;white-space:nowrap}thead{display:table-header-group}tr{break-inside:avoid}.keep{break-inside:avoid}.total td{font-weight:700;border-top:2px solid #111}.small{font-size:7.5pt}.small th,.small td{padding:2px 3px}
   .label{width:20%}.value{width:30%}.amount{font-size:12pt;font-weight:700;margin-top:8px}.amount small{display:block;font-size:9pt;font-weight:400}
   .void-mark{border:2px solid #b91c1c;color:#b91c1c;font-weight:700;padding:5px 8px;margin:8px 0}
   .void td{color:#777}.void b{color:#b91c1c}.sign{margin-top:16mm;display:flex;justify-content:space-between;break-inside:avoid}.sign div{border-top:1px solid #111;padding-top:3px;min-width:45mm;text-align:center}
