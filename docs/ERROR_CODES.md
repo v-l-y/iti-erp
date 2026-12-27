@@ -120,6 +120,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SEAT_CAPACITY_REACHED` | All seats for the batch are occupied; trainees who left after the closing date still count |
 | `APPROVED_ELIGIBILITY_LOCKED` | No longer returned (17 December 2026): an approved qualification can be corrected through Edit while the admission is editable; the trade-entry checks run again |
 | `ADMISSION_DATE_FEE_STRUCTURE_MISMATCH` | The new admission date falls under another fee structure than the opened fee account |
+| `ADMISSION_DATE_FEE_DATES_MISMATCH` | The new admission date would leave a recorded payment or next due date earlier than the earliest allowed fee date |
 | `ENROLLMENT_ENDED` | The enrollment is withdrawn or cancelled; no edit or DET / SIDH stage |
 | `TRADE_ENTRY_RULES_MISSING` | Trade entry rules are not recorded |
 | `TRADE_QUALIFICATION_NOT_MET` | Qualification level is below the trade requirement |
@@ -168,6 +169,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ENROLLMENT_NOT_FOUND` | Enrollment not found |
 | `ENROLLMENT_ALREADY_ENDED` | Only a provisional or active enrollment can be completed, withdrawn or cancelled |
 | `ENROLLMENT_NOT_CONFIRMED` | A provisional enrollment cannot be completed until SIDH verification and the official PRN confirm it |
+| `ENROLLMENT_REOPEN_CONFLICT` | A result correction would reopen a completed enrollment while the trainee already has another provisional or active enrollment; no changes were saved |
 | `ENROLLMENT_TRANSITION_CONFLICT` | Enrollment changed before the status save |
 
 ## Examination and certificate

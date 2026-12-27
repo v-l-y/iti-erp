@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiLogin, apiMutate, apiPost } from '../lib/api'
 import { refreshSession } from '../lib/session'
@@ -48,7 +48,8 @@ function clearLinkHash() {
 }
 
 // Switching form mode starts clean: stale messages, confirmation and password never carry across forms.
-function setMode(next) {
+// The button that switched is gone with the old form, so focus moves to the first field of the new one.
+async function setMode(next) {
   mode.value = next
   errorMessage.value = ''
   successMessage.value = ''
@@ -59,6 +60,11 @@ function setMode(next) {
     token.value = ''
     clearLinkHash()
   }
+  await nextTick()
+  const firstField = { login: 'auth-identifier', forgot: 'forgot-identifier', invite: 'invite-token', reset: 'invite-token', temporary: 'temporary-new-password' }[mode.value]
+  const field = document.getElementById(firstField)
+  if (field) field.focus()
+  else document.getElementById('auth-title')?.focus()
 }
 
 async function submit() {
@@ -116,13 +122,14 @@ async function submit() {
       </div>
       <div class="flex flex-column gap-3" style="max-width: 34rem;">
         <Tag value="Multi-Institute ERP" severity="contrast" class="align-self-start" />
-        <h1 class="m-0 text-5xl font-bold line-height-2">One workspace.<br />Every institute operation.</h1>
+        <p class="m-0 text-5xl font-bold line-height-2">One workspace.<br />Every institute operation.</p>
         <p class="m-0 text-lg line-height-3">Secure institute management, academic planning and fee operations, organized by role.</p>
       </div>
       <small>Bihar private ITI institutes</small>
     </section>
 
     <section class="col-12 lg:col-6 flex align-items-center justify-content-center p-3 md:p-6">
+      <h1 class="visually-hidden">Sign in to ITI ERP</h1>
       <Card class="w-full" style="max-width: 30rem;">
         <template #content>
           <div class="flex flex-column gap-3">
@@ -131,8 +138,8 @@ async function submit() {
               <strong class="text-xl">ITI ERP</strong>
             </div>
             <Tag value="Secure access" severity="info" class="align-self-start" />
-            <div>
-              <h2 id="auth-title" class="m-0 text-3xl font-bold">{{ title }}</h2>
+            <div aria-live="polite" aria-atomic="true">
+              <h2 id="auth-title" class="m-0 text-3xl font-bold" tabindex="-1">{{ title }}</h2>
               <p class="mt-2 mb-0 text-color-secondary">{{ description }}</p>
             </div>
 

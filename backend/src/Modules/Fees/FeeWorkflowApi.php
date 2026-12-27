@@ -483,8 +483,14 @@ final class FeeWorkflowApi extends ApiModule
             if(!$w||$w['status']!=='PENDING'||(int)$w['student_fee_account_id']!==$accountId){ $pdo->rollBack();ApiResponse::error('WAIVER_NOT_PENDING','Waiver was not found or is not pending.',409);}
             $waiveCents=Money::parseCents($w['amount']);
             if($decision==='APPROVED'){
-                // The server splits the waiver over every unpaid head it covers.
-                try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents,[],$w['charge_scope'],$w['course_year']===null?null:(int)$w['course_year'],true); }
+                // Earlier requests keep the part they reserved when they were accepted. Passing those still waiting
+                // makes approval order immaterial: a later request cannot consume the earlier request's fee first.
+                $earlier = $pdo->prepare(
+                    "SELECT amount, charge_scope, course_year FROM fee_waivers
+                     WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PENDING' AND id < ? ORDER BY id"
+                );
+                $earlier->execute([$instituteId, (int)$w['student_fee_account_id'], $waiverId]);
+                try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents,$earlier->fetchAll(),$w['charge_scope'],$w['course_year']===null?null:(int)$w['course_year'],true); }
                 catch(FeePostingException $error){ throw new DomainException($error->getMessage()); }
                 $pdo->prepare("UPDATE fee_waivers SET status='APPROVED',decision_reason=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$decisionReason,$session['user_id'],$waiverId,$instituteId]);
                 $insert=$pdo->prepare('INSERT INTO fee_waiver_allocations (institute_id,fee_waiver_id,student_fee_charge_id,student_fee_account_id,allocated_amount) VALUES (?,?,?,?,?)');

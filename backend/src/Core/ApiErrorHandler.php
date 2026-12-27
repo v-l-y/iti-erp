@@ -35,6 +35,23 @@ final class ApiErrorHandler
         return self::$requestId;
     }
 
+    /** @return array{status:int,code:string,message:string}|null stable safe responses for database-level failures */
+    public static function mappedDatabaseError(PDOException $error): ?array
+    {
+        $sqlState = (string) $error->getCode();
+        $driverCode = (int) ($error->errorInfo[1] ?? 0);
+        if (str_starts_with($sqlState, '08') || in_array($driverCode, [2002, 2003, 2006, 2013], true)) {
+            return ['status' => 503, 'code' => 'SERVICE_UNAVAILABLE', 'message' => 'The data service is temporarily unavailable.'];
+        }
+        if ($sqlState === '23000') {
+            return ['status' => 409, 'code' => 'DATA_CONFLICT', 'message' => 'The request conflicts with existing data.'];
+        }
+        if ($sqlState === '40001' || in_array($driverCode, [1205, 1213], true)) {
+            return ['status' => 409, 'code' => 'CONCURRENT_UPDATE', 'message' => 'Another operation changed this record at the same time. Refresh and try again.'];
+        }
+        return null;
+    }
+
     public static function respond(Throwable $error): never
     {
         $requestId = self::$requestId ?? 'unavailable';
@@ -51,21 +68,11 @@ final class ApiErrorHandler
             exit;
         }
 
-        if ($error instanceof PDOException) {
-            $sqlState = (string) $error->getCode();
-            $driverCode = (int) ($error->errorInfo[1] ?? 0);
-            if (str_starts_with($sqlState, '08') || in_array($driverCode, [2002, 2003, 2006, 2013], true)) {
-                ApiResponse::json([
-                    'error' => ['code' => 'SERVICE_UNAVAILABLE', 'message' => 'The data service is temporarily unavailable.'],
-                    'request_id' => $requestId,
-                ], 503);
-            }
-            if ($sqlState === '23000') {
-                ApiResponse::json([
-                    'error' => ['code' => 'DATA_CONFLICT', 'message' => 'The request conflicts with existing data.'],
-                    'request_id' => $requestId,
-                ], 409);
-            }
+        if ($error instanceof PDOException && ($mapped = self::mappedDatabaseError($error)) !== null) {
+            ApiResponse::json([
+                'error' => ['code' => $mapped['code'], 'message' => $mapped['message']],
+                'request_id' => $requestId,
+            ], $mapped['status']);
         }
 
         ApiResponse::json([

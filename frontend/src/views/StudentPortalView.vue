@@ -181,7 +181,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
         </template>
       </Card>
 
-      <SectionTabs :model-value="activeTab" @update:model-value="pickTab" :tabs="tabs" />
+      <SectionTabs :model-value="activeTab" @update:model-value="pickTab" :tabs="tabs" label="Student portal sections" />
 
       <LoadingState v-if="loading" />
       <LoadError v-else-if="activeTab !== 'dashboard' && tabErrors[activeTab]" :message="tabErrors[activeTab]" @retry="retryCurrent" />
@@ -217,7 +217,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   <div class="flex flex-column min-w-0 flex-1">
                     <span class="text-color-secondary text-sm">Fee Due Now</span>
                       <span v-if="tabErrors.fees" class="text-sm text-color-secondary">Could not be loaded</span>
-                      <span v-else-if="feeTotal !== null" class="text-xl font-bold" :class="feeTotal > 0 ? 'text-red-500' : feeTotal < 0 ? 'text-green-500' : ''">
+                      <span v-else-if="feeTotal !== null" class="text-xl font-bold" :class="feeTotal > 0 ? 'text-red-700' : feeTotal < 0 ? 'text-green-700' : ''">
                         {{ feeTotal < 0 ? `Credit ${rupee(Math.abs(feeTotal))}` : rupee(feeTotal) }}
                       </span>
                       <span v-else class="text-sm text-color-secondary">No fee account created yet</span>
@@ -257,7 +257,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
         </div>
 
         <Card v-if="canRead('payments')">
-          <template #title>Recent Activity</template>
+          <template #title><h2 class="m-0 text-xl font-medium">Recent Activity</h2></template>
           <template #content>
             <div v-if="tabErrors.payments" class="text-center text-color-secondary py-3">Could not be loaded</div>
             <div v-else-if="paymentHistory.length" class="flex flex-column gap-2">
@@ -278,7 +278,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
 
       <!-- Admission Tab -->
       <Card v-if="!loading && activeTab === 'admission' && !tabErrors.admission">
-        <template #title>Admission</template>
+        <template #title><h2 class="m-0 text-xl font-medium">Admission</h2></template>
         <template #content>
           <div v-if="admission" class="grid">
             <div v-for="item in [
@@ -315,10 +315,10 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
             <template #title>
               <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
                 <div class="flex align-items-center gap-2">
-                  <span>Fee account{{ account.structure_name ? ` · ${account.structure_name}` : '' }}</span>
+                  <h2 class="m-0 text-xl font-medium">Fee account{{ account.structure_name ? ` · ${account.structure_name}` : '' }}</h2>
                   <Tag :value="codeLabel(account.account_status)" :severity="statusSeverity(account.account_status)" />
                 </div>
-                <span :class="dueNow(account) > 0 ? 'text-red-500' : 'text-green-500'">
+                <span :class="dueNow(account) > 0 ? 'text-red-700' : 'text-green-700'">
                   {{ Number(account.balance) === 0 ? 'Settled' : dueNow(account) === 0 ? 'Nothing due now' : `${dueNow(account) > 0 ? 'Fee due now' : 'Credit'}: ${rupee(Math.abs(dueNow(account)))}` }}
                 </span>
               </div>
@@ -332,7 +332,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                 <Column header="Adjusted"><template #body="{ data }">{{ rupee(data.adjusted) }}</template></Column>
                 <Column header="Outstanding">
                   <template #body="{ data }">
-                    <span :class="chargeRemaining(data) > 0 ? 'text-red-500 font-semibold' : ''">
+                    <span :class="chargeRemaining(data) > 0 ? 'text-red-700 font-semibold' : ''">
                       {{ rupee(chargeRemaining(data)) }}
                     </span>
                   </template>
@@ -364,7 +364,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
             <template #title>
               <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
                 <div>
-                  <div>{{ attempt.batch_code }} - {{ attempt.trade_name }}</div>
+                  <h2 class="m-0 text-xl font-medium">{{ attempt.batch_code }} - {{ attempt.trade_name }}</h2>
                   <div class="text-color-secondary text-sm font-normal">Year {{ attempt.course_year }} · Attempt {{ attempt.attempt_number }} ({{ codeLabel(attempt.attempt_type) }})</div>
                 </div>
                 <Tag class="align-self-start" :value="codeLabel(attempt.result_status)" :severity="statusSeverity(attempt.result_status)" />
@@ -386,7 +386,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                 </div>
               </div>
               <div v-if="attempt.subjects?.length">
-                <h5 class="mt-0 mb-2 text-sm font-semibold">Subject Results</h5>
+                <h3 class="mt-0 mb-2 text-sm font-semibold">Subject Results</h3>
                 <DataTable :value="attempt.subjects">
                   <Column field="subject_name" header="Subject" />
                   <Column field="maximum_marks" header="Max Marks" />
@@ -406,7 +406,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
           <Card v-for="cert in certificates" :key="cert.id">
             <template #title>
               <div class="flex align-items-center justify-content-between gap-2">
-                <span>{{ cert.trade_name }} - {{ cert.batch_code }}</span>
+                <h2 class="m-0 text-xl font-medium">{{ cert.trade_name }} - {{ cert.batch_code }}</h2>
                 <Tag :value="codeLabel(cert.issue_status)" :severity="statusSeverity(cert.issue_status)" />
               </div>
             </template>
@@ -427,7 +427,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
 
       <!-- Payments Tab -->
       <Card v-if="!loading && activeTab === 'payments' && !tabErrors.payments">
-        <template #title>Payment History</template>
+        <template #title><h2 class="m-0 text-xl font-medium">Payment History</h2></template>
         <template #content>
           <DataTable v-if="paymentHistory.length" :value="paymentHistory">
             <Column field="receipt_number" header="Receipt Number" />

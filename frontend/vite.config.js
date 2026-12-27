@@ -2,7 +2,8 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
 const apiProxy = {
-  target: 'http://127.0.0.1:8080',
+  // Local review runs may use an isolated API port without editing this config.
+  target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:8080',
   changeOrigin: true,
   cookieDomainRewrite: { '127.0.0.1': '127.0.0.1' },
   configure: (proxy, _options) => {

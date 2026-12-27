@@ -33,7 +33,7 @@ final class MessageHistoryApi extends ApiModule
         if ($allowed('fees.manage')) $shown[] = "(o.institute_id = :fees AND o.kind LIKE 'FEE_REMINDER%')";
         if ($allowed('admission.manage')) $shown[] = "(o.institute_id = :custom AND o.kind LIKE 'CUSTOM%')";
         // An account email carries no institute; it belongs to the institutes its user is a member of.
-        if ($allowed('users.manage')) $shown[] = "(o.institute_id IS NULL AND o.user_id IN (SELECT m.user_id FROM user_institute_roles m WHERE m.institute_id = :accounts))";
+        if ($allowed('users.manage')) $shown[] = "(o.institute_id IS NULL AND o.user_id IN (SELECT m.user_id FROM user_institute_roles m WHERE m.institute_id = :accounts AND m.status = 'ACTIVE'))";
         $only = ['REMINDER' => "o.kind LIKE 'FEE_REMINDER%'", 'CUSTOM' => "o.kind LIKE 'CUSTOM%'", 'ACCOUNT' => 'o.institute_id IS NULL'][$group] ?? '1 = 1';
         $query = $this->db->prepare(
             'SELECT o.id, o.kind, o.message_title, o.message_text, o.recipient_name, COALESCE(o.recipient_mobile, o.recipient_email) AS recipient,

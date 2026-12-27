@@ -5,7 +5,9 @@
 The API suite covers the separated admission/enrollment flow: institute approval creates `PROVISIONAL`; direct SIDH verification before DET upload is refused; provisional exam recording and completion are refused; `DET_UPLOADED` with SRN leaves enrollment provisional; `SENT_BACK` requires DET/SIDH source; PRN activation sets `confirmed_at`/`confirmed_by`; and dashboard/admission-report counts remain separate. Rehearse migration separately on a copied legacy database before applying it to any real data.
 
 Local verification on fresh disposable databases:
+- **26 December 2026 (follow-up resolution run, PHP 8.3.33, MariaDB 10.4.32 and MySQL 8.0.43 on Windows):** API 787/787, authentication security 65/65, permission policy 245/245, student role 114/114, outbox worker 26/26, Playwright UI 57/57, academic concurrency 55/55, admission review DB checks 10/10, fee reminder rules all pass, session fee DB checks 40/40 on **both** MariaDB 10.4.32 and MySQL 8.0.43. Schema parity 1,680 definitions on MariaDB and 1,672 on MySQL 8 (fresh schema versus baseline plus migrations); migration 0024 rehearsal passed on both databases. The full API, security, DB, permission, student, outbox and UI suites passed on both supported databases. The UI suite was run against the production build. Live SIDH/DET, SMTP/SMS/WhatsApp providers, Apache/Hostinger deployment and production backup restore were not exercised.
 - **26 December 2026 (full review rerun, PHP 8.3, MariaDB 10.11):** API 734/734, authentication security 59/59, permission policy 232/232, student role 114/114, outbox worker 26/26, admission review DB checks 10/10, fee reminder rules all pass, session fee DB checks 40/40, UI 36/36.
+- **26 December 2026 (independent review rerun, PHP 8.3.33, MariaDB 10.4.32 on Windows):** API 742/742, authentication security 65/65, permission policy 245/245, student role 114/114, outbox worker 26/26, UI 36/36, admission review DB checks 10/10, fee reminder rules 23/23, session fee DB checks 40/40, schema parity 1680 definitions, Aadhaar vault 31/31, environment guard 21/21, admission client 144/144, production frontend build passed. A separate browser check confirmed the five repaired filter comboboxes expose their accessible names and the replacement status colours exceed 4.5:1 on white. The MySQL 8.0 CI matrix and live external integrations were not run locally.
 - **25 December 2026 (trainee search in the exam form):** API 676/676, authentication security 59/59, permission policy 228/228, student role 114/114, outbox worker 26/26, Aadhaar key versions 31/31, environment guard 21/21, admission client 144/144, UI 36/36 (PHP 8.3, MariaDB 10.11).
 - **25 December 2026 (old admissions):** API 652/652, authentication security 59/59, admission review DB checks 10/10, permission policy 228/228, student role 114/114, admission client 144/144, UI 33/33, schema parity, environment guard 21/21.
 - **24 December 2026 (Second Year confirmed by the calendar):** API 556/556 on a fresh disposable database, schema parity, environment guard 21/21.
@@ -56,14 +58,17 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 
 | File | Description | Checks |
 |------|-------------|--------|
-| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 734 |
-| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 36 |
-| `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, cross-institute reads/writes across modules | 232 |
-| `auth-security.mjs` | Negative checks: wrong origin, CSRF token guard, expired/logged-out sessions, invitation/reset replay, expired tokens, reset session revocation | 59 |
+| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 787 |
+| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, accessibility/UX regressions, no console/API errors | 57 |
+| `academic-concurrency.mjs` | Concurrent SIDH confirmation / enrollment withdrawal regression | 55 |
+| `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, view-grant checks, cross-institute reads/writes across modules | 245 |
+| `auth-security.mjs` | Negative checks: wrong origin, CSRF token guard, expired/logged-out sessions, invitation/reset replay, expired tokens, reset session revocation, temporary-password reset invalidation | 65 |
 | `student-test.mjs` | Student role: activation, login, portal reads, permission boundaries, one mobile number per trainee and the shared-mobile sign-in safeguard | 114 |
 | `outbox-worker-test.mjs` | Runs the real email worker against a small local SMTP server: valid and legacy tokens are sent and erased; superseded and used tokens are cancelled | 26 |
 | `backend/tests/aadhaar-vault-test.php` | Aadhaar encryption key versions; no database | 31 |
 | `backend/tests/env-guard-test.php` | Local-only relaxations need `APP_ENV` development/testing and a loopback `APP_ORIGIN`; no database | 21 |
+| `backend/tests/api-error-handler-test.php` | Database deadlock, lock-timeout, integrity-conflict, connection-failure and non-database error mapping; no database | 5 |
+| `backend/tests/migration-0024-rehearsal-test.php` | Rehearse migration 0024 on a pre-migration schema copy and verify table counts/sentinel data; disposable database | rehearsal |
 | `admission-review-client.test.mjs` | Admission review client-side validation checks | 144 |
 | `backend/tests/admission-review-db-tests.php` | Disposable-database constraints and SIDH sync regressions | 10 |
 
@@ -71,10 +76,10 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 
 The workflow `.github/workflows/ci.yml` runs on every push/PR:
 
-1. **Backend PHP Lint** — `php -l` on all source files, then `aadhaar-vault-test.php` and `env-guard-test.php`
-2. **Backend Schema Check** — PHP 8.3 on fresh MariaDB 10.4 and MySQL 8.0, apply `schema.sql`, and `schema-parity-test.php` (baseline plus migrations equals `schema.sql`)
+1. **Backend PHP Lint** — `php -l` on all source files, then `aadhaar-vault-test.php`, `env-guard-test.php` and `api-error-handler-test.php`
+2. **Backend Schema Check** — PHP 8.3 on fresh MariaDB 10.4 and MySQL 8.0, apply `schema.sql`, `schema-parity-test.php` (baseline plus migrations equals `schema.sql`), and `migration-0024-rehearsal-test.php`
 3. **Frontend Build** — `npm run test:admission-client` and `npm run build`
-4. **API Tests** — On MariaDB 10.4 and MySQL 8.0: start PHP + Vite servers, run `e2e-api.mjs`, then `auth-security.mjs` and `admission-review-db-tests.php` on the same database
+4. **API Tests** — On MariaDB 10.4 and MySQL 8.0: start PHP + Vite servers, run `e2e-api.mjs`, `auth-security.mjs`, `admission-review-db-tests.php`, `fee-reminder-db-tests.php`, `session-fee-db-tests.php`, and `academic-concurrency.mjs` on the same disposable database
 5. **UI Tests** — On MariaDB 10.4 and MySQL 8.0: start PHP + Vite preview, run Playwright `e2e-ui.spec.mjs`
 6. **Permission Policy** — On MariaDB 10.4 and MySQL 8.0: run `permission-policy.mjs` on a fresh database
 7. **Student Role** — On MariaDB 10.4 and MySQL 8.0: run `student-test.mjs` on a fresh database with placeholder SMTP settings that only queue the activation email, then `outbox-worker-test.mjs`

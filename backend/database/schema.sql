@@ -1547,6 +1547,7 @@ CREATE TABLE fee_payments (
     idempotency_key VARCHAR(100) NOT NULL,
     request_fingerprint CHAR(64) NULL,
     posting_balance DECIMAL(12,2) NULL,
+    agreed_due_date DATE NULL,
     amount DECIMAL(12,2) NOT NULL,
     payment_method ENUM('CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER') NOT NULL,
     reference_number VARCHAR(100) NULL,

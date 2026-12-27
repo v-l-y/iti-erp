@@ -31,11 +31,14 @@ $run = static function (string $sql, array $params) use ($pdo): int {
 };
 $sequence = 0;
 // $minutesAgo orders the steps; a payment that names a due date records it as the payment screen does.
-$pay = static function (int $minutesAgo, ?string $from, ?string $to, string $status = 'POSTED') use ($run, $institute, $id, $actor, &$sequence): void {
+$pay = static function (int $minutesAgo, ?string $from, ?string $to, string $status = 'POSTED') use ($pdo, $run, $institute, $id, $actor, &$sequence): void {
     $key = 'reminder-test-' . ++$sequence;
     $at = gmdate('Y-m-d H:i:s', time() - 60 * $minutesAgo);
-    $payment = $run("INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key, amount, payment_method, reference_number, payment_date, status, collected_by, created_at)
-        VALUES (?, ?, ?, ?, 1, 'UPI', ?, ?, ?, ?, ?)", [$institute, $id, $key, $key, $key, $at, $status, $actor, $at]);
+    $current = $pdo->prepare('SELECT next_due_date FROM student_fee_accounts WHERE id = ?');
+    $current->execute([$id]);
+    $agreedDue = $to ?? $current->fetchColumn();
+    $payment = $run("INSERT INTO fee_payments (institute_id, student_fee_account_id, payment_number, idempotency_key, amount, payment_method, reference_number, payment_date, status, collected_by, created_at, agreed_due_date)
+        VALUES (?, ?, ?, ?, 1, 'UPI', ?, ?, ?, ?, ?, ?)", [$institute, $id, $key, $key, $key, $at, $status, $actor, $at, $agreedDue]);
     if ($to !== null) $run("INSERT INTO fee_due_updates (institute_id, student_fee_account_id, payment_id, previous_due_date, next_due_date, change_source, updated_by, created_at)
         VALUES (?, ?, ?, ?, ?, 'PAYMENT', ?, ?)", [$institute, $id, $payment, $from, $to, $actor, $at]);
 };
@@ -79,6 +82,13 @@ $case('the agreed date is today', 'READY', $day(0), fn() => $pay(10, null, $day(
 $case('the agreed date has passed', 'READY', $day(-1), fn() => $pay(10, null, $day(-1)));
 $case('last payment kept the date agreed earlier, still ahead', 'DUE_LATER', $day(20), function () use ($pay, $day) { $pay(20, null, $day(20)); $pay(10, null, null); });
 $case('last payment kept a date that has passed', 'READY', $day(-1), function () use ($pay, $day) { $pay(20, null, $day(-1)); $pay(10, null, null); });
+$case('two payments in the same second: the last payment leaves its own later date', 'DUE_LATER', $day(20),
+    function () use ($pay, $day) { $pay(10, null, $day(10)); $pay(10, $day(10), $day(20)); });
+$case('legacy last payment without a due-date snapshot uses the history fallback', 'DUE_LATER', $day(20),
+    function () use ($pay, $day, $pdo, $id) {
+        $pay(10, null, $day(20));
+        $pdo->prepare('UPDATE fee_payments SET agreed_due_date = NULL WHERE student_fee_account_id = ?')->execute([$id]);
+    });
 $case('the payment that agreed the date was reversed', 'READY', $day(20), fn() => $pay(10, $day(-5), $day(20), 'REVERSED'));
 $case('reversed payment, and the payment before it agreed a passed date', 'READY', $day(20),
     function () use ($pay, $day) { $pay(20, null, $day(-5)); $pay(10, $day(-5), $day(20), 'REVERSED'); });

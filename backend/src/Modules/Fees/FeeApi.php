@@ -575,6 +575,18 @@ final class FeeApi extends ApiModule
      */
     public static function postFeeAccount(PDO $pdo, int $instituteId, int $enrollmentId, int $structureId, int $userId): int
     {
+        // Serialize account creation with withdrawing the selected structure. The structure can change between the
+        // caller's plain lookup and this insert; the FK only checks existence, not whether it is still activated.
+        $structure = $pdo->prepare('SELECT status, activated_at FROM fee_structures WHERE id = ? AND institute_id = ? FOR UPDATE');
+        $structure->execute([$structureId, $instituteId]);
+        $structureRow = $structure->fetch();
+        if (!$structureRow || !in_array($structureRow['status'], ['ACTIVE', 'INACTIVE'], true) || $structureRow['activated_at'] === null) {
+            throw new FeePostingException(
+                'FEE_STRUCTURE_NOT_APPLICABLE',
+                'The activated fee structure changed before the account could be opened. Refresh and try again.',
+                409
+            );
+        }
         $insert = $pdo->prepare('INSERT INTO student_fee_accounts (institute_id, enrollment_id, fee_structure_id) VALUES (?, ?, ?)');
         $insert->execute([$instituteId, $enrollmentId, $structureId]);
         $accountId = (int) $pdo->lastInsertId();
@@ -725,6 +737,9 @@ final class FeeApi extends ApiModule
             }
             $this->audit((int) $session['user_id'], null, $instituteId, $ended ? 'FEE_ACCOUNT_RECOVERY_OPENED' : 'FEE_ACCOUNT_OPENED', 'SUCCESS', 'fee_account', $accountId);
             $pdo->commit();
+        } catch (FeePostingException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            ApiResponse::error($error->errorCode, $error->getMessage(), $error->status);
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') ApiResponse::error('FEE_ACCOUNT_EXISTS', 'A fee account already exists for this enrollment.', 409);

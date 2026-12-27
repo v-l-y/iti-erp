@@ -54,7 +54,8 @@ final class FeeReminders
              LEFT JOIN batch_course_years cy ON cy.batch_id = ba.id AND cy.institute_id = ba.institute_id AND cy.course_year = c.course_year
              WHERE c.course_year > 1
                AND COALESCE(cy.training_start_date, DATE_ADD(ain.training_start_date, INTERVAL c.course_year - 1 YEAR)) > ?
-             GROUP BY c.student_fee_account_id";
+             GROUP BY c.student_fee_account_id
+             HAVING amount > 0";
     }
 
     /** What the trainees (or one account) owe for course years that have not started: a part of the balance, not asked for yet. */
@@ -102,6 +103,7 @@ final class FeeReminders
         $query = $db->prepare(
             "SELECT owed.*,
                     CASE WHEN owed.last_payment_id IS NULL THEN NULL
+                         WHEN owed.paid_agreed_due_date IS NOT NULL THEN owed.paid_agreed_due_date
                          WHEN owed.later_change_id IS NULL THEN owed.next_due_date
                          ELSE (SELECT u.previous_due_date FROM fee_due_updates u WHERE u.id = owed.later_change_id) END AS agreed_due_date,
                     (SELECT DATE(CONVERT_TZ(p.payment_date, '+00:00', '+05:30')) FROM fee_payments p WHERE p.id = owed.last_payment_id) AS last_payment_on
@@ -119,6 +121,9 @@ final class FeeReminders
                             (SELECT p.id FROM fee_payments p
                              WHERE p.institute_id = a.institute_id AND p.student_fee_account_id = a.id AND p.status = 'POSTED'
                              ORDER BY p.payment_date DESC, p.id DESC LIMIT 1) AS last_payment_id,
+                            (SELECT p.agreed_due_date FROM fee_payments p
+                             WHERE p.institute_id = a.institute_id AND p.student_fee_account_id = a.id AND p.status = 'POSTED'
+                             ORDER BY p.payment_date DESC, p.id DESC LIMIT 1) AS paid_agreed_due_date,
                             {$lastStatus}
                      FROM student_fee_accounts a
                      JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance
@@ -161,7 +166,7 @@ final class FeeReminders
                     default => self::READY,
                 };
             }
-            unset($row['institute_id'], $row['last_payment_id'], $row['later_change_id']);
+            unset($row['institute_id'], $row['last_payment_id'], $row['paid_agreed_due_date'], $row['later_change_id']);
             $rows[] = $row;
         }
         return $rows;

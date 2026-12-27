@@ -62,8 +62,12 @@ $expectCheckFailure = static function (callable $work, string $constraint, strin
         $work();
         $check(false, $label, 'the statement was accepted');
     } catch (PDOException $error) {
-        $check((string) $error->getCode() === '23000' && str_contains($error->getMessage(), $constraint), $label,
-            'got ' . $error->getCode() . ' ' . $error->getMessage());
+        // MariaDB reports a CHECK violation as SQLSTATE 23000; MySQL 8 reports HY000 with driver code 3819.
+        $sqlState = (string) $error->getCode();
+        $driverCode = (int) ($error->errorInfo[1] ?? 0);
+        $isCheckViolation = $sqlState === '23000' || ($sqlState === 'HY000' && $driverCode === 3819);
+        $check($isCheckViolation && str_contains($error->getMessage(), $constraint), $label,
+            'got ' . $error->getMessage());
     }
 };
 

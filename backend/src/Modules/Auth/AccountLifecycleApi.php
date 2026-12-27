@@ -39,6 +39,15 @@ final class AccountLifecycleApi extends ApiModule
                  WHERE id = ? AND must_change_password = 1'
             );
             $update->execute([password_hash($newPassword, PASSWORD_ARGON2ID), $user['id']]);
+            // Replacing the temporary password must also kill recovery links issued before the change.
+            $pdo->prepare(
+                "UPDATE password_reset_tokens SET invalidated_at = UTC_TIMESTAMP(6)
+                 WHERE user_id = ? AND token_purpose = 'PASSWORD_RESET' AND consumed_at IS NULL AND invalidated_at IS NULL"
+            )->execute([$user['id']]);
+            $pdo->prepare(
+                "UPDATE email_outbox SET status = 'CANCELLED', token = NULL, last_error = 'Temporary password was changed'
+                 WHERE user_id = ? AND kind = 'PASSWORD_RESET' AND status = 'PENDING'"
+            )->execute([$user['id']]);
             $pdo->prepare(
                 "UPDATE auth_sessions SET revoked_at = UTC_TIMESTAMP(6), revoke_reason = 'TEMP_PASSWORD_CHANGED'
                  WHERE user_id = ? AND revoked_at IS NULL"

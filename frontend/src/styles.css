@@ -10,8 +10,9 @@
 }
 
 html {
-  /* A control reached with the keyboard stops below the sticky top bar (two lines on a phone), not under it. */
-  scroll-padding-top: 7rem;
+  /* AppShell measures its sticky top bar (which can wrap to more lines on a narrow screen) and sets this variable.
+   * The fallback is the old two-row height, for the first paint and pages without the shell. */
+  scroll-padding-top: var(--app-header-height, 7rem);
   -webkit-text-size-adjust: 100%;
 }
 
@@ -45,6 +46,19 @@ textarea {
 
 .skip-link:not(:focus) {
   clip-path: inset(50%);
+}
+
+/* Text for screen readers and live announcements that should not take visible space. */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
 }
 
 /* Keeps the row's name in view while a wide table scrolls sideways. Narrow screens have no room for it beside the

@@ -155,7 +155,7 @@ async function save(keepAs) {
     <template v-else>
       <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
       <Card>
-        <template #title>1. Download the Excel Template</template>
+        <template #title><h2 class="m-0 text-xl font-medium">1. Download the Excel Template</h2></template>
         <template #content>
           <p class="mt-0 text-color-secondary">Tick the batches. The template has one row for each free seat, with trade, unit, shift and session code filled in. One file can hold all batches. Write each trainee's own admission date in the file.</p>
           <details class="mb-3">
@@ -191,7 +191,7 @@ async function save(keepAs) {
       </Card>
 
       <Card>
-        <template #title>2. Fill and Upload It</template>
+        <template #title><h2 class="m-0 text-xl font-medium">2. Fill and Upload It</h2></template>
         <template #content>
           <ul class="mt-0 pl-3 text-color-secondary line-height-3">
             <li v-if="isNew">Columns marked * are required; Excel shows a blank one in red. The others are needed in the same cases as in the admission form, for example marks when Result Type is Marks.</li>
@@ -199,7 +199,7 @@ async function save(keepAs) {
             <li>{{ isNew ? 'Names are' : 'Names, PRN and SRN are' }} in capital letters and email in small letters, as the headings say. Text typed in another letter case is corrected when it is saved.</li>
             <li>Rows you leave blank are ignored. Nothing is saved until you have seen the check below.</li>
           </ul>
-          <label for="old-admission-file" class="block mb-2">Filled Excel file (.xlsx) <span class="text-red-500">*</span></label>
+          <label for="old-admission-file" class="block mb-2">Filled Excel file (.xlsx) <span class="text-red-700">*</span></label>
           <input id="old-admission-file" ref="fileInput" type="file" accept=".xlsx" :disabled="disabled || checking || saving" @change="choose" />
           <small v-if="fileName" class="block mt-2 text-color-secondary">Uploaded: {{ fileName }}</small>
           <div class="flex flex-wrap align-items-center gap-3 mt-3">
@@ -210,7 +210,7 @@ async function save(keepAs) {
       </Card>
 
       <Card v-if="result">
-        <template #title>3. Check and Save</template>
+        <template #title><h2 class="m-0 text-xl font-medium">3. Check and Save</h2></template>
         <template #content>
           <div class="flex flex-wrap gap-2 mb-3">
             <Tag severity="success" :value="`${good.length} correct`" />
@@ -222,7 +222,7 @@ async function save(keepAs) {
             <Column header="Correct Rows"><template #body="{ data }">{{ data.good }} of {{ data.free_seats }} free seats</template></Column>
             <Column header="Fees">
               <template #body="{ data }">
-                <span v-if="data.error" class="text-red-500">{{ data.error }}</span>
+                <span v-if="data.error" class="text-red-700">{{ data.error }}</span>
                 <span v-else-if="isNew">After the Principal approves</span>
                 <span v-else-if="!data.good">—</span>
                 <span v-else-if="data.without_fee_structure">No fee structure for this trade and session ({{ data.without_fee_structure }} trainee(s)). They are saved; open their fee accounts after adding it in Fees.</span>
@@ -233,7 +233,7 @@ async function save(keepAs) {
           <DataTable :value="shownRows" data-key="row">
             <Column field="row" header="Excel Row" style="width: 100px" />
             <Column header="Result" style="min-width: 220px">
-              <template #body="{ data }"><span v-if="data.error" class="text-red-500">{{ data.error }}</span><Tag v-else severity="success" value="OK" /></template>
+              <template #body="{ data }"><span v-if="data.error" class="text-red-700">{{ data.error }}</span><Tag v-else severity="success" value="OK" /></template>
             </Column>
             <Column header="Trade" style="min-width: 200px"><template #body="{ data }">{{ tradeOf(data.batch_code) }}</template></Column>
             <Column v-for="column in shownColumns" :key="column.key" :field="column.key" :header="column.header">

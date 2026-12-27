@@ -12,6 +12,7 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   error: { type: String, default: '' },
 })
+const emit = defineEmits(['retry'])
 const sections = computed(() => Object.entries(props.record || {}).filter(([, rows]) => Array.isArray(rows)))
 // Detail dialogs hide internal record numbers.
 const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_no$)/.test(key))
@@ -20,7 +21,10 @@ const detailKeys = row => Object.keys(row).filter(key => !/(^id$|_id$|^version_n
 <template>
   <Dialog v-model:visible="visible" :header="title" size="large">
     <LoadingState v-if="loading" />
-    <Message v-else-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
+    <template v-else-if="error">
+      <Message severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
+      <Button label="Retry" icon="pi pi-refresh" type="button" severity="secondary" size="small" @click="emit('retry')" />
+    </template>
     <div v-else-if="record" class="flex flex-column gap-3">
       <div v-if="followUps.length" class="flex flex-wrap gap-2">
         <Button v-for="item in followUps" :key="item.label" :label="item.label" :icon="item.icon" :severity="item.severity || 'secondary'" size="small" type="button" @click="item.open" />

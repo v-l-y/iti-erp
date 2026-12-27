@@ -175,7 +175,7 @@ function go(path) {
       </div>
 
       <Card v-if="data.admissions">
-        <template #title>Admission Pipeline</template>
+        <template #title><h2 class="m-0 text-xl font-medium">Admission Pipeline</h2></template>
         <template #content>
           <div class="flex flex-column gap-3">
             <div v-for="step in admissionFunnel" :key="step.label">
@@ -183,7 +183,7 @@ function go(path) {
                 <span>{{ step.label }}</span>
                 <span class="text-color-secondary">{{ step.value }} ({{ step.pct }}%)</span>
               </div>
-              <ProgressBar :value="Number(step.pct)" :show-value="false" style="height: 0.5rem;" />
+              <ProgressBar :value="Number(step.pct)" :show-value="false" :aria-label="`${step.label}: ${step.value} applications (${step.pct}%)`" style="height: 0.5rem;" />
             </div>
             <Button label="View all admissions" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/admissions?tab=application')" />
           </div>
@@ -193,7 +193,7 @@ function go(path) {
       <div v-if="data.admissions || data.fees" class="grid">
         <div v-if="data.admissions" class="col-12 lg:col-6">
           <Card class="h-full">
-            <template #title>SIDH Portal Status</template>
+            <template #title><h2 class="m-0 text-xl font-medium">SIDH Portal Status</h2></template>
             <template #content>
               <div class="flex flex-column gap-2">
                 <div v-for="s in portalStatus" :key="s.label" class="flex align-items-center justify-content-between gap-2">
@@ -208,7 +208,7 @@ function go(path) {
 
         <div v-if="data.fees" class="col-12 lg:col-6">
           <Card class="h-full">
-            <template #title>Fee Collection (30 days)</template>
+            <template #title><h2 class="m-0 text-xl font-medium">Fee Collection (30 days)</h2></template>
             <template #content>
               <div class="grid">
                 <div class="col-6 flex flex-column">
@@ -237,7 +237,7 @@ function go(path) {
       <div v-if="data.exams || data.certificates" class="grid">
         <div v-if="data.exams" class="col-12 lg:col-6">
           <Card class="h-full">
-            <template #title>Exam Results</template>
+            <template #title><h2 class="m-0 text-xl font-medium">Exam Results</h2></template>
             <template #content>
               <div v-if="data.exams" class="flex flex-column gap-3">
                 <div class="flex flex-wrap gap-2">
@@ -258,7 +258,7 @@ function go(path) {
 
         <div v-if="data.certificates" class="col-12 lg:col-6">
           <Card class="h-full">
-            <template #title>Certificates</template>
+            <template #title><h2 class="m-0 text-xl font-medium">Certificates</h2></template>
             <template #content>
               <div v-if="data.certificates" class="grid">
                 <div class="col-4 flex flex-column">
@@ -281,10 +281,10 @@ function go(path) {
       </div>
 
       <Card v-if="data.admissions || data.fees || data.exams">
-        <template #title>Recent Activity</template>
+        <template #title><h2 class="m-0 text-xl font-medium">Recent Activity</h2></template>
         <template #content>
           <Tabs v-model:value="activeTab">
-            <TabList>
+            <TabList :pt="{ tabList: { 'aria-label': 'Recent activity' } }">
               <Tab v-if="data.admissions" value="admissions">Recent Admissions</Tab>
               <Tab v-if="data.fees" value="payments">Recent Payments</Tab>
               <Tab v-if="data.exams" value="exam_results">Recent Exam Results</Tab>

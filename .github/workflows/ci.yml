@@ -39,6 +39,7 @@ jobs:
         run: |
           php backend/tests/aadhaar-vault-test.php
           php backend/tests/env-guard-test.php
+          php backend/tests/api-error-handler-test.php
 
   backend-schema-check:
     name: Backend Schema Validation (${{ matrix.database }})
@@ -94,6 +95,14 @@ jobs:
           DB_USER: root
           DB_PASSWORD: root
         run: php backend/tests/schema-parity-test.php
+
+      - name: Rehearse migration 0024 against a pre-migration schema
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: root
+        run: php backend/tests/migration-0024-rehearsal-test.php
 
       - name: Verify critical tables exist
         env:
@@ -290,6 +299,17 @@ jobs:
           php backend/tests/admission-review-db-tests.php
           php backend/tests/fee-reminder-db-tests.php
           php backend/tests/session-fee-db-tests.php
+
+      - name: Run concurrent SIDH confirmation / withdrawal regression
+        env:
+          TEST_PRINCIPAL_EMAIL: principal@test.local
+          TEST_PRINCIPAL_PASSWORD: PrincipalPass123!
+          TEST_DB_NAME: iti_erp_test
+          TEST_DB_DISPOSABLE: '1'
+          API_BASE: http://127.0.0.1:8080
+          FRONTEND_URL: http://127.0.0.1:5173
+        working-directory: frontend
+        run: npm run test:concurrency
 
       - name: Cleanup servers
         if: always()

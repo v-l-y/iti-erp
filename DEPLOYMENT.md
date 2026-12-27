@@ -75,8 +75,13 @@ derived from `AADHAAR_ENCRYPTION_KEY`. Each ciphertext stores its key version
 
 - **Rotation order:** 1) add the dedicated key (or rotate it only after keeping the old key for the tool);
   2) run the re-encrypt tool until the preview shows no legacy rows and no errors; 3) change `AUTH_HMAC_KEY`
-  (this signs out every session and makes old-version queued emails fail safely; users request a new link).
+  (this resets login-throttling hashes and makes old-version queued emails fail safely; users request a new link).
   Never change `AUTH_HMAC_KEY` first: rows still at the old version could not be decrypted.
+- **`AUTH_HMAC_KEY` does not sign out existing sessions.** Session lookup depends on the random session token hash,
+  session expiry and `auth_version`. To sign out every user during an incident, a trusted operator must run both
+  statements in one transaction after backing up: `UPDATE auth_sessions SET revoked_at = UTC_TIMESTAMP(6), revoke_reason = 'KEY_ROTATION' WHERE revoked_at IS NULL;`
+  and `UPDATE users SET auth_version = auth_version + 1;`. Rotating only `AUTH_HMAC_KEY` leaves stolen sessions usable
+  until they expire or are revoked this way.
 - The college mailbox password and the SMS and WhatsApp keys use `AADHAAR_ENCRYPTION_KEY`, or `AUTH_HMAC_KEY` when that is not set. The tool does
   not cover it: after changing the key that protects it, the Principal saves these settings again in Send message →
   Settings.

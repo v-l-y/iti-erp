@@ -28,8 +28,9 @@ final class AdmissionQualifications
         $out = [];
         $subjectMarksMissing = [];
         foreach ($records as $record) {
-            $level = is_array($record) ? ($record['qualification_level'] ?? null) : null;
-            $basis = is_array($record) ? ($record['subject_basis'] ?? null) : null;
+            // These two values become array keys below; arrays/objects in JSON must not become a PHP type error.
+            $level = is_array($record) && is_string($record['qualification_level'] ?? null) ? $record['qualification_level'] : null;
+            $basis = is_array($record) && is_string($record['subject_basis'] ?? null) ? $record['subject_basis'] : null;
             $board = is_array($record) && is_string($record['board_university'] ?? null) ? trim($record['board_university']) : '';
             $institution = is_array($record) && is_string($record['institution_name'] ?? null) ? trim($record['institution_name']) : '';
             $roll = is_array($record) && is_string($record['roll_number'] ?? null) ? trim($record['roll_number']) : '';

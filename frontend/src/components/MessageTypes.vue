@@ -87,7 +87,7 @@ function remove() {
 
 <template>
   <Card>
-    <template #title>Message types</template>
+    <template #title><h2 class="m-0 text-xl font-medium">Message types</h2></template>
     <template #content>
       <Button label="Add message type" icon="pi pi-plus" size="small" class="mb-3" :disabled="loading || Boolean(loadError)" @click="open()" />
       <LoadError v-if="loadError" :message="loadError" @retry="load" />

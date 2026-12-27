@@ -445,8 +445,8 @@ final class FeePosting
                 $updateDue = $pdo->prepare('INSERT INTO fee_due_updates (institute_id, student_fee_account_id, payment_id, previous_due_date, next_due_date, change_source, reason, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
                 $updateDue->execute([$instituteId, $accountId, $paymentId, $oldDue, $nextDue, $source, $reason, $actorId]);
             }
-            $pdo->prepare('UPDATE fee_payments SET posting_balance = ? WHERE id = ? AND institute_id = ?')
-                ->execute([Money::formatCents($balance), $paymentId, $instituteId]);
+            $pdo->prepare('UPDATE fee_payments SET posting_balance = ?, agreed_due_date = ? WHERE id = ? AND institute_id = ?')
+                ->execute([Money::formatCents($balance), $nextDue, $paymentId, $instituteId]);
             // Audited inside the transaction: a payment never exists without its audit entry.
             $this->auditLogger->record($actorId, null, $instituteId, 'FEE_PAYMENT_POSTED', 'SUCCESS', 'fee_payment', $paymentId);
             $pdo->commit();

@@ -1,7 +1,7 @@
 <script setup>
 import { useRoute } from 'vue-router'
 import { applicationSection, applicationView, prefillResubmission } from '../lib/admissionRecord'
-import { ref } from 'vue'
+import { nextTick, ref } from 'vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { studentPermissionChoices } from '../lib/permissions'
@@ -54,6 +54,39 @@ const studentLoginCreated = ref(false)
 const studentLoginResend = ref(false)
 let studentLoginRow = null
 const studentLoginForm = ref({ application_number: '', email: '', username: '' })
+const actionNotice = ref('')
+const infoVisible = ref(false)
+const infoTitle = ref('')
+const infoText = ref('')
+const infoError = ref('')
+const infoLoading = ref(false)
+let infoReload = null
+async function showActionNotice(message) {
+  actionNotice.value = message
+  await nextTick()
+  const alert = document.getElementById('admission-action-notice')
+  alert?.focus({ preventScroll: true })
+  alert?.scrollIntoView({ block: 'center' })
+}
+// A protected value is shown in its own dialog: loading keeps that dialog open, and a failure can be retried there.
+async function showSensitive(title, loader, format) {
+  infoTitle.value = title
+  infoText.value = ''
+  infoError.value = ''
+  infoLoading.value = true
+  infoVisible.value = true
+  infoReload = () => showSensitive(title, loader, format)
+  try {
+    infoText.value = format(await loader())
+  } catch (error) {
+    infoError.value = error.message || 'The details could not be loaded.'
+    focusLostToError()
+  } finally {
+    infoLoading.value = false
+  }
+}
+function retryInfo() { infoReload?.() }
+function hideInfo() { infoText.value = ''; infoError.value = ''; infoReload = null }
 
 function suggestedUsername(row) {
   const base = String(row.application_number || `student${row.student_id || ''}`)
@@ -72,7 +105,7 @@ async function openStudentLogin(row, resend = false) {
     try {
       detail = (await apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${row.id}`)).data
     } catch (error) {
-      window.alert(error.message || 'The trainee email could not be loaded.')
+      showActionNotice(error.message || 'The trainee email could not be loaded.')
       return
     }
   }
@@ -125,34 +158,30 @@ const registerActions = [
       {
         label: 'Print admission form',
         icon: 'pi pi-print',
-        run: data =>
-          printAdmissionForm(data) || window.alert('Allow pop-ups for this site to print the admission form.'),
+        run: data => {
+          actionNotice.value = ''
+          if (!printAdmissionForm(data)) showActionNotice('Allow pop-ups for this site to print the admission form.')
+        },
       },
       {
         label: 'Show full Aadhaar',
         icon: 'pi pi-id-card',
         permission: 'admission.review',
-        run: data =>
-          apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${data.id}/aadhaar`)
-            .then(({ data: result }) =>
-              window.alert(
-                `Aadhaar of ${data.full_name}: ${String(result.uid_number).replace(/(\d{4})(?=\d)/g, '$1 ')}\n(This view is recorded in the audit log.)`
-              )
-            )
-            .catch(error => window.alert(error.message)),
+        run: data => showSensitive(
+          `Aadhaar of ${data.full_name}`,
+          async () => (await apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${data.id}/aadhaar`)).data,
+          result => `Aadhaar number: ${String(result.uid_number).replace(/(\d{4})(?=\d)/g, '$1 ')}\n(This view is recorded in the audit log.)`,
+        ),
       },
       {
         label: 'Show full bank account',
         icon: 'pi pi-building-columns',
         permission: 'admission.review',
-        run: data =>
-          apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${data.id}/bank-account`)
-            .then(({ data: result }) =>
-              window.alert(
-                `Bank account of ${data.full_name}: ${result.bank_account_number}\n${data.bank_account_holder} · ${data.bank_name} · IFSC ${data.bank_ifsc}\n(This view is recorded in the audit log.)`
-              )
-            )
-            .catch(error => window.alert(error.message)),
+        run: data => showSensitive(
+          `Bank account of ${data.full_name}`,
+          async () => (await apiGet(`/api/institutes/${session.activeInstitute?.id}/admissions/${data.id}/bank-account`)).data,
+          result => `${result.bank_account_number}\n${data.bank_account_holder} · ${data.bank_name} · IFSC ${data.bank_ifsc}\n(This view is recorded in the audit log.)`,
+        ),
       },
       ...[
         ['Approve', 'APPROVED', 'pi pi-check', 'success'],
@@ -721,6 +750,7 @@ const definition = {
 
 <template>
   <RecordDraft :definition="definition" />
+  <Message v-if="actionNotice" id="admission-action-notice" tabindex="-1" severity="error" class="error-notice mt-3" :closable="false" role="alert">{{ actionNotice }}</Message>
 
   <Dialog v-model:visible="studentLoginDialog" :header="studentLoginResend ? 'Send activation link again' : 'Create student login'">
     <form v-if="!studentLoginCreated" id="student-login-form" class="flex flex-column gap-3" @submit.prevent="createStudentLogin">
@@ -752,5 +782,14 @@ const definition = {
         <Button :label="studentLoginResend ? 'Send link' : 'Create login'" :icon="studentLoginResend ? 'pi pi-envelope' : 'pi pi-user-plus'" type="submit" form="student-login-form" :loading="studentLoginSaving" :disabled="!studentLoginForm.email || studentLoginSaving" />
       </template>
     </template>
+  </Dialog>
+
+  <Dialog v-model:visible="infoVisible" :header="infoTitle" size="medium" @hide="hideInfo">
+    <LoadingState v-if="infoLoading" />
+    <template v-else-if="infoError">
+      <Message severity="error" class="error-notice" :closable="false" role="alert">{{ infoError }}</Message>
+      <Button label="Retry" icon="pi pi-refresh" type="button" severity="secondary" size="small" @click="retryInfo" />
+    </template>
+    <p v-else class="m-0" style="white-space: pre-line;">{{ infoText }}</p>
   </Dialog>
 </template>

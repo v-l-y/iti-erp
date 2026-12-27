@@ -33,7 +33,7 @@ The initial trusted Principal invitation remains the bootstrap path because a ne
 - A Principal creates Administrator accounts with a temporary password and can later update or revoke their institute-scoped permissions; the Principal can also update or revoke an active Student membership. The first successful Administrator login must be followed by a password change; the backend blocks all other authenticated routes until that change succeeds, then revokes the temporary-password session.
 - A replacement Principal must receive `users.manage` as well as `institute.view`, so the new Principal can manage Administrator accounts after the handover.
 - Cookie-authenticated mutations validate Origin and session-bound CSRF token. Session and reset tokens are never stored in plaintext.
-- Forgot-password recovery is developer-assisted: the user contacts the ERP developer, who verifies the account and issues a single-use 30-minute token through the trusted CLI. The token is delivered through a trusted channel, only its hash is stored, and issuing a new token invalidates any prior unconsumed reset token.
+- Forgot-password recovery is available from the login screen. An email or username request always receives the same response; for an active account with a registered email, the server queues a single-use 30-minute reset link through the outbox worker. The token is stored only as a hash, issuing or using a token invalidates prior unconsumed reset tokens, and the trusted CLI `issue-password-reset.php` remains an operator fallback. Replacing a temporary password also invalidates any outstanding reset tokens and pending reset emails.
 
 ## Password and session policies
 

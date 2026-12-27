@@ -309,6 +309,33 @@ async function testPasswordResetTokens(account) {
   assertErrorCode(expired, 'INVALID_RESET_TOKEN', 'Expired reset token returns INVALID_RESET_TOKEN');
 }
 
+async function testTemporaryPasswordChangeInvalidatesResetTokens() {
+  console.log('\n--- Temporary Password Change Invalidates Outstanding Reset Tokens ---');
+  const suffix = randomSuffix();
+  const email = `security.temp.${suffix}@test.local`;
+  const temporaryPassword = 'TempAccountPass123!';
+  const replacementPassword = 'ChangedAccountPass456!';
+  const created = runPermissionFixture('create-temporary-password-user', email, temporaryPassword);
+  assert(Number(created.id) > 0, 'A temporary-password account is created');
+
+  const signedIn = await login(email, temporaryPassword);
+  const resetToken = passwordResetToken(email);
+  assert(resetToken.length >= 40, 'A reset token exists before the temporary password is replaced');
+  const changed = await req('/api/auth/change-temporary-password', {
+    method: 'POST',
+    headers: { Cookie: signedIn.cookie, 'X-CSRF-Token': signedIn.csrf },
+    body: JSON.stringify({ new_password: replacementPassword }),
+  });
+  assertStatus(changed, 200, 'The temporary password is replaced');
+  const leaked = await req('/api/auth/password-reset', {
+    method: 'POST', body: JSON.stringify({ token: resetToken, password: 'LeakedTokenPass789!' }),
+  });
+  assertStatus(leaked, 400, 'A reset token issued before the temporary password change is dead');
+  assertErrorCode(leaked, 'INVALID_RESET_TOKEN', 'Invalidated temporary-password reset token returns INVALID_RESET_TOKEN');
+  const replaced = await login(email, replacementPassword);
+  assert(!!replaced.cookie, 'The replacement password signs in');
+}
+
 async function tryLogin(identifier, password) {
   return req('/api/auth/login', { method: 'POST', body: JSON.stringify({ identifier, password }) });
 }
@@ -408,6 +435,7 @@ async function run() {
     await testExpiredSession(principal);
     const account = await testInvitationTokens();
     await testPasswordResetTokens(account);
+    await testTemporaryPasswordChangeInvalidatesResetTokens();
     await testLoginLimits();
     await testStepUpLimit();
     testSignInCleanup();

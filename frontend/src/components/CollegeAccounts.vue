@@ -54,7 +54,7 @@ async function save() {
 
 <template>
   <Card>
-    <template #title>College accounts</template>
+    <template #title><h2 class="m-0 text-xl font-medium">College accounts</h2></template>
     <template #content>
       <p class="mt-0 mb-1">Fee reminders and the messages of this page are sent from these accounts. Sending from your own app needs no setting.</p>
       <p class="mt-0 text-color-secondary">जिसकी setting भरेंगे, वह college की तरफ से जाएगा। अपने app से भेजना हमेशा चलता है।</p>

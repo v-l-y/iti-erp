@@ -341,15 +341,36 @@ final class AcademicAdmissionApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'admission.review');
         $body = $this->validatedBody();
         $status = $body['status'] ?? '';
-        $reason = trim((string) ($body['ended_reason'] ?? ''));
+        $reason = is_string($body['ended_reason'] ?? null) ? trim($body['ended_reason']) : '';
         if (!in_array($status, ['COMPLETED','WITHDRAWN','CANCELLED'], true)
             || $reason === '' || Text::length($reason) > 255) {
             ApiResponse::error('VALIDATION_FAILED', 'Choose a final enrollment status and give a reason.', 422);
         }
 
         $pdo = $this->db;
+        $owner = $pdo->prepare('SELECT admission_id FROM enrollments WHERE id = ? AND institute_id = ?');
+        $owner->execute([$enrollmentId, $instituteId]);
+        $ownerAdmissionId = $owner->fetchColumn();
+        if ($ownerAdmissionId === false) {
+            ApiResponse::error('ENROLLMENT_NOT_FOUND', 'Enrollment was not found in this institute.', 404);
+        }
         $pdo->beginTransaction();
         try {
+            // Lock admission, then enrollment, matching SIDH confirmation and admission resubmission. The old
+            // join-wide FOR UPDATE also locked batches/ITSU rows and let batch-date edits wait for enrollments in
+            // the opposite order. The joined context below is a plain read once both owning rows are held.
+            $lockAdmission = $pdo->prepare('SELECT id FROM admissions WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $lockAdmission->execute([(int) $ownerAdmissionId, $instituteId]);
+            if (!$lockAdmission->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('ENROLLMENT_NOT_FOUND', 'Enrollment was not found in this institute.', 404);
+            }
+            $lockEnrollment = $pdo->prepare('SELECT id FROM enrollments WHERE id = ? AND institute_id = ? FOR UPDATE');
+            $lockEnrollment->execute([$enrollmentId, $instituteId]);
+            if (!$lockEnrollment->fetchColumn()) {
+                $pdo->rollBack();
+                ApiResponse::error('ENROLLMENT_NOT_FOUND', 'Enrollment was not found in this institute.', 404);
+            }
             $query = $pdo->prepare(
                 "SELECT e.status, e.admission_id, t.duration_months, t.unit_strength AS seat_capacity, a.batch_id, ai.admission_end_date
                  FROM enrollments e
@@ -359,7 +380,7 @@ final class AcademicAdmissionApi extends ApiModule
                  JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
                  JOIN cts_trades t ON t.id = u.cts_trade_id
                  JOIN academic_intakes ai ON ai.id = b.academic_intake_id
-                 WHERE e.id = ? AND e.institute_id = ? FOR UPDATE"
+                 WHERE e.id = ? AND e.institute_id = ?"
             );
             $query->execute([$enrollmentId, $instituteId]);
             $enrollment = $query->fetch();
@@ -499,7 +520,7 @@ final class AcademicAdmissionApi extends ApiModule
         $start = $body['training_start_date'] ?? null;
         $end = $body['expected_end_date'] ?? null;
         $status = $body['planning_status'] ?? null;
-        $reason = trim((string) ($body['change_reason'] ?? ''));
+        $reason = is_string($body['change_reason'] ?? null) ? trim($body['change_reason']) : '';
         if (DateValue::isValid($start) && DateValue::isValid($end) && $end < $start) {
             ApiResponse::error('VALIDATION_FAILED', 'The training end date must not be before the start date.', 422);
         }
@@ -549,14 +570,30 @@ final class AcademicAdmissionApi extends ApiModule
             }
             $datesChanged = $start !== $current['training_start_date'] || $end !== $current['expected_end_date'];
             if ($datesChanged) {
-                // Lock enrollments, as exam recording and certificate issue do, before validating history.
-                $enrollments = $pdo->prepare('SELECT e.id FROM enrollments e JOIN admissions a ON a.id=e.admission_id AND a.institute_id=e.institute_id WHERE a.batch_id=? AND e.institute_id=? FOR UPDATE');
-                $enrollments->execute([$current['batch_id'],$instituteId]);
-                $enrollments->fetchAll();
-                $issued = $pdo->prepare("SELECT c.id FROM student_certificates c JOIN enrollments e ON e.id=c.enrollment_id AND e.institute_id=c.institute_id JOIN admissions a ON a.id=e.admission_id AND a.institute_id=e.institute_id WHERE a.batch_id=? AND c.institute_id=? AND c.issue_status='ISSUED' LIMIT 1 FOR UPDATE");
+                // Batch and ITSU are already locked above. Find the batch's enrollments with a plain read, then lock
+                // only their base rows in id order. Joining admissions/other tables FOR UPDATE here would create a
+                // batch -> enrollment -> admission cycle with SIDH confirmation and enrollment edits.
+                $idsQuery = $pdo->prepare(
+                    'SELECT e.id FROM enrollments e
+                     JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
+                     WHERE a.batch_id = ? AND e.institute_id = ? ORDER BY e.id'
+                );
+                $idsQuery->execute([$current['batch_id'], $instituteId]);
+                $enrollmentIds = array_map('intval', $idsQuery->fetchAll(PDO::FETCH_COLUMN));
+                if ($enrollmentIds !== []) {
+                    $placeholders = implode(',', array_fill(0, count($enrollmentIds), '?'));
+                    $lockEnrollments = $pdo->prepare(
+                        "SELECT id FROM enrollments WHERE institute_id = ? AND id IN ({$placeholders}) ORDER BY id FOR UPDATE"
+                    );
+                    $lockEnrollments->execute([$instituteId, ...$enrollmentIds]);
+                    $lockEnrollments->fetchAll();
+                }
+                // Exam and certificate writers lock the enrollment row first, so they cannot add or change these
+                // records while the rows are held. Plain reads are sufficient for this validation.
+                $issued = $pdo->prepare("SELECT c.id FROM student_certificates c JOIN enrollments e ON e.id=c.enrollment_id AND e.institute_id=c.institute_id JOIN admissions a ON a.id=e.admission_id AND a.institute_id=e.institute_id WHERE a.batch_id=? AND c.institute_id=? AND c.issue_status='ISSUED' LIMIT 1");
                 $issued->execute([$current['batch_id'],$instituteId]);
                 if ($issued->fetchColumn()) ApiResponse::error('COURSE_YEAR_FINALIZED','Training dates are locked after certificate issue.',409);
-                $exams = $pdo->prepare('SELECT x.exam_date FROM student_exam_attempts x JOIN enrollments e ON e.id=x.enrollment_id AND e.institute_id=x.institute_id JOIN admissions a ON a.id=e.admission_id AND a.institute_id=e.institute_id WHERE a.batch_id=? AND x.institute_id=? AND x.course_year=? FOR UPDATE');
+                $exams = $pdo->prepare('SELECT x.exam_date FROM student_exam_attempts x JOIN enrollments e ON e.id=x.enrollment_id AND e.institute_id=x.institute_id JOIN admissions a ON a.id=e.admission_id AND a.institute_id=e.institute_id WHERE a.batch_id=? AND x.institute_id=? AND x.course_year=?');
                 $exams->execute([$current['batch_id'],$instituteId,$current['course_year']]);
                 foreach ($exams->fetchAll(PDO::FETCH_COLUMN) as $examDate) {
                     if ($end === null || $examDate <= $end) ApiResponse::error('COURSE_YEAR_EXAM_CONFLICT','Training must end before every recorded exam.',409);
