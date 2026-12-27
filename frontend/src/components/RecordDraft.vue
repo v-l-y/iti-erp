@@ -63,6 +63,9 @@ const actionPromptVisible = ref(false)
 const actionPromptValue = ref('')
 const actionPromptError = ref('')
 const actionPromptReason = ref('')
+const actionPromptReasonError = ref('')
+watch(actionPromptValue, () => { if (actionPromptError.value) actionPromptError.value = '' })
+watch(actionPromptReason, () => { if (actionPromptReasonError.value) actionPromptReasonError.value = '' })
 const actionSaving = ref(false)
 // The error of the row-action request that is waiting in an open dialog. The dialog stays open with the typed answer.
 const actionDialogError = ref('')
@@ -666,6 +669,7 @@ async function continueRowAction(row, action, confirmed = false) {
     actionPromptValue.value = String(action.prompt.defaultValue ?? action.payload?.(row)?.[action.prompt.field] ?? '')
     actionPromptError.value = ''
     actionPromptReason.value = ''
+    actionPromptReasonError.value = ''
     actionPromptVisible.value = true
     return
   }
@@ -685,15 +689,15 @@ async function submitPromptAction() {
   const { row, action } = actionPending.value
   actionDialogError.value = ''
   actionPromptError.value = ''
+  actionPromptReasonError.value = ''
   const value = actionPromptValue.value.trim()
   if (action.prompt.required !== false && !value) {
     actionPromptError.value = 'Enter a value to continue.'
-    return
   }
   if (action.prompt.reason && !actionPromptReason.value.trim()) {
-    actionPromptError.value = 'Enter the reason to continue.'
-    return
+    actionPromptReasonError.value = 'Enter the reason to continue.'
   }
+  if (actionPromptError.value || actionPromptReasonError.value) return
   if (action.collectDueDate && (typeof action.collectDueDate !== 'function' || action.collectDueDate(row))) {
     actionPromptVisible.value = false
     actionPending.value = { row, action, promptedValue: value }
@@ -740,6 +744,7 @@ async function submitRowAction(row, action, dueDate = null, promptedValue = unde
     actionPromptVisible.value = false
     actionConfirmVisible.value = false
     actionPromptError.value = ''
+    actionPromptReasonError.value = ''
     actionPending.value = null
     await loadRecords()
   } catch (error) {
@@ -768,6 +773,7 @@ function cancelAction() {
   actionPending.value = null
   actionDialogError.value = ''
   actionPromptError.value = ''
+  actionPromptReasonError.value = ''
 }
 </script>
 
@@ -923,6 +929,7 @@ function cancelAction() {
       :pending="actionPending"
       :confirm-text="actionConfirmText"
       :prompt-error="actionPromptError"
+      :prompt-reason-error="actionPromptReasonError"
       :dialog-error="actionDialogError"
       :saving="actionSaving"
       @submit-due-date="submitActionDueDate"

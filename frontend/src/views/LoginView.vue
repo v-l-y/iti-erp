@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiLogin, apiMutate, apiPost } from '../lib/api'
 import { refreshSession } from '../lib/session'
@@ -17,6 +17,11 @@ const token = ref('')
 const busy = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+const fieldErrors = ref({})
+watch(identifier, () => { if (fieldErrors.value.identifier) delete fieldErrors.value.identifier })
+watch(token, () => { if (fieldErrors.value.token) delete fieldErrors.value.token })
+watch(password, () => { if (fieldErrors.value.password) delete fieldErrors.value.password })
+watch(confirmation, () => { if (fieldErrors.value.confirmation) delete fieldErrors.value.confirmation })
 const hasError = computed(() => route.query.backend === 'unavailable')
 const title = computed(() => ({ login: 'Welcome back', reset: 'Reset your password', forgot: 'Reset your password', invite: 'Activate your account', temporary: 'Change temporary password' }[mode.value]))
 const description = computed(() => ({
@@ -53,6 +58,7 @@ async function setMode(next) {
   mode.value = next
   errorMessage.value = ''
   successMessage.value = ''
+  fieldErrors.value = {}
   password.value = ''
   confirmation.value = ''
   // Leaving a link flow (reset/invite) discards its one-time code from the URL; a failed submit keeps both.
@@ -67,41 +73,75 @@ async function setMode(next) {
   else document.getElementById('auth-title')?.focus()
 }
 
+function validateForm() {
+  const next = {}
+  if (mode.value === 'login' || mode.value === 'forgot') {
+    if (!identifier.value.trim()) next.identifier = 'Enter your email, username or mobile number.'
+  }
+  if (mode.value === 'invite' || mode.value === 'reset') {
+    if (!token.value.trim()) next.token = mode.value === 'invite' ? 'Enter the invitation code.' : 'Enter the password reset code.'
+  }
+  if (mode.value === 'login') {
+    if (!password.value) next.password = 'Enter your password.'
+  } else if (mode.value !== 'forgot') {
+    if (!password.value) next.password = 'Enter a new password.'
+    else if (password.value.length < 12) next.password = 'Use at least 12 characters.'
+    if (!confirmation.value) next.confirmation = 'Confirm your password.'
+    else if (password.value && password.value !== confirmation.value) next.confirmation = 'The passwords do not match.'
+  }
+  fieldErrors.value = next
+  return Object.keys(next)
+}
+
+async function focusFirstInvalid(keys) {
+  await nextTick()
+  const map = {
+    identifier: mode.value === 'forgot' ? 'forgot-identifier' : 'auth-identifier',
+    token: 'invite-token',
+    password: mode.value === 'temporary' ? 'temporary-new-password' : 'auth-password',
+    confirmation: mode.value === 'temporary' ? 'temporary-confirm-password' : 'auth-confirm-password',
+  }
+  const target = document.getElementById(map[keys[0]])
+  if (target) target.focus()
+  else focusLostToError()
+}
+
 async function submit() {
-  busy.value = true
   errorMessage.value = ''
   successMessage.value = ''
+  const invalid = validateForm()
+  if (invalid.length) {
+    await focusFirstInvalid(invalid)
+    return
+  }
+  busy.value = true
   try {
     if (mode.value === 'login') {
       const login = await apiLogin(identifier.value, password.value)
       if (login.user?.must_change_password) {
-        setMode('temporary')
+        await setMode('temporary')
         return
       }
       if (!await refreshSession()) throw new Error('Signed in, but the session could not be loaded. Check institute access and try again.')
       await router.replace('/app')
     } else if (mode.value === 'temporary') {
-      if (password.value !== confirmation.value) throw new Error('The new passwords do not match.')
       await apiMutate('/api/auth/change-temporary-password', { new_password: password.value })
-      setMode('login')
+      await setMode('login')
       identifier.value = ''
       if (route.query.password) await router.replace({ path: '/login' })
       successMessage.value = 'Password updated. Sign in with your new password.'
     } else if (mode.value === 'invite') {
-      if (password.value !== confirmation.value) throw new Error('The passwords do not match.')
       await apiPost('/api/auth/activate', { token: token.value.trim(), password: password.value })
-      setMode('login')
+      await setMode('login')
       successMessage.value = 'Account activated. Sign in with your new password.'
     } else if (mode.value === 'forgot') {
-      if (!identifier.value.trim()) throw new Error('Enter your email, username or mobile number.')
       await apiPost('/api/auth/forgot-password', { identifier: identifier.value.trim() })
-      setMode('login')
+      await setMode('login')
       identifier.value = ''
       successMessage.value = 'If an account exists, a reset link has been sent.'
     } else {
-      if (password.value !== confirmation.value) throw new Error('The passwords do not match.')
       await apiPost('/api/auth/password-reset', { token: token.value.trim(), password: password.value })
-      setMode('login')
+      await setMode('login')
       successMessage.value = 'Password updated. Sign in with your new password.'
     }
   } catch (error) {
@@ -147,14 +187,16 @@ async function submit() {
             <Message v-if="successMessage" severity="success" :closable="false">{{ successMessage }}</Message>
             <Message v-if="errorMessage" severity="error" class="error-notice" :closable="false">{{ errorMessage }}</Message>
 
-            <form class="flex flex-column gap-3" @submit.prevent="submit">
+            <form class="flex flex-column gap-3" novalidate @submit.prevent="submit">
               <div v-if="mode === 'login'" class="flex flex-column gap-2">
                 <label for="auth-identifier">Email, username or mobile number</label>
-                <InputText id="auth-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter email, username or mobile number" required />
+                <InputText id="auth-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter email, username or mobile number" :invalid="Boolean(fieldErrors.identifier)" :aria-invalid="fieldErrors.identifier ? 'true' : undefined" :aria-describedby="fieldErrors.identifier ? 'auth-identifier-error' : undefined" aria-required="true" />
+                <small v-if="fieldErrors.identifier" id="auth-identifier-error" class="text-red-700 text-xs" role="alert">{{ fieldErrors.identifier }}</small>
               </div>
               <div v-if="mode === 'invite' || mode === 'reset'" class="flex flex-column gap-2">
                 <label for="invite-token">{{ mode === 'invite' ? 'Invitation code' : 'Password reset code' }}</label>
-                <InputText id="invite-token" v-model="token" type="text" autocomplete="one-time-code" placeholder="Enter one-time code" required />
+                <InputText id="invite-token" v-model="token" type="text" autocomplete="one-time-code" placeholder="Enter one-time code" :invalid="Boolean(fieldErrors.token)" :aria-invalid="fieldErrors.token ? 'true' : undefined" :aria-describedby="fieldErrors.token ? 'invite-token-error' : undefined" aria-required="true" />
+                <small v-if="fieldErrors.token" id="invite-token-error" class="text-red-700 text-xs" role="alert">{{ fieldErrors.token }}</small>
               </div>
               <div v-if="mode !== 'temporary' && mode !== 'forgot'" class="flex flex-column gap-2">
                 <label for="auth-password">{{ mode === 'invite' ? 'Create password' : 'Password' }}</label>
@@ -164,28 +206,33 @@ async function submit() {
                   :feedback="mode === 'login' ? false : undefined"
                   toggle-mask
                   :placeholder="mode === 'login' ? 'Enter your password' : 'Create a password'"
-                  :input-props="{ autocomplete: mode === 'login' ? 'current-password' : 'new-password', minlength: mode === 'login' ? undefined : 12 }"
-                  required
+                  :invalid="Boolean(fieldErrors.password)"
+                  :input-props="{ autocomplete: mode === 'login' ? 'current-password' : 'new-password', 'aria-invalid': fieldErrors.password ? 'true' : undefined, 'aria-describedby': fieldErrors.password ? 'auth-password-error' : (mode !== 'login' ? 'auth-password-hint' : undefined), 'aria-required': 'true' }"
                   fluid
                 />
-                <small v-if="mode !== 'login'" class="text-color-secondary">Use at least 12 characters.</small>
+                <small v-if="fieldErrors.password" id="auth-password-error" class="text-red-700 text-xs" role="alert">{{ fieldErrors.password }}</small>
+                <small v-else-if="mode !== 'login'" id="auth-password-hint" class="text-color-secondary">Use at least 12 characters.</small>
                 <Button v-if="mode === 'login'" label="Forgot password?" variant="link" class="align-self-start p-0" @click="setMode('forgot')" />
               </div>
               <div v-if="mode === 'forgot'" class="flex flex-column gap-2">
                 <label for="forgot-identifier">Email, username or mobile number</label>
-                <InputText id="forgot-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter your email, username or mobile number" required />
-                <small class="text-color-secondary">We'll send a reset link if an account exists.</small>
+                <InputText id="forgot-identifier" v-model="identifier" type="text" autocomplete="username" placeholder="Enter your email, username or mobile number" :invalid="Boolean(fieldErrors.identifier)" :aria-invalid="fieldErrors.identifier ? 'true' : undefined" :aria-describedby="fieldErrors.identifier ? 'forgot-identifier-error' : 'forgot-identifier-hint'" aria-required="true" />
+                <small v-if="fieldErrors.identifier" id="forgot-identifier-error" class="text-red-700 text-xs" role="alert">{{ fieldErrors.identifier }}</small>
+                <small v-else id="forgot-identifier-hint" class="text-color-secondary">We'll send a reset link if an account exists.</small>
               </div>
               <div v-else-if="mode === 'temporary'" class="flex flex-column gap-2">
                 <label for="temporary-new-password">New password</label>
-                <Password input-id="temporary-new-password" v-model="password" toggle-mask placeholder="Create your personal password" :input-props="{ autocomplete: 'new-password', minlength: 12 }" required fluid />
-                <small class="text-color-secondary">Use at least 12 characters.</small>
+                <Password input-id="temporary-new-password" v-model="password" toggle-mask placeholder="Create your personal password" :invalid="Boolean(fieldErrors.password)" :input-props="{ autocomplete: 'new-password', 'aria-invalid': fieldErrors.password ? 'true' : undefined, 'aria-describedby': fieldErrors.password ? 'temporary-new-password-error' : 'temporary-new-password-hint', 'aria-required': 'true' }" fluid />
+                <small v-if="fieldErrors.password" id="temporary-new-password-error" class="text-red-700 text-xs" role="alert">{{ fieldErrors.password }}</small>
+                <small v-else id="temporary-new-password-hint" class="text-color-secondary">Use at least 12 characters.</small>
                 <label for="temporary-confirm-password">Confirm new password</label>
-                <Password input-id="temporary-confirm-password" v-model="confirmation" toggle-mask :feedback="false" placeholder="Enter it again" :input-props="{ autocomplete: 'new-password', minlength: 12 }" required fluid />
+                <Password input-id="temporary-confirm-password" v-model="confirmation" toggle-mask :feedback="false" placeholder="Enter it again" :invalid="Boolean(fieldErrors.confirmation)" :input-props="{ autocomplete: 'new-password', 'aria-invalid': fieldErrors.confirmation ? 'true' : undefined, 'aria-describedby': fieldErrors.confirmation ? 'temporary-confirm-password-error' : undefined, 'aria-required': 'true' }" fluid />
+                <small v-if="fieldErrors.confirmation" id="temporary-confirm-password-error" class="text-red-700 text-xs" role="alert">{{ fieldErrors.confirmation }}</small>
               </div>
               <div v-if="mode === 'reset' || mode === 'invite'" class="flex flex-column gap-2">
                 <label for="auth-confirm-password">Confirm password</label>
-                <Password input-id="auth-confirm-password" v-model="confirmation" toggle-mask :feedback="false" placeholder="Enter your password again" :input-props="{ autocomplete: 'new-password', minlength: 12 }" required fluid />
+                <Password input-id="auth-confirm-password" v-model="confirmation" toggle-mask :feedback="false" placeholder="Enter your password again" :invalid="Boolean(fieldErrors.confirmation)" :input-props="{ autocomplete: 'new-password', 'aria-invalid': fieldErrors.confirmation ? 'true' : undefined, 'aria-describedby': fieldErrors.confirmation ? 'auth-confirm-password-error' : undefined, 'aria-required': 'true' }" fluid />
+                <small v-if="fieldErrors.confirmation" id="auth-confirm-password-error" class="text-red-700 text-xs" role="alert">{{ fieldErrors.confirmation }}</small>
               </div>
               <Button type="submit" :label="submitLabel" :loading="busy" class="w-full" />
             </form>

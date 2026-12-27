@@ -72,13 +72,13 @@ function pickTab(tab) {
 
 const metrics = computed(() => data.value ? [
   { label: 'Total Fee Accounts', value: formatNumber(data.value.overall?.total_accounts), icon: 'pi pi-wallet', color: 'var(--p-primary-color)' },
-  { label: 'Open Accounts', value: formatNumber(data.value.overall?.open_accounts), icon: 'pi pi-lock-open', color: 'var(--p-green-500)' },
-  { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-400)' },
-  { label: 'Trainees Without Fee Account', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
-  { label: 'Total Outstanding', value: wholeRupees(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-500)' },
-  { label: 'Fee Due Now', value: wholeRupees(data.value.overall?.total_outstanding - data.value.overall?.later_year_fee), icon: 'pi pi-calendar', color: 'var(--p-red-500)' },
-  { label: 'Later Course Year, Not Due Yet', value: wholeRupees(data.value.overall?.later_year_fee), icon: 'pi pi-clock', color: 'var(--p-surface-400)' },
-  { label: 'Credit Owed to Trainees', value: wholeRupees(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-500)' },
+  { label: 'Open Accounts', value: formatNumber(data.value.overall?.open_accounts), icon: 'pi pi-lock-open', color: 'var(--p-green-700)' },
+  { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-600)' },
+  { label: 'Trainees Without Fee Account', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-700)' },
+  { label: 'Total Outstanding', value: wholeRupees(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-700)' },
+  { label: 'Fee Due Now', value: wholeRupees(Number(data.value.overall?.total_outstanding || 0) - Number(data.value.overall?.later_year_fee || 0)), icon: 'pi pi-calendar', color: 'var(--p-red-700)' },
+  { label: 'Later Course Year, Not Due Yet', value: wholeRupees(data.value.overall?.later_year_fee), icon: 'pi pi-clock', color: 'var(--p-surface-600)' },
+  { label: 'Credit Owed to Trainees', value: wholeRupees(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-700)' },
 ] : [])
 </script>
 
@@ -95,7 +95,7 @@ const metrics = computed(() => data.value ? [
       </div>
     </div>
 
-    <Message v-if="printError" severity="error" class="error-notice" role="alert" @close="printError = ''">{{ printError }}</Message>
+    <Message v-if="printError" severity="error" class="error-notice" :closable="true" role="alert" @close="printError = ''">{{ printError }}</Message>
 
     <LoadingState v-if="loading" />
     <LoadError v-else-if="error" :message="error" @retry="loadReport" />
@@ -299,8 +299,8 @@ const metrics = computed(() => data.value ? [
               </div>
             </div>
             <div v-if="Number(data.aging?.due_this_month) > 0" class="col-12 sm:col-6 xl:col-4">
-              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-cyan-500">
-                <i class="pi pi-calendar-plus text-3xl text-cyan-500" aria-hidden="true"></i>
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-cyan-700">
+                <i class="pi pi-calendar-plus text-3xl text-cyan-700" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_this_month) }}</span><span class="text-color-secondary text-sm">Due in 8 to 30 Days</span></div>
               </div>
             </div>
@@ -379,7 +379,7 @@ const metrics = computed(() => data.value ? [
               <div class="flex flex-column gap-2">
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.refunds?.total) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-700"><span>Pending Review</span><strong>{{ formatNumber(data.refunds?.pending) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-500"><span>Approved</span><strong>{{ formatNumber(data.refunds?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-700"><span>Approved</span><strong>{{ formatNumber(data.refunds?.approved) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-700"><span>Paid</span><strong>{{ formatNumber(data.refunds?.paid) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-700"><span>Rejected</span><strong>{{ formatNumber(data.refunds?.rejected) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Paid Amount</span><strong>{{ rupee(data.refunds?.paid_amount) }}</strong></div>
@@ -395,7 +395,7 @@ const metrics = computed(() => data.value ? [
               <div class="flex flex-column gap-2">
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.reversals?.total) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-700"><span>Pending Review</span><strong>{{ formatNumber(data.reversals?.pending) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-500"><span>Approved</span><strong>{{ formatNumber(data.reversals?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-700"><span>Approved</span><strong>{{ formatNumber(data.reversals?.approved) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-700"><span>Executed</span><strong>{{ formatNumber(data.reversals?.executed) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-700"><span>Rejected</span><strong>{{ formatNumber(data.reversals?.rejected) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Reversed Amount</span><strong>{{ rupee(data.reversals?.reversed_amount) }}</strong></div>

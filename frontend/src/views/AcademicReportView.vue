@@ -134,7 +134,7 @@ const itsuUtilization = computed(() => {
 const portalStats = computed(() => [
   { key: 'NOT_TRACKED', label: 'Not Tracked', css: 'border-top-3 border-gray-400' },
   { key: 'SENT_BACK', label: 'Sent Back', css: 'border-top-3 border-orange-700' },
-  { key: 'DET_UPLOADED', label: 'DET Uploaded', css: 'border-top-3 border-cyan-500' },
+  { key: 'DET_UPLOADED', label: 'DET Uploaded', css: 'border-top-3 border-cyan-700' },
   { key: 'SIDH_VERIFIED', label: 'SIDH Verified', css: 'border-top-3 border-green-700' },
 ])
 </script>
@@ -177,8 +177,8 @@ const portalStats = computed(() => [
             <Column v-if="(hasAdmissions && can('admission.view')) || (hasExams && can('examination.view'))" header="Actions">
               <template #body="{ data: row }">
                 <div class="flex gap-2">
-                  <Button v-if="hasAdmissions && can('admission.view')" label="Admissions" size="small" variant="outlined" @click="go('/admissions', row.id, { tab: 'application' })" />
-                  <Button v-if="hasExams && can('examination.view')" label="Exams" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'attempts' })" />
+                  <Button v-if="hasAdmissions && can('admission.view')" label="Admissions" icon="pi pi-external-link" icon-pos="right" size="small" variant="outlined" title="Opens in a new tab" :aria-label="`Admissions for ${row.batch_code} (opens in new tab)`" @click="go('/admissions', row.id, { tab: 'application' })" />
+                  <Button v-if="hasExams && can('examination.view')" label="Exams" icon="pi pi-external-link" icon-pos="right" size="small" variant="outlined" title="Opens in a new tab" :aria-label="`Exams for ${row.batch_code} (opens in new tab)`" @click="go('/examinations', row.id, { tab: 'attempts' })" />
                 </div>
               </template>
             </Column>
@@ -389,7 +389,7 @@ const portalStats = computed(() => [
             </Column>
             <Column v-if="enrichedBatches.some(issuable)" header="Actions">
               <template #body="{ data: row }">
-                <Button v-if="issuable(row)" label="Issue Certificates" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'certificates' })" />
+                <Button v-if="issuable(row)" label="Issue Certificates" icon="pi pi-external-link" icon-pos="right" size="small" variant="outlined" title="Opens in a new tab" :aria-label="`Issue Certificates for ${row.batch_code} (opens in new tab)`" @click="go('/examinations', row.id, { tab: 'certificates' })" />
               </template>
             </Column>
           </DataTable>

@@ -1,12 +1,13 @@
 <script setup>
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, ref, computed, watch } from 'vue'
 import DateField from '../components/DateField.vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
+const router = useRouter()
 const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
 const previewMode = computed(() => prefix.value === '/ui')
 
@@ -122,6 +123,23 @@ async function loadReport() {
   }
 }
 
+// The open tab is kept in the URL so refresh, Back and shared links return to the same view.
+const tabFromRoute = () => allTabs.some(tab => tab.id === String(route.query.tab)) ? String(route.query.tab) : 'audit-logs'
+activeTab.value = tabFromRoute()
+watch(() => route.query.tab, () => { activeTab.value = tabFromRoute() })
+function pickTab(tab) {
+  activeTab.value = tab
+  if (String(route.query.tab || '') !== tab) router.replace({ query: { ...route.query, tab } })
+}
+// If a loaded report hides the requested tab, switch to the first visible tab.
+watch([() => tabs.value.map(tab => tab.id).join(','), data], () => {
+  if (!data.value || !tabs.value.length) return
+  const requested = tabFromRoute()
+  const target = tabs.value.some(tab => tab.id === requested) ? requested : tabs.value[0].id
+  if (target !== activeTab.value) activeTab.value = target
+  if (String(route.query.tab || 'audit-logs') !== target) router.replace({ query: { ...route.query, tab: target } })
+})
+
 onMounted(() => {
   loadReport()
 })
@@ -161,7 +179,7 @@ function goToPage(event) {
     <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
-      <SectionTabs v-model="activeTab" :tabs="tabs" label="Audit report sections" />
+      <SectionTabs :model-value="activeTab" :tabs="tabs" label="Audit report sections" @update:model-value="pickTab" />
 
       <!-- Audit Logs Tab -->
       <Card v-if="activeTab === 'audit-logs'">

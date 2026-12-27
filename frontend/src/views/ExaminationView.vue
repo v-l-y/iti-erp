@@ -1,15 +1,25 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { formatIst, isoDate, pickerDate, rupee } from '../lib/datetime'
 import { missingPermission } from '../lib/permissions'
 import { focusLostToError } from '../lib/focus'
+import { codeLabel, statusSeverity } from '../lib/labels'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const manageReason = computed(() => can('examination.manage') ? undefined : missingPermission('examination.manage'))
 const activeTab = ref('attempts')
+// A phone cannot show all ten register columns: keep the trainee, paper, result and action together so each paper row is distinct.
+const compact = ref(false)
+let compactQuery
+function syncCompact(event) { compact.value = event.matches }
+onMounted(() => {
+  compactQuery = window.matchMedia('(max-width: 767px)')
+  syncCompact(compactQuery)
+  compactQuery.addEventListener('change', syncCompact)
+})
 // Trainees offered in the form's picker: the first matches of what is typed, searched on the server.
 const enrollments = ref([])
 const enrollmentsLoading = ref(false)
@@ -211,7 +221,7 @@ function searchRegister() {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => loadRegister(), 300)
 }
-onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(pickerTimer) })
+onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(pickerTimer); compactQuery?.removeEventListener('change', syncCompact) })
 watch(() => session.activeInstitute?.id, () => {
   enrollments.value = []
   enrollmentCounts.value = null
@@ -584,17 +594,39 @@ async function submit() {
       </template>
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">The overall result is worked out from the subject results.</p>
-        <DataTable :value="attempts" :loading="loading" lazy :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
-          <Column field="application_number" header="Application Number" />
-          <Column field="full_name" header="Trainee" />
-          <Column field="course_year" header="Course year" />
-          <Column field="attempt_number" header="Attempt" />
-          <Column field="attempt_type" header="Type" />
-          <Column field="subject_name" header="Subject" />
-          <Column field="subject_result" header="Subject result" />
-          <Column field="result_status" header="Overall result" />
-          <Column field="result_declared_on" header="Declared on" />
-          <Column v-if="can('examination.correct')" header="Actions" frozen align-frozen="right">
+        <DataTable class="attempts-table" :value="attempts" :loading="loading" lazy :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
+          <Column v-if="compact" header="Trainee & attempt">
+            <template #body="{ data }">
+              <div class="font-semibold">{{ data.full_name }}</div>
+              <div class="text-color-secondary text-xs white-space-nowrap">{{ data.application_number }}</div>
+              <div class="text-color-secondary text-xs white-space-nowrap">Year {{ data.course_year }} · Attempt {{ data.attempt_number }}</div>
+              <div class="text-color-secondary text-xs white-space-nowrap">{{ codeLabel(data.attempt_type) }} · {{ formatIst(data.result_declared_on) }}</div>
+            </template>
+          </Column>
+          <Column v-if="compact" header="Paper & result">
+            <template #body="{ data }">
+              <div>{{ data.subject_name }}</div>
+              <div class="flex flex-wrap gap-1 mt-1">
+                <Tag :value="codeLabel(data.subject_result)" :severity="statusSeverity(data.subject_result)" />
+                <Tag v-if="data.result_status !== data.subject_result" :value="`Overall ${codeLabel(data.result_status)}`" :severity="statusSeverity(data.result_status)" />
+              </div>
+            </template>
+          </Column>
+          <Column v-if="compact && can('examination.correct')" header="Actions">
+            <template #body="{ data }">
+              <Button v-if="can('examination.correct') && data.subject_result_id" :label="correctionLocked(data) ? 'View' : 'Correct'" :aria-label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" :loading="correctionOpeningId === data.id" :disabled="correctionOpeningId !== null" :aria-busy="correctionOpeningId === data.id ? 'true' : undefined" @click="openCorrection(data)" />
+            </template>
+          </Column>
+          <Column v-if="!compact" field="application_number" header="Application Number" />
+          <Column v-if="!compact" field="full_name" header="Trainee" />
+          <Column v-if="!compact" field="course_year" header="Course year" />
+          <Column v-if="!compact" field="attempt_number" header="Attempt" />
+          <Column v-if="!compact" field="attempt_type" header="Type" />
+          <Column v-if="!compact" field="subject_name" header="Subject" />
+          <Column v-if="!compact" field="subject_result" header="Subject result" />
+          <Column v-if="!compact" field="result_status" header="Overall result" />
+          <Column v-if="!compact" field="result_declared_on" header="Declared on" />
+          <Column v-if="!compact && can('examination.correct')" header="Actions" frozen align-frozen="right">
             <template #body="{ data }">
               <Button v-if="can('examination.correct') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" :loading="correctionOpeningId === data.id" :disabled="correctionOpeningId !== null" :aria-busy="correctionOpeningId === data.id ? 'true' : undefined" @click="openCorrection(data)" />
             </template>
@@ -829,3 +861,16 @@ async function submit() {
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+/* On phones the compact register has three columns, so its cells use tighter padding to stay on screen. */
+@media (max-width: 767px) {
+  .attempts-table :deep(.p-datatable-thead th),
+  .attempts-table :deep(.p-datatable-tbody td) {
+    padding: 0.5rem 0.35rem;
+  }
+  .attempts-table :deep(.p-datatable-tbody td .p-button) {
+    padding: 0.4rem 0.5rem;
+  }
+}
+</style>

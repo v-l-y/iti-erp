@@ -11,6 +11,7 @@ defineProps({
   pending: { type: Object, default: null },
   confirmText: { type: String, default: '' },
   promptError: { type: String, default: '' },
+  promptReasonError: { type: String, default: '' },
   // An error from the request itself: shown inside the dialog that is still open, so the answer is not lost.
   dialogError: { type: String, default: '' },
   saving: { type: Boolean, default: false },
@@ -53,12 +54,13 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
       <p v-if="pending?.action.prompt.context" class="surface-100 border-round p-3 m-0">{{ pending.action.prompt.context(pending.row) }}</p>
       <div class="flex flex-column gap-2">
         <label for="row-action-prompt">{{ pending?.action.prompt.label || 'Value' }} <span v-if="pending?.action.prompt.required !== false" class="text-red-700">*</span></label>
-        <InputText id="row-action-prompt" v-model="promptValue" :type="pending?.action.prompt.type || 'text'" :invalid="Boolean(promptError)" :aria-describedby="promptError ? 'row-action-prompt-error' : undefined" :maxlength="pending?.action.prompt.maxLength || 255" :disabled="saving" autofocus />
+        <InputText id="row-action-prompt" v-model="promptValue" :type="pending?.action.prompt.type || 'text'" :invalid="Boolean(promptError)" :aria-invalid="promptError ? 'true' : undefined" :aria-describedby="promptError ? 'row-action-prompt-error' : undefined" :maxlength="pending?.action.prompt.maxLength || 255" :disabled="saving" autofocus />
         <small v-if="promptError" id="row-action-prompt-error" class="text-red-700 text-xs" role="alert">{{ promptError }}</small>
       </div>
       <div v-if="pending?.action.prompt.reason" class="flex flex-column gap-2">
         <label for="row-action-reason">{{ pending.action.prompt.reason.label || 'Reason' }} <span class="text-red-700">*</span></label>
-        <InputText id="row-action-reason" v-model="promptReason" maxlength="500" :disabled="saving" />
+        <InputText id="row-action-reason" v-model="promptReason" maxlength="500" :invalid="Boolean(promptReasonError)" :aria-invalid="promptReasonError ? 'true' : undefined" :aria-required="pending?.action.prompt.reason ? 'true' : undefined" :aria-describedby="promptReasonError ? 'row-action-reason-error' : undefined" :disabled="saving" />
+        <small v-if="promptReasonError" id="row-action-reason-error" class="text-red-700 text-xs" role="alert">{{ promptReasonError }}</small>
       </div>
       <Message v-if="dialogError" severity="error" class="error-notice" :closable="false" role="alert">{{ dialogError }}</Message>
     </form>

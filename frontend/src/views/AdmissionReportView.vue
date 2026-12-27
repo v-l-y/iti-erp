@@ -115,7 +115,7 @@ const conversionRates = computed(() => {
     { label: 'Approval Rate', value: formatPercent(f.approved, f.total_applications), tone: 'text-green-700' },
     { label: 'Provisional Rate', value: formatPercent(f.provisional, f.approved), tone: 'text-orange-700' },
     { label: 'Confirmed Rate', value: formatPercent(f.enrolled, f.approved), tone: 'text-primary' },
-    { label: 'Fee Account Rate', value: formatPercent(f.fee_account_opened, f.approved), tone: 'text-cyan-500' },
+    { label: 'Fee Account Rate', value: formatPercent(f.fee_account_opened, f.approved), tone: 'text-cyan-700' },
     { label: 'SIDH Verification Rate', value: formatPercent(f.portal_verified, f.approved), tone: 'text-green-700' },
     { label: 'Rejection Rate', value: formatPercent(f.rejected, f.total_applications), tone: 'text-red-700' },
     { label: 'Withdrawal Rate', value: formatPercent(Number(f.withdrawn) + Number(f.cancelled), f.total_applications), tone: 'text-color-secondary' },
@@ -220,7 +220,7 @@ function openApplication(id) {
               <template #title><h2 class="m-0 text-xl font-medium">Key Conversion Rates</h2></template>
               <template #content>
                 <div class="grid">
-                  <div v-for="rate in conversionRates" :key="rate.label" class="col-6 flex flex-column p-3 surface-50 border-round">
+                  <div v-for="(rate, index) in conversionRates" :key="rate.label" :class="['flex flex-column p-3 surface-50 border-round', index === conversionRates.length - 1 && conversionRates.length % 2 ? 'col-12' : 'col-6']">
                     <span class="text-color-secondary text-sm">{{ rate.label }}</span>
                     <span class="text-2xl font-bold" :class="rate.tone">{{ rate.value }}%</span>
                   </div>
@@ -373,7 +373,7 @@ function openApplication(id) {
             <Column field="created_at" header="Applied" :sortable="true" style="width: 160px" />
             <Column header="Actions" style="width: 120px">
               <template #body="{ data: row }">
-                <Button label="View" size="small" severity="secondary" @click="openApplication(row.id)" />
+                <Button label="View" icon="pi pi-external-link" icon-pos="right" size="small" severity="secondary" title="Opens in a new tab" :aria-label="`View application ${row.application_number || row.full_name} (opens in new tab)`" @click="openApplication(row.id)" />
               </template>
             </Column>
             <template #empty>{{ Object.values(filters).some(Boolean) ? 'No applications match the filters.' : 'No applications yet' }}</template>

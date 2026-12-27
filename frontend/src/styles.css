@@ -81,8 +81,8 @@ textarea {
   border-inline-start: 1px solid var(--p-datatable-body-cell-border-color);
 }
 
-/* On phones and tablets a fixed Actions column covers most of the table, so there it scrolls with the other columns. */
-@media (max-width: 991px) {
+/* Pin Actions only on very wide screens where it does not cover the last data columns. */
+@media (max-width: 1799px) {
   .p-datatable .p-datatable-frozen-column {
     position: static !important;
   }

@@ -143,7 +143,7 @@ async function signOut() {
 <template>
   <div class="flex min-h-screen">
     <a href="#main-content" class="skip-link fixed top-0 left-0 m-2 px-3 py-2 border-round bg-primary text-primary-contrast" @click.prevent="mainContent.focus()">Skip to main content</a>
-    <aside ref="sideNav" class="hidden md:flex flex-column surface-card border-right-1 surface-border" style="width: 18rem; position: sticky; top: 0; max-height: 100vh; overflow-y: auto;" aria-label="Main navigation">
+    <aside ref="sideNav" class="app-sidebar hidden md:flex flex-column surface-card border-right-1 surface-border" style="width: 18rem; position: sticky; top: 0; max-height: 100vh; overflow-y: auto;" aria-label="Main navigation">
       <div class="flex align-items-center gap-2 px-3 py-3 border-bottom-1 surface-border">
         <i class="pi pi-building text-2xl text-primary" aria-hidden="true"></i>
         <div class="flex flex-column">
@@ -180,6 +180,9 @@ async function signOut() {
     </aside>
 
     <Drawer v-model:visible="mobileOpen" header="ITI ERP" position="left" class="md:hidden">
+      <div v-if="session.activeInstitute" class="px-2 pb-2 mb-2 border-bottom-1 surface-border text-sm text-color-secondary font-medium">
+        {{ instituteName }}
+      </div>
       <nav id="mobile-nav-drawer" class="flex flex-column gap-2" aria-label="Main navigation">
         <div v-for="group in navGroups" :key="group.label">
           <div class="px-2 py-1 text-xs font-semibold text-color-secondary uppercase">{{ group.label }}</div>
@@ -221,7 +224,7 @@ async function signOut() {
             style="min-width: 14rem; max-width: 100%;"
             @update:model-value="switchInstitute"
           />
-          <span v-else class="institute-name text-color-secondary text-sm white-space-nowrap overflow-hidden text-overflow-ellipsis hidden lg:inline-block">{{ instituteName }}</span>
+          <span v-else class="institute-name text-color-secondary text-sm white-space-nowrap overflow-hidden text-overflow-ellipsis" style="max-width: 14rem;" :title="instituteName">{{ instituteName }}</span>
         </div>
         <div class="flex flex-wrap align-items-center gap-2">
           <Tag class="hidden sm:inline-flex" :value="statusValue" :severity="statusSeverity" />
@@ -229,6 +232,7 @@ async function signOut() {
           <Button
             v-if="!previewMode"
             as="a"
+            class="no-underline"
             :href="reportProblemLink"
             label="Report a problem"
             aria-label="Report a problem by email to ERP support"
@@ -238,7 +242,7 @@ async function signOut() {
             text
             size="small"
           />
-          <Avatar :label="userInitial" shape="circle" :title="session.user?.email || 'Signed-in user'" />
+          <Avatar :label="userInitial" shape="circle" role="img" :aria-label="session.user?.email ? `Signed in as ${session.user.email}` : 'Signed-in user'" :title="session.user?.email || 'Signed-in user'" />
           <Button
             v-if="!previewMode"
             class="logout-button"
@@ -271,3 +275,22 @@ async function signOut() {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Keep the scrollbar visible on the tall navigation so it is clear when more items are below the fold. */
+.app-sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--p-surface-400) transparent;
+  scrollbar-gutter: stable;
+}
+.app-sidebar::-webkit-scrollbar {
+  width: 8px;
+}
+.app-sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.app-sidebar::-webkit-scrollbar-thumb {
+  background: var(--p-surface-400);
+  border-radius: 999px;
+}
+</style>

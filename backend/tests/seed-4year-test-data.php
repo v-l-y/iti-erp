@@ -129,15 +129,18 @@ function seedEdgeCaseStudent(
 
     $stmt = $db->prepare("
         INSERT INTO admission_review_history (admission_id, from_status, to_status, decision_note, actor_user_id)
-        VALUES (?, 'PENDING', ?, ?, ?)
+        SELECT ?, 'PENDING', ?, ?, ?
+        WHERE NOT EXISTS (SELECT 1 FROM admission_review_history WHERE admission_id = ? AND to_status = ?)
     ");
-    $stmt->execute([$admissionId, $admStatus, "Edge case review: {$admStatus}", $principalUserId]);
+    $stmt->execute([$admissionId, $admStatus, "Edge case review: {$admStatus}", $principalUserId, $admissionId, $admStatus]);
 
     if ($portalStatus !== 'NOT_TRACKED') {
-        $db->prepare("
+        $stmt = $db->prepare("
             INSERT INTO admission_portal_history (institute_id, admission_id, event_type, portal_status, return_stage, portal_reference, prn, recorded_by)
-            VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?, ?)
-        ")->execute([$instituteId, $admissionId, $portalStatus, $portalStatus === 'SENT_BACK' ? 'DET' : null, $portalRef, $prn, $principalUserId]);
+            SELECT ?, ?, 'OBSERVED', ?, ?, ?, ?, ?
+            WHERE NOT EXISTS (SELECT 1 FROM admission_portal_history WHERE admission_id = ? AND portal_status = ?)
+        ");
+        $stmt->execute([$instituteId, $admissionId, $portalStatus, $portalStatus === 'SENT_BACK' ? 'DET' : null, $portalRef, $prn, $principalUserId, $admissionId, $portalStatus]);
     }
 
     $enrollmentId = null;
@@ -347,6 +350,8 @@ try {
 
     $batchIds = [];
     $batchCourseYearIds = [];
+    // Keep batches that already exist in this institute (for example local-UI batches) so they also get seeded.
+    $preExistingBatchIds = $db->query("SELECT id FROM batches WHERE institute_id = " . (int) $instituteId)->fetchAll(PDO::FETCH_COLUMN);
 
     foreach ($years as $year) {
         $intakeId = $intakeIds["{$year}_REGULAR"] ?? null;
@@ -373,14 +378,19 @@ try {
                 }
 
                 $batchCode = "{$tradeCode}-U{$unitNum}-S{$shiftId}-{$year}-R";
+                // Reuse an existing batch on the same ITSU and intake (for example one created in the local UI).
                 $batchId = getOrInsertId(
                     $db,
-                    "SELECT id FROM batches WHERE institute_id = ? AND batch_code = ?",
-                    [$instituteId, $batchCode],
+                    "SELECT id FROM batches WHERE institute_id = ? AND itsu_register_id = ? AND academic_intake_id = ?",
+                    [$instituteId, $itsuId, $intakeId],
                     "INSERT IGNORE INTO batches (institute_id, itsu_register_id, academic_intake_id, batch_code, status)
                      VALUES (?, ?, ?, ?, 'ACTIVE')",
                     [$instituteId, $itsuId, $intakeId, $batchCode]
                 );
+                if (!$batchId) {
+                    echo "  SKIP batch {$batchCode}: existing row could not be resolved\n";
+                    continue;
+                }
                 $batchIds["{$year}_{$tuKey}_{$shiftId}"] = $batchId;
 
                 $cy1Id = getOrInsertId(
@@ -424,6 +434,15 @@ try {
 
                 echo "  Batch {$batchCode} (Year {$year}) -> ID: {$batchId}, CY1: {$cy1Id}, CY2: {$cy2Id}\n";
             }
+        }
+    }
+
+    // Add pre-existing batches that the four-year schedule did not cover (for example DEO or other shifts).
+    $scheduledBatchIds = array_filter($batchIds, static fn($id) => $id !== null);
+    foreach ($preExistingBatchIds as $existingBatchId) {
+        $existingBatchId = (int) $existingBatchId;
+        if (!in_array($existingBatchId, $scheduledBatchIds, true)) {
+            $batchIds["existing_{$existingBatchId}"] = $existingBatchId;
         }
     }
 
@@ -710,16 +729,18 @@ try {
 
             $stmt = $db->prepare("
                 INSERT INTO admission_review_history (admission_id, from_status, to_status, decision_note, actor_user_id)
-                VALUES (?, 'PENDING', ?, ?, ?)
+                SELECT ?, 'PENDING', ?, ?, ?
+                WHERE NOT EXISTS (SELECT 1 FROM admission_review_history WHERE admission_id = ? AND to_status = ?)
             ");
-            $stmt->execute([$admissionId, $admStatus, 'Test admission review', $principalUserId]);
+            $stmt->execute([$admissionId, $admStatus, 'Test admission review', $principalUserId, $admissionId, $admStatus]);
 
             if ($portalStatus !== 'NOT_TRACKED') {
                 $stmt = $db->prepare("
                     INSERT INTO admission_portal_history (institute_id, admission_id, event_type, portal_status, return_stage, portal_reference, prn, recorded_by)
-                    VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?, ?)
+                    SELECT ?, ?, 'OBSERVED', ?, ?, ?, ?, ?
+                    WHERE NOT EXISTS (SELECT 1 FROM admission_portal_history WHERE admission_id = ? AND portal_status = ?)
                 ");
-                $stmt->execute([$instituteId, $admissionId, $portalStatus, $portalStatus === 'SENT_BACK' ? 'DET' : null, $portalRef, $prn, $principalUserId]);
+                $stmt->execute([$instituteId, $admissionId, $portalStatus, $portalStatus === 'SENT_BACK' ? 'DET' : null, $portalRef, $prn, $principalUserId, $admissionId, $portalStatus]);
             }
         }
     }
@@ -884,24 +905,59 @@ try {
         ['trade_id' => $dieselTradeId, 'name' => 'Mechanic Diesel Fee Structure 2025-26', 'version' => 2, 'eff_from' => '2025-01-01', 'items' => [
             'TUITION' => 9500, 'DEV' => 2500, 'LAB' => 3500, 'LIB' => 600, 'EXAM' => 1200, 'CAUTION' => 1500, 'UNIFORM' => 1800, 'INSURANCE' => 400,
         ]],
+        ['trade_id' => 4, 'name' => 'Data Entry Operator Fee Structure 2025-26', 'version' => 2, 'eff_from' => '2025-01-01', 'items' => [
+            'TUITION' => 6000, 'DEV' => 1500, 'LAB' => 2000, 'LIB' => 400, 'EXAM' => 800, 'CAUTION' => 1000, 'UNIFORM' => 1200, 'INSURANCE' => 300,
+        ]],
     ];
 
     $feeStructureIds = [];
     foreach ($feeStructures as $fsData) {
-        $structCode = ($fsData['trade_id'] === 1 ? 'ELEC' : ($fsData['trade_id'] === 2 ? 'FIT' : 'DSL')) . '-' . $fsData['version'];
-        $fsId = getOrInsertId(
-            $db,
-            "SELECT id FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? AND version_no = ?",
-            [$instituteId, $fsData['trade_id'], $fsData['version']],
-            "INSERT IGNORE INTO fee_structures
-             (institute_id, cts_trade_id, structure_code, structure_name, version_no, effective_from, effective_to, status, created_by, activated_by, activated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, NOW())",
-            // Only one ACTIVE structure per trade (uq_fee_structure_active_trade): version 1 is retired
-            // when version 2 takes effect, as fees.approve activation does in the app.
-            [$instituteId, $fsData['trade_id'], $structCode, $fsData['name'], $fsData['version'], $fsData['eff_from'],
-             $fsData['version'] === 1 ? '2024-12-31' : null, $fsData['version'] === 1 ? 'INACTIVE' : 'ACTIVE']
-        );
+        $structPrefix = match ((int) $fsData['trade_id']) {
+            1 => 'ELEC',
+            2 => 'FIT',
+            3 => 'DSL',
+            4 => 'DEO',
+            default => 'TR' . $fsData['trade_id'],
+        };
+        $structCode = $structPrefix . '-' . $fsData['version'];
+        $stmt = $db->prepare("SELECT id FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? AND version_no = ?");
+        $stmt->execute([$instituteId, $fsData['trade_id'], $fsData['version']]);
+        $fsId = $stmt->fetchColumn();
+        $isNewStructure = false;
+        if ($fsId !== false) {
+            $fsId = (int) $fsId;
+        } else {
+            // Only one ACTIVE structure per trade (uq_fee_structure_active_trade): retire any
+            // existing ACTIVE version first, as fees.approve activation does in the app.
+            $db->prepare("
+                UPDATE fee_structures
+                SET status = 'INACTIVE',
+                    effective_to = COALESCE(effective_to, GREATEST(effective_from, ?))
+                WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE'
+            ")->execute([
+                date('Y-m-d', strtotime($fsData['eff_from'] . ' -1 day')),
+                $instituteId, $fsData['trade_id'],
+            ]);
+            $db->prepare("
+                INSERT INTO fee_structures
+                (institute_id, cts_trade_id, structure_code, structure_name, version_no, effective_from, effective_to, status, created_by, activated_by, activated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, NOW())
+            ")->execute([
+                $instituteId, $fsData['trade_id'], $structCode, $fsData['name'], $fsData['version'], $fsData['eff_from'],
+                $fsData['version'] === 1 ? '2024-12-31' : null, $fsData['version'] === 1 ? 'INACTIVE' : 'ACTIVE',
+            ]);
+            $fsId = (int) $db->lastInsertId();
+            $isNewStructure = true;
+        }
         $feeStructureIds["{$fsData['trade_id']}_{$fsData['version']}"] = $fsId;
+
+        $itemCountStmt = $db->prepare("SELECT COUNT(*) FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?");
+        $itemCountStmt->execute([$instituteId, $fsId]);
+        $hasExistingItems = ((int) $itemCountStmt->fetchColumn()) > 0;
+        if (!$isNewStructure && $hasExistingItems) {
+            echo "  Fee Structure {$structCode} for Trade {$fsData['trade_id']} -> ID: {$fsId} (kept existing items)\n";
+            continue;
+        }
 
         foreach ($fsData['items'] as $headCode => $amount) {
             $headId = $feeHeadIds[$headCode] ?? null;
@@ -1202,6 +1258,9 @@ try {
         ],
         $dieselTradeId => [
             1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Workshop Calculation and Science', 'Engineering Drawing', 'Employability Skills'],
+        ],
+        4 => [
+            1 => ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills'],
         ],
     ];
 
@@ -1588,14 +1647,16 @@ try {
     foreach ($feeAccountIds as $faId => $faInfo) {
         $stmt = $db->prepare("
             SELECT
-                COALESCE(SUM(sfc.amount), 0) AS total_charges,
-                COALESCE(SUM(CASE WHEN fle.entry_type = 'PAYMENT' THEN fle.credit_amount ELSE 0 END), 0) AS total_payments,
-                COALESCE(SUM(CASE WHEN fle.entry_type = 'WAIVER' THEN fle.credit_amount ELSE 0 END), 0) AS total_waivers
+                (SELECT COALESCE(SUM(sfc.amount), 0) FROM student_fee_charges sfc
+                  WHERE sfc.institute_id = sfa.institute_id AND sfc.student_fee_account_id = sfa.id) AS total_charges,
+                (SELECT COALESCE(SUM(fle.credit_amount), 0) FROM student_fee_ledger_entries fle
+                  WHERE fle.institute_id = sfa.institute_id AND fle.student_fee_account_id = sfa.id
+                    AND fle.entry_type = 'PAYMENT') AS total_payments,
+                (SELECT COALESCE(SUM(fle.credit_amount), 0) FROM student_fee_ledger_entries fle
+                  WHERE fle.institute_id = sfa.institute_id AND fle.student_fee_account_id = sfa.id
+                    AND fle.entry_type = 'WAIVER') AS total_waivers
             FROM student_fee_accounts sfa
-            LEFT JOIN student_fee_charges sfc ON sfc.institute_id = sfa.institute_id AND sfc.student_fee_account_id = sfa.id
-            LEFT JOIN student_fee_ledger_entries fle ON fle.institute_id = sfa.institute_id AND fle.student_fee_account_id = sfa.id
             WHERE sfa.institute_id = ? AND sfa.id = ?
-            GROUP BY sfa.id
         ");
         $stmt->execute([$instituteId, $faId]);
         $bal = $stmt->fetch(PDO::FETCH_ASSOC);
