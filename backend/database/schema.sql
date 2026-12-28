@@ -1535,6 +1535,8 @@ CREATE TABLE fee_extra_charges (
     approved_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_fee_extra_charge_number (institute_id, extra_charge_number),
+    KEY idx_fee_extra_charge_account_status (institute_id, student_fee_account_id, status),
+    KEY idx_fee_extra_charge_status_created (institute_id, status, created_at),
     CONSTRAINT fk_fee_extra_charge_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_extra_charge_head FOREIGN KEY (institute_id, fee_head_id) REFERENCES fee_heads(institute_id, id) ON DELETE RESTRICT,
     CONSTRAINT fk_fee_extra_charge_charge FOREIGN KEY (institute_id, student_fee_charge_id, student_fee_account_id) REFERENCES student_fee_charges(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,

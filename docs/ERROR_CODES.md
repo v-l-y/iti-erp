@@ -259,6 +259,9 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FEE_REMOVAL_ALREADY_REQUESTED` | A request to remove this trainee's next year fee is already waiting for the Principal |
 | `WAIVER_PENDING` | The account cannot be closed while a waiver is waiting |
 | `ADJUSTMENT_PENDING` | The account cannot be closed while a charge adjustment is waiting |
+| `EXTRA_CHARGE_PENDING` | The account cannot be closed while an extra charge is waiting |
+| `EXTRA_CHARGE_NOT_PENDING` | The extra charge was not found or is no longer pending |
+| `FEE_HEAD_UNAVAILABLE` | The fee head chosen for an extra charge is no longer an active additional fee head |
 | `CONCESSION_NOT_FOUND` | Concession was not found |
 | `CONCESSION_EXISTS` | The institute already has a concession with this name |
 | `CONCESSION_NOT_FOR_TRAINEE` | By the admission record, the trainee is not in the concession's group |

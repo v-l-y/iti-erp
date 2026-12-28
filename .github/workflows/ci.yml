@@ -104,6 +104,14 @@ jobs:
           DB_PASSWORD: root
         run: php backend/tests/migration-0024-rehearsal-test.php
 
+      - name: Rehearse migrations 0025-0027 against a pre-0025 schema
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_USER: root
+          DB_PASSWORD: root
+        run: php backend/tests/migration-0025-rehearsal-test.php
+
       - name: Verify critical tables exist
         env:
           DB_HOST: 127.0.0.1

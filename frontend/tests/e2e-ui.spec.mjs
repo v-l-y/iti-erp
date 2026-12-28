@@ -388,6 +388,201 @@ test.describe('Fees', () => {
       await expect(page.locator('label:has-text("Payment amount"), label:has-text("Amount")')).toBeVisible();
     }
   });
+
+  // Extra charges: staff request, Principal decision with a due date, and the account-close guard. Every API answer is mocked.
+  const heads = [
+    { id: 501, head_code: 'LATE', head_name: 'Late admission fee', charge_basis: 'EVERY_YEAR', description: null, status: 'ACTIVE' },
+    { id: 502, head_code: 'OLD', head_name: 'Old library charge', charge_basis: 'EVERY_YEAR', description: null, status: 'INACTIVE' },
+  ];
+  const pendingExtraCharge = (overrides = {}) => ({
+    id: 41, extra_charge_number: 'EXT/TEST/000041', full_name: 'Asha Devi', application_number: 'APP-001',
+    head_name: 'Late admission fee', description: 'Duplicate ID card charge', amount: '250.00', balance: '100.00',
+    next_due_date: null, status: 'PENDING', reason: 'ID card reprinted', requested_by_name: 'Staff User',
+    decided_by_name: null, decision_reason: null, created_at: '2026-12-28 10:00:00', account_status: 'OPEN', ...overrides,
+  });
+  const mockHeads = page => page.route(/\/api\/institutes\/\d+\/fee-heads\?scope=additional$/, route => route.fulfill({ json: { data: heads } }));
+
+  test('Dashboard shows pending extra charges and opens the register', async ({ page }) => {
+    await mockHeads(page);
+    await page.route(/\/api\/institutes\/\d+\/fee-extra-charges\?/, route => route.fulfill({ json: { data: [], total: 0 } }));
+    await page.route(/\/api\/institutes\/\d+\/dashboard$/, route => route.fulfill({
+      json: { pending_workflows: { waivers: 1, refunds: 0, reversals: 0, adjustments: 2, extra_charges: 3 } },
+    }));
+    await loginAsPrincipal(page);
+    const link = page.getByRole('link', { name: /Pending Extra Charges: 3/ });
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(/tab=extraCharges/);
+    await expect(page.getByRole('heading', { level: 2, name: 'Extra charge requests' })).toBeVisible();
+    await expect(page.getByText('No extra charge has been requested yet.')).toBeVisible();
+  });
+
+  test('Extra charges tab requests a one-off charge and lists it', async ({ page }) => {
+    const accounts = [
+      { id: 9001, full_name: 'Asha Devi', application_number: 'APP-001', balance: '100.00', next_due_date: '2027-01-01', account_status: 'OPEN' },
+      { id: 9002, full_name: 'Closed Trainee', application_number: 'APP-002', balance: '0.00', next_due_date: null, account_status: 'CLOSED' },
+    ];
+    const savedPayloads = [];
+    const rows = [];
+    await mockHeads(page);
+    await page.route(/\/api\/institutes\/\d+\/fee-accounts\?/, route => route.fulfill({ json: { data: accounts, total: accounts.length } }));
+    await page.route(/\/api\/institutes\/\d+\/fee-extra-charges(\?|$)/, route => {
+      const request = route.request();
+      if (request.method() === 'POST') {
+        savedPayloads.push(request.postDataJSON());
+        const created = {
+          id: 71, extra_charge_number: 'EXT/TEST/000071', full_name: 'Asha Devi', head_name: 'Late admission fee',
+          description: 'Duplicate ID card charge', amount: '250.00', status: 'PENDING', reason: 'ID card reprinted',
+          requested_by_name: 'Principal User', decided_by_name: null, decision_reason: null, created_at: '2026-12-28 10:00:00',
+        };
+        rows.unshift(created);
+        return route.fulfill({ status: 201, json: created });
+      }
+      return route.fulfill({ json: { data: rows, total: rows.length } });
+    });
+    await loginAsPrincipal(page);
+    await page.goto('/app/fees?tab=extraCharges');
+    await expect(page.getByRole('heading', { level: 2, name: 'Extra charge requests' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add extra charge' }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Add extra charge' });
+    await expect(dialog).toBeVisible();
+
+    await dialog.locator('#extraCharges-fee_account_id').click();
+    await expect(page.getByRole('option', { name: /Asha Devi/ })).toBeVisible();
+    await expect(page.getByRole('option', { name: /Closed Trainee/ })).toHaveCount(0);
+    await page.getByRole('option', { name: /Asha Devi/ }).click();
+    await dialog.locator('#extraCharges-fee_head_id').click();
+    await expect(page.getByRole('option', { name: 'Late admission fee' })).toBeVisible();
+    await expect(page.getByRole('option', { name: 'Old library charge' })).toHaveCount(0);
+    await page.getByRole('option', { name: 'Late admission fee' }).click();
+    await dialog.locator('#extraCharges-amount').fill('250');
+    await dialog.locator('#extraCharges-amount').press('Tab');
+    await dialog.locator('#extraCharges-description').fill('Duplicate ID card charge');
+    await dialog.locator('#extraCharges-reason').fill('ID card reprinted');
+    await dialog.getByRole('button', { name: 'Save record' }).click();
+
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText('Extra charge EXT/TEST/000071 sent to the Principal for approval.')).toBeVisible();
+    const row = page.locator('tr', { hasText: 'EXT/TEST/000071' });
+    await expect(row).toContainText('Asha Devi');
+    await expect(row).toContainText('Late admission fee');
+    await expect(row).toContainText('Pending');
+    expect(savedPayloads).toEqual([{
+      fee_account_id: 9001, fee_head_id: 501, amount: '250.00', description: 'Duplicate ID card charge', reason: 'ID card reprinted',
+    }]);
+  });
+
+  test('Principal approves an extra charge with a due date after password confirmation', async ({ page }) => {
+    let row = pendingExtraCharge();
+    const decided = [];
+    let stepUps = 0;
+    await mockHeads(page);
+    await page.route(/\/api\/institutes\/\d+\/fee-extra-charges\/\d+\/decision$/, route => {
+      const request = route.request();
+      const token = request.headers()['x-step-up-token'] || null;
+      decided.push({ token, payload: request.postDataJSON() });
+      if (!token) return route.fulfill({ status: 403, json: { error: { code: 'STEP_UP_REQUIRED', message: 'Confirm your password to continue.' } } });
+      row = { ...row, status: 'APPROVED', decided_by_name: 'Principal User' };
+      return route.fulfill({ json: { message: 'Extra charge EXT/TEST/000041 approved.' } });
+    });
+    await page.route(/\/api\/institutes\/\d+\/fee-extra-charges\?/, route => route.fulfill({ json: { data: [row], total: 1 } }));
+    await page.route('**/api/auth/step-up', route => { stepUps += 1; return route.fulfill({ json: { step_up_token: 'ux-step-up' } }); });
+    await loginAsPrincipal(page);
+    await page.goto('/app/fees?tab=extraCharges');
+    const rowLocator = page.locator('tr', { hasText: 'EXT/TEST/000041' });
+    await expect(rowLocator).toBeVisible();
+    await rowLocator.getByRole('button', { name: 'Approve' }).click();
+    const confirm = page.getByRole('dialog', { name: 'Approve' });
+    await expect(confirm).toBeVisible();
+    await expect(confirm).toContainText('Approve extra charge EXT/TEST/000041');
+    await confirm.getByRole('button', { name: 'Approve' }).click();
+    const dueDialog = page.getByRole('dialog', { name: 'Set next due date' });
+    await expect(dueDialog).toBeVisible();
+    await dueDialog.locator('#row-action-due-date').fill('15/01/2027');
+    await dueDialog.locator('#row-action-due-date').press('Enter');
+    await dueDialog.getByRole('button', { name: 'Approve' }).click();
+    const stepUp = page.getByRole('dialog', { name: 'Confirm your password' });
+    await expect(stepUp).toBeVisible();
+    await stepUp.locator('#step-up-password').fill('not-checked-here');
+    await stepUp.getByRole('button', { name: 'Confirm' }).click();
+    await expect(stepUp).toBeHidden();
+    await expect(page.getByText('Extra charge EXT/TEST/000041 approved.')).toBeVisible();
+    expect(stepUps).toBe(1);
+    expect(decided).toEqual([
+      { token: null, payload: { decision: 'APPROVED', next_due_date: '2027-01-15' } },
+      { token: 'ux-step-up', payload: { decision: 'APPROVED', next_due_date: '2027-01-15' } },
+    ]);
+    await expect(page.locator('tr', { hasText: 'EXT/TEST/000041' })).toContainText('Approved');
+    consoleErrors = consoleErrors.filter(e => !/Failed to load resource/.test(e));
+  });
+
+  test('Rejecting an extra charge requires a reason', async ({ page }) => {
+    let row = pendingExtraCharge({ id: 42, extra_charge_number: 'EXT/TEST/000042', next_due_date: '2027-01-01' });
+    const decided = [];
+    await mockHeads(page);
+    await page.route(/\/api\/institutes\/\d+\/fee-extra-charges\/\d+\/decision$/, route => {
+      const payload = route.request().postDataJSON();
+      decided.push(payload);
+      row = { ...row, status: 'REJECTED', decision_reason: payload.decision_reason, decided_by_name: 'Principal User' };
+      return route.fulfill({ json: { message: 'Extra charge EXT/TEST/000042 rejected.' } });
+    });
+    await page.route(/\/api\/institutes\/\d+\/fee-extra-charges\?/, route => route.fulfill({ json: { data: [row], total: 1 } }));
+    await loginAsPrincipal(page);
+    await page.goto('/app/fees?tab=extraCharges');
+    const rowLocator = page.locator('tr', { hasText: 'EXT/TEST/000042' });
+    await expect(rowLocator).toBeVisible();
+    await rowLocator.getByRole('button', { name: 'Reject' }).click();
+    const prompt = page.getByRole('dialog', { name: 'Reject extra charge' });
+    await expect(prompt).toBeVisible();
+    await prompt.getByRole('button', { name: 'Continue' }).click();
+    await expect(prompt.locator('#row-action-prompt-error')).toHaveText('Enter a value to continue.');
+    expect(decided).toEqual([]);
+    await prompt.locator('#row-action-prompt').fill('Not applicable');
+    await prompt.getByRole('button', { name: 'Continue' }).click();
+    await expect(prompt).toBeHidden();
+    await expect(page.getByText('Extra charge EXT/TEST/000042 rejected.')).toBeVisible();
+    expect(decided).toEqual([{ decision: 'REJECTED', decision_reason: 'Not applicable' }]);
+    const decidedRow = page.locator('tr', { hasText: 'EXT/TEST/000042' });
+    await expect(decidedRow).toContainText('Rejected');
+    await expect(decidedRow).toContainText('Not applicable');
+  });
+
+  test('A settled account offers Add extra charge and refuses to close while a charge is pending', async ({ page }) => {
+    const settled = { id: 9001, full_name: 'Asha Devi', application_number: 'APP-001', batch_code: 'FIT-01', account_status: 'OPEN', balance: '0.00', next_due_date: null, not_started_fee: 0, removal_requested: 0 };
+    const closed = { ...settled, id: 9002, full_name: 'Closed Trainee', application_number: 'APP-002', account_status: 'CLOSED' };
+    await mockHeads(page);
+    await page.route(/\/api\/institutes\/\d+\/fee-accounts\?/, route => route.fulfill({ json: { data: [settled, closed], total: 2 } }));
+    await page.route(/\/api\/institutes\/\d+\/fee-accounts\/9001\/close$/, route => route.fulfill({
+      status: 409,
+      json: { error: { code: 'EXTRA_CHARGE_PENDING', message: 'Extra charge EXT/TEST/000051 of this account is waiting. The Principal approves or rejects it before the account is closed.' } },
+    }));
+    await page.route(/\/api\/institutes\/\d+\/fee-extra-charges\?/, route => route.fulfill({ json: { data: [], total: 0 } }));
+    await loginAsPrincipal(page);
+    await page.goto('/app/fees?tab=accounts');
+    const openRow = page.locator('tr', { hasText: 'Asha Devi' });
+    await expect(openRow).toBeVisible();
+    await expect(openRow.getByRole('button', { name: 'Add extra charge' })).toBeVisible();
+    await expect(page.locator('tr', { hasText: 'Closed Trainee' }).getByRole('button', { name: 'Add extra charge' })).toHaveCount(0);
+
+    await openRow.getByRole('button', { name: 'Add extra charge' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add extra charge' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('#extraCharges-fee_account_id')).toContainText('Asha Devi');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/tab=accounts/);
+
+    const accountsRow = page.locator('tr', { hasText: 'Asha Devi' });
+    await expect(accountsRow).toBeVisible();
+    await accountsRow.getByRole('button', { name: 'More actions' }).click();
+    await page.getByRole('menuitem', { name: 'Close account' }).click();
+    const confirm = page.getByRole('dialog', { name: 'Close account' });
+    await expect(confirm).toContainText('Close the settled fee account for Asha Devi?');
+    await confirm.getByRole('button', { name: 'Close account' }).click();
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole('alert')).toContainText('Extra charge EXT/TEST/000051 of this account is waiting.');
+    consoleErrors = consoleErrors.filter(e => !/Failed to load resource/.test(e));
+  });
 });
 
 test.describe('Bulk Operations', () => {
@@ -649,10 +844,12 @@ test.describe('Row action dialogs', () => {
     await page.getByRole('button', { name: 'Confirm affiliation' }).click();
     const prompt = page.getByRole('dialog', { name: 'Confirm affiliation' });
     await prompt.getByRole('button', { name: 'Continue' }).click();
-    await expect(prompt.getByRole('alert')).toHaveText('Enter a value to continue.');
+    await expect(prompt.locator('#row-action-prompt-error')).toHaveText('Enter a value to continue.');
+    await expect(prompt.locator('#row-action-reason-error')).toHaveText('Enter the reason to continue.');
     await prompt.locator('#row-action-prompt').fill(' ORDER-1 ');
+    await expect(prompt.locator('#row-action-prompt-error')).toHaveCount(0);
     await prompt.getByRole('button', { name: 'Continue' }).click();
-    await expect(prompt.getByRole('alert')).toHaveText('Enter the reason to continue.');
+    await expect(prompt.locator('#row-action-reason-error')).toHaveText('Enter the reason to continue.');
     await prompt.locator('#row-action-reason').fill('Checked');
     await Promise.all([listRead(), prompt.getByRole('button', { name: 'Continue' }).click()]);
     await expect(prompt).toBeHidden();
@@ -722,6 +919,8 @@ test.describe('UX review regressions', () => {
           total_admissions: 10, pending_admissions: 2, correction_admissions: 1, approved_admissions: 5, rejected_admissions: 1,
           with_prn: 3, portal_not_tracked: 4, portal_sent_back: 1, portal_det_uploaded: 2, portal_verified: 3,
         },
+        fees: { open_accounts: 1, collected_amount: '0.00', total_outstanding: '0.00', later_year_fee: '0.00' },
+        exams: { pending_attempts: 0, passed_attempts: 0, total_attempts: 0 },
       },
     }));
     await loginAsPrincipal(page);
@@ -1133,8 +1332,12 @@ test.describe('UX review regressions', () => {
     await page.goto('/app/admissions?tab=application');
     const more = page.getByRole('button', { name: 'More actions' });
     await expect(more).toBeVisible();
-    await more.click();
-    await page.getByRole('menuitem', { name: 'Create student login' }).click();
+    // The list can settle after the row appears and close the popup menu; retry opening it until the click lands.
+    await expect(async () => {
+      const item = page.getByRole('menuitem', { name: 'Create student login' });
+      if (!await item.isVisible()) await more.click({ timeout: 2000 });
+      await item.click({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
     await expect(page.locator('[data-row-actions="9101"]')).toHaveAttribute('aria-busy', 'true');
     await expect(more).toBeDisabled();
     await expect(page.getByText('Create student login is in progress…')).toBeAttached();

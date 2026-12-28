@@ -1,17 +1,17 @@
 # Fee Management — Blueprint
 
-**Current implementation basis:** `backend/database/schema.sql` and the fee module APIs, 26 December 2026. This is a map of the current implemented rules, not a production-readiness claim. The detailed edge-case wording remains in `docs/API_CONTRACT.md` and dated entries in `docs/CHANGELOG.md`; if this page and those references disagree, fix this page.
+**Current implementation basis:** `backend/database/schema.sql` and the fee module APIs, 28 December 2026. This is a map of the current implemented rules, not a production-readiness claim. The detailed edge-case wording remains in `docs/API_CONTRACT.md` and dated entries in `docs/CHANGELOG.md`; if this page and those references disagree, fix this page.
 
 ## Data model
 
-The schema defines **21 fee and global-fee tables**:
+The schema defines **22 fee and global-fee tables**:
 
-- Institute fee tables (19): `fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_concessions`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_refund_allocations`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
+- Institute fee tables (20): `fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `fee_extra_charges`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_concessions`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_refund_allocations`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
 - Shared global fee tables (2): `global_fee_heads`, `global_fees` — DGT-category yearly amounts for all institutes, maintained by the trusted `global-master.php fee` operator command and copied into an institute's session fee structure.
 
 Money uses `DECIMAL(12,2)` in storage and integer-paise helpers (`Money`) in PHP; floating point is not used for posting or allocation. Each financial row is institute-scoped. Tenant-scoped composite foreign keys and unique keys protect account, charge, payment, allocation, receipt and refund relationships; cross-row totals remain enforced in the transactional posting code. The schema cannot by itself enforce every sum or permission rule.
 
-`fee_payments.agreed_due_date` (migration 0024) records the account's due date immediately after that payment. Reminders use this snapshot; for older rows the due-date-history fallback remains until a new payment records it. `fee_refund_allocations` links every paid refund to the charges refunded, so remaining charge balances reconcile with the ledger after later reversals.
+`fee_payments.agreed_due_date` (migration 0024) records the account's due date immediately after that payment. Reminders use this snapshot; for older rows the due-date-history fallback remains until a new payment records it. `fee_refund_allocations` links every paid refund to the charges refunded, so remaining charge balances reconcile with the ledger after later reversals. `fee_extra_charges` (migration 0025) holds one-off extra-charge requests outside the fee structure and their decisions; migration 0026 adds `EXTRA_CHARGE` to `fee_due_updates.change_source`, and migration 0027 adds indexes for the pending register/dashboard count and the account-close pending check.
 
 ## Structure and applicability
 
@@ -46,6 +46,13 @@ Money uses `DECIMAL(12,2)` in storage and integer-paise helpers (`Money`) in PHP
 - Approval/denial/rejection is recorded with actor, time and reason; pending waivers block closing the account. Credits are posted to the ledger atomically.
 - A charge adjustment is requested against one charge with debit/credit direction and reason; Principal approval is required. A credit correction is bounded by the assessed charge liability before payments; payments above the corrected liability become refundable account credit. A debit or credit approval that leaves a balance supplies `next_due_date` when none exists; a fully settling correction clears it.
 
+## Extra charges outside the fee structure
+
+- Staff with `fees.manage` request a one-off extra charge for an `OPEN` fee account against an `ACTIVE` additional fee head of the institute (`global_fee_head_id` null), with an amount above zero, a description of up to 255 characters and a reason. The request gets an `EXT/...` number and stays `PENDING` in `fee_extra_charges`; it changes no balance, charge or due date. Global/pivot fee heads and closed accounts are refused.
+- The Principal (`fees.approve`, step-up) decides each request once from the extra-charges register or dashboard count; `EXTRA_CHARGE_NOT_PENDING` is returned for a missing or already decided request.
+- Approval locks the account, re-checks that the fee head is still an active additional head (`FEE_HEAD_UNAVAILABLE`), posts a normal `student_fee_charges` row using the account's structure with no source item and its CHARGE ledger entry, and reconciles the due date like other debits (`NEXT_DUE_DATE_REQUIRED` when a balance remains without a date; the history row uses `EXTRA_CHARGE`). Approved charges then behave like other charges for payments, adjustments, waivers, refunds and the statement.
+- Rejection requires a reason and changes no balance; the request stays in the register as `REJECTED` with its reason. A pending extra charge blocks closing the account (`EXTRA_CHARGE_PENDING`).
+
 ## Refunds and payment reversals
 
 - A refund request is bounded by verified net account credit after posted payments, paid refunds, reversals and any other commitments. Approval and payout are separate Principal-gated steps (`fees.approve`, step-up).
@@ -76,5 +83,5 @@ Money uses `DECIMAL(12,2)` in storage and integer-paise helpers (`Money`) in PHP
 ## External dependencies and integration
 
 - Admission creates the enrollment linked by institute and admission; institute approval may open the fee account automatically from the applicable structure. Admission date edits must keep the fee structure applicable and may not leave recorded payments or the next due date earlier than the allowed fee-date floor (`ADMISSION_DATE_FEE_DATES_MISMATCH`).
-- Enrollment status changes never close/refund a fee account automatically. An account stays open for settlement/refund; normal close is allowed only at zero ledger balance, no pending adjustment/leaver request and no next due date.
+- Enrollment status changes never close/refund a fee account automatically. An account stays open for settlement/refund; normal close is allowed only at zero ledger balance, no next due date, and no pending waiver, charge adjustment (including a leaver fee-removal request) or extra charge.
 - Global fees, academic sessions/intakes and trade masters are trusted CLI/operator data; the institute UI consumes them read-only where applicable.

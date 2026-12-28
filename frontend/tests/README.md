@@ -1,6 +1,6 @@
 # ITI ERP — End-to-End Tests
 
-- **28 December 2026 (extra charges outside the fee structure):** API 815/815 on a fresh disposable database, permission policy 248/248 on a fresh disposable database, schema parity passed (1,721 definitions match) on MariaDB 10.4.32, production frontend build passed. A targeted Playwright check covered the Extra charges tab, request form, Principal approval with due date and step-up, account-row action and 390px layout; the full Playwright UI suite was not rerun.
+- **28 December 2026 (full review fixes and verification, PHP 8.3.33, MariaDB 10.4.32 on Windows):** fresh disposable databases passed API 815/815, authentication security 65/65, permission policy 248/248, student role 114/114, outbox worker 26/26, academic concurrency 55/55, admission review DB checks 10/10, fee reminder rules all pass, session fee DB checks 40/40, Playwright UI 62/62 (including five mocked extra-charge workflow checks), Aadhaar vault 31/31, environment guard 21/21, API error handler checks, and admission client 144/144. Schema parity passed (1,726 definitions match); migrations 0024 and 0025-0027 rehearsals passed; PHP lint passed on 149 files; production frontend build passed. MySQL 8.0, live providers, Hostinger/Apache deployment and production backup restore were not exercised locally; CI covers MySQL 8.0.
 
 ## State-separation verification (16 December 2026)
 
@@ -60,10 +60,10 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 
 | File | Description | Checks |
 |------|-------------|--------|
-| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 787 |
-| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, accessibility/UX regressions, no console/API errors | 57 |
+| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 815 |
+| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, accessibility/UX regressions, extra-charge workflow, no console/API errors | 62 |
 | `academic-concurrency.mjs` | Concurrent SIDH confirmation / enrollment withdrawal regression | 55 |
-| `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, view-grant checks, cross-institute reads/writes across modules | 245 |
+| `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, view-grant checks, cross-institute reads/writes across modules | 248 |
 | `auth-security.mjs` | Negative checks: wrong origin, CSRF token guard, expired/logged-out sessions, invitation/reset replay, expired tokens, reset session revocation, temporary-password reset invalidation | 65 |
 | `student-test.mjs` | Student role: activation, login, portal reads, permission boundaries, one mobile number per trainee and the shared-mobile sign-in safeguard | 114 |
 | `outbox-worker-test.mjs` | Runs the real email worker against a small local SMTP server: valid and legacy tokens are sent and erased; superseded and used tokens are cancelled | 26 |
@@ -71,6 +71,7 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 | `backend/tests/env-guard-test.php` | Local-only relaxations need `APP_ENV` development/testing and a loopback `APP_ORIGIN`; no database | 21 |
 | `backend/tests/api-error-handler-test.php` | Database deadlock, lock-timeout, integrity-conflict, connection-failure and non-database error mapping; no database | 5 |
 | `backend/tests/migration-0024-rehearsal-test.php` | Rehearse migration 0024 on a pre-migration schema copy and verify table counts/sentinel data; disposable database | rehearsal |
+| `backend/tests/migration-0025-rehearsal-test.php` | Rehearse migrations 0025-0027 on a pre-0025 schema copy, verify extra-charge table, due source and indexes, table counts/sentinel data; disposable database | rehearsal |
 | `admission-review-client.test.mjs` | Admission review client-side validation checks | 144 |
 | `backend/tests/admission-review-db-tests.php` | Disposable-database constraints and SIDH sync regressions | 10 |
 
@@ -79,7 +80,7 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 The workflow `.github/workflows/ci.yml` runs on every push/PR:
 
 1. **Backend PHP Lint** — `php -l` on all source files, then `aadhaar-vault-test.php`, `env-guard-test.php` and `api-error-handler-test.php`
-2. **Backend Schema Check** — PHP 8.3 on fresh MariaDB 10.4 and MySQL 8.0, apply `schema.sql`, `schema-parity-test.php` (baseline plus migrations equals `schema.sql`), and `migration-0024-rehearsal-test.php`
+2. **Backend Schema Check** — PHP 8.3 on fresh MariaDB 10.4 and MySQL 8.0, apply `schema.sql`, `schema-parity-test.php` (baseline plus migrations equals `schema.sql`), `migration-0024-rehearsal-test.php`, and `migration-0025-rehearsal-test.php` (migrations 0025-0027)
 3. **Frontend Build** — `npm run test:admission-client` and `npm run build`
 4. **API Tests** — On MariaDB 10.4 and MySQL 8.0: start PHP + Vite servers, run `e2e-api.mjs`, `auth-security.mjs`, `admission-review-db-tests.php`, `fee-reminder-db-tests.php`, `session-fee-db-tests.php`, and `academic-concurrency.mjs` on the same disposable database
 5. **UI Tests** — On MariaDB 10.4 and MySQL 8.0: start PHP + Vite preview, run Playwright `e2e-ui.spec.mjs`
