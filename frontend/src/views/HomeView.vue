@@ -115,6 +115,7 @@ const metricGroups = computed(() => {
     pending.push({ label: 'Pending Refunds', value: formatNumber(d.pending_workflows.refunds), icon: 'pi pi-undo', color: pendingColor(d.pending_workflows.refunds), link: '/fees?tab=refunds' })
     pending.push({ label: 'Pending Reversals', value: formatNumber(d.pending_workflows.reversals), icon: 'pi pi-replay', color: pendingColor(d.pending_workflows.reversals), link: '/fees?tab=reversals' })
     pending.push({ label: 'Pending Adjustments', value: formatNumber(d.pending_workflows.adjustments), icon: 'pi pi-sliders-h', color: pendingColor(d.pending_workflows.adjustments), link: '/fees?tab=adjustments' })
+    pending.push({ label: 'Pending Extra Charges', value: formatNumber(d.pending_workflows.extra_charges), icon: 'pi pi-plus-circle', color: pendingColor(d.pending_workflows.extra_charges), link: '/fees?tab=extraCharges' })
   }
 
   return [

@@ -2363,6 +2363,104 @@ async function testRefundReference() {
   assert(overall.later_year_fee !== undefined && fees.later_year_fee === overall.later_year_fee, 'The Overview and the Fee Report split the same later-year fee', `${fees.later_year_fee} ${overall.later_year_fee}`);
 }
 
+// A one-off charge outside the fee structure is requested by staff and posted only after Principal approval.
+async function testExtraChargeWorkflow() {
+  console.log('\n=== EXTRA CHARGE WORKFLOW ===');
+  const base = `/api/institutes/${instituteId}`;
+  const get = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
+  const principalPost = (path, body = {}) => withCsrf(principalSession.cookie, principalSession.csrf, `${base}${path}`, body);
+  const adminPost = (path, body = {}) => withCsrf(adminSession.cookie, adminSession.csrf, `${base}${path}`, body);
+
+  const suffix = Date.now().toString(36).slice(-6).toUpperCase();
+  const createdHead = await principalPost('/fee-heads', { head_code: 'EX' + suffix, head_name: 'Extra charge test head' });
+  assertStatus(createdHead, 201, 'Create an additional fee head for the extra charge test');
+  const headId = createdHead.data?.id;
+  if (!headId) return;
+
+  const accounts = (await get('/fee-accounts?limit=100&offset=0')).data;
+  const account = accounts.find(row => row.account_status === 'OPEN' && Number(row.balance) === 0);
+  if (!assert(Boolean(account), 'A settled open account is available for the extra charge test')) return;
+  if (account.next_due_date !== null) {
+    assertStatus(await principalPost(`/fee-accounts/${account.id}/due-date`, { next_due_date: null, reason: 'E2E extra charge setup' }),
+      200, 'Clear the due date of the settled test account');
+  }
+
+  assertStatus(await adminPost('/fee-extra-charges', {
+    fee_account_id: account.id, fee_head_id: headId, amount: '0.00', description: 'Zero', reason: 'E2E',
+  }), 422, 'An extra charge needs a positive amount');
+  const pivot = (await get('/fee-heads')).data.find(row => row.global_fee_head_id !== null);
+  assertStatus(await adminPost('/fee-extra-charges', {
+    fee_account_id: account.id, fee_head_id: pivot?.id, amount: '10.00', description: 'Global head', reason: 'E2E',
+  }), 422, 'A global fee head cannot take an extra charge');
+
+  const requested = await adminPost('/fee-extra-charges', {
+    fee_account_id: account.id, fee_head_id: headId, amount: '250.00', description: 'Duplicate ID card', reason: 'Lost ID card',
+  });
+  assertStatus(requested, 201, 'Staff request an extra charge');
+  const requestId = requested.data?.id;
+  assert(/^EXT\//.test(requested.data?.extra_charge_number || ''), 'The extra charge gets its own EXT number', requested.data?.extra_charge_number);
+  if (!requestId) return;
+
+  const pending = (await get(`/fee-extra-charges?status=PENDING&q=${encodeURIComponent('Duplicate ID card')}`)).data
+    .find(row => Number(row.id) === Number(requestId));
+  assert(pending?.status === 'PENDING' && pending.description === 'Duplicate ID card' && Number(pending.balance) === 0
+    && pending.head_name === 'Extra charge test head', 'The pending request is listed with balance and due date', JSON.stringify(pending));
+  assert(Number((await get(`/fee-accounts/${account.id}`)).data.account.balance) === 0, 'A pending extra charge changes no balance');
+
+  assertErrorCode(await adminPost(`/fee-extra-charges/${requestId}/decision`, { decision: 'APPROVED' }),
+    'INSTITUTE_ACCESS_DENIED', 'Staff who requested it cannot approve the extra charge');
+  assertErrorCode(await principalPost(`/fee-accounts/${account.id}/close`),
+    'EXTRA_CHARGE_PENDING', 'An account is not closed while an extra charge is waiting');
+
+  assertErrorCode(await principalPost(`/fee-extra-charges/${requestId}/decision`, { decision: 'APPROVED' }),
+    'NEXT_DUE_DATE_REQUIRED', 'Approval needs a due date when the charge leaves a balance');
+  assert((await get(`/fee-extra-charges?status=PENDING&limit=100&offset=0`)).data.some(row => Number(row.id) === Number(requestId)),
+    'A refused approval leaves the extra charge pending');
+
+  const nextDue = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const approved = await principalPost(`/fee-extra-charges/${requestId}/decision`, { decision: 'APPROVED', next_due_date: nextDue });
+  assertStatus(approved, 200, 'The Principal approves the extra charge with a due date');
+  assert(Number(approved.data?.student_fee_charge_id) > 0, 'Approval reports the posted charge id', JSON.stringify(approved.data));
+  const detail = (await get(`/fee-accounts/${account.id}`)).data;
+  assert(Number(detail.account.balance) === 250 && detail.account.next_due_date === nextDue, 'Approval posts the charge, ledger entry and due date',
+    JSON.stringify(detail.account));
+  assert(detail.charges.some(charge => Number(charge.id) === Number(approved.data.student_fee_charge_id)
+    && charge.head_name === 'Duplicate ID card' && Number(charge.amount) === 250), 'The posted charge uses the description and amount');
+  assert(detail.extra_charges.some(row => row.extra_charge_number === requested.data.extra_charge_number
+    && row.status === 'APPROVED' && Number(row.amount) === 250), 'The account detail shows the approved extra charge');
+  assert(detail.due_updates[0]?.change_source === 'EXTRA_CHARGE' && detail.due_updates[0].next_due_date === nextDue,
+    'The due-date history records the extra charge source', JSON.stringify(detail.due_updates[0]));
+  assertErrorCode(await principalPost(`/fee-extra-charges/${requestId}/decision`, { decision: 'APPROVED' }),
+    'EXTRA_CHARGE_NOT_PENDING', 'An extra charge is decided only once');
+
+  const second = await adminPost('/fee-extra-charges', {
+    fee_account_id: account.id, fee_head_id: headId, amount: '40.00', description: 'Late fine', reason: 'Late submission',
+  });
+  assertStatus(second, 201, 'Request a second extra charge');
+  assertErrorCode(await principalPost(`/fee-extra-charges/${second.data.id}/decision`, { decision: 'REJECTED' }),
+    'VALIDATION_FAILED', 'Rejecting an extra charge needs a reason');
+  assertStatus(await principalPost(`/fee-extra-charges/${second.data.id}/decision`, { decision: 'REJECTED', decision_reason: 'Not applicable' }),
+    200, 'The Principal rejects the extra charge');
+  const rejected = (await get(`/fee-accounts/${account.id}`)).data;
+  assert(Number(rejected.account.balance) === 250 && rejected.extra_charges.some(row => row.extra_charge_number === second.data.extra_charge_number
+    && row.status === 'REJECTED' && row.decision_reason === 'Not applicable'), 'A rejected extra charge changes no balance and keeps its reason');
+
+  // A head deactivated after the request cannot be posted; the request stays pending until rejected.
+  const laterHead = await principalPost('/fee-heads', { head_code: 'EY' + suffix, head_name: 'Later inactive head' });
+  assertStatus(laterHead, 201, 'Create a second additional fee head');
+  const third = await adminPost('/fee-extra-charges', {
+    fee_account_id: account.id, fee_head_id: laterHead.data.id, amount: '15.00', description: 'Head later inactive', reason: 'E2E',
+  });
+  assertStatus(third, 201, 'Request an extra charge on the second head');
+  assertStatus(await principalPost(`/fee-heads/${laterHead.data.id}/update`, {
+    head_code: 'EY' + suffix, head_name: 'Later inactive head', description: null, charge_basis: 'EVERY_YEAR', status: 'INACTIVE',
+  }), 200, 'Deactivate the head before approval');
+  assertErrorCode(await principalPost(`/fee-extra-charges/${third.data.id}/decision`, { decision: 'APPROVED', next_due_date: nextDue }),
+    'FEE_HEAD_UNAVAILABLE', 'Approval refuses a fee head that is no longer active and additional');
+  assertStatus(await principalPost(`/fee-extra-charges/${third.data.id}/decision`, { decision: 'REJECTED', decision_reason: 'Head retired' }),
+    200, 'The Principal rejects the request whose head was deactivated');
+}
+
 // Two accepted waiver requests keep their request-time reservation whichever one the Principal approves first.
 async function testPendingWaiverReservationOrder() {
   console.log('\n=== PENDING WAIVER RESERVATION ORDER ===');
@@ -2504,7 +2602,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference, testPendingWaiverReservationOrder, testAdmissionDateFeeDateInvariant };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference, testExtraChargeWorkflow, testPendingWaiverReservationOrder, testAdmissionDateFeeDateInvariant };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

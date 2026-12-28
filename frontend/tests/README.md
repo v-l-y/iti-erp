@@ -1,5 +1,7 @@
 # ITI ERP — End-to-End Tests
 
+- **28 December 2026 (extra charges outside the fee structure):** API 815/815 on a fresh disposable database, permission policy 248/248 on a fresh disposable database, schema parity passed (1,721 definitions match) on MariaDB 10.4.32, production frontend build passed. A targeted Playwright check covered the Extra charges tab, request form, Principal approval with due date and step-up, account-row action and 390px layout; the full Playwright UI suite was not rerun.
+
 ## State-separation verification (16 December 2026)
 
 The API suite covers the separated admission/enrollment flow: institute approval creates `PROVISIONAL`; direct SIDH verification before DET upload is refused; provisional exam recording and completion are refused; `DET_UPLOADED` with SRN leaves enrollment provisional; `SENT_BACK` requires DET/SIDH source; PRN activation sets `confirmed_at`/`confirmed_by`; and dashboard/admission-report counts remain separate. Rehearse migration separately on a copied legacy database before applying it to any real data.

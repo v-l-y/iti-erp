@@ -149,6 +149,8 @@ The permission-policy suite also creates then removes its second institute, and 
 | GET, POST | `/api/institutes/<id>/fee-concessions`, `/<concession-id>/update` | Read the institute's fee concessions; add or change one (Principal) |
 | POST | `/api/institutes/<id>/fee-adjustments` | Request charge adjustment |
 | POST | `/api/institutes/<id>/fee-adjustments/<id>/decision` | Approve/reject adjustment and post ledger entry |
+| POST | `/api/institutes/<id>/fee-extra-charges` | Request a one-off charge outside the fee structure |
+| POST | `/api/institutes/<id>/fee-extra-charges/<id>/decision` | Approve/reject extra charge; approval posts the charge and ledger entry |
 | POST | `/api/institutes/<id>/fee-waivers` | Request waiver |
 | POST | `/api/institutes/<id>/fee-waivers/<id>/decision` | Approve/reject waiver and allocate to charges |
 | POST | `/api/institutes/<id>/fee-refunds` | Request refund against available account credit |
@@ -157,7 +159,7 @@ The permission-policy suite also creates then removes its second institute, and 
 | POST | `/api/institutes/<id>/payment-reversals` | Request payment reversal |
 | POST | `/api/institutes/<id>/payment-reversals/<id>/decision` | Approve/reject reversal |
 | POST | `/api/institutes/<id>/payment-reversals/<id>/execute` | Reverse payment, void receipt, post ledger/cash movement |
-| GET | `/api/institutes/<id>/{fee-adjustments\|fee-waivers\|fee-refunds\|payment-reversals}` | Read institute-scoped review queues for those fee workflows |
+| GET | `/api/institutes/<id>/{fee-adjustments\|fee-waivers\|fee-refunds\|payment-reversals\|fee-extra-charges}` | Read institute-scoped review queues for those fee workflows |
 
 Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit permission grant. Principal and Administrator permissions are stored against the institute membership and do not affect the same account in other institutes. The bootstrap Principal receives the full permission set when creating the first institute. A Principal can create one active Administrator per institute, set its temporary password, select and later update its institute-scoped permissions; all active Administrator accounts must be revoked before a replacement can be created, and the new Administrator must change that password at first sign-in. Only the Principal (`users.manage`, Principal-only) can invite or replace the Principal for their own institute; an Administrator cannot obtain that authority through a grant. A replacement Principal must receive `institute.view` and `users.manage`.
 

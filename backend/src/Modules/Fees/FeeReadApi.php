@@ -80,6 +80,7 @@ final class FeeReadApi extends ApiModule
             'receipts'=>['SELECT id,payment_id,receipt_number,receipt_book_number,received_amount,payment_method,payment_reference,issued_at,status,voided_at,void_reason FROM fee_receipts WHERE institute_id=? AND student_fee_account_id=? ORDER BY issued_at DESC,id DESC'],
             'ledger'=>['SELECT id,entry_type,source_type,source_id,debit_amount,credit_amount,posted_at FROM student_fee_ledger_entries WHERE institute_id=? AND student_fee_account_id=? ORDER BY posted_at DESC,id DESC'],
             'due_updates'=>['SELECT id,payment_id,previous_due_date,next_due_date,change_source,reason,(SELECT username FROM users WHERE users.id=fee_due_updates.updated_by) AS updated_by,created_at FROM fee_due_updates WHERE institute_id=? AND student_fee_account_id=? ORDER BY created_at DESC,id DESC'],
+            'extra_charges'=>['SELECT e.extra_charge_number,h.head_name,e.description,e.amount,e.status,e.reason,e.decision_reason,e.created_at FROM fee_extra_charges e JOIN fee_heads h ON h.id=e.fee_head_id AND h.institute_id=e.institute_id WHERE e.institute_id=? AND e.student_fee_account_id=? ORDER BY e.created_at DESC,e.id DESC'],
         ];
         $data=['account'=>$row];
         foreach($queries as $key=>[$sql]){$q=$pdo->prepare($sql);$q->execute([$instituteId,$accountId]);$data[$key]=$q->fetchAll();}
@@ -154,6 +155,11 @@ final class FeeReadApi extends ApiModule
             $adjustment->execute([$instituteId,$accountId]);
             if($action==='close'&&($number=$adjustment->fetchColumn())){
                 $pdo->rollBack();ApiResponse::error('ADJUSTMENT_PENDING',"Adjustment {$number} of this account is waiting. The Principal approves or rejects it before the account is closed.",409);
+            }
+            $extraCharge=$pdo->prepare("SELECT extra_charge_number FROM fee_extra_charges WHERE institute_id=? AND student_fee_account_id=? AND status='PENDING' ORDER BY id LIMIT 1");
+            $extraCharge->execute([$instituteId,$accountId]);
+            if($action==='close'&&($number=$extraCharge->fetchColumn())){
+                $pdo->rollBack();ApiResponse::error('EXTRA_CHARGE_PENDING',"Extra charge {$number} of this account is waiting. The Principal approves or rejects it before the account is closed.",409);
             }
             // A normal close is only allowed on a settled account, so its reopen needs no due date: the
             // account goes back to OPEN and remains settled until a later charge creates a balance. A

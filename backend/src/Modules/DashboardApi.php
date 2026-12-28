@@ -164,11 +164,14 @@ final class DashboardApi extends ApiModule
             $pendingReversals->execute([$instituteId]);
             $pendingAdjustments = $pdo->prepare("SELECT COUNT(*) FROM student_fee_charge_adjustments WHERE institute_id = ? AND status = 'PENDING'");
             $pendingAdjustments->execute([$instituteId]);
+            $pendingExtraCharges = $pdo->prepare("SELECT COUNT(*) FROM fee_extra_charges WHERE institute_id = ? AND status = 'PENDING'");
+            $pendingExtraCharges->execute([$instituteId]);
             $pendingWorkflow = [
                 'waivers' => (int) $pendingWaivers->fetchColumn(),
                 'refunds' => (int) $pendingRefunds->fetchColumn(),
                 'reversals' => (int) $pendingReversals->fetchColumn(),
                 'adjustments' => (int) $pendingAdjustments->fetchColumn(),
+                'extra_charges' => (int) $pendingExtraCharges->fetchColumn(),
             ];
 
             // --- Cash Drawer Status ---

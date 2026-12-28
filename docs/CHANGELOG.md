@@ -2,6 +2,10 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 28 December 2026 - Extra charges outside the fee structure
+
+- **Fee extra charge workflow:** staff with `fees.manage` can request a one-off charge on an open fee account against an active additional fee head, with description, amount and reason; the Principal (`fees.approve`, step-up) approves or rejects it. Approval posts a normal `student_fee_charges` row and CHARGE ledger entry and reconciles the due date. Migrations 0025 (`fee_extra_charges`) and 0026 (`fee_due_updates.change_source` gains `EXTRA_CHARGE`). Pending requests appear in the Fee Management extra charges tab and dashboard, and block closing the account (`EXTRA_CHARGE_PENDING`).
+
 ## 26 December 2026 - Remaining review findings and regression verification
 
 - **Academic precedence and concurrency:** a failing exam correction on a COMPLETED enrollment that would reopen it while the trainee already has another PROVISIONAL/ACTIVE enrollment now rolls back with `409 ENROLLMENT_REOPEN_CONFLICT`; the precedence policy remains open decision #13 in `OPEN_DECISIONS.md`. Admission, review, resubmission, portal-status, batch-date and exam/certificate writes now use a common lock order (batch → admission → enrollment, or enrollment then its children), and deadlock/lock-timeout errors map to retryable `409 CONCURRENT_UPDATE`. A two-session SIDH-confirmation versus withdrawal regression passed 55/55 on MariaDB and MySQL 8.
