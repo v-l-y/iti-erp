@@ -602,7 +602,7 @@ async function submit() {
       <form id="exam-form" class="flex flex-column gap-3" novalidate @submit.prevent="submit" @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @keydown.esc.capture="escapeDialog(requestClose)">
         <div v-if="dialogMode === 'attempt'" class="grid">
           <div class="col-12 flex flex-column gap-2">
-            <label for="exam-enrollment">Active enrollment <span class="text-red-500">*</span></label>
+            <label for="exam-enrollment">Active enrollment <span class="text-red-700">*</span></label>
             <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="enrollments" option-label="label" option-value="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus filter-placeholder="Name, application number, mobile or PRN" :empty-filter-message="noEnrollment" reset-filter-on-hide @before-show="searchEnrollments()" @filter="event => searchEnrollmentsSoon(event.value)" placeholder="Choose a trainee" :empty-message="noEnrollment" />
             <small class="text-color-secondary">{{ supplementaryPapers.length ? `Supplementary attempt: only the papers still failed or absent are listed (${supplementaryPapers.join(', ')}).` : 'Supplementary attempts are accepted only for previously failed or absent papers.' }}</small>
           </div>
@@ -612,7 +612,7 @@ async function submit() {
             <small v-if="firstYearPending" class="text-orange-700" role="status">Year 1 has no pass result here. The course cannot be completed until both years are passed.</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
-            <label for="exam-date">AITT exam date <span class="text-red-500">*</span></label>
+            <label for="exam-date">AITT exam date <span class="text-red-700">*</span></label>
             <DatePicker input-id="exam-date" :model-value="pickerDate(form.exam_date)" @update:model-value="value => form.exam_date = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon required />
             <small class="text-color-secondary">Not before the admission date; after the Course Year training end date; a supplementary exam after the previous result.</small>
           </div>
@@ -672,17 +672,17 @@ async function submit() {
 
         <div v-else class="grid">
           <div class="col-12 flex flex-column gap-2">
-            <label for="certificate-enrollment">Enrollment <span class="text-red-500">*</span></label>
+            <label for="certificate-enrollment">Enrollment <span class="text-red-700">*</span></label>
             <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="enrollments" option-label="label" option-value="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus filter-placeholder="Name, application number, mobile or PRN" :empty-filter-message="noEnrollment" reset-filter-on-hide @before-show="searchEnrollments()" @filter="event => searchEnrollmentsSoon(event.value)" placeholder="Choose a trainee" :empty-message="noEnrollment" />
             <small v-if="feeDue && dialogMode !== 'issued'" class="text-orange-700" role="status">{{ feeDue }}</small>
             <small v-if="dialogMode === 'issue'" class="text-color-secondary">DGT gives the marksheet and certificate only after the trainee's OJT / project work marks are entered on SIDH.</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
-            <label for="certificate-number">Certificate number <span v-if="officialDetails" class="text-red-500">*</span></label>
+            <label for="certificate-number">Certificate number <span v-if="officialDetails" class="text-red-700">*</span></label>
             <InputText id="certificate-number" v-model="form.certificate_number" maxlength="100" :readonly="issuedReadOnly" :required="officialDetails" />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
-            <label for="issued-on">Issue date <span v-if="officialDetails" class="text-red-500">*</span></label>
+            <label for="issued-on">Issue date <span v-if="officialDetails" class="text-red-700">*</span></label>
             <DatePicker input-id="issued-on" :model-value="pickerDate(form.issued_on)" @update:model-value="value => form.issued_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon :max-date="new Date()" :disabled="issuedReadOnly" :required="officialDetails" />
           </div>
           <div class="col-12 flex flex-column gap-2">
@@ -690,7 +690,7 @@ async function submit() {
             <Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize maxlength="500" :readonly="issuedReadOnly" />
           </div>
           <div v-if="dialogMode === 'issued' && !issuedReadOnly" class="col-12 flex flex-column gap-2">
-            <label for="certificate-reason">Correction reason <span class="text-red-500">*</span></label>
+            <label for="certificate-reason">Correction reason <span class="text-red-700">*</span></label>
             <Textarea id="certificate-reason" v-model="form.reason" rows="2" auto-resize maxlength="500" required />
           </div>
         </div>
@@ -742,7 +742,7 @@ async function submit() {
             <DatePicker input-id="correction-date" :model-value="pickerDate(correctionForm.result_declared_on)" @update:model-value="value => correctionForm.result_declared_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon />
           </div>
           <div v-if="!resultReadOnly" class="col-12 flex flex-column gap-2">
-            <label for="correction-reason">Correction reason <span class="text-red-500">*</span></label>
+            <label for="correction-reason">Correction reason <span class="text-red-700">*</span></label>
             <Textarea id="correction-reason" v-model="correctionForm.reason" rows="3" auto-resize maxlength="500" required />
           </div>
         </fieldset>

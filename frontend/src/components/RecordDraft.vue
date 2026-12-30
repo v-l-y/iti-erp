@@ -773,6 +773,7 @@ async function submitActionDueDate() {
           <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :searching="Boolean(searchText)" :open-form="openForm" />
           <DataTable
             v-else
+            :key="section.id"
             :value="filteredRecords"
             v-model:first="firstRow"
             :lazy="serverPaged"

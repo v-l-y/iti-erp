@@ -701,6 +701,22 @@ final class FeePosting
     /** Creates a pending waiver request by amount, percent or concession; approval stays in the workflow API. $input: percent, charge_scope, course_year, fee_concession_id. */
     public function requestWaiver(int $instituteId, int $actorId, int $accountId, mixed $amountInput, string $reason, array $input = []): array
     {
+        $this->db->beginTransaction();
+        try {
+            $result = $this->createWaiver($instituteId, $actorId, $accountId, $amountInput, $reason, $input);
+            $this->db->commit();
+        } catch (Throwable $error) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $error;
+        }
+        return $result;
+    }
+
+    /** The same inside the caller's transaction, for a batch that is checked as a whole and then rolled back. */
+    public function createWaiver(int $instituteId, int $actorId, int $accountId, mixed $amountInput, string $reason, array $input = []): array
+    {
         $invalid = static fn(string $message) => new FeePostingException('VALIDATION_FAILED', $message, 422);
         $given = static fn(string $key): bool => ($input[$key] ?? null) !== null && $input[$key] !== '';
         $hasAmount = $amountInput !== null && $amountInput !== '';
@@ -719,38 +735,28 @@ final class FeePosting
         if (!in_array($terms['charge_scope'], FeeConcessions::SCOPES, true)) throw $invalid('Choose the whole fee or the training fee.');
         if ($terms['course_year'] === false) throw $invalid('Choose the whole course, the first year or the second year.');
         $pdo = $this->db;
-        $pdo->beginTransaction();
-        try {
-            $account = $pdo->prepare("SELECT id FROM student_fee_accounts WHERE id = ? AND institute_id = ? AND account_status = 'OPEN' FOR UPDATE");
-            $account->execute([$accountId, $instituteId]);
-            if (!$account->fetchColumn()) {
-                throw new FeePostingException('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request a waiver.', 409);
-            }
-            if ($given('fee_concession_id')) {
-                $query = $pdo->prepare("SELECT * FROM fee_concessions WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'");
-                $query->execute([(int) filter_var($input['fee_concession_id'], FILTER_VALIDATE_INT), $instituteId]);
-                $concession = $query->fetch();
-                if (!$concession) throw $invalid('Choose an active concession of this institute.');
-                if (!in_array($concession['applies_to'], FeeConcessions::groupsOf($pdo, $instituteId, $accountId), true)) {
-                    throw new FeePostingException('CONCESSION_NOT_FOR_TRAINEE', 'By the admission record, this trainee is not in the group of this concession.', 422);
-                }
-                $used = $pdo->prepare("SELECT waiver_number FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND fee_concession_id = ? AND status IN ('PENDING', 'APPROVED') LIMIT 1");
-                $used->execute([$instituteId, $accountId, $concession['id']]);
-                if ($number = $used->fetchColumn()) {
-                    throw new FeePostingException('CONCESSION_ALREADY_GIVEN', "This trainee already has this concession (waiver {$number}).", 409);
-                }
-                $terms = self::concessionTerms($concession);
-            }
-            $amount ??= self::percentAmount($pdo, $instituteId, $accountId, $terms);
-            $result = self::insertWaiver($pdo, $instituteId, $actorId, $accountId, $amount, trim($reason), $terms);
-            $pdo->commit();
-        } catch (Throwable $error) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            throw $error;
+        $account = $pdo->prepare("SELECT id FROM student_fee_accounts WHERE id = ? AND institute_id = ? AND account_status = 'OPEN' FOR UPDATE");
+        $account->execute([$accountId, $instituteId]);
+        if (!$account->fetchColumn()) {
+            throw new FeePostingException('FEE_ACCOUNT_UNAVAILABLE', 'Only an open fee account can request a waiver.', 409);
         }
-        return $result;
+        if ($given('fee_concession_id')) {
+            $query = $pdo->prepare("SELECT * FROM fee_concessions WHERE id = ? AND institute_id = ? AND status = 'ACTIVE'");
+            $query->execute([(int) filter_var($input['fee_concession_id'], FILTER_VALIDATE_INT), $instituteId]);
+            $concession = $query->fetch();
+            if (!$concession) throw $invalid('Choose an active concession of this institute.');
+            if (!in_array($concession['applies_to'], FeeConcessions::groupsOf($pdo, $instituteId, $accountId), true)) {
+                throw new FeePostingException('CONCESSION_NOT_FOR_TRAINEE', 'By the admission record, this trainee is not in the group of this concession.', 422);
+            }
+            $used = $pdo->prepare("SELECT waiver_number FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND fee_concession_id = ? AND status IN ('PENDING', 'APPROVED') LIMIT 1");
+            $used->execute([$instituteId, $accountId, $concession['id']]);
+            if ($number = $used->fetchColumn()) {
+                throw new FeePostingException('CONCESSION_ALREADY_GIVEN', "This trainee already has this concession (waiver {$number}).", 409);
+            }
+            $terms = self::concessionTerms($concession);
+        }
+        $amount ??= self::percentAmount($pdo, $instituteId, $accountId, $terms);
+        return self::insertWaiver($pdo, $instituteId, $actorId, $accountId, $amount, trim($reason), $terms);
     }
 
     /** A percent above 0 and up to 100 with at most two decimals. */

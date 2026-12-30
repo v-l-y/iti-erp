@@ -76,6 +76,7 @@ final class BulkFeeOperationsApi extends ApiModule
                     return ['success' => true, 'data' => [
                         'id' => $existing['id'],
                         'waiver_number' => $existing['number'],
+                        'amount' => $existing['amount'],
                         'type' => 'waiver',
                         'status' => $existing['status'],
                     ]];
@@ -93,6 +94,7 @@ final class BulkFeeOperationsApi extends ApiModule
                     $accountId,
                     $input['amount'] ?? null,
                     $storedReason !== '' ? $storedReason : $reason,
+                    self::waiverTerms($input),
                 );
             } catch (FeePostingException $error) {
                 return ['success' => false, 'error' => $error->getMessage()];
@@ -100,6 +102,7 @@ final class BulkFeeOperationsApi extends ApiModule
             return ['success' => true, 'data' => [
                 'id' => $result['id'],
                 'waiver_number' => $result['waiver_number'],
+                'amount' => $result['amount'],
                 'type' => 'waiver',
                 'status' => $result['status'],
             ]];
@@ -171,17 +174,17 @@ final class BulkFeeOperationsApi extends ApiModule
         return $reason . substr(FeePosting::BULK_NOTE, 0, -1) . self::bulkRequestMarker($operationId, $itemId);
     }
 
-    /** @return array{id:int,number:string,status:string}|null */
+    /** @return array{id:int,number:string,amount:string,status:string}|null */
     private function existingBulkRequest(string $table, string $numberColumn, int $instituteId, int $accountId, string $storedReason): ?array
     {
         // $table and $numberColumn are fixed literals supplied by the two callers, never request input.
         $stmt = $this->db->prepare(
-            "SELECT id, {$numberColumn} AS number, status FROM {$table}
+            "SELECT id, {$numberColumn} AS number, amount, status FROM {$table}
              WHERE institute_id = ? AND student_fee_account_id = ? AND reason = ? ORDER BY id LIMIT 1"
         );
         $stmt->execute([$instituteId, $accountId, $storedReason]);
         $row = $stmt->fetch();
-        return $row ? ['id' => (int) $row['id'], 'number' => (string) $row['number'], 'status' => (string) $row['status']] : null;
+        return $row ? ['id' => (int) $row['id'], 'number' => (string) $row['number'], 'amount' => (string) $row['amount'], 'status' => (string) $row['status']] : null;
     }
 
     private function underBulkRequestLock(int $operationId, int $itemId, callable $work): mixed
@@ -211,8 +214,6 @@ final class BulkFeeOperationsApi extends ApiModule
             "SELECT f.id, f.account_status, f.next_due_date, st.full_name, ad.application_number,
                     COALESCE((SELECT SUM(l.debit_amount - l.credit_amount) FROM student_fee_ledger_entries l
                               WHERE l.institute_id = f.institute_id AND l.student_fee_account_id = f.id), 0) AS balance,
-                    COALESCE((SELECT SUM(w.amount) FROM fee_waivers w WHERE w.institute_id = f.institute_id
-                              AND w.student_fee_account_id = f.id AND w.status = 'PENDING'), 0) AS pending_waiver,
                     COALESCE((SELECT SUM(r.amount) FROM fee_refunds r WHERE r.institute_id = f.institute_id
                               AND r.student_fee_account_id = f.id AND r.status IN ('PENDING','APPROVED')), 0) AS pending_refund
              FROM student_fee_accounts f
@@ -228,8 +229,10 @@ final class BulkFeeOperationsApi extends ApiModule
     /**
      * Refuse the whole batch before anything is queued when a row cannot be posted, naming every such row.
      * This is an early check for the person entering the rows; FeePosting still decides each row under lock.
+     *
+     * @return list<string> the rupees of each waiver, also of one asked for by percent or concession; empty for other rows
      */
-    private function requireUsableFeeRows(int $userId, int $instituteId, string $type, array $rows): void
+    private function requireUsableFeeRows(int $userId, int $instituteId, string $type, array $rows): array
     {
         $accounts = self::feeAccountsById($this->db, $instituteId, array_map(
             static fn($row) => is_array($row) && is_scalar($row['student_fee_account_id'] ?? $row['fee_account_id'] ?? null)
@@ -239,6 +242,7 @@ final class BulkFeeOperationsApi extends ApiModule
         $text = static fn($value): string => is_scalar($value) ? trim((string) $value) : '';
         $used = [];
         $references = $type === 'PAYMENT_POSTING' ? $this->usedReferences($instituteId, $rows) : [];
+        $waivers = $type === 'WAIVER_REQUEST' ? $this->tryWaivers($instituteId, $userId, $rows, $accounts) : [];
         $needsDrawer = false;
         $today = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
         $problems = [];
@@ -250,7 +254,7 @@ final class BulkFeeOperationsApi extends ApiModule
             $found = [];
             if ($account === null) $found[] = 'choose the trainee';
             elseif ($account['account_status'] !== 'OPEN' && $type !== 'REFUND_REQUEST') $found[] = 'the fee account is closed';
-            if ($amount === false || $amount < 1) $found[] = 'enter the amount';
+            if ($type !== 'WAIVER_REQUEST' && ($amount === false || $amount < 1)) $found[] = 'enter the amount';
             if ($type !== 'WAIVER_REQUEST') {
                 $method = $text($row[$type === 'REFUND_REQUEST' ? 'refund_method' : 'payment_method'] ?? '');
                 $reference = $text($row['reference_number'] ?? '');
@@ -287,20 +291,18 @@ final class BulkFeeOperationsApi extends ApiModule
                 // Room for the row marker kept with the reason.
                 elseif (Text::length($reason) > Text::MAX_REASON - 100) $found[] = 'the reason is too long';
             }
-            if ($account !== null && $amount !== false && $amount > 0) {
+            if ($type === 'WAIVER_REQUEST') {
+                if ($found === [] && $waivers[$index]['error'] !== null) $found[] = lcfirst(rtrim($waivers[$index]['error'], '.'));
+            } elseif ($account !== null && $amount !== false && $amount > 0) {
                 // Several rows may name one trainee; together they must fit the balance (or the credit, for a refund).
                 $used[$accountId] = ($used[$accountId] ?? 0) + $amount;
                 $balance = Money::parseSignedCents((string) $account['balance']);
-                // Requests already waiting use up their part, as in FeePosting.
-                $waiting = match ($type) {
-                    'WAIVER_REQUEST' => (int) Money::parseCents((string) $account['pending_waiver']),
-                    'REFUND_REQUEST' => (int) Money::parseCents((string) $account['pending_refund']),
-                    default => 0,
-                };
+                // Refunds already waiting use up their part, as in FeePosting.
+                $waiting = $type === 'REFUND_REQUEST' ? (int) Money::parseCents((string) $account['pending_refund']) : 0;
                 $limit = max(0, ($type === 'REFUND_REQUEST' ? -$balance : $balance) - $waiting);
                 if ($used[$accountId] > $limit) {
                     $found[] = 'the amount is more than the ' . ($type === 'REFUND_REQUEST' ? 'available credit' : 'balance') . ' of ' . Money::display($limit)
-                        . ($waiting > 0 ? ' left after the ' . ($type === 'REFUND_REQUEST' ? 'refunds' : 'waivers') . ' already waiting (' . Money::display($waiting) . ')' : '');
+                        . ($waiting > 0 ? ' left after the refunds already waiting (' . Money::display($waiting) . ')' : '');
                 } elseif ($type === 'PAYMENT_POSTING') {
                     $due = $text($row['next_due_date'] ?? '');
                     $recorded = $account['next_due_date'];
@@ -337,6 +339,52 @@ final class BulkFeeOperationsApi extends ApiModule
                 ApiResponse::error('CASH_DRAWER_REQUIRED', 'Nothing was saved. Open your cash drawer (Fees, Cash drawer) before posting cash payments.', 409);
             }
         }
+        return array_column($waivers, 'amount');
+    }
+
+    private static function waiverTerms(array $row): array
+    {
+        return array_intersect_key($row, ['percent' => 1, 'charge_scope' => 1, 'course_year' => 1, 'fee_concession_id' => 1]);
+    }
+
+    /**
+     * Makes every waiver of the batch by the code of the single request and undoes them all, so each row is checked by the
+     * real rules, together with the rows above it and the waivers already waiting.
+     *
+     * @return list<array{amount: ?string, error: ?string}>
+     */
+    private function tryWaivers(int $instituteId, int $userId, array $rows, array $accounts): array
+    {
+        $posting = new FeePosting($this->db, $this->auditLogger);
+        $results = $given = [];
+        $this->db->beginTransaction();
+        try {
+            // Every account is locked first and in one order, so two batches cannot block each other.
+            $ids = array_keys($accounts);
+            sort($ids);
+            $lock = $this->db->prepare('SELECT id FROM student_fee_accounts WHERE id = ? AND institute_id = ? FOR UPDATE');
+            foreach ($ids as $id) $lock->execute([$id, $instituteId]);
+            foreach (array_values($rows) as $index => $row) {
+                $row = is_array($row) ? $row : [];
+                $accountId = $row['student_fee_account_id'] ?? $row['fee_account_id'] ?? 0;
+                $concession = json_encode([$accountId, $row['fee_concession_id'] ?? null]);
+                $this->db->exec('SAVEPOINT waiver_row');
+                try {
+                    $waiver = $posting->createWaiver($instituteId, $userId, is_scalar($accountId) ? (int) $accountId : 0, $row['amount'] ?? null,
+                        is_scalar($row['reason'] ?? null) ? (string) $row['reason'] : '', self::waiverTerms($row));
+                    $results[] = ['amount' => $waiver['amount'], 'error' => null];
+                    $given[$concession] = $index + 1;
+                } catch (FeePostingException $error) {
+                    $this->db->exec('ROLLBACK TO SAVEPOINT waiver_row');
+                    // The waiver number of a row above is undone with this check, so the row is named instead.
+                    $results[] = ['amount' => null, 'error' => $error->errorCode === 'CONCESSION_ALREADY_GIVEN' && isset($given[$concession])
+                        ? "Row {$given[$concession]} already gives this concession to this trainee" : $error->getMessage()];
+                }
+            }
+        } finally {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+        }
+        return $results;
     }
 
     private static function referenceKey(string $method, string $reference): string
@@ -440,7 +488,9 @@ final class BulkFeeOperationsApi extends ApiModule
         }
         
         $operationType = $type === 'waiver' ? 'WAIVER_REQUEST' : 'REFUND_REQUEST';
-        $this->requireUsableFeeRows((int) $session['user_id'], $instituteId, $operationType, $requests);
+        $amounts = $this->requireUsableFeeRows((int) $session['user_id'], $instituteId, $operationType, $requests);
+        // The screen shows the rupees of every waiver before it is sent.
+        if (($body['check'] ?? false) === true) ApiResponse::json(['data' => ['amounts' => $amounts]]);
         
         $this->db->beginTransaction();
         try {

@@ -55,8 +55,10 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
   if (!to.matched.some(record => record.meta.requiresAuth)) return true
+  // Another section of the page that is already open: show it at once. Its own requests still check the sign-in and permissions.
+  if (to.path === from.path && session.status === 'authenticated') return true
   const authenticated = await refreshSession(session.activeInstitute?.id)
   if (!authenticated) {
     if (session.status === 'password_change') return { path: '/login', query: { password: 'change' } }

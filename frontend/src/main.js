@@ -48,7 +48,13 @@ const tableCells = { headerCell: { padding: '0.5rem 0.625rem' }, bodyCell: { pad
 const tableMask = { background: 'color-mix(in srgb, var(--p-content-background) 60%, transparent)', color: 'var(--p-primary-color)' }
 // Aura's own green is too light to read as text, or under white text; this one is dark enough (5.5:1 on white).
 const green = { color: '{primary.700}', hoverColor: '{primary.800}', activeColor: '{primary.900}' }
-const Theme = definePreset(Aura, { semantic: { colorScheme: { light: { primary: green } } }, components: { datatable: tableCells } })
+// The same for its red, green and orange buttons and for the words of notices: one step darker, at least 4.5:1.
+const buttonColors = { root: { danger: { background: '{red.600}', borderColor: '{red.600}', hoverBackground: '{red.700}', hoverBorderColor: '{red.700}', activeBackground: '{red.800}', activeBorderColor: '{red.800}' }, success: { background: '{green.700}', borderColor: '{green.700}', hoverBackground: '{green.800}', hoverBorderColor: '{green.800}', activeBackground: '{green.900}', activeBorderColor: '{green.900}' }, warn: { background: '{orange.700}', borderColor: '{orange.700}', hoverBackground: '{orange.800}', hoverBorderColor: '{orange.800}', activeBackground: '{orange.900}', activeBorderColor: '{orange.900}' } }, outlined: { danger: { color: '{red.600}' }, success: { color: '{green.700}' } }, text: { danger: { color: '{red.600}' }, success: { color: '{green.700}' } } }
+const noticeWords = { success: { color: '{green.700}', simple: { color: '{green.700}' } }, warn: { color: '{yellow.800}', simple: { color: '{yellow.800}' } }, error: { color: '{red.700}', simple: { color: '{red.700}' } }, secondary: { simple: { color: '{surface.600}' } } }
+const Theme = definePreset(Aura, {
+  semantic: { colorScheme: { light: { primary: green } } },
+  components: { datatable: tableCells, button: { colorScheme: { light: buttonColors } }, message: { colorScheme: { light: noticeWords } } },
+})
 
 const app = createApp(App)
 app.use(router)

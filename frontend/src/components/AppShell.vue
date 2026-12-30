@@ -24,7 +24,7 @@ const signOutError = ref('')
 const instituteName = computed(() => session.activeInstitute?.official_name || session.activeInstitute?.name || 'Institute workspace')
 const currentItem = computed(() => currentNavigation(route))
 const pageTitle = computed(() => currentItem.value?.label || 'ITI ERP')
-const breadcrumbHome = computed(() => ({ icon: 'pi pi-home', route: previewMode.value ? '/ui' : '/app' }))
+const breadcrumbHome = computed(() => ({ icon: 'pi pi-home', label: 'Overview', route: previewMode.value ? '/ui' : '/app' }))
 const breadcrumbItems = computed(() => [{ label: pageTitle.value }])
 const roleLabel = computed(() => session.role || (session.firstSetupAvailable ? 'Institute setup pending' : 'No role loaded'))
 const reportProblemLink = computed(() => supportMailto({
@@ -105,7 +105,7 @@ async function signOut() {
 <template>
   <div class="flex min-h-screen">
     <a href="#main-content" class="skip-link fixed top-0 left-0 m-2 px-3 py-2 border-round bg-primary text-primary-contrast" @click.prevent="mainContent.focus()">Skip to main content</a>
-    <aside ref="sideNav" class="hidden md:flex flex-column surface-card border-right-1 surface-border" style="width: 18rem; position: sticky; top: 0; max-height: 100vh; overflow-y: auto;" aria-label="Main navigation">
+    <aside ref="sideNav" class="hidden lg:flex flex-column surface-card border-right-1 surface-border" style="width: 18rem; position: sticky; top: 0; max-height: 100vh; overflow-y: auto;" aria-label="Main navigation">
       <div class="flex align-items-center gap-2 px-3 py-3 border-bottom-1 surface-border">
         <i class="pi pi-building text-2xl text-primary" aria-hidden="true"></i>
         <div class="flex flex-column">
@@ -141,7 +141,7 @@ async function signOut() {
       </div>
     </aside>
 
-    <Drawer v-model:visible="mobileOpen" header="ITI ERP" position="left" class="md:hidden">
+    <Drawer v-model:visible="mobileOpen" header="ITI ERP" aria-label="Main navigation" position="left" class="lg:hidden">
       <nav class="flex flex-column gap-2">
         <div v-for="group in navGroups" :key="group.label">
           <div class="px-2 py-1 text-xs font-semibold text-color-secondary uppercase">{{ group.label }}</div>
@@ -169,8 +169,13 @@ async function signOut() {
     <div class="flex-1 flex flex-column min-w-0">
       <header class="flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 surface-card border-bottom-1 surface-border" style="position: sticky; top: 0; z-index: 10;">
         <div class="flex flex-wrap align-items-center gap-2 min-w-0">
-          <Button class="md:hidden" icon="pi pi-bars" text rounded aria-label="Toggle menu" @click="mobileOpen = true" />
-          <Breadcrumb :home="breadcrumbHome" :model="breadcrumbItems" class="hidden sm:block border-none p-0" />
+          <Button class="lg:hidden" icon="pi pi-bars" text rounded aria-label="Toggle menu" @click="mobileOpen = true" />
+          <Breadcrumb :home="breadcrumbHome" :model="breadcrumbItems" class="hidden sm:block border-none p-0">
+            <template #item="{ item, props }">
+              <RouterLink v-if="item.route" :to="item.route" :aria-label="item.label" :title="item.label" class="p-1 text-color-secondary"><i :class="item.icon" aria-hidden="true"></i></RouterLink>
+              <span v-else v-bind="props.label">{{ item.label }}</span>
+            </template>
+          </Breadcrumb>
           <Select
             v-if="!previewMode && session.institutes.length > 1"
             class="institute-picker"
@@ -200,7 +205,7 @@ async function signOut() {
             text
             size="small"
           />
-          <Avatar :label="userInitial" shape="circle" :title="session.user?.email || 'Signed-in user'" />
+          <Avatar :label="userInitial" shape="circle" class="flex-shrink-0" :title="session.user?.email || 'Signed-in user'" />
           <Button
             v-if="!previewMode"
             class="logout-button"

@@ -2,6 +2,17 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Every screen checked as Principal, Administrator and trainee
+
+Each menu entry, tab, form and dialog was opened at desktop, tablet and phone width. Corrected:
+
+- **Home icon** in the top bar opens the Overview; before, it did nothing and had no name for a screen reader.
+- **Tabs:** another section of the same page opens at once instead of waiting for the server to confirm the sign-in again; its own requests are still checked. A table starts at its first column after a change of section.
+- **Tablet:** the menu opens from its button below 992 px, so the page gets the full width.
+- **Phone:** a page with more than five sections (Fees has 13) shows them as one list to choose from. Forms no longer run past the edge of the screen, and the trainee's initial stays round.
+- **Colours:** red, green and orange buttons, notices and figures are dark enough to read (at least 4.5:1).
+- **Admission Report:** the search box has a name for a screen reader.
+
 ## 31 December 2026 — Waivers: single and batch compared
 
 - **Batch waivers and refunds:** a row above what is left after the requests already waiting is refused before anything is saved, and the trainee's line shows that amount. Before, it passed the check and then failed in the history.
@@ -10,6 +21,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 
 ## 31 December 2026 — Review of fees and bulk operations
 
+- **Batch waivers:** asked for by amount, percent or a concession of the institute, on the whole or only the training fee, for the course or one year, as in Fees. The rupees of every row are shown before the list is sent.
 - **Batch payments:** a transaction or cheque number used twice in the list, or already on a receipt, is refused before anything is saved. Before, the first row was posted and the second failed.
 - **Batch payments, due date:** no due date is asked when only the second year's fee is left, as in Record payment; when only the Principal can change the date, it is shown and cannot be typed over.
 - **Stopped batch:** when the server stops in the middle of a batch, its row in Operation History gets a Continue button after 30 minutes. Rows already posted are not posted again.

@@ -139,7 +139,7 @@ function scrollToField(name) {
 
 <template>
   <Dialog :visible="visible" @update:visible="requestClose" :close-on-escape="!discardVisible" :header="(typeof section.formTitle === 'function' ? section.formTitle(form) : section.formTitle) || ('New ' + section.title)" size="medium">
-    <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2 mb-3">
+    <div class="surface-100 border-round p-3 text-sm flex align-items-start gap-2 mb-3">
       <i class="pi pi-file-edit" aria-hidden="true"></i><span>{{ section.formDescription || section.description }}</span>
     </div>
     <Message v-if="apiError" severity="error" class="error-notice mb-3" :closable="false">{{ apiError }}</Message>
@@ -187,8 +187,8 @@ function scrollToField(name) {
           <div class="surface-100 border-round p-3 flex flex-column md:flex-row justify-content-between gap-2" role="note">
             <div class="flex flex-column gap-1">
               <strong>{{ field.label }}</strong>
-              <span v-if="field.value !== undefined && field.value !== null" class="text-color-secondary">{{ field.value }}</span>
-              <ul v-else class="m-0 pl-4 text-color-secondary"><li v-for="line in (typeof field.lines === 'function' ? field.lines(form) : field.lines)" :key="line">{{ line }}</li></ul>
+              <span v-if="field.value !== undefined && field.value !== null">{{ field.value }}</span>
+              <ul v-else class="m-0 pl-4"><li v-for="line in (typeof field.lines === 'function' ? field.lines(form) : field.lines)" :key="line">{{ line }}</li></ul>
             </div>
             <div v-if="field.action">
               <Button :label="field.action.label" :icon="field.action.icon" severity="secondary" text size="small" @click="field.action.handler(form, field)" />
@@ -196,7 +196,7 @@ function scrollToField(name) {
           </div>
         </div>
         <div v-else :class="['flex flex-column gap-2', field.wide || field.optionsFrom?.serverSearch || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
-          <label :id="section.id + '-label-' + field.name" :for="labelFor(field)">{{ field.label }} <span v-if="isRequired(field)" class="text-red-500">*</span></label>
+          <label :id="section.id + '-label-' + field.name" :for="labelFor(field)">{{ field.label }} <span v-if="isRequired(field)" class="text-red-700">*</span></label>
           <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" :rows="field.rows || 3" auto-resize :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :maxlength="field.maxlength || undefined" :invalid="Boolean(errors[field.name])" :pt="{ root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
           <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" :empty-message="emptyOptions(field)" :empty-filter-message="emptyOptions(field, 'No results found')" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && emit('searchSoon', field, event.value)" :reset-filter-on-hide="Boolean(field.optionsFrom?.serverSearch)" @before-show="field.optionsFrom?.serverSearch && emit('search', field)" @update:model-value="emit('picked', field)" :pt="{ label: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
           <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" :required="isRequired(field)" />
@@ -218,14 +218,14 @@ function scrollToField(name) {
               </div>
               <div class="grid">
                 <template v-for="column in field.columns.filter(column => !column.when || column.when(item, form))" :key="column.name">
-                  <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="typeof column.required === 'function' ? column.required(item, form) : column.required" class="text-red-500"> *</span></span>
+                  <label :class="['flex flex-column gap-1', column.wide ? 'col-12' : 'col-12 md:col-6']"><span>{{ column.label }}<span v-if="typeof column.required === 'function' ? column.required(item, form) : column.required" class="text-red-700"> *</span></span>
                     <Select v-if="column.type==='select'" v-model="item[column.name]" :options="typeof column.options === 'function' ? column.options(item) : column.options" option-label="label" option-value="value" :placeholder="tr('Select')" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                     <InputNumber v-else-if="column.type==='number'" v-model="item[column.name]" :input-id="cellId(field, item, column)" :min="column.min ?? 0" :max="column.max" :max-fraction-digits="column.decimals||0" :use-grouping="false" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                     <output v-else-if="column.type==='computed'" class="surface-100 border-round p-2" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`">{{ column.value(item) }}</output>
                     <InputText v-else v-model="item[column.name]" :id="cellId(field, item, column)" :placeholder="column.placeholder || undefined" :aria-label="`${column.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, column.name)" />
                   </label>
                 </template>
-                <label v-for="detail in (field.rowDetails || []).filter(item2 => item2.when(item, form))" :key="detail.name" class="col-12 flex flex-column gap-1"><span>{{ detail.label }}<span v-if="detail.required" class="text-red-500"> *</span></span>
+                <label v-for="detail in (field.rowDetails || []).filter(item2 => item2.when(item, form))" :key="detail.name" class="col-12 flex flex-column gap-1"><span>{{ detail.label }}<span v-if="detail.required" class="text-red-700"> *</span></span>
                   <Select v-if="detail.type==='select'" v-model="item[detail.name]" :options="detail.options" option-label="label" option-value="value" :placeholder="detail.placeholder || detail.label" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" />
                   <InputText v-else v-model="item[detail.name]" :id="cellId(field, item, detail)" :placeholder="detail.placeholder || undefined" :aria-label="`${detail.label} (${field.rowLabel || 'row'} ${index+1})`" :invalid="isRowCellInvalid(field.name, index, detail.name)" /></label>
               </div>

@@ -19,7 +19,7 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
 
 <template>
   <Dialog v-model:visible="dueDateVisible" header="Set next due date">
-    <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2 mb-3">
+    <div class="surface-100 border-round p-3 text-sm flex align-items-start gap-2 mb-3">
       <i class="pi pi-calendar" aria-hidden="true"></i><span>A balance stays on this account and it has no due date. Choose the date by which it is to be paid.</span>
     </div>
     <div class="flex flex-column gap-2 mb-3">
@@ -45,17 +45,17 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
 
   <Dialog v-if="pending?.action.prompt" v-model:visible="promptVisible" :header="pending.action.prompt.title || pending.action.label">
     <form id="row-action-form" class="flex flex-column gap-3" novalidate @submit.prevent="emit('submitPrompt')">
-      <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2">
+      <div class="surface-100 border-round p-3 text-sm flex align-items-start gap-2">
         <i class="pi pi-info-circle" aria-hidden="true"></i><span>{{ pending?.action.prompt.message }}</span>
       </div>
       <p v-if="pending?.action.prompt.context" class="surface-100 border-round p-3 m-0">{{ pending.action.prompt.context(pending.row) }}</p>
       <div class="flex flex-column gap-2">
-        <label for="row-action-prompt">{{ pending?.action.prompt.label || 'Value' }} <span v-if="pending?.action.prompt.required !== false" class="text-red-500">*</span></label>
+        <label for="row-action-prompt">{{ pending?.action.prompt.label || 'Value' }} <span v-if="pending?.action.prompt.required !== false" class="text-red-700">*</span></label>
         <InputText id="row-action-prompt" v-model="promptValue" :type="pending?.action.prompt.type || 'text'" :invalid="Boolean(promptError)" :maxlength="pending?.action.prompt.maxLength || 255" autofocus />
-        <small v-if="promptError" class="text-red-500 text-xs" role="alert">{{ promptError }}</small>
+        <small v-if="promptError" class="text-red-700 text-xs" role="alert">{{ promptError }}</small>
       </div>
       <div v-if="pending?.action.prompt.reason" class="flex flex-column gap-2">
-        <label for="row-action-reason">{{ pending.action.prompt.reason.label || 'Reason' }} <span class="text-red-500">*</span></label>
+        <label for="row-action-reason">{{ pending.action.prompt.reason.label || 'Reason' }} <span class="text-red-700">*</span></label>
         <InputText id="row-action-reason" v-model="promptReason" maxlength="500" />
       </div>
     </form>

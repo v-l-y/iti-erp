@@ -2014,6 +2014,19 @@ async function testBulkFees() {
   assert(waived.data?.successful === 1 && Number((await account()).balance) === balance - 20, 'Batch waiver only creates a request', JSON.stringify(waived.data));
   const asked = (await read('/fee-waivers?status=PENDING&limit=100&offset=0')).data.find(item => Number(item.student_fee_account_id) === Number(before.id) && item.reason.startsWith('E2E concession'));
   assert(asked?.reason === 'E2E concession', 'A batch waiver shows only the reason staff wrote', asked?.reason);
+  // The same ways as a single waiver; the check names the rupees and saves nothing.
+  const pendingWaivers = async () => (await read('/fee-waivers?status=PENDING&limit=100&offset=0')).data.filter(item => Number(item.student_fee_account_id) === Number(before.id));
+  const group = await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-concessions`, { concession_name: 'E2E batch', applies_to: 'CHOSEN', percent: '0.5', charge_scope: 'ALL' });
+  const ways = [{ student_fee_account_id: before.id, percent: '1', charge_scope: 'ALL', course_year: null, reason: 'E2E percent' }, { student_fee_account_id: before.id, fee_concession_id: group.data?.id, reason: 'E2E group' }];
+  const waitingBefore = (await pendingWaivers()).length;
+  const checked = await send('/bulk/waiver-refund', { type: 'waiver', check: true, requests: ways });
+  assert(checked.status === 200 && checked.data.data.amounts.length === 2 && checked.data.data.amounts.every(amount => Number(amount) > 0) && (await pendingWaivers()).length === waitingBefore, 'Checking a batch by percent and concession gives the rupees and saves nothing', JSON.stringify(checked.data));
+  assertErrorCode(await send('/bulk/waiver-refund', { type: 'waiver', requests: [ways[1], ways[1]] }), 'BULK_ROWS_INVALID', 'One concession twice for a trainee in a batch is refused');
+  assertErrorCode(await send('/bulk/waiver-refund', { type: 'waiver', requests: [{ ...ways[0], percent: '101' }] }), 'BULK_ROWS_INVALID', 'A percent above 100 in a batch is refused');
+  const sent = await send('/bulk/waiver-refund', { type: 'waiver', requests: ways });
+  await send(`/bulk/operations/${sent.data.id}/process`);
+  const made = await pendingWaivers();
+  assert(ways.every((way, index) => made.find(item => item.reason === way.reason)?.amount === checked.data.data.amounts[index]), 'The batch asks for the rupees that were shown', JSON.stringify(made.map(item => [item.reason, item.amount])));
   const over = await send('/bulk/waiver-refund', { type: 'waiver', requests: [{ student_fee_account_id: before.id, amount: (balance - 20).toFixed(2), reason: 'E2E over' }] });
   assertErrorCode(over, 'BULK_ROWS_INVALID', 'A batch waiver counts the waivers already waiting');
 }

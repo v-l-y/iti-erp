@@ -104,12 +104,12 @@ const conversionRates = computed(() => {
   const f = data.value?.funnel
   if (!f) return []
   return [
-    { label: 'Approval Rate', value: formatPercent(f.approved, f.total_applications), tone: 'text-green-500' },
-    { label: 'Provisional Rate', value: formatPercent(f.provisional, f.approved), tone: 'text-orange-500' },
+    { label: 'Approval Rate', value: formatPercent(f.approved, f.total_applications), tone: 'text-green-700' },
+    { label: 'Provisional Rate', value: formatPercent(f.provisional, f.approved), tone: 'text-orange-700' },
     { label: 'Confirmed Rate', value: formatPercent(f.enrolled, f.approved), tone: 'text-primary' },
-    { label: 'Fee Account Rate', value: formatPercent(f.fee_account_opened, f.approved), tone: 'text-cyan-500' },
-    { label: 'SIDH Verification Rate', value: formatPercent(f.portal_verified, f.approved), tone: 'text-green-500' },
-    { label: 'Rejection Rate', value: formatPercent(f.rejected, f.total_applications), tone: 'text-red-500' },
+    { label: 'Fee Account Rate', value: formatPercent(f.fee_account_opened, f.approved), tone: 'text-cyan-700' },
+    { label: 'SIDH Verification Rate', value: formatPercent(f.portal_verified, f.approved), tone: 'text-green-700' },
+    { label: 'Rejection Rate', value: formatPercent(f.rejected, f.total_applications), tone: 'text-red-700' },
     { label: 'Withdrawal Rate', value: formatPercent(Number(f.withdrawn) + Number(f.cancelled), f.total_applications), tone: 'text-color-secondary' },
   ]
 })
@@ -246,7 +246,7 @@ function openApplication(id) {
               <template #body="{ data: row }"><Tag :value="row.approved" severity="success" /></template>
             </Column>
             <Column header="Approval %" style="width: 120px">
-              <template #body="{ data: row }"><span :class="row.approved_pct >= 80 ? 'text-green-500 font-semibold' : 'text-orange-500'">{{ row.approved_pct }}%</span></template>
+              <template #body="{ data: row }"><span :class="row.approved_pct >= 80 ? 'text-green-700 font-semibold' : 'text-orange-700'">{{ row.approved_pct }}%</span></template>
             </Column>
             <Column field="provisional" header="Provisional" :sortable="true" style="width: 110px">
               <template #body="{ data: row }"><Tag :value="row.provisional" severity="warn" /></template>
@@ -255,7 +255,7 @@ function openApplication(id) {
               <template #body="{ data: row }"><Tag :value="row.enrolled" severity="success" /></template>
             </Column>
             <Column header="Enrollment %" style="width: 130px">
-              <template #body="{ data: row }"><span :class="row.enrolled_pct >= 90 ? 'text-green-500 font-semibold' : 'text-orange-500'">{{ row.enrolled_pct }}%</span></template>
+              <template #body="{ data: row }"><span :class="row.enrolled_pct >= 90 ? 'text-green-700 font-semibold' : 'text-orange-700'">{{ row.enrolled_pct }}%</span></template>
             </Column>
             <Column field="fee_account_opened" header="Fee Accounts" :sortable="true" style="width: 120px">
               <template #body="{ data: row }"><Tag :value="row.fee_account_opened" severity="info" /></template>
@@ -269,7 +269,7 @@ function openApplication(id) {
             <Column field="seat_capacity" header="Capacity" :sortable="true" style="width: 100px" />
             <Column header="Capacity Used" style="width: 130px">
               <template #body="{ data: row }">
-                <span :class="row.capacity_pct >= 100 ? 'text-red-500 font-semibold' : row.capacity_pct >= 80 ? 'text-orange-500' : 'text-green-500'">{{ row.capacity_pct }}%</span>
+                <span :class="row.capacity_pct >= 100 ? 'text-red-700 font-semibold' : row.capacity_pct >= 80 ? 'text-orange-700' : 'text-green-700'">{{ row.capacity_pct }}%</span>
               </template>
             </Column>
             <Column field="rejected" header="Rejected" :sortable="true" style="width: 100px">
@@ -303,7 +303,7 @@ function openApplication(id) {
             </Column>
             <Column header="Approval Rate" style="width: 140px">
               <template #body="{ data: row }">
-                <span :class="row.total > 0 && row.approved / row.total >= 0.8 ? 'text-green-500 font-semibold' : 'text-orange-500'">
+                <span :class="row.total > 0 && row.approved / row.total >= 0.8 ? 'text-green-700 font-semibold' : 'text-orange-700'">
                   {{ formatPercent(row.approved, row.total) }}%
                 </span>
               </template>
@@ -341,7 +341,7 @@ function openApplication(id) {
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
               <label>Search</label>
-              <InputText v-model="filters.q" type="text" placeholder="App #, Name, Mobile, SRN" @keyup.enter="applyFilters" />
+              <InputText v-model="filters.q" type="text" aria-label="Search applications" placeholder="App #, Name, Mobile, SRN" @keyup.enter="applyFilters" />
             </div>
             <div class="col-12 flex">
               <Button label="Clear" icon="pi pi-filter-slash" severity="secondary" @click="clearFilters" />

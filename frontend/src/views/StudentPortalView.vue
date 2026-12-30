@@ -166,7 +166,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
         <template #content>
           <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-3">
             <div class="flex align-items-center gap-3">
-              <Avatar :label="(profile.full_name || 'S').charAt(0).toUpperCase()" shape="circle" size="xlarge" />
+              <Avatar :label="(profile.full_name || 'S').charAt(0).toUpperCase()" shape="circle" size="xlarge" class="flex-shrink-0" />
               <div>
                 <h2 class="m-0 text-xl font-bold">{{ profile.full_name }}</h2>
                 <p class="mt-1 mb-0 text-color-secondary text-sm">{{ profile.institute_name }} ({{ profile.mis_code }})</p>
@@ -217,7 +217,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   <div class="flex flex-column min-w-0 flex-1">
                     <span class="text-color-secondary text-sm">Fee Due Now</span>
                       <span v-if="tabErrors.fees" class="text-sm text-color-secondary">Could not be loaded</span>
-                      <span v-else-if="feeTotal !== null" class="text-xl font-bold" :class="feeTotal > 0 ? 'text-red-500' : feeTotal < 0 ? 'text-green-500' : ''">
+                      <span v-else-if="feeTotal !== null" class="text-xl font-bold" :class="feeTotal > 0 ? 'text-red-700' : feeTotal < 0 ? 'text-green-700' : ''">
                         {{ feeTotal < 0 ? `Credit ${rupee(Math.abs(feeTotal))}` : rupee(feeTotal) }}
                       </span>
                       <span v-else class="text-sm text-color-secondary">No fee account created yet</span>
@@ -318,7 +318,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                   <span>Fee account{{ account.structure_name ? ` · ${account.structure_name}` : '' }}</span>
                   <Tag :value="codeLabel(account.account_status)" :severity="statusSeverity(account.account_status)" />
                 </div>
-                <span :class="dueNow(account) > 0 ? 'text-red-500' : 'text-green-500'">
+                <span :class="dueNow(account) > 0 ? 'text-red-700' : 'text-green-700'">
                   {{ Number(account.balance) === 0 ? 'Settled' : dueNow(account) === 0 ? 'Nothing due now' : `${dueNow(account) > 0 ? 'Fee due now' : 'Credit'}: ${rupee(Math.abs(dueNow(account)))}` }}
                 </span>
               </div>
@@ -332,7 +332,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                 <Column header="Adjusted"><template #body="{ data }">{{ rupee(data.adjusted) }}</template></Column>
                 <Column header="Outstanding">
                   <template #body="{ data }">
-                    <span :class="chargeRemaining(data) > 0 ? 'text-red-500 font-semibold' : ''">
+                    <span :class="chargeRemaining(data) > 0 ? 'text-red-700 font-semibold' : ''">
                       {{ rupee(chargeRemaining(data)) }}
                     </span>
                   </template>

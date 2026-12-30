@@ -390,6 +390,27 @@ test.describe('Fees', () => {
   });
 });
 
+test.describe('Moving around', () => {
+  test('On a phone the sections of Fees are one list, and the page fits the screen', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.goto('/app/fees');
+    await expect(page.locator('button.section-button').first()).toBeHidden();
+    await page.getByRole('combobox', { name: 'Fees sections' }).click();
+    await page.getByRole('option', { name: 'Receipts' }).click();
+    await expect(page).toHaveURL(/tab=receipts/);
+    await expect(page.getByRole('heading', { name: 'Receipt register' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  });
+
+  test('The home icon opens the Overview', async ({ page }) => {
+    await loginAsPrincipal(page);
+    await page.goto('/app/fees');
+    await page.getByRole('navigation').getByRole('link', { name: 'Overview' }).last().click();
+    await expect(page).toHaveURL(/\/app$/);
+  });
+});
+
 test.describe('Bulk Operations', () => {
   test('Batch payment asks for the trainee by name and stops incomplete rows', async ({ page }) => {
     await loginAsPrincipal(page);

@@ -259,7 +259,7 @@ const portalStats = computed(() => [
             <Column v-if="hasAdmissions" field="with_prn" header="With PRN" :sortable="true" />
             <Column header="Completion Rate" style="width: 140px">
               <template #body="{ data: row }">
-                <span :class="row.enrollment.total > 0 && row.enrollment.completed / row.enrollment.total === 1 ? 'text-green-500 font-semibold' : 'text-orange-500'">
+                <span :class="row.enrollment.total > 0 && row.enrollment.completed / row.enrollment.total === 1 ? 'text-green-700 font-semibold' : 'text-orange-700'">
                   {{ formatPercent(row.enrollment.completed, row.enrollment.total) }}%
                 </span>
               </template>
@@ -299,7 +299,7 @@ const portalStats = computed(() => [
             <Column field="passed" header="Passed" style="width: 100px">
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
-                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-green-500 font-semibold">{{ er.passed }}</span>
+                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-green-700 font-semibold">{{ er.passed }}</span>
                 </span>
                 <span v-else>0</span>
               </template>
@@ -307,7 +307,7 @@ const portalStats = computed(() => [
             <Column field="failed" header="Failed" style="width: 100px">
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
-                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-red-500">{{ er.failed }}</span>
+                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-red-700">{{ er.failed }}</span>
                 </span>
                 <span v-else>0</span>
               </template>
@@ -315,7 +315,7 @@ const portalStats = computed(() => [
             <Column field="absent" header="Absent" style="width: 100px">
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
-                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-orange-500">{{ er.absent }}</span>
+                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-orange-700">{{ er.absent }}</span>
                 </span>
                 <span v-else>0</span>
               </template>
@@ -323,7 +323,7 @@ const portalStats = computed(() => [
             <Column field="pending" header="Pending" style="width: 100px">
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
-                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-blue-500">{{ er.pending }}</span>
+                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-blue-700">{{ er.pending }}</span>
                 </span>
                 <span v-else>0</span>
               </template>
@@ -332,7 +332,7 @@ const portalStats = computed(() => [
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
                   <span v-for="er in row.exam_results" :key="er.course_year" class="block">
-                    <span :class="er.total_attempts > 0 && er.passed / er.total_attempts === 1 ? 'text-green-500 font-semibold' : 'text-orange-500'">
+                    <span :class="er.total_attempts > 0 && er.passed / er.total_attempts === 1 ? 'text-green-700 font-semibold' : 'text-orange-700'">
                       {{ formatPercent(er.passed, er.total_attempts) }}%
                     </span>
                   </span>
@@ -369,7 +369,7 @@ const portalStats = computed(() => [
             </Column>
             <Column header="Issue Rate" style="width: 140px">
               <template #body="{ data: row }">
-                <span :class="(row.certificate?.total_enrollments || 0) > 0 && (row.certificate?.certificates_issued || 0) / (row.certificate?.total_enrollments || 1) === 1 ? 'text-green-500 font-semibold' : 'text-orange-500'">
+                <span :class="(row.certificate?.total_enrollments || 0) > 0 && (row.certificate?.certificates_issued || 0) / (row.certificate?.total_enrollments || 1) === 1 ? 'text-green-700 font-semibold' : 'text-orange-700'">
                   {{ formatPercent(row.certificate?.certificates_issued || 0, row.certificate?.total_enrollments || 0) }}%
                 </span>
               </template>

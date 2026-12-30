@@ -359,7 +359,7 @@ async function savePermissions() {
       <form id="access-form-2" class="flex flex-column gap-3" @submit.prevent="revokeMembership">
         <p class="mt-0">Revoke access for {{ selectedMembership?.username }} ({{ selectedMembership?.email }}).</p>
         <div class="flex flex-column gap-2">
-          <label for="revoke-reason">Reason <span class="text-red-500">*</span></label>
+          <label for="revoke-reason">Reason <span class="text-red-700">*</span></label>
           <Textarea id="revoke-reason" v-model="reason" rows="3" auto-resize required maxlength="100" />
         </div>
         <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>

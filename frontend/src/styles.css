@@ -38,6 +38,11 @@ textarea {
   font-family: inherit;
 }
 
+/* Browsers keep a fieldset as wide as its longest field, which pushes a form past the edge of a phone. */
+fieldset {
+  min-width: 0;
+}
+
 /* The first Tab stop of the workspace: shown only while it has the keyboard focus. */
 .skip-link {
   z-index: 20;

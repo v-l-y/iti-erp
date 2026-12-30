@@ -5,6 +5,7 @@ import { apiGet, apiMutate } from '../lib/api'
 import { session, can } from '../lib/session'
 import { codeLabel } from '../lib/labels'
 import { formatIst, rupee } from '../lib/datetime'
+import { percentText } from '../lib/waivers'
 import BulkFeeRows from '../components/BulkFeeRows.vue'
 import AdmissionFileImport from '../components/AdmissionFileImport.vue'
 import SectionTabs from '../components/SectionTabs.vue'
@@ -178,6 +179,8 @@ async function cancelOperation(operation) {
 }
 
 const RECORD_NUMBERS = ['receipt_number', 'waiver_number', 'refund_number', 'application_number']
+// A waiver by percent or concession has its rupees once the request is made.
+const rowAmount = row => { const amount = row.result_data?.amount ?? row.input_data?.amount; return amount ? rupee(amount) : row.input_data?.percent ? percentText(row.input_data.percent) : '—' }
 const recordNumber = row => RECORD_NUMBERS.map(key => row.result_data?.[key]).find(Boolean) || '—'
 
 onMounted(() => {
@@ -239,10 +242,10 @@ onMounted(() => {
           <Column field="status" header="Status" :sortable="true" style="width: 130px" />
           <Column field="total_records" header="Total Records" :sortable="true" style="width: 130px" />
           <Column field="successful_records" header="Successful" :sortable="true" style="width: 100px">
-            <template #body="{ data }"><span class="text-green-500 font-semibold">{{ data.successful_records }}</span></template>
+            <template #body="{ data }"><span class="text-green-700 font-semibold">{{ data.successful_records }}</span></template>
           </Column>
           <Column field="failed_records" header="Failed" :sortable="true" style="width: 100px">
-            <template #body="{ data }"><span class="text-red-500 font-semibold">{{ data.failed_records }}</span></template>
+            <template #body="{ data }"><span class="text-red-700 font-semibold">{{ data.failed_records }}</span></template>
           </Column>
           <Column field="created_at" header="Created" :sortable="true" style="width: 180px" />
           <Column field="created_by_name" header="By" :sortable="true" style="width: 130px" />
@@ -269,13 +272,13 @@ onMounted(() => {
               <template #body="{ data }">{{ data.full_name || data.input_data?.full_name || 'Not found' }}<div class="text-color-secondary text-sm">{{ data.application_number || data.input_data?.mobile_number }}</div></template>
             </Column>
             <Column v-if="selectedOperation.operation_type !== 'ADMISSION_IMPORT'" header="Amount">
-              <template #body="{ data }">{{ rupee(data.input_data?.amount) }}</template>
+              <template #body="{ data }">{{ rowAmount(data) }}</template>
             </Column>
             <Column :header="{ PAYMENT_POSTING: 'Receipt number', WAIVER_REQUEST: 'Waiver number', REFUND_REQUEST: 'Refund number' }[selectedOperation.operation_type] || 'Application number'">
               <template #body="{ data }">{{ recordNumber(data) }}</template>
             </Column>
             <Column field="error_message" header="Error" style="width: 300px">
-              <template #body="{ data }"><span v-if="data.error_message" class="text-red-500">{{ data.error_message }}</span></template>
+              <template #body="{ data }"><span v-if="data.error_message" class="text-red-700">{{ data.error_message }}</span></template>
             </Column>
             <Column field="processed_at" header="Processed At" :sortable="true" style="width: 180px" />
           </DataTable>

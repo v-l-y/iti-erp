@@ -739,7 +739,7 @@ const definition = {
       <div class="flex flex-column gap-2">
         <label for="student-login-email">Trainee email</label>
         <InputText id="student-login-email" :model-value="studentLoginForm.email" readonly />
-        <small v-if="!studentLoginForm.email" class="text-red-600">No email is recorded for this trainee. Add the trainee email to the application before sending the activation link.</small>
+        <small v-if="!studentLoginForm.email" class="text-red-700">No email is recorded for this trainee. Add the trainee email to the application before sending the activation link.</small>
       </div>
       <div v-if="!studentLoginResend" class="flex flex-column gap-2">
         <label for="student-login-username">Username</label>

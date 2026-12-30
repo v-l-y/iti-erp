@@ -162,7 +162,7 @@ async function submit() {
                   fluid
                 />
                 <small v-if="mode !== 'login'" class="text-color-secondary">Use at least 12 characters.</small>
-                <Button v-if="mode === 'login'" label="Forgot password?" variant="link" class="align-self-start p-0" @click="setMode('forgot')" />
+                <Button v-if="mode === 'login'" label="Forgot password?" variant="link" class="align-self-start px-0 py-1" @click="setMode('forgot')" />
               </div>
               <div v-if="mode === 'forgot'" class="flex flex-column gap-2">
                 <label for="forgot-identifier">Email, username or mobile number</label>
@@ -185,8 +185,8 @@ async function submit() {
 
             <Divider class="my-1" />
             <div class="flex flex-column gap-1">
-              <Button v-if="mode === 'reset' || mode === 'forgot'" label="Back to sign in" variant="link" class="align-self-start p-0" @click="setMode('login')" />
-              <Button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'temporary'" :label="mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in'" variant="link" class="align-self-start p-0" @click="setMode(mode === 'login' ? 'invite' : 'login')" />
+              <Button v-if="mode === 'reset' || mode === 'forgot'" label="Back to sign in" variant="link" class="align-self-start px-0 py-1" @click="setMode('login')" />
+              <Button v-if="mode !== 'reset' && mode !== 'forgot' && mode !== 'temporary'" :label="mode === 'login' ? 'Have an invitation? Activate account' : 'Back to sign in'" variant="link" class="align-self-start px-0 py-1" @click="setMode(mode === 'login' ? 'invite' : 'login')" />
             </div>
             <small class="text-color-secondary">Problem with the ERP itself? Email <a :href="`mailto:${SUPPORT_EMAIL}`">{{ SUPPORT_EMAIL }}</a>. For admission, fee or exam questions, contact your institute office.</small>
           </div>

@@ -161,7 +161,7 @@ function go(path) {
 
     <div v-else-if="data" class="flex flex-column gap-4">
       <div class="grid">
-        <div v-for="card in metricCards" :key="card.label" class="col-12 lg:col-6 xl:col-3">
+        <div v-for="card in metricCards" :key="card.label" class="col-12 md:col-6 xl:col-3">
           <Card class="h-full">
             <template #content>
               <div class="flex align-items-start gap-2">
@@ -190,7 +190,7 @@ function go(path) {
               </div>
               <ProgressBar :value="Number(step.pct)" :show-value="false" style="height: 0.5rem;" />
             </div>
-            <Button label="View all admissions" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/admissions?tab=application')" />
+            <Button label="View all admissions" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start px-0 py-1" @click="go('/admissions?tab=application')" />
           </div>
         </template>
       </Card>
@@ -205,7 +205,7 @@ function go(path) {
                   <Tag :value="s.label" :severity="s.color" />
                   <strong>{{ s.value }}</strong>
                 </div>
-                <Button :label="can('admission.portal') ? 'Manage portal status' : 'View portal status'" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/admissions?tab=portal')" />
+                <Button :label="can('admission.portal') ? 'Manage portal status' : 'View portal status'" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start px-0 py-1" @click="go('/admissions?tab=portal')" />
               </div>
             </template>
           </Card>
@@ -233,7 +233,7 @@ function go(path) {
                   <span class="text-xl font-bold">{{ rupee(data.fees?.total_credit_balance ?? 0) }}</span>
                 </div>
               </div>
-              <Button label="View fee accounts" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/fees?tab=accounts')" />
+              <Button label="View fee accounts" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start px-0 py-1" @click="go('/fees?tab=accounts')" />
             </template>
           </Card>
         </div>
@@ -256,7 +256,7 @@ function go(path) {
                   <span>Pass Rate: {{ passRate(data.exams) }}% of declared results</span>
                 </div>
               </div>
-              <Button label="View exam records" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/examinations?tab=attempts')" />
+              <Button label="View exam records" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start px-0 py-1" @click="go('/examinations?tab=attempts')" />
             </template>
           </Card>
         </div>
@@ -279,7 +279,7 @@ function go(path) {
                   <span class="text-xl font-bold">{{ data.certificates.total_certificates ?? 0 }}</span>
                 </div>
               </div>
-              <Button label="View certificates" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/examinations?tab=certificates')" />
+              <Button label="View certificates" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start px-0 py-1" @click="go('/examinations?tab=certificates')" />
             </template>
           </Card>
         </div>

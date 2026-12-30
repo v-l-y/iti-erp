@@ -97,7 +97,7 @@ async function save() {
             <small class="text-color-secondary">The official MIS code cannot be changed.</small>
           </div>
           <div v-for="item in editable" :key="item.name" class="col-12 md:col-6 flex flex-column gap-2">
-            <label :for="`institute-${item.name}`">{{ item.label }} <span v-if="item.required" class="text-red-500">*</span></label>
+            <label :for="`institute-${item.name}`">{{ item.label }} <span v-if="item.required" class="text-red-700">*</span></label>
             <InputText :id="`institute-${item.name}`" v-model="form[item.name]" :type="item.type === 'email' ? 'email' : 'text'" :required="item.required" fluid />
           </div>
         </div>
