@@ -200,26 +200,11 @@ final class FeeApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $trade = $pdo->prepare("SELECT t.trade_name, t.dgt_trade_code, t.trade_category FROM trade_units u JOIN cts_trades t ON t.id = u.cts_trade_id
-                 WHERE u.institute_id = ? AND t.id = ? AND t.status = 'ACTIVE' AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED' LIMIT 1");
-            $trade->execute([$instituteId, $tradeId]);
-            $trade = $trade->fetch();
-            if (!$trade) {
-                $pdo->rollBack();
-                ApiResponse::error('TRADE_NOT_IN_INSTITUTE', 'Choose an affiliated trade of this institute.', 422);
-            }
-            $next = $pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? FOR UPDATE');
-            $next->execute([$instituteId, $tradeId]);
-            $version = (int) $next->fetchColumn();
-            $label = self::sessionLabel($year);
-            $pdo->prepare(
-                "INSERT INTO fee_structures (institute_id, cts_trade_id, session_year, structure_code, structure_name, version_no, effective_from, status, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?)"
-            )->execute([$instituteId, $tradeId, $year, substr($trade['dgt_trade_code'], 0, 45) . "-{$year}", preg_replace('/^(.{0,130}).*$/us', '$1', $trade['trade_name']) . " fee {$label}",
-                $version, "{$year}-04-01", $session['user_id']]);
-            $structureId = (int) $pdo->lastInsertId();
-            $this->insertFeeStructureItems($pdo, $instituteId, $structureId, $items, $trade['trade_category'], $year);
+            ['id' => $structureId, 'version_no' => $version] = self::addSessionStructure($pdo, $instituteId, $tradeId, $year, $items, (int) $session['user_id']);
             $pdo->commit();
+        } catch (FeePostingException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            ApiResponse::error($error->errorCode, $error->getMessage(), $error->status);
         } catch (DomainException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             ApiResponse::error('VALIDATION_FAILED', $error->getMessage(), 422);
@@ -231,8 +216,33 @@ final class FeeApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
+        $label = self::sessionLabel($year);
         ApiResponse::json(['id' => $structureId, 'status' => 'DRAFT', 'version_no' => $version,
             'message' => "Fee structure for {$label} saved as draft version {$version}."], 201);
+    }
+
+    /**
+     * Saves the draft structure of a trade and session: the global fee plus the institute's own heads. Call inside a transaction.
+     * @return array{id: int, version_no: int}
+     */
+    public static function addSessionStructure(PDO $pdo, int $instituteId, int $tradeId, int $year, array $items, int $actorId): array
+    {
+        $trade = $pdo->prepare("SELECT t.trade_name, t.dgt_trade_code, t.trade_category FROM trade_units u JOIN cts_trades t ON t.id = u.cts_trade_id
+             WHERE u.institute_id = ? AND t.id = ? AND t.status = 'ACTIVE' AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED' LIMIT 1");
+        $trade->execute([$instituteId, $tradeId]);
+        $trade = $trade->fetch();
+        if (!$trade) throw new FeePostingException('TRADE_NOT_IN_INSTITUTE', 'Choose an affiliated trade of this institute.', 422);
+        $next = $pdo->prepare('SELECT COALESCE(MAX(version_no), 0) + 1 FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? FOR UPDATE');
+        $next->execute([$instituteId, $tradeId]);
+        $version = (int) $next->fetchColumn();
+        $pdo->prepare(
+            "INSERT INTO fee_structures (institute_id, cts_trade_id, session_year, structure_code, structure_name, version_no, effective_from, status, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?)"
+        )->execute([$instituteId, $tradeId, $year, substr($trade['dgt_trade_code'], 0, 45) . "-{$year}", preg_replace('/^(.{0,130}).*$/us', '$1', $trade['trade_name']) . ' fee ' . self::sessionLabel($year),
+            $version, "{$year}-04-01", $actorId]);
+        $structureId = (int) $pdo->lastInsertId();
+        self::insertFeeStructureItems($pdo, $instituteId, $structureId, $items, $trade['trade_category'], $year);
+        return ['id' => $structureId, 'version_no' => $version];
     }
 
     /** Today's date in India, the reference used for fee structure effective dates. */
@@ -246,7 +256,7 @@ final class FeeApi extends ApiModule
      * additional heads. The global lines are copied, so a later change of the global fee never alters a saved structure.
      * Call inside the caller's transaction.
      */
-    private function insertFeeStructureItems(PDO $pdo, int $instituteId, int $structureId, array $items, ?string $category, int $year): void
+    private static function insertFeeStructureItems(PDO $pdo, int $instituteId, int $structureId, array $items, ?string $category, int $year): void
     {
         $global = $pdo->prepare('SELECT f.global_fee_head_id, f.amount FROM global_fees f WHERE f.trade_category = ? AND f.session_year = ? ORDER BY f.global_fee_head_id');
         $global->execute([$category, $year]);
@@ -286,67 +296,75 @@ final class FeeApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $stmt = $pdo->prepare('SELECT id, cts_trade_id, session_year, status, effective_from FROM fee_structures WHERE id = ? AND institute_id = ? FOR UPDATE');
-            $stmt->execute([$structureId, $instituteId]);
-            $structure = $stmt->fetch();
-            if (!$structure || $structure['status'] !== 'DRAFT') {
-                $pdo->rollBack();
-                ApiResponse::error('INVALID_FEE_STRUCTURE_STATE', 'Only a draft fee structure can be activated.', 409);
-            }
-            if ($structure['session_year'] === null) {
-                $pdo->rollBack();
-                ApiResponse::error('WHOLE_COURSE_FEE_RETIRED', 'Fee structures are now made for a trade and a session. Delete this draft and make a new one.', 409);
-            }
-            $count = $pdo->prepare('SELECT COUNT(*) FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?');
-            $count->execute([$instituteId, $structureId]);
-            if ((int) $count->fetchColumn() < 1) {
-                $pdo->rollBack();
-                ApiResponse::error('FEE_STRUCTURE_EMPTY', 'A fee structure needs at least one item.', 422);
-            }
-            $inactiveHead = $pdo->prepare(
-                "SELECT COUNT(*) FROM fee_structure_items i
-                 JOIN fee_heads h ON h.id = i.fee_head_id AND h.institute_id = i.institute_id
-                 WHERE i.institute_id = ? AND i.fee_structure_id = ? AND h.status <> 'ACTIVE'"
-            );
-            $inactiveHead->execute([$instituteId, $structureId]);
-            if ((int) $inactiveHead->fetchColumn() > 0) {
-                $pdo->rollBack();
-                ApiResponse::error('FEE_STRUCTURE_HEAD_INACTIVE', 'This draft uses an inactive fee head. Edit the draft to replace it before activating.', 422);
-            }
-            // The draft holds a copy of the global fee. If DGT's fee was changed since, the old amounts must not be activated.
-            $changed = $pdo->prepare(
-                'SELECT g.global_fee_head_id FROM global_fees g JOIN cts_trades t ON t.trade_category = g.trade_category
-                 LEFT JOIN fee_heads h ON h.global_fee_head_id = g.global_fee_head_id AND h.institute_id = ?
-                 LEFT JOIN fee_structure_items i ON i.fee_head_id = h.id AND i.fee_structure_id = ? AND i.institute_id = h.institute_id
-                 WHERE t.id = ? AND g.session_year = ? AND (i.id IS NULL OR i.amount <> g.amount) LIMIT 1'
-            );
-            $changed->execute([$instituteId, $structureId, $structure['cts_trade_id'], $structure['session_year']]);
-            if ($changed->fetchColumn()) {
-                $pdo->rollBack();
-                ApiResponse::error('GLOBAL_FEE_CHANGED', 'The global fee was changed after this draft was saved. Open Edit draft and save it once to take the new amounts, then activate.', 409);
-            }
-            // Only the latest session shows as ACTIVE. An earlier session's structure is activated for its own admissions
-            // without taking that place, and the trade's older whole-course structure gives way.
-            $later = $pdo->prepare("SELECT 1 FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE' AND session_year > ?");
-            $later->execute([$instituteId, $structure['cts_trade_id'], $structure['session_year']]);
-            $status = $later->fetchColumn() ? 'INACTIVE' : 'ACTIVE';
-            $pdo->prepare(
-                "UPDATE fee_structures SET status = 'INACTIVE'
-                 WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE' AND (session_year IS NULL OR session_year <= ?)"
-            )->execute([$instituteId, $structure['cts_trade_id'], $structure['session_year']]);
-            $pdo->prepare(
-                "UPDATE fee_structures SET status = ?, activated_by = ?, activated_at = UTC_TIMESTAMP()
-                 WHERE id = ? AND institute_id = ? AND status = 'DRAFT'"
-            )->execute([$status, $session['user_id'], $structureId, $instituteId]);
+            ['session_year' => $year, 'status' => $status] = self::activateSessionStructure($pdo, $instituteId, $structureId, (int) $session['user_id']);
             $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_ACTIVATED', 'SUCCESS', 'fee_structure', $structureId);
             $pdo->commit();
+        } catch (FeePostingException $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            ApiResponse::error($error->errorCode, $error->getMessage(), $error->status);
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        $label = self::sessionLabel((int) $structure['session_year']);
+        $label = self::sessionLabel($year);
         ApiResponse::json(['ok' => true, 'status' => $status, 'message' => "Fee structure activated for admissions of session {$label}."
             . ($status === 'INACTIVE' ? ' It shows as Inactive because a later session is active.' : '')]);
+    }
+
+    /**
+     * Makes a draft the fee of its trade and session. Call inside a transaction.
+     * @return array{session_year: int, status: string}
+     */
+    public static function activateSessionStructure(PDO $pdo, int $instituteId, int $structureId, int $actorId): array
+    {
+        $stmt = $pdo->prepare('SELECT id, cts_trade_id, session_year, status, effective_from FROM fee_structures WHERE id = ? AND institute_id = ? FOR UPDATE');
+        $stmt->execute([$structureId, $instituteId]);
+        $structure = $stmt->fetch();
+        if (!$structure || $structure['status'] !== 'DRAFT') {
+            throw new FeePostingException('INVALID_FEE_STRUCTURE_STATE', 'Only a draft fee structure can be activated.', 409);
+        }
+        if ($structure['session_year'] === null) {
+            throw new FeePostingException('WHOLE_COURSE_FEE_RETIRED', 'Fee structures are now made for a trade and a session. Delete this draft and make a new one.', 409);
+        }
+        $count = $pdo->prepare('SELECT COUNT(*) FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?');
+        $count->execute([$instituteId, $structureId]);
+        if ((int) $count->fetchColumn() < 1) {
+            throw new FeePostingException('FEE_STRUCTURE_EMPTY', 'A fee structure needs at least one item.', 422);
+        }
+        $inactiveHead = $pdo->prepare(
+            "SELECT COUNT(*) FROM fee_structure_items i
+             JOIN fee_heads h ON h.id = i.fee_head_id AND h.institute_id = i.institute_id
+             WHERE i.institute_id = ? AND i.fee_structure_id = ? AND h.status <> 'ACTIVE'"
+        );
+        $inactiveHead->execute([$instituteId, $structureId]);
+        if ((int) $inactiveHead->fetchColumn() > 0) {
+            throw new FeePostingException('FEE_STRUCTURE_HEAD_INACTIVE', 'This draft uses an inactive fee head. Edit the draft to replace it before activating.', 422);
+        }
+        // The draft holds a copy of the global fee. If DGT's fee was changed since, the old amounts must not be activated.
+        $changed = $pdo->prepare(
+            'SELECT g.global_fee_head_id FROM global_fees g JOIN cts_trades t ON t.trade_category = g.trade_category
+             LEFT JOIN fee_heads h ON h.global_fee_head_id = g.global_fee_head_id AND h.institute_id = ?
+             LEFT JOIN fee_structure_items i ON i.fee_head_id = h.id AND i.fee_structure_id = ? AND i.institute_id = h.institute_id
+             WHERE t.id = ? AND g.session_year = ? AND (i.id IS NULL OR i.amount <> g.amount) LIMIT 1'
+        );
+        $changed->execute([$instituteId, $structureId, $structure['cts_trade_id'], $structure['session_year']]);
+        if ($changed->fetchColumn()) {
+            throw new FeePostingException('GLOBAL_FEE_CHANGED', 'The global fee was changed after this draft was saved. Open Edit draft and save it once to take the new amounts, then activate.', 409);
+        }
+        // Only the latest session shows as ACTIVE. An earlier session's structure is activated for its own admissions
+        // without taking that place, and the trade's older whole-course structure gives way.
+        $later = $pdo->prepare("SELECT 1 FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE' AND session_year > ?");
+        $later->execute([$instituteId, $structure['cts_trade_id'], $structure['session_year']]);
+        $status = $later->fetchColumn() ? 'INACTIVE' : 'ACTIVE';
+        $pdo->prepare(
+            "UPDATE fee_structures SET status = 'INACTIVE'
+             WHERE institute_id = ? AND cts_trade_id = ? AND status = 'ACTIVE' AND (session_year IS NULL OR session_year <= ?)"
+        )->execute([$instituteId, $structure['cts_trade_id'], $structure['session_year']]);
+        $pdo->prepare(
+            "UPDATE fee_structures SET status = ?, activated_by = ?, activated_at = UTC_TIMESTAMP()
+             WHERE id = ? AND institute_id = ? AND status = 'DRAFT'"
+        )->execute([$status, $actorId, $structureId, $instituteId]);
+        return ['session_year' => (int) $structure['session_year'], 'status' => $status];
     }
 
     public function updateFeeStructure(array $session, int $instituteId, int $structureId): never
@@ -379,7 +397,7 @@ final class FeeApi extends ApiModule
             $pdo->prepare('DELETE FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?')
                 ->execute([$instituteId, $structureId]);
             if ($structure['session_year'] === null) throw new DomainException('This is an older whole-course draft. Delete it and make a fee structure for the trade and session.');
-            $this->insertFeeStructureItems($pdo, $instituteId, $structureId, $items, $structure['trade_category'], (int) $structure['session_year']);
+            self::insertFeeStructureItems($pdo, $instituteId, $structureId, $items, $structure['trade_category'], (int) $structure['session_year']);
             $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_UPDATED', 'SUCCESS', 'fee_structure', $structureId);
             $pdo->commit();
         } catch (DomainException $error) {
