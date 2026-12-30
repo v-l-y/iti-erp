@@ -24,7 +24,7 @@ export function missingPermission(code) {
 }
 
 export const principalPermissionChoices = [...permissionChoices,
-  ['masters.manage','Manage shared masters'], ['users.manage','Manage users'],
+  ['users.manage','Manage users'],
   ['units.manage','Manage units / ITSU'], ['batch.status','Change batch status'],
   ['admission.review','Review admissions / enrollment status'], ['examination.correct','Correct results'],
   ['certificate.issue','Issue certificates'], ['fees.approve','Approve fees'], ['fees.sensitive','Sensitive fee actions'],

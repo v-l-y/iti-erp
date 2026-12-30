@@ -9,7 +9,7 @@ final class PermissionPolicy
         'fees.view', 'fees.manage', 'student.accounts.manage', 'messages.bulk',
     ];
     public const PRINCIPAL_ONLY = [
-        'masters.manage', 'users.manage', 'units.manage', 'batch.status',
+        'users.manage', 'units.manage', 'batch.status',
         'admission.review', 'examination.correct', 'certificate.issue', 'fees.approve', 'fees.sensitive',
     ];
     public const STUDENT = [

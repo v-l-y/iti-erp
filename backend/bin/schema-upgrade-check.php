@@ -18,7 +18,9 @@ try {
     if ($schema === false || preg_match_all('/^CREATE TABLE\s+`?([A-Za-z0-9_]+)`?/mi', $schema, $matches) === false) {
         throw new RuntimeException('Could not read the consolidated schema table list.');
     }
-    $expectedTables = array_values(array_unique($matches[1]));
+    // Migrations 0027 to 0029 remove these again, so a database may have them or not.
+    $removedTables = ['certificate_issuing_authorities', 'student_portal_audit_logs', 'sidh_sync_log'];
+    $expectedTables = array_values(array_diff(array_unique($matches[1]), $removedTables));
     $actualTables = $db->query(
         'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()'
     )->fetchAll(PDO::FETCH_COLUMN);

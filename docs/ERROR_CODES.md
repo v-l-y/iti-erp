@@ -145,7 +145,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `RESULT_AWAITED` | Approval or DET / SIDH upload tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
 | `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No; or DET / SIDH upload was attempted while either signed undertaking is not Yes. Also when an application is approved without the signed admission undertaking (`admission_undertaking: true` with the decision records it; 25 December 2026). Approval may wait for the anti-ragging one. |
-| `DETAILS_PENDING` | DET / SIDH upload was attempted, by the manual endpoint or the trusted SIDH sync, while admission details are still pending (the message names them); the application cannot be edited after the upload. |
+| `DETAILS_PENDING` | DET / SIDH upload was attempted, while admission details are still pending (the message names them); the application cannot be edited after the upload. |
 | `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |
 | `DECLARATION_REQUIRED` | The declaration was marked accepted but the applicant / guardian name or place is missing, or DET / SIDH upload was attempted without an accepted declaration |
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |

@@ -5,10 +5,6 @@ import { resultPercent } from './admissionPrint'
 import { sessionLabel } from './labels'
 
 const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' })
-const SESSION_AGE_CUTOFFS = {
-  2025: { date: '2011-09-01', label: '1 September 2025' },
-  2026: { date: '2012-08-17', label: '17 August 2026' },
-}
 
 const VD = [
   [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
@@ -61,8 +57,7 @@ export const info = (name, label, hint = '') => ({ ...field(name, label, 'text',
 export const notes = (name, label, lines) => ({ name, label, type: 'info', lines })
 export const dateOfBirthHintFor = (values, references) => {
   const batch = references.batch_id?.find(item => Number(item.value) === Number(values.batch_id))?.source
-  const cutoff = SESSION_AGE_CUTOFFS[Number(batch?.dgt_session)]
-  return dateOfBirthHint(cutoff?.date, batch?.training_start_date)
+  return dateOfBirthHint(batch?.latest_birth_date, batch?.training_start_date)
 }
 
 // --- REGULATORY CONDITIONS ---
@@ -620,7 +615,7 @@ export function validateApplication(values, references) {
   const sessionCode = String(values.dgt_session_code || '')
   const admittedOn = asIsoDate(values.admitted_on)
   const birthDate = asIsoDate(values.date_of_birth)
-  const ageCutoff = SESSION_AGE_CUTOFFS[Number(batch?.dgt_session)]
+  const latestBirth = batch?.latest_birth_date ? String(batch.latest_birth_date).slice(0, 10) : ''
   const trainingStart = batch?.training_start_date ? String(batch.training_start_date).slice(0, 10) : ''
   let tradeAgeError = ''
   if (trainingStart && birthDate) {
@@ -645,8 +640,8 @@ export function validateApplication(values, references) {
     date_of_birth:
       birthDate && admittedOn && birthDate > admittedOn
         ? 'Date of birth cannot be after the admission date.'
-        : ageCutoff && birthDate && birthDate > ageCutoff.date
-          ? `Trainee must be at least 14 on ${ageCutoff.label}.`
+        : latestBirth && birthDate > latestBirth
+          ? `Trainee must be at least 14 on ${dateText(isoYearsBefore(latestBirth, -14))}.`
           : tradeAgeError,
     email: String(values.email || '').length > 254 ? 'Use 254 characters or fewer.' : '',
     admitted_on:

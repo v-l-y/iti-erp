@@ -111,7 +111,7 @@ final class AdmissionChecks
             "SELECT t.unit_strength AS seat_capacity,
                     u.affiliation_order_number,
                     b.academic_intake_id, t.trade_name, u.unit_number,
-                    acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern,
+                    acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, acs.latest_birth_date, ai.training_pattern,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date, g.is_dst_affiliated, s.shift_number,
                     t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
              FROM batches b

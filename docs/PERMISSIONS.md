@@ -35,7 +35,6 @@ Student portal reads each require their matching membership grant: `student.prof
 
 | Permission | Allows |
 |---|---|
-| `masters.manage` | Maintain shared masters (normally through the trusted CLI) |
 | `users.manage` | Create/edit/revoke Administrator and Student memberships, manage grants, invite or replace the Principal |
 | `units.manage` | Create/activate/deactivate trade units and ITSU, record affiliation changes |
 | `batch.status` | Move a batch through its lifecycle |

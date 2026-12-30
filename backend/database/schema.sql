@@ -560,6 +560,8 @@ CREATE TABLE academic_sessions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     session_year SMALLINT UNSIGNED NOT NULL,
     session_code VARCHAR(20) NOT NULL,
+    -- Latest birth date SIDH accepts for the session, from its official checklist; NULL until DGT publishes one.
+    latest_birth_date DATE NULL,
     UNIQUE KEY uq_academic_session_year (session_year),
     UNIQUE KEY uq_academic_session_code (session_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -799,25 +801,6 @@ CREATE TABLE students (
              AND (state_reservation_category <> 'EWS' OR (category = 'GENERAL' AND economically_weaker_section = TRUE))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Student-portal access log, kept separately from the staff audit trail.
-CREATE TABLE student_portal_audit_logs (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    student_id BIGINT UNSIGNED NOT NULL,
-    user_id BIGINT UNSIGNED NOT NULL,
-    event_code VARCHAR(60) NOT NULL,
-    outcome ENUM('SUCCESS','DENIED','FAILURE') NOT NULL,
-    occurred_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-    ip_address VARBINARY(16) NULL,
-    user_agent_summary VARCHAR(255) NULL,
-    CONSTRAINT fk_student_portal_audit_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_student_portal_audit_student FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_student_portal_audit_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
-    INDEX idx_student_portal_audit_student_time (student_id, occurred_at),
-    INDEX idx_student_portal_audit_institute_time (institute_id, occurred_at),
-    INDEX idx_student_portal_audit_event_time (event_code, occurred_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 -- A trainee's qualification records, one per level (no duplicate qualification data). The percentage is derived
 -- from the marks; the admission names the record used for the trade's entry qualification. Records are never
 -- deleted: a record dropped in a correction is marked removed, and every change is kept in the history below.
@@ -898,33 +881,6 @@ CREATE TABLE student_qualification_history (
     CONSTRAINT fk_qualification_history_record FOREIGN KEY (institute_id, qualification_id, student_id)
         REFERENCES student_qualifications(institute_id, id, student_id) ON DELETE RESTRICT,
     CONSTRAINT fk_qualification_history_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ========================================
--- CERTIFICATE ISSUING AUTHORITIES (INSTITUTE)
--- ========================================
-
-CREATE TABLE certificate_issuing_authorities (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    category ENUM('BC','EBC','SC','ST','EWS') NOT NULL,
-    authority_name VARCHAR(200) NOT NULL,
-    authority_code VARCHAR(50) NULL,
-    designation VARCHAR(100) NULL,
-    district VARCHAR(100) NULL,
-    state VARCHAR(100) NOT NULL DEFAULT 'Bihar',
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    valid_from DATE NOT NULL,
-    valid_to DATE NULL,
-    notes TEXT NULL,
-    created_by BIGINT UNSIGNED NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    CONSTRAINT fk_cert_auth_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_cert_auth_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
-    UNIQUE KEY uq_cert_auth_institute_category_name (institute_id, category, authority_name),
-    INDEX idx_cert_auth_institute_category (institute_id, category, is_active),
-    INDEX idx_cert_auth_validity (valid_from, valid_to)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ========================================
@@ -1024,7 +980,6 @@ CREATE TABLE admissions (
     declared_place VARCHAR(100) NULL,
     decision_on DATE NULL,
     decision_note VARCHAR(500) NULL,
-    bc_ebc_certificate_authority_id BIGINT UNSIGNED NULL,
     bc_ebc_certificate_number VARCHAR(100) NULL,
     bc_ebc_certificate_issue_date DATE NULL,
     -- Caste certificate (SC, ST, BC, EBC, RCG): number and issue date in the two columns above, issuing authority here.
@@ -1077,8 +1032,6 @@ CREATE TABLE admissions (
          AND state_registration_number NOT REGEXP '[^A-Za-z0-9]'),
     CONSTRAINT fk_admission_eligibility_qualification FOREIGN KEY (institute_id, eligibility_qualification_id, student_id)
         REFERENCES student_qualifications(institute_id, id, student_id) ON DELETE RESTRICT,
-    CONSTRAINT fk_admission_cert_auth FOREIGN KEY (bc_ebc_certificate_authority_id)
-        REFERENCES certificate_issuing_authorities(id) ON DELETE SET NULL,
     CONSTRAINT chk_admission_declaration CHECK
         (declaration_accepted = FALSE OR (declared_by IS NOT NULL AND declared_by_name IS NOT NULL AND declared_on IS NOT NULL)),
     CONSTRAINT chk_admission_portal_srn CHECK
@@ -1135,22 +1088,6 @@ CREATE TABLE admission_portal_history (
     CONSTRAINT chk_admission_portal_history_return CHECK
         ((portal_status = 'SENT_BACK' AND return_stage IS NOT NULL)
          OR (portal_status <> 'SENT_BACK' AND return_stage IS NULL))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE sidh_sync_log (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    sync_type ENUM('FULL', 'SINGLE_SRN', 'TEST') NOT NULL,
-    status ENUM('STARTED', 'COMPLETED', 'FAILED') NOT NULL DEFAULT 'STARTED',
-    records_fetched INT UNSIGNED DEFAULT 0,
-    records_updated INT UNSIGNED DEFAULT 0,
-    records_skipped INT UNSIGNED DEFAULT 0,
-    records_failed INT UNSIGNED DEFAULT 0,
-    error_message TEXT NULL,
-    started_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-    completed_at DATETIME(6) NULL,
-    CONSTRAINT fk_sidh_sync_log_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
-    INDEX idx_sidh_sync_log_institute_time (institute_id, started_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ADMISSION ENROLLMENT

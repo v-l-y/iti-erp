@@ -4,6 +4,8 @@
 
 The ERP tracks the institute's **Bihar DET / SIDH** portal work. It does not upload to, log in to, or automate the State or central portal. Portal actions are performed by institute staff outside the ERP; the ERP records the observed state and official references so the local register matches the portal.
 
+DGT publishes one interface, the trainee upload, and only for the State's `admission_state_admin` role (CTS calendar 2026, Annexure-IV). No official document describes one for an institute to read statuses, so the ERP has none. The unused sync command that assumed one was removed on 31 December 2026.
+
 ## Portal status
 
 `admissions.portal_status` has four values:

@@ -1490,9 +1490,6 @@ async function testExamCertificate() {
     && Number(row.is_latest_attempt) === Number(Number(row.attempt_number) === lastAttempt || trainedRows.every(other => Number(other.course_year) !== Number(row.course_year) || Number(other.attempt_number) <= Number(row.attempt_number)))),
     'Exam rows say which attempt is the latest and whether the certificate is issued');
   assert((await register('q=no-such-trainee')).data?.total === 0, 'The exam register is searched on the server');
-  const authority = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/certificate-authorities`, { category: 'EWS', authority_name: `Authority ${uniqueNtc}`, valid_from: '2026-01-01' });
-  const authorities = (await req(`/api/institutes/${instituteId}/certificate-authorities`, { headers: { Cookie: principalSession.cookie } })).data?.data;
-  assert(authority.status === 201 && authorities?.some(row => Number(row.id) === Number(authority.data.id) && row.authority_name === `Authority ${uniqueNtc}`), 'A new certificate authority returns its own id', JSON.stringify(authority.data));
   const certificateHistory = (await req(certificatePath, { headers: { Cookie: adminSession.cookie } })).data?.data;
   assert(certificateHistory?.length === 1 && certificateHistory[0].before.certificate_number === uniqueNtc
     && certificateHistory[0].after.certificate_number === `${uniqueNtc}A` && certificateHistory[0].reason === issuedDetails.reason,
@@ -2235,6 +2232,9 @@ async function testSecondYearCalendar() {
   const start = `${nextYear}-08-09`, end = `${nextYear + 1}-05-29`;
   const sessionRow = cli('academic-session.php', 'create', String(nextYear), `8${nextYear}`);
   assert(sessionRow.status === 0, 'Create the next session', sessionRow.stderr.trim());
+  assert(cli('academic-session.php', 'birth-date', String(nextYear), `${nextYear - 13}-08-09`).status !== 0, 'A session age limit that is not 14 years is refused');
+  assert(cli('academic-session.php', 'birth-date', String(nextYear), `${nextYear - 14}-08-09`).status === 0, 'The published age limit of a new session is recorded without a code change');
+  assert((await get('/batches')).find(b => b.id === waitingId)?.latest_birth_date === '2012-08-17', 'A batch carries the age limit of its session for the admission form');
   const created = cli('academic-intake.php', 'create', String(nextYear), 'REGULAR', '-', `${nextYear}-10-15`, start, end, 'E2E next calendar');
   assert(created.status === 0, 'Create the next REGULAR calendar', created.stderr.trim());
   const next = JSON.parse(cli('academic-intake.php', 'list').stdout).find(row => row.training_pattern === 'REGULAR' && Number(row.dgt_session) === nextYear);

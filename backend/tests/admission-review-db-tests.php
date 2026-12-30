@@ -4,7 +4,6 @@ declare(strict_types=1);
 // Disposable-database regression checks for the admission review fixes:
 //   * NULL-safe student CHECK constraints (Aadhaar, APAAR, qualification marks)
 //   * portal-state CHECK constraints
-//   * SIDH sync confirmation actor and confirmation of an unchanged SIDH_VERIFIED admission
 // Run after the API suite on the same dedicated TEST_DB_NAME disposable database.
 if (PHP_SAPI !== 'cli') {
     fwrite(STDERR, "CLI only.\n");
@@ -12,7 +11,6 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once __DIR__ . '/../src/Core/bootstrap.php';
-require_once __DIR__ . '/../src/Core/AdmissionPortalPolicy.php';
 
 $databaseName = ApiConfig::get('DB_NAME');
 $expectedDatabase = getenv('TEST_DB_NAME');
@@ -127,63 +125,6 @@ try {
     }
 } finally {
     if ($pdo->inTransaction()) $pdo->rollBack();
-}
-
-// --- SIDH sync confirmation ---
-require_once __DIR__ . '/../bin/sidh-sync.php';
-$candidate = $pdo->query(
-    "SELECT a.id, a.institute_id, a.created_by, a.admission_undertaking, a.anti_ragging_undertaking, a.admission_source,
-            e.id AS enrollment_id, s.email
-       FROM admissions a
-       JOIN enrollments e ON e.admission_id = a.id AND e.institute_id = a.institute_id
-       JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
-      WHERE a.admission_status = 'APPROVED' AND a.portal_status = 'NOT_TRACKED' AND e.status = 'PROVISIONAL'
-        AND a.prn IS NULL AND e.ended_at IS NULL AND s.email IS NOT NULL AND TRIM(s.email) <> ''
-        AND (a.admission_source IS NULL OR (a.admission_undertaking = 1 AND a.anti_ragging_undertaking = 1))
-      ORDER BY a.id LIMIT 1"
-)->fetch(PDO::FETCH_ASSOC);
-if (!is_array($candidate)) {
-    $check(false, 'A provisional approved admission exists for the SIDH sync test', 'none found');
-} else {
-    $srn = 'SYNCSRN' . strtoupper(bin2hex(random_bytes(4)));
-    $prn = 'SYNCPRN' . strtoupper(bin2hex(random_bytes(4)));
-    $reference = 'SIDH-SYNC-TEST-' . bin2hex(random_bytes(3));
-    $pdo->beginTransaction();
-    $pdo->prepare(
-        "UPDATE admissions SET portal_status = 'DET_UPLOADED', portal_reference = 'DET-SYNC-TEST', portal_updated_at = UTC_TIMESTAMP(),
-                portal_updated_by = NULL, portal_return_stage = NULL, verification_status = 'PENDING', prn = NULL,
-                state_registration_number = ?
-          WHERE id = ?"
-    )->execute([$srn, $candidate['id']]);
-    $pdo->prepare("INSERT INTO admission_portal_history (institute_id, admission_id, event_type, portal_status, portal_reference, recorded_by) VALUES (?, ?, 'OBSERVED', 'DET_UPLOADED', 'DET-SYNC-TEST', NULL)")
-        ->execute([$candidate['institute_id'], $candidate['id']]);
-    $pdo->commit();
-
-    $command = new SidhSyncCommand();
-    $method = new ReflectionMethod(SidhSyncCommand::class, 'processAdmission');
-    $method->setAccessible(true);
-    $observation = ['srn' => $srn, 'portal_status' => 'SIDH_VERIFIED', 'portal_reference' => $reference, 'prn' => $prn];
-    try {
-        $result = $method->invoke($command, $observation, false);
-        $check($result === 'updated', 'SIDH sync accepts a SIDH_VERIFIED observation', 'got ' . json_encode($result));
-        $enrollment = $pdo->query("SELECT status, confirmed_at, confirmed_by FROM enrollments WHERE id = " . (int) $candidate['enrollment_id'])->fetch(PDO::FETCH_ASSOC);
-        $check(($enrollment['status'] ?? '') === 'ACTIVE' && !empty($enrollment['confirmed_at']),
-            'SIDH sync activates the provisional enrollment');
-        $check(($enrollment['confirmed_by'] ?? null) !== null && (int) $enrollment['confirmed_by'] === (int) $candidate['created_by'],
-            'SIDH sync records confirmed_by from the acting institute user', 'got ' . json_encode($enrollment['confirmed_by'] ?? null));
-
-        // Simulate an admission whose fields are already up to date but whose enrollment is still provisional.
-        $pdo->prepare("UPDATE enrollments SET status = 'PROVISIONAL', confirmed_at = NULL, confirmed_by = NULL WHERE id = ?")
-            ->execute([$candidate['enrollment_id']]);
-        $resultAgain = $method->invoke($command, $observation, false);
-        $check($resultAgain === 'updated', 'SIDH sync confirms an unchanged verified admission with a provisional enrollment',
-            'got ' . json_encode($resultAgain));
-        $after = $pdo->query("SELECT status, confirmed_at, confirmed_by FROM enrollments WHERE id = " . (int) $candidate['enrollment_id'])->fetch(PDO::FETCH_ASSOC);
-        $check(($after['status'] ?? '') === 'ACTIVE' && !empty($after['confirmed_at']) && !empty($after['confirmed_by']),
-            'SIDH sync leaves the enrollment confirmed with actor and time', json_encode($after));
-    } catch (Throwable $error) {
-        $check(false, 'SIDH sync confirmation regression checks', $error->getMessage());
-    }
 }
 
 echo "\nDB checks: {$passed} passed, {$failed} failed\n";

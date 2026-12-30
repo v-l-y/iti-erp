@@ -75,7 +75,7 @@ final class AcademicAdmissionApi extends ApiModule
                     u.affiliation_status, g.shift_id, s.shift_name, s.shift_number, s.status AS shift_status,
                     b.academic_intake_id, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern, CASE ai.training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
-                    ai.training_period_end_date, ai.status AS intake_status
+                    ai.training_period_end_date, ai.status AS intake_status, acs.latest_birth_date
              FROM batches b
              JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
              JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id

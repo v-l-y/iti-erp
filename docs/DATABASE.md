@@ -2,7 +2,7 @@
 
 ## Source and scope
 
-`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **62 tables** (18 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6). Changes after the frozen `baseline.sql` (19 December 2026) are numbered files in [migrations](../backend/database/migrations/README.md), recorded in `schema_migrations`; CI checks that the baseline plus migrations equals `schema.sql`.
+`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **63 tables** (21 of them fee tables). It is not a migration: existing databases must be upgraded with `backend/bin/migrate.php` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6). Changes after the frozen `baseline.sql` (19 December 2026) are numbered files in [migrations](../backend/database/migrations/README.md), recorded in `schema_migrations`; CI checks that the baseline plus migrations equals `schema.sql`.
 
 This document is a map, not a replacement for the DDL. Column types, enums, checks and foreign keys are authoritative in `schema.sql`.
 
@@ -18,7 +18,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 
 ## Table groups
 
-### Authentication and access (14 tables)
+### Authentication and access (15 tables)
 
 | Table | Purpose |
 |---|---|
@@ -60,21 +60,18 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `batch_course_years` | Course-year training plan |
 | `batch_course_year_date_history` | Append-only training-date changes |
 
-### Student, admission and enrollment (12 tables)
+### Student, admission and enrollment (9 tables)
 
 | Table | Purpose |
 |---|---|
 | `students` | Institute-scoped trainee identity, contact, address, Aadhaar (encrypted), APAAR and consent, SIDH category, Bihar reservation category/domicile |
-| `student_portal_audit_logs` | Student-portal read audit trail |
 | `student_qualifications` | One qualification record per level (six levels) |
 | `student_qualification_history` | Append-only qualification add/correct/remove/restore |
-| `certificate_issuing_authorities` | Institute certificate-issuing authorities |
 | `bulk_operations` | Bulk import/payment/waiver/refund operation headers |
 | `bulk_operation_items` | Per-row status, input, result and error for bulk operations |
 | `admissions` | Admission application, local status, official registration stage/return source, SRN/PRN, undertaking and declaration. `old_record` marks one entered from the old admission file; only such a trainee may have an empty birth date, gender, mother name, category, disability or EWS answer |
 | `admission_review_history` | Local decisions and resubmission resets |
 | `admission_portal_history` | Append-only DET/SIDH observations |
-| `sidh_sync_log` | Trusted CLI SIDH sync run history |
 | `enrollments` | One provisional/active enrollment per student; confirmation timestamp and actor; completion/withdrawal/cancellation |
 
 ### Examination and certificate (5 tables)
@@ -87,9 +84,9 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `student_certificates` | NOT_ISSUED/ISSUED NTC record, official and draft fields |
 | `student_certificate_corrections` | Before/after values and reason of every change to an issued certificate |
 
-### Fee management (18 tables)
+### Fee management (21 tables)
 
-`fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_concessions`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_refund_allocations`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
+`global_fee_heads`, `global_fees`, `fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_concessions`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_refund_allocations`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
 
 Refunds are checked against verified net refundable account credit and recorded in the ledger; `fee_refund_allocations` links each paid refund back to the charges it was paid from so charge-level collectable balances reconcile with the ledger after later payment reversals.
 

@@ -27,7 +27,6 @@ final class ModuleController
             'academic-report' => (new AcademicReportApi($db, $request))->academicReportRoutes($request->method, $request->path, $session),
             'admission-report' => (new AdmissionReportApi($db, $request))->admissionReportRoutes($request->method, $request->path, $session),
             'audit-report' => (new AuditReportApi($db, $request))->auditReportRoutes($request->method, $request->path, $session),
-            'certificate-authority' => (new CertificateAuthorityApi($db, $request))->certificateAuthorityRoutes($request->method, $request->path, $session),
             'bulk-operations' => $this->dispatchBulkOperations($request, $session, $db),
             'student' => (new StudentApi($db, $request))->studentRoutes($request->method, $request->path, $session),
             default => false,

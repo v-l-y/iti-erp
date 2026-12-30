@@ -425,7 +425,7 @@ test.describe('Bulk Operations', () => {
     await loginAsPrincipal(page);
     const batch = { id: 900000, batch_code: 'OPEN-BATCH', status: 'ACTIVE', trade_name: 'Fitter', unit_number: 1, shift_name: 'Shift 1', shift_number: 1, seat_capacity: 20, occupied_seats: 6,
       affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', unit_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I',
-      dgt_session: 2026, dgt_session_code: '82026', entry_qualification_level: '10TH', entry_subject_rule: 'SCIENCE_MATHEMATICS', entry_qualification: '10th class examination passed', is_dst_affiliated: 0,
+      dgt_session: 2026, dgt_session_code: '82026', latest_birth_date: '2012-08-17', entry_qualification_level: '10TH', entry_subject_rule: 'SCIENCE_MATHEMATICS', entry_qualification: '10th class examination passed', is_dst_affiliated: 0,
       admission_start_date: '2020-01-01', admission_end_date: '2099-12-31', training_start_date: '2026-08-17' };
     await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [batch] } }));
     let sent = null;
@@ -481,7 +481,7 @@ test.describe('Bulk Operations', () => {
     await loginAsPrincipal(page);
     const batch = { id: 900000, batch_code: 'OPEN-BATCH', status: 'ACTIVE', trade_name: 'Fitter', unit_number: 1, shift_name: 'Shift 1', shift_number: 1, seat_capacity: 20, occupied_seats: 16,
       affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', unit_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I',
-      dgt_session: 2026, dgt_session_code: '82026', entry_qualification_level: '10TH', entry_subject_rule: 'SCIENCE_MATHEMATICS', entry_qualification: '10th class examination passed', is_dst_affiliated: 0,
+      dgt_session: 2026, dgt_session_code: '82026', latest_birth_date: '2012-08-17', entry_qualification_level: '10TH', entry_subject_rule: 'SCIENCE_MATHEMATICS', entry_qualification: '10th class examination passed', is_dst_affiliated: 0,
       admission_start_date: '2020-01-01', admission_end_date: '2099-12-31', training_start_date: '2026-08-17' };
     await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [batch] } }));
     let sent = null;

@@ -117,22 +117,19 @@ final class AdmissionEligibility
     }
 
     /**
-     * SIDH upload checklist for the session (DGT CTS calendar 2026, Annexure-II): row 6 "Trainee Age should be
-     * greater than 14 years as on 2026-08-17". The 2025 value comes from the CTS 2025 calendar checklist.
+     * The latest birth date SIDH accepts for the session (DGT CTS calendar, Annexure-II, row 6 "Trainee Age should be
+     * greater than 14 years as on ..."). academic-session.php records it when DGT publishes the calendar. Signed rule
+     * RCARD-03 (22-Dec-2026): a trainee whose 14th birthday falls on the cut-off date is eligible.
+     * Without one, the trade's DGT minimum age on the session start date applies alone (requireTradeEntry).
      */
-    public static function requireSessionAge(int $year, string $birthDate): void
+    public static function requireSessionAge(array $batch, string $birthDate): void
     {
-        // Signed rule RCARD-03 (22-Dec-2026): minimum 14 completed years is inclusive on the
-        // session cut-off date. A trainee whose 14th birthday falls on the cut-off is eligible;
-        // only a later birth date fails the SIDH session-age gate.
-        $cutoff = [2025 => '2011-09-01', 2026 => '2012-08-17'][$year] ?? null;
-        if ($cutoff !== null) {
-            if ($birthDate > $cutoff) {
-                ApiResponse::error('DGT_SESSION_ELIGIBILITY_FAILED',
-                    "CTS Session {$year} requires a birth date on or before {$cutoff} (at least 14 completed years on the cut-off date).", 422);
-            }
+        $latest = $batch['latest_birth_date'];
+        if ($latest !== null && $birthDate > $latest) {
+            ApiResponse::error('DGT_SESSION_ELIGIBILITY_FAILED',
+                "CTS Session {$batch['dgt_session']} requires a birth date on or before " . DateValue::display($latest)
+                    . ' (at least 14 completed years on the cut-off date).', 422);
         }
-        // Minimum age for every session is the trade's DGT minimum age on the session start date (requireTradeEntry).
     }
 
     public static function eligibilityRecord(array $admission): array

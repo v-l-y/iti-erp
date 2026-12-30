@@ -212,6 +212,8 @@ P=${PHP:-php}
 G="$P backend/bin/global-master.php"; A="$P backend/bin/academic-intake.php"
 $P backend/bin/academic-session.php create 2026 82026
 $P backend/bin/academic-session.php create 2025 82025
+$P backend/bin/academic-session.php birth-date 2026 2012-08-17
+$P backend/bin/academic-session.php birth-date 2025 2011-09-01
 for s in 1 2 3 6 7 8; do $G shift create $s "Shift $s"; done
 $G trade create "Electrician" "DGT/1001" 24 20 1001
 $G trade create "Fitter" "DGT/1002" 24 20 1002
@@ -263,7 +265,7 @@ The CLI change script is retained for trusted maintenance, but the normal Princi
 
 ## Academic Session master (local implementation, 2 December 2026)
 
-`academic_sessions` stores each official `session_year` and `session_code` once, with separate unique constraints. Trusted operators use `academic-session.php create <year> <official-code>` and `list`; the CLI intentionally provides no edit/delete operation. Record the code from the official source; never infer it from the year. Create the session before creating its intakes with `academic-intake.php` (which still accepts the session year and resolves its ID).
+`academic_sessions` stores each official `session_year` and `session_code` once, with separate unique constraints. Trusted operators use `academic-session.php create <year> <official-code>`, `birth-date <year> <latest-birth-date>` (the SIDH age limit from the DGT checklist) and `list`; the year and code cannot be edited or deleted. Record the code from the official source; never infer it from the year. Create the session before creating its intakes with `academic-intake.php` (which still accepts the session year and resolves its ID).
 
 `academic_intakes.academic_session_id` references this shared master; its unique key is `(academic_session_id, training_pattern)`. Batch links, dates, nullable admission opening, effective amendments and history remain unchanged. `admissions.dgt_session_code` is removed from storage. Existing API response keys `dgt_session` and `dgt_session_code` are derived aliases for compatibility; submitted admission codes must match the linked master. DOB rules are unchanged. Institute members read sessions at `GET /api/institutes/{id}/academic-sessions` under `institute.view`; writes over HTTP are unavailable.
 

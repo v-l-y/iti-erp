@@ -45,7 +45,7 @@ final class AdmissionPortal extends ApiModule
         ]);
     }
 
-    /** Readable labels shared with the manual portal endpoint and the trusted SIDH sync. */
+    /** Readable labels shared with the portal endpoint. */
     public static function pendingDetailLabels(array $row): array
     {
         return AdmissionPortalPolicy::pendingDetailLabels($row);

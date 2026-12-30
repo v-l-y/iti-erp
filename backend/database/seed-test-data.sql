@@ -29,9 +29,9 @@ INSERT IGNORE INTO shifts (shift_number, shift_name, status) VALUES
 (3, 'Shift 3', 'ACTIVE');
 
 -- Academic Sessions (session_year is the four-digit start year, not an arithmetic expression)
-INSERT IGNORE INTO academic_sessions (session_year, session_code) VALUES
-(2025, '82025'),
-(2026, '82026');
+INSERT IGNORE INTO academic_sessions (session_year, session_code, latest_birth_date) VALUES
+(2025, '82025', '2011-09-01'),
+(2026, '82026', '2012-08-17');
 
 -- Academic Intakes (REGULAR for 2025 and 2026)
 -- One intake is one course-year calendar. A two-year trade's Second Year uses the next session's REGULAR

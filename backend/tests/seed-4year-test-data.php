@@ -111,9 +111,9 @@ function seedEdgeCaseStudent(
           portal_updated_at, portal_updated_by, prn, eligibility_qualification_id,
           eligibility_verified_by, eligibility_verified_on, admission_undertaking, declaration_accepted,
           declared_by, declared_by_name, declared_on, decision_on, decision_note,
-          bc_ebc_certificate_authority_id, bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
+          bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
           quota_type_applied, non_domicile_quota_flag, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, 'TRAINEE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, NULL, 'BC', 0, 1)",
+         VALUES (?, ?, ?, ?, ?, ?, 'TRAINEE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, 'BC', 0, 1)",
         [
             $instituteId, $studentId, $batchId, $appNumber, $srn, $admDate,
             $isDst, $admStatus, $verificationStatus, $portalStatus,
@@ -183,8 +183,8 @@ try {
     $sessions = [
         ['year' => 2023, 'code' => '82023'],
         ['year' => 2024, 'code' => '82024'],
-        ['year' => 2025, 'code' => '82025'],
-        ['year' => 2026, 'code' => '82026'],
+        ['year' => 2025, 'code' => '82025', 'latest_birth_date' => '2011-09-01'],
+        ['year' => 2026, 'code' => '82026', 'latest_birth_date' => '2012-08-17'],
     ];
 
     $sessionIds = [];
@@ -193,8 +193,8 @@ try {
             $db,
             "SELECT id FROM academic_sessions WHERE session_year = ?",
             [$s['year']],
-            "INSERT IGNORE INTO academic_sessions (session_year, session_code) VALUES (?, ?)",
-            [$s['year'], $s['code']]
+            "INSERT IGNORE INTO academic_sessions (session_year, session_code, latest_birth_date) VALUES (?, ?, ?)",
+            [$s['year'], $s['code'], $s['latest_birth_date'] ?? null]
         );
         $sessionIds[$s['year']] = $sessionId;
         echo "  Session {$s['year']} ({$s['code']}) -> ID: {$sessionId}\n";
@@ -671,9 +671,9 @@ try {
               portal_updated_at, portal_updated_by, prn, eligibility_qualification_id,
               eligibility_verified_by, eligibility_verified_on, admission_undertaking, declaration_accepted,
               declared_by, declared_by_name, declared_on, decision_on, decision_note,
-              bc_ebc_certificate_authority_id, bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
+              bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
               quota_type_applied, non_domicile_quota_flag, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, 1)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, ?, ?, 1)",
             [
                 $instituteId, $studentId, $batchId, $appNumber, $srn, $admDate,
                 $traineeType, $isDst, $admStatus, $verificationStatus, $portalStatus,

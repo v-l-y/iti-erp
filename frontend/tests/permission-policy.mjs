@@ -127,7 +127,7 @@ async function testPrincipalPermissions() {
   const m = await me(principalSession.cookie);
   assertStatus(m, 200, 'Principal /api/me');
   const perms = m.data.permissions || [];
-  const principalOnly = ['users.manage', 'fees.sensitive', 'admission.review', 'certificate.issue', 'batch.status', 'examination.correct', 'units.manage', 'masters.manage', 'fees.approve'];
+  const principalOnly = ['users.manage', 'fees.sensitive', 'admission.review', 'certificate.issue', 'batch.status', 'examination.correct', 'units.manage', 'fees.approve'];
   for (const p of principalOnly) assert(perms.includes(p), `Principal has ${p}`);
 }
 
@@ -138,7 +138,7 @@ async function testAdminPermissions() {
   const perms = m.data.permissions || [];
   const adminAllowed = ['institute.view', 'admission.manage', 'admission.view', 'batch.manage', 'fees.manage', 'fees.view', 'examination.manage', 'examination.view'];
   for (const p of adminAllowed) assert(perms.includes(p), `Admin has ${p}`);
-  const adminDenied = ['users.manage', 'fees.sensitive', 'admission.review', 'certificate.issue', 'batch.status', 'examination.correct', 'units.manage', 'masters.manage', 'fees.approve'];
+  const adminDenied = ['users.manage', 'fees.sensitive', 'admission.review', 'certificate.issue', 'batch.status', 'examination.correct', 'units.manage', 'fees.approve'];
   for (const p of adminDenied) assert(!perms.includes(p), `Admin lacks ${p}`);
 }
 
@@ -333,13 +333,13 @@ async function testPermissionFiltering() {
     principalMe.data.user.id
   );
   insertedGrantIds = injected.grant_ids;
-  assert(insertedGrantIds.length === 9, 'Inject all Principal-only grants into Administrator membership');
+  assert(insertedGrantIds.length === 8, 'Inject all Principal-only grants into Administrator membership');
 
   const afterInjection = await me(adminSession.cookie);
   assertStatus(afterInjection, 200, 'Administrator /api/me after direct grant injection');
   const effective = afterInjection.data.permissions || [];
   for (const permission of [
-    'masters.manage', 'users.manage', 'units.manage', 'batch.status', 'admission.review',
+    'users.manage', 'units.manage', 'batch.status', 'admission.review',
     'examination.correct', 'certificate.issue', 'fees.approve', 'fees.sensitive',
   ]) {
     assert(!effective.includes(permission), `Forged Administrator grant filtered: ${permission}`);

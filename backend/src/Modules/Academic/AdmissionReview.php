@@ -198,7 +198,7 @@ final class AdmissionReview extends ApiModule
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->checks->lockAdmissionBatch($instituteId, $batchId);
                 AdmissionEligibility::requireAdmissionDate($batch, $admission['admitted_on'], $today);
-                AdmissionEligibility::requireSessionAge((int) $batch['dgt_session'], $admission['date_of_birth']);
+                AdmissionEligibility::requireSessionAge($batch, $admission['date_of_birth']);
                 AdmissionEligibility::requireTradeEntry($batch, $admission, $admission['qualification_level'] === null ? null : $admission);
                 // "Appearing": the trade needs the examination passed, so its result comes first.
                 if ($admission['result_type'] === 'APPEARING') {
@@ -309,7 +309,7 @@ final class AdmissionReview extends ApiModule
         $stmt->execute([$admissionId, $instituteId]);
         $portal = $pdo->prepare(
             'SELECT h.id, h.event_type, h.portal_status, h.return_stage, h.portal_reference, h.prn,
-                    h.recorded_at, COALESCE(u.username, \'System sync\') AS actor_name
+                    h.recorded_at, COALESCE(u.username, \'System\') AS actor_name
              FROM admission_portal_history h
              JOIN admissions a ON a.id = h.admission_id AND a.institute_id = h.institute_id
              LEFT JOIN users u ON u.id = h.recorded_by

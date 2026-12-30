@@ -207,7 +207,7 @@ try {
             throw new RuntimeException('No active Administrator membership exists for the test account.');
         }
         $permissions = [
-            'masters.manage', 'users.manage', 'units.manage', 'batch.status', 'admission.review',
+            'users.manage', 'units.manage', 'batch.status', 'admission.review',
             'examination.correct', 'certificate.issue', 'fees.approve', 'fees.sensitive',
         ];
         $pdo->beginTransaction();

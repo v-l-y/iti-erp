@@ -61,7 +61,7 @@ final class AdmissionApplications extends ApiModule
             AdmissionEligibility::requireAdmissionDate($batchRow, $admittedOn, $today);
             $this->checks->requireVacantSeat($instituteId, $batchId, $batchRow);
             AdmissionEligibility::requireSessionCode($sessionCode, $batchRow['dgt_session_code']);
-            AdmissionEligibility::requireSessionAge((int) $batchRow['dgt_session'], $student['date_of_birth']);
+            AdmissionEligibility::requireSessionAge($batchRow, $student['date_of_birth']);
             AdmissionEligibility::requireTradeEntry($batchRow, $student, AdmissionEligibility::eligibilityRecord($admission), true, $admission['subject_marks_missing']);
             $courseYearPlan = $pdo->prepare(
                 'SELECT id FROM batch_course_years WHERE institute_id = ? AND batch_id = ?
@@ -299,8 +299,8 @@ final class AdmissionApplications extends ApiModule
                         a.eligibility_qualification_id, a.eligibility_verified_by, a.eligibility_verified_on,
                         a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_place, a.declared_on,
                         (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
-                        acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
-                        t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
+                        acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, acs.latest_birth_date,
+                        ai.admission_start_date, ai.admission_end_date, ai.training_start_date, t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
                  FROM admissions a
                  JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
                  JOIN academic_intakes ai ON ai.id = b.academic_intake_id
@@ -343,7 +343,7 @@ final class AdmissionApplications extends ApiModule
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             AdmissionEligibility::requireAdmissionDate($current, $admission['admitted_on'], $today);
             AdmissionEligibility::requireSessionCode($admission['dgt_session_code'], $current['dgt_session_code']);
-            AdmissionEligibility::requireSessionAge((int) $current['dgt_session'], $admission['student']['date_of_birth']);
+            AdmissionEligibility::requireSessionAge($current, $admission['student']['date_of_birth']);
             $eligibilityNow = AdmissionEligibility::eligibilityRecord($admission);
             AdmissionEligibility::requireTradeEntry($current, $admission['student'], $eligibilityNow, true, $admission['subject_marks_missing']);
             if ($isApprovedEdit && $eligibilityNow['result_type'] === 'APPEARING') {

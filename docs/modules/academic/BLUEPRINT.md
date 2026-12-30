@@ -29,7 +29,8 @@ A session can have all three patterns; they are distinct intake cycles. A batch'
 
 - `academic_sessions` stores each official `session_year` and `session_code` exactly once.
 - Codes are entered from the official source and are never generated from the year.
-- The trusted CLI `backend/bin/academic-session.php` supports `create` and `list` only; there is no edit or delete.
+- The trusted CLI `backend/bin/academic-session.php` supports `create`, `list` and `birth-date`; the year and code cannot be edited and nothing is deleted.
+- `latest_birth_date` is the SIDH age limit of the session: the cut-off date in the DGT calendar checklist (Annexure-II, row 6) less 14 years. While it is empty, only the trade's minimum age applies. Record it with `birth-date` when the calendar is published; the admission form and the server both read it.
 - Institute users read sessions through the API under `institute.view`; HTTP writes are not available.
 
 ### Academic intakes
@@ -83,6 +84,7 @@ A session can have all three patterns; they are distinct intake cycles. A batch'
 ```sh
 php backend/bin/academic-session.php list
 php backend/bin/academic-session.php create <year> <official-session-code>
+php backend/bin/academic-session.php birth-date <year> <latest-birth-date>
 php backend/bin/academic-intake.php list
 php backend/bin/academic-intake.php create <session> <REGULAR|BATCH_I|BATCH_II> <admission-start|-> <admission-end> <training-start> <training-end> "<official-order-reference>" ["<expected-AITT-period>"]
 php backend/bin/academic-intake.php update <id> <admission-start|-> <admission-end> <training-start> <training-end> "<new-order-reference>" "<reason>"

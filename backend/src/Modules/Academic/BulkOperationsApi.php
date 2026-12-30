@@ -249,18 +249,6 @@ final class BulkOperationsApi extends ApiModule
         return $operation;
     }
 
-    public function getBulkOperation(array $session, int $instituteId, int $operationId): never
-    {
-        $op = $this->readableOperation($session, $instituteId, $operationId);
-        
-        // Get items summary
-        $itemStmt = $this->db->prepare("SELECT i.status, COUNT(*) as count FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE i.bulk_operation_id = ? GROUP BY i.status");
-        $itemStmt->execute([$instituteId, $operationId]);
-        $itemsSummary = $itemStmt->fetchAll(PDO::FETCH_KEY_PAIR);
-        
-        $op['items_summary'] = $itemsSummary;
-        ApiResponse::json(['data' => $op]);
-    }
     
     public function getBulkOperationItems(array $session, int $instituteId, int $operationId): never
     {
@@ -314,21 +302,9 @@ final class BulkOperationsApi extends ApiModule
     
     public function bulkRoutes(string $method, string $path, ?array $session): bool
     {
-        if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/admissions/([1-9][0-9]*)/process$#', $path, $m) === 1 && $method === 'POST') {
-            if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
-            $this->processBulkOperation($session, (int) $m[1], (int) $m[2]);
-            return true;
-        }
-        
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/operations$#', $path, $m) === 1 && $method === 'GET') {
             if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
             $this->listBulkOperations($session, (int) $m[1]);
-            return true;
-        }
-        
-        if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/operations/([1-9][0-9]*)$#', $path, $m) === 1 && $method === 'GET') {
-            if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
-            $this->getBulkOperation($session, (int) $m[1], (int) $m[2]);
             return true;
         }
         

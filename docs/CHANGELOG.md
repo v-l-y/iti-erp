@@ -2,6 +2,16 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Full review: only what ITI rules or ITI work need
+
+The project was compared with DGT's CTS calendar 2026, the AITT guidelines of July 2025, November 2025, April 2026 and July 2026, and the Affiliation Norms 2025.
+
+- **Removed, SIDH sync:** `sidh-sync.php` and its API client called DET / SIDH addresses and expected an answer that no official document describes. It was never configured. The manual DET / SIDH stages stay as they are.
+- **Removed, unused:** the certificate-authority API and table (no screen used them; the form keeps the issuing authority as text), the never-written `student_portal_audit_logs` (portal views are in the audit log), two bulk operation routes that repeated others, and the permission `masters.manage`, which allowed nothing.
+- **Age limit of a session is data now:** the latest birth date SIDH accepts was written in the code twice, for 2025 and 2026. It is a value of the session, recorded with `academic-session.php birth-date <year> <date>` when DGT publishes a calendar.
+- **PHPMailer 7.5.3** replaces 7.5.0 (advisory GHSA-p23h-7qxh-jj2j). The ERP sends UTF-8 mail only, which the fault does not concern.
+- **Database:** migrations 0024 to 0029. Each removal stops by itself if the table or column holds data.
+
 ## 31 December 2026 — Official calendar dates in the test data
 
 - **Test data (`backend/tests/seed-4year-test-data.php`):** the closing, training and AITT dates of sessions 2023 to 2026 are those of the DGT training calendars and their extensions, and the fee is the DGT normative fee with the practical and CBT exam fees, one structure a session. Before, both were invented. The refund sample, which never ran because of a wrong balance query, now works. The exam fees of 2023 and session code 82023 are not proved by an order.

@@ -2,14 +2,14 @@
 declare(strict_types=1);
 
 /**
- * Shared SIDH/DET portal observation rules for the API and the trusted sync command.
+ * Shared SIDH/DET portal observation rules.
  *
  * Both entry points must lock the admission row before calling decide() and hold that lock until
  * the resulting values are written with the admission_portal_history row in the same transaction.
  */
 final class AdmissionPortalPolicy
 {
-    /** Portal statuses staff or the sync may record (NOT_TRACKED is the initial local value only). */
+    /** Portal statuses staff may record (NOT_TRACKED is the initial local value only). */
     public const ACCEPTED_STATUSES = ['SENT_BACK', 'DET_UPLOADED', 'SIDH_VERIFIED'];
     public const OPEN_ADMISSION_STATUSES = ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'];
     public const REQUIRES_SRN = ['DET_UPLOADED', 'SIDH_VERIFIED'];
@@ -87,7 +87,7 @@ final class AdmissionPortalPolicy
         $currentSrn = self::nullableText($current['state_registration_number'] ?? null);
         $incomingSrn = self::nullableText($incoming['state_registration_number'] ?? null);
 
-        // An official PRN/SRN once recorded is retained; the sync can only confirm it, never change it.
+        // An official PRN/SRN once recorded is retained and never changed.
         if ($status === 'SIDH_VERIFIED' && $currentPrn !== null && $incomingPrn !== null && $currentPrn !== $incomingPrn) {
             return self::error('OFFICIAL_PRN_LOCKED', 'The recorded PRN is retained. Resolve discrepancies through the official SIDH process.', 409);
         }
@@ -163,7 +163,6 @@ final class AdmissionPortalPolicy
 
     /**
      * The optional admission details still awaited before the file is locked by a DET / SIDH upload.
-     * The API and the trusted SIDH sync share this list so both entry points apply the same upload gate.
      * Mirrors AdmissionPortal::pendingDetailsSql(); callers pass the admission and student columns it names.
      *
      * @return list<string>
