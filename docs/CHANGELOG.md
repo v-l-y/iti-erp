@@ -5,6 +5,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 ## 31 December 2026 — From whole-course fees to DGT's session fee
 
 - **Owner's decision:** every institute gets the DGT fee structures of 2025-26 and 2026-27. Trainees already admitted on the older whole-course fee move to the DGT fee of their session, with a waiver of the same amount, so nobody's balance or due date changes.
+- The older whole-course structures are not kept (owner): the trainee's account moves to the structure of its session, and an old structure that no account uses is deleted. Fee lines, payments and receipts stay as they were posted.
 - `php backend/bin/session-fees.php --database=<name>` shows what it would do; `--apply` saves it. It adds and activates the structures, then posts one charge adjustment and one waiver for each such trainee, in the name of the institute's Principal. All in one transaction: if a single balance or due date would change, nothing is saved. A second run finds nothing to do.
 
 ## 31 December 2026 — Printed papers checked

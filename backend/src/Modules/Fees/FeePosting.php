@@ -492,17 +492,16 @@ final class FeePosting
     private static function chargesInScope(PDO $pdo, int $instituteId, int $accountId, string $scope, ?int $courseYear): array
     {
         $query = $pdo->prepare(
-            "SELECT c.id, c.amount, c.source_structure_item_id, h.charge_basis, s.session_year,
+            "SELECT c.id, c.amount, c.source_structure_item_id, h.charge_basis,
                 COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad
                     WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id AND ad.status = 'APPROVED'), 0) AS adjusted
              FROM student_fee_charges c JOIN fee_heads h ON h.id = c.fee_head_id AND h.institute_id = c.institute_id
-             JOIN fee_structures s ON s.id = c.fee_structure_id AND s.institute_id = c.institute_id
              WHERE c.institute_id = ? AND c.student_fee_account_id = ? ORDER BY c.id"
         );
         $query->execute([$instituteId, $accountId]);
         $covered = $times = [];
         foreach ($query->fetchAll() as $charge) {
-            if ($courseYear !== null && $charge['session_year'] === null) {
+            if ($courseYear !== null && $charge['source_structure_item_id'] === null) {
                 throw new FeePostingException('WAIVER_VALIDATION_FAILED', 'This account has one fee for the whole course, so the waiver cannot be for one year.');
             }
             $year = $times[$charge['source_structure_item_id'] ?? "c{$charge['id']}"] = ($times[$charge['source_structure_item_id'] ?? "c{$charge['id']}"] ?? 0) + 1;

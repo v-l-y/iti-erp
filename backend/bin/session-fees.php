@@ -11,7 +11,9 @@ require_once __DIR__ . '/../src/Modules/Fees/FeeApi.php';
  *
  * 1. Every affiliated trade of every active institute gets the DGT fee structure of each session, activated.
  * 2. A trainee of those sessions whose account still has the whole-course fee is raised to the DGT fee by a charge
- *    adjustment, with a waiver of the same amount, so no balance and no due date changes.
+ *    adjustment, with a waiver of the same amount, so no balance and no due date changes. The account then belongs to
+ *    the session's structure; its fee lines, payments and receipts stay as they were posted.
+ * 3. The whole-course structures that no account uses any more are deleted.
  *
  * Everything is one transaction: if one balance or due date would change, nothing is saved. Without --apply it is only
  * shown. A second run finds nothing to do.
@@ -64,6 +66,19 @@ $adjust = $pdo->prepare("INSERT INTO student_fee_charge_adjustments (institute_i
 $waive = $pdo->prepare("INSERT INTO fee_waivers (institute_id, student_fee_account_id, waiver_number, amount, reason, status, requested_by, approved_by, approved_at)
      VALUES (?, ?, ?, ?, ?, 'APPROVED', ?, ?, UTC_TIMESTAMP())");
 $allocate = $pdo->prepare('INSERT INTO fee_waiver_allocations (institute_id, fee_waiver_id, student_fee_charge_id, student_fee_account_id, allocated_amount) VALUES (?, ?, ?, ?, ?)');
+$wholeCourse = $pdo->prepare('SELECT f.id, f.structure_code, f.version_no, (SELECT COUNT(*) FROM student_fee_accounts a WHERE a.fee_structure_id = f.id) AS used
+     FROM fee_structures f WHERE f.institute_id = ? AND f.session_year IS NULL ORDER BY f.id');
+// An account and its charges name the same structure, so both change together; the check below proves they still agree.
+$move = static function (int $instituteId, int $accountId, int $structureId) use ($pdo): void {
+    $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    try {
+        $pdo->prepare('UPDATE student_fee_charges SET fee_structure_id = ?, source_structure_item_id = NULL WHERE institute_id = ? AND student_fee_account_id = ?')
+            ->execute([$structureId, $instituteId, $accountId]);
+        $pdo->prepare('UPDATE student_fee_accounts SET fee_structure_id = ? WHERE institute_id = ? AND id = ?')->execute([$structureId, $instituteId, $accountId]);
+    } finally {
+        $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+    }
+};
 $ledger = new FeeLedgerWriter($pdo);
 $audit = new AuditLogger($pdo);
 
@@ -79,7 +94,7 @@ try {
         if (count($actors) !== 1) throw new RuntimeException('This institute needs exactly one active Principal, in whose name the entries are made.');
         $actor = (int) $actors[0];
         $trades->execute([$instituteId]);
-        $yearly = [];
+        $yearly = $structures = [];
         foreach ($trades->fetchAll() as $trade) {
             foreach ($sessions as $year) {
                 $existing->execute([$instituteId, $trade['id'], $year]);
@@ -92,6 +107,7 @@ try {
                     $note = 'added';
                 }
                 $total->execute([$instituteId, $structureId]);
+                $structures[$trade['id']][$year] = $structureId;
                 $yearly[$trade['id']][$year] = Money::parseCents((string) $total->fetchColumn());
                 echo "  {$trade['trade_name']} {$year}: " . Money::formatCents($yearly[$trade['id']][$year]) . " a year, {$note}" . PHP_EOL;
             }
@@ -117,6 +133,7 @@ try {
             $raise = $target - $charged;
             if ($raise <= 0) {
                 echo "{$label}fee " . Money::formatCents($charged) . ', nothing to raise' . PHP_EOL;
+                $move($instituteId, $id, $structures[$account['trade_id']][$year]);
                 continue;
             }
             // The largest charge is the training fee. It must not be overpaid, so the waiver fits on what was just added.
@@ -137,10 +154,26 @@ try {
             $allocate->execute([$instituteId, $waiverId, $charge['id'], $id, $amount]);
             $ledger->post($instituteId, $id, 'WAIVER', 'WAIVER', $waiverId, 0, $raise, $actor);
             $audit->record($actor, null, $instituteId, 'FEE_WAIVER_APPROVED', 'SUCCESS', 'fee_waiver', $waiverId);
+            $move($instituteId, $id, $structures[$account['trade_id']][$year]);
             $raised++;
             echo "{$label}fee " . Money::formatCents($charged) . ' to ' . Money::formatCents($target) . ", waiver {$amount}, balance {$before[$id]['balance']}" . PHP_EOL;
         }
+        $wholeCourse->execute([$instituteId]);
+        foreach ($wholeCourse->fetchAll() as $old) {
+            $name = "  Old structure {$old['structure_code']} v{$old['version_no']}: ";
+            if ((int) $old['used'] > 0) {
+                echo "{$name}kept, {$old['used']} accounts use it" . PHP_EOL;
+                continue;
+            }
+            $pdo->prepare('DELETE FROM fee_structure_items WHERE institute_id = ? AND fee_structure_id = ?')->execute([$instituteId, $old['id']]);
+            $pdo->prepare('DELETE FROM fee_structures WHERE institute_id = ? AND id = ?')->execute([$instituteId, $old['id']]);
+            $audit->record($actor, null, $instituteId, 'FEE_STRUCTURE_DELETED', 'SUCCESS', 'fee_structure', (int) $old['id']);
+            echo "{$name}deleted" . PHP_EOL;
+        }
     }
+    $broken = $pdo->query('SELECT (SELECT COUNT(*) FROM student_fee_charges c JOIN student_fee_accounts a ON a.id = c.student_fee_account_id WHERE a.fee_structure_id <> c.fee_structure_id)
+        + (SELECT COUNT(*) FROM student_fee_accounts a LEFT JOIN fee_structures f ON f.id = a.fee_structure_id AND f.institute_id = a.institute_id WHERE f.id IS NULL)')->fetchColumn();
+    if ((int) $broken !== 0) throw new RuntimeException('An account and its fee structure would not agree. Nothing was saved.');
     if ($accounts() !== $before) throw new RuntimeException('A balance or due date would change. Nothing was saved.');
     echo PHP_EOL . "Trainees raised: {$raised}. Balances and due dates of all " . count($before) . ' accounts are the same; total balance '
         . Money::formatCents(array_sum(array_map(static fn(array $row): int => (int) Money::parseSignedCents((string) $row['balance']), $before))) . '.' . PHP_EOL;
