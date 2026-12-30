@@ -167,27 +167,27 @@ function goToPage(event) {
         <template #title>Audit Log</template>
         <template #content>
           <div class="grid mb-3">
-            <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
+            <div class="col-12 md:col-6 xl:col-4 flex flex-column gap-2">
               <label id="audit-event-code-label">Event Code</label>
               <Select aria-labelledby="audit-event-code-label" v-model="filters.event_code" :options="eventOptions" option-label="label" option-value="value" placeholder="All Events" show-clear filter fluid @update:model-value="applyFilters" />
             </div>
-            <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
+            <div class="col-12 md:col-6 xl:col-4 flex flex-column gap-2">
               <label id="audit-outcome-label">Outcome</label>
               <Select aria-labelledby="audit-outcome-label" v-model="filters.outcome" :options="outcomeOptions" option-label="label" option-value="value" placeholder="All" show-clear fluid @update:model-value="applyFilters" />
             </div>
-            <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
+            <div class="col-12 md:col-6 xl:col-4 flex flex-column gap-2">
               <label for="audit-actor-id">Actor ID</label>
               <InputText id="audit-actor-id" v-model="filters.actor_id" type="number" placeholder="User ID" @change="applyFilters" />
             </div>
-            <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
+            <div class="col-12 md:col-6 xl:col-4 flex flex-column gap-2">
               <label for="audit-target-id">Target ID</label>
               <InputText id="audit-target-id" v-model="filters.target_id" type="number" placeholder="Target User ID" @change="applyFilters" />
             </div>
-            <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
+            <div class="col-12 md:col-6 xl:col-4 flex flex-column gap-2">
               <label for="audit-date-from">Date From</label>
               <DateField v-model="filters.date_from" input-id="audit-date-from" fluid @update:model-value="applyFilters" />
             </div>
-            <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
+            <div class="col-12 md:col-6 xl:col-4 flex flex-column gap-2">
               <label for="audit-date-to">Date To</label>
               <DateField v-model="filters.date_to" input-id="audit-date-to" fluid @update:model-value="applyFilters" />
             </div>

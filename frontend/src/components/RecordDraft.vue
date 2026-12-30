@@ -280,6 +280,7 @@ function emptyOptions(field, none = field.optionsFrom?.none || 'Nothing to choos
   if (state === 'loading') return tr('Loading…')
   if (state === 'failed') return tr('The list could not be loaded. Close this and press Refresh.')
   if (field.loadOptionsFrom && !form.value[field.loadOptionsFrom.accountField] && field.loadOptionsFrom.accountField) return tr('Choose the account first')
+  if (field.chooseFirst && !form.value[field.chooseFirst.field]) return tr(field.chooseFirst.message)
   return tr(none)
 }
 function optionsFor(field) {
@@ -317,6 +318,7 @@ async function loadDependentOptions(field) {
         label: `${row.head_name}${row.description && row.description !== row.head_name ? ` · ${row.description}` : ''} · ${rupee(remaining)} remaining`,
         value: Number(row.id),
         source: { ...row, remaining: Number(remaining.toFixed(2)) },
+        account: response.data?.account,
       }))
   } catch (error) {
     if (!isCurrent()) return
@@ -701,7 +703,7 @@ async function submitRowAction(row, action, dueDate = null, promptedValue = unde
     if (action.prompt?.reason) payload[action.prompt.reason.field] = actionPromptReason.value.trim()
     if (dueDate) payload.next_due_date = dueDate
     const result = await apiMutate(path, payload)
-    notice.value = result?.message || (result?.status ? `${action.label}: ${result.status}.` : `${action.label} completed.`)
+    notice.value = result?.message || (result?.status ? `${action.label}: done. Status is now ${codeLabel(result.status)}.` : `${action.label} completed.`)
     actionDialogVisible.value = false
     actionPending.value = null
     await loadRecords()

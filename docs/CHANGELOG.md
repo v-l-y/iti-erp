@@ -2,6 +2,17 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Two years of use, played through the screens
+
+Principal, Administrator and trainee worked through 2024 to 2026 in the browser: 5 batches, 16 applications, 22 payments, a supplementary exam, a trainee who left, a waiver, a reversal, a refund and the certificates. Found and corrected:
+
+- **Payment form:** a trainee who has paid the whole first year is no longer asked for a due date; it is the start of the second year. When only the Principal can change the due date, the form shows the date instead of asking for another. The trainee and balance show in full in the picker.
+- **Overview:** a new institute shows 0 instead of blanks; the pass rate leaves out results still pending.
+- **Batch:** a completed or cancelled batch shows its admission status as Closed.
+- **Exam:** results are chosen and shown as Pass, Fail and Absent, and the correction history is in words instead of raw data.
+- **Approvals:** the question before approving, paying or reversing names the trainee and the amount; the reversal list has the amount.
+- **Forms and lists:** a field under a section heading lines up with the others; trainee names and statuses stay on one line; messages use words and DD/MM/YYYY dates instead of codes; the phone header stays on one line.
+
 ## 31 December 2026 — Full review: only what ITI rules or ITI work need
 
 The project was compared with DGT's CTS calendar 2026, the AITT guidelines of July 2025, November 2025, April 2026 and July 2026, and the Affiliation Norms 2025.

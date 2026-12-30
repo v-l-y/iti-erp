@@ -70,6 +70,8 @@ function resetPrincipalDialog() {
 const route = useRoute()
 const canManage = computed(() => !route.path.startsWith('/ui') && can('users.manage'))
 const canGrant = computed(() => canManage.value && session.role === 'PRINCIPAL')
+// The API refuses a second one, so the form is not offered at all.
+const activeAdministrator = computed(() => memberships.value.find(item => item.role === 'ADMINISTRATOR')?.username || '')
 const canInvitePrincipal = computed(() => canManage.value && session.role === 'PRINCIPAL')
 const membershipPath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/memberships` : null)
 const principalInvitePath = computed(() => session.activeInstitute?.id ? `/api/institutes/${session.activeInstitute.id}/principal-invitations` : null)
@@ -254,7 +256,7 @@ async function savePermissions() {
         <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
           <span>Active institute users</span>
           <div class="flex flex-wrap gap-2">
-            <Button v-if="canGrant" label="Create Administrator" icon="pi pi-user-plus" @click="openAdministrator" />
+            <Button v-if="canGrant" label="Create Administrator" icon="pi pi-user-plus" :disabled="Boolean(activeAdministrator)" @click="openAdministrator" />
             <Button v-if="canInvitePrincipal" label="Invite or replace Principal" icon="pi pi-user-plus" severity="secondary" @click="principalDialog = true" />
           </div>
         </div>

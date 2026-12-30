@@ -5,8 +5,11 @@ import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { formatIst, isoDate, pickerDate, rupee } from '../lib/datetime'
 import { missingPermission } from '../lib/permissions'
+import { codeLabel } from '../lib/labels'
 import { focusLostToError } from '../lib/focus'
 import SectionTabs from '../components/SectionTabs.vue'
+
+const RESULTS = ['PASS', 'FAIL', 'ABSENT'].map(value => ({ value, label: codeLabel(value) }))
 
 const manageReason = computed(() => can('examination.manage') ? undefined : missingPermission('examination.manage'))
 const activeTab = ref('attempts')
@@ -315,9 +318,13 @@ async function openCorrection(row) {
     error.value = cause.message
   }
 }
-function snapshotText(value) {
-  try { return JSON.stringify(typeof value === 'string' ? JSON.parse(value) : value, null, 2) }
-  catch { return String(value || '') }
+// One side of a correction in words: the overall result, its date and the papers that differ from the other side.
+function resultDetails(side, otherSide) {
+  const [shown, other] = [side, otherSide].map(value => typeof value === 'string' ? JSON.parse(value) : value)
+  const paper = item => `${item.subject_name}: ${codeLabel(item.result_status)}${item.marks_obtained === null ? '' : `, ${Number(item.marks_obtained)}${item.maximum_marks === null ? '' : ` of ${Number(item.maximum_marks)}`} marks`}`
+  const others = other.subjects.map(paper)
+  return [`Overall ${codeLabel(shown.attempt.result_status)}`, shown.attempt.result_declared_on && `declared on ${formatIst(shown.attempt.result_declared_on)}`,
+    ...shown.subjects.map(paper).filter(text => !others.includes(text))].filter(Boolean).join(' · ')
 }
 async function submitCorrection() {
   if (resultReadOnly.value) return
@@ -402,7 +409,7 @@ function validateAttempt() {
     if (subject.marks_obtained != null && Number(subject.marks_obtained) < 0) return 'Obtained marks cannot be negative.'
     if (subject.maximum_marks != null && subject.result_status !== 'ABSENT' && subject.marks_obtained != null && Number(subject.marks_obtained) > Number(subject.maximum_marks)) return 'Obtained marks cannot exceed maximum marks.'
   }
-  if (!aggregateResult.value) return 'Choose the declared result (PASS, FAIL or ABSENT) for every subject.'
+  if (!aggregateResult.value) return 'Choose the declared result (Pass, Fail or Absent) for every subject.'
   if (!form.result_declared_on) return 'Add the result declaration date.'
   return ''
 }
@@ -442,11 +449,11 @@ async function submit() {
         attendance_percentage: form.attendance_percentage ?? null,
         attendance_relaxation_reason: isPrincipal.value ? (form.attendance_relaxation_reason.trim() || null) : null,
       })
-      notice.value = 'Exam attempt recorded. The server assigned its attempt number and type.'
+      notice.value = `Exam attempt recorded. Overall result: ${codeLabel(aggregateResult.value)}.`
       await router.replace({query:{...route.query,tab:'attempts'}})
     } else if (dialogMode.value === 'certificate') {
       await apiMutate(`${base.value}/enrollments/${enrollmentId}/certificate`, { remarks: form.remarks || null, certificate_number: form.certificate_number.trim() || null, issued_on: form.issued_on || null })
-      notice.value = 'Certificate draft saved as NOT_ISSUED.'
+      notice.value = 'Certificate draft saved. It is not issued yet.'
       await router.replace({query:{...route.query,tab:'certificates'}})
     } else if (dialogMode.value === 'issued') {
       await apiMutate(`${base.value}/enrollments/${enrollmentId}/certificate/corrections`, {
@@ -622,7 +629,7 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="exam-overall">Overall result</label>
-            <InputText id="exam-overall" :model-value="aggregateResult" readonly />
+            <InputText id="exam-overall" :model-value="codeLabel(aggregateResult)" readonly />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="result-date">Result declaration date</label>
@@ -640,7 +647,7 @@ async function submit() {
             <h3 class="m-0 text-lg font-bold">Subject outcomes</h3>
             <Button label="Add subject" icon="pi pi-plus" severity="secondary" type="button" @click="addSubject()" />
           </div>
-          <div v-for="(subject, index) in form.subjects" :key="index" class="grid align-items-end surface-50 border-round p-3">
+          <div v-for="(subject, index) in form.subjects" :key="index" class="grid align-items-start surface-50 border-round p-3">
             <div class="col-12 md:col-4 flex flex-column gap-2">
               <label :for="`subject-${index}`">Subject / paper</label>
               <Select :input-id="`subject-${index}`" aria-label="Subject / paper" v-model="subject.subject_name" :options="ctsSubjects" placeholder="Choose subject" />
@@ -655,9 +662,9 @@ async function submit() {
             </div>
             <div class="col-12 md:col-3 flex flex-column gap-2">
               <label :for="`result-${index}`">Result</label>
-              <Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="['PASS','FAIL','ABSENT']" placeholder="Declared result" />
+              <Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="RESULTS" option-label="label" option-value="value" placeholder="Declared result" />
             </div>
-            <div class="col-12 md:col-1 flex">
+            <div class="col-12 md:col-1 flex align-self-end">
               <Button v-if="form.subjects.length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index + 1}`" @click="form.subjects.splice(index, 1)" />
             </div>
           </div>
@@ -716,7 +723,7 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-status">Subject result</label>
-            <Select :disabled="resultReadOnly" input-id="correction-status" aria-label="Subject result" v-model="correctionForm.result_status" :options="['PASS','FAIL','ABSENT']" />
+            <Select :disabled="resultReadOnly" input-id="correction-status" aria-label="Subject result" v-model="correctionForm.result_status" :options="RESULTS" option-label="label" option-value="value" />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-maximum">Maximum marks</label>
@@ -728,7 +735,7 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-overall">Overall result</label>
-            <InputText id="correction-overall" :model-value="correctionOverall" readonly />
+            <InputText id="correction-overall" :model-value="codeLabel(correctionOverall)" readonly />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-date">Result declaration date</label>
@@ -744,8 +751,8 @@ async function submit() {
           <h3 class="m-0 text-lg font-bold">Correction history <span class="text-color-secondary">({{ correctionHistory.length }})</span></h3>
           <div v-for="item in correctionHistory" :key="item.id" class="flex flex-column gap-2 p-3 surface-50 border-round">
             <strong>{{ formatIst(item.corrected_at) }} · {{ item.reason }}</strong>
-            <details><summary>Before</summary><pre class="mt-2 mb-0 surface-100 border-round p-2 overflow-auto text-xs">{{ snapshotText(item.before_snapshot) }}</pre></details>
-            <details><summary>After</summary><pre class="mt-2 mb-0 surface-100 border-round p-2 overflow-auto text-xs">{{ snapshotText(item.after_snapshot) }}</pre></details>
+            <span class="text-sm">Before: {{ resultDetails(item.before_snapshot, item.after_snapshot) }}</span>
+            <span class="text-sm">After: {{ resultDetails(item.after_snapshot, item.before_snapshot) }}</span>
           </div>
           <p v-if="!correctionHistory.length" class="m-0 text-color-secondary text-sm">No corrections recorded for this attempt.</p>
         </div>

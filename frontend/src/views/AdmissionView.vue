@@ -397,6 +397,12 @@ const definition = {
       endpoint: admissionEndpoint,
       createLabel: 'Update portal status',
       formTitle: 'Update official portal status',
+      rowActions: registerActions,
+      savedMessage: result => ({
+        SIDH_VERIFIED: 'SIDH verification and PRN recorded. The enrollment is now active.',
+        DET_UPLOADED: 'DET upload recorded. Record the SIDH verification and PRN when they are issued.',
+        SENT_BACK: 'Return recorded. Correct the application, then record the new DET upload.',
+      })[result?.portal_status],
       columns: [
         'application_number',
         'full_name',
@@ -455,7 +461,7 @@ const definition = {
         if (admission && status) {
           const current = admission.portal_status || 'NOT_TRACKED'
           if (current === 'SIDH_VERIFIED' && status !== 'SIDH_VERIFIED') {
-            transitionError = 'SIDH verification is final: its PRN is retained and the stage cannot leave SIDH_VERIFIED.'
+            transitionError = 'SIDH verification is final: its PRN is kept and the stage cannot be changed.'
           } else if (!(allowedFrom[status] || []).includes(current)) {
             transitionError = status === 'SENT_BACK'
               ? 'A return can be recorded only after the DET upload.'

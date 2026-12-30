@@ -18,6 +18,11 @@ const activeTab = ref('admissions')
 const formatNumber = (n) => n?.toLocaleString?.() ?? '0'
 const formatPercent = (num, den) => den > 0 ? ((num / den) * 100).toFixed(1) : '0.0'
 
+// SQL gives null, not 0, for the counts of an empty register.
+const counts = row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, Number(value ?? 0)]))
+// Results still pending are neither passed nor failed yet.
+const passRate = exams => { const e = counts(exams); return formatPercent(e.passed_attempts, e.total_attempts - e.pending_attempts) }
+
 async function loadDashboard() {
   if (!session.activeInstitute?.id) {
     loading.value = false
@@ -83,7 +88,7 @@ const metricCards = computed(() => {
     cards.push({ label: 'Fee Due Now', value: wholeRupees(d.fees.total_outstanding - d.fees.later_year_fee), icon: 'pi pi-money-bill', color: 'danger', link: '/fees?tab=accounts' })
   }
   if (d.exams) {
-    cards.push({ label: 'Exam Pass Rate', value: formatPercent(d.exams.passed_attempts, d.exams.total_attempts) + '%', icon: 'pi pi-percentage', color: 'info', link: '/examinations?tab=attempts' })
+    cards.push({ label: 'Exam Pass Rate', value: passRate(d.exams) + '%', icon: 'pi pi-percentage', color: 'info', link: '/examinations?tab=attempts' })
   }
   if (d.certificates) {
     cards.push({ label: 'Certificates Issued', value: formatNumber(d.certificates.issued_certificates), icon: 'pi pi-verified', color: 'success', link: '/examinations?tab=certificates' })
@@ -103,10 +108,10 @@ const metricCards = computed(() => {
 // Admission funnel
 const admissionFunnel = computed(() => {
   if (!data.value?.admissions) return []
-  const a = data.value.admissions
+  const a = counts(data.value.admissions)
   const total = a.total_admissions || 1
   return [
-    { label: 'Total Applications', value: a.total_admissions, pct: a.total_admissions ? 100 : '0.0' },
+    { label: 'Total Applications', value: a.total_admissions, pct: a.total_admissions ? '100.0' : '0.0' },
     { label: 'Pending Review', value: a.pending_admissions, pct: (a.pending_admissions / total * 100).toFixed(1) },
     { label: 'Correction Required', value: a.correction_admissions, pct: (a.correction_admissions / total * 100).toFixed(1) },
     { label: 'Institute Approved', value: a.approved_admissions, pct: (a.approved_admissions / total * 100).toFixed(1) },
@@ -118,7 +123,7 @@ const admissionFunnel = computed(() => {
 // Portal status breakdown
 const portalStatus = computed(() => {
   if (!data.value?.admissions) return []
-  const a = data.value.admissions
+  const a = counts(data.value.admissions)
   return [
     { label: 'Not Tracked', value: a.portal_not_tracked, color: 'secondary' },
     { label: 'Sent Back', value: a.portal_sent_back, color: 'warn' },
@@ -159,7 +164,7 @@ function go(path) {
         <div v-for="card in metricCards" :key="card.label" class="col-12 lg:col-6 xl:col-3">
           <Card class="h-full">
             <template #content>
-              <div class="flex align-items-center gap-2">
+              <div class="flex align-items-start gap-2">
                 <span class="flex align-items-center justify-content-center border-circle bg-primary text-primary-contrast flex-shrink-0" style="width: 2.5rem; height: 2.5rem;">
                   <i :class="card.icon" class="text-lg" aria-hidden="true"></i>
                 </span>
@@ -248,7 +253,7 @@ function go(path) {
                 </div>
                 <div class="flex flex-wrap justify-content-between gap-2 text-sm text-color-secondary">
                   <span>Total Attempts: {{ data.exams.total_attempts ?? 0 }}</span>
-                  <span>Pass Rate: {{ data.exams.total_attempts > 0 ? ((data.exams.passed_attempts / data.exams.total_attempts) * 100).toFixed(1) : 0 }}%</span>
+                  <span>Pass Rate: {{ passRate(data.exams) }}% of declared results</span>
                 </div>
               </div>
               <Button label="View exam records" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0" @click="go('/examinations?tab=attempts')" />
@@ -293,7 +298,7 @@ function go(path) {
               <TabPanel v-if="data.admissions" value="admissions">
                 <DataTable :value="data.recent_activity?.admissions || []">
                   <Column header="Application">
-                    <template #body="{ data: row }">{{ row.application_number || '#' + row.id }}</template>
+                    <template #body="{ data: row }">{{ row.application_number || '—' }}</template>
                   </Column>
                   <Column field="full_name" header="Trainee" />
                   <Column field="batch_code" header="Batch" />
@@ -333,8 +338,8 @@ function go(path) {
       </Card>
     </div>
 
-    <Message v-else-if="!previewMode" severity="info" :closable="false" class="mt-4">
-      <span><i class="pi pi-info-circle mr-2" aria-hidden="true"></i>{{ session.institutes.length || session.firstSetupAvailable ? 'Select an institute to see its dashboard.' : 'Your login has no active access to an institute. Ask the Principal to give you access.' }}</span>
+    <Message v-else-if="!previewMode && !session.firstSetupAvailable" severity="info" :closable="false" class="mt-4">
+      <span><i class="pi pi-info-circle mr-2" aria-hidden="true"></i>{{ session.institutes.length ? 'Select an institute to see its dashboard.' : 'Your login has no active access to an institute. Ask the Principal to give you access.' }}</span>
     </Message>
 
     <Message v-if="previewMode" severity="info" :closable="false" class="mt-4">

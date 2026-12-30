@@ -100,7 +100,9 @@ final class AcademicAdmissionApi extends ApiModule
         // Admission status follows the linked intake's effective closing date (extensions update it) and today's IST date.
         $today = DateValue::todayIst();
         $rows = array_map(static fn(array $row): array => $row + [
-            'admission_status' => DateValue::admissionStatus($row['admission_end_date'], $today),
+            // A completed or cancelled batch takes no admission, whatever the intake's closing date.
+            'admission_status' => in_array($row['status'], ['PLANNED', 'ACTIVE'], true)
+                ? DateValue::admissionStatus($row['admission_end_date'], $today) : 'Closed',
         ], $rows);
         ApiResponse::json(['data' => $rows]);
     }
@@ -446,7 +448,7 @@ final class AcademicAdmissionApi extends ApiModule
         );
         $account->execute([$instituteId, $enrollmentId]);
         $fee = $account->fetch() ?: null;
-        $message = "Enrollment {$status}.";
+        $message = 'Enrollment ' . strtolower($status) . '.';
         if ($seat !== null) {
             $closing = DateValue::display($seat['admission_end_date']);
             $message .= $seat['released']

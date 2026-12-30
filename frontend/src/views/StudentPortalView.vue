@@ -372,16 +372,16 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
             </template>
             <template #content>
               <div class="grid mb-3">
-                <div class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
+                <div class="col-12 md:col-4 flex flex-column p-3 surface-50 border-round">
                   <span class="text-color-secondary text-xs font-semibold">Exam Date</span><span>{{ formatDate(attempt.exam_date) }}</span>
                 </div>
-                <div class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
+                <div class="col-12 md:col-4 flex flex-column p-3 surface-50 border-round">
                   <span class="text-color-secondary text-xs font-semibold">Result Declared</span><span>{{ formatDate(attempt.result_declared_on) }}</span>
                 </div>
-                <div v-if="attempt.attendance_percentage" class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
+                <div v-if="attempt.attendance_percentage" class="col-12 md:col-4 flex flex-column p-3 surface-50 border-round">
                   <span class="text-color-secondary text-xs font-semibold">Attendance</span><span>{{ attempt.attendance_percentage }}%</span>
                 </div>
-                <div v-if="attempt.attendance_relaxation_reason" class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
+                <div v-if="attempt.attendance_relaxation_reason" class="col-12 md:col-12 flex flex-column p-3 surface-50 border-round">
                   <span class="text-color-secondary text-xs font-semibold">Relaxation Reason</span><span>{{ attempt.attendance_relaxation_reason }}</span>
                 </div>
               </div>

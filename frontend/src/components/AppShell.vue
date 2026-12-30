@@ -170,7 +170,7 @@ async function signOut() {
       <header class="flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 surface-card border-bottom-1 surface-border" style="position: sticky; top: 0; z-index: 10;">
         <div class="flex flex-wrap align-items-center gap-2 min-w-0">
           <Button class="md:hidden" icon="pi pi-bars" text rounded aria-label="Toggle menu" @click="mobileOpen = true" />
-          <Breadcrumb :home="breadcrumbHome" :model="breadcrumbItems" class="border-none p-0" />
+          <Breadcrumb :home="breadcrumbHome" :model="breadcrumbItems" class="hidden sm:block border-none p-0" />
           <Select
             v-if="!previewMode && session.institutes.length > 1"
             class="institute-picker"

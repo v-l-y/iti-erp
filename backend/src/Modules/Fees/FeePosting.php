@@ -75,8 +75,8 @@ final class FeePosting
         $admittedOn = $info['admittedOn'];
         if ($dueDate < min($openedOn, $admittedOn)) {
             throw new FeePostingException('DUE_DATE_BEFORE_ACCOUNT_OPENED', $admittedOn < $openedOn
-                ? "The due date cannot be earlier than the admission date, {$admittedOn} (fee account opened on {$openedOn})."
-                : "The due date cannot be earlier than the fee account opening date, {$openedOn}.", 422);
+                ? 'The due date cannot be earlier than the admission date, ' . DateValue::display($admittedOn) . ' (fee account opened on ' . DateValue::display($openedOn) . ').'
+                : 'The due date cannot be earlier than the fee account opening date, ' . DateValue::display($openedOn) . '.', 422);
         }
         $latest = $openedAt->modify('+5 years')->format('Y-m-d');
         if ($dueDate > $latest) {
@@ -115,8 +115,8 @@ final class FeePosting
         $info = self::accountOpenInfo($db, $instituteId, $accountId);
         if ($paymentDate < min($info['openedOn'], $info['admittedOn'])) {
             throw new FeePostingException('PAYMENT_DATE_BEFORE_ACCOUNT_OPENED', $info['admittedOn'] < $info['openedOn']
-                ? "The payment date cannot be earlier than the admission date, {$info['admittedOn']} (fee account opened on {$info['openedOn']})."
-                : "The payment date cannot be earlier than the fee account opening date, {$info['openedOn']}.", 422);
+                ? 'The payment date cannot be earlier than the admission date, ' . DateValue::display($info['admittedOn']) . ' (fee account opened on ' . DateValue::display($info['openedOn']) . ').'
+                : 'The payment date cannot be earlier than the fee account opening date, ' . DateValue::display($info['openedOn']) . '.', 422);
         }
     }
 
@@ -433,7 +433,7 @@ final class FeePosting
             // A part payment keeps the current due date unless one is given. Moving an existing due date is the
             // Principal's standalone due-date change (fees.sensitive), so a payment cannot be used to postpone it.
             if ($balance > 0 && $oldDue !== null && $dueDate !== null && $dueDate !== $oldDue && !$canChangeDueDate) {
-                throw new FeePostingException('DUE_DATE_CHANGE_FORBIDDEN', "Only the Principal can change the due date. Leave it as {$oldDue} to record this payment.", 403);
+                throw new FeePostingException('DUE_DATE_CHANGE_FORBIDDEN', 'Only the Principal can change the due date. Leave it as ' . DateValue::display($oldDue) . ' to record this payment.', 403);
             }
             $nextDue = self::dueDateAfter($pdo, $instituteId, $accountId, $balance, $dueDate, $oldDue);
             if ($balance > 0 && $nextDue === null) {

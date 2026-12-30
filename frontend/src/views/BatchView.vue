@@ -43,6 +43,7 @@ const definition = {
       description: 'Shared calendar reference. Choose an active compatible intake when creating a batch.',
       endpoint: id => instituteEndpoint(id, 'academic-intakes'),
       readOnly: true,
+      columnWidths: { training_pattern_label: '9rem', source_order_reference: '16rem' },
       columnLabels: {dgt_session:'Academic Session', dgt_session_code:'Session Code', training_pattern_label:'Training Pattern'},
       columns: ['dgt_session', 'dgt_session_code', 'training_pattern_label', 'admission_start_date', 'admission_end_date', 'training_start_date', 'training_period_end_date', 'expected_aitt_period', 'status', 'source_order_reference'],
       fields: [],
@@ -77,6 +78,7 @@ const definition = {
             label: row => `Session ${sessionLabel(row.dgt_session)} — ${row.training_pattern_label}`,
           }),
           dependentOptions: eligibleIntakes,
+          chooseFirst: { field: 'itsu_register_id', message: 'Choose the trade unit and shift first' },
         },
         // Only the Principal (batch.status) may create a batch already active; others create it planned.
         { ...select('status', 'Batch status', ['PLANNED', 'ACTIVE']), defaultValue: 'PLANNED', hidden: () => !can('batch.status') },

@@ -6,9 +6,9 @@ import { formatDetail } from './recordText'
 
 const valueAt = (row, path) => path.split('.').reduce((value, key) => value?.[key], row)
 
-/** Codes, numbers and dates stay on one line; the table scrolls sideways instead. */
+/** Codes, numbers, dates, trainee names and status tags stay on one line; the table scrolls sideways instead. */
 export function cellClass(field) {
-  return /(^|_)(code|number|date|month)$|_(on|at|no)$|(amount|balance)$|^shift_name$|^prn$|^session_year$/.test(field) ? 'white-space-nowrap' : undefined
+  return isStatusColumn(field) || /(^|_)(code|number|date|month)$|_(on|at|no)$|(amount|balance)$|^shift_name$|^prn$|^full_name$|^(session_year|dgt_session)$/.test(field) ? 'white-space-nowrap' : undefined
 }
 
 export function cell(row, path) {

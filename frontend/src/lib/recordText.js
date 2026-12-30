@@ -5,7 +5,7 @@ import { codeLabel } from './labels'
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 
 export function humanize(value) {
-  const acronyms = { dgt: 'DGT', itsu: 'ITSU', uid: 'UID', inr: 'INR', iprn: 'IPRN', sidh: 'SIDH', cts: 'CTS', aitt: 'AITT', ebc: 'EBC', obc: 'OBC', sc: 'SC', st: 'ST', ur: 'UR', ews: 'EWS', rcg: 'RCG', prn: 'PRN', srn: 'SRN', det: 'DET', ntc: 'NTC', iti: 'ITI', mis: 'MIS', pwd: 'PwD', udid: 'UDID', dst: 'DST', upi: 'UPI', ip: 'IP', id: 'ID' }
+  const acronyms = { dgt: 'DGT', itsu: 'ITSU', uid: 'UID', inr: 'INR', iprn: 'IPRN', cgpa: 'CGPA', sidh: 'SIDH', cts: 'CTS', aitt: 'AITT', ebc: 'EBC', obc: 'OBC', sc: 'SC', st: 'ST', ur: 'UR', ews: 'EWS', rcg: 'RCG', prn: 'PRN', srn: 'SRN', det: 'DET', ntc: 'NTC', iti: 'ITI', mis: 'MIS', pwd: 'PwD', udid: 'UDID', dst: 'DST', upi: 'UPI', ip: 'IP', id: 'ID' }
   return String(value).split('_').filter(Boolean).map(part => acronyms[part.toLowerCase()] || part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
 }
 

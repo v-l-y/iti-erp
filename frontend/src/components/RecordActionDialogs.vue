@@ -20,7 +20,7 @@ const emit = defineEmits(['submitDueDate', 'confirm', 'submitPrompt', 'cancel'])
 <template>
   <Dialog v-model:visible="dueDateVisible" header="Set next due date">
     <div class="surface-100 border-round p-3 text-sm text-color-secondary flex align-items-start gap-2 mb-3">
-      <i class="pi pi-calendar" aria-hidden="true"></i><span>Choose a next due date for any balance created by this action. Leave blank to retain the account’s current date.</span>
+      <i class="pi pi-calendar" aria-hidden="true"></i><span>A balance stays on this account and it has no due date. Choose the date by which it is to be paid.</span>
     </div>
     <div class="flex flex-column gap-2 mb-3">
       <label for="row-action-due-date">Next due date</label>
