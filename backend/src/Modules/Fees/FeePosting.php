@@ -80,7 +80,7 @@ final class FeePosting
         }
         $latest = $openedAt->modify('+5 years')->format('Y-m-d');
         if ($dueDate > $latest) {
-            throw new FeePostingException('DUE_DATE_TOO_LATE', "The due date cannot be later than {$latest}, five years after the fee account was opened.", 422);
+            throw new FeePostingException('DUE_DATE_TOO_LATE', "The due date cannot be later than " . DateValue::display($latest) . ", five years after the fee account was opened.", 422);
         }
     }
 
@@ -811,7 +811,7 @@ final class FeePosting
             $pending->execute([$instituteId, $accountId]);
             $credit = max(0, -$net - Money::parseCents((string) $pending->fetchColumn()));
             if ($amount > $credit) {
-                throw new FeePostingException('REFUND_CREDIT_EXCEEDED', 'Refund exceeds verified available account credit.', 409);
+                throw new FeePostingException('REFUND_CREDIT_EXCEEDED', 'The refund cannot be more than the available credit of ' . Money::display($credit) . '.', 409);
             }
             $number = DocumentNumber::next($pdo, $instituteId, 'RFD');
             $stmt = $pdo->prepare('INSERT INTO fee_refunds (institute_id, student_fee_account_id, refund_number, amount, refund_method, reference_number, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');

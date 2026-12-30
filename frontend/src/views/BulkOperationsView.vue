@@ -238,7 +238,6 @@ onMounted(() => {
           <Column field="operation_type" header="Type" :sortable="true" style="width: 180px" />
           <Column field="status" header="Status" :sortable="true" style="width: 130px" />
           <Column field="total_records" header="Total Records" :sortable="true" style="width: 130px" />
-          <Column field="processed_records" header="Processed" :sortable="true" style="width: 100px" />
           <Column field="successful_records" header="Successful" :sortable="true" style="width: 100px">
             <template #body="{ data }"><span class="text-green-500 font-semibold">{{ data.successful_records }}</span></template>
           </Column>
@@ -246,13 +245,13 @@ onMounted(() => {
             <template #body="{ data }"><span class="text-red-500 font-semibold">{{ data.failed_records }}</span></template>
           </Column>
           <Column field="created_at" header="Created" :sortable="true" style="width: 180px" />
-          <Column field="started_at" header="Started" :sortable="true" style="width: 180px" />
+          <Column field="created_by_name" header="By" :sortable="true" style="width: 130px" />
           <Column field="completed_at" header="Completed" :sortable="true" style="width: 180px" />
           <Column header="Actions">
             <template #body="{ data }">
               <div class="flex gap-2">
                 <Button v-if="canReadOperation(data)" label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
-                <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Process" icon="pi pi-play" size="small" :loading="loading" :disabled="previewMode" @click="processOperation(data.id)" />
+                <Button v-if="(data.status === 'PENDING' || Number(data.stopped)) && canManageOperation(data)" :label="Number(data.stopped) ? 'Continue' : 'Process'" icon="pi pi-play" size="small" :loading="loading" :disabled="previewMode" @click="processOperation(data.id)" />
                 <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Cancel" icon="pi pi-times" size="small" severity="danger" variant="outlined" :disabled="previewMode || loading" @click="cancelOperation(data)" />
               </div>
             </template>

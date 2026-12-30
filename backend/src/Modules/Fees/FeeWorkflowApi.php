@@ -117,6 +117,28 @@ final class FeeWorkflowApi extends ApiModule
     }
 
     /**
+     * What a credit adjustment may still take off a charge, before payments, so a correction after collection can create
+     * refundable credit. Refunds are left out on purpose: they return the trainee's own overpayment and must not raise what
+     * may be forgiven. Null when the charge is not of this account. Call after locking the fee-account row.
+     */
+    private function correctableLiability(int $instituteId, int $accountId, int $chargeId): ?int
+    {
+        $query = $this->db->prepare(
+            "SELECT c.amount,
+                COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w
+                    ON w.id = wa.fee_waiver_id AND w.institute_id = wa.institute_id AND w.status = 'APPROVED'
+                    WHERE wa.institute_id = c.institute_id AND wa.student_fee_charge_id = c.id), 0) AS waived,
+                COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type = 'DEBIT' THEN ad.amount ELSE -ad.amount END)
+                    FROM student_fee_charge_adjustments ad
+                    WHERE ad.institute_id = c.institute_id AND ad.student_fee_charge_id = c.id AND ad.status = 'APPROVED'), 0) AS adjusted
+             FROM student_fee_charges c WHERE c.id = ? AND c.institute_id = ? AND c.student_fee_account_id = ? FOR UPDATE"
+        );
+        $query->execute([$chargeId, $instituteId, $accountId]);
+        $charge = $query->fetch();
+        return $charge ? Money::parseCents($charge['amount']) - Money::parseCents($charge['waived']) + Money::parseSignedCents((string) $charge['adjusted']) : null;
+    }
+
+    /**
      * Call inside the posting transaction, after locking the fee-account row.
      * A new due date is required only when the resulting debit has no existing date.
      */
@@ -213,6 +235,12 @@ final class FeeWorkflowApi extends ApiModule
             $pdo->beginTransaction();
             try {
                 $this->lockOpenAccountForRequest($instituteId, (int) $accountId, 'Only an open fee account can request an adjustment.');
+                // The same limit as at the approval, so a request that cannot be approved is not sent to the Principal.
+                $liability = $kind === 'CREDIT' ? $this->correctableLiability($instituteId, (int) $accountId, (int) $chargeId) : null;
+                if ($liability !== null && $amount > $liability) {
+                    $pdo->rollBack();
+                    ApiResponse::error('ADJUSTMENT_EXCEEDS_BALANCE', 'A credit adjustment cannot be more than what is left of this charge, ' . Money::display(max(0, $liability)) . '.', 409);
+                }
                 $number = DocumentNumber::next($pdo, $instituteId, 'ADJ');
                 $stmt=$pdo->prepare('INSERT INTO student_fee_charge_adjustments (institute_id, student_fee_account_id, student_fee_charge_id, adjustment_number, adjustment_type, amount, reason, requested_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
                 $stmt->execute([$instituteId,$accountId,$chargeId,$number,$kind,Money::formatCents($amount),$reason,$session['user_id']]);
@@ -267,21 +295,7 @@ final class FeeWorkflowApi extends ApiModule
                 ApiResponse::json($result);
             }
             if($decision==='APPROVED' && $a['adjustment_type']==='CREDIT'){
-                $balance=$pdo->prepare(
-                    'SELECT c.amount,
-                     COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id AND w.status=\'APPROVED\' WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id),0) AS waived,
-                     COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted
-                     FROM student_fee_charges c WHERE c.id=? AND c.institute_id=? AND c.student_fee_account_id=? FOR UPDATE'
-                );
-                $balance->execute([$a['student_fee_charge_id'],$instituteId,$a['student_fee_account_id']]);$charge=$balance->fetch();
-                // A credit adjustment corrects the assessed charge. Validate it against
-                // the charge liability before payments so a correction after collection
-                // can create refundable account credit for any amount already paid above
-                // the corrected liability.
-                // Refund allocations are deliberately not added to this cap: a refund returns
-                // the trainee's own overpayment and must not raise the amount a credit
-                // adjustment may forgive (otherwise repeated credit/refund cycles over-credit).
-                $correctableLiability=Money::parseCents($charge['amount'])-Money::parseCents($charge['waived'])+Money::parseSignedCents((string)$charge['adjusted']);
+                $correctableLiability=$this->correctableLiability($instituteId,(int)$a['student_fee_account_id'],(int)$a['student_fee_charge_id']);
                 if(Money::parseCents($a['amount'])>$correctableLiability){$pdo->rollBack();ApiResponse::error('ADJUSTMENT_EXCEEDS_BALANCE','Credit adjustment exceeds the remaining assessed charge amount.',409);}
             }
             $approvedBy=(int)$session['user_id'];
@@ -675,7 +689,7 @@ final class FeeWorkflowApi extends ApiModule
                 // Reversal reasons are TEXT; receipt summaries are limited to 500 characters.
                 // Retain the complete reason on the immutable reversal request.
                 $voidReason = Text::length($r['reason']) > 500
-                    ? 'See payment reversal #' . $reversalId . ' for the full reason.'
+                    ? 'See payment reversal ' . $r['reversal_number'] . ' for the full reason.'
                     : $r['reason'];
                 $pdo->prepare("UPDATE fee_receipts SET status='VOID',voided_at=UTC_TIMESTAMP(),void_reason=? WHERE payment_id=? AND institute_id=? AND status='ISSUED'")->execute([$voidReason,$r['original_payment_id'],$instituteId]);
                 $amount=Money::parseCents($r['amount']);

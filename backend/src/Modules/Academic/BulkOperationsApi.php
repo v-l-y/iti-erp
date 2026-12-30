@@ -294,7 +294,11 @@ final class BulkOperationsApi extends ApiModule
         if ($type) { $where[] = 'operation_type = ?'; $params[] = $type; }
         if ($status) { $where[] = 'status = ?'; $params[] = $status; }
         
-        $sql = "SELECT * FROM bulk_operations WHERE " . implode(' AND ', $where) . " ORDER BY created_at DESC LIMIT 100";
+        // An operation whose worker stopped (server restart, time limit) can be continued after the stale interval.
+        $sql = "SELECT id, operation_type, status, total_records, processed_records, successful_records, failed_records, created_at, started_at, completed_at,
+                    (SELECT username FROM users WHERE users.id = bulk_operations.created_by) AS created_by_name,
+                    (status = 'PROCESSING' AND started_at < UTC_TIMESTAMP() - INTERVAL " . self::BULK_STALE_MINUTES . " MINUTE) AS stopped
+                FROM bulk_operations WHERE " . implode(' AND ', $where) . " ORDER BY created_at DESC LIMIT 100";
         $stmt = $this->db->prepare($sql);
         $stmt->execute($params);
         ApiResponse::json(['data' => $stmt->fetchAll()]);

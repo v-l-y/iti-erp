@@ -4,7 +4,7 @@
 import { computed, ref } from 'vue'
 import DateField from './DateField.vue'
 import { apiGet, apiMutate } from '../lib/api'
-import { session } from '../lib/session'
+import { can, session } from '../lib/session'
 import { codeLabel } from '../lib/labels'
 import { formatIst, rupee, waiverWaiting } from '../lib/datetime'
 
@@ -44,7 +44,7 @@ const waitingText = account => waiting(account) ? `after ${props.kind}s of ${rup
 const usedBefore = (row, index) => rows.value.slice(0, index).filter(other => other.account?.id === row.account?.id).reduce((sum, other) => sum + cents(other.amount), 0)
 const needsReference = row => props.kind === 'payment' && ['UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE'].includes(row.method)
 const left = (row, index) => available(row.account) - usedBefore(row, index) - cents(row.amount)
-const needsDue = (row, index) => props.kind === 'payment' && Boolean(row.account) && cents(row.amount) > 0 && left(row, index) > 0 && !row.account.next_due_date
+const needsDue = (row, index) => props.kind === 'payment' && Boolean(row.account) && cents(row.amount) > 0 && left(row, index) > cents(row.account.later_year_fee) && !row.account.next_due_date
   && !rows.value.slice(0, index).some(other => other.account?.id === row.account.id && other.due)
 
 function problems(row, index) {
@@ -53,6 +53,9 @@ function problems(row, index) {
   if (cents(row.amount) < 1) list.amount = 'Enter the amount.'
   else if (row.account && left(row, index) < 0) list.amount = `More than the ${balanceText(row.account)}${usedBefore(row, index) ? ' together with the rows above' : ''}.`
   if (needsReference(row) && !row.reference.trim()) list.reference = 'Enter the transaction or cheque number.'
+  const same = props.kind === 'payment' && row.method !== 'CASH' && row.reference.trim()
+    ? rows.value.slice(0, index).findIndex(other => other.method === row.method && other.reference.trim().toLowerCase() === row.reference.trim().toLowerCase()) : -1
+  if (same >= 0) list.reference = `Payment ${same + 1} already has this number.`
   if (props.kind === 'payment' && row.paidOn > indiaToday()) list.paidOn = 'The payment date cannot be in the future.'
   if (needsDue(row, index) && !row.due) list.due = 'Enter the next due date for the remaining balance.'
   if (props.kind !== 'payment' && !row.reason.trim()) list.reason = 'Enter the reason.'
@@ -61,6 +64,19 @@ function problems(row, index) {
 const rowProblems = computed(() => rows.value.map(problems))
 const total = computed(() => rows.value.reduce((sum, row) => sum + cents(row.amount), 0) / 100)
 const countText = computed(() => `${rows.value.length} ${config.value.noun}${rows.value.length === 1 ? '' : 's'}`)
+
+// Only the Principal moves a due date that is already recorded.
+const dueFixed = row => Boolean(row.account?.next_due_date) && !can('fees.sensitive')
+// The fee of a course year that has not started needs no due date from staff: the server sets the start of that year.
+async function accountChosen(row) {
+  const account = row.account
+  row.due = ''
+  if (props.kind !== 'payment' || !account) return
+  try {
+    const detail = await apiGet(`/api/institutes/${session.activeInstitute.id}/fee-accounts/${account.id}`)
+    if (row.account?.id === account.id) row.account = { ...row.account, later_year_fee: detail.data?.account?.later_year_fee }
+  } catch { /* Without it the form asks for a date, and the server still decides. */ }
+}
 
 const timers = new Map()
 const versions = new Map()
@@ -148,7 +164,7 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
             <label :for="`bulk-trainee-${row.key}`">Trainee *</label>
             <Select v-model="row.account" :input-id="`bulk-trainee-${row.key}`" :options="row.choices" option-label="label" data-key="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus
               :empty-message="noChoice(row, kind === 'refund' ? 'No trainee has credit to return' : 'No trainee has a fee balance')"
-              placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="noChoice(row, kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found')" fluid @before-show="search(row)" @filter="event => searchSoon(row, event.value)" />
+              placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="noChoice(row, kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found')" fluid @change="accountChosen(row)" @before-show="search(row)" @filter="event => searchSoon(row, event.value)" />
             <small v-if="fieldError(index, 'account')" class="text-red-500">{{ fieldError(index, 'account') }}</small>
             <small v-else-if="row.account" class="text-color-secondary">{{ row.account.batch_code }} · {{ balanceText(row.account) }}{{ waitingText(row.account) ? ` ${waitingText(row.account)}` : '' }}<template v-if="kind === 'payment'"> · due {{ formatIst(row.account.next_due_date) || 'date not set' }}</template></small>
             <small v-if="kind === 'payment' && waiverWaiting(row.account)" class="text-orange-700">{{ waiverWaiting(row.account) }}</small>
@@ -180,9 +196,10 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
             </div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :for="`bulk-due-${row.key}`">Next due date{{ needsDue(row, index) ? ' *' : '' }}</label>
-              <DateField v-model="row.due" :input-id="`bulk-due-${row.key}`" :invalid="Boolean(fieldError(index, 'due'))" />
+              <InputText v-if="dueFixed(row)" :id="`bulk-due-${row.key}`" :model-value="formatIst(row.account.next_due_date)" readonly variant="filled" />
+              <DateField v-else v-model="row.due" :input-id="`bulk-due-${row.key}`" :invalid="Boolean(fieldError(index, 'due'))" />
               <small v-if="fieldError(index, 'due')" class="text-red-500">{{ fieldError(index, 'due') }}</small>
-              <small v-else class="text-color-secondary">Only when some balance remains. Empty keeps the recorded date.</small>
+              <small v-else class="text-color-secondary">{{ dueFixed(row) ? 'Only the Principal can change it.' : 'Only when some balance remains. Empty keeps the recorded date.' }}</small>
             </div>
             <div v-if="row.due" class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :for="`bulk-due-reason-${row.key}`">Reason for the due date</label>

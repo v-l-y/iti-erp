@@ -8,6 +8,15 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Reason:** a batch waiver or refund shows only the reason staff wrote; the internal row marker (`[bulk-op:…]`) no longer appears in the lists, account history and fee statement.
 - **Request waiver:** the trainee list has only accounts with money due, and says when a waiver is already waiting.
 
+## 31 December 2026 — Review of fees and bulk operations
+
+- **Batch payments:** a transaction or cheque number used twice in the list, or already on a receipt, is refused before anything is saved. Before, the first row was posted and the second failed.
+- **Batch payments, due date:** no due date is asked when only the second year's fee is left, as in Record payment; when only the Principal can change the date, it is shown and cannot be typed over.
+- **Stopped batch:** when the server stops in the middle of a batch, its row in Operation History gets a Continue button after 30 minutes. Rows already posted are not posted again.
+- **Operation History:** shows who made the batch; the actions fit on the screen. The internal worker token is no longer sent to the browser.
+- **Charge adjustment:** a credit above what is left of the charge is refused at the request (`ADJUSTMENT_EXCEEDS_BALANCE`), not only when the Principal approves it.
+- **Messages:** due dates as DD/MM/YYYY, the refundable credit with its amount, and a voided receipt names the reversal number instead of an internal id.
+
 ## 31 December 2026 — Two years of use, played through the screens
 
 Principal, Administrator and trainee worked through 2024 to 2026 in the browser: 5 batches, 16 applications, 22 payments, a supplementary exam, a trainee who left, a waiver, a reversal, a refund and the certificates. Found and corrected:

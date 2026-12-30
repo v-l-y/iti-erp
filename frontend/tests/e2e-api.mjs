@@ -1976,6 +1976,10 @@ async function testBulkFees() {
   assertErrorCode(await send('/bulk/payments', { payments: [row({ payment_method: 'CASH', reference_number: '' })] }), 'CASH_DRAWER_REQUIRED', 'Cash rows need an open drawer');
   assertErrorCode(await send('/bulk/waiver-refund', { type: 'waiver', requests: [{ student_fee_account_id: before.id, amount: '5.00', reason: '' }] }), 'BULK_ROWS_INVALID', 'Waiver without a reason refused');
   assertErrorCode(await send('/bulk/waiver-refund', { type: 'refund', requests: [{ student_fee_account_id: before.id, amount: '5.00', refund_method: 'CASH', reason: 'x' }] }), 'BULK_ROWS_INVALID', 'Refund above the available credit refused');
+  const sameNumber = await send('/bulk/payments', { payments: [row({ reference_number: 'E2E-SAME-1' }), row({ reference_number: 'e2e-same-1' })] });
+  assert(sameNumber.status === 422 && JSON.stringify(sameNumber.data.error.details?.rows?.map(item => item.row)) === '[2]', 'One transaction number twice in a batch is refused before anything is saved', sameNumber.data.error?.message);
+  const charge = (await read(`/fee-accounts/${before.id}`)).data.charges[0];
+  assertErrorCode(await send('/fee-adjustments', { fee_account_id: before.id, charge_id: charge.id, adjustment_type: 'CREDIT', amount: (Number(charge.amount) + 1000000).toFixed(2), reason: 'E2E over' }), 'ADJUSTMENT_EXCEEDS_BALANCE', 'A credit above the charge is refused at the request');
   const badDates = await send('/bulk/payments', { payments: [row(), row({ payment_date: '2999-01-01' }), row({ payment_date: '2001-01-01' }), row({ payment_date: '31/12/2025' })] });
   assert(badDates.status === 422 && JSON.stringify(badDates.data.error.details?.rows?.map(item => item.row)) === '[2,3,4]', 'A payment date in the future, before the admission or badly written stops the batch', badDates.data.error?.message);
   assert(await operations() === count, 'A refused batch leaves no operation behind');
@@ -1988,6 +1992,8 @@ async function testBulkFees() {
   assertStatus(cancelled, 200, 'Cancel a queued batch');
   assertErrorCode(await send(`/bulk/operations/${dropped.data.id}/cancel`), 'INVALID_OPERATION_STATE', 'Second cancel refused');
   assertErrorCode(await send(`/bulk/operations/${dropped.data.id}/process`), 'INVALID_OPERATION_STATE', 'Cancelled batch cannot be processed');
+  const listed = (await read('/bulk/operations')).data.find(item => item.id === dropped.data.id);
+  assert(listed.created_by_name && !('claim_token' in listed) && Number(listed.stopped) === 0, 'The history names who made the batch and shows no worker token');
   assert((await read('/bulk/operations?status=CANCELLED')).data.some(item => item.id === dropped.data.id), 'Cancelled batch stays in the history');
   assert((await read(`/bulk/operations/${dropped.data.id}/items`)).data[0].status === 'SKIPPED', 'Rows of a cancelled batch are skipped');
   assert(Number((await account()).balance) === balance, 'Cancelled batch posts nothing');

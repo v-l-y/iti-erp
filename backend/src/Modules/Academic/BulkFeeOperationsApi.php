@@ -238,6 +238,7 @@ final class BulkFeeOperationsApi extends ApiModule
         $methods = $type === 'REFUND_REQUEST' ? ['CASH','UPI','BANK_TRANSFER','OTHER'] : ['CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER'];
         $text = static fn($value): string => is_scalar($value) ? trim((string) $value) : '';
         $used = [];
+        $references = $type === 'PAYMENT_POSTING' ? $this->usedReferences($instituteId, $rows) : [];
         $needsDrawer = false;
         $today = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
         $problems = [];
@@ -257,6 +258,14 @@ final class BulkFeeOperationsApi extends ApiModule
                 if (Text::length($reference) > 100) $found[] = 'the reference number is too long';
                 if ($type === 'PAYMENT_POSTING') {
                     if ($reference === '' && in_array($method, ['UPI','BANK_TRANSFER','CARD','CHEQUE'], true)) $found[] = 'enter the transaction or cheque number';
+                    if ($method !== 'CASH' && $reference !== '') {
+                        // One transaction reference settles one payment, as in FeePosting.
+                        $key = self::referenceKey($method, $reference);
+                        if (isset($references[$key])) $found[] = "this reference is already used on {$references[$key]}";
+                        else $references[$key] = 'row ' . ($index + 1);
+                    }
+                    if (Text::length($text($row['receipt_book_number'] ?? '')) > 60) $found[] = 'the receipt book number is too long';
+                    if (Text::length($text($row['due_reason'] ?? '')) > 500) $found[] = 'the reason for the due date is too long';
                     if ($method === 'CASH') $needsDrawer = true;
                     $paidOn = $text($row['payment_date'] ?? '');
                     if ($paidOn !== '' && !DateValue::isValid($paidOn)) {
@@ -298,8 +307,10 @@ final class BulkFeeOperationsApi extends ApiModule
                     if ($due !== '' && !DateValue::isValid($due)) {
                         $found[] = 'the next due date is not valid';
                     } elseif ($used[$accountId] < $limit) {
-                        if ($due === '' && $recorded === null) $found[] = 'enter the next due date for the remaining balance';
-                        if ($due !== '' && $recorded !== null && $due !== $recorded && !$canChangeDueDate) $found[] = "only the Principal can change the due date; leave it empty to keep {$recorded}";
+                        // Once only the fee of a later course year is left, FeePosting sets the start of that year by itself.
+                        if ($due === '' && $recorded === null
+                            && $limit - $used[$accountId] > (int) Money::parseCents(FeeReminders::laterYearFee($this->db, $instituteId, $accountId))) $found[] = 'enter the next due date for the remaining balance';
+                        if ($due !== '' && $recorded !== null && $due !== $recorded && !$canChangeDueDate) $found[] = "only the Principal can change the due date; leave it empty to keep " . DateValue::display($recorded);
                         try {
                             FeePosting::assertDueDateAllowed($this->db, $instituteId, $accountId, $due === '' ? null : $due, $recorded);
                         } catch (FeePostingException $error) {
@@ -326,6 +337,32 @@ final class BulkFeeOperationsApi extends ApiModule
                 ApiResponse::error('CASH_DRAWER_REQUIRED', 'Nothing was saved. Open your cash drawer (Fees, Cash drawer) before posting cash payments.', 409);
             }
         }
+    }
+
+    private static function referenceKey(string $method, string $reference): string
+    {
+        return $method . '|' . mb_strtolower($reference, 'UTF-8');
+    }
+
+    /** @return array<string, string> receipt that already uses a reference of these rows, by method and reference */
+    private function usedReferences(int $instituteId, array $rows): array
+    {
+        $wanted = [];
+        foreach ($rows as $row) {
+            $reference = is_array($row) && is_scalar($row['reference_number'] ?? null) ? trim((string) $row['reference_number']) : '';
+            if ($reference !== '') $wanted[$reference] = true;
+        }
+        if ($wanted === []) return [];
+        $query = $this->db->prepare(
+            "SELECT p.payment_method, p.reference_number, r.receipt_number FROM fee_payments p
+             JOIN fee_receipts r ON r.payment_id = p.id AND r.institute_id = p.institute_id
+             WHERE p.institute_id = ? AND p.status = 'POSTED' AND p.payment_method <> 'CASH'
+               AND p.reference_number IN (" . implode(',', array_fill(0, count($wanted), '?')) . ')'
+        );
+        $query->execute([$instituteId, ...array_map('strval', array_keys($wanted))]);
+        $used = [];
+        foreach ($query->fetchAll() as $row) $used[self::referenceKey($row['payment_method'], $row['reference_number'])] = "receipt {$row['receipt_number']}";
+        return $used;
     }
 
     /** Process one queued fee row with the same code as the single screen. */
