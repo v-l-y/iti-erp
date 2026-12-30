@@ -845,9 +845,9 @@ try {
             $db,
             "SELECT id FROM fee_heads WHERE institute_id = ? AND head_code = ?",
             [$instituteId, $fh['code']],
-            "INSERT IGNORE INTO fee_heads (institute_id, head_code, head_name, description, status)
-             VALUES (?, ?, ?, ?, 'ACTIVE')",
-            [$instituteId, $fh['code'], $fh['name'], $fh['desc']]
+            "INSERT IGNORE INTO fee_heads (institute_id, head_code, head_name, description, charge_basis, status)
+             VALUES (?, ?, ?, ?, ?, 'ACTIVE')",
+            [$instituteId, $fh['code'], $fh['name'], $fh['desc'], $fh['code'] === 'TRAINING' ? 'TRAINING' : 'EVERY_YEAR']
         );
         $feeHeadIds[$fh['code']] = $fhId;
         $feeHeadNamesById[$fhId] = $fh['name'];
@@ -1531,8 +1531,8 @@ try {
                 "SELECT id FROM fee_waivers WHERE institute_id = ? AND waiver_number = ?",
                 [$instituteId, $waiverNum],
                 "INSERT IGNORE INTO fee_waivers
-                 (institute_id, student_fee_account_id, waiver_number, amount, reason, status, requested_by, approved_by, approved_at)
-                 VALUES (?, ?, ?, ?, 'Merit-based waiver for test student', 'APPROVED', 1, 1, NOW())",
+                 (institute_id, student_fee_account_id, waiver_number, amount, charge_scope, reason, status, requested_by, approved_by, approved_at)
+                 VALUES (?, ?, ?, ?, 'TRAINING', 'Merit-based waiver for test student', 'APPROVED', 1, 1, NOW())",
                 [$instituteId, $faId, $waiverNum, $waiverAmt]
             );
 

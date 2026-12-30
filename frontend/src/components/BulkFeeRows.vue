@@ -7,7 +7,7 @@ import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { codeLabel } from '../lib/labels'
 import { formatIst, rupee, waiverWaiting } from '../lib/datetime'
-import { concessionLabel, percentError, percentText, waiverCovers, waiverKinds, waiverScopes, waiverTerms, waiverYears } from '../lib/waivers'
+import { concessionLabel, percentError, percentText, waiverCovers, waiverKinds, waiverTerms, waiverYears } from '../lib/waivers'
 
 const props = defineProps({
   kind: { type: String, required: true }, // payment, waiver or refund
@@ -28,7 +28,7 @@ const methods = computed(() => (config.value.methods || []).map(value => ({ valu
 
 let nextKey = 0
 const newRow = () => ({ key: ++nextKey, account: null, choices: [], amount: null, method: 'CASH', reference: '', paidOn: '', book: '', due: '', dueReason: '', reason: '',
-  waiver_by: 'AMOUNT', percent: null, fee_concession_id: null, charge_scope: 'ALL', course_year: 'ALL', rupees: null })
+  waiver_by: 'AMOUNT', percent: null, fee_concession_id: null, course_year: 'ALL', rupees: null })
 const rows = ref([newRow()])
 const error = ref('')
 const showMissing = ref(false)
@@ -230,11 +230,6 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
             <small v-if="fieldError(index, 'amount')" class="text-red-700">{{ fieldError(index, 'amount') }}</small>
           </div>
           <template v-if="kind === 'waiver' && row.waiver_by !== 'CONCESSION'">
-            <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
-              <label :id="`bulk-scope-label-${row.key}`">Given on *</label>
-              <Select v-model="row.charge_scope" :aria-labelledby="`bulk-scope-label-${row.key}`" :options="waiverScopes" option-label="label" option-value="value" fluid />
-              <small class="text-color-secondary">A waiver on the exam fees is paid by the institute.</small>
-            </div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :id="`bulk-year-label-${row.key}`">Course year *</label>
               <Select v-model="row.course_year" :aria-labelledby="`bulk-year-label-${row.key}`" :options="waiverYears" option-label="label" option-value="value" fluid />

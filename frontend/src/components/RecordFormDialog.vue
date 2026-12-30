@@ -85,10 +85,6 @@ function requestClose() {
 // Escape closes the form unless an open dropdown or date panel should close first.
 function escapeDialog(close) { if (!document.querySelector('.p-select-overlay, .p-datepicker-panel')) close() }
 
-function addFeeItem(fieldName) {
-  props.form[fieldName].push({ fee_head_id: '', amount: null })
-}
-
 function checkTypedDate(name, event) {
   const text = event.target.value.trim()
   const date = props.form[name]
@@ -105,7 +101,7 @@ const errorCount = computed(() => props.errorList.length)
 const listedErrors = computed(() => (showAllErrors.value ? props.errorList : props.errorList.slice(0, 6)))
 // A label's for attribute may only point at a native control: PrimeVue renders a Select as a span and
 // a rows field as a container, and Chrome reports a for pointing at those as a page error.
-const labelFor = field => (['select', 'rows', 'feeItems'].includes(field.type) ? undefined : `${props.section.id}-${field.name}`)
+const labelFor = field => (['select', 'rows'].includes(field.type) ? undefined : `${props.section.id}-${field.name}`)
 // Native inputs inside repeated rows need their own id. A WeakMap gives each row object a stable
 // number, so the id does not shift when a row above it is removed.
 const rowIds = new WeakMap()
@@ -195,19 +191,11 @@ function scrollToField(name) {
             </div>
           </div>
         </div>
-        <div v-else :class="['flex flex-column gap-2', field.wide || field.optionsFrom?.serverSearch || field.type === 'textarea' || field.type === 'feeItems' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
+        <div v-else :class="['flex flex-column gap-2', field.wide || field.optionsFrom?.serverSearch || field.type === 'textarea' || field.type === 'rows' ? 'col-12' : 'col-12 md:col-6']">
           <label :id="section.id + '-label-' + field.name" :for="labelFor(field)">{{ field.label }} <span v-if="isRequired(field)" class="text-red-700">*</span></label>
           <Textarea v-if="field.type==='textarea'" :id="section.id+'-'+field.name" v-model="form[field.name]" :rows="field.rows || 3" auto-resize :readonly="field.readOnly" :variant="field.readOnly ? 'filled' : undefined" :maxlength="field.maxlength || undefined" :invalid="Boolean(errors[field.name])" :pt="{ root: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
           <Select :aria-labelledby="section.id + '-label-' + field.name" v-else-if="field.type==='select'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :options="optionsFor(field)" :empty-message="emptyOptions(field)" :empty-filter-message="emptyOptions(field, 'No results found')" option-label="label" option-value="value" :placeholder="field.optionsFrom?.serverSearch ? tr('Type a name, SRN or mobile') : tr('Select an option')" :invalid="Boolean(errors[field.name])" :show-clear="Boolean(field.showClear)" :filter="Boolean(field.optionsFrom?.serverSearch)" :filter-fields="['label', 'searchText']" :auto-filter-focus="Boolean(field.optionsFrom?.serverSearch)" @filter="event => field.optionsFrom?.serverSearch && emit('searchSoon', field, event.value)" :reset-filter-on-hide="Boolean(field.optionsFrom?.serverSearch)" @before-show="field.optionsFrom?.serverSearch && emit('search', field)" @update:model-value="emit('picked', field)" :pt="{ label: { 'aria-required': isRequired(field) || undefined, 'aria-describedby': describedBy(field) } }" />
           <InputNumber v-else-if="field.type==='number'" :input-id="section.id+'-'+field.name" v-model="form[field.name]" :min="field.min ?? 0" :max="field.max" :min-fraction-digits="field.money?2:0" :max-fraction-digits="field.money?2:(field.decimals||0)" :use-grouping="field.money||false" :invalid="Boolean(errors[field.name])" :required="isRequired(field)" />
-          <div v-else-if="field.type==='feeItems'" class="flex flex-column gap-2" role="group" :aria-labelledby="section.id + '-label-' + field.name">
-            <div v-for="(item,index) in form[field.name]" :key="index" class="flex gap-2 align-items-center">
-              <Select v-model="item.fee_head_id" class="flex-1 min-w-0" :options="optionsFor(field)" :empty-message="emptyOptions(field)" :empty-filter-message="emptyOptions(field, 'No results found')" option-label="label" option-value="value" placeholder="Choose fee head" :aria-label="`Fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
-              <InputNumber v-model="item.amount" class="flex-1 min-w-0" fluid :input-id="`${section.id}-${field.name}-fee-${index}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :use-grouping="true" mode="currency" currency="INR" locale="en-IN" :aria-label="`Amount for fee head ${index+1}`" :invalid="Boolean(errors[field.name])" />
-              <Button v-if="form[field.name].length > 1 || !isRequired(field)" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove fee head ${index+1}`" @click="form[field.name].splice(index,1)" />
-            </div>
-            <Button label="Add fee head" icon="pi pi-plus" severity="secondary" type="button" @click="addFeeItem(field.name)" />
-          </div>
           <!-- layout 'cards': each record is a card of labelled boxes (for example one per examination passed), so nothing is cut short.
                fixedRows: no Add button; the records given (one new card, or those loaded) are all there is. -->
           <div v-else-if="field.type==='rows' && field.layout==='cards'" :id="section.id+'-'+field.name" class="flex flex-column gap-3" role="group" :aria-labelledby="section.id + '-label-' + field.name" tabindex="-1">

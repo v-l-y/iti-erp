@@ -353,12 +353,12 @@ test.describe('Admission form', () => {
 });
 
 test.describe('Fees', () => {
-  test('Fee heads list and create', async ({ page }) => {
+  test('Only the global fee has heads: no additional fee heads', async ({ page }) => {
     await loginAsPrincipal(page);
     await page.getByRole('link', { name: 'Fees', exact: true }).click();
     await expect(page.locator('h1')).toContainText('Fees');
-    await page.locator('button.section-button', { hasText: 'Fee heads' }).click();
-    await expect(page.locator('button:has-text("New fee head")').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('button.section-button', { hasText: 'Global fee (DGT)' })).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('button.section-button', { hasText: 'fee heads' })).toHaveCount(0);
   });
 
   test('Fee structures list and create', async ({ page }) => {

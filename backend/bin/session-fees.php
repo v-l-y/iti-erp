@@ -15,7 +15,7 @@ require_once __DIR__ . '/../src/Modules/Fees/FeeApi.php';
  *    the session's structure.
  * 3. Such an account then gets the DGT fee lines of its structure, year by year, in place of the older fee lines and the
  *    adjustment. Payments and waivers keep their numbers, dates and amounts and are matched to the new lines: payments from
- *    the first year onwards, waivers from the last year backwards.
+ *    the first year onwards, waivers to the training fee only, from the last year backwards.
  * 4. The whole-course structures and the additional fee heads that nothing uses any more are deleted.
  *
  * Everything is one transaction: if one balance or due date would change, nothing is saved. Without --apply it is only
@@ -115,17 +115,21 @@ $divide = static function (int $instituteId, array $account, int $actor) use ($p
         'DELETE FROM student_fee_charges WHERE institute_id = ? AND student_fee_account_id = ?',
     ] as $sql) $pdo->prepare($sql)->execute($scope);
     FeeApi::postStructureCharges($pdo, $instituteId, (int) $account['enrollment_id'], $id, (int) $account['fee_structure_id'], $actor, $account['charged_at']);
-    $lines = $pdo->prepare('SELECT id, amount, source_structure_item_id FROM student_fee_charges WHERE institute_id = ? AND student_fee_account_id = ? ORDER BY id');
+    $lines = $pdo->prepare('SELECT c.id, c.amount, c.source_structure_item_id, h.charge_basis FROM student_fee_charges c JOIN fee_heads h ON h.id = c.fee_head_id
+        WHERE c.institute_id = ? AND c.student_fee_account_id = ? ORDER BY c.id');
     $lines->execute($scope);
-    $left = $year = $times = [];
+    $left = $year = $times = $basis = [];
     foreach ($lines->fetchAll() as $line) {
+        $basis[(int) $line['id']] = $line['charge_basis'];
         $left[(int) $line['id']] = Money::parseCents((string) $line['amount']);
         $year[(int) $line['id']] = $times[$line['source_structure_item_id']] = ($times[$line['source_structure_item_id']] ?? 0) + 1;
     }
     if (array_sum($left) !== Money::parseCents($fee)) $stop('the DGT fee is not the fee posted on the account.');
+    // Waivers first: they may use the training fee only, so payments must not fill it before them.
+    $training = array_filter(array_reverse(array_keys($left)), static fn(int $lineId): bool => $basis[$lineId] === 'TRAINING');
     foreach ([
+        ["SELECT id, amount FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'APPROVED' ORDER BY id", 'fee_waiver_allocations', 'fee_waiver_id', $training],
         ["SELECT id, amount FROM fee_payments WHERE institute_id = ? AND student_fee_account_id = ? ORDER BY payment_date, id", 'fee_payment_allocations', 'fee_payment_id', array_keys($left)],
-        ["SELECT id, amount FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'APPROVED' ORDER BY id", 'fee_waiver_allocations', 'fee_waiver_id', array_reverse(array_keys($left))],
     ] as [$sql, $table, $column, $order]) {
         $entries = $pdo->prepare($sql);
         $entries->execute($scope);
@@ -139,9 +143,10 @@ $divide = static function (int $instituteId, array $account, int $actor) use ($p
                 $left[$lineId] -= $part;
                 $rest -= $part;
             }
-            if ($rest > 0) $stop('more is paid or waived than the fee.');
+            if ($rest > 0) $stop('more is paid than the fee, or more is waived than the training fee.');
         }
     }
+    $pdo->prepare("UPDATE fee_waivers SET charge_scope = 'TRAINING' WHERE institute_id = ? AND student_fee_account_id = ?")->execute($scope);
     $unpaid = [];
     foreach ($left as $lineId => $cents) $unpaid[$year[$lineId]] = ($unpaid[$year[$lineId]] ?? 0) + $cents;
     return $unpaid;

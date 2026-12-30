@@ -5,14 +5,15 @@ require_once __DIR__ . '/FeePosting.php';
 
 /**
  * The institute's own fee concessions. No DGT or Bihar order fixes one for private ITIs, so the Principal sets them and
- * decides every waiver that comes from them. Percentages are of the training fee unless the concession says otherwise:
+ * decides every waiver that comes from them. Percentages are of the training fee only:
  * the exam fees are not the institute's income (CBT fee to NIMI, practical fee to the State).
  */
 final class FeeConcessions
 {
     /** CHOSEN is given by the staff (brother or sister, whole fee paid at once); the others are read from the admission. */
     public const GROUPS = ['CHOSEN', 'FEMALE', 'SC_ST', 'BC_EBC', 'EWS', 'PWD'];
-    public const SCOPES = ['ALL', 'TRAINING'];
+    /** Waivers and concessions are given on the training fee only (owner, 31 December 2026), never on the exam fees. */
+    public const SCOPES = ['TRAINING'];
 
     /** @return list<string> the groups the trainee of a fee account belongs to, by the admission record */
     public static function groupsOf(PDO $db, int $instituteId, int $accountId): array

@@ -510,7 +510,7 @@ final class FeePosting
         }
         if ($covered === []) {
             throw new FeePostingException('WAIVER_VALIDATION_FAILED', $scope === 'TRAINING' && $courseYear === null
-                ? 'This account has no separate training fee. Choose the whole fee.' : 'This account has no such fee in that year.');
+                ? 'This account has no training fee, so a waiver cannot be given.' : 'This account has no such fee in that year.');
         }
         return $covered;
     }
@@ -520,7 +520,7 @@ final class FeePosting
     {
         return [
             'percent' => (string) $concession['percent'],
-            'charge_scope' => (string) $concession['charge_scope'],
+            'charge_scope' => 'TRAINING',
             'course_year' => $concession['course_year'] === null ? null : (int) $concession['course_year'],
             'fee_concession_id' => (int) $concession['id'],
         ];
@@ -537,13 +537,13 @@ final class FeePosting
     }
 
     /**
-     * A waiver covers the whole fee, or only the training fee and/or one course year: it is split over every charge it
+     * A waiver covers the training fee (one from before 31 December 2026 may cover the whole fee), of the whole course or of one year: it is split over every charge it
      * covers that still has an unpaid amount, in proportion to that unpaid amount. Leftover paise go
      * one by one to the oldest charges. $pending are the waivers still waiting (amount, charge_scope,
      * course_year). With $nextYear, what does not fit in the course year goes to the other one. Returns [charge_id => cents]. Call inside a transaction after
      * locking the account row; the charge rows are locked here.
      */
-    public static function waiverSplit(PDO $pdo, int $instituteId, int $accountId, int $amount, array $pending = [], string $scope = 'ALL', ?int $courseYear = null, bool $nextYear = false): array
+    public static function waiverSplit(PDO $pdo, int $instituteId, int $accountId, int $amount, array $pending = [], string $scope = 'TRAINING', ?int $courseYear = null, bool $nextYear = false): array
     {
         $charges = $pdo->prepare(
             "SELECT c.id, c.amount,
@@ -727,11 +727,11 @@ final class FeePosting
         if ($hasAmount && ($amount === false || $amount < 1)) throw $invalid('Waiver request is invalid.');
         $terms = [
             'percent' => $given('percent') ? self::percentInput($input['percent']) : null,
-            'charge_scope' => $given('charge_scope') ? $input['charge_scope'] : 'ALL',
+            'charge_scope' => $given('charge_scope') ? $input['charge_scope'] : 'TRAINING',
             'course_year' => $given('course_year') ? filter_var($input['course_year'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 2]]) : null,
             'fee_concession_id' => null,
         ];
-        if (!in_array($terms['charge_scope'], FeeConcessions::SCOPES, true)) throw $invalid('Choose the whole fee or the training fee.');
+        if (!in_array($terms['charge_scope'], FeeConcessions::SCOPES, true)) throw $invalid('A waiver is given on the training fee only.');
         if ($terms['course_year'] === false) throw $invalid('Choose the whole course, the first year or the second year.');
         $pdo = $this->db;
         $account = $pdo->prepare("SELECT id FROM student_fee_accounts WHERE id = ? AND institute_id = ? AND account_status = 'OPEN' FOR UPDATE");

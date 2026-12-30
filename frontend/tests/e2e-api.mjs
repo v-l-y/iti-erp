@@ -1512,17 +1512,17 @@ async function testBalanceRaceAndOpenSeats() {
     .filter(item => Number(item.amount) > 0);
   // Concessions: only the Principal sets them; one is given once, only to its group, and a waiver is asked for in one way.
   assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/fee-concessions`, { concession_name: 'E2E', applies_to: 'CHOSEN', percent: '1' }), 403, 'Staff cannot add a concession');
-  const sibling = await send('/fee-concessions', { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '1.5', charge_scope: 'ALL' });
+  const sibling = await send('/fee-concessions', { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '1.5' });
   assertStatus(sibling, 201, 'The Principal adds a concession');
   assertStatus(await send('/fee-concessions', { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '2' }), 409, 'Two concessions cannot have one name');
   for (const percent of ['0', '100.01', 'x', null]) assertStatus(await send('/fee-concessions', { concession_name: 'E2E bad', applies_to: 'CHOSEN', percent }), 422, `A concession of ${percent} percent is refused`);
   const ask = body => send('/fee-waivers', { fee_account_id: before.id, reason: 'E2E concession', ...body });
   assertStatus(await ask({ amount: '5.00', percent: '5' }), 422, 'An amount and a percent together are refused');
-  assertStatus(await ask({ percent: '5', charge_scope: 'EXAM' }), 422, 'An unknown part of the fee is refused');
+  assertStatus(await ask({ percent: '5', charge_scope: 'ALL' }), 422, 'A waiver on the whole fee is refused: only the training fee');
   const given = await ask({ fee_concession_id: sibling.data?.id });
   assertStatus(given, 201, 'A concession is asked for a trainee');
   assertErrorCode(await ask({ fee_concession_id: sibling.data?.id }), 'CONCESSION_ALREADY_GIVEN', 'The same concession is not given twice');
-  assertStatus(await send(`/fee-concessions/${sibling.data?.id}/update`, { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '3', charge_scope: 'ALL', status: 'INACTIVE' }), 200, 'The Principal changes a concession');
+  assertStatus(await send(`/fee-concessions/${sibling.data?.id}/update`, { concession_name: 'E2E sibling', applies_to: 'CHOSEN', percent: '3', status: 'INACTIVE' }), 200, 'The Principal changes a concession');
   const audited = (await read('/audit-report')).fee_sensitive_ops.find(row => row.event_code === 'FEE_CONCESSION_CREATED');
   assert(audited?.record_label?.includes('E2E sibling'), 'The audit report names the new concession', JSON.stringify(audited));
   assertStatus(await send(`/fee-waivers/${given.data?.id}/decision`, { decision: 'REJECTED', decision_reason: 'E2E' }), 200, 'The Principal rejects the request');
@@ -2016,8 +2016,8 @@ async function testBulkFees() {
   assert(asked?.reason === 'E2E concession', 'A batch waiver shows only the reason staff wrote', asked?.reason);
   // The same ways as a single waiver; the check names the rupees and saves nothing.
   const pendingWaivers = async () => (await read('/fee-waivers?status=PENDING&limit=100&offset=0')).data.filter(item => Number(item.student_fee_account_id) === Number(before.id));
-  const group = await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-concessions`, { concession_name: 'E2E batch', applies_to: 'CHOSEN', percent: '0.5', charge_scope: 'ALL' });
-  const ways = [{ student_fee_account_id: before.id, percent: '1', charge_scope: 'ALL', course_year: null, reason: 'E2E percent' }, { student_fee_account_id: before.id, fee_concession_id: group.data?.id, reason: 'E2E group' }];
+  const group = await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-concessions`, { concession_name: 'E2E batch', applies_to: 'CHOSEN', percent: '0.5' });
+  const ways = [{ student_fee_account_id: before.id, percent: '1', course_year: null, reason: 'E2E percent' }, { student_fee_account_id: before.id, fee_concession_id: group.data?.id, reason: 'E2E group' }];
   const waitingBefore = (await pendingWaivers()).length;
   const checked = await send('/bulk/waiver-refund', { type: 'waiver', check: true, requests: ways });
   assert(checked.status === 200 && checked.data.data.amounts.length === 2 && checked.data.data.amounts.every(amount => Number(amount) > 0) && (await pendingWaivers()).length === waitingBefore, 'Checking a batch by percent and concession gives the rupees and saves nothing', JSON.stringify(checked.data));
