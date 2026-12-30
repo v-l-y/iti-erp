@@ -14,9 +14,9 @@ export function feeReceiptHtml(r, institute, printedBy) {
   ${details([['Receipt number', r.receipt_number], ['Receipt book no.', r.receipt_book_number], ['Payment number', r.payment_number], ['Date', dayOf(r.issued_at || r.payment_date)],
     ['Trainee', r.full_name], ['Application number', r.application_number], ['Trade', r.trade_name], ['Issued by', r.issued_by],
     ['Payment method', codeLabel(r.payment_method)], ['Payment reference', r.payment_reference || r.reference_number]])}
-  ${r.fee_items?.length ? `<h2>Fee received</h2><table><thead><tr><th>Fee head</th><th class="n">Amount</th></tr></thead><tbody>${r.fee_items.map(item =>
+  ${r.fee_items?.length ? `<h2>${isVoid ? 'Fee cancelled' : 'Fee received'}</h2><table><thead><tr><th>Fee head</th><th class="n">Amount</th></tr></thead><tbody>${r.fee_items.map(item =>
     `<tr><td>${esc(item.head_name)}</td><td class="n">${esc(rupee(item.amount))}</td></tr>`).join('')}<tr class="total"><td>Total</td><td class="n">${esc(rupee(amount))}</td></tr></tbody></table>` : ''}
-  <p class="amount">Received: ${esc(rupee(amount))}<small>${esc(rupeesInWords(amount))}</small></p>
+  <p class="amount">${isVoid ? 'Amount cancelled' : 'Received'}: ${esc(rupee(amount))}<small>${esc(rupeesInWords(amount))}</small></p>
   <div class="sign"><div>Trainee</div><div>Authorised signatory</div></div>`)
 }
 

@@ -87,8 +87,8 @@ export function feeStatementHtml(d, institute, printedBy) {
   { empty: 'No payment yet.', rowClass: row => row.status === 'POSTED' ? '' : 'void' })}
   <h2>Waivers, adjustments, refunds and reversals</h2>${table(corrections, [['Date', row => esc(dayOf(row.decided_at))], ['Type', row => esc(CORRECTION[row.entry_type])], plain('Number', 'entry_number'),
     ['Reason', row => esc(row.reason)], money('Amount', 'amount')], { empty: 'None.' })}
-  <h2>Balance</h2>${pairs([['Charges', rupee(sum(charges, 'amount'))], ['Payments', rupee(sum(counted, 'amount'))],
-    ['Adjustments added', rupee(amountOf('DEBIT') / 100)], ['Adjustments reduced', rupee(amountOf('CREDIT') / 100)], ['Refunds paid', rupee(amountOf('REFUND') / 100)], ['Waivers', rupee(amountOf('WAIVER') / 100)], ['Payments reversed', rupee(amountOf('REVERSAL') / 100)]])}
+  <h2>Balance</h2>${pairs([['Charges', rupee(sum(charges, 'amount'))], ['Payments (reversed not counted)', rupee(sum(counted, 'amount'))],
+    ['Adjustments added', rupee(amountOf('DEBIT') / 100)], ['Adjustments reduced', rupee(amountOf('CREDIT') / 100)], ['Refunds paid', rupee(amountOf('REFUND') / 100)], ['Waivers', rupee(amountOf('WAIVER') / 100)]])}
   <p class="amount">${balance < 0 ? 'Credit to return to the trainee' : later > 0 ? 'Fee due now' : 'Balance to pay'}: ${esc(rupee(Math.abs(balance - later) / 100))}${later > 0 ? `<small>Later course year, not due yet: ${esc(rupee(later / 100))}. Whole course balance: ${esc(rupee(balance / 100))}.</small>` : ''}</p>
   <div class="sign"><div>Issued by: ${esc(printedBy || '')}</div><div>Authorised signatory</div></div>`)
 }

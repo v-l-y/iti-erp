@@ -480,7 +480,7 @@ final class FeeReadApi extends ApiModule
              LEFT JOIN (" . FeeReminders::notStartedSql() . ") later ON later.student_fee_account_id = a.id
              WHERE a.institute_id = ?
              GROUP BY b.id, b.batch_code, t.trade_name, t.dgt_trade_code, s.shift_name, u.unit_number, s.shift_number
-             ORDER BY t.trade_name, u.unit_number, s.shift_number"
+             ORDER BY t.trade_name, u.unit_number, s.shift_number, b.batch_code"
         );
         $today = DateValue::todayIst();
         $byBatch->execute([$instituteId, $instituteId, $today, $instituteId]);

@@ -2,6 +2,15 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Printed papers checked
+
+Every print was saved as a PDF and read page by page: receipt, cancelled receipt, fee statement, fee structure, fee report and admission form. Corrected:
+
+- **Fee statement:** the balance table no longer lists a reversed payment next to payments that already leave it out, so its figures add up to the balance.
+- **Cancelled receipt:** says "Amount cancelled", not "Received".
+- **Admission form:** each page carries the application number and "Page 1 of 2", so loose sheets stay together. A form with every certificate fits two pages instead of three, and no table heading or undertaking is split between pages. The category reads General.
+- **Fee report:** the batches of a unit are listed in the order of their sessions.
+
 ## 31 December 2026 — Every screen checked as Principal, Administrator and trainee
 
 Each menu entry, tab, form and dialog was opened at desktop, tablet and phone width. Corrected:
