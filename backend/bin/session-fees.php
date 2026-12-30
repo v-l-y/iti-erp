@@ -12,8 +12,11 @@ require_once __DIR__ . '/../src/Modules/Fees/FeeApi.php';
  * 1. Every affiliated trade of every active institute gets the DGT fee structure of each session, activated.
  * 2. A trainee of those sessions whose account still has the whole-course fee is raised to the DGT fee by a charge
  *    adjustment, with a waiver of the same amount, so no balance and no due date changes. The account then belongs to
- *    the session's structure; its fee lines, payments and receipts stay as they were posted.
- * 3. The whole-course structures that no account uses any more are deleted.
+ *    the session's structure.
+ * 3. Such an account then gets the DGT fee lines of its structure, year by year, in place of the older fee lines and the
+ *    adjustment. Payments and waivers keep their numbers, dates and amounts and are matched to the new lines: payments from
+ *    the first year onwards, waivers from the last year backwards.
+ * 4. The whole-course structures and the additional fee heads that nothing uses any more are deleted.
  *
  * Everything is one transaction: if one balance or due date would change, nothing is saved. Without --apply it is only
  * shown. A second run finds nothing to do.
@@ -78,6 +81,70 @@ $move = static function (int $instituteId, int $accountId, int $structureId) use
     } finally {
         $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
     }
+};
+$undivided = $pdo->prepare('SELECT a.id, a.enrollment_id, a.fee_structure_id, d.application_number, MIN(c.charged_at) AS charged_at
+     FROM student_fee_accounts a JOIN fee_structures f ON f.id = a.fee_structure_id AND f.institute_id = a.institute_id AND f.session_year IS NOT NULL
+     JOIN student_fee_charges c ON c.student_fee_account_id = a.id AND c.institute_id = a.institute_id AND c.source_structure_item_id IS NULL
+     JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
+     JOIN admissions d ON d.id = e.admission_id AND d.institute_id = e.institute_id
+     WHERE a.institute_id = ? GROUP BY a.id, a.enrollment_id, a.fee_structure_id, d.application_number ORDER BY a.id');
+$one = static function (string $sql, array $values) use ($pdo): string {
+    $query = $pdo->prepare($sql);
+    $query->execute($values);
+    return (string) $query->fetchColumn();
+};
+/** Replaces the older fee lines of one account by the DGT lines of its structure. Returns the unpaid fee of each course year. */
+$divide = static function (int $instituteId, array $account, int $actor) use ($pdo, $one): array {
+    $id = (int) $account['id'];
+    $scope = [$instituteId, $id];
+    $stop = static fn(string $why) => throw new RuntimeException("{$account['application_number']}: {$why}");
+    if ((int) $one("SELECT (SELECT COUNT(*) FROM fee_refunds WHERE institute_id = ? AND student_fee_account_id = ?)
+            + (SELECT COUNT(*) FROM fee_payments WHERE institute_id = ? AND student_fee_account_id = ? AND status <> 'POSTED')
+            + (SELECT COUNT(*) FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PENDING')
+            + (SELECT COUNT(*) FROM student_fee_charge_adjustments WHERE institute_id = ? AND student_fee_account_id = ?
+               AND NOT (status = 'APPROVED' AND adjustment_type = 'DEBIT' AND reason LIKE 'DGT fee of session %'))", [...$scope, ...$scope, ...$scope, ...$scope]) > 0) {
+        $stop('it has a refund, a reversed payment, a waiting request or an adjustment of its own, so its fee lines cannot be replaced here.');
+    }
+    $fee = $one('SELECT (SELECT COALESCE(SUM(amount), 0) FROM student_fee_charges WHERE institute_id = ? AND student_fee_account_id = ?)
+        + (SELECT COALESCE(SUM(amount), 0) FROM student_fee_charge_adjustments WHERE institute_id = ? AND student_fee_account_id = ?)', [...$scope, ...$scope]);
+    foreach ([
+        'DELETE x FROM fee_payment_allocations x WHERE x.institute_id = ? AND x.student_fee_account_id = ?',
+        'DELETE x FROM fee_waiver_allocations x WHERE x.institute_id = ? AND x.student_fee_account_id = ?',
+        "DELETE FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ? AND entry_type IN ('CHARGE', 'ADJUSTMENT')",
+        'DELETE FROM student_fee_charge_adjustments WHERE institute_id = ? AND student_fee_account_id = ?',
+        'DELETE FROM student_fee_charges WHERE institute_id = ? AND student_fee_account_id = ?',
+    ] as $sql) $pdo->prepare($sql)->execute($scope);
+    FeeApi::postStructureCharges($pdo, $instituteId, (int) $account['enrollment_id'], $id, (int) $account['fee_structure_id'], $actor, $account['charged_at']);
+    $lines = $pdo->prepare('SELECT id, amount, source_structure_item_id FROM student_fee_charges WHERE institute_id = ? AND student_fee_account_id = ? ORDER BY id');
+    $lines->execute($scope);
+    $left = $year = $times = [];
+    foreach ($lines->fetchAll() as $line) {
+        $left[(int) $line['id']] = Money::parseCents((string) $line['amount']);
+        $year[(int) $line['id']] = $times[$line['source_structure_item_id']] = ($times[$line['source_structure_item_id']] ?? 0) + 1;
+    }
+    if (array_sum($left) !== Money::parseCents($fee)) $stop('the DGT fee is not the fee posted on the account.');
+    foreach ([
+        ["SELECT id, amount FROM fee_payments WHERE institute_id = ? AND student_fee_account_id = ? ORDER BY payment_date, id", 'fee_payment_allocations', 'fee_payment_id', array_keys($left)],
+        ["SELECT id, amount FROM fee_waivers WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'APPROVED' ORDER BY id", 'fee_waiver_allocations', 'fee_waiver_id', array_reverse(array_keys($left))],
+    ] as [$sql, $table, $column, $order]) {
+        $entries = $pdo->prepare($sql);
+        $entries->execute($scope);
+        $save = $pdo->prepare("INSERT INTO {$table} (institute_id, {$column}, student_fee_charge_id, student_fee_account_id, allocated_amount) VALUES (?, ?, ?, ?, ?)");
+        foreach ($entries->fetchAll() as $entry) {
+            $rest = Money::parseCents((string) $entry['amount']);
+            foreach ($order as $lineId) {
+                $part = min($rest, $left[$lineId]);
+                if ($part < 1) continue;
+                $save->execute([$instituteId, $entry['id'], $lineId, $id, Money::formatCents($part)]);
+                $left[$lineId] -= $part;
+                $rest -= $part;
+            }
+            if ($rest > 0) $stop('more is paid or waived than the fee.');
+        }
+    }
+    $unpaid = [];
+    foreach ($left as $lineId => $cents) $unpaid[$year[$lineId]] = ($unpaid[$year[$lineId]] ?? 0) + $cents;
+    return $unpaid;
 };
 $ledger = new FeeLedgerWriter($pdo);
 $audit = new AuditLogger($pdo);
@@ -158,6 +225,14 @@ try {
             $raised++;
             echo "{$label}fee " . Money::formatCents($charged) . ' to ' . Money::formatCents($target) . ", waiver {$amount}, balance {$before[$id]['balance']}" . PHP_EOL;
         }
+        $undivided->execute([$instituteId]);
+        foreach ($undivided->fetchAll() as $account) {
+            $unpaid = $divide($instituteId, $account, $actor);
+            if (array_sum($unpaid) !== Money::parseSignedCents((string) $before[$account['id']]['balance'])) throw new RuntimeException("{$account['application_number']}: the unpaid fee lines do not add up to the balance.");
+            echo "  {$account['application_number']}: DGT fee lines, unpaid";
+            foreach ($unpaid as $number => $cents) echo " year {$number} " . Money::formatCents($cents);
+            echo PHP_EOL;
+        }
         $wholeCourse->execute([$instituteId]);
         foreach ($wholeCourse->fetchAll() as $old) {
             $name = "  Old structure {$old['structure_code']} v{$old['version_no']}: ";
@@ -169,6 +244,13 @@ try {
             $pdo->prepare('DELETE FROM fee_structures WHERE institute_id = ? AND id = ?')->execute([$instituteId, $old['id']]);
             $audit->record($actor, null, $instituteId, 'FEE_STRUCTURE_DELETED', 'SUCCESS', 'fee_structure', (int) $old['id']);
             echo "{$name}deleted" . PHP_EOL;
+        }
+        $heads = $pdo->prepare('SELECT h.id, h.head_code FROM fee_heads h WHERE h.institute_id = ? AND h.global_fee_head_id IS NULL
+             AND NOT EXISTS (SELECT 1 FROM fee_structure_items i WHERE i.fee_head_id = h.id) AND NOT EXISTS (SELECT 1 FROM student_fee_charges c WHERE c.fee_head_id = h.id)');
+        $heads->execute([$instituteId]);
+        foreach ($heads->fetchAll() as $head) {
+            $pdo->prepare('DELETE FROM fee_heads WHERE institute_id = ? AND id = ?')->execute([$instituteId, $head['id']]);
+            echo "  Additional fee head {$head['head_code']}: deleted" . PHP_EOL;
         }
     }
     $broken = $pdo->query('SELECT (SELECT COUNT(*) FROM student_fee_charges c JOIN student_fee_accounts a ON a.id = c.student_fee_account_id WHERE a.fee_structure_id <> c.fee_structure_id)

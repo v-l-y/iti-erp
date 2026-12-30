@@ -596,6 +596,14 @@ final class FeeApi extends ApiModule
         $insert = $pdo->prepare('INSERT INTO student_fee_accounts (institute_id, enrollment_id, fee_structure_id) VALUES (?, ?, ?)');
         $insert->execute([$instituteId, $enrollmentId, $structureId]);
         $accountId = (int) $pdo->lastInsertId();
+        self::postStructureCharges($pdo, $instituteId, $enrollmentId, $accountId, $structureId, $userId, gmdate('Y-m-d H:i:s'));
+        FeeConcessions::requestForNewAccount($pdo, $instituteId, $accountId, $userId);
+        return $accountId;
+    }
+
+    /** Posts the charges of a structure, year by year, with their ledger entries. Call inside a transaction. */
+    public static function postStructureCharges(PDO $pdo, int $instituteId, int $enrollmentId, int $accountId, int $structureId, int $userId, string $chargedAt): void
+    {
         $items = $pdo->prepare(
             'SELECT i.id, i.fee_head_id, i.amount, h.head_name, h.charge_basis, s.session_year FROM fee_structure_items i
              JOIN fee_structures s ON s.id = i.fee_structure_id AND s.institute_id = i.institute_id
@@ -621,11 +629,11 @@ final class FeeApi extends ApiModule
         }
         $charge = $pdo->prepare(
             'INSERT INTO student_fee_charges (institute_id, student_fee_account_id, fee_head_id, source_structure_item_id, fee_structure_id, description, amount, charged_at, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), ?)'
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $ledger = $pdo->prepare(
             "INSERT INTO student_fee_ledger_entries (institute_id, student_fee_account_id, entry_type, source_type, source_id, debit_amount, credit_amount, posted_at, posted_by)
-             VALUES (?, ?, 'CHARGE', 'CHARGE', ?, ?, 0, UTC_TIMESTAMP(), ?)"
+             VALUES (?, ?, 'CHARGE', 'CHARGE', ?, ?, 0, ?, ?)"
         );
         $years = (int) ceil($months / 12);
         for ($year = 1; $year <= $years; $year++) {
@@ -637,13 +645,11 @@ final class FeeApi extends ApiModule
                 if ($item['charge_basis'] === 'TRAINING' && $part < 12) $cents = intdiv($cents * $part + 600, 1200) * 100;
                 if ($cents === 0) continue;
                 $charge->execute([$instituteId, $accountId, $item['fee_head_id'], $item['id'], $structureId,
-                    $item['head_name'] . ($years > 1 ? " - Year {$year}" : ''), Money::formatCents($cents), $userId]);
+                    $item['head_name'] . ($years > 1 ? " - Year {$year}" : ''), Money::formatCents($cents), $chargedAt, $userId]);
                 $chargeId = (int) $pdo->lastInsertId();
-                $ledger->execute([$instituteId, $accountId, $chargeId, Money::formatCents($cents), $userId]);
+                $ledger->execute([$instituteId, $accountId, $chargeId, Money::formatCents($cents), $chargedAt, $userId]);
             }
         }
-        FeeConcessions::requestForNewAccount($pdo, $instituteId, $accountId, $userId);
-        return $accountId;
     }
 
     /**

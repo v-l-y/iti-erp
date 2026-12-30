@@ -75,4 +75,14 @@ router.beforeEach(async (to, from) => {
   return true
 })
 
+// A page's file can fail to load: the connection dropped, or a new version replaced the files while this tab was open.
+// Load the page afresh, once: a second failure within ten seconds is left to the browser.
+router.onError((error, to) => {
+  if (!/dynamically imported module|importing a module script/i.test(String(error?.message))) return
+  const last = Number(sessionStorage.getItem('page_reload_at') || 0)
+  if (Date.now() - last < 10000) return
+  sessionStorage.setItem('page_reload_at', String(Date.now()))
+  window.location.assign(to.fullPath)
+})
+
 export default router
