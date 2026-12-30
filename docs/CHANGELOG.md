@@ -2,6 +2,11 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Official calendar dates in the test data
+
+- **Test data (`backend/tests/seed-4year-test-data.php`):** the closing, training and AITT dates of sessions 2023 to 2026 are those of the DGT training calendars and their extensions, and the fee is the DGT normative fee with the practical and CBT exam fees, one structure a session. Before, both were invented. The refund sample, which never ran because of a wrong balance query, now works. The exam fees of 2023 and session code 82023 are not proved by an order.
+- **Page heading at about 1024 px:** the buttons go to a second line instead of squeezing the description into a narrow column.
+
 ## 26 December 2026 — Global fee and fee structures by trade and session (owner's instruction)
 
 - **Global fee (DGT):** the training, practical exam and CBT exam fees of Engineering and Non-Engineering trades for each academic session are one master for every institute, read only on the Fees page. Sessions 2024-25 to 2026-27 are included. `php backend/bin/global-master.php fee next-session` adds the next one with 5% on the training fee; `fee set` changes one amount after a new order.

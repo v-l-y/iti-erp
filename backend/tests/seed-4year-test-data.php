@@ -204,28 +204,21 @@ try {
     // 2. ACADEMIC INTAKES for each session
     // ==========================================
     echo "\n2. Creating Academic Intakes...\n";
-    // REGULAR calendar end = end of that course year (DGT calendar: training to 29 May, AITT June/July),
-    // not the end of a two-year trade; Second Year uses the next session's REGULAR calendar.
+    // Closing and training dates are those of the DGT training calendars, with DGT's extensions of the closing date.
+    // Second Year uses the next session's REGULAR calendar. The opening dates are only for the seed: DGT leaves them to the State.
     $intakeData = [
-        // 2023
-        [2023, 'REGULAR',  '2023-08-01', '2023-10-15', '2023-08-17', '2024-05-29', 'June/July 2024', 'COMPLETED', 'DGT CTS Calendar 2023 Annexure-II'],
-        [2023, 'BATCH_I',  '2023-11-01', '2024-01-15', '2024-01-20', '2024-06-30', 'July 2024',      'COMPLETED', 'DGT CTS Calendar 2023 Batch I'],
-        [2023, 'BATCH_II', '2024-07-01', '2024-09-30', '2024-10-01', '2025-03-31', 'April 2025',     'COMPLETED', 'DGT CTS Calendar 2023 Batch II'],
-
-        // 2024
-        [2024, 'REGULAR',  '2024-08-01', '2024-10-15', '2024-08-17', '2025-05-29', 'June/July 2025', 'COMPLETED', 'DGT CTS Calendar 2024 Annexure-II'],
-        [2024, 'BATCH_I',  '2024-11-01', '2025-01-15', '2025-01-20', '2025-06-30', 'July 2025',      'COMPLETED', 'DGT CTS Calendar 2024 Batch I'],
-        [2024, 'BATCH_II', '2025-07-01', '2025-09-30', '2025-10-01', '2026-03-31', 'April 2026',     'COMPLETED', 'DGT CTS Calendar 2024 Batch II'],
-
-        // 2025
-        [2025, 'REGULAR',  '2025-08-01', '2025-10-15', '2025-08-17', '2026-05-29', 'June/July 2026', 'ACTIVE',    'DGT CTS Calendar 2025 Annexure-II'],
-        [2025, 'BATCH_I',  '2025-11-01', '2026-01-15', '2026-01-20', '2026-06-30', 'July 2026',      'ACTIVE',    'DGT CTS Calendar 2025 Batch I'],
-        [2025, 'BATCH_II', '2026-07-01', '2026-09-30', '2026-10-01', '2027-03-31', 'April 2027',     'PLANNED',   'DGT CTS Calendar 2025 Batch II'],
-
-        // 2026
-        [2026, 'REGULAR',  '2026-08-01', '2026-10-15', '2026-08-17', '2027-05-29', 'June/July 2027', 'ACTIVE',    'DGT CTS Calendar 2026 Annexure-II'],
-        [2026, 'BATCH_I',  '2026-11-01', '2027-01-15', '2027-01-20', '2027-06-30', 'July 2027',      'ACTIVE',    'DGT CTS Calendar 2026 Batch I'],
-        [2026, 'BATCH_II', '2027-07-01', '2027-09-30', '2027-10-01', '2028-03-31', 'April 2028',     'PLANNED',   'DGT CTS Calendar 2026 Batch II'],
+        [2023, 'REGULAR', '2023-07-01', '2023-10-10', '2023-09-25', '2024-06-28', 'July/August 2024', 'COMPLETED', 'DGT CTS Training Calendar 2023-24/25'],
+        [2023, 'BATCH_I', '2023-07-01', '2023-10-10', '2023-09-25', '2024-01-19', 'February 2024', 'COMPLETED', 'DGT CTS Training Calendar 2023-24/25'],
+        [2023, 'BATCH_II', '2024-01-01', '2024-01-31', '2024-03-04', '2024-06-28', 'July/August 2024', 'COMPLETED', 'DGT CTS Training Calendar 2023-24/25'],
+        [2024, 'REGULAR', '2024-07-01', '2024-10-30', '2024-09-02', '2025-06-21', 'July/August 2025', 'COMPLETED', 'DGT CTS Training Calendar 2024, [63756] dated 03.05.2024'],
+        [2024, 'BATCH_I', '2024-07-01', '2024-10-30', '2024-09-02', '2025-01-31', 'February 2025', 'COMPLETED', 'DGT CTS Training Calendar 2024, [63756] dated 03.05.2024'],
+        [2024, 'BATCH_II', '2025-01-01', '2025-01-31', '2025-02-03', '2025-06-21', 'July/August 2025', 'COMPLETED', 'DGT CTS Training Calendar 2024, [63756] dated 03.05.2024'],
+        [2025, 'REGULAR', '2025-07-01', '2025-10-17', '2025-09-01', '2026-06-16', 'July/August 2026', 'ACTIVE', 'DGT CTS Training Calendar 2025, [71015] dated 08.04.2025'],
+        [2025, 'BATCH_I', '2025-07-01', '2025-10-17', '2025-09-01', '2026-01-23', 'January/February 2026', 'ACTIVE', 'DGT CTS Training Calendar 2025, [71015] dated 08.04.2025'],
+        [2025, 'BATCH_II', '2026-01-01', '2026-01-24', '2026-01-27', '2026-06-16', 'July/August 2026', 'ACTIVE', 'DGT CTS Training Calendar 2025, [71015] dated 08.04.2025'],
+        [2026, 'REGULAR', '2026-07-01', '2026-10-15', '2026-08-10', '2027-05-29', 'June/July 2027', 'ACTIVE', 'DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 09.10.2026'],
+        [2026, 'BATCH_I', '2026-07-01', '2026-10-15', '2026-08-10', '2026-12-19', 'June/July 2027', 'ACTIVE', 'DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 09.10.2026'],
+        [2026, 'BATCH_II', '2026-12-21', '2027-01-18', '2027-01-25', '2027-05-29', 'June/July 2027', 'ACTIVE', 'DGT-MIS011/1/2026-O/o DIR (TC) [77713] dated 09.10.2026'],
     ];
 
     $intakeIds = [];
@@ -840,14 +833,9 @@ try {
     echo "\n9. Creating Fee Structures and Accounts...\n";
 
     $feeHeads = [
-        ['code' => 'TUITION',   'name' => 'Tuition Fee',       'desc' => 'Annual tuition fee'],
-        ['code' => 'DEV',       'name' => 'Development Fee',   'desc' => 'Institute development fee'],
-        ['code' => 'LAB',       'name' => 'Laboratory Fee',    'desc' => 'Lab and practical fee'],
-        ['code' => 'LIB',       'name' => 'Library Fee',       'desc' => 'Library and reading room fee'],
-        ['code' => 'EXAM',      'name' => 'Examination Fee',   'desc' => 'Internal examination fee'],
-        ['code' => 'CAUTION',   'name' => 'Caution Money',     'desc' => 'Refundable caution deposit'],
-        ['code' => 'UNIFORM',   'name' => 'Uniform Fee',       'desc' => 'Uniform and kit fee'],
-        ['code' => 'INSURANCE', 'name' => 'Student Insurance', 'desc' => 'Group insurance premium'],
+        ['code' => 'TRAINING',  'name' => 'Training fee',          'desc' => 'Normative training fee, DGT letter of 06.04.2022'],
+        ['code' => 'PRACTICAL', 'name' => 'Practical exam fee',    'desc' => 'AITT practical examination fee'],
+        ['code' => 'CBT',       'name' => 'CBT exam fee (theory)', 'desc' => 'AITT computer based test fee'],
     ];
 
     $feeHeadIds = [];
@@ -865,26 +853,19 @@ try {
         $feeHeadNamesById[$fhId] = $fh['name'];
     }
 
-    $feeStructures = [
-        ['trade_id' => 1, 'name' => 'Electrician Fee Structure 2023-24', 'version' => 1, 'eff_from' => '2023-01-01', 'items' => [
-            'TUITION' => 12000, 'DEV' => 3000, 'LAB' => 5000, 'LIB' => 1000, 'EXAM' => 1500, 'CAUTION' => 2000, 'UNIFORM' => 2500, 'INSURANCE' => 500,
-        ]],
-        ['trade_id' => 1, 'name' => 'Electrician Fee Structure 2025-26', 'version' => 2, 'eff_from' => '2025-01-01', 'items' => [
-            'TUITION' => 14000, 'DEV' => 3500, 'LAB' => 6000, 'LIB' => 1200, 'EXAM' => 1800, 'CAUTION' => 2000, 'UNIFORM' => 3000, 'INSURANCE' => 600,
-        ]],
-        ['trade_id' => 2, 'name' => 'Fitter Fee Structure 2023-24', 'version' => 1, 'eff_from' => '2023-01-01', 'items' => [
-            'TUITION' => 12000, 'DEV' => 3000, 'LAB' => 5000, 'LIB' => 1000, 'EXAM' => 1500, 'CAUTION' => 2000, 'UNIFORM' => 2500, 'INSURANCE' => 500,
-        ]],
-        ['trade_id' => 2, 'name' => 'Fitter Fee Structure 2025-26', 'version' => 2, 'eff_from' => '2025-01-01', 'items' => [
-            'TUITION' => 14000, 'DEV' => 3500, 'LAB' => 6000, 'LIB' => 1200, 'EXAM' => 1800, 'CAUTION' => 2000, 'UNIFORM' => 3000, 'INSURANCE' => 600,
-        ]],
-        ['trade_id' => $dieselTradeId, 'name' => 'Mechanic Diesel Fee Structure 2023-24', 'version' => 1, 'eff_from' => '2023-01-01', 'items' => [
-            'TUITION' => 8000, 'DEV' => 2000, 'LAB' => 3000, 'LIB' => 500, 'EXAM' => 1000, 'CAUTION' => 1500, 'UNIFORM' => 1500, 'INSURANCE' => 300,
-        ]],
-        ['trade_id' => $dieselTradeId, 'name' => 'Mechanic Diesel Fee Structure 2025-26', 'version' => 2, 'eff_from' => '2025-01-01', 'items' => [
-            'TUITION' => 9500, 'DEV' => 2500, 'LAB' => 3500, 'LIB' => 600, 'EXAM' => 1200, 'CAUTION' => 1500, 'UNIFORM' => 1800, 'INSURANCE' => 400,
-        ]],
-    ];
+    // DGT letter of 06.04.2022: Rs 26,000 a year for engineering trades, plus 5% a year from 2024.
+    // One structure a session, holding the whole course; the version number follows the session.
+    $trainingFee = [2023 => 26000, 2024 => 27300, 2025 => 28665, 2026 => 30098];
+    $feeStructures = [];
+    foreach ([1 => ['Electrician', 2], 2 => ['Fitter', 2], $dieselTradeId => ['Mechanic Diesel', 1]] as $feeTradeId => [$feeTradeName, $courseYears]) {
+        foreach ($trainingFee as $feeYear => $yearly) {
+            $feeStructures[] = [
+                'trade_id' => $feeTradeId, 'name' => "{$feeTradeName} Fee Structure {$feeYear}-" . ($feeYear - 1999),
+                'version' => $feeYear - 2022, 'eff_from' => "{$feeYear}-01-01",
+                'items' => ['TRAINING' => $yearly * $courseYears, 'PRACTICAL' => 200 * $courseYears, 'CBT' => 213 * $courseYears],
+            ];
+        }
+    }
 
     $feeStructureIds = [];
     foreach ($feeStructures as $fsData) {
@@ -896,10 +877,10 @@ try {
             "INSERT IGNORE INTO fee_structures
              (institute_id, cts_trade_id, structure_code, structure_name, version_no, effective_from, effective_to, status, created_by, activated_by, activated_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, NOW())",
-            // Only one ACTIVE structure per trade (uq_fee_structure_active_trade): version 1 is retired
-            // when version 2 takes effect, as fees.approve activation does in the app.
+            // Only one ACTIVE structure per trade (uq_fee_structure_active_trade): each earlier version is retired
+            // when the next one takes effect, as fees.approve activation does in the app.
             [$instituteId, $fsData['trade_id'], $structCode, $fsData['name'], $fsData['version'], $fsData['eff_from'],
-             $fsData['version'] === 1 ? '2024-12-31' : null, $fsData['version'] === 1 ? 'INACTIVE' : 'ACTIVE']
+             $fsData['version'] < 4 ? ($fsData['version'] + 2022) . '-12-31' : null, $fsData['version'] < 4 ? 'INACTIVE' : 'ACTIVE']
         );
         $feeStructureIds["{$fsData['trade_id']}_{$fsData['version']}"] = $fsId;
 
@@ -927,8 +908,7 @@ try {
         $tradeId = $einfo['trade_id'];
         $admDate = $einfo['admission_date'];
 
-        $admYear = (int)date('Y', strtotime($admDate));
-        $fsVersion = ($admYear >= 2025) ? 2 : 1;
+        $fsVersion = (int)date('Y', strtotime($admDate)) - 2022; // REGULAR admissions stay within the session's own year
         $fsId = $feeStructureIds["{$tradeId}_{$fsVersion}"] ?? null;
         if (!$fsId) {
             continue;
@@ -1586,21 +1566,10 @@ try {
 
     $refundCount = 0;
     foreach ($feeAccountIds as $faId => $faInfo) {
-        $stmt = $db->prepare("
-            SELECT
-                COALESCE(SUM(sfc.amount), 0) AS total_charges,
-                COALESCE(SUM(CASE WHEN fle.entry_type = 'PAYMENT' THEN fle.credit_amount ELSE 0 END), 0) AS total_payments,
-                COALESCE(SUM(CASE WHEN fle.entry_type = 'WAIVER' THEN fle.credit_amount ELSE 0 END), 0) AS total_waivers
-            FROM student_fee_accounts sfa
-            LEFT JOIN student_fee_charges sfc ON sfc.institute_id = sfa.institute_id AND sfc.student_fee_account_id = sfa.id
-            LEFT JOIN student_fee_ledger_entries fle ON fle.institute_id = sfa.institute_id AND fle.student_fee_account_id = sfa.id
-            WHERE sfa.institute_id = ? AND sfa.id = ?
-            GROUP BY sfa.id
-        ");
+        // The ledger already holds every charge, payment and waiver once.
+        $stmt = $db->prepare("SELECT COALESCE(SUM(credit_amount - debit_amount), 0) FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?");
         $stmt->execute([$instituteId, $faId]);
-        $bal = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        $credit = $bal ? (((float)$bal['total_payments'] + (float)$bal['total_waivers']) - (float)$bal['total_charges']) : 0.0;
+        $credit = (float)$stmt->fetchColumn();
         $isExplicitOverpay = ($edgeOverpayAccountId && (int)$faId === (int)$edgeOverpayAccountId);
 
         if ($credit > 100 && ($isExplicitOverpay || rand(1, 100) <= 10)) {

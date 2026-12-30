@@ -728,7 +728,7 @@ async function submitActionDueDate() {
         <h1 class="m-0 text-3xl font-bold">{{ screenTitle }}</h1>
         <p class="mt-1 mb-0 text-color-secondary">{{ currentGroup?.subtitle || module.subtitle }}</p>
       </div>
-      <div class="flex flex-wrap lg:flex-nowrap lg:flex-shrink-0 gap-2">
+      <div class="flex flex-wrap xl:flex-nowrap xl:flex-shrink-0 gap-2">
         <slot v-if="!previewMode" name="header-actions" />
         <Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" />
         <span v-if="!section.noCreate && !section.readOnly" :title="createDisabledReason()">
