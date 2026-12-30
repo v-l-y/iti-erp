@@ -160,15 +160,9 @@ final class AdmissionReview extends ApiModule
         }
 
         $pdo = $this->db;
-        $batchLookup = $pdo->prepare('SELECT batch_id FROM admissions WHERE id = ? AND institute_id = ?');
-        $batchLookup->execute([$admissionId, $instituteId]);
-        $decisionBatchId = $batchLookup->fetchColumn();
         $pdo->beginTransaction();
         $feeAccount = null;
         try {
-            // Common first lock for admission writes. Review, resubmission, portal confirmation and re-admission
-            // must all serialize on the batch row before touching admission/student/enrollment rows.
-            if ($decisionBatchId !== false) $this->checks->lockAdmissionBatchRow($instituteId, (int) $decisionBatchId);
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on, a.iticat_roll_number,
                         a.portal_status, a.prn, a.admission_undertaking, a.anti_ragging_undertaking, a.admission_source, a.declaration_accepted, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
@@ -268,9 +262,6 @@ final class AdmissionReview extends ApiModule
             $history->execute([$admissionId, $admission['admission_status'], $decision, $note, $session['user_id']]);
             $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_' . $decision, 'SUCCESS', 'admission', $admissionId);
             $pdo->commit();
-        } catch (FeePostingException $error) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            ApiResponse::error($error->errorCode, $error->getMessage(), $error->status);
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             if ((string) $error->getCode() === '23000') {
@@ -344,12 +335,8 @@ final class AdmissionReview extends ApiModule
             ApiResponse::error('VALIDATION_FAILED', 'Enter a valid email address.', 422, ['fields' => ['email' => 'Enter a valid email address.']]);
         }
         $pdo = $this->db;
-        $batchLookup = $pdo->prepare('SELECT batch_id FROM admissions WHERE id = ? AND institute_id = ?');
-        $batchLookup->execute([$admissionId, $instituteId]);
-        $emailBatchId = $batchLookup->fetchColumn();
         $pdo->beginTransaction();
         try {
-            if ($emailBatchId !== false) $this->checks->lockAdmissionBatchRow($instituteId, (int) $emailBatchId);
             $row = $pdo->prepare('SELECT a.student_id, a.admission_status, a.portal_status, a.prn, a.old_record, st.email FROM admissions a
                 JOIN students st ON st.id = a.student_id AND st.institute_id = a.institute_id WHERE a.institute_id = ? AND a.id = ? FOR UPDATE');
             $row->execute([$instituteId, $admissionId]);

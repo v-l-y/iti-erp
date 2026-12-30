@@ -120,7 +120,6 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SEAT_CAPACITY_REACHED` | All seats for the batch are occupied; trainees who left after the closing date still count |
 | `APPROVED_ELIGIBILITY_LOCKED` | No longer returned (17 December 2026): an approved qualification can be corrected through Edit while the admission is editable; the trade-entry checks run again |
 | `ADMISSION_DATE_FEE_STRUCTURE_MISMATCH` | The new admission date falls under another fee structure than the opened fee account |
-| `ADMISSION_DATE_FEE_DATES_MISMATCH` | The new admission date would leave a recorded payment or next due date earlier than the earliest allowed fee date |
 | `ENROLLMENT_ENDED` | The enrollment is withdrawn or cancelled; no edit or DET / SIDH stage |
 | `TRADE_ENTRY_RULES_MISSING` | Trade entry rules are not recorded |
 | `TRADE_QUALIFICATION_NOT_MET` | Qualification level is below the trade requirement |
@@ -169,7 +168,6 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ENROLLMENT_NOT_FOUND` | Enrollment not found |
 | `ENROLLMENT_ALREADY_ENDED` | Only a provisional or active enrollment can be completed, withdrawn or cancelled |
 | `ENROLLMENT_NOT_CONFIRMED` | A provisional enrollment cannot be completed until SIDH verification and the official PRN confirm it |
-| `ENROLLMENT_REOPEN_CONFLICT` | A result correction would reopen a completed enrollment while the trainee already has another provisional or active enrollment; no changes were saved |
 | `ENROLLMENT_TRANSITION_CONFLICT` | Enrollment changed before the status save |
 
 ## Examination and certificate
@@ -259,9 +257,6 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FEE_REMOVAL_ALREADY_REQUESTED` | A request to remove this trainee's next year fee is already waiting for the Principal |
 | `WAIVER_PENDING` | The account cannot be closed while a waiver is waiting |
 | `ADJUSTMENT_PENDING` | The account cannot be closed while a charge adjustment is waiting |
-| `EXTRA_CHARGE_PENDING` | The account cannot be closed while an extra charge is waiting |
-| `EXTRA_CHARGE_NOT_PENDING` | The extra charge was not found or is no longer pending |
-| `FEE_HEAD_UNAVAILABLE` | The fee head chosen for an extra charge is no longer an active additional fee head |
 | `CONCESSION_NOT_FOUND` | Concession was not found |
 | `CONCESSION_EXISTS` | The institute already has a concession with this name |
 | `CONCESSION_NOT_FOR_TRAINEE` | By the admission record, the trainee is not in the concession's group |

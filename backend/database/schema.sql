@@ -1516,36 +1516,6 @@ CREATE TABLE student_fee_charge_adjustments (
     CONSTRAINT fk_fee_adjustment_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- A one-off charge for one fee account outside the fee structure. Staff request it; the Principal approves,
--- and approval posts a student_fee_charges row and its CHARGE ledger entry.
-CREATE TABLE fee_extra_charges (
-    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    institute_id BIGINT UNSIGNED NOT NULL,
-    student_fee_account_id BIGINT UNSIGNED NOT NULL,
-    fee_head_id BIGINT UNSIGNED NOT NULL,
-    student_fee_charge_id BIGINT UNSIGNED NULL,
-    extra_charge_number VARCHAR(60) NOT NULL,
-    description VARCHAR(255) NOT NULL,
-    amount DECIMAL(12,2) NOT NULL,
-    reason TEXT NOT NULL,
-    decision_reason TEXT NULL,
-    status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
-    requested_by BIGINT UNSIGNED NOT NULL,
-    approved_by BIGINT UNSIGNED NULL,
-    approved_at DATETIME NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY uq_fee_extra_charge_number (institute_id, extra_charge_number),
-    KEY idx_fee_extra_charge_account_status (institute_id, student_fee_account_id, status),
-    KEY idx_fee_extra_charge_status_created (institute_id, status, created_at),
-    CONSTRAINT fk_fee_extra_charge_account FOREIGN KEY (institute_id, student_fee_account_id) REFERENCES student_fee_accounts(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_extra_charge_head FOREIGN KEY (institute_id, fee_head_id) REFERENCES fee_heads(institute_id, id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_extra_charge_charge FOREIGN KEY (institute_id, student_fee_charge_id, student_fee_account_id) REFERENCES student_fee_charges(institute_id, id, student_fee_account_id) ON DELETE RESTRICT,
-    CONSTRAINT chk_fee_extra_charge_amount CHECK (amount > 0),
-    CONSTRAINT chk_fee_extra_charge_approval CHECK (status <> 'APPROVED' OR (approved_by IS NOT NULL AND approved_at IS NOT NULL)),
-    CONSTRAINT fk_fee_extra_charge_requested_by FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE RESTRICT,
-    CONSTRAINT fk_fee_extra_charge_approved_by FOREIGN KEY (approved_by) REFERENCES users(id) ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE cash_drawer_sessions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,
@@ -1577,7 +1547,6 @@ CREATE TABLE fee_payments (
     idempotency_key VARCHAR(100) NOT NULL,
     request_fingerprint CHAR(64) NULL,
     posting_balance DECIMAL(12,2) NULL,
-    agreed_due_date DATE NULL,
     amount DECIMAL(12,2) NOT NULL,
     payment_method ENUM('CASH','UPI','BANK_TRANSFER','CARD','CHEQUE','OTHER') NOT NULL,
     reference_number VARCHAR(100) NULL,
@@ -1619,7 +1588,7 @@ CREATE TABLE fee_due_updates (
     payment_id BIGINT UNSIGNED NULL,
     previous_due_date DATE NULL,
     next_due_date DATE NULL,
-    change_source ENUM('PAYMENT','MANUAL','POLICY','SETTLEMENT','REVERSAL','WAIVER','ADJUSTMENT','EXTRA_CHARGE') NOT NULL,
+    change_source ENUM('PAYMENT','MANUAL','POLICY','SETTLEMENT','REVERSAL','WAIVER','ADJUSTMENT') NOT NULL,
     reason VARCHAR(500) NULL,
     updated_by BIGINT UNSIGNED NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

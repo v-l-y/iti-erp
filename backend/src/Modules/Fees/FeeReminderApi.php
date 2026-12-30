@@ -18,8 +18,6 @@ final class FeeReminderApi extends ApiModule
     /** Everyone who owes fees, with who would get a reminder now and why the others would not. */
     private function preview(array $session, int $instituteId): never
     {
-        // This preview is a fee register: operation authority alone must not reveal who owes.
-        $this->authorizeInstitute($session, $instituteId, 'fees.view');
         $this->authorizeInstitute($session, $instituteId, 'fees.manage');
         ApiResponse::json([
             'data' => FeeReminders::owing($this->db, $instituteId),

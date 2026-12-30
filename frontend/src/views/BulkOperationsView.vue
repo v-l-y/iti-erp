@@ -1,22 +1,20 @@
 <script setup>
-import { onMounted, ref, computed, watch, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onMounted, ref, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { session, can } from '../lib/session'
-import { codeLabel, statusSeverity } from '../lib/labels'
+import { codeLabel } from '../lib/labels'
 import { formatIst, rupee } from '../lib/datetime'
 import BulkFeeRows from '../components/BulkFeeRows.vue'
 import AdmissionFileImport from '../components/AdmissionFileImport.vue'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
-const router = useRouter()
 const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
 const previewMode = computed(() => prefix.value === '/ui')
 
 const activeTab = ref('')
-const processingId = ref(null)
-const itemsPanel = ref(null)
+const loading = ref(false)
 const error = ref('')
 const success = ref('')
 const operations = ref([])
@@ -24,10 +22,6 @@ const selectedOperation = ref(null)
 const operationItems = ref([])
 const itemsLoading = ref(false)
 const itemsError = ref('')
-// The operation whose cancellation is waiting for a yes in the branded dialog.
-const cancelTarget = ref(null)
-const cancelling = ref(false)
-const cancelError = ref('')
 
 // Import Admissions
 const importKind = ref('new')
@@ -56,24 +50,11 @@ const canAny = permission => Array.isArray(permission) ? permission.some(can) : 
 const visibleTabs = computed(() => tabs.filter(tab => previewMode.value || canAny(tab.permission)))
 const canReadOperation = operation => can(operation.operation_type === 'ADMISSION_IMPORT' ? 'admission.view' : 'fees.view')
 const canManageOperation = operation => can(operation.operation_type === 'ADMISSION_IMPORT' ? 'admission.manage' : 'fees.manage')
-function selectTab(tab) {
-  activeTab.value = tab
-  if (String(route.query.tab || '') !== tab) router.replace({ query: { ...route.query, tab } })
-}
-// The open tab lives in the URL, like Examination and the student portal, so refresh/deep links keep it.
-function syncTabFromRoute() {
-  const list = visibleTabs.value
-  const requested = String(route.query.tab || '')
-  if (list.some(tab => tab.id === requested)) { activeTab.value = requested; return }
-  const fallback = list.some(tab => tab.id === activeTab.value) ? activeTab.value : (list[0]?.id || '')
-  activeTab.value = fallback
-  if (fallback && requested !== fallback) router.replace({ query: { ...route.query, tab: fallback } })
-}
-// Use the tab ids, not the computed array: a session refresh makes a new array with the same tabs,
-// which would replace the URL again and again while the router guard waits for that refresh.
-watch([() => visibleTabs.value.map(tab => tab.id).join(','), () => route.query.tab], syncTabFromRoute, { immediate: true })
+watch(visibleTabs, list => {
+  if (!list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]?.id || ''
+}, { immediate: true })
 function showHistory() {
-  if (visibleTabs.value.some(tab => tab.id === 'history')) selectTab('history')
+  if (visibleTabs.value.some(tab => tab.id === 'history')) activeTab.value = 'history'
 }
 
 const historyTypeOptions = [
@@ -124,9 +105,6 @@ async function loadOperationItems(operationId) {
     itemsLoading.value = true
     itemsError.value = ''
     selectedOperation.value = operations.value.find(o => o.id === operationId) || null
-    await nextTick()
-    itemsPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    itemsPanel.value?.focus({ preventScroll: true })
     const res = await apiGet(`/api/institutes/${session.activeInstitute.id}/bulk/operations/${operationId}/items`)
     operationItems.value = res.data || []
   } catch (e) {
@@ -137,9 +115,9 @@ async function loadOperationItems(operationId) {
 }
 
 async function processOperation(operationId) {
-  if (previewMode.value || processingId.value !== null) return false
+  if (previewMode.value) return false
   try {
-    processingId.value = operationId
+    loading.value = true
     error.value = ''
     success.value = ''
     const res = await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/operations/${operationId}/process`, {}, { timeoutMs: 180000 })
@@ -157,7 +135,7 @@ async function processOperation(operationId) {
     error.value = e.message || 'Processing failed'
     return false
   } finally {
-    processingId.value = null
+    loading.value = false
   }
 }
 
@@ -182,37 +160,19 @@ async function showInHistory(operationId) {
   if (operation && canReadOperation(operation)) await loadOperationItems(operationId)
 }
 
-function askCancel(operation) {
-  if (previewMode.value || cancelling.value) return
-  cancelError.value = ''
-  cancelTarget.value = operation
-}
-const cancelText = computed(() => cancelTarget.value
-  ? `Cancel ${codeLabel(cancelTarget.value.operation_type)} created ${formatIst(cancelTarget.value.created_at)}? None of its ${cancelTarget.value.total_records} row(s) will be processed.`
-  : '')
-function closeCancel() {
-  if (cancelling.value) return
-  cancelTarget.value = null
-  cancelError.value = ''
-}
-async function confirmCancelOperation() {
-  const operation = cancelTarget.value
-  if (!operation || cancelling.value) return
-  let cancelled = false
+async function cancelOperation(operation) {
+  if (previewMode.value || !window.confirm(`Cancel ${codeLabel(operation.operation_type)} created ${formatIst(operation.created_at)}? None of its ${operation.total_records} row(s) will be processed.`)) return
   try {
-    cancelling.value = true
+    loading.value = true
     error.value = ''
     success.value = ''
     await apiMutate(`/api/institutes/${session.activeInstitute.id}/bulk/operations/${operation.id}/cancel`, {})
     success.value = `${codeLabel(operation.operation_type)} created ${formatIst(operation.created_at)} cancelled. Nothing was posted.`
-    cancelTarget.value = null
-    cancelled = true
   } catch (e) {
-    cancelError.value = e.message || 'Could not cancel the operation'
+    error.value = e.message || 'Could not cancel the operation'
   } finally {
-    cancelling.value = false
+    loading.value = false
   }
-  if (!cancelled) return
   if (canAny(['admission.view', 'fees.view'])) await loadOperations()
   if (selectedOperation.value?.id === operation.id && canReadOperation(selectedOperation.value)) await loadOperationItems(operation.id)
 }
@@ -241,7 +201,7 @@ onMounted(() => {
     <Message v-if="success" severity="success" :closable="false" role="status">{{ success }}</Message>
     <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
 
-    <SectionTabs :model-value="activeTab" :tabs="visibleTabs" label="Bulk operations sections" @update:model-value="selectTab" />
+    <SectionTabs v-model="activeTab" :tabs="visibleTabs" />
 
     <!-- Import Admissions Tab -->
     <div v-if="activeTab === 'import'" class="flex flex-column gap-3">
@@ -256,16 +216,16 @@ onMounted(() => {
 
     <!-- Operation History Tab -->
     <Card v-if="activeTab === 'history'">
-      <template #title><h2 class="m-0 text-xl font-medium">Bulk Operation History</h2></template>
+      <template #title>Bulk Operation History</template>
       <template #content>
         <div class="grid mb-3">
           <div class="col-12 md:col-6 xl:col-4 flex flex-column gap-2">
-            <label id="bulk-history-type-label">Type</label>
-            <Select aria-labelledby="bulk-history-type-label" v-model="historyFilters.type" :options="historyTypeOptions" option-label="label" option-value="value" placeholder="All Types" show-clear fluid @update:model-value="loadOperations" />
+            <label>Type</label>
+            <Select v-model="historyFilters.type" :options="historyTypeOptions" option-label="label" option-value="value" placeholder="All Types" show-clear fluid @update:model-value="loadOperations" />
           </div>
           <div class="col-12 md:col-6 xl:col-4 flex flex-column gap-2">
-            <label id="bulk-history-status-label">Status</label>
-            <Select aria-labelledby="bulk-history-status-label" v-model="historyFilters.status" :options="historyStatusOptions" option-label="label" option-value="value" placeholder="All Statuses" show-clear fluid @update:model-value="loadOperations" />
+            <label>Status</label>
+            <Select v-model="historyFilters.status" :options="historyStatusOptions" option-label="label" option-value="value" placeholder="All Statuses" show-clear fluid @update:model-value="loadOperations" />
           </div>
           <div class="col-12 xl:col-4 flex align-items-end">
             <Button label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="historyLoading" @click="loadOperations" />
@@ -273,45 +233,39 @@ onMounted(() => {
         </div>
 
         <LoadError v-if="historyError" :message="historyError" @retry="loadOperations" />
-        <DataTable v-else :value="operations" :loading="historyLoading" sort-field="created_at" :sort-order="-1" :row-class="data => selectedOperation?.id === data.id ? 'surface-100 font-semibold' : undefined">
+        <DataTable v-else :value="operations" :loading="historyLoading" sort-field="created_at" :sort-order="-1">
           <template #empty>{{ historyFilters.type || historyFilters.status ? 'No operation matches the filters.' : 'No bulk operation yet' }}</template>
-          <Column field="operation_type" header="Type" :sortable="true">
-            <template #body="{ data }"><Tag :value="codeLabel(data.operation_type)" severity="secondary" /></template>
+          <Column field="operation_type" header="Type" :sortable="true" style="width: 180px" />
+          <Column field="status" header="Status" :sortable="true" style="width: 130px" />
+          <Column field="total_records" header="Total Records" :sortable="true" style="width: 130px" />
+          <Column field="processed_records" header="Processed" :sortable="true" style="width: 100px" />
+          <Column field="successful_records" header="Successful" :sortable="true" style="width: 100px">
+            <template #body="{ data }"><span class="text-green-500 font-semibold">{{ data.successful_records }}</span></template>
           </Column>
-          <Column field="status" header="Status" :sortable="true">
-            <template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="statusSeverity(data.status)" /></template>
+          <Column field="failed_records" header="Failed" :sortable="true" style="width: 100px">
+            <template #body="{ data }"><span class="text-red-500 font-semibold">{{ data.failed_records }}</span></template>
           </Column>
-          <Column field="total_records" header="Total Records" :sortable="true" />
-          <Column field="processed_records" header="Processed" :sortable="true" />
-          <Column field="successful_records" header="Successful" :sortable="true">
-            <template #body="{ data }"><span class="text-green-700 font-semibold">{{ data.successful_records }}</span></template>
-          </Column>
-          <Column field="failed_records" header="Failed" :sortable="true">
-            <template #body="{ data }"><span class="text-red-700 font-semibold">{{ data.failed_records }}</span></template>
-          </Column>
-          <Column field="created_at" header="Created" :sortable="true" />
-          <Column field="started_at" header="Started" :sortable="true" />
-          <Column field="completed_at" header="Completed" :sortable="true" />
+          <Column field="created_at" header="Created" :sortable="true" style="width: 180px" />
+          <Column field="started_at" header="Started" :sortable="true" style="width: 180px" />
+          <Column field="completed_at" header="Completed" :sortable="true" style="width: 180px" />
           <Column header="Actions">
             <template #body="{ data }">
               <div class="flex gap-2">
-                <Button v-if="canReadOperation(data)" label="View Items" icon="pi pi-eye" size="small" :severity="selectedOperation?.id === data.id ? 'primary' : undefined" :variant="selectedOperation?.id === data.id ? undefined : 'outlined'" :aria-pressed="selectedOperation?.id === data.id ? 'true' : 'false'" @click="loadOperationItems(data.id)" />
-                <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Process" icon="pi pi-play" size="small" :loading="processingId === data.id" :disabled="previewMode || (processingId !== null && processingId !== data.id) || cancelling" @click="processOperation(data.id)" />
-                <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Cancel" icon="pi pi-times" size="small" severity="danger" variant="outlined" :disabled="previewMode || processingId !== null || cancelling" @click="askCancel(data)" />
+                <Button v-if="canReadOperation(data)" label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
+                <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Process" icon="pi pi-play" size="small" :loading="loading" :disabled="previewMode" @click="processOperation(data.id)" />
+                <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Cancel" icon="pi pi-times" size="small" severity="danger" variant="outlined" :disabled="previewMode || loading" @click="cancelOperation(data)" />
               </div>
             </template>
           </Column>
         </DataTable>
 
-        <div v-if="selectedOperation" ref="itemsPanel" tabindex="-1" class="mt-4 flex flex-column gap-2">
+        <div v-if="selectedOperation" class="mt-4 flex flex-column gap-2">
           <h3 class="m-0 text-lg font-bold">Rows of {{ codeLabel(selectedOperation.operation_type) }} created {{ formatIst(selectedOperation.created_at) }}</h3>
           <LoadingState v-if="itemsLoading" />
           <LoadError v-else-if="itemsError" :message="itemsError" @retry="loadOperationItems(selectedOperation.id)" />
           <DataTable v-else :value="operationItems">
-            <Column field="row_number" header="Row" :sortable="true" />
-            <Column field="status" header="Status" :sortable="true">
-              <template #body="{ data }"><Tag :value="codeLabel(data.status)" :severity="statusSeverity(data.status)" /></template>
-            </Column>
+            <Column field="row_number" header="Row" :sortable="true" style="width: 80px" />
+            <Column field="status" header="Status" :sortable="true" style="width: 130px" />
             <Column header="Trainee">
               <template #body="{ data }">{{ data.full_name || data.input_data?.full_name || 'Not found' }}<div class="text-color-secondary text-sm">{{ data.application_number || data.input_data?.mobile_number }}</div></template>
             </Column>
@@ -321,22 +275,13 @@ onMounted(() => {
             <Column :header="{ PAYMENT_POSTING: 'Receipt number', WAIVER_REQUEST: 'Waiver number', REFUND_REQUEST: 'Refund number' }[selectedOperation.operation_type] || 'Application number'">
               <template #body="{ data }">{{ recordNumber(data) }}</template>
             </Column>
-            <Column field="error_message" header="Error">
-              <template #body="{ data }"><span v-if="data.error_message" class="text-red-700">{{ data.error_message }}</span></template>
+            <Column field="error_message" header="Error" style="width: 300px">
+              <template #body="{ data }"><span v-if="data.error_message" class="text-red-500">{{ data.error_message }}</span></template>
             </Column>
-            <Column field="processed_at" header="Processed At" :sortable="true" />
+            <Column field="processed_at" header="Processed At" :sortable="true" style="width: 180px" />
           </DataTable>
         </div>
       </template>
     </Card>
-
-    <Dialog :visible="Boolean(cancelTarget)" :header="cancelTarget ? `Cancel ${codeLabel(cancelTarget.operation_type)}?` : 'Cancel operation'" :closable="!cancelling" :close-on-escape="!cancelling" @update:visible="visible => { if (!visible) closeCancel() }">
-      <p class="mt-0">{{ cancelText }}</p>
-      <Message v-if="cancelError" severity="error" class="error-notice" :closable="false" role="alert">{{ cancelError }}</Message>
-      <template #footer>
-        <Button label="Go back" severity="secondary" type="button" :disabled="cancelling" @click="closeCancel" />
-        <Button label="Cancel operation" icon="pi pi-times" severity="danger" type="button" :loading="cancelling" :disabled="cancelling" @click="confirmCancelOperation" />
-      </template>
-    </Dialog>
   </div>
 </template>

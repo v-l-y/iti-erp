@@ -2,7 +2,7 @@
 
 ## Source and scope
 
-`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **67 tables**: 15 authentication/access, 6 institute and core masters, 6 academic calendar and structure, 12 student/admission/enrollment, 5 examination/certificate, 22 fee/global-fee, and 1 schema-metadata table. It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6). Changes after the frozen `baseline.sql` (19 December 2026) are numbered files in [migrations](../backend/database/migrations/README.md), recorded in `schema_migrations`; CI checks that the baseline plus migrations equals `schema.sql`.
+`backend/database/schema.sql` is the **consolidated fresh-install DDL** for MySQL/MariaDB. It contains **62 tables** (18 of them fee tables). It is not a migration: existing databases must be upgraded with the confirmation-gated scripts in `backend/bin/` (see [DEPLOYMENT.md](../DEPLOYMENT.md), section 6). Changes after the frozen `baseline.sql` (19 December 2026) are numbered files in [migrations](../backend/database/migrations/README.md), recorded in `schema_migrations`; CI checks that the baseline plus migrations equals `schema.sql`.
 
 This document is a map, not a replacement for the DDL. Column types, enums, checks and foreign keys are authoritative in `schema.sql`.
 
@@ -18,7 +18,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 
 ## Table groups
 
-### Authentication and access (15 tables)
+### Authentication and access (14 tables)
 
 | Table | Purpose |
 |---|---|
@@ -87,19 +87,11 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `student_certificates` | NOT_ISSUED/ISSUED NTC record, official and draft fields |
 | `student_certificate_corrections` | Before/after values and reason of every change to an issued certificate |
 
-### Fee management and global fees (22 tables)
+### Fee management (18 tables)
 
-`fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `fee_extra_charges`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_concessions`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_refund_allocations`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`, `global_fee_heads`, `global_fees`.
+`fee_heads`, `fee_structures`, `fee_structure_items`, `student_fee_accounts`, `student_fee_charges`, `student_fee_charge_adjustments`, `cash_drawer_sessions`, `fee_payments`, `fee_payment_allocations`, `fee_due_updates`, `fee_receipts`, `fee_concessions`, `fee_waivers`, `fee_waiver_allocations`, `fee_refunds`, `fee_refund_allocations`, `fee_payment_reversals`, `cash_drawer_movements`, `student_fee_ledger_entries`.
 
 Refunds are checked against verified net refundable account credit and recorded in the ledger; `fee_refund_allocations` links each paid refund back to the charges it was paid from so charge-level collectable balances reconcile with the ledger after later payment reversals.
-
-`fee_extra_charges` holds staff requests for one-off charges outside the fee structure and the Principal's decision; an approved request posts a normal `student_fee_charges` row and ledger entry. `fee_payments.agreed_due_date` stores the due date immediately after that payment. Fee reminders use it for the latest posted payment; rows created before this column existed fall back to the due-date history. `fee_due_updates.change_source` includes `EXTRA_CHARGE`. `global_fee_heads` and `global_fees` hold the shared DGT-category fees copied into an institute's session fee structure; they are not tenant data.
-
-### Schema metadata (1 table)
-
-| Table | Purpose |
-|---|---|
-| `schema_migrations` | Applied upgrade names, read by the migration runner and schema parity checks |
 
 ## Key relationships
 

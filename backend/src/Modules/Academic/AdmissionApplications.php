@@ -292,14 +292,8 @@ final class AdmissionApplications extends ApiModule
         }
 
         $pdo = $this->db;
-        $batchLookup = $pdo->prepare('SELECT batch_id FROM admissions WHERE id = ? AND institute_id = ?');
-        $batchLookup->execute([$admissionId, $instituteId]);
-        $resubmitBatchId = $batchLookup->fetchColumn();
         $pdo->beginTransaction();
         try {
-            // Same first lock as admission capture/review and course-year date edits. This keeps a resubmission
-            // from holding admission/student/enrollment rows while a batch-level flow waits for its batch row.
-            if ($resubmitBatchId !== false) $this->checks->lockAdmissionBatchRow($instituteId, (int) $resubmitBatchId);
             $query = $pdo->prepare(
                 'SELECT a.admission_status, a.application_number, a.student_id, a.batch_id, a.admitted_on, a.portal_status, a.prn, a.old_record, g.is_dst_affiliated,
                         a.eligibility_qualification_id, a.eligibility_verified_by, a.eligibility_verified_on,
@@ -529,43 +523,13 @@ final class AdmissionApplications extends ApiModule
     {
         if ($currentDate === $newDate) return;
         $query = $this->db->prepare(
-            'SELECT f.id AS fee_account_id, f.enrollment_id, f.fee_structure_id, f.next_due_date, f.created_at FROM student_fee_accounts f
+            'SELECT f.enrollment_id, f.fee_structure_id FROM student_fee_accounts f
              JOIN enrollments e ON e.id = f.enrollment_id AND e.institute_id = f.institute_id
              WHERE f.institute_id = ? AND e.admission_id = ? FOR UPDATE'
         );
         $query->execute([$instituteId, $admissionId]);
         $account = $query->fetch();
         if (!$account) return;
-        // A later admission date can raise the earliest allowed fee date (min(openedOn, admittedOn)). Recorded
-        // payments and the current due date must not be left earlier than a date the normal posting validators reject.
-        $openedOn = (new DateTimeImmutable((string) $account['created_at'], new DateTimeZone('UTC')))
-            ->setTimezone(new DateTimeZone('Asia/Kolkata'))->format('Y-m-d');
-        $minDate = min($newDate, $openedOn);
-        if ($account['next_due_date'] !== null && $account['next_due_date'] < $minDate) {
-            ApiResponse::error(
-                'ADMISSION_DATE_FEE_DATES_MISMATCH',
-                "The new admission date would leave the recorded next due date {$account['next_due_date']} earlier than the earliest allowed fee date {$minDate}.",
-                409,
-                ['fields' => ['admitted_on' => 'Keep an admission date that does not invalidate the recorded next due date.']]
-            );
-        }
-        $payments = $this->db->prepare(
-            "SELECT payment_number, DATE(CONVERT_TZ(payment_date, '+00:00', '+05:30')) AS payment_date
-             FROM fee_payments
-             WHERE institute_id = ? AND student_fee_account_id = ?
-               AND DATE(CONVERT_TZ(payment_date, '+00:00', '+05:30')) < ?
-             ORDER BY payment_date, id LIMIT 1"
-        );
-        $payments->execute([$instituteId, (int) $account['fee_account_id'], $minDate]);
-        $earlyPayment = $payments->fetch();
-        if ($earlyPayment) {
-            ApiResponse::error(
-                'ADMISSION_DATE_FEE_DATES_MISMATCH',
-                "The new admission date would leave recorded payment {$earlyPayment['payment_number']} dated {$earlyPayment['payment_date']} earlier than the earliest allowed fee date {$minDate}.",
-                409,
-                ['fields' => ['admitted_on' => 'Keep an admission date that does not invalidate recorded fee payments.']]
-            );
-        }
         $applicable = FeeApi::structureForEnrollment($this->db, $instituteId, (int) $account['enrollment_id'], $newDate);
         // The date also decides nothing when the same structure applies on both dates (a session's structure covers all of it).
         if ($applicable === (int) $account['fee_structure_id']

@@ -86,7 +86,6 @@ function openMenu(event, row) {
       { label: 'My phone SMS (on a phone)', icon: 'pi pi-comment', url: smsLink(row, message.value, name) },
     ] },
   ]
-  menuOpen.value = true
   menu.value.toggle(event)
 }
 const cost = channel => channel === 'EMAIL' ? '' : ' Each message is charged to the college account.'
@@ -176,7 +175,7 @@ watch(visible, open => {
       </Column>
       <Column header="Send to one">
         <template #body="{ data }">
-          <Button v-if="data.states.EMAIL !== 'DUE_LATER'" label="Send" icon="pi pi-send" size="small" severity="secondary" aria-haspopup="true" aria-controls="fee-reminder-menu" :aria-expanded="menuOpen ? 'true' : 'false'" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.id" :disabled="sending !== null" @click="openMenu($event, data)" />
+          <Button v-if="data.states.EMAIL !== 'DUE_LATER'" label="Send" icon="pi pi-send" size="small" severity="secondary" aria-haspopup="true" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.id" :disabled="sending !== null" @click="openMenu($event, data)" />
         </template>
       </Column>
       <Column header="College reminder" style="min-width: 10rem"><template #body="{ data }"><div class="flex flex-column align-items-start gap-1"><Tag v-for="tag in tags(data)" :key="tag.value" :value="tag.value" :severity="tag.severity" /></div></template></Column>
@@ -195,7 +194,7 @@ watch(visible, open => {
         <Button v-for="way in bulkWays" :key="way.channel" :label="chosen && channels[way.channel] ? `Bulk ${way.label} (${receivers(way.channel).length})` : `Bulk ${way.label}`" :icon="way.icon" class="flex-auto md:flex-none" :loading="sending === way.channel" :disabled="sending !== null || loading || !mayBulk || !chosen || !channels[way.channel] || !receivers(way.channel).length" @click="askBulk(way)" />
       </div>
     </template>
-    <Menu id="fee-reminder-menu" ref="menu" :model="menuItems" popup @show="menuOpen = true" @hide="menuHidden" />
+    <Menu ref="menu" :model="menuItems" popup @show="menuOpen = true" @hide="menuHidden" />
     <ConfirmSend v-model:visible="confirming" :title="ask.title" :text="ask.text" :example="ask.example" :send-label="ask.sendLabel" @confirm="send(ask.channel, ask.accountId)" />
   </Dialog>
 </template>

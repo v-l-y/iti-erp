@@ -25,7 +25,7 @@ function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
       <h1 class="m-0 text-3xl font-bold">Send message</h1>
       <p class="mt-1 mb-0 text-color-secondary">Notices, invitations and other messages to current trainees, by email, WhatsApp or SMS. Fee reminders are under Fees → Fee reminder.</p>
     </div>
-    <SectionTabs :model-value="activeTab" @update:model-value="pick" :tabs="tabs" label="Send message sections" />
+    <SectionTabs :model-value="activeTab" @update:model-value="pick" :tabs="tabs" />
     <SendMessage v-if="activeTab === 'send'" />
     <MessageSettings v-else-if="activeTab === 'settings'" />
     <Card v-else><template #content><MessageHistory /></template></Card>

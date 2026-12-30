@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, computed, watch } from 'vue'
+import { onMounted, ref, computed } from 'vue'
 import DateField from '../components/DateField.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
@@ -29,14 +29,6 @@ const tabs = [
   { id: 'list', label: 'Applications' },
   { id: 'demographics', label: 'Demographics' },
 ]
-// The open tab is kept in the URL so refresh, Back and shared links return to the same view.
-const tabFromRoute = () => tabs.some(tab => tab.id === String(route.query.tab)) ? String(route.query.tab) : 'funnel'
-activeTab.value = tabFromRoute()
-watch(() => route.query.tab, () => { activeTab.value = tabFromRoute() })
-function pickTab(tab) {
-  activeTab.value = tab
-  router.replace({ query: { ...route.query, tab } })
-}
 
 const statusOptions = ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
 const portalOptions = ['NOT_TRACKED', 'SENT_BACK', 'DET_UPLOADED', 'SIDH_VERIFIED'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
@@ -112,12 +104,12 @@ const conversionRates = computed(() => {
   const f = data.value?.funnel
   if (!f) return []
   return [
-    { label: 'Approval Rate', value: formatPercent(f.approved, f.total_applications), tone: 'text-green-700' },
-    { label: 'Provisional Rate', value: formatPercent(f.provisional, f.approved), tone: 'text-orange-700' },
+    { label: 'Approval Rate', value: formatPercent(f.approved, f.total_applications), tone: 'text-green-500' },
+    { label: 'Provisional Rate', value: formatPercent(f.provisional, f.approved), tone: 'text-orange-500' },
     { label: 'Confirmed Rate', value: formatPercent(f.enrolled, f.approved), tone: 'text-primary' },
-    { label: 'Fee Account Rate', value: formatPercent(f.fee_account_opened, f.approved), tone: 'text-cyan-700' },
-    { label: 'SIDH Verification Rate', value: formatPercent(f.portal_verified, f.approved), tone: 'text-green-700' },
-    { label: 'Rejection Rate', value: formatPercent(f.rejected, f.total_applications), tone: 'text-red-700' },
+    { label: 'Fee Account Rate', value: formatPercent(f.fee_account_opened, f.approved), tone: 'text-cyan-500' },
+    { label: 'SIDH Verification Rate', value: formatPercent(f.portal_verified, f.approved), tone: 'text-green-500' },
+    { label: 'Rejection Rate', value: formatPercent(f.rejected, f.total_applications), tone: 'text-red-500' },
     { label: 'Withdrawal Rate', value: formatPercent(Number(f.withdrawn) + Number(f.cancelled), f.total_applications), tone: 'text-color-secondary' },
   ]
 })
@@ -179,12 +171,12 @@ function openApplication(id) {
     <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
-      <SectionTabs :model-value="activeTab" :tabs="tabs" label="Admission report sections" @update:model-value="pickTab" />
+      <SectionTabs v-model="activeTab" :tabs="tabs" />
 
       <!-- Overall Funnel Tab -->
       <div v-if="activeTab === 'funnel'" class="flex flex-column gap-4">
         <Card>
-          <template #title><h2 class="m-0 text-xl font-medium">Overall Admission Funnel</h2></template>
+          <template #title>Overall Admission Funnel</template>
           <template #content>
             <div class="flex flex-column gap-3" style="max-width: 640px;">
               <div v-for="stage in funnelStages" :key="stage.key">
@@ -192,7 +184,7 @@ function openApplication(id) {
                   <span>{{ stage.label }}</span>
                   <span class="text-color-secondary">{{ formatNumber(stage.value) }} ({{ stage.pct }}%)</span>
                 </div>
-                <ProgressBar :value="Number(stage.pct)" :show-value="false" :aria-label="`${stage.label}: ${formatNumber(stage.value)} applications (${stage.pct}%)`" :style="{ height: '0.5rem' }" />
+                <ProgressBar :value="Number(stage.pct)" :show-value="false" :style="{ height: '0.5rem' }" />
               </div>
             </div>
           </template>
@@ -201,7 +193,7 @@ function openApplication(id) {
         <div class="grid">
           <div class="col-12 lg:col-6">
             <Card class="h-full">
-              <template #title><h2 class="m-0 text-xl font-medium">SIDH Portal Status Funnel</h2></template>
+              <template #title>SIDH Portal Status Funnel</template>
               <template #content>
                 <div class="flex flex-column gap-3">
                   <div v-for="stage in portalStages" :key="stage.key">
@@ -209,7 +201,7 @@ function openApplication(id) {
                       <span>{{ stage.label }}</span>
                       <span class="text-color-secondary">{{ formatNumber(stage.value) }} ({{ stage.pct }}%)</span>
                     </div>
-                    <ProgressBar :value="Number(stage.pct)" :show-value="false" :aria-label="`${stage.label}: ${formatNumber(stage.value)} applications (${stage.pct}%)`" :style="{ height: '0.5rem' }" />
+                    <ProgressBar :value="Number(stage.pct)" :show-value="false" :style="{ height: '0.5rem' }" />
                   </div>
                 </div>
               </template>
@@ -217,10 +209,10 @@ function openApplication(id) {
           </div>
           <div class="col-12 lg:col-6">
             <Card class="h-full">
-              <template #title><h2 class="m-0 text-xl font-medium">Key Conversion Rates</h2></template>
+              <template #title>Key Conversion Rates</template>
               <template #content>
                 <div class="grid">
-                  <div v-for="(rate, index) in conversionRates" :key="rate.label" :class="['flex flex-column p-3 surface-50 border-round', index === conversionRates.length - 1 && conversionRates.length % 2 ? 'col-12' : 'col-6']">
+                  <div v-for="rate in conversionRates" :key="rate.label" class="col-6 flex flex-column p-3 surface-50 border-round">
                     <span class="text-color-secondary text-sm">{{ rate.label }}</span>
                     <span class="text-2xl font-bold" :class="rate.tone">{{ rate.value }}%</span>
                   </div>
@@ -233,7 +225,7 @@ function openApplication(id) {
 
       <!-- By Batch Tab -->
       <Card v-if="activeTab === 'batch'">
-        <template #title><h2 class="m-0 text-xl font-medium">Batch-wise Funnel Analysis</h2></template>
+        <template #title>Batch-wise Funnel Analysis</template>
         <template #content>
           <DataTable :value="batchFunnel" sort-field="approved" :sort-order="-1">
             <Column field="batch_code" header="Batch" :sortable="true" />
@@ -254,7 +246,7 @@ function openApplication(id) {
               <template #body="{ data: row }"><Tag :value="row.approved" severity="success" /></template>
             </Column>
             <Column header="Approval %" style="width: 120px">
-              <template #body="{ data: row }"><span :class="row.approved_pct >= 80 ? 'text-green-700 font-semibold' : 'text-orange-700'">{{ row.approved_pct }}%</span></template>
+              <template #body="{ data: row }"><span :class="row.approved_pct >= 80 ? 'text-green-500 font-semibold' : 'text-orange-500'">{{ row.approved_pct }}%</span></template>
             </Column>
             <Column field="provisional" header="Provisional" :sortable="true" style="width: 110px">
               <template #body="{ data: row }"><Tag :value="row.provisional" severity="warn" /></template>
@@ -263,7 +255,7 @@ function openApplication(id) {
               <template #body="{ data: row }"><Tag :value="row.enrolled" severity="success" /></template>
             </Column>
             <Column header="Enrollment %" style="width: 130px">
-              <template #body="{ data: row }"><span :class="row.enrolled_pct >= 90 ? 'text-green-700 font-semibold' : 'text-orange-700'">{{ row.enrolled_pct }}%</span></template>
+              <template #body="{ data: row }"><span :class="row.enrolled_pct >= 90 ? 'text-green-500 font-semibold' : 'text-orange-500'">{{ row.enrolled_pct }}%</span></template>
             </Column>
             <Column field="fee_account_opened" header="Fee Accounts" :sortable="true" style="width: 120px">
               <template #body="{ data: row }"><Tag :value="row.fee_account_opened" severity="info" /></template>
@@ -277,7 +269,7 @@ function openApplication(id) {
             <Column field="seat_capacity" header="Capacity" :sortable="true" style="width: 100px" />
             <Column header="Capacity Used" style="width: 130px">
               <template #body="{ data: row }">
-                <span :class="row.capacity_pct >= 100 ? 'text-red-700 font-semibold' : row.capacity_pct >= 80 ? 'text-orange-700' : 'text-green-700'">{{ row.capacity_pct }}%</span>
+                <span :class="row.capacity_pct >= 100 ? 'text-red-500 font-semibold' : row.capacity_pct >= 80 ? 'text-orange-500' : 'text-green-500'">{{ row.capacity_pct }}%</span>
               </template>
             </Column>
             <Column field="rejected" header="Rejected" :sortable="true" style="width: 100px">
@@ -295,7 +287,7 @@ function openApplication(id) {
 
       <!-- Monthly Trends Tab -->
       <Card v-if="activeTab === 'monthly'">
-        <template #title><h2 class="m-0 text-xl font-medium">Monthly Application Trends (Last 12 Months)</h2></template>
+        <template #title>Monthly Application Trends (Last 12 Months)</template>
         <template #content>
           <DataTable :value="data.monthly" sort-field="month" :sort-order="-1">
             <Column field="month" header="Month" :sortable="true" />
@@ -311,7 +303,7 @@ function openApplication(id) {
             </Column>
             <Column header="Approval Rate" style="width: 140px">
               <template #body="{ data: row }">
-                <span :class="row.total > 0 && row.approved / row.total >= 0.8 ? 'text-green-700 font-semibold' : 'text-orange-700'">
+                <span :class="row.total > 0 && row.approved / row.total >= 0.8 ? 'text-green-500 font-semibold' : 'text-orange-500'">
                   {{ formatPercent(row.approved, row.total) }}%
                 </span>
               </template>
@@ -322,22 +314,22 @@ function openApplication(id) {
 
       <!-- Applications List Tab -->
       <Card v-if="activeTab === 'list'">
-        <template #title><h2 class="m-0 text-xl font-medium">Applications</h2></template>
+        <template #title>Applications</template>
         <template #content>
           <div class="grid mb-3">
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
-              <label id="admission-filter-batch-label">Batch</label>
-              <Select aria-labelledby="admission-filter-batch-label" v-model="filters.batch_id" :options="data.by_batch || []" option-label="batch_code" option-value="batch_id" placeholder="All Batches" show-clear filter fluid @update:model-value="applyFilters">
+              <label>Batch</label>
+              <Select v-model="filters.batch_id" :options="data.by_batch || []" option-label="batch_code" option-value="batch_id" placeholder="All Batches" show-clear filter fluid @update:model-value="applyFilters">
                 <template #option="{ option }">{{ option.batch_code }} — {{ option.trade_name }}</template>
               </Select>
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
-              <label id="admission-filter-status-label">Admission Status</label>
-              <Select aria-labelledby="admission-filter-status-label" v-model="filters.status" :options="statusOptions" option-label="label" option-value="value" placeholder="All" show-clear fluid @update:model-value="applyFilters" />
+              <label>Admission Status</label>
+              <Select v-model="filters.status" :options="statusOptions" option-label="label" option-value="value" placeholder="All" show-clear fluid @update:model-value="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
-              <label id="admission-filter-portal-label">Portal Status</label>
-              <Select aria-labelledby="admission-filter-portal-label" v-model="filters.portal_status" :options="portalOptions" option-label="label" option-value="value" placeholder="All" show-clear fluid @update:model-value="applyFilters" />
+              <label>Portal Status</label>
+              <Select v-model="filters.portal_status" :options="portalOptions" option-label="label" option-value="value" placeholder="All" show-clear fluid @update:model-value="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
               <label>Date From</label>
@@ -373,7 +365,7 @@ function openApplication(id) {
             <Column field="created_at" header="Applied" :sortable="true" style="width: 160px" />
             <Column header="Actions" style="width: 120px">
               <template #body="{ data: row }">
-                <Button label="View" icon="pi pi-external-link" icon-pos="right" size="small" severity="secondary" title="Opens in a new tab" :aria-label="`View application ${row.application_number || row.full_name} (opens in new tab)`" @click="openApplication(row.id)" />
+                <Button label="View" size="small" severity="secondary" @click="openApplication(row.id)" />
               </template>
             </Column>
             <template #empty>{{ Object.values(filters).some(Boolean) ? 'No applications match the filters.' : 'No applications yet' }}</template>
@@ -385,7 +377,7 @@ function openApplication(id) {
       <div v-if="activeTab === 'demographics'" class="grid">
         <div class="col-12 xl:col-4">
           <Card class="h-full">
-            <template #title><h2 class="m-0 text-xl font-medium">Category Breakdown</h2></template>
+            <template #title>Category Breakdown</template>
             <template #content>
               <DataTable :value="data.category_breakdown" sort-field="count" :sort-order="-1">
                 <Column field="category" header="SIDH Category" :sortable="true"><template #body="{ data: row }">{{ row.category || 'Not recorded' }}</template></Column>
@@ -400,7 +392,7 @@ function openApplication(id) {
         </div>
         <div class="col-12 xl:col-4">
           <Card class="h-full">
-            <template #title><h2 class="m-0 text-xl font-medium">Gender Distribution</h2></template>
+            <template #title>Gender Distribution</template>
             <template #content>
               <DataTable :value="data.gender_breakdown" sort-field="count" :sort-order="-1">
                 <Column field="gender" header="Gender" :sortable="true"><template #body="{ data: row }">{{ row.gender || 'Not recorded' }}</template></Column>
@@ -411,7 +403,7 @@ function openApplication(id) {
         </div>
         <div class="col-12 xl:col-4">
           <Card class="h-full">
-            <template #title><h2 class="m-0 text-xl font-medium">Age Distribution (at Admission)</h2></template>
+            <template #title>Age Distribution (at Admission)</template>
             <template #content>
               <DataTable :value="data.age_distribution">
                 <Column field="age_group" header="Age Group" :sortable="true" />

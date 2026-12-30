@@ -283,41 +283,6 @@ async function testRevokedPermission() {
   assertStatus(restored, 200, 'Restored admission.view allows admissions read');
 }
 
-async function testManageOnlyCannotReadProtectedDirectories() {
-  console.log('\r\n--- Operation Grants Do Not Replace View Grants for Protected Reads ---');
-  const adminMe = await me(adminSession.cookie);
-  const adminUserId = adminMe.data.user?.id;
-  const get = path => req(`/api/institutes/${instituteId}${path}`, { headers: { Cookie: adminSession.cookie } });
-
-  assertStatus(await get('/fee-reminders'), 200, 'fees.view + fees.manage can read the fee-reminder preview');
-  try {
-    runPermissionFixture('revoke-staff-permission', instituteId, adminUserId, 'fees.view');
-    const denied = await get('/fee-reminders');
-    assertStatus(denied, 403, 'fees.manage without fees.view blocks the fee-reminder preview');
-    assertErrorCode(denied, 'INSTITUTE_ACCESS_DENIED', 'Fee-reminder preview needs fees.view');
-    assertStatus(await get('/fee-accounts?limit=20&offset=0'), 403, 'fees.manage without fees.view still blocks fee accounts');
-  } finally {
-    runPermissionFixture('restore-staff-permission', instituteId, adminUserId, 'fees.view');
-  }
-  assertStatus(await get('/fee-reminders'), 200, 'Restored fees.view allows the fee-reminder preview');
-
-  assertStatus(await get('/message-types'), 200, 'admission.view + admission.manage can read message templates');
-  assertStatus(await get('/message-types/trainees'), 200, 'admission.view + admission.manage can read the message recipient directory');
-  try {
-    runPermissionFixture('revoke-staff-permission', instituteId, adminUserId, 'admission.view');
-    const deniedTemplates = await get('/message-types');
-    assertStatus(deniedTemplates, 403, 'admission.manage without admission.view blocks message templates');
-    assertErrorCode(deniedTemplates, 'INSTITUTE_ACCESS_DENIED', 'Message templates need admission.view');
-    const deniedDirectory = await get('/message-types/trainees');
-    assertStatus(deniedDirectory, 403, 'admission.manage without admission.view blocks the message recipient directory');
-    assertErrorCode(deniedDirectory, 'INSTITUTE_ACCESS_DENIED', 'Message recipient directory needs admission.view');
-  } finally {
-    runPermissionFixture('restore-staff-permission', instituteId, adminUserId, 'admission.view');
-  }
-  assertStatus(await get('/message-types'), 200, 'Restored admission.view allows message templates');
-  assertStatus(await get('/message-types/trainees'), 200, 'Restored admission.view allows the message recipient directory');
-}
-
 async function testNoDeleteEndpoints() {
   console.log('\n--- No DELETE Endpoints ---');
   const endpoints = [
@@ -342,7 +307,6 @@ async function testAdminTransactions() {
   const transactions = [
     { path: `/api/institutes/${instituteId}/fee-accounts/1`, method: 'GET', label: 'Fee account read (fees.view)' },
     { path: `/api/institutes/${instituteId}/fee-adjustments`, method: 'POST', body: { fee_account_id: 1, charge_id: 1, adjustment_type: 'DEBIT', amount: '10.00', reason: 'Test' }, label: 'Adjustment request (fees.manage)' },
-    { path: `/api/institutes/${instituteId}/fee-extra-charges`, method: 'POST', body: { fee_account_id: 1, fee_head_id: 1, amount: '10.00', description: 'Test', reason: 'Test' }, label: 'Extra charge request (fees.manage)' },
     { path: `/api/institutes/${instituteId}/fee-waivers`, method: 'POST', body: { fee_account_id: 1, amount: '10.00', reason: 'Test' }, label: 'Waiver request (fees.manage)' },
     { path: `/api/institutes/${instituteId}/fee-refunds`, method: 'POST', body: { fee_account_id: 1, amount: '10.00', refund_method: 'CASH', reason: 'Test' }, label: 'Refund request (fees.manage)' },
     { path: `/api/institutes/${instituteId}/payment-reversals`, method: 'POST', body: { payment_id: 1, reason: 'Test' }, label: 'Reversal request (fees.manage)' },
@@ -391,7 +355,6 @@ async function testPermissionFiltering() {
     { path: `/api/institutes/${instituteId}/fee-structures/1/activate`, body: {}, label: 'fees.approve' },
     { path: `/api/institutes/${instituteId}/fee-accounts/1/remove-not-started-fee`, body: { reason: 'x' }, label: 'fees.approve (leaver fee)' },
     { path: `/api/institutes/${instituteId}/fee-adjustments/1/decision`, body: { decision: 'APPROVED' }, label: 'fees.approve (requested leaver fee)' },
-    { path: `/api/institutes/${instituteId}/fee-extra-charges/1/decision`, body: { decision: 'APPROVED' }, label: 'fees.approve (extra charge)' },
     { path: `/api/institutes/${instituteId}/memberships`, body: { email: 'forged@test.local', username: 'forged_admin', temporary_password: 'Pass123456!', permissions: ['institute.view'] }, label: 'users.manage' },
   ];
   for (const action of forbiddenActions) {
@@ -434,7 +397,6 @@ async function run() {
     await testAdminForbiddenEndpoints();
     await testPrincipalGrantEscalation();
     await testRevokedPermission();
-    await testManageOnlyCannotReadProtectedDirectories();
     await testCrossInstituteIsolation();
     await testNoDeleteEndpoints();
     await testAdminTransactions();

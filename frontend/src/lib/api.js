@@ -24,7 +24,7 @@ export function clearStepUpToken() {
   stepUpToken = undefined
 }
 
-async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSignal, skipStepUp = false, stepUpRetry = false, stepUpReason = '', ...options } = {}) {
+async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSignal, skipStepUp = false, stepUpRetry = false, ...options } = {}) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   const signal = callerSignal ? AbortSignal.any([callerSignal, controller.signal]) : controller.signal
@@ -68,7 +68,7 @@ async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSig
       // short-lived step-up token, and retry the same request once with that token.
       if (error.code === 'STEP_UP_REQUIRED' && !skipStepUp && !stepUpRetry) {
         stepUpToken = undefined
-        const token = await obtainStepUpToken(stepUpReason || inferStepUpReason(path))
+        const token = await obtainStepUpToken()
         return request(path, {
           timeoutMs,
           signal: callerSignal,
@@ -89,23 +89,14 @@ async function request(path, { timeoutMs = DEFAULT_TIMEOUT_MS, signal: callerSig
   }
 }
 
-// Infer a clear, contextual prompt for known privileged endpoints when the caller did not specify one.
-function inferStepUpReason(path) {
-  if (/\/aadhaar\b/i.test(path)) return 'Confirm your password to view the full Aadhaar number.'
-  if (/\/bank-account\b/i.test(path)) return 'Confirm your password to view the full bank account number.'
-  if (/\/principal-invitations\b/i.test(path)) return 'Confirm your password to invite or replace a Principal.'
-  if (/\/memberships\b/i.test(path)) return 'Confirm your password to manage institute user access.'
-  return ''
-}
-
 // Requests that need the confirmation at the same time share one password dialog.
-function obtainStepUpToken(reason = '') {
-  stepUpPromise ??= askStepUpToken(reason).finally(() => { stepUpPromise = undefined })
+function obtainStepUpToken() {
+  stepUpPromise ??= askStepUpToken().finally(() => { stepUpPromise = undefined })
   return stepUpPromise
 }
 
-async function askStepUpToken(reason = '') {
-  const password = stepUpHandler ? await stepUpHandler({ reason }) : null
+async function askStepUpToken() {
+  const password = stepUpHandler ? await stepUpHandler() : null
   if (typeof password !== 'string' || password === '') {
     const error = new Error('Password confirmation is required for this action.')
     error.code = 'STEP_UP_REQUIRED'

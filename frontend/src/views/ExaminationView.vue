@@ -1,25 +1,15 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { can, session } from '../lib/session'
 import { formatIst, isoDate, pickerDate, rupee } from '../lib/datetime'
 import { missingPermission } from '../lib/permissions'
 import { focusLostToError } from '../lib/focus'
-import { codeLabel, statusSeverity } from '../lib/labels'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const manageReason = computed(() => can('examination.manage') ? undefined : missingPermission('examination.manage'))
 const activeTab = ref('attempts')
-// A phone cannot show all ten register columns: keep the trainee, paper, result and action together so each paper row is distinct.
-const compact = ref(false)
-let compactQuery
-function syncCompact(event) { compact.value = event.matches }
-onMounted(() => {
-  compactQuery = window.matchMedia('(max-width: 767px)')
-  syncCompact(compactQuery)
-  compactQuery.addEventListener('change', syncCompact)
-})
 // Trainees offered in the form's picker: the first matches of what is typed, searched on the server.
 const enrollments = ref([])
 const enrollmentsLoading = ref(false)
@@ -45,10 +35,6 @@ const dialogMode = ref('attempt')
 const draftEditing = ref(false)
 const correctionDialogVisible = ref(false)
 const correctionSaving = ref(false)
-// The exam row whose correction details are loading; the row button stays busy and ignores repeat clicks.
-const correctionOpeningId = ref(null)
-// The field named by the dialog's last client-side error, so its control is marked invalid and described by the message.
-const invalidFieldId = ref('')
 const resultReadOnly = ref(false)
 const correctionHistory = ref([])
 const correctionSubjects = ref([])
@@ -221,7 +207,7 @@ function searchRegister() {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => loadRegister(), 300)
 }
-onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(pickerTimer); compactQuery?.removeEventListener('change', syncCompact) })
+onBeforeUnmount(() => { clearTimeout(searchTimer); clearTimeout(pickerTimer) })
 watch(() => session.activeInstitute?.id, () => {
   enrollments.value = []
   enrollmentCounts.value = null
@@ -296,7 +282,6 @@ function openAttempt() {
   examHistory.value = { enrollmentId: null, attempts: [], subjects: [] }
   dialogMode.value = 'attempt'
   error.value = ''
-  invalidFieldId.value = ''
   resetPicker()
   dialogVisible.value = true
 }
@@ -305,15 +290,11 @@ function openCertificate() {
   dialogMode.value = 'certificate'
   draftEditing.value = false
   error.value = ''
-  invalidFieldId.value = ''
   resetPicker()
   dialogVisible.value = true
 }
 async function openCorrection(row) {
-  if (correctionOpeningId.value !== null) return
-  correctionOpeningId.value = row.id
   error.value = ''
-  invalidFieldId.value = ''
   try {
     const data = await apiGet(`${base.value}/enrollments/${row.enrollment_id}/exams`)
     const attempt = (data.attempts || []).find(item => Number(item.id) === Number(row.id))
@@ -332,9 +313,6 @@ async function openCorrection(row) {
     correctionDialogVisible.value = true
   } catch (cause) {
     error.value = cause.message
-  } finally {
-    correctionOpeningId.value = null
-    focusLostToError()
   }
 }
 function snapshotText(value) {
@@ -343,17 +321,12 @@ function snapshotText(value) {
 }
 async function submitCorrection() {
   if (resultReadOnly.value) return
-  invalidFieldId.value = ''
   if (!correctionForm.reason.trim()) {
     error.value = 'Enter the reason for correcting this result.'
-    invalidFieldId.value = 'correction-reason'
-    await focusDialogError()
     return
   }
   if (!correctionForm.result_declared_on) {
     error.value = 'Add the result declaration date.'
-    invalidFieldId.value = 'correction-date'
-    await focusDialogError()
     return
   }
   error.value = ''
@@ -372,12 +345,6 @@ async function submitCorrection() {
     await loadAll()
   } catch (cause) {
     error.value = cause.message
-    const fieldIds = {
-      result_status: 'correction-status', maximum_marks: 'correction-maximum', marks_obtained: 'correction-marks',
-      result_declared_on: 'correction-date', reason: 'correction-reason',
-    }
-    invalidFieldId.value = fieldIds[Object.keys(cause.validationErrors || {}).find(name => fieldIds[name])] || ''
-    if (invalidFieldId.value) await focusDialogError()
   } finally {
     correctionSaving.value = false
     focusLostToError()
@@ -393,7 +360,6 @@ function openIssue(certificate) {
   Object.assign(form, { enrollment_id: certificate.enrollment_id, certificate_number: certificate.draft_certificate_number || '', issued_on: certificate.draft_issued_on || '', remarks: certificate.remarks || '' })
   dialogMode.value = 'issue'
   error.value = ''
-  invalidFieldId.value = ''
   resetPicker(certificate)
   dialogVisible.value = true
 }
@@ -408,7 +374,6 @@ async function openIssued(certificate) {
   }
   Object.assign(form, { enrollment_id: certificate.enrollment_id, certificate_number: certificate.certificate_number || '', issued_on: certificate.issued_on || '', remarks: certificate.remarks || '', reason: '' })
   dialogMode.value = 'issued'
-  invalidFieldId.value = ''
   resetPicker(certificate)
   dialogVisible.value = true
 }
@@ -427,64 +392,37 @@ function certificateDetails(values) {
   return [values.certificate_number, issuedOn, values.remarks].filter(Boolean).join(' · ')
 }
 
-// [the control id to mark invalid, the message for the dialog's error alert]
-function attemptProblem() {
-  if (!form.enrollment_id) return ['exam-enrollment', 'Choose an enrollment.']
-  if (!form.exam_date) return ['exam-date', 'Enter the AITT exam date.']
-  if (!form.subjects.length) return ['', 'Choose a subject for every row.']
-  const emptySubject = form.subjects.findIndex(item => !item.subject_name.trim())
-  if (emptySubject >= 0) return [`subject-${emptySubject}`, 'Choose a subject for every row.']
-  if (form.attendance_percentage != null && (Number(form.attendance_percentage) < 0 || Number(form.attendance_percentage) > 100)) return ['exam-attendance', 'Attendance must be between 0 and 100%.']
-  for (let index = 0; index < form.subjects.length; index++) {
-    const subject = form.subjects[index]
-    if (subject.maximum_marks != null && Number(subject.maximum_marks) < 0) return [`max-${index}`, 'Maximum marks cannot be negative.']
-    if (subject.marks_obtained != null && Number(subject.marks_obtained) < 0) return [`marks-${index}`, 'Obtained marks cannot be negative.']
-    if (subject.maximum_marks != null && subject.result_status !== 'ABSENT' && subject.marks_obtained != null && Number(subject.marks_obtained) > Number(subject.maximum_marks)) return [`marks-${index}`, 'Obtained marks cannot exceed maximum marks.']
+function validateAttempt() {
+  if (!form.enrollment_id) return 'Choose an enrollment.'
+  if (!form.exam_date) return 'Enter the AITT exam date.'
+  if (!form.subjects.length || form.subjects.some(item => !item.subject_name.trim())) return 'Choose a subject for every row.'
+  if (form.attendance_percentage != null && (Number(form.attendance_percentage) < 0 || Number(form.attendance_percentage) > 100)) return 'Attendance must be between 0 and 100%.'
+  for (const subject of form.subjects) {
+    if (subject.maximum_marks != null && Number(subject.maximum_marks) < 0) return 'Maximum marks cannot be negative.'
+    if (subject.marks_obtained != null && Number(subject.marks_obtained) < 0) return 'Obtained marks cannot be negative.'
+    if (subject.maximum_marks != null && subject.result_status !== 'ABSENT' && subject.marks_obtained != null && Number(subject.marks_obtained) > Number(subject.maximum_marks)) return 'Obtained marks cannot exceed maximum marks.'
   }
-  const missingResult = form.subjects.findIndex(item => !item.result_status)
-  if (missingResult >= 0) return [`result-${missingResult}`, 'Choose the declared result (PASS, FAIL or ABSENT) for every subject.']
-  if (!form.result_declared_on) return ['result-date', 'Add the result declaration date.']
-  return ['', '']
-}
-// Which dialog's error message describes a field in the form that is currently open.
-const dialogErrorId = computed(() => error.value
-  ? (correctionDialogVisible.value ? 'exam-correction-error' : (dialogVisible.value ? 'exam-dialog-error' : ''))
-  : '')
-const invalid = id => invalidFieldId.value === id || undefined
-const errorFor = id => invalidFieldId.value === id && dialogErrorId.value ? dialogErrorId.value : undefined
-async function focusDialogError() {
-  await nextTick()
-  const message = document.getElementById(dialogErrorId.value)
-  if (!message) return
-  message.focus({ preventScroll: true })
-  message.scrollIntoView({ block: 'center' })
+  if (!aggregateResult.value) return 'Choose the declared result (PASS, FAIL or ABSENT) for every subject.'
+  if (!form.result_declared_on) return 'Add the result declaration date.'
+  return ''
 }
 async function submit() {
   error.value = ''
-  invalidFieldId.value = ''
   if (!base.value || issuedReadOnly.value) return
   if (dialogMode.value === 'attempt') {
-    const [field, message] = attemptProblem()
-    error.value = message
-    invalidFieldId.value = field
-    if (error.value) { await focusDialogError(); return }
+    error.value = validateAttempt()
+    if (error.value) return
   }
   if (dialogMode.value !== 'attempt' && !form.enrollment_id) {
     error.value = 'Choose an enrollment.'
-    invalidFieldId.value = 'certificate-enrollment'
-    await focusDialogError()
     return
   }
   if (officialDetails.value && (!form.certificate_number.trim() || !form.issued_on)) {
     error.value = 'Enter the certificate number and issue date.'
-    invalidFieldId.value = !form.certificate_number.trim() ? 'certificate-number' : 'issued-on'
-    await focusDialogError()
     return
   }
   if (dialogMode.value === 'issued' && !form.reason.trim()) {
     error.value = 'Enter the reason for the correction.'
-    invalidFieldId.value = 'certificate-reason'
-    await focusDialogError()
     return
   }
   saving.value = true
@@ -528,15 +466,6 @@ async function submit() {
     await loadAll()
   } catch (cause) {
     error.value = cause.message
-    // A server-side field error (for example marks below the pass threshold) names its control too.
-    const fieldIds = {
-      enrollment_id: dialogMode.value === 'attempt' ? 'exam-enrollment' : 'certificate-enrollment',
-      course_year: 'course-year', exam_date: 'exam-date', attendance_percentage: 'exam-attendance',
-      attendance_relaxation_reason: 'exam-relaxation', result_declared_on: 'result-date',
-      certificate_number: 'certificate-number', issued_on: 'issued-on', reason: 'certificate-reason',
-    }
-    invalidFieldId.value = fieldIds[Object.keys(cause.validationErrors || {}).find(name => fieldIds[name])] || ''
-    if (invalidFieldId.value) await focusDialogError()
   } finally {
     saving.value = false
     focusLostToError()
@@ -560,7 +489,6 @@ async function submit() {
       </div>
     </div>
 
-    <p class="visually-hidden" role="status" aria-live="polite">{{ correctionOpeningId !== null ? 'Opening result correction…' : '' }}</p>
     <Message v-if="base && enrollmentCounts && !registerError && !enrollmentCounts.confirmed" severity="info" :closable="false" role="status">
       <template v-if="enrollmentCounts.provisional">
         No confirmed trainees yet. Record SIDH verification and the PRN on the admission to confirm its provisional enrollment before recording exam results or certificates.
@@ -588,47 +516,25 @@ async function submit() {
     <Card v-else-if="activeTab === 'attempts'">
       <template #title>
         <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
-          <h2 class="m-0 text-xl font-medium">Attempt and paper results</h2>
+          <span>Attempt and paper results</span>
           <InputText v-model="search" name="search" type="search" class="w-full md:w-20rem" aria-label="Search exam attempts" @input="searchRegister" placeholder="Search trainee, subject or result" />
         </div>
       </template>
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">The overall result is worked out from the subject results.</p>
-        <DataTable class="attempts-table" :value="attempts" :loading="loading" lazy :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
-          <Column v-if="compact" header="Trainee & attempt">
+        <DataTable :value="attempts" :loading="loading" lazy :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
+          <Column field="application_number" header="Application Number" />
+          <Column field="full_name" header="Trainee" />
+          <Column field="course_year" header="Course year" />
+          <Column field="attempt_number" header="Attempt" />
+          <Column field="attempt_type" header="Type" />
+          <Column field="subject_name" header="Subject" />
+          <Column field="subject_result" header="Subject result" />
+          <Column field="result_status" header="Overall result" />
+          <Column field="result_declared_on" header="Declared on" />
+          <Column v-if="can('examination.manage')" header="Actions" frozen align-frozen="right">
             <template #body="{ data }">
-              <div class="font-semibold">{{ data.full_name }}</div>
-              <div class="text-color-secondary text-xs white-space-nowrap">{{ data.application_number }}</div>
-              <div class="text-color-secondary text-xs white-space-nowrap">Year {{ data.course_year }} · Attempt {{ data.attempt_number }}</div>
-              <div class="text-color-secondary text-xs white-space-nowrap">{{ codeLabel(data.attempt_type) }} · {{ formatIst(data.result_declared_on) }}</div>
-            </template>
-          </Column>
-          <Column v-if="compact" header="Paper & result">
-            <template #body="{ data }">
-              <div>{{ data.subject_name }}</div>
-              <div class="flex flex-wrap gap-1 mt-1">
-                <Tag :value="codeLabel(data.subject_result)" :severity="statusSeverity(data.subject_result)" />
-                <Tag v-if="data.result_status !== data.subject_result" :value="`Overall ${codeLabel(data.result_status)}`" :severity="statusSeverity(data.result_status)" />
-              </div>
-            </template>
-          </Column>
-          <Column v-if="compact && can('examination.correct')" header="Actions">
-            <template #body="{ data }">
-              <Button v-if="can('examination.correct') && data.subject_result_id" :label="correctionLocked(data) ? 'View' : 'Correct'" :aria-label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" :loading="correctionOpeningId === data.id" :disabled="correctionOpeningId !== null" :aria-busy="correctionOpeningId === data.id ? 'true' : undefined" @click="openCorrection(data)" />
-            </template>
-          </Column>
-          <Column v-if="!compact" field="application_number" header="Application Number" />
-          <Column v-if="!compact" field="full_name" header="Trainee" />
-          <Column v-if="!compact" field="course_year" header="Course year" />
-          <Column v-if="!compact" field="attempt_number" header="Attempt" />
-          <Column v-if="!compact" field="attempt_type" header="Type" />
-          <Column v-if="!compact" field="subject_name" header="Subject" />
-          <Column v-if="!compact" field="subject_result" header="Subject result" />
-          <Column v-if="!compact" field="result_status" header="Overall result" />
-          <Column v-if="!compact" field="result_declared_on" header="Declared on" />
-          <Column v-if="!compact && can('examination.correct')" header="Actions" frozen align-frozen="right">
-            <template #body="{ data }">
-              <Button v-if="can('examination.correct') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" :loading="correctionOpeningId === data.id" :disabled="correctionOpeningId !== null" :aria-busy="correctionOpeningId === data.id ? 'true' : undefined" @click="openCorrection(data)" />
+              <Button v-if="can('examination.manage') && data.subject_result_id" :label="correctionLocked(data) ? 'View result' : 'Correct result'" :icon="correctionLocked(data) ? 'pi pi-eye' : 'pi pi-pencil'" size="small" severity="secondary" @click="openCorrection(data)" />
             </template>
           </Column>
           <template #empty>
@@ -645,7 +551,7 @@ async function submit() {
     <Card v-else>
       <template #title>
         <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
-          <h2 class="m-0 text-xl font-medium">Certificate register</h2>
+          <span>Certificate register</span>
           <InputText v-model="search" name="search" type="search" class="w-full md:w-20rem" aria-label="Search certificates" @input="searchRegister" placeholder="Search trainee or NTC number" />
         </div>
       </template>
@@ -689,28 +595,28 @@ async function submit() {
       <form id="exam-form" class="flex flex-column gap-3" novalidate @submit.prevent="submit" @focusin.capture="markBaseline" @pointerdown.capture="markBaseline" @keydown.capture="markBaseline" @keydown.esc.capture="escapeDialog(requestClose)">
         <div v-if="dialogMode === 'attempt'" class="grid">
           <div class="col-12 flex flex-column gap-2">
-            <label for="exam-enrollment">Active enrollment <span class="text-red-700">*</span></label>
-            <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="enrollments" option-label="label" option-value="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus filter-placeholder="Name, application number, mobile or PRN" :empty-filter-message="noEnrollment" reset-filter-on-hide @before-show="searchEnrollments()" @filter="event => searchEnrollmentsSoon(event.value)" placeholder="Choose a trainee" :empty-message="noEnrollment" :invalid="Boolean(invalid('exam-enrollment'))" :pt="{ label: { 'aria-describedby': errorFor('exam-enrollment'), 'aria-invalid': invalid('exam-enrollment') } }" />
+            <label for="exam-enrollment">Active enrollment <span class="text-red-500">*</span></label>
+            <Select input-id="exam-enrollment" aria-label="Active enrollment" v-model="form.enrollment_id" :options="enrollments" option-label="label" option-value="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus filter-placeholder="Name, application number, mobile or PRN" :empty-filter-message="noEnrollment" reset-filter-on-hide @before-show="searchEnrollments()" @filter="event => searchEnrollmentsSoon(event.value)" placeholder="Choose a trainee" :empty-message="noEnrollment" />
             <small class="text-color-secondary">{{ supplementaryPapers.length ? `Supplementary attempt: only the papers still failed or absent are listed (${supplementaryPapers.join(', ')}).` : 'Supplementary attempts are accepted only for previously failed or absent papers.' }}</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="course-year">Course year</label>
-            <Select input-id="course-year" aria-label="Course year" v-model="form.course_year" :options="courseYearOptions.map(year => ({ label: `Year ${year}`, value: year }))" option-label="label" option-value="value" :invalid="Boolean(invalid('course-year'))" :pt="{ label: { 'aria-describedby': errorFor('course-year'), 'aria-invalid': invalid('course-year') } }" />
+            <Select input-id="course-year" aria-label="Course year" v-model="form.course_year" :options="courseYearOptions.map(year => ({ label: `Year ${year}`, value: year }))" option-label="label" option-value="value" />
             <small v-if="firstYearPending" class="text-orange-700" role="status">Year 1 has no pass result here. The course cannot be completed until both years are passed.</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
-            <label for="exam-date">AITT exam date <span class="text-red-700">*</span></label>
-            <DatePicker input-id="exam-date" :model-value="pickerDate(form.exam_date)" @update:model-value="value => form.exam_date = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon required :invalid="Boolean(invalid('exam-date'))" :pt="{ pcInputText: { root: { 'aria-describedby': errorFor('exam-date'), 'aria-invalid': invalid('exam-date') } } }" />
+            <label for="exam-date">AITT exam date <span class="text-red-500">*</span></label>
+            <DatePicker input-id="exam-date" :model-value="pickerDate(form.exam_date)" @update:model-value="value => form.exam_date = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon required />
             <small class="text-color-secondary">Not before the admission date; after the Course Year training end date; a supplementary exam after the previous result.</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="exam-attendance">Attendance (%)</label>
-            <InputNumber fluid input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2" :invalid="Boolean(invalid('exam-attendance'))" :pt="{ pcInputText: { root: { 'aria-describedby': errorFor('exam-attendance'), 'aria-invalid': invalid('exam-attendance') } } }" />
+            <InputNumber fluid input-id="exam-attendance" v-model="form.attendance_percentage" :min="0" :max="100" :max-fraction-digits="2" />
             <small class="text-color-secondary">Required for regular trainees' main attempt; AITT needs at least 80%.</small>
           </div>
           <div v-if="isPrincipal && form.attendance_percentage != null && form.attendance_percentage < 80" class="col-12 md:col-6 flex flex-column gap-2">
             <label for="exam-relaxation">Principal's attendance relaxation</label>
-            <InputText id="exam-relaxation" v-model="form.attendance_relaxation_reason" :aria-describedby="errorFor('exam-relaxation')" :aria-invalid="invalid('exam-relaxation')" />
+            <InputText id="exam-relaxation" v-model="form.attendance_relaxation_reason" />
             <small class="text-color-secondary">Only the Principal can record this (MSDE order dated 05.07.2017).</small>
             <small v-if="form.attendance_percentage < 50" class="text-orange-700" role="status">Below 50%, DGT does not take a trainee even in the supplementary exam (order dated 02.12.2026). Check the result on SIDH first.</small>
           </div>
@@ -720,7 +626,7 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="result-date">Result declaration date</label>
-            <DatePicker input-id="result-date" :model-value="pickerDate(form.result_declared_on)" @update:model-value="value => form.result_declared_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon required :invalid="Boolean(invalid('result-date'))" :pt="{ pcInputText: { root: { 'aria-describedby': errorFor('result-date'), 'aria-invalid': invalid('result-date') } } }" />
+            <DatePicker input-id="result-date" :model-value="pickerDate(form.result_declared_on)" @update:model-value="value => form.result_declared_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon required />
             <small class="text-color-secondary">Record only declared AITT results.</small>
           </div>
           <div class="col-12 flex flex-column gap-2">
@@ -737,19 +643,19 @@ async function submit() {
           <div v-for="(subject, index) in form.subjects" :key="index" class="grid align-items-end surface-50 border-round p-3">
             <div class="col-12 md:col-4 flex flex-column gap-2">
               <label :for="`subject-${index}`">Subject / paper</label>
-              <Select :input-id="`subject-${index}`" aria-label="Subject / paper" v-model="subject.subject_name" :options="ctsSubjects" placeholder="Choose subject" :invalid="Boolean(invalid(`subject-${index}`))" :pt="{ label: { 'aria-describedby': errorFor(`subject-${index}`), 'aria-invalid': invalid(`subject-${index}`) } }" />
+              <Select :input-id="`subject-${index}`" aria-label="Subject / paper" v-model="subject.subject_name" :options="ctsSubjects" placeholder="Choose subject" />
             </div>
             <div class="col-12 md:col-2 flex flex-column gap-2">
               <label :for="`max-${index}`">Maximum marks</label>
-              <InputNumber fluid :input-id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2" :invalid="Boolean(invalid(`max-${index}`))" :pt="{ pcInputText: { root: { 'aria-describedby': errorFor(`max-${index}`), 'aria-invalid': invalid(`max-${index}`) } } }" />
+              <InputNumber fluid :input-id="`max-${index}`" v-model="subject.maximum_marks" :min="0" :max-fraction-digits="2" />
             </div>
             <div class="col-12 md:col-2 flex flex-column gap-2">
               <label :for="`marks-${index}`">Marks obtained</label>
-              <InputNumber fluid :input-id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status === 'ABSENT'" :invalid="Boolean(invalid(`marks-${index}`))" :pt="{ pcInputText: { root: { 'aria-describedby': errorFor(`marks-${index}`), 'aria-invalid': invalid(`marks-${index}`) } } }" />
+              <InputNumber fluid :input-id="`marks-${index}`" v-model="subject.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="subject.result_status === 'ABSENT'" />
             </div>
             <div class="col-12 md:col-3 flex flex-column gap-2">
               <label :for="`result-${index}`">Result</label>
-              <Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="['PASS','FAIL','ABSENT']" placeholder="Declared result" :invalid="Boolean(invalid(`result-${index}`))" :pt="{ label: { 'aria-describedby': errorFor(`result-${index}`), 'aria-invalid': invalid(`result-${index}`) } }" />
+              <Select :input-id="`result-${index}`" aria-label="Result" v-model="subject.result_status" :options="['PASS','FAIL','ABSENT']" placeholder="Declared result" />
             </div>
             <div class="col-12 md:col-1 flex">
               <Button v-if="form.subjects.length > 1" icon="pi pi-trash" severity="danger" text type="button" :aria-label="`Remove subject ${index + 1}`" @click="form.subjects.splice(index, 1)" />
@@ -759,26 +665,26 @@ async function submit() {
 
         <div v-else class="grid">
           <div class="col-12 flex flex-column gap-2">
-            <label for="certificate-enrollment">Enrollment <span class="text-red-700">*</span></label>
-            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="enrollments" option-label="label" option-value="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus filter-placeholder="Name, application number, mobile or PRN" :empty-filter-message="noEnrollment" reset-filter-on-hide @before-show="searchEnrollments()" @filter="event => searchEnrollmentsSoon(event.value)" placeholder="Choose a trainee" :empty-message="noEnrollment" :invalid="Boolean(invalid('certificate-enrollment'))" :pt="{ label: { 'aria-describedby': errorFor('certificate-enrollment'), 'aria-invalid': invalid('certificate-enrollment') } }" />
+            <label for="certificate-enrollment">Enrollment <span class="text-red-500">*</span></label>
+            <Select input-id="certificate-enrollment" aria-label="Enrollment" :disabled="officialDetails" v-model="form.enrollment_id" :options="enrollments" option-label="label" option-value="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus filter-placeholder="Name, application number, mobile or PRN" :empty-filter-message="noEnrollment" reset-filter-on-hide @before-show="searchEnrollments()" @filter="event => searchEnrollmentsSoon(event.value)" placeholder="Choose a trainee" :empty-message="noEnrollment" />
             <small v-if="feeDue && dialogMode !== 'issued'" class="text-orange-700" role="status">{{ feeDue }}</small>
             <small v-if="dialogMode === 'issue'" class="text-color-secondary">DGT gives the marksheet and certificate only after the trainee's OJT / project work marks are entered on SIDH.</small>
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
-            <label for="certificate-number">Certificate number <span v-if="officialDetails" class="text-red-700">*</span></label>
-            <InputText id="certificate-number" v-model="form.certificate_number" maxlength="100" :readonly="issuedReadOnly" :required="officialDetails" :invalid="Boolean(invalid('certificate-number'))" :aria-describedby="errorFor('certificate-number')" :aria-invalid="invalid('certificate-number')" />
+            <label for="certificate-number">Certificate number <span v-if="officialDetails" class="text-red-500">*</span></label>
+            <InputText id="certificate-number" v-model="form.certificate_number" maxlength="100" :readonly="issuedReadOnly" :required="officialDetails" />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
-            <label for="issued-on">Issue date <span v-if="officialDetails" class="text-red-700">*</span></label>
-            <DatePicker input-id="issued-on" :model-value="pickerDate(form.issued_on)" @update:model-value="value => form.issued_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon :max-date="new Date()" :disabled="issuedReadOnly" :required="officialDetails" :invalid="Boolean(invalid('issued-on'))" :pt="{ pcInputText: { root: { 'aria-describedby': errorFor('issued-on'), 'aria-invalid': invalid('issued-on') } } }" />
+            <label for="issued-on">Issue date <span v-if="officialDetails" class="text-red-500">*</span></label>
+            <DatePicker input-id="issued-on" :model-value="pickerDate(form.issued_on)" @update:model-value="value => form.issued_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon :max-date="new Date()" :disabled="issuedReadOnly" :required="officialDetails" />
           </div>
           <div class="col-12 flex flex-column gap-2">
             <label for="certificate-remarks">Remarks</label>
             <Textarea id="certificate-remarks" v-model="form.remarks" rows="2" auto-resize maxlength="500" :readonly="issuedReadOnly" />
           </div>
           <div v-if="dialogMode === 'issued' && !issuedReadOnly" class="col-12 flex flex-column gap-2">
-            <label for="certificate-reason">Correction reason <span class="text-red-700">*</span></label>
-            <Textarea id="certificate-reason" v-model="form.reason" rows="2" auto-resize maxlength="500" required :invalid="Boolean(invalid('certificate-reason'))" :aria-describedby="errorFor('certificate-reason')" :aria-invalid="invalid('certificate-reason')" />
+            <label for="certificate-reason">Correction reason <span class="text-red-500">*</span></label>
+            <Textarea id="certificate-reason" v-model="form.reason" rows="2" auto-resize maxlength="500" required />
           </div>
         </div>
 
@@ -792,7 +698,7 @@ async function submit() {
           <p v-if="!certificateHistory.length" class="m-0 text-color-secondary text-sm">No corrections recorded for this certificate.</p>
         </div>
 
-        <Message v-if="error && dialogVisible" id="exam-dialog-error" tabindex="-1" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
+        <Message v-if="error && dialogVisible" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
       </form>
       <template #footer>
         <Button :label="issuedReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="requestClose" />
@@ -810,15 +716,15 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-status">Subject result</label>
-            <Select :disabled="resultReadOnly" input-id="correction-status" aria-label="Subject result" v-model="correctionForm.result_status" :options="['PASS','FAIL','ABSENT']" :invalid="Boolean(invalid('correction-status'))" :pt="{ label: { 'aria-describedby': errorFor('correction-status'), 'aria-invalid': invalid('correction-status') } }" />
+            <Select :disabled="resultReadOnly" input-id="correction-status" aria-label="Subject result" v-model="correctionForm.result_status" :options="['PASS','FAIL','ABSENT']" />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-maximum">Maximum marks</label>
-            <InputNumber fluid input-id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2" :invalid="Boolean(invalid('correction-maximum'))" :pt="{ pcInputText: { root: { 'aria-describedby': errorFor('correction-maximum'), 'aria-invalid': invalid('correction-maximum') } } }" />
+            <InputNumber fluid input-id="correction-maximum" v-model="correctionForm.maximum_marks" :min="0" :max-fraction-digits="2" />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-marks">Marks obtained</label>
-            <InputNumber fluid input-id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status === 'ABSENT'" :invalid="Boolean(invalid('correction-marks'))" :pt="{ pcInputText: { root: { 'aria-describedby': errorFor('correction-marks'), 'aria-invalid': invalid('correction-marks') } } }" />
+            <InputNumber fluid input-id="correction-marks" v-model="correctionForm.marks_obtained" :min="0" :max-fraction-digits="2" :disabled="correctionForm.result_status === 'ABSENT'" />
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-overall">Overall result</label>
@@ -826,11 +732,11 @@ async function submit() {
           </div>
           <div class="col-12 md:col-6 flex flex-column gap-2">
             <label for="correction-date">Result declaration date</label>
-            <DatePicker input-id="correction-date" :model-value="pickerDate(correctionForm.result_declared_on)" @update:model-value="value => correctionForm.result_declared_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon :invalid="Boolean(invalid('correction-date'))" :pt="{ pcInputText: { root: { 'aria-describedby': errorFor('correction-date'), 'aria-invalid': invalid('correction-date') } } }" />
+            <DatePicker input-id="correction-date" :model-value="pickerDate(correctionForm.result_declared_on)" @update:model-value="value => correctionForm.result_declared_on = isoDate(value)" date-format="dd/mm/yy" placeholder="DD/MM/YYYY" show-icon />
           </div>
           <div v-if="!resultReadOnly" class="col-12 flex flex-column gap-2">
-            <label for="correction-reason">Correction reason <span class="text-red-700">*</span></label>
-            <Textarea id="correction-reason" v-model="correctionForm.reason" rows="3" auto-resize maxlength="500" required :invalid="Boolean(invalid('correction-reason'))" :aria-describedby="errorFor('correction-reason')" :aria-invalid="invalid('correction-reason')" />
+            <label for="correction-reason">Correction reason <span class="text-red-500">*</span></label>
+            <Textarea id="correction-reason" v-model="correctionForm.reason" rows="3" auto-resize maxlength="500" required />
           </div>
         </fieldset>
 
@@ -844,7 +750,7 @@ async function submit() {
           <p v-if="!correctionHistory.length" class="m-0 text-color-secondary text-sm">No corrections recorded for this attempt.</p>
         </div>
 
-        <Message v-if="error" id="exam-correction-error" tabindex="-1" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
+        <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
       </form>
       <template #footer>
         <Button :label="resultReadOnly ? 'Close' : 'Cancel'" severity="secondary" type="button" @click="requestClose" />
@@ -861,16 +767,3 @@ async function submit() {
     </Dialog>
   </div>
 </template>
-
-<style scoped>
-/* On phones the compact register has three columns, so its cells use tighter padding to stay on screen. */
-@media (max-width: 767px) {
-  .attempts-table :deep(.p-datatable-thead th),
-  .attempts-table :deep(.p-datatable-tbody td) {
-    padding: 0.5rem 0.35rem;
-  }
-  .attempts-table :deep(.p-datatable-tbody td .p-button) {
-    padding: 0.4rem 0.5rem;
-  }
-}
-</style>

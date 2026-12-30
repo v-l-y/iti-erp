@@ -43,7 +43,6 @@ final class MessageTypeApi extends ApiModule
 
     private function types(array $session, int $instituteId): never
     {
-        $this->authorizeInstitute($session, $instituteId, 'admission.view');
         $this->authorizeInstitute($session, $instituteId, 'admission.manage');
         $this->respond($instituteId);
     }
@@ -57,8 +56,6 @@ final class MessageTypeApi extends ApiModule
 
     private function trainees(array $session, int $instituteId): never
     {
-        // This directory exposes trainee names and contact details, so operation authority alone is not enough.
-        $this->authorizeInstitute($session, $instituteId, 'admission.view');
         $this->authorizeInstitute($session, $instituteId, 'admission.manage');
         ApiResponse::json(['data' => $this->current($instituteId)]);
     }

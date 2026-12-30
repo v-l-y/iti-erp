@@ -4,10 +4,6 @@
 
 The ERP tracks the institute's **Bihar DET / SIDH** portal work. It does not upload to, log in to, or automate the State or central portal. Portal actions are performed by institute staff outside the ERP; the ERP records the observed state and official references so the local register matches the portal.
 
-## Trusted pull sync (CLI)
-
-`php backend/bin/sidh-sync.php` is a trusted server-shell tool that can pull observed portal statuses from the SIDH API configured with `SIDH_API_*` (see `backend/.env.example`). It is a read/status sync only: it never uploads an admission, logs in to the portal or generates SRN/PRN values. Use `--test` to check the connection, `--dry-run` to preview without writing sync-log, audit or portal-history rows, `--srn=<SRN>` for one admission, or `--institute-id=<id>` when `SIDH_API_INSTITUTE_CODE` is not set. Every non-dry run writes `sidh_sync_log`, and pulled records pass the same `DETAILS_PENDING` and transition gates as the manual portal endpoint. There is no HTTP API route for sync.
-
 ## Portal status
 
 `admissions.portal_status` has four values:
@@ -27,7 +23,7 @@ The local `admission_status` (`PENDING`, `CORRECTION_REQUIRED`, `APPROVED`, `REJ
 - **PRN** is recorded only with `SIDH_VERIFIED` (`PRN_REQUIRED`) and is locked once recorded (`OFFICIAL_PRN_LOCKED`, `PRN_CONFLICT`).
 - Neither SIDH verification nor a PRN is a prerequisite for internal admission approval. Approval creates a provisional enrollment and occupies a seat locally; official DET/SIDH progress is recorded separately.
 - Exam results require a recorded PRN (`PRN_REQUIRED`), because only PRN holders sit the NCVET/DGT exam.
-- Portal transitions are restricted: only an institute-approved record can advance; `DET_UPLOADED` with SRN must precede first-time `SIDH_VERIFIED` with PRN; a verified admission cannot be moved back. After an official `SENT_BACK`, the current policy also accepts a direct `SIDH_VERIFIED` observation; whether DET re-upload is required is the open DET/SIDH process decision #14 in `OPEN_DECISIONS.md`. `SENT_BACK` needs its `DET`/`SIDH` source (`RETURN_STAGE_REQUIRED`) and leaves the enrollment provisional. Records with a PRN or a DET-uploaded/verified state are protected from local edits (`INVALID_PORTAL_TRANSITION`, `OFFICIAL_ADMISSION_LOCKED`). An approved admission may still be edited locally while its portal state is `NOT_TRACKED` and no PRN exists (before the first DET upload); it stays `APPROVED` and the edit is audited as `ADMISSION_UPDATED_AFTER_APPROVAL`. Existing sent-back rows without a recorded source show `UNKNOWN` and are never guessed.
+- Portal transitions are restricted: only an institute-approved record can advance; `DET_UPLOADED` with SRN must precede `SIDH_VERIFIED` with PRN; a verified admission cannot be moved back. `SENT_BACK` needs its `DET`/`SIDH` source (`RETURN_STAGE_REQUIRED`) and leaves the enrollment provisional. Records with a PRN or a DET-uploaded/verified state are protected from local edits (`INVALID_PORTAL_TRANSITION`, `OFFICIAL_ADMISSION_LOCKED`). An approved admission may still be edited locally while its portal state is `NOT_TRACKED` and no PRN exists (before the first DET upload); it stays `APPROVED` and the edit is audited as `ADMISSION_UPDATED_AFTER_APPROVAL`. Existing sent-back rows without a recorded source show `UNKNOWN` and are never guessed.
 
 ## Email and contact uniqueness
 

@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, computed, watch } from 'vue'
+import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { can, session } from '../lib/session'
@@ -61,24 +61,16 @@ const tabs = [
   { id: 'workflows', label: 'Workflows' },
   { id: 'drawers', label: 'Cash Drawers' },
 ]
-// The open tab is kept in the URL so refresh, Back and shared links return to the same view.
-const tabFromRoute = () => tabs.some(tab => tab.id === String(route.query.tab)) ? String(route.query.tab) : 'overview'
-activeTab.value = tabFromRoute()
-watch(() => route.query.tab, () => { activeTab.value = tabFromRoute() })
-function pickTab(tab) {
-  activeTab.value = tab
-  router.replace({ query: { ...route.query, tab } })
-}
 
 const metrics = computed(() => data.value ? [
   { label: 'Total Fee Accounts', value: formatNumber(data.value.overall?.total_accounts), icon: 'pi pi-wallet', color: 'var(--p-primary-color)' },
-  { label: 'Open Accounts', value: formatNumber(data.value.overall?.open_accounts), icon: 'pi pi-lock-open', color: 'var(--p-green-700)' },
-  { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-600)' },
-  { label: 'Trainees Without Fee Account', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-700)' },
-  { label: 'Total Outstanding', value: wholeRupees(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-700)' },
-  { label: 'Fee Due Now', value: wholeRupees(Number(data.value.overall?.total_outstanding || 0) - Number(data.value.overall?.later_year_fee || 0)), icon: 'pi pi-calendar', color: 'var(--p-red-700)' },
-  { label: 'Later Course Year, Not Due Yet', value: wholeRupees(data.value.overall?.later_year_fee), icon: 'pi pi-clock', color: 'var(--p-surface-600)' },
-  { label: 'Credit Owed to Trainees', value: wholeRupees(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-700)' },
+  { label: 'Open Accounts', value: formatNumber(data.value.overall?.open_accounts), icon: 'pi pi-lock-open', color: 'var(--p-green-500)' },
+  { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-400)' },
+  { label: 'Trainees Without Fee Account', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
+  { label: 'Total Outstanding', value: wholeRupees(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-500)' },
+  { label: 'Fee Due Now', value: wholeRupees(data.value.overall?.total_outstanding - data.value.overall?.later_year_fee), icon: 'pi pi-calendar', color: 'var(--p-red-500)' },
+  { label: 'Later Course Year, Not Due Yet', value: wholeRupees(data.value.overall?.later_year_fee), icon: 'pi pi-clock', color: 'var(--p-surface-400)' },
+  { label: 'Credit Owed to Trainees', value: wholeRupees(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-500)' },
 ] : [])
 </script>
 
@@ -95,18 +87,18 @@ const metrics = computed(() => data.value ? [
       </div>
     </div>
 
-    <Message v-if="printError" severity="error" class="error-notice" :closable="true" role="alert" @close="printError = ''">{{ printError }}</Message>
+    <Message v-if="printError" severity="error" class="error-notice" role="alert" @close="printError = ''">{{ printError }}</Message>
 
     <LoadingState v-if="loading" />
     <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
-      <SectionTabs :model-value="activeTab" :tabs="tabs" label="Fee report sections" @update:model-value="pickTab" />
+      <SectionTabs v-model="activeTab" :tabs="tabs" />
 
       <!-- Overview Tab -->
       <div v-if="activeTab === 'overview'" class="flex flex-column gap-4">
         <Card>
-          <template #title><h2 class="m-0 text-xl font-medium">Overall Summary</h2></template>
+          <template #title>Overall Summary</template>
           <template #content>
             <div class="grid">
               <div v-for="metric in metrics" :key="metric.label" class="col-12 lg:col-6 xl:col-3">
@@ -127,7 +119,7 @@ const metrics = computed(() => data.value ? [
         <div class="grid">
           <div class="col-12 lg:col-6">
             <Card class="h-full">
-              <template #title><h2 class="m-0 text-xl font-medium">Waivers</h2></template>
+              <template #title>Waivers</template>
               <template #content>
                 <div class="grid">
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Total</span><span class="text-xl font-bold">{{ formatNumber(data.waivers?.total) }}</span></div>
@@ -141,7 +133,7 @@ const metrics = computed(() => data.value ? [
           </div>
           <div class="col-12 lg:col-6">
             <Card class="h-full">
-              <template #title><h2 class="m-0 text-xl font-medium">Refunds</h2></template>
+              <template #title>Refunds</template>
               <template #content>
                 <div class="grid">
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Total</span><span class="text-xl font-bold">{{ formatNumber(data.refunds?.total) }}</span></div>
@@ -156,7 +148,7 @@ const metrics = computed(() => data.value ? [
           </div>
           <div class="col-12 lg:col-6">
             <Card class="h-full">
-              <template #title><h2 class="m-0 text-xl font-medium">Reversals</h2></template>
+              <template #title>Reversals</template>
               <template #content>
                 <div class="grid">
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Total</span><span class="text-xl font-bold">{{ formatNumber(data.reversals?.total) }}</span></div>
@@ -171,7 +163,7 @@ const metrics = computed(() => data.value ? [
           </div>
           <div class="col-12 lg:col-6">
             <Card class="h-full">
-              <template #title><h2 class="m-0 text-xl font-medium">Cash Drawers</h2></template>
+              <template #title>Cash Drawers</template>
               <template #content>
                 <div class="grid">
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Open</span><span class="text-xl font-bold">{{ formatNumber(data.cash_drawers?.open_drawers) }}</span></div>
@@ -179,7 +171,7 @@ const metrics = computed(() => data.value ? [
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Opening Total (open drawers)</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_opening) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Expected Closing (closed drawers)</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_expected_closing) }}</span></div>
                   <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Counted Closing (closed drawers)</span><span class="text-xl font-bold">{{ rupee(data.cash_drawers?.total_actual_closing) }}</span></div>
-                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Difference</span><span class="text-xl font-bold" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'text-green-700' : 'text-red-700'">{{ rupee(data.cash_drawers?.total_difference) }}</span></div>
+                  <div class="col-6 flex flex-column"><span class="text-color-secondary text-sm">Difference</span><span class="text-xl font-bold" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'text-green-500' : 'text-red-500'">{{ rupee(data.cash_drawers?.total_difference) }}</span></div>
                 </div>
               </template>
             </Card>
@@ -187,7 +179,7 @@ const metrics = computed(() => data.value ? [
         </div>
 
         <Card>
-          <template #title><h2 class="m-0 text-xl font-medium">Latest Receipts</h2></template>
+          <template #title>Latest Receipts</template>
           <template #content>
             <DataTable :value="data.recent_receipts || []">
               <Column field="receipt_number" header="Receipt Number" />
@@ -205,7 +197,7 @@ const metrics = computed(() => data.value ? [
 
       <!-- Monthly Trends Tab -->
       <Card v-if="activeTab === 'monthly'">
-        <template #title><h2 class="m-0 text-xl font-medium">Monthly Collections (Last 12 Months)</h2></template>
+        <template #title>Monthly Collections (Last 12 Months)</template>
         <template #content>
           <DataTable :value="data.monthly_collections">
             <Column field="month" header="Month" :sortable="true" />
@@ -239,7 +231,7 @@ const metrics = computed(() => data.value ? [
 
       <!-- By Batch/Trade Tab -->
       <Card v-if="activeTab === 'batch'">
-        <template #title><h2 class="m-0 text-xl font-medium">Outstanding by Batch / Trade</h2></template>
+        <template #title>Outstanding by Batch / Trade</template>
         <template #content>
           <DataTable :value="data.by_batch" sort-field="outstanding" :sort-order="-1">
             <Column field="trade_name" header="Trade" :sortable="true">
@@ -256,7 +248,7 @@ const metrics = computed(() => data.value ? [
             </Column>
             <Column field="outstanding" header="Outstanding" :sortable="true">
               <template #body="{ data }">
-                <span :class="Number(data.outstanding) > 0 ? 'text-red-700 font-semibold' : ''">{{ rupee(data.outstanding) }}</span>
+                <span :class="Number(data.outstanding) > 0 ? 'text-red-500 font-semibold' : ''">{{ rupee(data.outstanding) }}</span>
               </template>
             </Column>
             <Column header="Due Now">
@@ -271,42 +263,42 @@ const metrics = computed(() => data.value ? [
 
       <!-- Aging Analysis Tab -->
       <Card v-if="activeTab === 'aging'">
-        <template #title><h2 class="m-0 text-xl font-medium">Open Accounts by Due Date</h2></template>
+        <template #title>Open Accounts by Due Date</template>
         <template #content>
           <div class="grid">
             <div v-if="Number(data.aging?.no_due_date) > 0" class="col-12 sm:col-6 xl:col-4">
-              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-red-700">
-                <i class="pi pi-exclamation-triangle text-3xl text-red-700" aria-hidden="true"></i>
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-red-500">
+                <i class="pi pi-exclamation-triangle text-3xl text-red-500" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.no_due_date) }}</span><span class="text-color-secondary text-sm">No Due Date Set</span></div>
               </div>
             </div>
             <div v-if="Number(data.aging?.overdue) > 0" class="col-12 sm:col-6 xl:col-4">
-              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-red-700">
-                <i class="pi pi-calendar-times text-3xl text-red-700" aria-hidden="true"></i>
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-red-500">
+                <i class="pi pi-calendar-times text-3xl text-red-500" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.overdue) }}</span><span class="text-color-secondary text-sm">Overdue</span></div>
               </div>
             </div>
             <div v-if="Number(data.aging?.due_today) > 0" class="col-12 sm:col-6 xl:col-4">
-              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-orange-700">
-                <i class="pi pi-calendar text-3xl text-orange-700" aria-hidden="true"></i>
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-orange-500">
+                <i class="pi pi-calendar text-3xl text-orange-500" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_today) }}</span><span class="text-color-secondary text-sm">Due Today</span></div>
               </div>
             </div>
             <div v-if="Number(data.aging?.due_this_week) > 0" class="col-12 sm:col-6 xl:col-4">
-              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-orange-700">
-                <i class="pi pi-calendar text-3xl text-orange-700" aria-hidden="true"></i>
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-orange-500">
+                <i class="pi pi-calendar text-3xl text-orange-500" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_this_week) }}</span><span class="text-color-secondary text-sm">Due in the Next 7 Days</span></div>
               </div>
             </div>
             <div v-if="Number(data.aging?.due_this_month) > 0" class="col-12 sm:col-6 xl:col-4">
-              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-cyan-700">
-                <i class="pi pi-calendar-plus text-3xl text-cyan-700" aria-hidden="true"></i>
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-cyan-500">
+                <i class="pi pi-calendar-plus text-3xl text-cyan-500" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_this_month) }}</span><span class="text-color-secondary text-sm">Due in 8 to 30 Days</span></div>
               </div>
             </div>
             <div v-if="Number(data.aging?.due_later) > 0" class="col-12 sm:col-6 xl:col-4">
-              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-green-700">
-                <i class="pi pi-check-circle text-3xl text-green-700" aria-hidden="true"></i>
+              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-green-500">
+                <i class="pi pi-check-circle text-3xl text-green-500" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_later) }}</span><span class="text-color-secondary text-sm">Due Later</span></div>
               </div>
             </div>
@@ -326,7 +318,7 @@ const metrics = computed(() => data.value ? [
 
       <!-- Fee Heads Tab -->
       <Card v-if="activeTab === 'heads'">
-        <template #title><h2 class="m-0 text-xl font-medium">Fee Head Breakdown</h2></template>
+        <template #title>Fee Head Breakdown</template>
         <template #content>
           <DataTable :value="data.fee_heads" sort-field="charged_total" :sort-order="-1">
             <Column field="head_code" header="Code" :sortable="true" />
@@ -348,7 +340,7 @@ const metrics = computed(() => data.value ? [
             </Column>
             <Column field="outstanding_total" header="Outstanding" :sortable="true">
               <template #body="{ data }">
-                <span :class="Number(data.outstanding_total) > 0 ? 'text-red-700 font-semibold' : ''">{{ rupee(data.outstanding_total) }}</span>
+                <span :class="Number(data.outstanding_total) > 0 ? 'text-red-500 font-semibold' : ''">{{ rupee(data.outstanding_total) }}</span>
               </template>
             </Column>
           </DataTable>
@@ -359,13 +351,13 @@ const metrics = computed(() => data.value ? [
       <div v-if="activeTab === 'workflows'" class="grid">
         <div class="col-12 lg:col-6">
           <Card class="h-full">
-            <template #title><h2 class="m-0 text-xl font-medium">Waivers</h2></template>
+            <template #title>Waivers</template>
             <template #content>
               <div class="flex flex-column gap-2">
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.waivers?.total) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-700"><span>Pending Review</span><strong>{{ formatNumber(data.waivers?.pending) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-700"><span>Approved</span><strong>{{ formatNumber(data.waivers?.approved) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-700"><span>Rejected</span><strong>{{ formatNumber(data.waivers?.rejected) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-500"><span>Pending Review</span><strong>{{ formatNumber(data.waivers?.pending) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-500"><span>Approved</span><strong>{{ formatNumber(data.waivers?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.waivers?.rejected) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Approved Amount</span><strong>{{ rupee(data.waivers?.approved_amount) }}</strong></div>
               </div>
               <Button :label="`${manageWord} waivers`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=waivers')" />
@@ -374,14 +366,14 @@ const metrics = computed(() => data.value ? [
         </div>
         <div class="col-12 lg:col-6">
           <Card class="h-full">
-            <template #title><h2 class="m-0 text-xl font-medium">Refunds</h2></template>
+            <template #title>Refunds</template>
             <template #content>
               <div class="flex flex-column gap-2">
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.refunds?.total) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-700"><span>Pending Review</span><strong>{{ formatNumber(data.refunds?.pending) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-700"><span>Approved</span><strong>{{ formatNumber(data.refunds?.approved) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-700"><span>Paid</span><strong>{{ formatNumber(data.refunds?.paid) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-700"><span>Rejected</span><strong>{{ formatNumber(data.refunds?.rejected) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-500"><span>Pending Review</span><strong>{{ formatNumber(data.refunds?.pending) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-500"><span>Approved</span><strong>{{ formatNumber(data.refunds?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-500"><span>Paid</span><strong>{{ formatNumber(data.refunds?.paid) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.refunds?.rejected) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Paid Amount</span><strong>{{ rupee(data.refunds?.paid_amount) }}</strong></div>
               </div>
               <Button :label="`${manageWord} refunds`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=refunds')" />
@@ -390,14 +382,14 @@ const metrics = computed(() => data.value ? [
         </div>
         <div class="col-12 lg:col-6">
           <Card class="h-full">
-            <template #title><h2 class="m-0 text-xl font-medium">Reversals</h2></template>
+            <template #title>Reversals</template>
             <template #content>
               <div class="flex flex-column gap-2">
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.reversals?.total) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-700"><span>Pending Review</span><strong>{{ formatNumber(data.reversals?.pending) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-700"><span>Approved</span><strong>{{ formatNumber(data.reversals?.approved) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-700"><span>Executed</span><strong>{{ formatNumber(data.reversals?.executed) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-700"><span>Rejected</span><strong>{{ formatNumber(data.reversals?.rejected) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-500"><span>Pending Review</span><strong>{{ formatNumber(data.reversals?.pending) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-cyan-500"><span>Approved</span><strong>{{ formatNumber(data.reversals?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-500"><span>Executed</span><strong>{{ formatNumber(data.reversals?.executed) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.reversals?.rejected) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Reversed Amount</span><strong>{{ rupee(data.reversals?.reversed_amount) }}</strong></div>
               </div>
               <Button :label="`${manageWord} reversals`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=reversals')" />
@@ -406,13 +398,13 @@ const metrics = computed(() => data.value ? [
         </div>
         <div class="col-12 lg:col-6">
           <Card class="h-full">
-            <template #title><h2 class="m-0 text-xl font-medium">Adjustments</h2></template>
+            <template #title>Adjustments</template>
             <template #content>
               <div class="flex flex-column gap-2">
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Total Requests</span><strong>{{ formatNumber(data.adjustments?.total) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-700"><span>Pending Review</span><strong>{{ formatNumber(data.adjustments?.pending) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-700"><span>Approved</span><strong>{{ formatNumber(data.adjustments?.approved) }}</strong></div>
-                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-700"><span>Rejected</span><strong>{{ formatNumber(data.adjustments?.rejected) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-orange-500"><span>Pending Review</span><strong>{{ formatNumber(data.adjustments?.pending) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-green-500"><span>Approved</span><strong>{{ formatNumber(data.adjustments?.approved) }}</strong></div>
+                <div class="flex justify-content-between border-bottom-1 surface-border py-1 text-red-500"><span>Rejected</span><strong>{{ formatNumber(data.adjustments?.rejected) }}</strong></div>
                 <div class="flex justify-content-between border-bottom-1 surface-border py-1"><span>Net Change in Charges</span><strong>{{ rupee(data.adjustments?.net_amount) }}</strong></div>
               </div>
               <Button :label="`${manageWord} adjustments`" icon="pi pi-arrow-right" icon-pos="right" variant="link" class="align-self-start p-0 mt-3" @click="go('/fees?tab=adjustments')" />
@@ -423,11 +415,11 @@ const metrics = computed(() => data.value ? [
 
       <!-- Cash Drawers Tab -->
       <Card v-if="activeTab === 'drawers'">
-        <template #title><h2 class="m-0 text-xl font-medium">Cash Drawer Summary</h2></template>
+        <template #title>Cash Drawer Summary</template>
         <template #content>
           <div class="grid">
             <div class="col-12 sm:col-6 xl:col-4">
-              <div class="p-3 surface-50 border-round border-top-3 border-orange-700 text-center">
+              <div class="p-3 surface-50 border-round border-top-3 border-orange-500 text-center">
                 <div class="text-2xl font-bold">{{ formatNumber(data.cash_drawers?.open_drawers) }}</div>
                 <div class="text-color-secondary text-sm">Open Drawers</div>
               </div>
@@ -457,7 +449,7 @@ const metrics = computed(() => data.value ? [
               </div>
             </div>
             <div class="col-12 sm:col-6 xl:col-4">
-              <div class="p-3 surface-50 border-round border-top-3 text-center" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'border-green-700' : 'border-red-700'">
+              <div class="p-3 surface-50 border-round border-top-3 text-center" :class="Number(data.cash_drawers?.total_difference) >= 0 ? 'border-green-500' : 'border-red-500'">
                 <div class="text-2xl font-bold">{{ rupee(data.cash_drawers?.total_difference) }}</div>
                 <div class="text-color-secondary text-sm">Difference</div>
               </div>

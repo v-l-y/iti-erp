@@ -63,15 +63,7 @@ const actionPromptVisible = ref(false)
 const actionPromptValue = ref('')
 const actionPromptError = ref('')
 const actionPromptReason = ref('')
-const actionPromptReasonError = ref('')
-watch(actionPromptValue, () => { if (actionPromptError.value) actionPromptError.value = '' })
-watch(actionPromptReason, () => { if (actionPromptReasonError.value) actionPromptReasonError.value = '' })
 const actionSaving = ref(false)
-// The error of the row-action request that is waiting in an open dialog. The dialog stays open with the typed answer.
-const actionDialogError = ref('')
-// The row action whose request (a pre-dialog fetch) is still running, and how it was started.
-const rowBusy = ref(null)
-const actionMenuRowId = ref(null)
 const previewMode = computed(() => import.meta.env.DEV && route.path.startsWith('/ui'))
 const section = computed(() => module.value.sections.find(item => item.id === selected.value) || module.value.sections[0])
 const canCreate = computed(() => {
@@ -372,18 +364,14 @@ function pick(id) { router.replace({ query: { ...route.query, tab: id } }) }
 // Row actions: up to two show as buttons; with more, the first stays a button and the rest go under "More".
 const actionMenu = ref(null)
 const actionMenuItems = ref([])
-const detailRetry = ref(null)
 function visibleActions(row) {
   return (section.value.rowActions || []).filter(item => (!item.permission || can(item.permission)) && (!item.when || item.when(row)))
 }
 function openActionMenu(event, row) {
   const moreButton = event.currentTarget
-  actionMenuItems.value = visibleActions(row).slice(1).map(action => ({ label: action.label, icon: action.icon, command: () => doAction(row, action, moreButton, true) }))
-  actionMenuRowId.value = row.id
+  actionMenuItems.value = visibleActions(row).slice(1).map(action => ({ label: action.label, icon: action.icon, command: () => doAction(row, action, moreButton) }))
   actionMenu.value.toggle(event)
 }
-// A row action may load before it opens a dialog. Keep the row busy meanwhile so it cannot be started twice.
-const rowBusyAnnouncement = computed(() => rowBusy.value ? `${rowBusy.value.label} is in progress…` : '')
 // Saving, or a form of another section, reloads this list and replaces the button that was used. The keyboard focus
 // then goes to the same place in the same row, or to the page content when the row has left the list.
 let rowTrigger = null
@@ -406,18 +394,9 @@ function restoreRowFocus() {
   rowTrigger = null
 }
 watch([loading, returning, rowActionOpen], restoreRowFocus, { flush: 'post' })
-function doAction(row, action, button, fromMenu = false) {
-  if (rowBusy.value) return
+function doAction(row, action, button) {
   rowTrigger = button ? { id: row.id, button, index: rowButtons(row.id).indexOf(button) } : null
-  if (action.run) {
-    rowBusy.value = { id: row.id, label: action.label, fromMenu }
-    try {
-      return Promise.resolve(action.run(row)).finally(() => { rowBusy.value = null })
-    } catch (error) {
-      rowBusy.value = null
-      throw error
-    }
-  }
+  if (action.run) return action.run(row)
   if (action.to) return router.push(action.to(row))
   if (action.section) return openSectionForm(action.section, action.openForm?.(row) || {}, row)
   return action.openForm ? openForm(action.openForm(row)) : runAction(row, action)
@@ -533,8 +512,6 @@ async function focusFirstError() {
     // The summary is the form's first block: scroll to the dialog top so the count and the first
     // messages are visible instead of the middle of a long banner.
     dialogContent.scrollTo({ top: 0, behavior: 'smooth' })
-    banner.tabIndex = -1
-    banner.focus({ preventScroll: true })
     return
   }
   const first = visibleFields.value.find(item => errors.value[item.name])
@@ -597,7 +574,6 @@ async function submitForm() {
 async function runAction(row, action) {
   if (actionSaving.value || previewMode.value) return
   if (action.detailsEndpoint) {
-    detailRetry.value = { row, action }
     detailTitle.value = action.label
     detailLoading.value = true
     detailError.value = ''
@@ -620,21 +596,16 @@ async function runAction(row, action) {
       detailError.value = error.message
     } finally {
       detailLoading.value = false
-      focusLostToError()
     }
     return
   }
   if (action.confirm) {
-    actionDialogError.value = ''
     actionPending.value = { row, action, promptedValue: undefined }
     actionConfirmText.value = typeof action.confirm === 'function' ? action.confirm(row) : action.confirm
     actionConfirmVisible.value = true
     return
   }
   await continueRowAction(row, action)
-}
-function retryDetail() {
-  if (detailRetry.value) runAction(detailRetry.value.row, detailRetry.value.action)
 }
 
 // A report or register can link straight to one record's read-only details, for example
@@ -663,19 +634,14 @@ watch(detailVisible, visible => { if (!visible) deepLinkOpened = '' })
 async function continueRowAction(row, action, confirmed = false) {
   let promptedValue
   if (action.prompt) {
-    actionConfirmVisible.value = false
-    actionDialogError.value = ''
     actionPending.value = { row, action }
     actionPromptValue.value = String(action.prompt.defaultValue ?? action.payload?.(row)?.[action.prompt.field] ?? '')
     actionPromptError.value = ''
     actionPromptReason.value = ''
-    actionPromptReasonError.value = ''
     actionPromptVisible.value = true
     return
   }
   if (action.collectDueDate && (typeof action.collectDueDate !== 'function' || action.collectDueDate(row))) {
-    actionConfirmVisible.value = false
-    actionDialogError.value = ''
     actionPending.value = { row, action, promptedValue }
     actionDueDate.value = null
     actionDialogVisible.value = true
@@ -687,34 +653,31 @@ async function continueRowAction(row, action, confirmed = false) {
 async function submitPromptAction() {
   if (!actionPending.value) return
   const { row, action } = actionPending.value
-  actionDialogError.value = ''
-  actionPromptError.value = ''
-  actionPromptReasonError.value = ''
   const value = actionPromptValue.value.trim()
   if (action.prompt.required !== false && !value) {
     actionPromptError.value = 'Enter a value to continue.'
+    return
   }
   if (action.prompt.reason && !actionPromptReason.value.trim()) {
-    actionPromptReasonError.value = 'Enter the reason to continue.'
+    actionPromptError.value = 'Enter the reason to continue.'
+    return
   }
-  if (actionPromptError.value || actionPromptReasonError.value) return
+  actionPromptVisible.value = false
+  actionPending.value = null
   if (action.collectDueDate && (typeof action.collectDueDate !== 'function' || action.collectDueDate(row))) {
-    actionPromptVisible.value = false
     actionPending.value = { row, action, promptedValue: value }
     actionDueDate.value = null
     actionDialogVisible.value = true
     return
   }
-  // The prompt stays open while the request runs: a refusal leaves the typed answer in place.
   await submitRowAction(row, action, null, value)
 }
 
 async function confirmRowAction() {
   if (!actionPending.value) return
   const { row, action } = actionPending.value
-  actionDialogError.value = ''
-  // A question that follows (a prompt or a due date) replaces the confirmation; otherwise the confirmation
-  // stays visible until the request succeeds or fails.
+  actionConfirmVisible.value = false
+  actionPending.value = null
   await continueRowAction(row, action, true)
 }
 
@@ -730,7 +693,6 @@ async function submitRowAction(row, action, dueDate = null, promptedValue = unde
   if (actionSaving.value || previewMode.value) return
   apiError.value = ''
   notice.value = ''
-  actionDialogError.value = ''
   actionSaving.value = true
   try {
     const path = action.endpoint(row, session.activeInstitute?.id)
@@ -741,23 +703,10 @@ async function submitRowAction(row, action, dueDate = null, promptedValue = unde
     const result = await apiMutate(path, payload)
     notice.value = result?.message || (result?.status ? `${action.label}: ${result.status}.` : `${action.label} completed.`)
     actionDialogVisible.value = false
-    actionPromptVisible.value = false
-    actionConfirmVisible.value = false
-    actionPromptError.value = ''
-    actionPromptReasonError.value = ''
     actionPending.value = null
     await loadRecords()
   } catch (error) {
-    // A prompt, confirmation or due-date dialog keeps the error in front of the user. An endpoint-only row
-    // action has no dialog, so its refusal belongs on the page it was started from.
-    if (actionPromptVisible.value || actionConfirmVisible.value || actionDialogVisible.value) actionDialogError.value = error.message
-    else {
-      apiError.value = error.message
-      await nextTick()
-      const alert = document.getElementById('record-action-error')
-      alert?.focus({ preventScroll: true })
-      alert?.scrollIntoView({ block: 'center' })
-    }
+    apiError.value = error.message
   } finally {
     actionSaving.value = false
     focusLostToError()
@@ -768,12 +717,6 @@ async function submitActionDueDate() {
   if (!actionPending.value) return
   const { row, action, promptedValue } = actionPending.value
   await submitRowAction(row, action, formatActionDate(actionDueDate.value), promptedValue)
-}
-function cancelAction() {
-  actionPending.value = null
-  actionDialogError.value = ''
-  actionPromptError.value = ''
-  actionPromptReasonError.value = ''
 }
 </script>
 
@@ -795,10 +738,9 @@ function cancelAction() {
     </div>
 
     <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
-    <Message v-if="apiError" id="record-action-error" tabindex="-1" severity="error" class="error-notice" :closable="false" role="alert">{{ apiError }}</Message>
+    <Message v-if="apiError" severity="error" class="error-notice" :closable="false">{{ apiError }}</Message>
 
     <SectionTabs :model-value="section.id" :label="screenTitle + ' sections'" :tabs="menuSections" @update:model-value="pick" />
-    <p class="visually-hidden" role="status" aria-live="polite">{{ rowBusyAnnouncement }}</p>
 
     <Card>
       <template #title>
@@ -849,14 +791,14 @@ function cancelAction() {
             </Column>
             <Column v-if="filteredRecords.some(row => visibleActions(row).length)" header="Actions" frozen align-frozen="right">
               <template #body="{ data }">
-                <div class="flex align-items-center gap-2" :data-row-actions="data.id" :aria-busy="rowBusy?.id === data.id ? 'true' : undefined">
+                <div class="flex align-items-center gap-2" :data-row-actions="data.id">
                   <template v-for="(action, index) in visibleActions(data)" :key="action.label">
                     <template v-if="index === 0 || visibleActions(data).length <= 2">
-                      <Button v-if="action.to" :label="action.label" size="small" severity="secondary" :disabled="rowBusy?.id === data.id" @click="router.push(action.to(data))" />
-                      <Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" :loading="rowBusy?.id === data.id && rowBusy?.label === action.label && !rowBusy?.fromMenu" :disabled="rowBusy?.id === data.id" @click="doAction(data, action, $event.currentTarget)" />
+                      <Button v-if="action.to" :label="action.label" size="small" severity="secondary" @click="router.push(action.to(data))" />
+                      <Button v-else :label="action.label" :icon="action.icon" size="small" severity="secondary" @click="doAction(data, action, $event.currentTarget)" />
                     </template>
                   </template>
-                  <Button v-if="visibleActions(data).length > 2" label="More" icon="pi pi-angle-down" icon-pos="right" size="small" severity="secondary" text aria-haspopup="true" aria-controls="row-actions-menu" :aria-expanded="actionMenuRowId === data.id ? 'true' : 'false'" :loading="rowBusy?.id === data.id && rowBusy?.fromMenu" :disabled="rowBusy?.id === data.id" :aria-label="`More actions`" @click="openActionMenu($event, data)" />
+                  <Button v-if="visibleActions(data).length > 2" label="More" icon="pi pi-angle-down" icon-pos="right" size="small" severity="secondary" text aria-haspopup="true" :aria-label="`More actions`" @click="openActionMenu($event, data)" />
                 </div>
               </template>
             </Column>
@@ -873,7 +815,7 @@ function cancelAction() {
             <span>{{ loading ? '\u00a0' : serverPaged ? (searchText.trim() ? `${totalRecords} matching records` : counted(totalRecords)) : (filteredRecords.length === records.length ? counted(records.length) : `${filteredRecords.length} of ${records.length} records`) }}</span>
             <span v-if="previewMode || !endpoint">Local preview: changes are not saved</span>
           </div>
-          <Menu id="row-actions-menu" ref="actionMenu" :model="actionMenuItems" popup @hide="actionMenuRowId = null" />
+          <Menu ref="actionMenu" :model="actionMenuItems" popup />
         </div>
       </template>
     </Card>
@@ -914,7 +856,6 @@ function cancelAction() {
       :follow-ups="detailFollowUps"
       :loading="detailLoading"
       :error="detailError"
-      @retry="retryDetail"
     >
       <template #default="{ record }"><slot name="details" :record="record" /></template>
     </RecordDetailDialog>
@@ -929,13 +870,12 @@ function cancelAction() {
       :pending="actionPending"
       :confirm-text="actionConfirmText"
       :prompt-error="actionPromptError"
-      :prompt-reason-error="actionPromptReasonError"
-      :dialog-error="actionDialogError"
+      :api-error="apiError"
       :saving="actionSaving"
       @submit-due-date="submitActionDueDate"
       @confirm="confirmRowAction"
       @submit-prompt="submitPromptAction"
-      @cancel="cancelAction"
+      @cancel="actionPending = null"
     />
   </section>
 </template>

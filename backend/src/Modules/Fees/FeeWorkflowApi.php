@@ -16,7 +16,7 @@ final class FeeWorkflowApi extends ApiModule
     private function lockPostingAccount(int $instituteId, int $accountId, bool $allowClosed = false): array
     {
         $query = $this->db->prepare(
-            'SELECT id, account_status, next_due_date, fee_structure_id FROM student_fee_accounts
+            'SELECT id, account_status, next_due_date FROM student_fee_accounts
              WHERE id = ? AND institute_id = ? FOR UPDATE'
         );
         $query->execute([$accountId, $instituteId]);
@@ -308,126 +308,6 @@ final class FeeWorkflowApi extends ApiModule
         ApiResponse::json(['ok'=>true,'status'=>$decision]);
     }
 
-    /** A one-off charge outside the fee structure: staff request it, the Principal approves or rejects it. */
-    public function extraCharge(array $session, int $instituteId, string $action, ?int $extraChargeId = null): never
-    {
-        $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, $action === 'approve' ? 'fees.approve' : 'fees.manage');
-        if ($action !== 'request') {
-            $this->security->requireStepUp($session);
-        }
-        $pdo = $this->db;
-
-        if ($action === 'request') {
-            $body = $this->validatedBody();
-            $accountId = filter_var($body['fee_account_id'] ?? null, FILTER_VALIDATE_INT);
-            $headId = filter_var($body['fee_head_id'] ?? null, FILTER_VALIDATE_INT);
-            $amount = Money::parseCents($body['amount'] ?? null);
-            $description = is_scalar($body['description'] ?? null) ? trim((string) $body['description']) : '';
-            $reason = is_scalar($body['reason'] ?? null) ? trim((string) $body['reason']) : '';
-            if (!$accountId || !$headId || $amount === false || $amount < 1
-                || $description === '' || Text::length($description) > 255
-                || $reason === '' || Text::length($reason) > Text::MAX_REASON) {
-                ApiResponse::error('VALIDATION_FAILED', 'Extra charge request is invalid.', 422);
-            }
-            $pdo->beginTransaction();
-            try {
-                $this->lockOpenAccountForRequest($instituteId, (int) $accountId, 'Only an open fee account can request an extra charge.');
-                $head = $pdo->prepare("SELECT id FROM fee_heads WHERE id = ? AND institute_id = ? AND global_fee_head_id IS NULL AND status = 'ACTIVE'");
-                $head->execute([$headId, $instituteId]);
-                if (!$head->fetchColumn()) {
-                    $pdo->rollBack();
-                    ApiResponse::error('VALIDATION_FAILED', 'Choose an active additional fee head of this institute for the extra charge.', 422);
-                }
-                $number = DocumentNumber::next($pdo, $instituteId, 'EXT');
-                $pdo->prepare(
-                    'INSERT INTO fee_extra_charges (institute_id, student_fee_account_id, fee_head_id, extra_charge_number, description, amount, reason, requested_by)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-                )->execute([$instituteId, $accountId, $headId, $number, $description, Money::formatCents($amount), $reason, $session['user_id']]);
-                $id = (int) $pdo->lastInsertId();
-                $pdo->commit();
-            } catch (Throwable $error) {
-                if ($pdo->inTransaction()) $pdo->rollBack();
-                throw $error;
-            }
-            ApiResponse::json(['id' => $id, 'extra_charge_number' => $number, 'status' => 'PENDING',
-                'message' => "Extra charge {$number} sent to the Principal. The account is charged only after approval."], 201);
-        }
-
-        $body = $this->validatedBody();
-        $decision = $body['decision'] ?? '';
-        if (!in_array($decision, ['APPROVED', 'REJECTED'], true)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Decision must be APPROVED or REJECTED.', 422);
-        }
-        $requestedDueDate = $body['next_due_date'] ?? null;
-        if ($requestedDueDate === '') $requestedDueDate = null;
-        if ($requestedDueDate !== null && !DateValue::isValid($requestedDueDate)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
-        }
-        $decisionReason = $this->decisionReason($body, $decision);
-        // Resolve the immutable account ID before starting the transaction. A plain SELECT inside it would
-        // establish a repeatable-read snapshot before the account lock, hiding postings committed while we wait.
-        $lookup = $pdo->prepare('SELECT student_fee_account_id FROM fee_extra_charges WHERE id = ? AND institute_id = ?');
-        $lookup->execute([$extraChargeId, $instituteId]);
-        $accountId = $lookup->fetchColumn();
-        if (!$accountId) {
-            ApiResponse::error('EXTRA_CHARGE_NOT_PENDING', 'Extra charge was not found.', 409);
-        }
-        $pdo->beginTransaction();
-        try {
-            $postingAccount = $decision === 'APPROVED'
-                ? $this->lockPostingAccount($instituteId, (int) $accountId)
-                : null;
-            $q = $pdo->prepare(
-                'SELECT * FROM fee_extra_charges
-                 WHERE id = ? AND institute_id = ? AND student_fee_account_id = ? FOR UPDATE'
-            );
-            $q->execute([$extraChargeId, $instituteId, $accountId]);
-            $request = $q->fetch();
-            if (!$request || $request['status'] !== 'PENDING') {
-                $pdo->rollBack();
-                ApiResponse::error('EXTRA_CHARGE_NOT_PENDING', 'Extra charge was not found or is not pending.', 409);
-            }
-            $actor = (int) $session['user_id'];
-            $chargeId = null;
-            if ($decision === 'APPROVED') {
-                // The head was active when requested; it must still be an active additional head when posted.
-                $head = $pdo->prepare("SELECT id FROM fee_heads WHERE id = ? AND institute_id = ? AND global_fee_head_id IS NULL AND status = 'ACTIVE'");
-                $head->execute([$request['fee_head_id'], $instituteId]);
-                if (!$head->fetchColumn()) {
-                    $pdo->rollBack();
-                    ApiResponse::error('FEE_HEAD_UNAVAILABLE', 'The fee head is no longer an active additional fee head. Reject this request and create a new one.', 409);
-                }
-                $cents = Money::parseCents((string) $request['amount']);
-                $insert = $pdo->prepare(
-                    'INSERT INTO student_fee_charges (institute_id, student_fee_account_id, fee_head_id, source_structure_item_id, fee_structure_id, description, amount, charged_at, created_by)
-                     VALUES (?, ?, ?, NULL, ?, ?, ?, UTC_TIMESTAMP(), ?)'
-                );
-                $insert->execute([$instituteId, $accountId, $request['fee_head_id'], $postingAccount['fee_structure_id'], $request['description'], Money::formatCents($cents), $actor]);
-                $chargeId = (int) $pdo->lastInsertId();
-                $pdo->prepare(
-                    "UPDATE fee_extra_charges
-                     SET status = 'APPROVED', decision_reason = ?, approved_by = ?, approved_at = UTC_TIMESTAMP(), student_fee_charge_id = ?
-                     WHERE id = ? AND institute_id = ?"
-                )->execute([$decisionReason, $actor, $chargeId, $extraChargeId, $instituteId]);
-                $this->feeLedgerWriter->post($instituteId, (int) $accountId, 'CHARGE', 'CHARGE', $chargeId, $cents, 0, $actor);
-                $this->reconcilePostingDue($instituteId, (int) $accountId, $postingAccount, 'EXTRA_CHARGE', $actor, $requestedDueDate, $request['reason']);
-            } else {
-                $pdo->prepare(
-                    "UPDATE fee_extra_charges
-                     SET status = 'REJECTED', decision_reason = ?, approved_by = ?, approved_at = UTC_TIMESTAMP()
-                     WHERE id = ? AND institute_id = ?"
-                )->execute([$decisionReason, $actor, $extraChargeId, $instituteId]);
-            }
-            $this->audit($actor, null, $instituteId, "FEE_EXTRA_CHARGE_{$decision}", 'SUCCESS', 'fee_extra_charge', $extraChargeId);
-            $pdo->commit();
-        } catch (Throwable $error) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            throw $error;
-        }
-        ApiResponse::json(['ok' => true, 'status' => $decision, 'student_fee_charge_id' => $chargeId]);
-    }
-
     /** The Principal removes the fee of the course years that had not started when the trainee left; a waiting request is settled with it. */
     public function removeNotStartedFee(array $session, int $instituteId, int $accountId): never
     {
@@ -603,14 +483,8 @@ final class FeeWorkflowApi extends ApiModule
             if(!$w||$w['status']!=='PENDING'||(int)$w['student_fee_account_id']!==$accountId){ $pdo->rollBack();ApiResponse::error('WAIVER_NOT_PENDING','Waiver was not found or is not pending.',409);}
             $waiveCents=Money::parseCents($w['amount']);
             if($decision==='APPROVED'){
-                // Earlier requests keep the part they reserved when they were accepted. Passing those still waiting
-                // makes approval order immaterial: a later request cannot consume the earlier request's fee first.
-                $earlier = $pdo->prepare(
-                    "SELECT amount, charge_scope, course_year FROM fee_waivers
-                     WHERE institute_id = ? AND student_fee_account_id = ? AND status = 'PENDING' AND id < ? ORDER BY id"
-                );
-                $earlier->execute([$instituteId, (int)$w['student_fee_account_id'], $waiverId]);
-                try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents,$earlier->fetchAll(),$w['charge_scope'],$w['course_year']===null?null:(int)$w['course_year'],true); }
+                // The server splits the waiver over every unpaid head it covers.
+                try { $items=FeePosting::waiverSplit($pdo,$instituteId,(int)$w['student_fee_account_id'],$waiveCents,[],$w['charge_scope'],$w['course_year']===null?null:(int)$w['course_year'],true); }
                 catch(FeePostingException $error){ throw new DomainException($error->getMessage()); }
                 $pdo->prepare("UPDATE fee_waivers SET status='APPROVED',decision_reason=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$decisionReason,$session['user_id'],$waiverId,$instituteId]);
                 $insert=$pdo->prepare('INSERT INTO fee_waiver_allocations (institute_id,fee_waiver_id,student_fee_charge_id,student_fee_account_id,allocated_amount) VALUES (?,?,?,?,?)');
@@ -833,33 +707,24 @@ final class FeeWorkflowApi extends ApiModule
                 'FROM student_fee_charge_adjustments a ' . sprintf($trainee, 'a.student_fee_account_id', 'a'), 'a', 'a.adjustment_number'],
             'fee-waivers' => ['SELECT w.id,w.student_fee_account_id,w.waiver_number,w.amount,w.percent,w.charge_scope,w.course_year,fa.next_due_date,(SELECT COALESCE(SUM(l.debit_amount-l.credit_amount),0) FROM student_fee_ledger_entries l WHERE l.institute_id=w.institute_id AND l.student_fee_account_id=w.student_fee_account_id) AS balance,(SELECT concession_name FROM fee_concessions WHERE fee_concessions.id=w.fee_concession_id) AS concession_name,w.reason,w.decision_reason,w.status,(SELECT username FROM users WHERE users.id=w.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=w.approved_by) AS decided_by_name,w.created_at,st.full_name',
                 'FROM fee_waivers w ' . sprintf($trainee, 'w.student_fee_account_id', 'w'), 'w', 'w.waiver_number'],
-            'fee-extra-charges' => ['SELECT ec.id,ec.student_fee_account_id,ec.fee_head_id,h.head_name,ec.description,ec.extra_charge_number,ec.amount,fa.next_due_date,(SELECT COALESCE(SUM(l.debit_amount-l.credit_amount),0) FROM student_fee_ledger_entries l WHERE l.institute_id=ec.institute_id AND l.student_fee_account_id=ec.student_fee_account_id) AS balance,ec.reason,ec.decision_reason,ec.status,(SELECT username FROM users WHERE users.id=ec.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=ec.approved_by) AS decided_by_name,ec.created_at,st.full_name',
-                'FROM fee_extra_charges ec JOIN fee_heads h ON h.id=ec.fee_head_id AND h.institute_id=ec.institute_id ' . sprintf($trainee, 'ec.student_fee_account_id', 'ec'), 'ec', 'ec.extra_charge_number'],
             'fee-refunds' => ['SELECT r.id,r.student_fee_account_id,r.refund_number,r.amount,r.refund_method,r.reference_number,r.reason,r.cancelled_reason,r.decision_reason,r.status,(SELECT username FROM users WHERE users.id=r.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=r.approved_by) AS decided_by_name,r.created_at,st.full_name',
                 'FROM fee_refunds r ' . sprintf($trainee, 'r.student_fee_account_id', 'r'), 'r', 'r.refund_number'],
             'payment-reversals' => ['SELECT r.id,r.original_payment_id,p.student_fee_account_id,r.reversal_number,p.amount,fa.next_due_date,(SELECT COALESCE(SUM(l.debit_amount-l.credit_amount),0) FROM student_fee_ledger_entries l WHERE l.institute_id=p.institute_id AND l.student_fee_account_id=p.student_fee_account_id) AS balance,r.reason,r.cancelled_reason,r.decision_reason,r.status,(SELECT username FROM users WHERE users.id=r.requested_by) AS requested_by_name,(SELECT username FROM users WHERE users.id=r.approved_by) AS decided_by_name,r.created_at,st.full_name',
                 'FROM fee_payment_reversals r JOIN fee_payments p ON p.id=r.original_payment_id AND p.institute_id=r.institute_id ' . sprintf($trainee, 'p.student_fee_account_id', 'p'), 'r', 'r.reversal_number'],
             default => throw new LogicException('Unsupported fee workflow registry.'),
         };
-        $searchColumns = ['st.full_name', $number, "{$alias}.status", "{$alias}.reason"];
-        if ($kind === 'fee-extra-charges') {
-            $searchColumns[] = 'h.head_name';
-            $searchColumns[] = 'ec.description';
-        }
         $this->respondList($select, $from, "{$alias}.institute_id=?", [$instituteId], "{$alias}.created_at DESC, {$alias}.id DESC",
-            $searchColumns, ['status' => "{$alias}.status"]);
+            ['st.full_name', $number, "{$alias}.status", "{$alias}.reason"], ['status' => "{$alias}.status"]);
     }
 
     public function feeWorkflowRoutes(string $method,string $path,?array $session):bool
     {
-        if(!$session && preg_match('#^/api/institutes/[1-9][0-9]*/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals|fee-extra-charges|fee-accounts/[1-9][0-9]*/remove-not-started-fee(?:/request)?)(/|$)#',$path))ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
-        if($method==='GET'&&preg_match('#^/api/institutes/([1-9][0-9]*)/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals|fee-extra-charges)$#',$path,$m)===1){
+        if(!$session && preg_match('#^/api/institutes/[1-9][0-9]*/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals|fee-accounts/[1-9][0-9]*/remove-not-started-fee(?:/request)?)(/|$)#',$path))ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
+        if($method==='GET'&&preg_match('#^/api/institutes/([1-9][0-9]*)/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals)$#',$path,$m)===1){
             $this->feeWorkflowRegistry($session,(int)$m[1],$m[2]);
         }
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-adjustments$#',$path,$m)===1&&$method==='POST')$this->feeAdjustment($session,(int)$m[1],'request');
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-adjustments/([1-9][0-9]*)/decision$#',$path,$m)===1&&$method==='POST')$this->feeAdjustment($session,(int)$m[1],'approve',(int)$m[2]);
-        if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-extra-charges$#',$path,$m)===1&&$method==='POST')$this->extraCharge($session,(int)$m[1],'request');
-        if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-extra-charges/([1-9][0-9]*)/decision$#',$path,$m)===1&&$method==='POST')$this->extraCharge($session,(int)$m[1],'approve',(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)/remove-not-started-fee$#',$path,$m)===1&&$method==='POST')$this->removeNotStartedFee($session,(int)$m[1],(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)/remove-not-started-fee/request$#',$path,$m)===1&&$method==='POST')$this->requestNotStartedFeeRemoval($session,(int)$m[1],(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-waivers$#',$path,$m)===1&&$method==='POST')$this->waiver($session,(int)$m[1],'request');

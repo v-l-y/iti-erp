@@ -131,7 +131,7 @@ final class ExaminationApi extends ApiModule
         $access = $this->authorizeInstitute($session, $instituteId, 'examination.manage');
         $body = $this->validatedBody();
         $attendance = $body['attendance_percentage'] ?? null;
-        $relaxation = $this->bodyText($body, 'attendance_relaxation_reason') ?? '';
+        $relaxation = isset($body['attendance_relaxation_reason']) ? trim((string) $body['attendance_relaxation_reason']) : '';
         $relaxation = $relaxation === '' ? null : $relaxation;
         if (($attendance !== null && (!is_numeric($attendance) || (float) $attendance < 0 || (float) $attendance > 100))
             || ($relaxation !== null && Text::length($relaxation) > 255)) {
@@ -139,7 +139,7 @@ final class ExaminationApi extends ApiModule
         }
         $courseYear = filter_var($body['course_year'] ?? null, FILTER_VALIDATE_INT);
         $examDate = $body['exam_date'] ?? null;
-        $remarks = $this->bodyText($body, 'remarks');
+        $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
         $subjects = $body['subjects'] ?? null;
         if (!in_array($courseYear, [1,2], true) || !DateValue::isValid($examDate)
             || ($remarks !== null && Text::length($remarks) > 500) || !is_array($subjects) || count($subjects) < 1) {
@@ -193,15 +193,6 @@ final class ExaminationApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            // Lock only the enrollment row. JOIN ... FOR UPDATE would also hold batch/admission rows and create
-            // lock-order cycles with batch date edits and SIDH confirmation.
-            $lock = $pdo->prepare("SELECT id, admission_id FROM enrollments WHERE id = ? AND institute_id = ? AND status = 'ACTIVE' FOR UPDATE");
-            $lock->execute([$enrollmentId, $instituteId]);
-            $locked = $lock->fetch();
-            if (!$locked) {
-                $pdo->rollBack();
-                ApiResponse::error('ENROLLMENT_OR_YEAR_INVALID', 'A SIDH-confirmed active enrollment or the Course Year was not found.', 422);
-            }
             $context = $pdo->prepare(
                 "SELECT e.id, b.id AS batch_id, t.duration_months, ad.prn, ad.trainee_type, ad.admitted_on FROM enrollments e
                  JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
@@ -210,7 +201,7 @@ final class ExaminationApi extends ApiModule
                  JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
                  JOIN cts_trades t ON t.id = u.cts_trade_id
                  WHERE e.id = ? AND e.institute_id = ? AND e.status = 'ACTIVE'
-                   AND ad.admission_status = 'APPROVED'"
+                   AND ad.admission_status = 'APPROVED' FOR UPDATE"
             );
             $context->execute([$enrollmentId, $instituteId]);
             $row = $context->fetch();
@@ -363,22 +354,18 @@ final class ExaminationApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'examination.correct');
         $this->security->requireStepUp($session);
         $body = $this->validatedBody();
-        $reason = is_string($body['reason'] ?? null) ? trim($body['reason']) : '';
+        $reason = trim((string) ($body['reason'] ?? ''));
         $status = $body['result_status'] ?? '';
         $declared = $body['result_declared_on'] ?? null;
-        $hasMaximum = array_key_exists('maximum_marks', $body);
-        $hasMarks = array_key_exists('marks_obtained', $body);
         $maximum = $body['maximum_marks'] ?? null;
         $marks = $body['marks_obtained'] ?? null;
-        $fields = [];
-        if ($reason === '' || Text::length($reason) > 500) $fields['reason'] = 'Enter a reason of up to 500 characters.';
-        if (!in_array($status, ['PASS','FAIL','ABSENT'], true)) $fields['result_status'] = 'Choose PASS, FAIL or ABSENT.';
-        if ($hasMaximum && !$this->validMarks($maximum)) $fields['maximum_marks'] = 'Enter valid maximum marks.';
-        if ($hasMarks && (!$this->validMarks($marks)
-            || ($hasMaximum && $maximum !== null && $marks !== null && (float) $marks > (float) $maximum)
-            || ($status === 'ABSENT' && $marks !== null))) $fields['marks_obtained'] = 'Enter obtained marks valid for this result.';
-        if ($fields !== []) {
-            ApiResponse::error('VALIDATION_FAILED', 'Correction details and a reason are required.', 422, ['fields' => $fields]);
+        if ($reason === '' || Text::length($reason) > 500
+            || !in_array($status, ['PASS','FAIL','ABSENT'], true)
+            || !$this->validMarks($maximum)
+            || !$this->validMarks($marks)
+            || ($maximum !== null && $marks !== null && (float) $marks > (float) $maximum)
+            || ($status === 'ABSENT' && $marks !== null)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Correction details and a reason are required.', 422);
         }
 
         $pdo = $this->db;
@@ -441,19 +428,6 @@ final class ExaminationApi extends ApiModule
                 ApiResponse::error('EXAM_SUBJECT_NOT_FOUND', 'Subject result was not found for this attempt.', 404);
             }
 
-            // A correction may send only the changed fields. An omitted mark keeps its recorded value; sending
-            // null explicitly is how a caller clears it. ABSENT cannot carry obtained marks, so it clears them.
-            $maximum = $hasMaximum ? $maximum : $subjects[$index]['maximum_marks'];
-            $marks = $hasMarks ? $marks : ($status === 'ABSENT' ? null : $subjects[$index]['marks_obtained']);
-            $fields = [];
-            if (!$this->validMarks($maximum)) $fields['maximum_marks'] = 'Enter valid maximum marks.';
-            if (!$this->validMarks($marks)
-                || ($maximum !== null && $marks !== null && (float) $marks > (float) $maximum)
-                || ($status === 'ABSENT' && $marks !== null)) $fields['marks_obtained'] = 'Enter obtained marks valid for this result.';
-            if ($fields !== []) {
-                $pdo->rollBack();
-                ApiResponse::error('VALIDATION_FAILED', 'Correction details and a reason are required.', 422, ['fields' => $fields]);
-            }
             $before = [
                 'attempt' => ['result_status' => $attempt['result_status'], 'result_declared_on' => $attempt['result_declared_on']],
                 'subjects' => $subjects,
@@ -517,16 +491,6 @@ final class ExaminationApi extends ApiModule
             ]);
             $this->audit((int) $session['user_id'], null, $instituteId, 'EXAM_RESULT_CORRECTED', 'SUCCESS', 'exam_attempt', $attemptId);
             $pdo->commit();
-        } catch (PDOException $error) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
-            if ((string) $error->getCode() === '23000' && str_contains($error->getMessage(), 'uq_enrollment_live_student')) {
-                ApiResponse::error(
-                    'ENROLLMENT_REOPEN_CONFLICT',
-                    'This correction cannot reopen the completed enrollment because the trainee already has a provisional or active enrollment. Resolve the current live enrollment before correcting this result; no changes were saved.',
-                    409
-                );
-            }
-            throw $error;
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
@@ -539,9 +503,9 @@ final class ExaminationApi extends ApiModule
         $this->security->csrfGuard($session);
         $this->authorizeInstitute($session, $instituteId, 'examination.manage');
         $body = $this->validatedBody();
-        $remarks = $this->bodyText($body, 'remarks');
+        $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
         if ($remarks !== null && Text::length($remarks) > 500) ApiResponse::error('VALIDATION_FAILED', 'Certificate remarks are too long.', 422);
-        $number = $this->bodyText($body, 'certificate_number') ?? '';
+        $number = trim((string) ($body['certificate_number'] ?? ''));
         $date = $body['issued_on'] ?? null;
         if ($date !== null && DateValue::isValid($date)
             && $date > (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')) {
@@ -588,14 +552,6 @@ final class ExaminationApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            // Lock only the enrollment row; joined rows are read without locks after this point so batch-date
-            // edits (batch -> enrollment) and certificate issue (enrollment only) cannot deadlock each other.
-            $lock = $pdo->prepare("SELECT id, status FROM enrollments WHERE id = ? AND institute_id = ? AND status IN ('ACTIVE','COMPLETED') FOR UPDATE");
-            $lock->execute([$enrollmentId, $instituteId]);
-            if (!$lock->fetch()) {
-                $pdo->rollBack();
-                ApiResponse::error('ENROLLMENT_NOT_FOUND', 'Approved enrollment was not found.', 404);
-            }
             $enrollment = $pdo->prepare(
                 "SELECT e.id, e.status, t.duration_months FROM enrollments e
                  JOIN admissions ad ON ad.id = e.admission_id AND ad.institute_id = e.institute_id
@@ -604,7 +560,7 @@ final class ExaminationApi extends ApiModule
                  JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
                  JOIN cts_trades t ON t.id = u.cts_trade_id
                  WHERE e.id = ? AND e.institute_id = ? AND e.status IN ('ACTIVE','COMPLETED')
-                   AND ad.admission_status = 'APPROVED'"
+                   AND ad.admission_status = 'APPROVED' FOR UPDATE"
             );
             $enrollment->execute([$enrollmentId, $instituteId]);
             $row = $enrollment->fetch();
@@ -672,7 +628,7 @@ final class ExaminationApi extends ApiModule
         $this->security->requireStepUp($session);
         $body = $this->validatedBody();
         $details = $this->officialCertificateDetails($body);
-        $reason = $this->bodyText($body, 'reason') ?? '';
+        $reason = trim((string) ($body['reason'] ?? ''));
         if ($reason === '' || Text::length($reason) > 500) {
             ApiResponse::error('VALIDATION_FAILED', 'Enter the reason for the correction (up to 500 characters).', 422,
                 ['fields' => ['reason' => 'Enter the reason for the correction (up to 500 characters).']]);
@@ -751,9 +707,9 @@ final class ExaminationApi extends ApiModule
     /** @return array{number:string,date:string,remarks:?string} the official details, checked before any database work */
     private function officialCertificateDetails(array $body): array
     {
-        $number = $this->bodyText($body, 'certificate_number') ?? '';
+        $number = trim((string) ($body['certificate_number'] ?? ''));
         $date = $body['issued_on'] ?? '';
-        $remarks = $this->bodyText($body, 'remarks');
+        $remarks = isset($body['remarks']) ? trim((string) $body['remarks']) : null;
         if ($number === '' || Text::length($number) > 100) {
             ApiResponse::error('VALIDATION_FAILED', 'Enter the certificate number (up to 100 characters).', 422,
                 ['fields' => ['certificate_number' => 'Enter the certificate number (up to 100 characters).']]);
@@ -797,8 +753,7 @@ final class ExaminationApi extends ApiModule
         if ($pass === null || !in_array($status, ['PASS', 'FAIL'], true) || $maximum === null || $marks === null || (float) $maximum <= 0) return;
         $expected = (float) $marks * 100 / (float) $maximum + 1e-9 >= $pass ? 'PASS' : 'FAIL';
         if ($status !== $expected) {
-            $message = sprintf('%s needs %d%% to pass; these marks are a %s.', trim($name), $pass, $expected);
-            ApiResponse::error('SUBJECT_PASS_MARK_MISMATCH', $message, 422, ['fields' => ['marks_obtained' => $message]]);
+            ApiResponse::error('SUBJECT_PASS_MARK_MISMATCH', sprintf('%s needs %d%% to pass; these marks are a %s.', trim($name), $pass, $expected), 422);
         }
     }
 
@@ -807,17 +762,6 @@ final class ExaminationApi extends ApiModule
         // Both result columns are DECIMAL(7,2); reject overflow before any write.
         return $value === null || (is_numeric($value) && is_finite((float) $value)
             && (float) $value >= 0 && (float) $value <= 99999.99);
-    }
-
-    /** A text field must really be a string; arrays and other JSON types are a validation error, never a cast. */
-    private function bodyText(array $body, string $field): ?string
-    {
-        if (!array_key_exists($field, $body) || $body[$field] === null) return null;
-        if (!is_string($body[$field])) {
-            ApiResponse::error('VALIDATION_FAILED', 'Some fields have an invalid type.', 422,
-                ['fields' => [$field => 'Enter text for this field.']]);
-        }
-        return trim($body[$field]);
     }
 
     public function examRoutes(string $method, string $path, ?array $session): bool

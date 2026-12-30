@@ -83,21 +83,8 @@ final class AdmissionPortal extends ApiModule
         }
 
         $pdo = $this->db;
-        $batchLookup = $pdo->prepare('SELECT batch_id FROM admissions WHERE id = ? AND institute_id = ?');
-        $batchLookup->execute([$admissionId, $instituteId]);
-        $portalBatchId = $batchLookup->fetchColumn();
         $pdo->beginTransaction();
         try {
-            // Batch is the common first lock for admission writes, matching capture, review, resubmission and
-            // batch date edits. Admission/student are locked next and enrollment last.
-            if ($portalBatchId !== false) {
-                $batchLock = $pdo->prepare(
-                    'SELECT b.id FROM batches b JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
-                     WHERE b.id = ? AND b.institute_id = ? FOR UPDATE'
-                );
-                $batchLock->execute([(int) $portalBatchId, $instituteId]);
-                $batchLock->fetchColumn();
-            }
             $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, a.declaration_accepted, a.old_record, st.email,
                     st.highest_qualification, a.eligibility_qualification_id AS eligibility_qualification,
                     st.uid_last4, st.aadhaar_not_available, st.nationality, st.state_reservation_category, st.economically_weaker_section, st.bihar_domicile,
@@ -149,12 +136,6 @@ final class AdmissionPortal extends ApiModule
                 );
                 $enrollment->execute([$instituteId, $admissionId]);
                 $currentEnrollment = $enrollment->fetch();
-                // The policy check above may have read the enrollment before a concurrent withdrawal committed.
-                // Re-check after taking the enrollment lock so an ended record is never marked verified.
-                if ($currentEnrollment && in_array($currentEnrollment['status'], ['WITHDRAWN', 'CANCELLED'], true)) {
-                    $pdo->rollBack();
-                    ApiResponse::error('ENROLLMENT_ENDED', 'The enrollment of this admission is withdrawn or cancelled; no DET / SIDH stage can be recorded.', 409);
-                }
                 if ($currentEnrollment && $currentEnrollment['status'] === 'PROVISIONAL') {
                     $confirm = $pdo->prepare(
                         "UPDATE enrollments SET status = 'ACTIVE', confirmed_at = UTC_TIMESTAMP(), confirmed_by = ?

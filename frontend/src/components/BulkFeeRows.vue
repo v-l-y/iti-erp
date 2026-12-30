@@ -1,13 +1,12 @@
 <script setup>
 // Entry rows for batch payments, waivers and refunds. The trainee is chosen by name; the account number, the split
 // over charges and the final checks belong to the server.
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 import DateField from './DateField.vue'
 import { apiGet, apiMutate } from '../lib/api'
 import { session } from '../lib/session'
 import { codeLabel } from '../lib/labels'
 import { formatIst, rupee, waiverWaiting } from '../lib/datetime'
-import { focusLostToError } from '../lib/focus'
 
 const props = defineProps({
   kind: { type: String, required: true }, // payment, waiver or refund
@@ -30,7 +29,6 @@ let nextKey = 0
 const newRow = () => ({ key: ++nextKey, account: null, choices: [], amount: null, method: 'CASH', reference: '', paidOn: '', book: '', due: '', dueReason: '', reason: '' })
 const rows = ref([newRow()])
 const error = ref('')
-const reviewError = ref('')
 const showMissing = ref(false)
 const reviewing = ref(false)
 const sending = ref(false)
@@ -92,16 +90,11 @@ function searchSoon(row, query) {
   timers.set(row.key, setTimeout(() => search(row, query), 250))
 }
 
-async function review() {
+function review() {
   error.value = ''
-  reviewError.value = ''
   showMissing.value = true
   if (rowProblems.value.some(list => Object.keys(list).length)) {
     error.value = 'Some rows are incomplete. Correct the marked fields.'
-    await nextTick()
-    const message = document.getElementById('bulk-rows-error')
-    message?.focus({ preventScroll: true })
-    message?.scrollIntoView({ block: 'center' })
     return
   }
   reviewing.value = true
@@ -117,7 +110,6 @@ async function submit() {
   if (props.disabled || sending.value) return
   sending.value = true
   error.value = ''
-  reviewError.value = ''
   try {
     const base = `/api/institutes/${session.activeInstitute.id}/bulk`
     const list = rows.value.map(payload)
@@ -128,31 +120,24 @@ async function submit() {
     rows.value = [newRow()]
     showMissing.value = false
     reviewing.value = false
-    reviewError.value = ''
     await props.process(queued.id)
   } catch (cause) {
-    // The review stays open with the rows, so the list can be checked or sent again.
-    reviewError.value = cause.code === 'NETWORK_ERROR'
+    reviewing.value = false
+    error.value = cause.code === 'NETWORK_ERROR'
       ? 'The server did not answer. Check Operation History before sending this list again: it may already be saved there.' : cause.message
   } finally {
     sending.value = false
-    focusLostToError()
   }
 }
 const fieldError = (index, name) => showMissing.value ? rowProblems.value[index][name] : ''
-const fieldErrorId = (row, name) => `bulk-${name}-${row.key}-error`
-const fieldHintId = (row, name) => `bulk-${name}-${row.key}-hint`
-function describedBy(row, name, index, hasHint = false) {
-  return fieldError(index, name) ? fieldErrorId(row, name) : hasHint ? fieldHintId(row, name) : undefined
-}
 </script>
 
 <template>
   <Card>
-    <template #title><h2 class="m-0 text-xl font-medium">{{ config.title }}</h2></template>
+    <template #title>{{ config.title }}</template>
     <template #content>
       <p class="mt-0 text-color-secondary">{{ config.intro }}</p>
-      <Message v-if="error" id="bulk-rows-error" tabindex="-1" severity="error" class="error-notice mb-3" :closable="false" role="alert">{{ error }}</Message>
+      <Message v-if="error" severity="error" class="error-notice mb-3" :closable="false" role="alert">{{ error }}</Message>
       <fieldset v-for="(row, index) in rows" :key="row.key" class="border-1 surface-border border-round p-3 mb-3 mx-0 min-w-0">
         <legend class="px-2 font-semibold">{{ codeLabel(kind.toUpperCase()) }} {{ index + 1 }}</legend>
         <div class="grid">
@@ -160,15 +145,15 @@ function describedBy(row, name, index, hasHint = false) {
             <label :for="`bulk-trainee-${row.key}`">Trainee *</label>
             <Select v-model="row.account" :input-id="`bulk-trainee-${row.key}`" :options="row.choices" option-label="label" data-key="id" filter :filter-fields="['label', 'searchText']" auto-filter-focus
               :empty-message="noChoice(row, kind === 'refund' ? 'No trainee has credit to return' : 'No trainee has a fee balance')"
-              placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="noChoice(row, kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found')" :pt="{ label: { 'aria-describedby': describedBy(row, 'account', index, Boolean(row.account)) } }" fluid @before-show="search(row)" @filter="event => searchSoon(row, event.value)" />
-            <small v-if="fieldError(index, 'account')" :id="fieldErrorId(row, 'account')" class="text-red-700">{{ fieldError(index, 'account') }}</small>
-            <small v-else-if="row.account" :id="fieldHintId(row, 'account')" class="text-color-secondary">{{ row.account.batch_code }}<template v-if="kind === 'payment'"> · due {{ formatIst(row.account.next_due_date) || 'date not set' }}</template></small>
+              placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="noChoice(row, kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found')" fluid @before-show="search(row)" @filter="event => searchSoon(row, event.value)" />
+            <small v-if="fieldError(index, 'account')" class="text-red-500">{{ fieldError(index, 'account') }}</small>
+            <small v-else-if="row.account" class="text-color-secondary">{{ row.account.batch_code }}<template v-if="kind === 'payment'"> · due {{ formatIst(row.account.next_due_date) || 'date not set' }}</template></small>
             <small v-if="kind === 'payment' && waiverWaiting(row.account)" class="text-orange-700">{{ waiverWaiting(row.account) }}</small>
           </div>
           <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
             <label :for="`bulk-amount-${row.key}`">Amount (₹) *</label>
-            <InputNumber v-model="row.amount" :input-id="`bulk-amount-${row.key}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :invalid="Boolean(fieldError(index, 'amount'))" :pt="{ pcInputText: { root: { 'aria-describedby': describedBy(row, 'amount', index) } } }" fluid />
-            <small v-if="fieldError(index, 'amount')" :id="fieldErrorId(row, 'amount')" class="text-red-700">{{ fieldError(index, 'amount') }}</small>
+            <InputNumber v-model="row.amount" :input-id="`bulk-amount-${row.key}`" :min="0" :min-fraction-digits="2" :max-fraction-digits="2" :invalid="Boolean(fieldError(index, 'amount'))" fluid />
+            <small v-if="fieldError(index, 'amount')" class="text-red-500">{{ fieldError(index, 'amount') }}</small>
           </div>
           <div v-if="config.methods" class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
             <label :id="`bulk-method-label-${row.key}`">{{ kind === 'refund' ? 'Refund method' : 'Payment method' }} *</label>
@@ -176,15 +161,15 @@ function describedBy(row, name, index, hasHint = false) {
           </div>
           <div v-if="config.methods && row.method !== 'CASH'" class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
             <label :for="`bulk-reference-${row.key}`">Reference number{{ needsReference(row) ? ' *' : '' }}</label>
-            <InputText :id="`bulk-reference-${row.key}`" v-model="row.reference" maxlength="100" placeholder="Transaction or cheque number" :invalid="Boolean(fieldError(index, 'reference'))" :aria-describedby="describedBy(row, 'reference', index)" />
-            <small v-if="fieldError(index, 'reference')" :id="fieldErrorId(row, 'reference')" class="text-red-700">{{ fieldError(index, 'reference') }}</small>
+            <InputText :id="`bulk-reference-${row.key}`" v-model="row.reference" maxlength="100" placeholder="Transaction or cheque number" :invalid="Boolean(fieldError(index, 'reference'))" />
+            <small v-if="fieldError(index, 'reference')" class="text-red-500">{{ fieldError(index, 'reference') }}</small>
           </div>
           <template v-if="kind === 'payment'">
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :for="`bulk-paid-on-${row.key}`">Payment date</label>
-              <DateField v-model="row.paidOn" :input-id="`bulk-paid-on-${row.key}`" :invalid="Boolean(fieldError(index, 'paidOn'))" :pt="{ pcInputText: { root: { 'aria-describedby': describedBy(row, 'paidOn', index, !fieldError(index, 'paidOn')) } } }" />
-              <small v-if="fieldError(index, 'paidOn')" :id="fieldErrorId(row, 'paidOn')" class="text-red-700">{{ fieldError(index, 'paidOn') }}</small>
-              <small v-else :id="fieldHintId(row, 'paidOn')" class="text-color-secondary">Empty means today. For an older payment, enter the day it was received.</small>
+              <DateField v-model="row.paidOn" :input-id="`bulk-paid-on-${row.key}`" :invalid="Boolean(fieldError(index, 'paidOn'))" />
+              <small v-if="fieldError(index, 'paidOn')" class="text-red-500">{{ fieldError(index, 'paidOn') }}</small>
+              <small v-else class="text-color-secondary">Empty means today. For an older payment, enter the day it was received.</small>
             </div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :for="`bulk-book-${row.key}`">Receipt book no.</label>
@@ -192,9 +177,9 @@ function describedBy(row, name, index, hasHint = false) {
             </div>
             <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :for="`bulk-due-${row.key}`">Next due date{{ needsDue(row, index) ? ' *' : '' }}</label>
-              <DateField v-model="row.due" :input-id="`bulk-due-${row.key}`" :invalid="Boolean(fieldError(index, 'due'))" :pt="{ pcInputText: { root: { 'aria-describedby': describedBy(row, 'due', index, !fieldError(index, 'due')) } } }" />
-              <small v-if="fieldError(index, 'due')" :id="fieldErrorId(row, 'due')" class="text-red-700">{{ fieldError(index, 'due') }}</small>
-              <small v-else :id="fieldHintId(row, 'due')" class="text-color-secondary">Only when some balance remains. Empty keeps the recorded date.</small>
+              <DateField v-model="row.due" :input-id="`bulk-due-${row.key}`" :invalid="Boolean(fieldError(index, 'due'))" />
+              <small v-if="fieldError(index, 'due')" class="text-red-500">{{ fieldError(index, 'due') }}</small>
+              <small v-else class="text-color-secondary">Only when some balance remains. Empty keeps the recorded date.</small>
             </div>
             <div v-if="row.due" class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :for="`bulk-due-reason-${row.key}`">Reason for the due date</label>
@@ -203,8 +188,8 @@ function describedBy(row, name, index, hasHint = false) {
           </template>
           <div v-else class="col-12 xl:col-6 flex flex-column gap-2">
             <label :for="`bulk-reason-${row.key}`">Reason *</label>
-            <InputText :id="`bulk-reason-${row.key}`" v-model="row.reason" maxlength="400" :invalid="Boolean(fieldError(index, 'reason'))" :aria-describedby="describedBy(row, 'reason', index)" />
-            <small v-if="fieldError(index, 'reason')" :id="fieldErrorId(row, 'reason')" class="text-red-700">{{ fieldError(index, 'reason') }}</small>
+            <InputText :id="`bulk-reason-${row.key}`" v-model="row.reason" maxlength="400" :invalid="Boolean(fieldError(index, 'reason'))" />
+            <small v-if="fieldError(index, 'reason')" class="text-red-500">{{ fieldError(index, 'reason') }}</small>
           </div>
         </div>
         <Button v-if="rows.length > 1" :label="`Remove ${config.noun} ${index + 1}`" icon="pi pi-trash" size="small" severity="danger" text type="button" @click="rows.splice(index, 1)" />
@@ -218,7 +203,6 @@ function describedBy(row, name, index, hasHint = false) {
   </Card>
 
   <Dialog v-model:visible="reviewing" :closable="!sending" :close-on-escape="!sending" :header="`Check ${countText}`" size="medium">
-    <Message v-if="reviewError" severity="error" class="error-notice mb-3" :closable="false" role="alert">{{ reviewError }}</Message>
     <DataTable :value="rows" data-key="key" scroll-height="50vh" :paginator="false">
       <Column header="Trainee"><template #body="{ data }">{{ data.account?.full_name }}<div class="text-color-secondary text-sm">{{ data.account?.application_number }}</div></template></Column>
       <Column v-if="config.methods" header="Method"><template #body="{ data }">{{ codeLabel(data.method) }}<div v-if="data.method !== 'CASH'" class="text-color-secondary text-sm">{{ data.reference }}</div></template></Column>

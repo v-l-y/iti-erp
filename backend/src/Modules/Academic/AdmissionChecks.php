@@ -139,25 +139,6 @@ final class AdmissionChecks
         return $row;
     }
 
-    /**
-     * First lock for every admission write that can touch an enrollment or student. This is deliberately the
-     * same batches/ITSU row pair used by course-year date edits and new-admission capture, so admission review,
-     * resubmission, portal confirmation and re-admission requests serialize on one common row before touching
-     * admission, student or enrollment rows. It imposes no active-status rule; callers keep their own checks.
-     */
-    public function lockAdmissionBatchRow(int $instituteId, int $batchId): void
-    {
-        $lock = $this->db->prepare(
-            'SELECT b.id FROM batches b
-             JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
-             WHERE b.id = ? AND b.institute_id = ? FOR UPDATE'
-        );
-        $lock->execute([$batchId, $instituteId]);
-        if (!$lock->fetchColumn()) {
-            ApiResponse::error('BATCH_NOT_FOUND', 'Batch was not found in this institute.', 404);
-        }
-    }
-
     /** One ITICAT roll number belongs to one open or approved admission in the institute. */
     public function requireFreeIticatRoll(int $instituteId, ?string $roll, ?int $exceptAdmissionId): void
     {

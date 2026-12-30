@@ -1,7 +1,7 @@
 <script setup>
 import { codeLabel } from '../lib/labels'
 import { permissionChoices, permissionLabel, principalPermissionChoices, studentPermissionChoices } from '../lib/permissions'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { apiGet, apiMutate } from '../lib/api'
 import { focusLostToError } from '../lib/focus'
@@ -33,10 +33,6 @@ const principalPermissions = ref(principalPermissionChoices.map(([code]) => code
 const credentialDialog = ref(false)
 const credentialDetails = ref(null)
 const credentialCopied = ref(false)
-const credentialError = ref('')
-// Loading one row's permissions is a request of its own; keep the button busy and ignore repeat clicks.
-const permissionsLoadingId = ref(null)
-const permissionsAnnouncement = ref('')
 // Operations need the corresponding register to be visible in the workspace.
 const permissionViews = {
   'admission.portal': 'admission.view', 'admission.manage': 'admission.view', 'admission.review': 'admission.view',
@@ -110,7 +106,6 @@ async function grantAdministrator() {
     if (!result.email_sent) {
       credentialDetails.value = { kind: 'Administrator', ...created, message: 'Email was not sent; give these details to the user in person.' }
       credentialCopied.value = false
-      credentialError.value = ''
       credentialDialog.value = true
     }
     await loadMemberships()
@@ -136,17 +131,11 @@ async function invitePrincipal() {
 
 async function copyCredentialPassword() {
   if (!credentialDetails.value) return
-  credentialError.value = ''
   try {
     await navigator.clipboard.writeText(credentialDetails.value.temporary_password)
     credentialCopied.value = true
     setTimeout(() => { credentialCopied.value = false }, 1500)
-  } catch {
-    credentialError.value = 'Copy failed; select the password and copy it manually.'
-    await nextTick()
-    const alert = document.getElementById('credential-copy-error')
-    alert?.focus({ preventScroll: true })
-  }
+  } catch { error.value = 'Copy failed; select the password and copy it manually.' }
 }
 function openRevoke(membership) {
   selectedMembership.value = membership
@@ -167,23 +156,17 @@ async function revokeMembership() {
   finally { saving.value = false; focusLostToError() }
 }
 async function openPermissions(membership) {
-  if (permissionsLoadingId.value !== null) return
   error.value = ''
+  saving.value = true
   editingMembership.value = membership
-  permissionsLoadingId.value = membership.id
-  permissionsAnnouncement.value = `Loading permissions for ${membership.username}…`
   try {
     const result = await apiGet(`${membershipPath.value}/${membership.id}/permissions`)
     editingPermissions.value = result.permissions || []
     const required = membership.role === 'STUDENT' ? 'student.profile.view' : 'institute.view'
     if (!editingPermissions.value.includes(required)) editingPermissions.value.push(required)
     permissionsDialog.value = true
-    permissionsAnnouncement.value = `Permissions loaded for ${membership.username}.`
-  } catch (cause) {
-    error.value = cause.message
-    permissionsAnnouncement.value = `Permissions for ${membership.username} could not be loaded.`
-  }
-  finally { permissionsLoadingId.value = null; focusLostToError() }
+  } catch (cause) { error.value = cause.message }
+  finally { saving.value = false; focusLostToError() }
 }
 async function savePermissions() {
   if (!editingMembership.value) return
@@ -216,12 +199,11 @@ async function savePermissions() {
     </Message>
     <Message v-if="notice" severity="success" :closable="false" role="status">{{ notice }}</Message>
     <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
-    <p class="visually-hidden" role="status" aria-live="polite">{{ permissionsAnnouncement }}</p>
 
     <div class="grid">
       <div class="col-12 xl:col-6">
         <Card class="h-full">
-          <template #title><h2 class="m-0 text-xl font-medium">Current account</h2></template>
+          <template #title>Current account</template>
           <template #content>
             <p class="mt-0 text-color-secondary text-sm">The account you are signed in with.</p>
             <div class="grid">
@@ -248,13 +230,13 @@ async function savePermissions() {
 
       <div class="col-12 xl:col-6">
         <Card class="h-full">
-          <template #title><h2 class="m-0 text-xl font-medium">Institute memberships</h2></template>
+          <template #title>Institute memberships</template>
           <template #content>
             <p class="mt-0 text-color-secondary text-sm">Active institute access attached to this account.</p>
             <DataTable :value="session.institutes">
               <Column field="official_name" header="Institute" />
               <Column field="mis_code" header="MIS code" />
-              <Column field="role" header="Role"><template #body="{ data }">{{ codeLabel(data.role) }}</template></Column>
+              <Column field="role" header="Role" />
               <template #empty>
                 <div class="flex flex-column align-items-center gap-1 py-4 text-center">
                   <i class="pi pi-inbox text-2xl text-color-secondary" aria-hidden="true"></i>
@@ -270,7 +252,7 @@ async function savePermissions() {
     <Card v-if="canManage">
       <template #title>
         <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
-          <h2 class="m-0 text-xl font-medium">Active institute users</h2>
+          <span>Active institute users</span>
           <div class="flex flex-wrap gap-2">
             <Button v-if="canGrant" label="Create Administrator" icon="pi pi-user-plus" @click="openAdministrator" />
             <Button v-if="canInvitePrincipal" label="Invite or replace Principal" icon="pi pi-user-plus" severity="secondary" @click="principalDialog = true" />
@@ -283,13 +265,13 @@ async function savePermissions() {
         <DataTable v-else :value="memberships" :loading="loading">
           <Column field="username" header="Username" />
           <Column field="email" header="Email" />
-          <Column field="role" header="Role"><template #body="{ data }">{{ codeLabel(data.role) }}</template></Column>
+          <Column field="role" header="Role" />
           <Column field="granted_at" header="Granted" />
           <Column header="Actions">
             <template #body="{ data }">
-              <div class="flex gap-2" :aria-busy="permissionsLoadingId === data.id ? 'true' : undefined">
-                <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role)" label="Permissions" icon="pi pi-key" size="small" severity="secondary" :loading="permissionsLoadingId === data.id" :disabled="permissionsLoadingId !== null || saving" :aria-busy="permissionsLoadingId === data.id ? 'true' : undefined" @click="openPermissions(data)" />
-                <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role) && Number(data.user_id) !== Number(session.user?.id)" label="Revoke" icon="pi pi-user-minus" size="small" severity="danger" variant="outlined" :disabled="permissionsLoadingId !== null || saving" @click="openRevoke(data)" />
+              <div class="flex gap-2">
+                <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role)" label="Permissions" icon="pi pi-key" size="small" severity="secondary" @click="openPermissions(data)" />
+                <Button v-if="canGrant && ['ADMINISTRATOR', 'STUDENT'].includes(data.role) && Number(data.user_id) !== Number(session.user?.id)" label="Revoke" icon="pi pi-user-minus" size="small" severity="danger" variant="outlined" @click="openRevoke(data)" />
               </div>
             </template>
           </Column>
@@ -308,7 +290,7 @@ async function savePermissions() {
         <Card class="h-full">
           <template #title>
             <div class="flex align-items-center justify-content-between gap-2">
-              <h2 class="m-0 text-xl font-medium">Effective permissions</h2>
+              <span>Effective permissions</span>
               <Tag :value="`${permissions.length} grants`" severity="secondary" />
             </div>
           </template>
@@ -329,7 +311,7 @@ async function savePermissions() {
       </div>
       <div class="col-12 xl:col-6">
         <Card class="h-full">
-          <template #title><h2 class="m-0 text-xl font-medium">Institute access</h2></template>
+          <template #title>Institute access</template>
           <template #content>
             <p class="mt-0 mb-0 text-color-secondary">All permissions are limited to the selected institute. For first-time setup, a trusted operator invites the initial Principal. After setup, the Principal can invite its replacement, and the Principal can create Administrators from this screen.</p>
           </template>
@@ -375,7 +357,7 @@ async function savePermissions() {
       <form id="access-form-2" class="flex flex-column gap-3" @submit.prevent="revokeMembership">
         <p class="mt-0">Revoke access for {{ selectedMembership?.username }} ({{ selectedMembership?.email }}).</p>
         <div class="flex flex-column gap-2">
-          <label for="revoke-reason">Reason <span class="text-red-700">*</span></label>
+          <label for="revoke-reason">Reason <span class="text-red-500">*</span></label>
           <Textarea id="revoke-reason" v-model="reason" rows="3" auto-resize required maxlength="100" />
         </div>
         <Message v-if="error" severity="error" class="error-notice" :closable="false" role="alert">{{ error }}</Message>
@@ -432,10 +414,9 @@ async function savePermissions() {
         <Button label="Save permissions" icon="pi pi-check" type="submit" form="access-form-4" :loading="saving" />
       </template>
     </Dialog>
-    <Dialog v-model:visible="credentialDialog" header="Sign-in details not emailed" @hide="credentialDetails = null; credentialError = ''">
+    <Dialog v-model:visible="credentialDialog" header="Sign-in details not emailed" @hide="credentialDetails = null">
       <div v-if="credentialDetails" class="flex flex-column gap-3">
         <Message severity="warn" :closable="false" role="status">{{ credentialDetails.message }}</Message>
-        <Message v-if="credentialError" id="credential-copy-error" tabindex="-1" severity="error" class="error-notice" :closable="false" role="alert">{{ credentialError }}</Message>
         <div class="surface-50 border-round p-3 flex flex-column gap-2">
           <div><span class="text-color-secondary text-sm">Username</span><div class="font-semibold">{{ credentialDetails.username }}</div></div>
           <div>

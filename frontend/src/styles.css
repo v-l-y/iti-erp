@@ -10,9 +10,8 @@
 }
 
 html {
-  /* AppShell measures its sticky top bar (which can wrap to more lines on a narrow screen) and sets this variable.
-   * The fallback is the old two-row height, for the first paint and pages without the shell. */
-  scroll-padding-top: var(--app-header-height, 7rem);
+  /* A control reached with the keyboard stops below the sticky top bar (two lines on a phone), not under it. */
+  scroll-padding-top: 7rem;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -48,19 +47,6 @@ textarea {
   clip-path: inset(50%);
 }
 
-/* Text for screen readers and live announcements that should not take visible space. */
-.visually-hidden {
-  position: absolute !important;
-  width: 1px !important;
-  height: 1px !important;
-  padding: 0 !important;
-  margin: -1px !important;
-  overflow: hidden !important;
-  clip: rect(0, 0, 0, 0) !important;
-  white-space: nowrap !important;
-  border: 0 !important;
-}
-
 /* Keeps the row's name in view while a wide table scrolls sideways. Narrow screens have no room for it beside the
    fixed Actions column. */
 @media (min-width: 1200px) {
@@ -81,8 +67,8 @@ textarea {
   border-inline-start: 1px solid var(--p-datatable-body-cell-border-color);
 }
 
-/* Pin Actions only on very wide screens where it does not cover the last data columns. */
-@media (max-width: 1799px) {
+/* On phones and tablets a fixed Actions column covers most of the table, so there it scrolls with the other columns. */
+@media (max-width: 991px) {
   .p-datatable .p-datatable-frozen-column {
     position: static !important;
   }

@@ -75,13 +75,8 @@ derived from `AADHAAR_ENCRYPTION_KEY`. Each ciphertext stores its key version
 
 - **Rotation order:** 1) add the dedicated key (or rotate it only after keeping the old key for the tool);
   2) run the re-encrypt tool until the preview shows no legacy rows and no errors; 3) change `AUTH_HMAC_KEY`
-  (this resets login-throttling hashes and makes old-version queued emails fail safely; users request a new link).
+  (this signs out every session and makes old-version queued emails fail safely; users request a new link).
   Never change `AUTH_HMAC_KEY` first: rows still at the old version could not be decrypted.
-- **`AUTH_HMAC_KEY` does not sign out existing sessions.** Session lookup depends on the random session token hash,
-  session expiry and `auth_version`. To sign out every user during an incident, a trusted operator must run both
-  statements in one transaction after backing up: `UPDATE auth_sessions SET revoked_at = UTC_TIMESTAMP(6), revoke_reason = 'KEY_ROTATION' WHERE revoked_at IS NULL;`
-  and `UPDATE users SET auth_version = auth_version + 1;`. Rotating only `AUTH_HMAC_KEY` leaves stolen sessions usable
-  until they expire or are revoked this way.
 - The college mailbox password and the SMS and WhatsApp keys use `AADHAAR_ENCRYPTION_KEY`, or `AUTH_HMAC_KEY` when that is not set. The tool does
   not cover it: after changing the key that protects it, the Principal saves these settings again in Send message →
   Settings.
@@ -122,24 +117,20 @@ Take a full logical backup every day and keep at least 30 days, with one copy of
 mysqldump --single-transaction --routines --triggers --no-tablespaces \
   -h "$DB_HOST" -P "$DB_PORT" -u "$BACKUP_USER" -p"$BACKUP_PASSWORD" "$DB_NAME" \
   | gzip > /var/backups/iti-erp/iti-erp-$(date +%F).sql.gz
-(cd /var/backups/iti-erp && sha256sum "iti-erp-$(date +%F).sql.gz" > "iti-erp-$(date +%F).sql.gz.sha256")
-find /var/backups/iti-erp -name 'iti-erp-*.sql.gz*' -mtime +30 -delete
+find /var/backups/iti-erp -name 'iti-erp-*.sql.gz' -mtime +30 -delete
 ```
 
-Keep one copy off the server (another provider, a separate encrypted disk, or the owner's machine). Test a
-restore at least once a month from a downloaded copy, into a separate database, never into the live one:
+Test a restore at least once a month, into a separate database, never into the live one:
 
 ```sh
-sha256sum -c iti-erp-YYYY-MM-DD.sql.gz.sha256
 mysql -e "CREATE DATABASE iti_erp_restore_test"
-gunzip -c iti-erp-YYYY-MM-DD.sql.gz | mysql iti_erp_restore_test
+gunzip -c /var/backups/iti-erp/iti-erp-YYYY-MM-DD.sql.gz | mysql iti_erp_restore_test
 DB_NAME=iti_erp_restore_test php backend/bin/schema-upgrade-check.php
 mysql -e "SELECT COUNT(*) FROM iti_erp_restore_test.admissions"   # compare with the live count
 mysql -e "DROP DATABASE iti_erp_restore_test"
 ```
 
-Record each drill: date, backup filename, checksum result, restored row counts and who ran it. Also take a
-backup immediately before every upgrade.
+Also take a backup immediately before every upgrade.
 
 ## 6. Upgrading an existing database
 
@@ -188,7 +179,6 @@ saved together in one transaction; the worker sends the email later. A queued em
 consumed, invalidated or expired is cancelled without sending, and its stored token is erased. Forgot-password
 requests are limited to 3 per identifier and 20 per IP address per 15 minutes. The worker needs the same `.env`
 (database, SMTP and outbox encryption settings) as the API. Run it as a separate cron job as shown above.
-On Hostinger shared hosting, use the hPanel command in section 8 step 8.
 
 ## 8. Hostinger shared hosting (hPanel)
 
@@ -200,10 +190,9 @@ across these two hosts with credentials. The API answers only `APP_ORIGIN`, and 
 
 Status: the package and the `.htaccess` files were tested under Apache 2.4 + PHP 8.3 with the same two-host
 layout and production cookie settings. The ERP runs on Hostinger at `iti-erp.in` (deployed 4 December 2026; health,
-page, unauthenticated-API and `.env` protection checks passed). The regression suites (API 734 checks,
-authentication security 59, permission policy 232, student role 114, outbox worker 26, browser 36, and the PHP
-DB suites, on 26 December 2026) run only against a local disposable test database; the tracked suites are in
-`frontend/tests` and CI runs them on every push, never against the live site.
+page, unauthenticated-API and `.env` protection checks passed). The regression suites (API 271 checks, permission
+policy 115, browser 27, on 4 December 2026) run only against a local disposable test database; the tracked suites
+are in `frontend/tests` and CI runs them on every push, never against the live site.
 
 **1. Build the package (on your computer, from the repository root):**
 
@@ -300,39 +289,13 @@ Leave this first institute in place only if its data is real.
    ```
 
    This keeps 30 days outside the web root. Download one copy a week to another place, because the hosting
-   account is a single point of failure. The script writes a SHA-256 checksum beside each dump
-   (`iti-erp-YYYY-MM-DD.sql.gz.sha256`); after downloading the pair, check it with
-   `sha256sum -c iti-erp-YYYY-MM-DD.sql.gz.sha256` before keeping the copy.
+   account is a single point of failure.
 
 3. Do the monthly restore test from section 5 into a second, empty database created in hPanel. Never restore
    into the live one.
 
 4. Optional, a few times a year: `php ~/domains/<domain>/api/bin/clean-sign-in-records.php` counts sign-in attempts
    and ended sessions older than 180 days; with `--apply` it deletes them. The audit log is not touched.
-
-**8. Mail queue and optional SIDH pull sync (hPanel → Advanced → Cron Jobs):**
-
-1. Add a cron job to run the outbox worker every minute (or the shortest interval hPanel allows; the worker is
-   safe to overlap):
-
-   ```sh
-   php ~/domains/<domain>/api/bin/send-email-outbox.php >> ~/iti-email-outbox.log 2>&1
-   ```
-
-   Without it, password reset, Principal invitation and student activation emails stay in the database and are
-   never sent. It reads the same `api/.env` as the API.
-
-2. Optional, only after `SIDH_API_ENABLED=true` and the SIDH API credentials are in `api/.env`: test the
-   read-only pull sync once, then schedule it, for example every 15 minutes:
-
-   ```sh
-   php ~/domains/<domain>/api/bin/sidh-sync.php --dry-run
-   php ~/domains/<domain>/api/bin/sidh-sync.php >> ~/iti-sidh-sync.log 2>&1
-   ```
-
-   Set `SIDH_API_INSTITUTE_CODE` in `.env`, or add `--institute-id=<id>` to the cron command if it is not set.
-   This sync pulls observed portal status only; it never uploads admissions or logs in to the portal
-   (`docs/SIDH_INTEGRATION.md`).
 
 **Upgrading later:**
 

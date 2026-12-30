@@ -102,7 +102,7 @@ The permission-policy suite also creates then removes its second institute, and 
 | GET | `/api/institutes/<id>/course-years` | Read institute batch Course Year plans and training dates (rows are created with the batch) |
 | POST | `/api/institutes/<id>/course-years/<course-year-id>/dates` | Change training dates with a required reason and retained history |
 | GET | `/api/institutes/<id>/course-year-date-history` | Read institute Course Year date changes |
-| GET/POST | `/api/institutes/<id>/admissions` | Read/create admission records. The actual admission date must be nonfuture and within the intake's opening and effective closing dates; post-cutoff dates are refused (`INVALID_ADMISSION_DATE`) |
+| GET/POST | `/api/institutes/<id>/admissions` | Read/create admission records. The actual admission date must be nonfuture and within the intake's opening and effective closing dates; post-cutoff dates are refused (`INVALID_ADMISSION_DATE`). `recorded_admission_reference` is optional |
 | POST | `/api/institutes/<id>/admissions/<admission-id>/portal-status` | Record the observed Bihar DET/SIDH status, reference and official PRN when verified (`admission.portal`) |
 | POST | `/api/institutes/<id>/admissions/<admission-id>/decision` | Request correction or approve/reject/withdraw/cancel a pending admission. Approval checks local eligibility and available capacity under the batch lock, then creates enrollment. SIDH verification and PRN are **not** prerequisites for approval |
 | POST | `/api/institutes/<id>/admissions/<admission-id>/resubmit` | Edit an eligible pending or returned application while retaining its original batch, intake and observed portal state |
@@ -149,8 +149,6 @@ The permission-policy suite also creates then removes its second institute, and 
 | GET, POST | `/api/institutes/<id>/fee-concessions`, `/<concession-id>/update` | Read the institute's fee concessions; add or change one (Principal) |
 | POST | `/api/institutes/<id>/fee-adjustments` | Request charge adjustment |
 | POST | `/api/institutes/<id>/fee-adjustments/<id>/decision` | Approve/reject adjustment and post ledger entry |
-| POST | `/api/institutes/<id>/fee-extra-charges` | Request a one-off charge outside the fee structure |
-| POST | `/api/institutes/<id>/fee-extra-charges/<id>/decision` | Approve/reject extra charge; approval posts the charge and ledger entry |
 | POST | `/api/institutes/<id>/fee-waivers` | Request waiver |
 | POST | `/api/institutes/<id>/fee-waivers/<id>/decision` | Approve/reject waiver and allocate to charges |
 | POST | `/api/institutes/<id>/fee-refunds` | Request refund against available account credit |
@@ -159,7 +157,7 @@ The permission-policy suite also creates then removes its second institute, and 
 | POST | `/api/institutes/<id>/payment-reversals` | Request payment reversal |
 | POST | `/api/institutes/<id>/payment-reversals/<id>/decision` | Approve/reject reversal |
 | POST | `/api/institutes/<id>/payment-reversals/<id>/execute` | Reverse payment, void receipt, post ledger/cash movement |
-| GET | `/api/institutes/<id>/{fee-adjustments\|fee-waivers\|fee-refunds\|payment-reversals\|fee-extra-charges}` | Read institute-scoped review queues for those fee workflows |
+| GET | `/api/institutes/<id>/{fee-adjustments\|fee-waivers\|fee-refunds\|payment-reversals}` | Read institute-scoped review queues for those fee workflows |
 
 Cookie-authenticated mutations require the configured origin and `X-CSRF-Token`. Institute operations require active membership and an explicit permission grant. Principal and Administrator permissions are stored against the institute membership and do not affect the same account in other institutes. The bootstrap Principal receives the full permission set when creating the first institute. A Principal can create one active Administrator per institute, set its temporary password, select and later update its institute-scoped permissions; all active Administrator accounts must be revoked before a replacement can be created, and the new Administrator must change that password at first sign-in. Only the Principal (`users.manage`, Principal-only) can invite or replace the Principal for their own institute; an Administrator cannot obtain that authority through a grant. A replacement Principal must receive `institute.view` and `users.manage`.
 
@@ -172,7 +170,7 @@ The first Principal is provisioned with `php backend/bin/invite-principal.php <e
 Academic Intake records are shared by all institutes and maintained by a trusted developer from the server shell. Use only verified DGT calendar dates and order references; do not guess dates. Run `php backend/bin/academic-intake.php --help` for syntax. Create syntax: `php backend/bin/academic-intake.php create <session> <pattern> <admission-start|-> <admission-end> <training-start> <training-end> <official-order-reference> [expected-AITT-period]`. `create` adds a DGT session and pattern (`REGULAR`, `BATCH_I`, or `BATCH_II`), with an optional expected AITT period; `list` shows existing entries; `update` revises admission/training dates and official reference while recording the previous and new values plus a reason in `academic_intake_date_history`; `status <id> <PLANNED|ACTIVE|COMPLETED> <reason>` changes availability and records the reason in the same history.
 
 The former "Imported admission list" feature (source-list import CLI, `admission_import_rows`, `/admissions/imports` API and the Admissions tab) was removed on 01.12.2026. The `update` command expects `<id> <admission-start|-> <admission-end> <training-start> <training-end> <new-order-reference> <reason>`.
-For a forgotten password, the login screen's **Forgot password?** flow accepts an account email or username and, for an active account with registered email, queues a one-time reset link through the outbox worker. The link token expires after 30 minutes; only its hash is stored, and issuing or using a reset token invalidates an older unused token. `php backend/bin/issue-password-reset.php <email-or-username>` remains a trusted operator fallback when account email cannot be delivered.
+For a forgotten password, the user contacts the ERP developer and provides their account email or username. The developer verifies the account and issues a one-time token from the trusted server shell with `php backend/bin/issue-password-reset.php <email-or-username>`, then delivers it through a trusted channel. The user enters that token on the reset screen and sets a new password. Tokens expire after 30 minutes; only their hashes are stored, and issuing a new token invalidates an older unused token.
 
 ## Development master data (verified DGT sources)
 
@@ -274,3 +272,4 @@ The Academic Intake screen includes the read-only Academic Sessions tab, intake 
 ## Course-year training intake link
 
 `batch_course_years.academic_intake_id` is a nullable foreign key to the training calendar. First Year uses the original batch intake for all three patterns. Second Year uses the following session's REGULAR intake when available; otherwise the link is NULL. Creating a later calendar through `academic-intake.php` links existing unlinked plans. Activating that calendar fills the dates and sets the status to CONFIRMED only on untouched PLANNED rows with both dates NULL, no manual date-change history, and an ACTIVE/PLANNED batch. A batch created when that calendar is already ACTIVE or COMPLETED gets its Second Year CONFIRMED with the dates at once. The batch's original admission intake never changes. Shared calendar revisions never overwrite existing institute dates. Course Year Plans shows Session Year and Session Code from the linked training calendar.
+

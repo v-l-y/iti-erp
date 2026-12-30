@@ -35,9 +35,6 @@ const confirming = ref(false)
 const ask = ref({}) // the send waiting for a yes
 const menu = ref(null)
 const menuItems = ref([])
-const menuOpen = ref(false)
-// The same Esc that hid the menu must not close the page's dialog underneath it.
-const menuHidden = () => setTimeout(() => { menuOpen.value = false })
 
 const options = computed(() => [...types.value.map(type => ({ value: type.id, label: type.title })), { value: OWN, label: 'Write my own message' }])
 const parts = computed(() => type.value ? textParts(type.value.message) : [])
@@ -85,7 +82,6 @@ function openMenu(event, row) {
       { label: 'My phone SMS (on a phone)', icon: 'pi pi-comment', url: smsTo(row.mobile_number, message) },
     ] },
   ]
-  menuOpen.value = true
   menu.value.toggle(event)
 }
 const cost = way => way.channel === 'EMAIL' ? '' : ` Each ${way.label} message is charged to the college account.`
@@ -225,7 +221,7 @@ async function send({ channel, enrollmentId }) {
           <Column header="Trainee"><template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.application_number }}</small></template></Column>
           <Column header="Send to one">
             <template #body="{ data }">
-              <Button v-if="filled" label="Send" icon="pi pi-send" size="small" severity="secondary" aria-haspopup="true" aria-controls="send-message-menu" :aria-expanded="menuOpen ? 'true' : 'false'" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.enrollment_id" :disabled="sending !== null" @click="openMenu($event, data)" />
+              <Button v-if="filled" label="Send" icon="pi pi-send" size="small" severity="secondary" aria-haspopup="true" :aria-label="`Send to ${data.full_name}`" :loading="sending === data.enrollment_id" :disabled="sending !== null" @click="openMenu($event, data)" />
               <small v-else class="text-color-secondary">{{ type ? 'Fill in the blanks first' : 'Write the message first' }}</small>
             </template>
           </Column>
@@ -235,7 +231,7 @@ async function send({ channel, enrollmentId }) {
         <p class="mb-0 text-color-secondary text-sm">A message sent from your own app is not recorded in the ERP, so another person may send it again.</p>
       </template>
     </Card>
-    <Menu id="send-message-menu" ref="menu" :model="menuItems" popup @show="menuOpen = true" @hide="menuHidden" />
+    <Menu ref="menu" :model="menuItems" popup />
     <ConfirmSend v-model:visible="confirming" :title="ask.title" :text="ask.text" :example="ask.example" :send-label="ask.sendLabel" @confirm="send(ask)" />
   </div>
 </template>

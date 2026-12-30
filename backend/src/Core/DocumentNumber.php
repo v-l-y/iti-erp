@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * Server-issued, gap-free document numbers for records that exist only in the ERP:
- * payments (PAY/{MIS}/{000001}), adjustments, waivers, refunds, reversals, extra charges, admissions (APP/{MIS}/...)
+ * payments (PAY/{MIS}/{000001}), adjustments, waivers, refunds, reversals, admissions (APP/{MIS}/...)
  * and fee receipts (RCT/{MIS}/...). The full MIS code is the institute's globally unique, read-only code,
  * so a number never collides with another institute's number in this multi-institute database.
  *
@@ -24,7 +24,6 @@ final class DocumentNumber
         'WVR' => ['fee_waivers', 'waiver_number'],
         'RFD' => ['fee_refunds', 'refund_number'],
         'REV' => ['fee_payment_reversals', 'reversal_number'],
-        'EXT' => ['fee_extra_charges', 'extra_charge_number'],
     ];
     private const DIGITS = 6;
 

@@ -1,13 +1,12 @@
 <script setup>
-import { onMounted, ref, computed, watch } from 'vue'
+import { onMounted, ref, computed } from 'vue'
 import DateField from '../components/DateField.vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
-const router = useRouter()
 const prefix = computed(() => route.path.startsWith('/ui') ? '/ui' : '/app')
 const previewMode = computed(() => prefix.value === '/ui')
 
@@ -123,23 +122,6 @@ async function loadReport() {
   }
 }
 
-// The open tab is kept in the URL so refresh, Back and shared links return to the same view.
-const tabFromRoute = () => allTabs.some(tab => tab.id === String(route.query.tab)) ? String(route.query.tab) : 'audit-logs'
-activeTab.value = tabFromRoute()
-watch(() => route.query.tab, () => { activeTab.value = tabFromRoute() })
-function pickTab(tab) {
-  activeTab.value = tab
-  if (String(route.query.tab || '') !== tab) router.replace({ query: { ...route.query, tab } })
-}
-// If a loaded report hides the requested tab, switch to the first visible tab.
-watch([() => tabs.value.map(tab => tab.id).join(','), data], () => {
-  if (!data.value || !tabs.value.length) return
-  const requested = tabFromRoute()
-  const target = tabs.value.some(tab => tab.id === requested) ? requested : tabs.value[0].id
-  if (target !== activeTab.value) activeTab.value = target
-  if (String(route.query.tab || 'audit-logs') !== target) router.replace({ query: { ...route.query, tab: target } })
-})
-
 onMounted(() => {
   loadReport()
 })
@@ -179,11 +161,11 @@ function goToPage(event) {
     <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
-      <SectionTabs :model-value="activeTab" :tabs="tabs" label="Audit report sections" @update:model-value="pickTab" />
+      <SectionTabs v-model="activeTab" :tabs="tabs" />
 
       <!-- Audit Logs Tab -->
       <Card v-if="activeTab === 'audit-logs'">
-        <template #title><h2 class="m-0 text-xl font-medium">Audit Log</h2></template>
+        <template #title>Audit Log</template>
         <template #content>
           <div class="grid mb-3">
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
@@ -232,7 +214,7 @@ function goToPage(event) {
 
       <!-- Principal Actions Tab -->
       <Card v-if="activeTab === 'principal'">
-        <template #title><h2 class="m-0 text-xl font-medium">Principal Actions Summary</h2></template>
+        <template #title>Principal Actions Summary</template>
         <template #content>
           <DataTable :value="data.principal_actions" sort-field="count" :sort-order="-1">
             <Column field="event_code" header="Action" :sortable="true" style="width: 350px">
@@ -246,7 +228,7 @@ function goToPage(event) {
 
       <!-- Permission Changes Tab -->
       <Card v-if="activeTab === 'permissions'">
-        <template #title><h2 class="m-0 text-xl font-medium">Permission Changes (Last 100)</h2></template>
+        <template #title>Permission Changes (Last 100)</template>
         <template #content>
           <DataTable :value="data.permission_changes" sort-field="occurred_at" :sort-order="-1">
             <Column field="event_code" header="Action" :sortable="true" style="width: 300px">
@@ -262,7 +244,7 @@ function goToPage(event) {
 
       <!-- Exam Corrections Tab -->
       <Card v-if="activeTab === 'exam-corrections' && data.exam_corrections">
-        <template #title><h2 class="m-0 text-xl font-medium">Exam Result Corrections (Last 100)</h2></template>
+        <template #title>Exam Result Corrections (Last 100)</template>
         <template #content>
           <DataTable :value="data.exam_corrections" sort-field="corrected_at" :sort-order="-1">
             <Column field="trainee_name" header="Trainee" :sortable="true" />
@@ -279,7 +261,7 @@ function goToPage(event) {
 
       <!-- Certificate Issues Tab -->
       <Card v-if="activeTab === 'certificates' && data.certificate_issues">
-        <template #title><h2 class="m-0 text-xl font-medium">Certificates Issued (Last 100)</h2></template>
+        <template #title>Certificates Issued (Last 100)</template>
         <template #content>
           <DataTable :value="data.certificate_issues" sort-field="issued_on" :sort-order="-1">
             <Column field="certificate_number" header="NTC Number" :sortable="true" style="width: 200px" />
@@ -293,7 +275,7 @@ function goToPage(event) {
 
       <!-- Fee Sensitive Ops Tab -->
       <Card v-if="activeTab === 'fee-ops' && data.fee_sensitive_ops">
-        <template #title><h2 class="m-0 text-xl font-medium">Fee Sensitive Operations (Last 100)</h2></template>
+        <template #title>Fee Sensitive Operations (Last 100)</template>
         <template #content>
           <DataTable :value="data.fee_sensitive_ops" sort-field="occurred_at" :sort-order="-1">
             <Column field="event_code" header="Operation" :sortable="true" style="width: 350px">
@@ -309,7 +291,7 @@ function goToPage(event) {
 
       <!-- Login History Tab -->
       <Card v-if="activeTab === 'login-history'">
-        <template #title><h2 class="m-0 text-xl font-medium">Login History (Last 100)</h2></template>
+        <template #title>Login History (Last 100)</template>
         <template #content>
           <DataTable :value="data.login_history" sort-field="attempted_at" :sort-order="-1">
             <Column field="username" header="User" :sortable="true" />
@@ -324,7 +306,7 @@ function goToPage(event) {
 
       <!-- Event Summary Tab -->
       <Card v-if="activeTab === 'event-summary'">
-        <template #title><h2 class="m-0 text-xl font-medium">Event Code Summary (All Time)</h2></template>
+        <template #title>Event Code Summary (All Time)</template>
         <template #content>
           <DataTable :value="data.event_summary" sort-field="count" :sort-order="-1">
             <Column field="event_code" header="Event" :sortable="true" style="width: 400px">

@@ -38,21 +38,8 @@ const availableTabs = computed(() => tabs.filter(tab => {
   if (tab.id === 'portal') return data.value?.portal_status != null
   return true
 }))
-// The open tab is kept in the URL so refresh, Back and shared links return to the same view.
-const tabFromRoute = () => tabs.some(tab => tab.id === String(route.query.tab)) ? String(route.query.tab) : 'batches'
-activeTab.value = tabFromRoute()
-watch(() => route.query.tab, () => { activeTab.value = tabFromRoute() })
-function pickTab(tab) {
-  activeTab.value = tab
-  router.replace({ query: { ...route.query, tab } })
-}
-// A report section the caller may not read is not offered: use the first tab it can see instead.
-watch([availableTabs, data], ([list]) => {
-  if (!data.value || !list.length) return
-  const requested = tabFromRoute()
-  const target = list.some(tab => tab.id === requested) ? requested : (list.some(tab => tab.id === activeTab.value) ? activeTab.value : list[0].id)
-  if (target !== activeTab.value) activeTab.value = target
-  if (String(route.query.tab || 'batches') !== target) router.replace({ query: { ...route.query, tab: target } })
+watch(availableTabs, list => {
+  if (list.length && !list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0].id
 })
 
 async function loadReport() {
@@ -133,9 +120,9 @@ const itsuUtilization = computed(() => {
 
 const portalStats = computed(() => [
   { key: 'NOT_TRACKED', label: 'Not Tracked', css: 'border-top-3 border-gray-400' },
-  { key: 'SENT_BACK', label: 'Sent Back', css: 'border-top-3 border-orange-700' },
-  { key: 'DET_UPLOADED', label: 'DET Uploaded', css: 'border-top-3 border-cyan-700' },
-  { key: 'SIDH_VERIFIED', label: 'SIDH Verified', css: 'border-top-3 border-green-700' },
+  { key: 'SENT_BACK', label: 'Sent Back', css: 'border-top-3 border-orange-500' },
+  { key: 'DET_UPLOADED', label: 'DET Uploaded', css: 'border-top-3 border-cyan-500' },
+  { key: 'SIDH_VERIFIED', label: 'SIDH Verified', css: 'border-top-3 border-green-500' },
 ])
 </script>
 
@@ -153,11 +140,11 @@ const portalStats = computed(() => [
     <LoadError v-else-if="error" :message="error" @retry="loadReport" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
-      <SectionTabs :model-value="activeTab" :tabs="availableTabs" label="Academic report sections" @update:model-value="pickTab" />
+      <SectionTabs v-model="activeTab" :tabs="availableTabs" />
 
       <!-- Batches Overview Tab -->
       <Card v-if="activeTab === 'batches'">
-        <template #title><h2 class="m-0 text-xl font-medium">Batch Summary</h2></template>
+        <template #title>Batch Summary</template>
         <template #content>
           <DataTable :value="enrichedBatches" sort-field="training_start_date" :sort-order="-1">
             <Column field="batch_code" header="Batch" :sortable="true" />
@@ -177,8 +164,8 @@ const portalStats = computed(() => [
             <Column v-if="(hasAdmissions && can('admission.view')) || (hasExams && can('examination.view'))" header="Actions">
               <template #body="{ data: row }">
                 <div class="flex gap-2">
-                  <Button v-if="hasAdmissions && can('admission.view')" label="Admissions" icon="pi pi-external-link" icon-pos="right" size="small" variant="outlined" title="Opens in a new tab" :aria-label="`Admissions for ${row.batch_code} (opens in new tab)`" @click="go('/admissions', row.id, { tab: 'application' })" />
-                  <Button v-if="hasExams && can('examination.view')" label="Exams" icon="pi pi-external-link" icon-pos="right" size="small" variant="outlined" title="Opens in a new tab" :aria-label="`Exams for ${row.batch_code} (opens in new tab)`" @click="go('/examinations', row.id, { tab: 'attempts' })" />
+                  <Button v-if="hasAdmissions && can('admission.view')" label="Admissions" size="small" variant="outlined" @click="go('/admissions', row.id, { tab: 'application' })" />
+                  <Button v-if="hasExams && can('examination.view')" label="Exams" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'attempts' })" />
                 </div>
               </template>
             </Column>
@@ -188,7 +175,7 @@ const portalStats = computed(() => [
 
       <!-- Course Year Progress Tab -->
       <Card v-if="activeTab === 'course-years'">
-        <template #title><h2 class="m-0 text-xl font-medium">Course Year Progress</h2></template>
+        <template #title>Course Year Progress</template>
         <template #content>
           <DataTable :value="enrichedBatches" row-group-mode="subheader" group-rows-by="trade_name">
             <template #groupheader="{ data: row }">
@@ -246,7 +233,7 @@ const portalStats = computed(() => [
 
       <!-- Enrollment Progress Tab -->
       <Card v-if="activeTab === 'enrollments'">
-        <template #title><h2 class="m-0 text-xl font-medium">Enrollment Progress by Batch</h2></template>
+        <template #title>Enrollment Progress by Batch</template>
         <template #content>
           <DataTable :value="enrichedBatches">
             <Column field="batch_code" header="Batch" :sortable="true" />
@@ -272,7 +259,7 @@ const portalStats = computed(() => [
             <Column v-if="hasAdmissions" field="with_prn" header="With PRN" :sortable="true" />
             <Column header="Completion Rate" style="width: 140px">
               <template #body="{ data: row }">
-                <span :class="row.enrollment.total > 0 && row.enrollment.completed / row.enrollment.total === 1 ? 'text-green-700 font-semibold' : 'text-orange-700'">
+                <span :class="row.enrollment.total > 0 && row.enrollment.completed / row.enrollment.total === 1 ? 'text-green-500 font-semibold' : 'text-orange-500'">
                   {{ formatPercent(row.enrollment.completed, row.enrollment.total) }}%
                 </span>
               </template>
@@ -283,7 +270,7 @@ const portalStats = computed(() => [
 
       <!-- Exam Results Tab -->
       <Card v-if="activeTab === 'exams'">
-        <template #title><h2 class="m-0 text-xl font-medium">Exam Results Summary</h2></template>
+        <template #title>Exam Results Summary</template>
         <template #content>
           <DataTable :value="enrichedBatches" row-group-mode="subheader" group-rows-by="trade_name">
             <template #groupheader="{ data: row }">
@@ -312,7 +299,7 @@ const portalStats = computed(() => [
             <Column field="passed" header="Passed" style="width: 100px">
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
-                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-green-700 font-semibold">{{ er.passed }}</span>
+                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-green-500 font-semibold">{{ er.passed }}</span>
                 </span>
                 <span v-else>0</span>
               </template>
@@ -320,7 +307,7 @@ const portalStats = computed(() => [
             <Column field="failed" header="Failed" style="width: 100px">
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
-                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-red-700">{{ er.failed }}</span>
+                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-red-500">{{ er.failed }}</span>
                 </span>
                 <span v-else>0</span>
               </template>
@@ -328,7 +315,7 @@ const portalStats = computed(() => [
             <Column field="absent" header="Absent" style="width: 100px">
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
-                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-orange-700">{{ er.absent }}</span>
+                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-orange-500">{{ er.absent }}</span>
                 </span>
                 <span v-else>0</span>
               </template>
@@ -336,7 +323,7 @@ const portalStats = computed(() => [
             <Column field="pending" header="Pending" style="width: 100px">
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
-                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-blue-700">{{ er.pending }}</span>
+                  <span v-for="er in row.exam_results" :key="er.course_year" class="block text-blue-500">{{ er.pending }}</span>
                 </span>
                 <span v-else>0</span>
               </template>
@@ -345,7 +332,7 @@ const portalStats = computed(() => [
               <template #body="{ data: row }">
                 <span v-if="row.exam_results?.length">
                   <span v-for="er in row.exam_results" :key="er.course_year" class="block">
-                    <span :class="er.total_attempts > 0 && er.passed / er.total_attempts === 1 ? 'text-green-700 font-semibold' : 'text-orange-700'">
+                    <span :class="er.total_attempts > 0 && er.passed / er.total_attempts === 1 ? 'text-green-500 font-semibold' : 'text-orange-500'">
                       {{ formatPercent(er.passed, er.total_attempts) }}%
                     </span>
                   </span>
@@ -359,7 +346,7 @@ const portalStats = computed(() => [
 
       <!-- Certificates Tab -->
       <Card v-if="activeTab === 'certificates'">
-        <template #title><h2 class="m-0 text-xl font-medium">Certificate Eligibility &amp; Status</h2></template>
+        <template #title>Certificate Eligibility &amp; Status</template>
         <template #content>
           <DataTable :value="enrichedBatches">
             <Column field="batch_code" header="Batch" :sortable="true" />
@@ -382,14 +369,14 @@ const portalStats = computed(() => [
             </Column>
             <Column header="Issue Rate" style="width: 140px">
               <template #body="{ data: row }">
-                <span :class="(row.certificate?.total_enrollments || 0) > 0 && (row.certificate?.certificates_issued || 0) / (row.certificate?.total_enrollments || 1) === 1 ? 'text-green-700 font-semibold' : 'text-orange-700'">
+                <span :class="(row.certificate?.total_enrollments || 0) > 0 && (row.certificate?.certificates_issued || 0) / (row.certificate?.total_enrollments || 1) === 1 ? 'text-green-500 font-semibold' : 'text-orange-500'">
                   {{ formatPercent(row.certificate?.certificates_issued || 0, row.certificate?.total_enrollments || 0) }}%
                 </span>
               </template>
             </Column>
             <Column v-if="enrichedBatches.some(issuable)" header="Actions">
               <template #body="{ data: row }">
-                <Button v-if="issuable(row)" label="Issue Certificates" icon="pi pi-external-link" icon-pos="right" size="small" variant="outlined" title="Opens in a new tab" :aria-label="`Issue Certificates for ${row.batch_code} (opens in new tab)`" @click="go('/examinations', row.id, { tab: 'certificates' })" />
+                <Button v-if="issuable(row)" label="Issue Certificates" size="small" variant="outlined" @click="go('/examinations', row.id, { tab: 'certificates' })" />
               </template>
             </Column>
           </DataTable>
@@ -398,7 +385,7 @@ const portalStats = computed(() => [
 
       <!-- ITSU Utilization Tab -->
       <Card v-if="activeTab === 'itsu'">
-        <template #title><h2 class="m-0 text-xl font-medium">ITSU Utilization &amp; Capacity</h2></template>
+        <template #title>ITSU Utilization &amp; Capacity</template>
         <template #content>
           <DataTable :value="itsuUtilization" sort-field="utilizationPct" :sort-order="-1">
             <Column field="trade_name" header="Trade" :sortable="true" />
@@ -419,7 +406,7 @@ const portalStats = computed(() => [
             <Column field="admissions" header="Total Admissions" :sortable="true" style="width: 150px" />
             <Column header="Utilization" style="width: 160px">
               <template #body="{ data: row }">
-                <ProgressBar :value="Number(row.utilizationPct)" :show-value="false" :aria-label="`${row.trade_name} utilization: ${row.utilizationPct}%`" :style="{ height: '0.5rem' }" />
+                <ProgressBar :value="Number(row.utilizationPct)" :show-value="false" :style="{ height: '0.5rem' }" />
                 <span class="text-xs font-semibold">{{ row.utilizationPct }}%</span>
               </template>
             </Column>
@@ -431,7 +418,7 @@ const portalStats = computed(() => [
 
       <!-- Portal Status Tab -->
       <Card v-if="activeTab === 'portal'">
-        <template #title><h2 class="m-0 text-xl font-medium">SIDH Portal Status by Batch</h2></template>
+        <template #title>SIDH Portal Status by Batch</template>
         <template #content>
           <DataTable :value="data.portal_status || []">
             <Column field="batch_code" header="Batch" :sortable="true" />

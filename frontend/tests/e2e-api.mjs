@@ -458,11 +458,6 @@ async function testAcademicIntakeBatch() {
   const secondYear = twoYearPlans[1];
   if (!assert(Boolean(secondYear?.id), 'Second Year plan is available for date checks')) return;
   const earlyStart = dayAfterDate(twoYearPlans[0].expected_end_date, -30);
-  const malformedDateReason = await withCsrf(principalSession.cookie, principalSession.csrf,
-    `/api/institutes/${instituteId}/course-years/${secondYear.id}/dates`,
-    { training_start_date: dayAfterDate(twoYearPlans[0].expected_end_date, 1), expected_end_date: '2028-05-29', planning_status: 'PLANNED', change_reason: ['not', 'text'] });
-  assertStatus(malformedDateReason, 422, 'An array in course-year change_reason is a validation error, not a 500');
-  assertErrorCode(malformedDateReason, 'VALIDATION_FAILED', 'Malformed course-year change_reason returns VALIDATION_FAILED');
   const outOfOrder = await withCsrf(principalSession.cookie, principalSession.csrf,
     `/api/institutes/${instituteId}/course-years/${secondYear.id}/dates`,
     { training_start_date: earlyStart, expected_end_date: '2028-05-29', planning_status: 'PLANNED', change_reason: 'E2E: Second Year before First Year ends' });
@@ -543,13 +538,6 @@ async function testAdmissionFlow() {
   const admissionId = adm.data.id;
   assert(adm.data.admission_status === 'PENDING', 'Status PENDING');
   assert(adm.data.application_number?.startsWith('APP/'), 'Application number generated');
-  const wrongLevelType = await saveAdmission({
-    ...admissionBody,
-    student: { ...admissionBody.student, mobile_number: '8' + String(Date.now()).slice(-9), email: `badlevel.${Date.now()}@test.local` },
-    qualifications: [{ ...admissionBody.qualifications[0], qualification_level: ['10TH'] }],
-  });
-  assertStatus(wrongLevelType, 422, 'An array in qualification_level is a validation error, not a 500');
-  assertErrorCode(wrongLevelType, 'VALIDATION_FAILED', 'Malformed qualification type returns VALIDATION_FAILED');
 
   // Admission detail
   const detail = await req(`/api/institutes/${instituteId}/admissions/${admissionId}`, { headers: { Cookie: adminSession.cookie } });
@@ -809,11 +797,6 @@ async function testAdmissionFlow() {
   });
   assertStatus(prematureComplete, 409, 'Provisional completion refused');
   assertErrorCode(prematureComplete, 'ENROLLMENT_NOT_CONFIRMED', 'Completion needs official PRN confirmation');
-  const malformedEndReason = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/status`, {
-    status: 'COMPLETED', ended_reason: ['not', 'text'],
-  });
-  assertStatus(malformedEndReason, 422, 'An array in enrollment ended_reason is a validation error, not a 500');
-  assertErrorCode(malformedEndReason, 'VALIDATION_FAILED', 'Malformed enrollment ended_reason returns VALIDATION_FAILED');
   const provisionalExam = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, {
     course_year: 1, exam_date: today, result_declared_on: today, result_status: 'PASS', attendance_percentage: 85,
     subjects: [
@@ -1359,18 +1342,6 @@ async function testExamCertificate() {
     assertErrorCode(beforeAdmission, 'EXAM_BEFORE_ADMISSION', 'Exam dated before the admission date refused');
   }
 
-  for (const field of ['attendance_relaxation_reason', 'remarks']) {
-    const malformed = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, {
-      course_year: 1, exam_date: examDateStr, result_declared_on: resultDeclaredStr, result_status: 'PASS',
-      attendance_percentage: 85, [field]: ['not', 'text'],
-      subjects: ['Trade Practical', 'Formative Assessment', 'Trade Theory', 'Employability Skills']
-        .map(subject_name => ({ subject_name, result_status: 'PASS' })),
-    });
-    assertStatus(malformed, 422, `An array in exam ${field} is a validation error, not a 500`);
-    assertErrorCode(malformed, 'VALIDATION_FAILED', `Malformed exam ${field} returns VALIDATION_FAILED`);
-    assert(Boolean(malformed.data?.error?.details?.fields?.[field]), `Malformed exam ${field} is named in the field errors`);
-  }
-
   // Create exam attempt (examination.manage)
   const exam = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, {
     course_year: 1, exam_date: examDateStr, result_declared_on: resultDeclaredStr, result_status: 'PASS',
@@ -1421,14 +1392,6 @@ async function testExamCertificate() {
   });
   assertStatus(futureDraft, 422, 'Future certificate draft date refused');
   assertErrorCode(futureDraft, 'CERTIFICATE_DATE_INVALID', 'Future draft date uses certificate date code');
-  for (const field of ['certificate_number', 'remarks']) {
-    const malformed = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate`, {
-      certificate_number: 'DRAFT-NTC-BADTYPE', issued_on: certDraftDateStr, remarks: 'Draft', [field]: ['not', 'text'],
-    });
-    assertStatus(malformed, 422, `An array in certificate ${field} is a validation error, not a 500`);
-    assertErrorCode(malformed, 'VALIDATION_FAILED', `Malformed certificate ${field} returns VALIDATION_FAILED`);
-    assert(Boolean(malformed.data?.error?.details?.fields?.[field]), `Malformed certificate ${field} is named in field errors`);
-  }
   const certDraft = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/certificate`, {
     certificate_number: 'DRAFT-NTC-001', issued_on: certDraftDateStr, remarks: 'Draft'
   });
@@ -1465,38 +1428,10 @@ async function testExamCertificate() {
       maximum_marks: 100, marks_obtained: 40,
     });
     assertStatus(toPass, 200, 'Correct the reopened result back to PASS');
-    const statusOnly = await withCsrf(principalSession.cookie, principalSession.csrf, correctionPath, {
-      reason: 'Status-only correction must keep the recorded marks', result_status: 'PASS', result_declared_on: resultDeclaredStr,
-    });
-    assertStatus(statusOnly, 200, 'A correction may send only the changed result fields');
-    const afterStatusOnly = (await req(`/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, { headers: { Cookie: adminSession.cookie } })).data;
-    const keptMarks = (afterStatusOnly?.subjects || []).find(subject => Number(subject.id) === Number(theory.id));
-    assert(Number(keptMarks?.maximum_marks) === 100 && Number(keptMarks?.marks_obtained) === 40,
-      'A status-only correction keeps the recorded marks', JSON.stringify(keptMarks));
     const completeAgain = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/enrollments/${enr.id}/status`, {
       status: 'COMPLETED', ended_reason: 'Course completed after result correction'
     });
     assertStatus(completeAgain, 200, 'Complete the enrollment again after the corrected result');
-    // A completed result cannot automatically reopen while the same trainee already has another live enrollment.
-    // Product precedence is still open; the API must refuse explicitly and leave every earlier write rolled back.
-    const readmission = runPermissionFixture('create-readmission-enrollment', enr.id, instituteId);
-    const reopenConflict = await withCsrf(principalSession.cookie, principalSession.csrf, correctionPath, {
-      reason: 'Completed result correction with an existing re-admission', result_status: 'FAIL', result_declared_on: resultDeclaredStr,
-      maximum_marks: 100, marks_obtained: 20,
-    });
-    assertStatus(reopenConflict, 409, 'A result that would reopen a completed enrollment beside a live re-admission is refused');
-    assertErrorCode(reopenConflict, 'ENROLLMENT_REOPEN_CONFLICT', 'The reopen conflict has a specific error code');
-    const enrollmentsAfterConflict = (await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } })).data.data;
-    assert(enrollmentsAfterConflict.find(row => Number(row.id) === Number(enr.id))?.status === 'COMPLETED',
-      'The failed reopen leaves the original enrollment COMPLETED');
-    const afterReopenConflict = (await req(`/api/institutes/${instituteId}/enrollments/${enr.id}/exams`, { headers: { Cookie: adminSession.cookie } })).data;
-    const subjectAfterReopenConflict = (afterReopenConflict?.subjects || []).find(subject => Number(subject.id) === Number(theory.id));
-    assert(subjectAfterReopenConflict?.result_status === 'PASS'
-      && Number(subjectAfterReopenConflict?.marks_obtained) === 40
-      && (afterReopenConflict?.attempts || []).find(row => Number(row.id) === Number(attemptId))?.result_status === 'PASS',
-      'The failed reopen rolls back the subject and attempt changes', JSON.stringify({ subjectAfterReopenConflict }));
-    assert(runPermissionFixture('delete-readmission-enrollment', readmission.enrollment_id, instituteId).deleted === true,
-      'The synthetic re-admission fixture is removed after the reopen-conflict check');
   }
 
   // Issue certificate (certificate.issue — Principal only) - issued_on must be on or after the latest exam result_declared_on
@@ -1533,14 +1468,6 @@ async function testExamCertificate() {
   assertErrorCode(await correct(principalSession, issuedDetails), 'CERTIFICATE_UNCHANGED', 'Certificate correction without a change refused');
   assertErrorCode(await correct(principalSession, { ...issuedDetails, issued_on: dayAfter(today, 30) }), 'CERTIFICATE_DATE_INVALID', 'Certificate correction to a future date refused');
   assertErrorCode(await correct(principalSession, { ...issuedDetails, issued_on: dayAfter(resultDeclaredStr, -1) }), 'CERTIFICATE_DATE_INVALID', 'Certificate correction to a date before the results refused');
-  for (const field of ['certificate_number', 'remarks', 'reason']) {
-    const malformed = await correct(principalSession, {
-      ...issuedDetails, certificate_number: `${uniqueNtc}A`, reason: 'Typing mistake in the number', [field]: ['not', 'text'],
-    });
-    assertStatus(malformed, 422, `An array in certificate correction ${field} is a validation error, not a 500`);
-    assertErrorCode(malformed, 'VALIDATION_FAILED', `Malformed certificate correction ${field} returns VALIDATION_FAILED`);
-    assert(Boolean(malformed.data?.error?.details?.fields?.[field]), `Malformed certificate correction ${field} is named in field errors`);
-  }
   assertStatus(await correct(principalSession, { ...issuedDetails, certificate_number: `${uniqueNtc}A` }), 200, 'Correct an issued certificate number');
   const corrected = (await req(`/api/institutes/${instituteId}/certificate-records`, { headers: { Cookie: principalSession.cookie } })).data.data
     .find(row => Number(row.enrollment_id) === Number(enr.id));
@@ -2363,230 +2290,6 @@ async function testRefundReference() {
   assert(overall.later_year_fee !== undefined && fees.later_year_fee === overall.later_year_fee, 'The Overview and the Fee Report split the same later-year fee', `${fees.later_year_fee} ${overall.later_year_fee}`);
 }
 
-// A one-off charge outside the fee structure is requested by staff and posted only after Principal approval.
-async function testExtraChargeWorkflow() {
-  console.log('\n=== EXTRA CHARGE WORKFLOW ===');
-  const base = `/api/institutes/${instituteId}`;
-  const get = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
-  const principalPost = (path, body = {}) => withCsrf(principalSession.cookie, principalSession.csrf, `${base}${path}`, body);
-  const adminPost = (path, body = {}) => withCsrf(adminSession.cookie, adminSession.csrf, `${base}${path}`, body);
-
-  const suffix = Date.now().toString(36).slice(-6).toUpperCase();
-  const createdHead = await principalPost('/fee-heads', { head_code: 'EX' + suffix, head_name: 'Extra charge test head' });
-  assertStatus(createdHead, 201, 'Create an additional fee head for the extra charge test');
-  const headId = createdHead.data?.id;
-  if (!headId) return;
-
-  const accounts = (await get('/fee-accounts?limit=100&offset=0')).data;
-  const account = accounts.find(row => row.account_status === 'OPEN' && Number(row.balance) === 0);
-  if (!assert(Boolean(account), 'A settled open account is available for the extra charge test')) return;
-  if (account.next_due_date !== null) {
-    assertStatus(await principalPost(`/fee-accounts/${account.id}/due-date`, { next_due_date: null, reason: 'E2E extra charge setup' }),
-      200, 'Clear the due date of the settled test account');
-  }
-
-  assertStatus(await adminPost('/fee-extra-charges', {
-    fee_account_id: account.id, fee_head_id: headId, amount: '0.00', description: 'Zero', reason: 'E2E',
-  }), 422, 'An extra charge needs a positive amount');
-  const pivot = (await get('/fee-heads')).data.find(row => row.global_fee_head_id !== null);
-  assertStatus(await adminPost('/fee-extra-charges', {
-    fee_account_id: account.id, fee_head_id: pivot?.id, amount: '10.00', description: 'Global head', reason: 'E2E',
-  }), 422, 'A global fee head cannot take an extra charge');
-
-  const requested = await adminPost('/fee-extra-charges', {
-    fee_account_id: account.id, fee_head_id: headId, amount: '250.00', description: 'Duplicate ID card', reason: 'Lost ID card',
-  });
-  assertStatus(requested, 201, 'Staff request an extra charge');
-  const requestId = requested.data?.id;
-  assert(/^EXT\//.test(requested.data?.extra_charge_number || ''), 'The extra charge gets its own EXT number', requested.data?.extra_charge_number);
-  if (!requestId) return;
-
-  const pending = (await get(`/fee-extra-charges?status=PENDING&q=${encodeURIComponent('Duplicate ID card')}`)).data
-    .find(row => Number(row.id) === Number(requestId));
-  assert(pending?.status === 'PENDING' && pending.description === 'Duplicate ID card' && Number(pending.balance) === 0
-    && pending.head_name === 'Extra charge test head', 'The pending request is listed with balance and due date', JSON.stringify(pending));
-  assert(Number((await get(`/fee-accounts/${account.id}`)).data.account.balance) === 0, 'A pending extra charge changes no balance');
-
-  assertErrorCode(await adminPost(`/fee-extra-charges/${requestId}/decision`, { decision: 'APPROVED' }),
-    'INSTITUTE_ACCESS_DENIED', 'Staff who requested it cannot approve the extra charge');
-  assertErrorCode(await principalPost(`/fee-accounts/${account.id}/close`),
-    'EXTRA_CHARGE_PENDING', 'An account is not closed while an extra charge is waiting');
-
-  assertErrorCode(await principalPost(`/fee-extra-charges/${requestId}/decision`, { decision: 'APPROVED' }),
-    'NEXT_DUE_DATE_REQUIRED', 'Approval needs a due date when the charge leaves a balance');
-  assert((await get(`/fee-extra-charges?status=PENDING&limit=100&offset=0`)).data.some(row => Number(row.id) === Number(requestId)),
-    'A refused approval leaves the extra charge pending');
-
-  const nextDue = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-  const approved = await principalPost(`/fee-extra-charges/${requestId}/decision`, { decision: 'APPROVED', next_due_date: nextDue });
-  assertStatus(approved, 200, 'The Principal approves the extra charge with a due date');
-  assert(Number(approved.data?.student_fee_charge_id) > 0, 'Approval reports the posted charge id', JSON.stringify(approved.data));
-  const detail = (await get(`/fee-accounts/${account.id}`)).data;
-  assert(Number(detail.account.balance) === 250 && detail.account.next_due_date === nextDue, 'Approval posts the charge, ledger entry and due date',
-    JSON.stringify(detail.account));
-  assert(detail.charges.some(charge => Number(charge.id) === Number(approved.data.student_fee_charge_id)
-    && charge.head_name === 'Duplicate ID card' && Number(charge.amount) === 250), 'The posted charge uses the description and amount');
-  assert(detail.extra_charges.some(row => row.extra_charge_number === requested.data.extra_charge_number
-    && row.status === 'APPROVED' && Number(row.amount) === 250), 'The account detail shows the approved extra charge');
-  assert(detail.due_updates[0]?.change_source === 'EXTRA_CHARGE' && detail.due_updates[0].next_due_date === nextDue,
-    'The due-date history records the extra charge source', JSON.stringify(detail.due_updates[0]));
-  assertErrorCode(await principalPost(`/fee-extra-charges/${requestId}/decision`, { decision: 'APPROVED' }),
-    'EXTRA_CHARGE_NOT_PENDING', 'An extra charge is decided only once');
-
-  const second = await adminPost('/fee-extra-charges', {
-    fee_account_id: account.id, fee_head_id: headId, amount: '40.00', description: 'Late fine', reason: 'Late submission',
-  });
-  assertStatus(second, 201, 'Request a second extra charge');
-  assertErrorCode(await principalPost(`/fee-extra-charges/${second.data.id}/decision`, { decision: 'REJECTED' }),
-    'VALIDATION_FAILED', 'Rejecting an extra charge needs a reason');
-  assertStatus(await principalPost(`/fee-extra-charges/${second.data.id}/decision`, { decision: 'REJECTED', decision_reason: 'Not applicable' }),
-    200, 'The Principal rejects the extra charge');
-  const rejected = (await get(`/fee-accounts/${account.id}`)).data;
-  assert(Number(rejected.account.balance) === 250 && rejected.extra_charges.some(row => row.extra_charge_number === second.data.extra_charge_number
-    && row.status === 'REJECTED' && row.decision_reason === 'Not applicable'), 'A rejected extra charge changes no balance and keeps its reason');
-
-  // A head deactivated after the request cannot be posted; the request stays pending until rejected.
-  const laterHead = await principalPost('/fee-heads', { head_code: 'EY' + suffix, head_name: 'Later inactive head' });
-  assertStatus(laterHead, 201, 'Create a second additional fee head');
-  const third = await adminPost('/fee-extra-charges', {
-    fee_account_id: account.id, fee_head_id: laterHead.data.id, amount: '15.00', description: 'Head later inactive', reason: 'E2E',
-  });
-  assertStatus(third, 201, 'Request an extra charge on the second head');
-  assertStatus(await principalPost(`/fee-heads/${laterHead.data.id}/update`, {
-    head_code: 'EY' + suffix, head_name: 'Later inactive head', description: null, charge_basis: 'EVERY_YEAR', status: 'INACTIVE',
-  }), 200, 'Deactivate the head before approval');
-  assertErrorCode(await principalPost(`/fee-extra-charges/${third.data.id}/decision`, { decision: 'APPROVED', next_due_date: nextDue }),
-    'FEE_HEAD_UNAVAILABLE', 'Approval refuses a fee head that is no longer active and additional');
-  assertStatus(await principalPost(`/fee-extra-charges/${third.data.id}/decision`, { decision: 'REJECTED', decision_reason: 'Head retired' }),
-    200, 'The Principal rejects the request whose head was deactivated');
-}
-
-// Two accepted waiver requests keep their request-time reservation whichever one the Principal approves first.
-async function testPendingWaiverReservationOrder() {
-  console.log('\n=== PENDING WAIVER RESERVATION ORDER ===');
-  const base = `/api/institutes/${instituteId}`;
-  const get = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
-  const send = (path, body = {}) => withCsrf(principalSession.cookie, principalSession.csrf, `${base}${path}`, body);
-  const nextDue = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
-  const accounts = (await get('/fee-accounts?limit=100&offset=0')).data;
-  let chosen = null;
-  for (const account of accounts) {
-    if (account.account_status !== 'OPEN' || Number(account.balance) <= 0 || Number(account.pending_waiver) > 0) continue;
-    const detail = (await get(`/fee-accounts/${account.id}`)).data;
-    const unpaid = detail.charges
-      .map(charge => ({ ...charge, unpaid: Number(charge.amount) - Number(charge.paid_amount) - Number(charge.waived_amount)
-        + Number(charge.adjusted_amount) + Number(charge.refunded_amount) }))
-      .filter(charge => charge.unpaid > 0);
-    const trainingCents = Math.round(unpaid.filter(charge => charge.head_name === 'Training fee')
-      .reduce((sum, charge) => sum + charge.unpaid * 100, 0));
-    const otherCents = Math.round(unpaid.filter(charge => charge.head_name !== 'Training fee')
-      .reduce((sum, charge) => sum + charge.unpaid * 100, 0));
-    if (trainingCents > 0 && otherCents >= 20000) {
-      chosen = { account, trainingAmount: (trainingCents / 100).toFixed(2) };
-      break;
-    }
-  }
-  if (!assert(Boolean(chosen), 'An open account with training and other unpaid fees is available for the waiver-order check')) return;
-
-  // The earlier request covers all remaining training fee. The later request can only fit beside it by using the
-  // other heads. Approving the later request first must not consume the training fee that the earlier one reserved.
-  const first = await send('/fee-waivers', {
-    fee_account_id: chosen.account.id, amount: chosen.trainingAmount, charge_scope: 'TRAINING', reason: 'E2E earlier request',
-  });
-  assertStatus(first, 201, 'Accept the earlier training-only waiver request');
-  const second = await send('/fee-waivers', {
-    fee_account_id: chosen.account.id, amount: '200.00', charge_scope: 'ALL', reason: 'E2E later request',
-  });
-  assertStatus(second, 201, 'Accept the later all-fee request beside the earlier reservation');
-  assertStatus(await send(`/fee-waivers/${second.data.id}/decision`, { decision: 'APPROVED', next_due_date: nextDue }), 200,
-    'Approve the later request first');
-  assertStatus(await send(`/fee-waivers/${first.data.id}/decision`, { decision: 'APPROVED' }), 200,
-    'The earlier request still fits after the later request is approved');
-  const waivers = (await get('/fee-waivers?limit=100&offset=0')).data;
-  const decided = [first.data.id, second.data.id].map(id => waivers.find(row => Number(row.id) === Number(id)));
-  assert(decided.every(row => row?.status === 'APPROVED'), 'Both requests are approved independent of approval order', JSON.stringify(decided));
-}
-
-// A later admission date must not leave recorded payments or the current due date earlier than the fee-date floor.
-async function testAdmissionDateFeeDateInvariant() {
-  console.log('\n=== ADMISSION DATE / RECORDED FEE DATE INVARIANT ===');
-  const base = `/api/institutes/${instituteId}`;
-  const read = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
-  const readAdmin = async path => (await req(`${base}${path}`, { headers: { Cookie: adminSession.cookie } })).data;
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
-  const earlier = new Date(Date.parse(today + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
-  const batches = (await read('/batches')).data;
-  const batch = batches.filter(row => row.status === 'ACTIVE' && row.admission_status === 'Open'
-    && Number(row.approved_admissions) < Number(row.seat_capacity)
-    && row.admission_start_date && row.admission_start_date <= earlier && today <= row.admission_end_date)
-    .sort((a, b) => Number(a.approved_admissions) - Number(b.approved_admissions))[0];
-  if (!assert(Boolean(batch), 'An open batch allows a backdated admission that can move to today')) return;
-
-  const suffix = String(Date.now()).slice(-7);
-  const trainee = {
-    full_name: 'Admission Date Fee Invariant', nationality: 'Indian', aadhaar_not_available: true,
-    mobile_number: '6' + String(Math.floor(100000000 + Math.random() * 899999999)).slice(0, 9),
-    email: `date-invariant.${suffix}@test.local`, gender: 'MALE', date_of_birth: '2005-01-01',
-    father_guardian_name: 'Father Name', mother_name: 'Mother Name', category: 'GENERAL',
-    highest_qualification: '10TH', has_disability: false, economically_weaker_section: false,
-    state_reservation_category: 'UR', bihar_domicile: true, perm_address_line: '123 Test St',
-    perm_village_city: 'Patna', perm_post_office: 'Patna GPO', perm_police_station: 'Kotwali',
-    perm_district: 'Patna', perm_state: 'Bihar', perm_pin_code: '800001', corr_same_as_permanent: true,
-  };
-  const body = {
-    batch_id: batch.id, dgt_session_code: batch.dgt_session_code, admitted_on: earlier, trainee_type: 'TRAINEE',
-    is_dual_mode: batch.is_dst_affiliated === 1, admission_source: 'MANAGEMENT', residential_certificate_number: 'RES/DATE/1',
-    medical_fitness_certified: true, anti_ragging_undertaking: true, admission_undertaking: true,
-    student: trainee,
-    qualifications: [{
-      qualification_level: '10TH', subject_basis: 'SCIENCE_MATHEMATICS', board_university: 'BSEB',
-      institution_name: 'Test School', roll_number: 'DATEINV-' + suffix, passing_year: 2020,
-      total_marks: 500, obtained_marks: 300, mathematics_passed: true, science_passed: true,
-    }],
-    eligibility_qualification: '10TH',
-    declaration: { accepted: true, declared_by: 'APPLICANT', declared_by_name: trainee.full_name, place: 'Patna' },
-  };
-  const save = payload => withCsrf(adminSession.cookie, adminSession.csrf, `${base}/admissions`, payload);
-  const created = await save(body);
-  assertStatus(created, 201, 'Create a backdated admission for the date invariant');
-  if (created.status !== 201) return;
-  const admissionId = created.data.id;
-  const approved = await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/admissions/${admissionId}/decision`, {
-    decision: 'APPROVED', decision_note: 'E2E admission date fee date invariant',
-  });
-  assertStatus(approved, 200, 'Approve the backdated admission');
-  const accountId = approved.data?.fee_account?.id;
-  assert(approved.data?.fee_account?.status === 'OPENED' && Number(accountId) > 0,
-    'Approval opens the fee account for the date invariant', JSON.stringify(approved.data));
-  if (!accountId) return;
-  const charges = (await readAdmin(`/fee-accounts/${accountId}`))?.data?.charges || [];
-  const paymentKey = 'date-invariant-' + suffix;
-  const payment = await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-accounts/${accountId}/payments`, {
-    amount: '5.00', payment_method: 'UPI', reference_number: paymentKey, idempotency_key: paymentKey,
-    payment_date: earlier, next_due_date: earlier, due_reason: 'E2E date-invariant first due date',
-    allocations: [{ charge_id: charges[0].id, amount: '5.00' }],
-  });
-  assertStatus(payment, 201, 'Post a payment dated on the original admission date');
-  if (payment.status !== 201) return;
-
-  const edit = payload => withCsrf(adminSession.cookie, adminSession.csrf, `${base}/admissions/${admissionId}/resubmit`, payload);
-  const dueConflict = await edit({ ...body, admitted_on: today });
-  assertStatus(dueConflict, 409, 'Moving the admission date later is refused when the recorded due date would become too early');
-  assertErrorCode(dueConflict, 'ADMISSION_DATE_FEE_DATES_MISMATCH', 'The due-date invariant refusal uses its specific error code');
-  assert(/next due date/i.test(dueConflict.data?.error?.message || ''), 'The refusal names the recorded next due date');
-
-  assertStatus(await withCsrf(principalSession.cookie, principalSession.csrf, `${base}/fee-accounts/${accountId}/due-date`, {
-    next_due_date: today, reason: 'E2E date-invariant due-date move',
-  }), 200, 'The Principal moves the due date to today so the payment-date rule is reached');
-  const paymentConflict = await edit({ ...body, admitted_on: today });
-  assertStatus(paymentConflict, 409, 'Moving the admission date later is refused while a recorded payment would precede the fee-date floor');
-  assertErrorCode(paymentConflict, 'ADMISSION_DATE_FEE_DATES_MISMATCH', 'The payment-date invariant refusal uses the specific error code');
-  assert((paymentConflict.data?.error?.message || '').includes(payment.data.payment_number),
-    'The refusal names the recorded payment that would become invalid');
-  const unchanged = (await readAdmin(`/admissions/${admissionId}`)).data;
-  assert(unchanged?.admitted_on === earlier, 'The refused date edit leaves the admitted date unchanged');
-}
-
 async function run() {
   console.log('╔═══════════════════════════════════════════════════════════╗');
   console.log('║  ITI ERP — End-to-End API Test Suite                      ║');
@@ -2602,7 +2305,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference, testExtraChargeWorkflow, testPendingWaiverReservationOrder, testAdmissionDateFeeDateInvariant };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }
