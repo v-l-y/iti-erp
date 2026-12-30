@@ -17,6 +17,7 @@ These are settled and recorded here only so they are not reopened by mistake:
 - Bihar `EBC`/`BC` and central `OBC` are distinct lists; there is no automatic conversion between them. A reservation is valid only under the Bihar rules for a Bihar-domicile candidate, and the certificate's issuing authority and domicile must be checked where a reserved category is claimed (confirmed 6 December 2026).
 - Seat matrix and instructor IPRN are removed from the current Private ITI ERP scope. The owner wants both checked by the ERP in future (25 December 2026); until then they are looked up on SIDH.
 - Late admission dates beyond the permitted cutoff are rejected.
+- Daily attendance is not kept in the ERP (owner decision, 31 December 2026). DGT's Affiliation Norms 2025 require a biometric machine with GPS for staff and another for trainees, and the inspection asks whether attendance is marked on it. The institute keeps its register and the machine; the ERP records only the resulting percentage for the 80% AITT rule.
 - There is no permanent delete functionality.
 - Admission document upload and mobile OTP verification are **future features** (owner decision 9 December 2026); until then the ERP keeps the document checklist and printed form only.
 - "Backward-class woman" is recorded as the Bihar category RCG, not a separate question (project decision 9 December 2026).

@@ -10,6 +10,7 @@ The project was compared with DGT's CTS calendar 2026, the AITT guidelines of Ju
 - **Removed, unused:** the certificate-authority API and table (no screen used them; the form keeps the issuing authority as text), the never-written `student_portal_audit_logs` (portal views are in the audit log), two bulk operation routes that repeated others, and the permission `masters.manage`, which allowed nothing.
 - **Age limit of a session is data now:** the latest birth date SIDH accepts was written in the code twice, for 2025 and 2026. It is a value of the session, recorded with `academic-session.php birth-date <year> <date>` when DGT publishes a calendar.
 - **PHPMailer 7.5.3** replaces 7.5.0 (advisory GHSA-p23h-7qxh-jj2j). The ERP sends UTF-8 mail only, which the fault does not concern.
+- **Attendance (owner decision):** no daily attendance register in the ERP; the institute's biometric machine and register give the percentage entered with the exam.
 - **Database:** migrations 0024 to 0029. Each removal stops by itself if the table or column holds data.
 
 ## 31 December 2026 — Official calendar dates in the test data
