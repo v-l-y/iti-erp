@@ -16,7 +16,9 @@ require_once __DIR__ . '/../src/Modules/Fees/FeeApi.php';
  * 3. Such an account then gets the DGT fee lines of its structure, year by year, in place of the older fee lines and the
  *    adjustment. Payments and waivers keep their numbers, dates and amounts and are matched to the new lines: payments from
  *    the first year onwards, waivers to the training fee only, from the last year backwards.
- * 4. The whole-course structures and the additional fee heads that nothing uses any more are deleted.
+ * 4. The waiver of step 2 is added to the waiver by amount that the trainee already had, so one waiver is left. It keeps its
+ *    number, date and reason.
+ * 5. The whole-course structures and the additional fee heads that nothing uses any more are deleted.
  *
  * With --institute only that institute is changed.
  *
@@ -90,6 +92,25 @@ $undivided = $pdo->prepare('SELECT a.id, a.enrollment_id, a.fee_structure_id, d.
      JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
      JOIN admissions d ON d.id = e.admission_id AND d.institute_id = e.institute_id
      WHERE a.institute_id = ? GROUP BY a.id, a.enrollment_id, a.fee_structure_id, d.application_number ORDER BY a.id');
+$rises = $pdo->prepare("SELECT w.id, w.student_fee_account_id, w.amount, d.application_number,
+        (SELECT MIN(o.id) FROM fee_waivers o WHERE o.institute_id = w.institute_id AND o.student_fee_account_id = w.student_fee_account_id AND o.status = 'APPROVED'
+          AND o.id < w.id AND o.charge_scope = w.charge_scope AND o.fee_concession_id IS NULL AND o.percent IS NULL AND o.course_year IS NULL) AS first_id
+     FROM fee_waivers w JOIN student_fee_accounts a ON a.id = w.student_fee_account_id JOIN enrollments e ON e.id = a.enrollment_id JOIN admissions d ON d.id = e.admission_id
+     WHERE w.institute_id = ? AND w.status = 'APPROVED' AND w.fee_concession_id IS NULL AND w.reason LIKE 'Rise to the DGT fee of session %' ORDER BY w.id FOR UPDATE");
+/** Adds the waiver of a rise to the trainee's first waiver: its rupees, its fee lines and its ledger credit. */
+$merge = static function (int $instituteId, array $rise) use ($pdo): void {
+    $values = [$instituteId, $rise['id']];
+    $pdo->prepare('INSERT INTO fee_waiver_allocations (institute_id, fee_waiver_id, student_fee_charge_id, student_fee_account_id, allocated_amount)
+         SELECT institute_id, ?, student_fee_charge_id, student_fee_account_id, allocated_amount FROM fee_waiver_allocations x WHERE x.institute_id = ? AND x.fee_waiver_id = ?
+         ON DUPLICATE KEY UPDATE allocated_amount = fee_waiver_allocations.allocated_amount + VALUES(allocated_amount)')->execute([$rise['first_id'], ...$values]);
+    $pdo->prepare('UPDATE fee_waivers SET amount = amount + ? WHERE institute_id = ? AND id = ?')->execute([$rise['amount'], $instituteId, $rise['first_id']]);
+    $credit = $pdo->prepare("UPDATE student_fee_ledger_entries SET credit_amount = credit_amount + ? WHERE institute_id = ? AND entry_type = 'WAIVER' AND source_type = 'WAIVER' AND source_id = ?");
+    $credit->execute([$rise['amount'], $instituteId, $rise['first_id']]);
+    if ($credit->rowCount() !== 1) throw new RuntimeException("{$rise['application_number']}: the first waiver has no ledger entry.");
+    $pdo->prepare('DELETE FROM fee_waiver_allocations WHERE institute_id = ? AND fee_waiver_id = ?')->execute($values);
+    $pdo->prepare("DELETE FROM student_fee_ledger_entries WHERE institute_id = ? AND source_id = ? AND entry_type = 'WAIVER' AND source_type = 'WAIVER'")->execute($values);
+    $pdo->prepare('DELETE FROM fee_waivers WHERE institute_id = ? AND id = ?')->execute($values);
+};
 $one = static function (string $sql, array $values) use ($pdo): string {
     $query = $pdo->prepare($sql);
     $query->execute($values);
@@ -244,6 +265,15 @@ try {
             foreach ($unpaid as $number => $cents) echo " year {$number} " . Money::formatCents($cents);
             echo PHP_EOL;
         }
+        $rises->execute([$instituteId]);
+        foreach ($rises->fetchAll() as $rise) {
+            if ($rise['first_id'] === null) continue;
+            $merge($instituteId, $rise);
+            $kept = $pdo->prepare('SELECT waiver_number, amount FROM fee_waivers WHERE id = ?');
+            $kept->execute([$rise['first_id']]);
+            [$number, $sum] = $kept->fetch(PDO::FETCH_NUM);
+            echo "  {$rise['application_number']}: one waiver {$number} of {$sum}" . PHP_EOL;
+        }
         $wholeCourse->execute([$instituteId]);
         foreach ($wholeCourse->fetchAll() as $old) {
             $name = "  Old structure {$old['structure_code']} v{$old['version_no']}: ";
@@ -267,6 +297,10 @@ try {
     $broken = $pdo->query('SELECT (SELECT COUNT(*) FROM student_fee_charges c JOIN student_fee_accounts a ON a.id = c.student_fee_account_id WHERE a.fee_structure_id <> c.fee_structure_id)
         + (SELECT COUNT(*) FROM student_fee_accounts a LEFT JOIN fee_structures f ON f.id = a.fee_structure_id AND f.institute_id = a.institute_id WHERE f.id IS NULL)')->fetchColumn();
     if ((int) $broken !== 0) throw new RuntimeException('An account and its fee structure would not agree. Nothing was saved.');
+    $uneven = $pdo->query("SELECT COUNT(*) FROM fee_waivers w WHERE w.status = 'APPROVED' AND (
+            w.amount <> COALESCE((SELECT SUM(x.allocated_amount) FROM fee_waiver_allocations x WHERE x.fee_waiver_id = w.id), 0)
+         OR w.amount <> COALESCE((SELECT SUM(l.credit_amount) FROM student_fee_ledger_entries l WHERE l.entry_type = 'WAIVER' AND l.source_id = w.id AND l.institute_id = w.institute_id), 0))")->fetchColumn();
+    if ((int) $uneven !== 0) throw new RuntimeException('A waiver would not agree with its fee lines or its ledger entry. Nothing was saved.');
     if ($accounts() !== $before) throw new RuntimeException('A balance or due date would change. Nothing was saved.');
     echo PHP_EOL . "Trainees raised: {$raised}. Balances and due dates of all " . count($before) . ' accounts are the same; total balance '
         . Money::formatCents(array_sum(array_map(static fn(array $row): int => (int) Money::parseSignedCents((string) $row['balance']), $before))) . '.' . PHP_EOL;
