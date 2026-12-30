@@ -35,9 +35,12 @@ const sending = ref(false)
 
 const indiaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 const cents = value => Math.round(Number(value || 0) * 100)
+// Requests already waiting use up their part of the balance (waiver) or of the credit (refund).
+const waiting = account => props.kind === 'payment' ? 0 : cents(props.kind === 'refund' ? account?.pending_refund : account?.pending_waiver)
 // What can still be paid or waived, or (for a refund) the credit that can be returned.
-const available = account => Math.max(0, (props.kind === 'refund' ? -1 : 1) * cents(account?.balance))
-const balanceText = account => props.kind === 'refund' ? `credit ${rupee(available(account) / 100)}` : `balance ${rupee(available(account) / 100)}`
+const available = account => Math.max(0, (props.kind === 'refund' ? -1 : 1) * cents(account?.balance) - waiting(account))
+const balanceText = account => `${props.kind === 'refund' ? 'credit' : 'balance'} ${rupee(available(account) / 100)}`
+const waitingText = account => waiting(account) ? `after ${props.kind}s of ${rupee(waiting(account) / 100)} already waiting` : ''
 const usedBefore = (row, index) => rows.value.slice(0, index).filter(other => other.account?.id === row.account?.id).reduce((sum, other) => sum + cents(other.amount), 0)
 const needsReference = row => props.kind === 'payment' && ['UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE'].includes(row.method)
 const left = (row, index) => available(row.account) - usedBefore(row, index) - cents(row.amount)
@@ -147,7 +150,7 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
               :empty-message="noChoice(row, kind === 'refund' ? 'No trainee has credit to return' : 'No trainee has a fee balance')"
               placeholder="Type a name, application number or mobile" :invalid="Boolean(fieldError(index, 'account'))" :empty-filter-message="noChoice(row, kind === 'refund' ? 'No trainee with credit found' : 'No trainee with a balance found')" fluid @before-show="search(row)" @filter="event => searchSoon(row, event.value)" />
             <small v-if="fieldError(index, 'account')" class="text-red-500">{{ fieldError(index, 'account') }}</small>
-            <small v-else-if="row.account" class="text-color-secondary">{{ row.account.batch_code }}<template v-if="kind === 'payment'"> · due {{ formatIst(row.account.next_due_date) || 'date not set' }}</template></small>
+            <small v-else-if="row.account" class="text-color-secondary">{{ row.account.batch_code }} · {{ balanceText(row.account) }}{{ waitingText(row.account) ? ` ${waitingText(row.account)}` : '' }}<template v-if="kind === 'payment'"> · due {{ formatIst(row.account.next_due_date) || 'date not set' }}</template></small>
             <small v-if="kind === 'payment' && waiverWaiting(row.account)" class="text-orange-700">{{ waiverWaiting(row.account) }}</small>
           </div>
           <div class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">

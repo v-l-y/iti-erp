@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Waivers: single and batch compared
+
+- **Batch waivers and refunds:** a row above what is left after the requests already waiting is refused before anything is saved, and the trainee's line shows that amount. Before, it passed the check and then failed in the history.
+- **Reason:** a batch waiver or refund shows only the reason staff wrote; the internal row marker (`[bulk-op:…]`) no longer appears in the lists, account history and fee statement.
+- **Request waiver:** the trainee list has only accounts with money due, and says when a waiver is already waiting.
+
 ## 31 December 2026 — Two years of use, played through the screens
 
 Principal, Administrator and trainee worked through 2024 to 2026 in the browser: 5 batches, 16 applications, 22 payments, a supplementary exam, a trainee who left, a waiver, a reversal, a refund and the certificates. Found and corrected:

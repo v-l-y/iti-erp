@@ -2006,6 +2006,10 @@ async function testBulkFees() {
   assertStatus(waiver, 201, 'Queue a batch waiver request');
   const waived = await send(`/bulk/operations/${waiver.data.id}/process`);
   assert(waived.data?.successful === 1 && Number((await account()).balance) === balance - 20, 'Batch waiver only creates a request', JSON.stringify(waived.data));
+  const asked = (await read('/fee-waivers?status=PENDING&limit=100&offset=0')).data.find(item => Number(item.student_fee_account_id) === Number(before.id) && item.reason.startsWith('E2E concession'));
+  assert(asked?.reason === 'E2E concession', 'A batch waiver shows only the reason staff wrote', asked?.reason);
+  const over = await send('/bulk/waiver-refund', { type: 'waiver', requests: [{ student_fee_account_id: before.id, amount: (balance - 20).toFixed(2), reason: 'E2E over' }] });
+  assertErrorCode(over, 'BULK_ROWS_INVALID', 'A batch waiver counts the waivers already waiting');
 }
 
 // Old admissions from the ready-made Excel file (owner decision, 24 December 2026): few details, approved at once, and

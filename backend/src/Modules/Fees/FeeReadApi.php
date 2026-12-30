@@ -17,6 +17,7 @@ final class FeeReadApi extends ApiModule
             'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,
                     st.full_name,st.mobile_number,ad.application_number,ad.state_registration_number,b.batch_code,COALESCE(lb.balance,0) AS balance,
                     COALESCE((SELECT SUM(w.amount) FROM fee_waivers w WHERE w.institute_id=a.institute_id AND w.student_fee_account_id=a.id AND w.status=\'PENDING\'),0) AS pending_waiver,
+                    COALESCE((SELECT SUM(rf.amount) FROM fee_refunds rf WHERE rf.institute_id=a.institute_id AND rf.student_fee_account_id=a.id AND rf.status IN (\'PENDING\',\'APPROVED\')),0) AS pending_refund,
                     ' . LeaverFee::COLUMN . ' AS not_started_fee,
                     EXISTS(SELECT 1 FROM student_fee_charge_adjustments r WHERE r.institute_id=a.institute_id AND r.student_fee_account_id=a.id AND r.not_started_fee=1 AND r.status=\'PENDING\') AS removal_requested',
             // The institute's ledger is totalled once per account and joined, so the cost does not depend on
@@ -85,11 +86,11 @@ final class FeeReadApi extends ApiModule
         foreach($queries as $key=>[$sql]){$q=$pdo->prepare($sql);$q->execute([$instituteId,$accountId]);$data[$key]=$q->fetchAll();}
         // What changed the balance besides charges and payments (the fee statement lists these).
         $corrections=$pdo->prepare(
-            "SELECT 'WAIVER' AS entry_type,waiver_number AS entry_number,amount,reason,approved_at AS decided_at FROM fee_waivers
+            "SELECT 'WAIVER' AS entry_type,waiver_number AS entry_number,amount," . FeePosting::reasonColumn('reason') . " AS reason,approved_at AS decided_at FROM fee_waivers
               WHERE institute_id=? AND student_fee_account_id=? AND status='APPROVED'
              UNION ALL SELECT adjustment_type,adjustment_number,amount,reason,approved_at FROM student_fee_charge_adjustments
               WHERE institute_id=? AND student_fee_account_id=? AND status='APPROVED'
-             UNION ALL SELECT 'REFUND',refund_number,amount,reason,refunded_at FROM fee_refunds
+             UNION ALL SELECT 'REFUND',refund_number,amount," . FeePosting::reasonColumn('reason') . ",refunded_at FROM fee_refunds
               WHERE institute_id=? AND student_fee_account_id=? AND status='PAID'
              UNION ALL SELECT 'REVERSAL',r.reversal_number,p.amount,r.reason,r.reversed_at FROM fee_payment_reversals r
               JOIN fee_payments p ON p.id=r.original_payment_id AND p.institute_id=r.institute_id

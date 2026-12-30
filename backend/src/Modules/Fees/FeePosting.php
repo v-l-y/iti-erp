@@ -689,6 +689,15 @@ final class FeePosting
         return $quotient;
     }
 
+    /** A batch request keeps its row marker at the end of the stored reason, so a retry finds it. Screens show only the reason. */
+    public const BULK_NOTE = "\n\nBulk request [";
+
+    /** SQL for the reason as staff wrote it. $column is a fixed column name, never request input. */
+    public static function reasonColumn(string $column): string
+    {
+        return "SUBSTRING_INDEX({$column}, '" . self::BULK_NOTE . "', 1)";
+    }
+
     /** Creates a pending waiver request by amount, percent or concession; approval stays in the workflow API. $input: percent, charge_scope, course_year, fee_concession_id. */
     public function requestWaiver(int $instituteId, int $actorId, int $accountId, mixed $amountInput, string $reason, array $input = []): array
     {

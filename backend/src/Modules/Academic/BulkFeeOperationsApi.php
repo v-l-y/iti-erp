@@ -168,7 +168,7 @@ final class BulkFeeOperationsApi extends ApiModule
     {
         $reason = trim($reason);
         if ($reason === '' || $operationId <= 0 || $itemId <= 0) return $reason;
-        return $reason . "\n\nBulk request " . self::bulkRequestMarker($operationId, $itemId);
+        return $reason . substr(FeePosting::BULK_NOTE, 0, -1) . self::bulkRequestMarker($operationId, $itemId);
     }
 
     /** @return array{id:int,number:string,status:string}|null */
@@ -210,7 +210,11 @@ final class BulkFeeOperationsApi extends ApiModule
         $query = $db->prepare(
             "SELECT f.id, f.account_status, f.next_due_date, st.full_name, ad.application_number,
                     COALESCE((SELECT SUM(l.debit_amount - l.credit_amount) FROM student_fee_ledger_entries l
-                              WHERE l.institute_id = f.institute_id AND l.student_fee_account_id = f.id), 0) AS balance
+                              WHERE l.institute_id = f.institute_id AND l.student_fee_account_id = f.id), 0) AS balance,
+                    COALESCE((SELECT SUM(w.amount) FROM fee_waivers w WHERE w.institute_id = f.institute_id
+                              AND w.student_fee_account_id = f.id AND w.status = 'PENDING'), 0) AS pending_waiver,
+                    COALESCE((SELECT SUM(r.amount) FROM fee_refunds r WHERE r.institute_id = f.institute_id
+                              AND r.student_fee_account_id = f.id AND r.status IN ('PENDING','APPROVED')), 0) AS pending_refund
              FROM student_fee_accounts f
              JOIN enrollments e ON e.id = f.enrollment_id AND e.institute_id = f.institute_id
              JOIN students st ON st.id = e.student_id AND st.institute_id = e.institute_id
@@ -268,14 +272,26 @@ final class BulkFeeOperationsApi extends ApiModule
                     }
                 }
             }
-            if ($type !== 'PAYMENT_POSTING' && $text($row['reason'] ?? '') === '') $found[] = 'enter the reason';
+            if ($type !== 'PAYMENT_POSTING') {
+                $reason = $text($row['reason'] ?? '');
+                if ($reason === '') $found[] = 'enter the reason';
+                // Room for the row marker kept with the reason.
+                elseif (Text::length($reason) > Text::MAX_REASON - 100) $found[] = 'the reason is too long';
+            }
             if ($account !== null && $amount !== false && $amount > 0) {
                 // Several rows may name one trainee; together they must fit the balance (or the credit, for a refund).
                 $used[$accountId] = ($used[$accountId] ?? 0) + $amount;
                 $balance = Money::parseSignedCents((string) $account['balance']);
-                $limit = max(0, $type === 'REFUND_REQUEST' ? -$balance : $balance);
+                // Requests already waiting use up their part, as in FeePosting.
+                $waiting = match ($type) {
+                    'WAIVER_REQUEST' => (int) Money::parseCents((string) $account['pending_waiver']),
+                    'REFUND_REQUEST' => (int) Money::parseCents((string) $account['pending_refund']),
+                    default => 0,
+                };
+                $limit = max(0, ($type === 'REFUND_REQUEST' ? -$balance : $balance) - $waiting);
                 if ($used[$accountId] > $limit) {
-                    $found[] = 'the amount is more than the ' . ($type === 'REFUND_REQUEST' ? 'available credit' : 'balance') . ' of ' . Money::display($limit);
+                    $found[] = 'the amount is more than the ' . ($type === 'REFUND_REQUEST' ? 'available credit' : 'balance') . ' of ' . Money::display($limit)
+                        . ($waiting > 0 ? ' left after the ' . ($type === 'REFUND_REQUEST' ? 'refunds' : 'waivers') . ' already waiting (' . Money::display($waiting) . ')' : '');
                 } elseif ($type === 'PAYMENT_POSTING') {
                     $due = $text($row['next_due_date'] ?? '');
                     $recorded = $account['next_due_date'];
