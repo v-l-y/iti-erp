@@ -7,7 +7,7 @@ require_once __DIR__ . '/../src/Modules/Fees/FeeApi.php';
 /**
  * Moves institutes from whole-course fee structures to DGT's fee per session. Run only from a trusted server terminal.
  *
- *   php backend/bin/session-fees.php --database=<name> [--sessions=2025,2026] [--apply]
+ *   php backend/bin/session-fees.php --database=<name> [--sessions=2025,2026] [--institute=<MIS code>] [--apply]
  *
  * 1. Every affiliated trade of every active institute gets the DGT fee structure of each session, activated.
  * 2. A trainee of those sessions whose account still has the whole-course fee is raised to the DGT fee by a charge
@@ -18,18 +18,20 @@ require_once __DIR__ . '/../src/Modules/Fees/FeeApi.php';
  *    the first year onwards, waivers to the training fee only, from the last year backwards.
  * 4. The whole-course structures and the additional fee heads that nothing uses any more are deleted.
  *
+ * With --institute only that institute is changed.
+ *
  * Everything is one transaction: if one balance or due date would change, nothing is saved. Without --apply it is only
  * shown. A second run finds nothing to do.
  */
 if (PHP_SAPI !== 'cli') {
     exit(2);
 }
-$options = getopt('', ['database:', 'sessions:', 'apply']);
+$options = getopt('', ['database:', 'sessions:', 'institute:', 'apply']);
 $sessions = array_map('intval', explode(',', (string) ($options['sessions'] ?? '2025,2026')));
 $pdo = Database::connection();
 $database = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
 if (($options['database'] ?? '') !== $database || min($sessions) < 2024) {
-    fwrite(STDERR, "Usage: php backend/bin/session-fees.php --database=<name> [--sessions=2025,2026] [--apply]\nThe name must be the connected database. DGT session fees start with 2024.\n");
+    fwrite(STDERR, "Usage: php backend/bin/session-fees.php --database=<name> [--sessions=2025,2026] [--institute=<MIS code>] [--apply]\nThe name must be the connected database. DGT session fees start with 2024.\n");
     exit(1);
 }
 sort($sessions);
@@ -158,7 +160,11 @@ $pdo->beginTransaction();
 try {
     $before = $accounts();
     $raised = 0;
-    foreach ($pdo->query("SELECT id, official_name FROM institutes WHERE status = 'ACTIVE' ORDER BY id")->fetchAll() as $institute) {
+    $institutes = $pdo->prepare("SELECT id, official_name FROM institutes WHERE status = 'ACTIVE' AND (? IS NULL OR mis_code = ?) ORDER BY id");
+    $institutes->execute([$options['institute'] ?? null, $options['institute'] ?? null]);
+    $institutes = $institutes->fetchAll();
+    if ($institutes === []) throw new RuntimeException('No active institute has this MIS code.');
+    foreach ($institutes as $institute) {
         $instituteId = (int) $institute['id'];
         echo PHP_EOL . $institute['official_name'] . PHP_EOL;
         $principals->execute([$instituteId]);

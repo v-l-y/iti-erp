@@ -10,7 +10,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - Waivers and concessions are given on the training fee only (owner), for the whole course or one year; the "Whole fee" choice is gone from Fees and Bulk Operations and the API refuses it. A waiver given earlier on the whole fee keeps that note unless its account was moved as above.
 - The "Additional fee heads" list and the additional fees of a fee structure are gone from the screens (owner): a structure holds the global fee only.
 - A page whose file fails to load (connection dropped, or a new version was uploaded while the tab was open) now loads afresh once instead of doing nothing.
-- `php backend/bin/session-fees.php --database=<name>` shows what it would do; `--apply` saves it. It adds and activates the structures, then posts one charge adjustment and one waiver for each such trainee, in the name of the institute's Principal. All in one transaction: if a single balance or due date would change, nothing is saved. A second run finds nothing to do.
+- `php backend/bin/session-fees.php --database=<name>` shows what it would do; `--apply` saves it and `--institute=<MIS code>` keeps it to one institute. It adds and activates the structures, then posts one charge adjustment and one waiver for each such trainee, in the name of the institute's Principal. All in one transaction: if a single balance or due date would change, nothing is saved. A second run finds nothing to do.
 
 ## 31 December 2026 — Printed papers checked
 
