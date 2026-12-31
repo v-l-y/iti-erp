@@ -313,7 +313,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
             <template #title>
               <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
                 <div class="flex align-items-center gap-2">
-                  <span>Fee account{{ account.structure_name ? ` · ${account.structure_name}` : '' }}</span>
+                  <span>Fee account{{ account.session_year ? ` · ${account.trade_name}, session ${courseSession(account.session_year, account.duration_months)}` : '' }}</span>
                   <Tag :value="codeLabel(account.account_status)" :severity="statusSeverity(account.account_status)" />
                 </div>
                 <span :class="Number(account.balance) > 0 ? 'text-red-700' : 'text-green-700'">

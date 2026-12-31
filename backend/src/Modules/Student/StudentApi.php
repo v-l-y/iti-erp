@@ -58,12 +58,13 @@ final class StudentApi extends ApiModule
         $stmt = $this->db->prepare("
             SELECT e.id as enrollment_id, e.status as enrollment_status,
                    f.id as fee_account_id, f.account_status, f.next_due_date, f.opening_reason,
-                   fs.structure_name, fs.version_no, fs.effective_from,
+                   t.trade_name, t.duration_months, fs.session_year,
                    COALESCE(SUM(l.debit_amount - l.credit_amount), 0) as balance
             FROM enrollments e
             JOIN admissions a ON a.id = e.admission_id AND a.institute_id = e.institute_id
             LEFT JOIN student_fee_accounts f ON f.enrollment_id = e.id AND f.institute_id = e.institute_id
             LEFT JOIN fee_structures fs ON fs.id = f.fee_structure_id AND fs.institute_id = f.institute_id
+            LEFT JOIN cts_trades t ON t.id = fs.cts_trade_id
             LEFT JOIN student_fee_ledger_entries l ON l.student_fee_account_id = f.id AND l.institute_id = f.institute_id
             WHERE e.student_id = ? AND e.institute_id = ?
             GROUP BY e.id, f.id

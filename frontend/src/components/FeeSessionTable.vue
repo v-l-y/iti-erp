@@ -1,17 +1,17 @@
 <script setup>
 import { computed } from 'vue'
 import { rupee } from '../lib/datetime'
-import { sessionLabel, statusSeverity } from '../lib/labels'
-import { sessionTable } from '../lib/feeSessionTable'
+import { statusSeverity } from '../lib/labels'
+import { sessionTable, structureSession } from '../lib/feeSessionTable'
 
-// The fee of a trade (or the global fee of a category) for one academic session, year by year.
+// The fee of a trade for one session, year by year.
 const props = defineProps({ structure: { type: Object, required: true } })
 const table = computed(() => sessionTable(props.structure))
 </script>
 <template>
-  <section :aria-label="`${table.title}, academic session ${sessionLabel(structure.session_year)}`">
+  <section :aria-label="`${table.title}, session ${structureSession(structure)}`">
     <div class="flex align-items-center gap-2 mb-2">
-      <h3 class="m-0 text-lg font-bold">{{ table.title }}, academic session {{ sessionLabel(structure.session_year) }}</h3>
+      <h3 class="m-0 text-lg font-bold">{{ table.title }}, session {{ structureSession(structure) }}</h3>
       <Tag v-if="structure.status" :value="structure.status === 'ACTIVE' ? 'Active' : structure.status === 'DRAFT' ? 'Draft' : 'Inactive'" :severity="statusSeverity(structure.status)" />
     </div>
     <div class="overflow-x-auto border-1 surface-border border-round">

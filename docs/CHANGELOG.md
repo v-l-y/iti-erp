@@ -2,6 +2,10 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 1 January 2027 — A fee structure names the session of the whole course
+
+- The fee structure of a two-year trade showed "Academic Session 2026-2027" above the fee of both years. The print, the screen, the list and the form now say **Session 2026-2028** (2026-2027 for one year or six months), and the columns say First Year (2026-2027) and Second Year (2027-2028). The trainee portal names the fee account the same way. Amounts and stored data are unchanged.
+
 ## 1 January 2027 — Help line of the medical fitness question
 
 - The line under "Medical fitness certificate received" now says what the rules ask. The Bihar ITICAT 2026 prospectus (paras 4.3 and 14.1) needs a medical check before admission through ITICAT; the DGT syllabus of Electrician, Fitter and Mechanic Diesel asks for no medical certificate. The approval rule is unchanged: approval is not stopped without it.
