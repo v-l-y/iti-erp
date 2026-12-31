@@ -1,6 +1,6 @@
 // Supporting documents for an admission (final admission form, section 8). The ERP does not store them: it lists
 // which ones the applicant must attach to the printed admission form, from the applicant's own answers.
-import { codeLabel, courseSession, sessionLabel } from './labels.js'
+import { codeLabel, courseSession } from './labels.js'
 
 const LEVEL = { '8TH': '8th', '10TH': '10th', '12TH': '12th', DIPLOMA: 'Diploma', GRADUATE_AND_ABOVE: 'Graduate and above', OTHER: 'Other' }
 const yes = value => value === true || value === 'Yes' || Number(value) === 1
@@ -104,11 +104,11 @@ export function subjectMarksText(q) {
   return (subjects || []).map(item => `${item.subject} ${Number(item.obtained_marks)}/${Number(item.max_marks)}`).join(', ')
 }
 
-/** Course length in words: 24 -> "2 years (24 months)", 6 -> "6 months". */
-function courseDuration(months) {
+/** Course length in words: 24 -> "2 years", 6 -> "6 months". */
+export function courseDuration(months) {
   const m = Number(months)
   if (!(m > 0)) return 'Not recorded'
-  return m % 12 ? `${m} months` : `${m / 12} ${m === 12 ? 'year' : 'years'} (${m} months)`
+  return m % 12 ? `${m} months` : `${m / 12} ${m === 12 ? 'year' : 'years'}`
 }
 
 /** The submitted application as a printable admission form, with the documents to attach. */
@@ -150,7 +150,7 @@ function admissionFormHtml(d) {
   .keep{break-inside:avoid;padding-top:3px}@media print{body{margin:0;-webkit-print-color-adjust:exact}tr,li{break-inside:avoid}.lead{break-after:avoid}}</style></head><body>
   <div class="head"><div><h1>Admission Form / प्रवेश फ़ॉर्म</h1><div>${esc(d.institute_name)} · ITI MIS Code / MIS कोड ${esc(d.mis_code)}</div>
   <div>Application number / आवेदन संख्या: <strong>${esc(d.application_number || 'Not numbered')}</strong> · Status / स्थिति: ${esc(codeLabel(d.admission_status))}</div></div><div class="photo">Paste passport-size photograph / पासपोर्ट साइज़ फोटो चिपकाएँ</div></div>
-  ${section('1. Institute & admission source / संस्थान और प्रवेश का माध्यम', [['Trade / ट्रेड', `${d.trade_name} (NCVT / DGT CTS)`], ['Unit / Shift / यूनिट / पाली', `Unit ${d.unit_number} · ${d.shift_name}`], ['Academic session / शैक्षणिक सत्र', sessionLabel(d.academic_year)], ['Course duration, session / कोर्स की अवधि, सत्र', `${courseDuration(d.duration_months)}, ${courseSession(d.academic_year, d.duration_months)}`], ['Dual mode / ड्यूल मोड', Number(d.is_dual_mode) ? 'Yes' : 'No'],
+  ${section('1. Institute & admission source / संस्थान और प्रवेश का माध्यम', [['Trade / ट्रेड', `${d.trade_name} (NCVT / DGT CTS)`], ['Unit / Shift / यूनिट / पाली', `Unit ${d.unit_number} · ${d.shift_name}`], ['Course duration / कोर्स की अवधि', courseDuration(d.duration_months)], ['Session / सत्र', `${courseSession(d.academic_year, d.duration_months)} (SIDH code ${d.dgt_session_code})`], ['Dual mode / ड्यूल मोड', Number(d.is_dual_mode) ? 'Yes' : 'No'],
     ['Admission source / प्रवेश का माध्यम', SOURCE_LABELS[d.admission_source] || 'Not recorded'],
     ...(d.admission_source && d.admission_source !== 'MANAGEMENT' ? [['ITICAT roll no. / rank / registration no. / रोल नं. / रैंक / रजिस्ट्रेशन नं.', [d.iticat_roll_number, d.iticat_rank, d.iticat_registration_number].map(v => v || '-').join(' / ')],
       ['Allotment letter no. / round / आवंटन पत्र संख्या / राउंड', `${d.allotment_letter_number || '-'} / ${ROUND_LABELS[d.allotment_round] || '-'}`]] : [])])}

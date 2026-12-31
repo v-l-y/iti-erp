@@ -3,8 +3,8 @@
 // field names, values and rules stay as they are. Government terms (OBC, SC, ST, ITICAT, SIDH, UDID, IFSC) are kept.
 const LABELS = {
   admission_id: 'आवेदन', principal_note: 'Principal ने क्या सुधारने को कहा', resubmission_note: 'दोबारा जमा करने की टिप्पणी',
-  batch_id: 'बैच', info_mis_code: 'ITI का नाम · MIS कोड', info_trade: 'ट्रेड', info_unit: 'यूनिट', info_shift: 'पाली', info_intake: 'शैक्षणिक सत्र',
-  info_duration: 'कोर्स की अवधि और सत्र', dgt_session_code: 'सत्र कोड', is_dual_mode: 'ड्यूल मोड', info_window: 'प्रवेश की तारीखें और सीटें',
+  batch_id: 'बैच', info_mis_code: 'ITI का नाम · MIS कोड', info_trade: 'ट्रेड', info_unit: 'यूनिट', info_shift: 'पाली', info_intake: 'शैक्षणिक इनटेक',
+  info_duration: 'कोर्स की अवधि', info_session: 'सत्र', dgt_session_code: 'SIDH सत्र कोड', is_dual_mode: 'ड्यूल मोड', info_window: 'प्रवेश की तारीखें और सीटें',
   admission_source: 'प्रवेश किस माध्यम से', iticat_roll_number: 'ITICAT रोल नंबर', iticat_rank: 'ITICAT रैंक', iticat_registration_number: 'ITICAT रजिस्ट्रेशन नंबर',
   allotment_letter_number: 'आवंटन पत्र संख्या', allotment_round: 'काउंसलिंग राउंड',
   reuse_student_id: 'पुराने छात्र का दोबारा प्रवेश', full_name: 'प्रशिक्षु का नाम (अंग्रेज़ी में)', match_warning: '10वीं के सर्टिफिकेट से मिलाएँ',

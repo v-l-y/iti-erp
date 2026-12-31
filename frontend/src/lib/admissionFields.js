@@ -2,6 +2,7 @@
 import {
   ANTI_RAGGING_POINTS,
   DECLARATION_POINTS,
+  courseDuration,
   ROUND_LABELS,
   SOURCE_LABELS,
   TRAINEE_TYPES,
@@ -49,7 +50,7 @@ import {
 } from './admissionRules'
 import { session } from './session'
 import { admissionBatchAvailable, vacantSeats } from './seats'
-import { courseSession, sessionLabel } from './labels'
+import { courseSession } from './labels'
 import { bilingualText } from './admissionHindi'
 import { apiGet } from './api'
 import { field, select } from './fields'
@@ -100,6 +101,7 @@ function batchValues(values, references) {
       info_unit: '',
       info_intake: '',
       info_duration: '',
+      info_session: '',
       dgt_session_code: '',
       is_dual_mode: '',
       info_window: '',
@@ -113,8 +115,9 @@ function batchValues(values, references) {
     info_trade: batch.trade_name,
     info_shift: batch.shift_name,
     info_unit: String(batch.unit_number),
-    info_intake: `CTS ${sessionLabel(batch.dgt_session)} · ${batch.training_pattern_label} · from ${dateText(batch.training_start_date)}`,
-    info_duration: batch.duration_months ? `${batch.duration_months} months · Session ${courseSession(batch.dgt_session, batch.duration_months)}` : '',
+    info_intake: `${batch.training_pattern_label} · training from ${dateText(batch.training_start_date)}`,
+    info_duration: batch.duration_months ? courseDuration(batch.duration_months) : '',
+    info_session: batch.duration_months ? courseSession(batch.dgt_session, batch.duration_months) : '',
     dgt_session_code: batch.dgt_session_code,
     is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
     ...batchTraineeType(values, batch),
@@ -357,8 +360,9 @@ const officialFields = [
   info('info_unit', 'Unit'),
   info('info_shift', 'Shift'),
   { ...info('info_intake', 'Academic intake'), wide: true },
-  info('info_duration', 'Course duration and session'),
-  info('dgt_session_code', 'Session code'),
+  info('info_duration', 'Course duration'),
+  info('info_session', 'Session'),
+  info('dgt_session_code', 'SIDH session code'),
   info('is_dual_mode', 'Dual mode'),
   { ...info('info_window', 'Admission window and seats'), wide: true },
 

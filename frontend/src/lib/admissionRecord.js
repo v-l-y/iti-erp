@@ -28,7 +28,7 @@ import {
   traineeType,
   traineeTypeText,
 } from './admissionPrint'
-import { codeLabel } from './labels'
+import { codeLabel, courseSession } from './labels'
 import { addressFields, applicationFields, applicationValues, awaitedDetails, savedTraineeValues, withHighest } from './admissionFields'
 import { bilingual, bilingualText } from './admissionHindi'
 import { apiGet } from './api'
@@ -131,7 +131,7 @@ export const applicationView = d => ({
     '13. Trade': d.trade_name,
     '14. Shift': d.shift_name,
     '15. Unit': d.unit_number,
-    '16. Session': d.dgt_session_code,
+    '16. Session': `${courseSession(d.academic_year, d.duration_months)} (SIDH code ${d.dgt_session_code})`,
     '17. Admission Date': dateText(d.admitted_on),
     '18. Trainee Type': traineeTypeText(d),
     '19. Person With Disability': yesNoText(d.has_disability) || 'Not recorded',
