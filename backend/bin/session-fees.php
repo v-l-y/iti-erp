@@ -18,7 +18,7 @@ require_once __DIR__ . '/../src/Modules/Fees/FeeApi.php';
  *    the first year onwards, waivers to the training fee only, from the last year backwards.
  * 4. The waiver of step 2 is added to the waiver by amount that the trainee already had, so one waiver is left. It keeps its
  *    number, date and reason.
- * 5. The whole-course structures and the additional fee heads that nothing uses any more are deleted.
+ * 5. The whole-course structures that nothing uses any more are deleted. The institute's additional fee heads are never touched.
  *
  * With --institute only that institute is changed.
  *
@@ -285,13 +285,6 @@ try {
             $pdo->prepare('DELETE FROM fee_structures WHERE institute_id = ? AND id = ?')->execute([$instituteId, $old['id']]);
             $audit->record($actor, null, $instituteId, 'FEE_STRUCTURE_DELETED', 'SUCCESS', 'fee_structure', (int) $old['id']);
             echo "{$name}deleted" . PHP_EOL;
-        }
-        $heads = $pdo->prepare('SELECT h.id, h.head_code FROM fee_heads h WHERE h.institute_id = ? AND h.global_fee_head_id IS NULL
-             AND NOT EXISTS (SELECT 1 FROM fee_structure_items i WHERE i.fee_head_id = h.id) AND NOT EXISTS (SELECT 1 FROM student_fee_charges c WHERE c.fee_head_id = h.id)');
-        $heads->execute([$instituteId]);
-        foreach ($heads->fetchAll() as $head) {
-            $pdo->prepare('DELETE FROM fee_heads WHERE institute_id = ? AND id = ?')->execute([$instituteId, $head['id']]);
-            echo "  Additional fee head {$head['head_code']}: deleted" . PHP_EOL;
         }
     }
     $broken = $pdo->query('SELECT (SELECT COUNT(*) FROM student_fee_charges c JOIN student_fee_accounts a ON a.id = c.student_fee_account_id WHERE a.fee_structure_id <> c.fee_structure_id)
