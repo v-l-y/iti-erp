@@ -215,7 +215,6 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FEE_STRUCTURE_NOT_FOUND` | Fee structure was not found in this institute |
 | `FEE_STRUCTURE_EMPTY` | Fee structure has no items |
 | `FEE_STRUCTURE_NOT_APPLICABLE` | Structure is not for this institute/trade or not in force on the admission date |
-| `FEE_STRUCTURE_NOT_EFFECTIVE` | The draft's `effective_to` date has already passed |
 | `FEE_STRUCTURE_HEAD_INACTIVE` | Draft uses an inactive fee head; replace it before activating |
 | `FEE_STRUCTURE_TRADE_IMMUTABLE` | The CTS trade of a saved draft cannot be changed; delete it and create a new draft |
 | `FEE_STRUCTURE_IN_USE` | A fee account uses this structure, so it cannot be withdrawn or deleted |

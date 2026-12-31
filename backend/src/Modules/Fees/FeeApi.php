@@ -111,7 +111,7 @@ final class FeeApi extends ApiModule
         $this->authorizeInstitute($session, $instituteId, 'fees.view');
         $stmt = $this->db->prepare(
             'SELECT f.id, f.cts_trade_id, f.session_year, t.trade_name, t.trade_category, t.duration_months, f.structure_code, f.structure_name,
-                    f.version_no, f.effective_from, f.effective_to, f.status
+                    f.version_no, f.effective_from, f.status
              FROM fee_structures f JOIN cts_trades t ON t.id = f.cts_trade_id
              WHERE f.institute_id = ? ORDER BY f.session_year DESC, t.trade_name, f.version_no DESC'
         );
@@ -694,10 +694,10 @@ final class FeeApi extends ApiModule
         $stmt = $pdo->prepare(
             "SELECT id FROM fee_structures
              WHERE institute_id = ? AND cts_trade_id = ? AND session_year IS NULL AND status IN ('ACTIVE', 'INACTIVE') AND activated_at IS NOT NULL
-               AND effective_from <= ? AND (effective_to IS NULL OR effective_to >= ?)
+               AND effective_from <= ?
              ORDER BY effective_from DESC, version_no DESC, id DESC LIMIT 1"
         );
-        $stmt->execute([$instituteId, $batch['cts_trade_id'], $admissionDate, $admissionDate]);
+        $stmt->execute([$instituteId, $batch['cts_trade_id'], $admissionDate]);
         $id = $stmt->fetchColumn();
         return $id === false ? null : (int) $id;
     }

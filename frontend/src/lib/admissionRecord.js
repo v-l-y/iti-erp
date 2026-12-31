@@ -219,7 +219,6 @@ const QUALIFICATION_LABELS = {
   roll_code: 'Roll code',
   roll_number: 'Roll number',
   certificate_number: 'Certificate number',
-  roll_number_absent_reason: 'No roll number (reason)',
   passing_year: 'Passing year',
   result_type: 'Result type',
   grade: 'Grade',

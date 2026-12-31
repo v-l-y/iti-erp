@@ -10,7 +10,7 @@ backend eligibility checks they feed. The nine-section form structure is kept.
 |---|----------|
 | D1 | A Science-and-Mathematics qualification record carries Mathematics and Science as Passed / Not passed, from the marksheet. The form asks for them only when the batch's CTS trade has `entry_subject_rule = SCIENCE_MATHEMATICS`. Supersedes the 3 December rule (certificate check only). |
 | D2 | The printed checklist asks for the signed APAAR consent form whenever an APAAR ID is given. |
-| D3 | A roll number may be left blank only with the reason the certificate has none (`roll_number_absent_reason`, up to 200 characters). |
+| D3 | A roll number may be left blank when the certificate number is recorded (the earlier reason field was removed on 31 December 2026). |
 | D4 | The highest qualification must be one of the records. 12th and Diploma keep one rank for ordering only; a Diploma counts for a 12th-entry trade only when recorded as an equivalent qualification. Trade entry levels stay 8th / 10th / 12th. |
 | D5 | Undertaking points: no active admission in another CTS course or ITI (none hidden); documents genuine; details correct; institute and CTS/DGT rules accepted. One stored flag (signed undertaking on file), as before. |
 
@@ -23,7 +23,7 @@ backend eligibility checks they feed. The nine-section form structure is kept.
 | ADM-03 | Science result per qualification record | P1 | Done: `student_qualifications.science_passed` | as ADM-02 |
 | ADM-04 | Subject requirement from the CTS Trade Master | P1 | Done: fields shown and enforced only for `SCIENCE_MATHEMATICS` trades; `SUBJECT_RESULT_REQUIRED` / `TRADE_SUBJECTS_NOT_MET` on capture, correction and approval | API `requireTradeEntry()` |
 | ADM-05 | 12th and Diploma not interchangeable | P2 | Done: Diploma for a 12th-entry trade only as an equivalent qualification | API `requireTradeEntry()`; form `eligibilityError()` |
-| ADM-06 | Roll-number exception | P2 | Done: `roll_number` nullable with `roll_number_absent_reason`; DB check keeps exactly one of them | schema, API, form |
+| ADM-06 | Roll-number exception | P2 | Done: `roll_number` nullable; DB check needs the roll number or the certificate number | schema, API, form |
 | ADM-07 | Qualification change history | P1 | Already in place; the new fields are included in the before/after values | `saveQualifications()` |
 | ADM-08 | Clear error when the eligibility record is removed or changed | P1 | Already in place (server and form) | - |
 | ADM-09 | Undertaking states its points | P1 | Done: points listed on the form and printed under Section 6 | `UNDERTAKING_POINTS` in `admissionPrint.js` |
@@ -49,7 +49,7 @@ Electrician (syllabus: 10th passed with Science and Mathematics, or with a vocat
 
 ## 4. Database
 
-- `student_qualifications`: `roll_number` nullable; new `roll_number_absent_reason`, `mathematics_passed`, `science_passed`;
+- `student_qualifications`: `roll_number` nullable; new `mathematics_passed`, `science_passed`;
   checks `chk_student_qualification_roll` and `chk_student_qualification_subjects`. No new table.
 - Existing rows keep their values; their Mathematics/Science result stays NULL (not recorded). Approved admissions are not affected.
 

@@ -165,23 +165,15 @@ final class BulkOperationsApi extends ApiModule
             ApiResponse::json(['status' => 'PROCESSING', 'successful' => $successful, 'failed' => $failed], 202);
         }
 
-        $errors = [];
-        $errorStmt = $this->db->prepare("SELECT `row_number`, error_message FROM bulk_operation_items WHERE bulk_operation_id = ? AND status = 'FAILED' ORDER BY `row_number`");
-        $errorStmt->execute([$operationId]);
-        foreach ($errorStmt->fetchAll() as $row) {
-            $errors[] = "Row {$row['row_number']}: " . (string) $row['error_message'];
-        }
-        $summary = $errors === [] ? null : substr(implode('; ', $errors), 0, 60000);
-
         $finalStatus = $failed === 0 ? 'COMPLETED' : ($successful > 0 ? 'PARTIAL' : 'FAILED');
         // Only the worker holding this claim finalizes. A newer claim has a different claim_token.
         $finalize = $this->db->prepare(
             "UPDATE bulk_operations SET status = ?, completed_at = UTC_TIMESTAMP(), processed_records = ?,
-                    successful_records = ?, failed_records = ?, error_summary = ?
+                    successful_records = ?, failed_records = ?
              WHERE id = ? AND institute_id = ? AND status = 'PROCESSING' AND claim_token = ?"
         );
         $finalize->execute([
-            $finalStatus, $successful + $failed + $counts['SKIPPED'], $successful, $failed, $summary,
+            $finalStatus, $successful + $failed + $counts['SKIPPED'], $successful, $failed,
             $operationId, $instituteId, $claimToken,
         ]);
         if ($finalize->rowCount() !== 1) {

@@ -818,12 +818,10 @@ CREATE TABLE student_qualifications (
     board_university VARCHAR(150) NOT NULL,
     -- School / college as on the marksheet; NULL only for records saved before the field was asked for.
     institution_name VARCHAR(150) NULL,
-    -- The roll number or the certificate number is recorded, or both. roll_number_absent_reason is no longer asked
-    -- for; it stays for records saved with it.
+    -- The roll number or the certificate number is recorded, or both.
     roll_code VARCHAR(20) NULL,
     roll_number VARCHAR(50) NULL,
     certificate_number VARCHAR(50) NULL,
-    roll_number_absent_reason VARCHAR(200) NULL,
     passing_year SMALLINT UNSIGNED NOT NULL,
     -- NULL = no result recorded with an older record. APPEARING = result awaited: approval needs the result.
     result_type ENUM('MARKS','CGPA','GRADE','APPEARING') NULL,
@@ -853,7 +851,7 @@ CREATE TABLE student_qualifications (
         ((subject_basis = 'VOCATIONAL_SAME_SECTOR') = (vocational_subject IS NOT NULL AND vocational_sector IS NOT NULL)
          AND (subject_basis = 'EQUIVALENT') = (equivalence_basis IS NOT NULL)),
     CONSTRAINT chk_student_qualification_roll CHECK
-        (roll_number IS NOT NULL OR certificate_number IS NOT NULL OR roll_number_absent_reason IS NOT NULL),
+        (roll_number IS NOT NULL OR certificate_number IS NOT NULL),
     CONSTRAINT chk_student_qualification_cgpa CHECK (cgpa IS NULL OR (cgpa > 0 AND cgpa <= 10 AND total_marks IS NULL)),
     CONSTRAINT chk_student_qualification_result CHECK
         (result_type IS NULL OR ((result_type = 'MARKS' OR total_marks IS NULL) AND (result_type = 'CGPA' OR cgpa IS NULL)
@@ -898,7 +896,6 @@ CREATE TABLE bulk_operations (
     processed_records INT UNSIGNED NOT NULL DEFAULT 0,
     successful_records INT UNSIGNED NOT NULL DEFAULT 0,
     failed_records INT UNSIGNED NOT NULL DEFAULT 0,
-    error_summary TEXT NULL,
     created_by BIGINT UNSIGNED NOT NULL,
     started_at DATETIME NULL,
     claim_token VARCHAR(64) NULL,
@@ -1336,7 +1333,6 @@ CREATE TABLE fee_structures (
     structure_name VARCHAR(150) NOT NULL,
     version_no SMALLINT UNSIGNED NOT NULL,
     effective_from DATE NOT NULL,
-    effective_to DATE NULL,
     status ENUM('DRAFT', 'ACTIVE', 'INACTIVE') NOT NULL DEFAULT 'DRAFT',
     -- Only ACTIVE rows participate in the uniqueness constraint.
     -- NULLs for DRAFT/INACTIVE permit multiple historical versions.
@@ -1359,8 +1355,6 @@ CREATE TABLE fee_structures (
     CONSTRAINT fk_fee_structure_trade FOREIGN KEY (cts_trade_id)
         REFERENCES cts_trades(id) ON DELETE RESTRICT,
     CONSTRAINT chk_fee_structure_version CHECK (version_no > 0),
-    CONSTRAINT chk_fee_structure_dates CHECK
-        (effective_to IS NULL OR effective_to >= effective_from),
     CONSTRAINT chk_fee_structure_activation CHECK
         (status <> 'ACTIVE' OR (activated_by IS NOT NULL AND activated_at IS NOT NULL)),
     CONSTRAINT fk_fee_structure_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT,

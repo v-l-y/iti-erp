@@ -15,6 +15,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 ## 31 December 2026 — Clean-up
 
 - The QA pack of 22-23 December (`ITI_ERP_QA_v1.0`) is no longer in the repository; it stays in the git history. The unused `playwright` package entry is gone; `@playwright/test` brings its own.
+- Migration 0031 removes three columns nothing used: `student_qualifications.roll_number_absent_reason`, `fee_structures.effective_to` (both always empty) and `bulk_operations.error_summary` (the message stays on each row of the operation).
 - Browser check: registers show a loading line until their records are there, so the page no longer jumps; the browser tab names the open screen; the Audit Report opens with 50 rows; the API no longer sends the PHP version.
 
 ## 31 December 2026 — Extra fee for one trainee

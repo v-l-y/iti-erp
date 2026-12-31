@@ -86,10 +86,10 @@ function seedEdgeCaseStudent(
         [$instituteId, $studentId],
         "INSERT IGNORE INTO student_qualifications
          (institute_id, student_id, qualification_level, subject_basis, vocational_subject, vocational_sector,
-          equivalence_basis, board_university, institution_name, roll_number, roll_number_absent_reason,
+          equivalence_basis, board_university, institution_name, roll_number,
           passing_year, total_marks, obtained_marks, mathematics_passed, science_passed, created_at)
          VALUES (?, ?, '10TH', 'SCIENCE_MATHEMATICS', NULL, NULL, NULL, 'Bihar School Examination Board',
-                 'High School Patna', ?, NULL, ?, 500, 385, 1, 1, NOW())",
+                 'High School Patna', ?, ?, 500, 385, 1, 1, NOW())",
         [$instituteId, $studentId, 'EC' . substr($mobile, -6), $sessionYear - 2]
     );
 
@@ -554,9 +554,9 @@ try {
                     [$instituteId, $studentId],
                     "INSERT IGNORE INTO student_qualifications
                      (institute_id, student_id, qualification_level, subject_basis, vocational_subject, vocational_sector,
-                      equivalence_basis, board_university, institution_name, roll_number, roll_number_absent_reason,
+                      equivalence_basis, board_university, institution_name, roll_number,
                       passing_year, total_marks, obtained_marks, mathematics_passed, science_passed, created_at)
-                     VALUES (?, ?, '10TH', ?, NULL, NULL, NULL, 'Bihar School Examination Board', ?, ?, NULL, ?, 500, ?, ?, ?, NOW())",
+                     VALUES (?, ?, '10TH', ?, NULL, NULL, NULL, 'Bihar School Examination Board', ?, ?, ?, 500, ?, ?, ?, NOW())",
                     [
                         $instituteId, $studentId, $subjBasis,
                         'Government High School, ' . $village, $rollNo,
@@ -571,8 +571,8 @@ try {
                         [$instituteId, $studentId],
                         "INSERT IGNORE INTO student_qualifications
                          (institute_id, student_id, qualification_level, subject_basis, board_university, institution_name,
-                          roll_number, roll_number_absent_reason, passing_year, total_marks, obtained_marks, created_at)
-                         VALUES (?, ?, '12TH', 'OTHER', 'Bihar School Examination Board', ?, ?, NULL, ?, 500, ?, NOW())",
+                          roll_number, passing_year, total_marks, obtained_marks, created_at)
+                         VALUES (?, ?, '12TH', 'OTHER', 'Bihar School Examination Board', ?, ?, ?, 500, ?, NOW())",
                         [
                             $instituteId, $studentId,
                             'Government Inter College, ' . $village,
@@ -875,12 +875,12 @@ try {
             "SELECT id FROM fee_structures WHERE institute_id = ? AND cts_trade_id = ? AND version_no = ?",
             [$instituteId, $fsData['trade_id'], $fsData['version']],
             "INSERT IGNORE INTO fee_structures
-             (institute_id, cts_trade_id, structure_code, structure_name, version_no, effective_from, effective_to, status, created_by, activated_by, activated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, NOW())",
+             (institute_id, cts_trade_id, structure_code, structure_name, version_no, effective_from, status, created_by, activated_by, activated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, NOW())",
             // Only one ACTIVE structure per trade (uq_fee_structure_active_trade): each earlier version is retired
             // when the next one takes effect, as fees.approve activation does in the app.
             [$instituteId, $fsData['trade_id'], $structCode, $fsData['name'], $fsData['version'], $fsData['eff_from'],
-             $fsData['version'] < 4 ? ($fsData['version'] + 2022) . '-12-31' : null, $fsData['version'] < 4 ? 'INACTIVE' : 'ACTIVE']
+             $fsData['version'] < 4 ? 'INACTIVE' : 'ACTIVE']
         );
         $feeStructureIds["{$fsData['trade_id']}_{$fsData['version']}"] = $fsId;
 
