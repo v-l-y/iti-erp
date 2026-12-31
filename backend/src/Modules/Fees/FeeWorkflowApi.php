@@ -322,6 +322,57 @@ final class FeeWorkflowApi extends ApiModule
         ApiResponse::json(['ok'=>true,'status'=>$decision]);
     }
 
+    /**
+     * The Principal adds one fee outside the fee structure to one trainee, for example a supplementary exam or an I-card.
+     * It is an ordinary charge of the account without a structure line, so payments, receipts and reports show its head.
+     */
+    public function extraFee(array $session, int $instituteId, int $accountId): never
+    {
+        $this->security->csrfGuard($session);
+        $this->authorizeInstitute($session, $instituteId, 'fees.sensitive');
+        $body = $this->validatedBody();
+        $headId = filter_var($body['fee_head_id'] ?? null, FILTER_VALIDATE_INT);
+        $amount = Money::parseCents($body['amount'] ?? null);
+        $note = $body['note'] ?? '';
+        $dueDate = $body['next_due_date'] ?? null;
+        if (!$headId || $amount === false || $amount < 1 || !is_string($note) || Text::length(trim($note)) === false || Text::length(trim($note)) > 100) {
+            ApiResponse::error('VALIDATION_FAILED', 'Choose the fee head and enter the amount; the note can have up to 100 characters.', 422);
+        }
+        $actor = (int) $session['user_id'];
+        $pdo = $this->db;
+        $pdo->beginTransaction();
+        try {
+            $account = $this->lockPostingAccount($instituteId, $accountId);
+            $head = $pdo->prepare("SELECT head_name FROM fee_heads WHERE id = ? AND institute_id = ? AND status = 'ACTIVE' AND global_fee_head_id IS NULL");
+            $head->execute([$headId, $instituteId]);
+            $name = $head->fetchColumn();
+            if ($name === false) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_HEAD_NOT_AVAILABLE', 'Choose an active additional fee head of this institute.', 422);
+            }
+            $balance = $pdo->prepare('SELECT COALESCE(SUM(debit_amount - credit_amount), 0) FROM student_fee_ledger_entries WHERE institute_id = ? AND student_fee_account_id = ?');
+            $balance->execute([$instituteId, $accountId]);
+            $before = Money::parseSignedCents((string) $balance->fetchColumn());
+            $pdo->prepare('INSERT INTO student_fee_charges (institute_id, student_fee_account_id, fee_head_id, fee_structure_id, description, amount, charged_at, created_by)
+                 SELECT institute_id, id, ?, fee_structure_id, ?, ?, UTC_TIMESTAMP(), ? FROM student_fee_accounts WHERE id = ? AND institute_id = ?')
+                ->execute([$headId, $name . (trim($note) === '' ? '' : ' - ' . trim($note)), Money::formatCents($amount), $actor, $accountId, $instituteId]);
+            $chargeId = (int) $pdo->lastInsertId();
+            $this->feeLedgerWriter->post($instituteId, $accountId, 'CHARGE', 'CHARGE', $chargeId, $amount, 0, $actor);
+            // A paid account has no due date, so the new fee is due today unless another date is given. A fee that was
+            // assigned but never paid may have none either; it stays so until its first payment.
+            if ($dueDate === null && $account['next_due_date'] === null && $before <= 0) $dueDate = DateValue::todayIst();
+            if ($dueDate !== null || $account['next_due_date'] !== null) {
+                $this->reconcilePostingDue($instituteId, $accountId, $account, 'MANUAL', $actor, $dueDate, 'Extra fee: ' . $name);
+            }
+            $this->audit($actor, null, $instituteId, 'EXTRA_FEE_ADDED', 'SUCCESS', 'fee_account', $accountId);
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $error;
+        }
+        ApiResponse::json(['id' => $chargeId, 'head_name' => $name, 'amount' => Money::formatCents($amount), 'balance' => Money::formatCents($before + $amount)], 201);
+    }
+
     /** The Principal removes the fee of the course years that had not started when the trainee left; a waiting request is settled with it. */
     public function removeNotStartedFee(array $session, int $instituteId, int $accountId): never
     {
@@ -733,7 +784,7 @@ final class FeeWorkflowApi extends ApiModule
 
     public function feeWorkflowRoutes(string $method,string $path,?array $session):bool
     {
-        if(!$session && preg_match('#^/api/institutes/[1-9][0-9]*/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals|fee-accounts/[1-9][0-9]*/remove-not-started-fee(?:/request)?)(/|$)#',$path))ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
+        if(!$session && preg_match('#^/api/institutes/[1-9][0-9]*/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals|fee-accounts/[1-9][0-9]*/(?:extra-fee|remove-not-started-fee(?:/request)?))(/|$)#',$path))ApiResponse::error('UNAUTHENTICATED','Sign in to continue.',401);
         if($method==='GET'&&preg_match('#^/api/institutes/([1-9][0-9]*)/(fee-adjustments|fee-waivers|fee-refunds|payment-reversals)$#',$path,$m)===1){
             $this->feeWorkflowRegistry($session,(int)$m[1],$m[2]);
         }
@@ -741,6 +792,7 @@ final class FeeWorkflowApi extends ApiModule
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-adjustments/([1-9][0-9]*)/decision$#',$path,$m)===1&&$method==='POST')$this->feeAdjustment($session,(int)$m[1],'approve',(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)/remove-not-started-fee$#',$path,$m)===1&&$method==='POST')$this->removeNotStartedFee($session,(int)$m[1],(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)/remove-not-started-fee/request$#',$path,$m)===1&&$method==='POST')$this->requestNotStartedFeeRemoval($session,(int)$m[1],(int)$m[2]);
+        if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-accounts/([1-9][0-9]*)/extra-fee$#',$path,$m)===1&&$method==='POST')$this->extraFee($session,(int)$m[1],(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-waivers$#',$path,$m)===1&&$method==='POST')$this->waiver($session,(int)$m[1],'request');
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-waivers/([1-9][0-9]*)/decision$#',$path,$m)===1&&$method==='POST')$this->waiver($session,(int)$m[1],'approve',(int)$m[2]);
         if(preg_match('#^/api/institutes/([1-9][0-9]*)/fee-refunds$#',$path,$m)===1&&$method==='POST')$this->refund($session,(int)$m[1],'request');

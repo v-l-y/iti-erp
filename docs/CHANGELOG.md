@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Extra fee for one trainee
+
+- **Owner's request:** a fee after admission that is not in the fee structure (supplementary exam, I-card) had to be added to an old fee line, so its receipt named the wrong fee. The Principal now uses "Add extra fee" on the trainee's fee account, with an additional fee head, amount and optional note.
+- "Record payment" offers "Pay first" when an extra fee is unpaid, so the money and the receipt go to that fee while the course fee stays due. The Fee Report counts it under its own head.
+- Fee structures, the DGT fee and waivers (training fee only) are unchanged. No database change.
+
 ## 31 December 2026 — Role-wise run over sessions 2023 to 2026
 
 - The exam form now opens on Year 2 for a trainee who has passed Year 1; it stayed on Year 1, and saving there was refused as a supplementary attempt.

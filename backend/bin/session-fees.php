@@ -88,7 +88,7 @@ $move = static function (int $instituteId, int $accountId, int $structureId) use
 };
 $undivided = $pdo->prepare('SELECT a.id, a.enrollment_id, a.fee_structure_id, d.application_number, MIN(c.charged_at) AS charged_at
      FROM student_fee_accounts a JOIN fee_structures f ON f.id = a.fee_structure_id AND f.institute_id = a.institute_id AND f.session_year IS NOT NULL
-     JOIN student_fee_charges c ON c.student_fee_account_id = a.id AND c.institute_id = a.institute_id AND c.source_structure_item_id IS NULL
+     JOIN student_fee_charges c ON c.student_fee_account_id = a.id AND c.institute_id = a.institute_id AND c.source_structure_item_id IS NULL AND NOT ' . FeePosting::EXTRA_CHARGE . '
      JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
      JOIN admissions d ON d.id = e.admission_id AND d.institute_id = e.institute_id
      WHERE a.institute_id = ? GROUP BY a.id, a.enrollment_id, a.fee_structure_id, d.application_number ORDER BY a.id');

@@ -66,7 +66,7 @@ final class FeeReadApi extends ApiModule
         if(!$row)ApiResponse::error('FEE_ACCOUNT_NOT_FOUND','Fee account was not found.',404);
 
         $queries=[
-            'charges'=>['SELECT c.id,c.fee_head_id,COALESCE(c.description,h.head_name) AS head_name,c.amount,c.charged_at,
+            'charges'=>['SELECT c.id,c.fee_head_id,COALESCE(c.description,h.head_name) AS head_name,c.amount,c.charged_at,'.FeePosting::EXTRA_CHARGE.' AS is_extra,
                                COALESCE((SELECT SUM(pa.allocated_amount) FROM fee_payment_allocations pa JOIN fee_payments p ON p.id=pa.fee_payment_id AND p.institute_id=pa.institute_id WHERE pa.institute_id=c.institute_id AND pa.student_fee_charge_id=c.id AND p.status=\'POSTED\'),0) AS paid_amount,
                                COALESCE((SELECT SUM(wa.allocated_amount) FROM fee_waiver_allocations wa JOIN fee_waivers w ON w.id=wa.fee_waiver_id AND w.institute_id=wa.institute_id WHERE wa.institute_id=c.institute_id AND wa.student_fee_charge_id=c.id AND w.status=\'APPROVED\'),0) AS waived_amount
                                ,COALESCE((SELECT SUM(CASE WHEN ad.adjustment_type=\'DEBIT\' THEN ad.amount ELSE -ad.amount END) FROM student_fee_charge_adjustments ad WHERE ad.institute_id=c.institute_id AND ad.student_fee_charge_id=c.id AND ad.status=\'APPROVED\'),0) AS adjusted_amount

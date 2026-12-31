@@ -1565,6 +1565,42 @@ async function testBalanceRaceAndOpenSeats() {
     'The dashboard counts seats of planned and active batches only', JSON.stringify(seats));
 }
 
+// A fee outside the fee structure for one trainee: only the Principal adds it, and a payment and its receipt can name it.
+async function testExtraFee() {
+  console.log('\n=== EXTRA FEE ===');
+  const base = `/api/institutes/${instituteId}`;
+  const read = async path => (await req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } })).data;
+  const send = (path, body) => withCsrf(principalSession.cookie, principalSession.csrf, `${base}${path}`, body);
+  const account = async () => (await read('/fee-accounts?limit=100&offset=0&q=')).data.find(a => Number(a.enrollment_id) === Number(flowEnrollmentId));
+  const before = await account();
+  const path = `/fee-accounts/${before.id}/extra-fee`;
+  const head = await send('/fee-heads', { head_code: 'E2E-ICARD', head_name: 'E2E I-card' });
+  assertStatus(head, 201, 'The Principal adds a fee head');
+  const extra = { fee_head_id: head.data.id, amount: '150.00', note: 'second card' };
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}${path}`, extra), 403, 'An Administrator cannot add an extra fee');
+  assertStatus(await req(`${base}${path}`, { method: 'POST', body: '{}' }), 401, 'An extra fee needs a sign-in');
+  for (const amount of ['0', '-5', 'x', null]) assertStatus(await send(path, { ...extra, amount }), 422, `An extra fee of ${amount} is refused`);
+  assertErrorCode(await send(path, { ...extra, note: 'n'.repeat(101) }), 'VALIDATION_FAILED', 'A long note is refused');
+  const globalHead = (await read('/fee-heads')).data.find(item => item.global_fee_head_id);
+  if (globalHead) assertErrorCode(await send(path, { ...extra, fee_head_id: globalHead.id }), 'FEE_HEAD_NOT_AVAILABLE', 'A DGT head cannot be an extra fee');
+  const added = await send(path, extra);
+  assertStatus(added, 201, 'The Principal adds an extra fee');
+  const now = await account();
+  assert(Math.abs(Number(now.balance) - Number(before.balance) - 150) < 0.001 && Number(added.data.balance) === Number(now.balance), 'The balance rises by the extra fee', JSON.stringify(now));
+  assert(now.next_due_date === before.next_due_date, 'The due date of the account stays');
+  const charges = (await read(`/fee-accounts/${before.id}`)).data.charges;
+  assert(charges.filter(item => Number(item.is_extra)).length === 1 && charges.find(item => Number(item.id) === Number(added.data.id))?.head_name === 'E2E I-card - second card',
+    'Only the extra fee is marked as extra, with its note', JSON.stringify(charges));
+  const paid = await send(`/fee-accounts/${before.id}/payments`, { idempotency_key: `extra-${Date.now()}`, amount: '150.00', payment_method: 'UPI', reference_number: `EXTRA${Date.now()}`,
+    allocations: [{ charge_id: added.data.id, amount: '150.00' }], ...(before.next_due_date ? {} : { next_due_date: new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10) }) });
+  assertStatus(paid, 201, 'The extra fee is paid before the older fee');
+  const receipt = (await read(`/fee-receipts?limit=20&offset=0&q=${encodeURIComponent(paid.data.receipt_number)}`)).data.find(item => item.receipt_number === paid.data.receipt_number);
+  assert(receipt?.fee_items?.length === 1 && receipt.fee_items[0].head_name === 'E2E I-card - second card' && Number(receipt.fee_items[0].amount) === 150,
+    'The receipt names the extra fee only', JSON.stringify(receipt));
+  const line = (await read('/fee-report')).fee_heads?.find(item => item.head_code === 'E2E-ICARD');
+  assert(Number(line?.paid_total) === 150 && Number(line?.outstanding_total) === 0, 'The fee report has the head on its own line', JSON.stringify(line));
+}
+
 // Everyone who owes is listed with a state; without SMTP settings (as in this suite) nothing can be sent.
 async function testFeeReminders() {
   console.log('\n=== FEE REMINDERS ===');
@@ -2345,7 +2381,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testExtraFee, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

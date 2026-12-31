@@ -71,6 +71,7 @@ const eventCodeLabels = {
   'CERTIFICATE_DRAFT_SAVED': 'Certificate Draft', 'CERTIFICATE_ISSUED': 'Certificate Issued',
   'CERTIFICATE_CORRECTED': 'Certificate Corrected', 'STUDENT_ACTIVATION_RESENT': 'Student Activation Link Sent Again',
   'FEE_ACCOUNT_OPENED': 'Fee Account Opened', 'FEE_ACCOUNT_RECOVERY_OPENED': 'Fee Account Recovery',
+  'EXTRA_FEE_ADDED': 'Extra Fee Added',
   'FEE_ACCOUNT_CLOSED': 'Fee Account Closed', 'FEE_ACCOUNT_REOPENED': 'Fee Account Reopened',
   'FEE_STRUCTURE_ACTIVATED': 'Fee Structure Activated', 'FEE_STRUCTURE_UPDATED': 'Fee Structure Draft Updated', 'FEE_STRUCTURE_DELETED': 'Fee Structure Draft Deleted', 'FEE_STRUCTURE_WITHDRAWN': 'Fee Structure Activation Withdrawn', 'FEE_HEAD_CREATED': 'Fee Head Created', 'FEE_HEAD_UPDATED': 'Fee Head Updated',
   'FEE_CONCESSION_CREATED': 'Fee Concession Added', 'FEE_CONCESSION_UPDATED': 'Fee Concession Changed',

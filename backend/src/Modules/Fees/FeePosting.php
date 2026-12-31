@@ -28,6 +28,10 @@ final class FeePostingException extends RuntimeException
  */
 final class FeePosting
 {
+    /** SQL for a charge `c` added to one trainee outside the fee structure: it has no structure line, though the account's own fee has. */
+    public const EXTRA_CHARGE = '(c.source_structure_item_id IS NULL AND EXISTS (SELECT 1 FROM student_fee_charges line
+        WHERE line.institute_id = c.institute_id AND line.student_fee_account_id = c.student_fee_account_id AND line.source_structure_item_id IS NOT NULL))';
+
     public function __construct(
         private readonly PDO $db,
         private readonly AuditLogger $auditLogger,
