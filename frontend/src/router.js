@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { canSee, refreshSession, session } from './lib/session'
-import { navigationFor } from './navigation'
+import { currentNavigation, navigationFor } from './navigation'
 const AppShell = () => import('./components/AppShell.vue')
 const HomeView = () => import('./views/HomeView.vue')
 const LoginView = () => import('./views/LoginView.vue')
@@ -73,6 +73,12 @@ router.beforeEach(async (to, from) => {
   const items = navigationFor(to.path)
   if (items.length && !items.some(canSee)) return { path: '/app', query: { denied: '1' } }
   return true
+})
+
+// The browser tab, history and bookmarks say which screen it is.
+router.afterEach(to => {
+  const label = currentNavigation(to)?.label
+  document.title = label ? `${label} | ITI ERP` : 'ITI ERP'
 })
 
 // A page's file can fail to load: the connection dropped, or a new version replaced the files while this tab was open.

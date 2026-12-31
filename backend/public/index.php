@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+header_remove('X-Powered-By'); // The PHP version is nobody else's business.
+
 require_once __DIR__ . '/../src/Core/bootstrap.php';
 ApiErrorHandler::register();
 

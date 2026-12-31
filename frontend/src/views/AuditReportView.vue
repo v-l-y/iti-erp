@@ -15,7 +15,7 @@ const error = ref('')
 const data = ref(null)
 const activeTab = ref('audit-logs')
 const filters = ref({ event_code: '', outcome: '', actor_id: '', target_id: '', date_from: '', date_to: '' })
-const pagination = ref({ page: 1, limit: 100, total: 0 })
+const pagination = ref({ page: 1, limit: 50, total: 0 })
 const tableFirst = computed(() => (pagination.value.page - 1) * pagination.value.limit)
 let requestVersion = 0
 

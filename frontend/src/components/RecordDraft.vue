@@ -11,6 +11,7 @@ import { columnTitle, formatDetail } from '../lib/recordText'
 import { codeLabel, isStatusColumn, statusSeverity } from '../lib/labels'
 import Menu from 'primevue/menu'
 import SectionTabs from './SectionTabs.vue'
+import LoadingState from './LoadingState.vue'
 import RecordFormDialog from './RecordFormDialog.vue'
 import RecordDetailDialog from './RecordDetailDialog.vue'
 import RecordActionDialogs from './RecordActionDialogs.vue'
@@ -771,6 +772,8 @@ async function submitActionDueDate() {
         <div class="flex flex-column gap-3">
           <LoadError v-if="listError" :message="listError" @retry="loadRecords" />
           <slot v-else-if="$slots[section.id]" :name="section.id" :records="filteredRecords" :loading="loading" :searching="Boolean(searchText)" :open-form="openForm" />
+          <!-- The table is drawn when its records are there: an empty table that grows pushes the page around. -->
+          <LoadingState v-else-if="loading && !records.length && !searchText" class="records-loading" />
           <DataTable
             v-else
             :key="section.id"

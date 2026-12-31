@@ -8,6 +8,7 @@ import { missingPermission } from '../lib/permissions'
 import { codeLabel } from '../lib/labels'
 import { focusLostToError } from '../lib/focus'
 import SectionTabs from '../components/SectionTabs.vue'
+import LoadingState from '../components/LoadingState.vue'
 
 const RESULTS = ['PASS', 'FAIL', 'ABSENT'].map(value => ({ value, label: codeLabel(value) }))
 
@@ -534,7 +535,8 @@ async function submit() {
       </template>
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">The overall result is worked out from the subject results.</p>
-        <DataTable :value="attempts" :loading="loading" lazy :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
+        <LoadingState v-if="loading && !attempts.length && !search.trim()" class="records-loading" />
+        <DataTable v-else :value="attempts" :loading="loading" lazy :first="paging.attempts.first" :total-records="paging.attempts.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
           <Column field="application_number" header="Application Number" />
           <Column field="full_name" header="Trainee" />
           <Column field="course_year" header="Course year" />
@@ -569,7 +571,8 @@ async function submit() {
       </template>
       <template #content>
         <p class="mt-0 text-color-secondary text-sm">Completing an enrollment adds its certificate record here. Record the NTC number and date once every course year is passed and the enrollment is completed.</p>
-        <DataTable :value="certificates" :loading="loading" lazy :first="paging.certificates.first" :total-records="paging.certificates.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
+        <LoadingState v-if="loading && !certificates.length && !search.trim()" class="records-loading" />
+        <DataTable v-else :value="certificates" :loading="loading" lazy :first="paging.certificates.first" :total-records="paging.certificates.total" :rows="PAGE_SIZE" @page="event => loadRegister(event.first)">
           <Column field="application_number" header="Application Number" />
           <Column field="full_name" header="Trainee" />
           <Column field="certificate_type" header="Type" />

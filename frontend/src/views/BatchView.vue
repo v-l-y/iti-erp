@@ -1,6 +1,7 @@
 <script setup>
 import { can } from '../lib/session'
 import RecordDraft from '../components/RecordDraft.vue'
+import LoadingState from '../components/LoadingState.vue'
 import { field, select } from '../lib/fields'
 import { codeLabel, courseSession, sessionLabel } from '../lib/labels'
 import { formatDetail } from '../lib/recordText'
@@ -153,7 +154,8 @@ const definition = {
 <template>
   <RecordDraft :definition="definition">
     <template #courseYears="{ records, loading, searching, openForm }">
-      <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code">
+      <LoadingState v-if="loading && !records.length && !searching" class="records-loading" />
+      <DataTable v-else :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code">
         <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · Unit {{ data.unit_number }} · {{ data.shift_name }}</strong><span>{{ data.duration_months }} months · Session {{ courseSession(data.dgt_session, data.duration_months) }} · Batch {{ data.batch_code }}</span></div></template>
         <Column header="Course Year"><template #body="{ data }">{{ data.course_year === 1 || Number(data.course_year) === 1 ? 'First Year' : 'Second Year' }}</template></Column>
         <Column field="training_session_year" header="Academic Session"><template #body="{ data }">{{ data.training_session_year ? sessionLabel(data.training_session_year) : 'Calendar pending' }}</template></Column>
