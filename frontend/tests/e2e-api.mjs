@@ -1565,7 +1565,7 @@ async function testBalanceRaceAndOpenSeats() {
     'The dashboard counts seats of planned and active batches only', JSON.stringify(seats));
 }
 
-// A fee outside the fee structure for one trainee: only the Principal adds it, and a payment and its receipt can name it.
+// A fee outside the fee structure for one trainee: the Administrator can add it, and a payment and its receipt can name it.
 async function testExtraFee() {
   console.log('\n=== EXTRA FEE ===');
   const base = `/api/institutes/${instituteId}`;
@@ -1577,14 +1577,16 @@ async function testExtraFee() {
   const head = await send('/fee-heads', { head_code: 'E2E-ICARD', head_name: 'E2E I-card' });
   assertStatus(head, 201, 'The Principal adds a fee head');
   const extra = { fee_head_id: head.data.id, amount: '150.00', note: 'second card' };
-  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}${path}`, extra), 403, 'An Administrator cannot add an extra fee');
+  const asAdmin = body => withCsrf(adminSession.cookie, adminSession.csrf, `${base}${path}`, body);
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/fee-heads`, { head_code: 'E2E-X', head_name: 'E2E X' }), 403, 'An Administrator cannot make a fee head');
   assertStatus(await req(`${base}${path}`, { method: 'POST', body: '{}' }), 401, 'An extra fee needs a sign-in');
   for (const amount of ['0', '-5', 'x', null]) assertStatus(await send(path, { ...extra, amount }), 422, `An extra fee of ${amount} is refused`);
   assertErrorCode(await send(path, { ...extra, note: 'n'.repeat(101) }), 'VALIDATION_FAILED', 'A long note is refused');
   const globalHead = (await read('/fee-heads')).data.find(item => item.global_fee_head_id);
   if (globalHead) assertErrorCode(await send(path, { ...extra, fee_head_id: globalHead.id }), 'FEE_HEAD_NOT_AVAILABLE', 'A DGT head cannot be an extra fee');
-  const added = await send(path, extra);
-  assertStatus(added, 201, 'The Principal adds an extra fee');
+  if (before.next_due_date) assertErrorCode(await asAdmin({ ...extra, next_due_date: new Date(Date.now() + 90 * 86400000).toISOString().slice(0, 10) }), 'DUE_DATE_CHANGE_FORBIDDEN', 'An Administrator cannot move the due date with an extra fee');
+  const added = await asAdmin(extra);
+  assertStatus(added, 201, 'An Administrator adds an extra fee');
   const now = await account();
   assert(Math.abs(Number(now.balance) - Number(before.balance) - 150) < 0.001 && Number(added.data.balance) === Number(now.balance), 'The balance rises by the extra fee', JSON.stringify(now));
   assert(now.next_due_date === before.next_due_date, 'The due date of the account stays');

@@ -323,13 +323,13 @@ final class FeeWorkflowApi extends ApiModule
     }
 
     /**
-     * The Principal adds one fee outside the fee structure to one trainee, for example a supplementary exam or an I-card.
+     * Adds one fee outside the fee structure to one trainee, for example a supplementary exam or an I-card.
      * It is an ordinary charge of the account without a structure line, so payments, receipts and reports show its head.
      */
     public function extraFee(array $session, int $instituteId, int $accountId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'fees.sensitive');
+        $this->authorizeInstitute($session, $instituteId, 'fees.manage');
         $body = $this->validatedBody();
         $headId = filter_var($body['fee_head_id'] ?? null, FILTER_VALIDATE_INT);
         $amount = Money::parseCents($body['amount'] ?? null);

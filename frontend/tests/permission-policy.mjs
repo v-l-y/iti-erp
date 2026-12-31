@@ -306,6 +306,7 @@ async function testAdminTransactions() {
   // These are smoke tests — verify endpoints respond, not full business flow
   const transactions = [
     { path: `/api/institutes/${instituteId}/fee-accounts/1`, method: 'GET', label: 'Fee account read (fees.view)' },
+    { path: `/api/institutes/${instituteId}/fee-accounts/1/extra-fee`, method: 'POST', body: { fee_head_id: 1, amount: '10.00' }, label: 'Extra fee (fees.manage)' },
     { path: `/api/institutes/${instituteId}/fee-adjustments`, method: 'POST', body: { fee_account_id: 1, charge_id: 1, adjustment_type: 'DEBIT', amount: '10.00', reason: 'Test' }, label: 'Adjustment request (fees.manage)' },
     { path: `/api/institutes/${instituteId}/fee-waivers`, method: 'POST', body: { fee_account_id: 1, amount: '10.00', reason: 'Test' }, label: 'Waiver request (fees.manage)' },
     { path: `/api/institutes/${instituteId}/fee-refunds`, method: 'POST', body: { fee_account_id: 1, amount: '10.00', refund_method: 'CASH', reason: 'Test' }, label: 'Refund request (fees.manage)' },
