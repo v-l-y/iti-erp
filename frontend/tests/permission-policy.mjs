@@ -146,6 +146,7 @@ async function testAdminForbiddenEndpoints() {
   console.log('\n--- Admin Forbidden Endpoints (403) ---');
   const sensitiveEndpoints = [
     { path: `/api/institutes/${instituteId}/fee-heads`, body: { head_code: 'TEST', head_name: 'Test' }, label: 'Create fee head (fees.sensitive)' },
+    { path: `/api/institutes/${instituteId}/fee-month-closings`, body: { month: '2026-01' }, label: 'Close a fee month (fees.sensitive)' },
     { path: `/api/institutes/${instituteId}/batches/1/status`, body: { status: 'ACTIVE' }, label: 'Batch status (batch.status)' },
     { path: `/api/institutes/${instituteId}/admissions/1/decision`, body: { decision: 'APPROVED', decision_note: 'Test' }, label: 'Admission review (admission.review)' },
     { path: `/api/institutes/${instituteId}/enrollments/1/certificate/issue`, body: { certificate_number: 'NTC999', issued_on: '2026-01-01' }, label: 'Certificate issue (certificate.issue)' },
@@ -307,6 +308,7 @@ async function testAdminTransactions() {
   const transactions = [
     { path: `/api/institutes/${instituteId}/fee-accounts/1`, method: 'GET', label: 'Fee account read (fees.view)' },
     { path: `/api/institutes/${instituteId}/fee-accounts/1/extra-fee`, method: 'POST', body: { fee_head_id: 1, amount: '10.00' }, label: 'Extra fee (fees.manage)' },
+    { path: `/api/institutes/${instituteId}/fee-accounts/extra-fees`, method: 'POST', body: { account_ids: [1], fee_head_id: 1, amount: '10.00' }, label: 'Batch extra fee (fees.manage)' },
     { path: `/api/institutes/${instituteId}/fee-adjustments`, method: 'POST', body: { fee_account_id: 1, charge_id: 1, adjustment_type: 'DEBIT', amount: '10.00', reason: 'Test' }, label: 'Adjustment request (fees.manage)' },
     { path: `/api/institutes/${instituteId}/fee-waivers`, method: 'POST', body: { fee_account_id: 1, amount: '10.00', reason: 'Test' }, label: 'Waiver request (fees.manage)' },
     { path: `/api/institutes/${instituteId}/fee-refunds`, method: 'POST', body: { fee_account_id: 1, amount: '10.00', refund_method: 'CASH', reason: 'Test' }, label: 'Refund request (fees.manage)' },

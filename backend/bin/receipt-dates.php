@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../src/Core/bootstrap.php';
+require_once __DIR__ . '/../src/Modules/Fees/FeeBooks.php';
 
 /**
  * Corrects payment dates from the institute's printed receipt book. Run only from a trusted server terminal.
@@ -42,6 +43,7 @@ try {
          WHERE r.institute_id = ? AND r.receipt_book_number = ? FOR UPDATE");
     $audit = new AuditLogger($pdo);
     $today = DateValue::todayIst();
+    $closedTo = FeeBooks::closedTo($pdo, (int) $instituteId, true);
     $problems = $seen = [];
     $changed = 0;
     foreach (file($options['file'], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
@@ -55,6 +57,7 @@ try {
             count($rows) !== 1 => count($rows) . ' receipts have this number',
             $row['status'] !== 'ISSUED' => 'the receipt is void',
             $date > $today => 'the date is in the future',
+            $closedTo !== null && min($date, $row['paid_on']) <= $closedTo => "the fee months up to {$closedTo} are closed",
             $date < $row['earliest'] => "{$row['full_name']}, {$row['receipt_number']}: {$date} is before the admission ({$row['earliest']})",
             default => null,
         };

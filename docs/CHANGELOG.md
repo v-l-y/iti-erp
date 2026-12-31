@@ -2,6 +2,16 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Fee controls for audit
+
+- **Collection Register** (Fee Report): money received, reversed and refunded between two dates, by trainee, method and fee head, with print and an Excel file. A payment reversed later stays on its own day, so past totals do not change.
+- **Month closing** (Fees, Principal): no payment can be dated in a closed month. A drawer opened in the period must be counted first. Taking a closing back needs a reason, and both are in the audit report.
+- **Above the DGT fee:** an additional fee head must say what it is for, and activating a structure shows the amount above the DGT fee (Affiliation Norms 2025, para 7.2(vi)).
+- **Batch Extra Fee** (Bulk Operations): one extra fee for the chosen trainees of a batch. The same list sent twice charges nobody twice.
+- A cheque receipt says it is subject to realisation of the cheque.
+- **Kept:** the whole course's fee is due at once (owner's rule). DGT's letter of 6 April 2022 sets the fee per year but not when it is collected.
+- **Database:** migration 0030 adds `fee_month_closings`.
+
 ## 31 December 2026 — Extra fee for one trainee
 
 - **Owner's request:** a fee after admission that is not in the fee structure (supplementary exam, I-card) had to be added to an old fee line, so its receipt named the wrong fee. The Principal or an Administrator with daily fee operations now uses "Add extra fee" on the trainee's fee account, with an additional fee head, amount and optional note.

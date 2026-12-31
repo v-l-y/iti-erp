@@ -6,6 +6,7 @@ import { can, session } from '../lib/session'
 import { rupee, wholeRupees } from '../lib/datetime'
 import { printFeeReport } from '../lib/feeReportPrint'
 import SectionTabs from '../components/SectionTabs.vue'
+import CollectionRegister from '../components/CollectionRegister.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -54,6 +55,7 @@ const go = path => router.push(prefix.value + path)
 // Tab configs
 const tabs = [
   { id: 'overview', label: 'Overview' },
+  { id: 'register', label: 'Collection Register' },
   { id: 'monthly', label: 'Monthly Trends' },
   { id: 'batch', label: 'By Batch/Trade' },
   { id: 'aging', label: 'By Due Date' },
@@ -192,6 +194,8 @@ const metrics = computed(() => data.value ? [
           </template>
         </Card>
       </div>
+
+      <CollectionRegister v-if="activeTab === 'register' && !previewMode" />
 
       <!-- Monthly Trends Tab -->
       <Card v-if="activeTab === 'monthly'">

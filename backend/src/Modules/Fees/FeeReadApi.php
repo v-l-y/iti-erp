@@ -12,6 +12,9 @@ final class FeeReadApi extends ApiModule
         $this->authorizeInstitute($session,$instituteId,'fees.view');
         // Trainee pickers ask only for accounts with money due, or (refunds) with credit to return.
         $balance=match($this->request->query('balance')){'DUE'=>' AND lb.balance>0','CREDIT'=>' AND lb.balance<0',default=>''};
+        // Everyone of one batch, for a fee added to several trainees at once.
+        $batch=filter_var($this->request->query('batch_id'),FILTER_VALIDATE_INT);
+        if($batch)$balance.=' AND b.id='.$batch;
         $this->respondList(
             'SELECT a.id,a.enrollment_id,a.fee_structure_id,a.account_status,a.next_due_date,
                     st.full_name,st.mobile_number,ad.application_number,ad.state_registration_number,b.batch_code,COALESCE(lb.balance,0) AS balance,

@@ -42,7 +42,7 @@ Student portal reads each require their matching membership grant: `student.prof
 | `examination.correct` | Correct the latest exam result with history (asks for the password) |
 | `certificate.issue` | Issue the official NTC record and correct issued details with a reason |
 | `fees.approve` | Approve fee-structure activation, waivers, adjustments, refunds and reversals |
-| `fees.sensitive` | Fee heads, manual charge/cash adjustments, account lifecycle, due-date changes and recovery openings |
+| `fees.sensitive` | Fee heads, manual charge/cash adjustments, account lifecycle, due-date changes, month closing and recovery openings |
 
 ## Compatibility mapping for existing Principal grants
 

@@ -19,6 +19,7 @@ require_once __DIR__ . '/Modules/Fees/FeeApi.php';
 require_once __DIR__ . '/Modules/Fees/FeeWorkflowApi.php';
 require_once __DIR__ . '/Modules/Fees/FeeReadApi.php';
 require_once __DIR__ . '/Modules/Fees/FeeReminderApi.php';
+require_once __DIR__ . '/Modules/Fees/FeeBooksApi.php';
 require_once __DIR__ . '/Modules/Auth/AuthApi.php';
 require_once __DIR__ . '/Modules/Auth/StudentAuthApi.php';
 require_once __DIR__ . '/Modules/Student/StudentApi.php';

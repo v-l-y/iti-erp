@@ -42,6 +42,7 @@ final class ModuleController
         return (new FeeApi($db, $request))->feeRoutes($request->method, $request->path, $session)
             || (new FeeWorkflowApi($db, $request))->feeWorkflowRoutes($request->method, $request->path, $session)
             || (new FeeReadApi($db, $request))->feeReadRoutes($request->method, $request->path, $session)
+            || (new FeeBooksApi($db, $request))->feeBooksRoutes($request->method, $request->path, $session)
             || (new FeeReminderApi($db, $request))->feeReminderRoutes($request->method, $request->path, $session);
     }
 

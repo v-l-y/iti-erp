@@ -1574,7 +1574,7 @@ async function testExtraFee() {
   const account = async () => (await read('/fee-accounts?limit=100&offset=0&q=')).data.find(a => Number(a.enrollment_id) === Number(flowEnrollmentId));
   const before = await account();
   const path = `/fee-accounts/${before.id}/extra-fee`;
-  const head = await send('/fee-heads', { head_code: 'E2E-ICARD', head_name: 'E2E I-card' });
+  const head = await send('/fee-heads', { head_code: 'E2E-ICARD', head_name: 'E2E I-card', description: 'Printed identity card' });
   assertStatus(head, 201, 'The Principal adds a fee head');
   const extra = { fee_head_id: head.data.id, amount: '150.00', note: 'second card' };
   const asAdmin = body => withCsrf(adminSession.cookie, adminSession.csrf, `${base}${path}`, body);
@@ -1601,6 +1601,68 @@ async function testExtraFee() {
     'The receipt names the extra fee only', JSON.stringify(receipt));
   const line = (await read('/fee-report')).fee_heads?.find(item => item.head_code === 'E2E-ICARD');
   assert(Number(line?.paid_total) === 150 && Number(line?.outstanding_total) === 0, 'The fee report has the head on its own line', JSON.stringify(line));
+}
+
+// The collection register of a period, the closing of a month, and one extra fee for several trainees.
+async function testFeeBooks() {
+  console.log('\n=== COLLECTION REGISTER, MONTH CLOSING & BATCH EXTRA FEE ===');
+  const base = `/api/institutes/${instituteId}`;
+  const get = path => req(`${base}${path}`, { headers: { Cookie: principalSession.cookie } });
+  const send = (path, body) => withCsrf(principalSession.cookie, principalSession.csrf, `${base}${path}`, body);
+  const asAdmin = (path, body) => withCsrf(adminSession.cookie, adminSession.csrf, `${base}${path}`, body);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const cents = value => Math.round(Number(value) * 100);
+
+  assertErrorCode(await send('/fee-heads', { head_code: 'E2E-Y', head_name: 'E2E Y' }), 'VALIDATION_FAILED', 'A fee head must say what it is for');
+
+  for (const path of ['/fee-collections', '/fee-month-closings']) assertStatus(await req(`${base}${path}`), 401, `${path} needs a sign-in`);
+  for (const range of ['', '?date_from=2026-02-30&date_to=2026-03-01', `?date_from=${today}&date_to=2020-01-01`, '?date_from=2020-01-01&date_to=2026-01-01'])
+    assertErrorCode(await get(`/fee-collections${range}`), 'VALIDATION_FAILED', `The register refuses the period "${range}"`);
+  const yearAgo = new Date(Date.parse(today) - 360 * 86400000).toISOString().slice(0, 10);
+  const register = (await get(`/fee-collections?date_from=${yearAgo}&date_to=${today}`)).data;
+  const sum = type => register.entries.filter(row => row.entry_type === type).reduce((total, row) => total + cents(row.amount), 0);
+  assert(register.entries.length > 0 && sum('PAYMENT') === cents(register.totals.received) && sum('REVERSAL') === cents(register.totals.reversed) && sum('REFUND') === cents(register.totals.refunded)
+    && cents(register.totals.net) === sum('PAYMENT') - sum('REVERSAL') - sum('REFUND'), 'The register totals are the sum of its lines', JSON.stringify(register.totals));
+  assert(register.methods.reduce((total, row) => total + cents(row.net), 0) === cents(register.totals.net) && register.heads.reduce((total, row) => total + cents(row.received), 0) === cents(register.totals.received),
+    'The totals by method and by fee head agree with it', JSON.stringify([register.methods, register.heads]));
+  const reversed = register.entries.filter(row => row.entry_type === 'REVERSAL');
+  assert(reversed.every(row => register.entries.some(other => other.entry_type === 'PAYMENT' && other.status === 'REVERSED' && other.entry_number === row.receipt_book_number)), 'A reversed payment stays on its own line', JSON.stringify(reversed));
+
+  const accounts = (await get('/fee-accounts?limit=100&offset=0&account_status=OPEN')).data.data;
+  const target = accounts.find(row => Number(row.enrollment_id) === Number(flowEnrollmentId));
+  const months = back => { const day = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1 - back, 1)); return day.toISOString().slice(0, 7); };
+  assertStatus(await asAdmin('/fee-month-closings', { month: months(1) }), 403, 'An Administrator cannot close a month');
+  for (const month of [months(0), months(-1), 'x', null]) assertErrorCode(await send('/fee-month-closings', { month }), 'VALIDATION_FAILED', `The month ${month} cannot be closed`);
+  assertErrorCode(await send('/fee-month-closings/reopen', { reason: 'x' }), 'FEE_MONTH_NOT_CLOSED', 'Nothing to open yet');
+  const closed = await send('/fee-month-closings', { month: months(1) });
+  assertStatus(closed, 201, 'The Principal closes last month');
+  assertErrorCode(await send('/fee-month-closings', { month: months(2) }), 'FEE_MONTH_ALREADY_CLOSED', 'An earlier month is closed with it');
+  const charge = (await get(`/fee-accounts/${target.id}`)).data.data.charges.find(row => cents(row.amount) > cents(row.paid_amount) + cents(row.waived_amount) + 100);
+  const pay = date => send(`/fee-accounts/${target.id}/payments`, { idempotency_key: `month-${date}-${Date.now()}`, amount: '1.00', payment_method: 'UPI', reference_number: `MONTH${Date.now()}`, payment_date: date,
+    allocations: [{ charge_id: charge.id, amount: '1.00' }], ...(target.next_due_date ? {} : { next_due_date: new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10) }) });
+  // An account opened today refuses an earlier date by itself, unless the admission is older.
+  const inClosed = await pay(closed.data.closed_to);
+  assert(['FEE_MONTH_CLOSED', 'PAYMENT_DATE_BEFORE_ACCOUNT_OPENED'].includes(inClosed.data?.error?.code), 'No payment is dated in a closed month', JSON.stringify(inClosed.data));
+  console.log(`    (refused as ${inClosed.data?.error?.code})`);
+  assertStatus(await pay(today), 201, 'A payment of today is posted while last month is closed');
+  assertErrorCode(await send('/fee-month-closings/reopen', { reason: ' ' }), 'VALIDATION_FAILED', 'Taking a closing back needs a reason');
+  assertStatus(await asAdmin('/fee-month-closings/reopen', { reason: 'x' }), 403, 'An Administrator cannot take it back');
+  const opened = await send('/fee-month-closings/reopen', { reason: 'E2E' });
+  assert(opened.status === 201 && opened.data.closed_to === null, 'Taking the only closing back leaves no closed month', JSON.stringify(opened.data));
+  const closings = (await get('/fee-month-closings')).data.data;
+  assert(closings.length === 2 && closings[0].reason === 'E2E' && closings[1].action === 'CLOSE', 'Both steps stay in the list', JSON.stringify(closings));
+
+  const head = (await get('/fee-heads?scope=additional')).data.data.find(row => row.head_code === 'E2E-ICARD');
+  const list = { account_ids: accounts.slice(0, 3).map(row => Number(row.id)), fee_head_id: head.id, amount: '50.00', note: 'batch' };
+  assertErrorCode(await asAdmin('/fee-accounts/extra-fees', { ...list, account_ids: [] }), 'VALIDATION_FAILED', 'A batch extra fee needs trainees');
+  const total = async () => (await get('/fee-accounts?limit=100&offset=0')).data.data.reduce((all, row) => all + cents(row.balance), 0);
+  const before = await total();
+  assertStatus(await asAdmin('/fee-accounts/extra-fees', { ...list, account_ids: [...list.account_ids, 999999] }), 409, 'One wrong account refuses the whole list');
+  assert(await total() === before, 'Nothing was added by the refused list');
+  const added = await asAdmin('/fee-accounts/extra-fees', list);
+  assert(added.status === 201 && added.data.added === list.account_ids.length && await total() === before + 5000 * list.account_ids.length, 'The fee is added to every chosen trainee', JSON.stringify(added.data));
+  const again = await asAdmin('/fee-accounts/extra-fees', list);
+  assert(again.status === 201 && again.data.added === 0 && again.data.already_had === list.account_ids.length, 'The same list again charges nobody twice', JSON.stringify(again.data));
 }
 
 // Everyone who owes is listed with a state; without SMTP settings (as in this suite) nothing can be sent.
@@ -1706,7 +1768,7 @@ async function testFees() {
 
   // Second fee head for second charge
   // Limits count characters: a Hindi letter is three bytes.
-  const hindiHead = (code, name) => withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, { head_code: code, head_name: name });
+  const hindiHead = (code, name) => withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads`, { head_code: code, head_name: name, description: 'Test fee' });
   assertStatus(await hindiHead('HINDI150', 'क'.repeat(150)), 201, 'A Hindi name of 150 characters is accepted');
   assertStatus(await hindiHead('HINDI151', 'क'.repeat(151)), 422, 'A Hindi name of 151 characters is refused');
   assertStatus(await hindiHead('LISTNAME', ['a']), 422, 'A list in place of a text field is refused');
@@ -1740,10 +1802,10 @@ async function testFees() {
   assert(training('ENGINEERING', 2026) === '30098.00' && training('NON_ENGINEERING', 2024) === '22260.00', 'The global fee of each category and session is listed', JSON.stringify(globalFees[0]));
   assertStatus(await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-global`, {}), 405, 'An institute cannot change the global fee');
   const saveHead = (path, body) => withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/fee-heads${path}`, body);
-  assertStatus(await saveHead(`/${globalHead?.id}/update`, { head_code: 'X', head_name: 'Training' }), 409, 'An institute cannot change a global fee head');
-  assertStatus(await saveHead('', { head_code: 'TRAINING2', head_name: 'Training', charge_basis: 'TRAINING' }), 422, 'An institute cannot add its own training fee');
-  assertStatus(await saveHead('', { head_code: 'DGT-X', head_name: 'X' }), 422, 'Codes of the global fee are reserved');
-  assertStatus(await saveHead(`/${ownHead?.id}/update`, { head_code: 'TUITION', head_name: 'Tuition Fee', charge_basis: 'FIRST_YEAR' }), 409, 'How a used fee head is charged cannot change');
+  assertStatus(await saveHead(`/${globalHead?.id}/update`, { head_code: 'X', head_name: 'Training', description: 'x' }), 409, 'An institute cannot change a global fee head');
+  assertStatus(await saveHead('', { head_code: 'TRAINING2', head_name: 'Training', description: 'x', charge_basis: 'TRAINING' }), 422, 'An institute cannot add its own training fee');
+  assertStatus(await saveHead('', { head_code: 'DGT-X', head_name: 'X', description: 'x' }), 422, 'Codes of the global fee are reserved');
+  assertStatus(await saveHead(`/${ownHead?.id}/update`, { head_code: 'TUITION', head_name: 'Tuition Fee', description: 'Tuition', charge_basis: 'FIRST_YEAR' }), 409, 'How a used fee head is charged cannot change');
 
   // A structure: the trade's global fee comes in by itself; the institute may add its own heads.
   const extra = [{ fee_head_id: ownHead?.id, amount: '900.00' }];
@@ -2383,7 +2445,7 @@ async function run() {
     if (!only.length || only.some(name => !['testIntakeDatesAndFeeBalance', 'testSecondYearCalendar'].includes(name))) await createAdmin();
 
     const sections = { testAuth, testInstituteCore, testTradeUnitItsu, testAcademicIntakeBatch, testAdmissionFlow,
-      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testExtraFee, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference };
+      testExamCertificate, testFees, testBulkFees, testBalanceRaceAndOpenSeats, testExtraFee, testFeeBooks, testFeeReminders, testMessageTypes, testPermissions, testRegulatoryGates, testAdmissionReviewFixes, testOldAdmissions, testNewAdmissionFile, testIntakeDatesAndFeeBalance, testSecondYearCalendar, testRefundReference };
     for (const [name, section] of Object.entries(sections)) {
       if (!only.length || only.includes(name)) await section();
     }

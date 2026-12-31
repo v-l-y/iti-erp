@@ -7,6 +7,7 @@ import { codeLabel } from '../lib/labels'
 import { formatIst, rupee } from '../lib/datetime'
 import { percentText } from '../lib/waivers'
 import BulkFeeRows from '../components/BulkFeeRows.vue'
+import BatchExtraFee from '../components/BatchExtraFee.vue'
 import AdmissionFileImport from '../components/AdmissionFileImport.vue'
 import SectionTabs from '../components/SectionTabs.vue'
 
@@ -42,6 +43,7 @@ const historyFilters = ref({ type: '', status: '' })
 const tabs = [
   { id: 'import', label: 'Import Admissions', permission: 'admission.manage' },
   { id: 'payments', label: 'Batch Payments', permission: 'fees.manage' },
+  { id: 'extra-fee', label: 'Batch Extra Fee', permission: 'fees.manage' },
   { id: 'waivers', label: 'Batch Waivers', permission: 'fees.manage' },
   { id: 'refunds', label: 'Batch Refunds', permission: 'fees.manage' },
   { id: 'history', label: 'Operation History', permission: ['admission.view', 'fees.view'] },
@@ -214,6 +216,7 @@ onMounted(() => {
 
     <!-- One entry list per tab, so a refund is never sent as a waiver. -->
     <BulkFeeRows v-if="activeTab === 'payments'" key="payment" kind="payment" :disabled="previewMode" :process="processQueued" />
+    <BatchExtraFee v-if="activeTab === 'extra-fee'" :disabled="previewMode" />
     <BulkFeeRows v-if="activeTab === 'waivers'" key="waiver" kind="waiver" :disabled="previewMode" :process="processQueued" />
     <BulkFeeRows v-if="activeTab === 'refunds'" key="refund" kind="refund" :disabled="previewMode" :process="processQueued" />
 

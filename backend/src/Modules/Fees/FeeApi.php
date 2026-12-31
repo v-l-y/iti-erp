@@ -31,8 +31,8 @@ final class FeeApi extends ApiModule
         $description = isset($body['description']) ? trim((string) $body['description']) : null;
         $basis = $body['charge_basis'] ?? 'EVERY_YEAR';
         if ($code === '' || Text::length($code) > 40 || $name === '' || Text::length($name) > 150
-            || ($description !== null && Text::length($description) > 500) || !in_array($basis, self::CHARGE_BASES, true)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Fee head details are invalid.', 422);
+            || $description === null || $description === '' || Text::length($description) > 500 || !in_array($basis, self::CHARGE_BASES, true)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Enter the code, the name and what the fee is for.', 422);
         }
         self::refuseGlobalCode($code);
         $this->db->beginTransaction();
@@ -503,9 +503,9 @@ final class FeeApi extends ApiModule
         $description = isset($body['description']) && $body['description'] !== null ? trim((string) $body['description']) : null;
         $status = (string) ($body['status'] ?? 'ACTIVE');
         if ($code === '' || Text::length($code) > 40 || $name === '' || Text::length($name) > 150
-            || ($description !== null && Text::length($description) > 500)
+            || $description === null || $description === '' || Text::length($description) > 500
             || !in_array($body['charge_basis'] ?? 'EVERY_YEAR', self::CHARGE_BASES, true) || !in_array($status, ['ACTIVE', 'INACTIVE'], true)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Fee head details are invalid.', 422);
+            ApiResponse::error('VALIDATION_FAILED', 'Enter the code, the name and what the fee is for.', 422);
         }
         self::refuseGlobalCode($code);
         $pdo = $this->db;

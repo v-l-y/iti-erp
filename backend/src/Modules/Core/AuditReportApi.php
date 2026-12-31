@@ -191,7 +191,7 @@ final class AuditReportApi extends ApiModule
                         FROM auth_audit_logs a
                         LEFT JOIN users actor ON actor.id = a.actor_user_id
                         WHERE a.institute_id = ? AND a.event_code IN (
-                            'FEE_ACCOUNT_OPENED', 'FEE_ACCOUNT_RECOVERY_OPENED', 'EXTRA_FEE_ADDED', 'FEE_ACCOUNT_CLOSED', 'FEE_ACCOUNT_REOPENED',
+                            'FEE_ACCOUNT_OPENED', 'FEE_ACCOUNT_RECOVERY_OPENED', 'EXTRA_FEE_ADDED', 'FEE_MONTH_CLOSED', 'FEE_MONTH_REOPENED', 'FEE_ACCOUNT_CLOSED', 'FEE_ACCOUNT_REOPENED',
                             'FEE_STRUCTURE_ACTIVATED', 'FEE_STRUCTURE_UPDATED', 'FEE_STRUCTURE_DELETED', 'FEE_STRUCTURE_WITHDRAWN',
                             'FEE_HEAD_CREATED', 'FEE_HEAD_UPDATED', 'FEE_CONCESSION_CREATED', 'FEE_CONCESSION_UPDATED',
                             'FEE_PAYMENT_POSTED', 'FEE_PAYMENT_DATE_CORRECTED', 'FEE_WAIVER_APPROVED', 'FEE_REFUND_APPROVED', 'FEE_REFUND_PAID',

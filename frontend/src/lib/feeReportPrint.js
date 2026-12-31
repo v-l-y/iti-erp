@@ -112,6 +112,20 @@ export function feeChartHtml(structure, institute, printedBy) {
   <p>Office phone: <strong>${esc(institute?.contact_number || '____________________')}</strong></p>
   <div class="sign"><div>Date</div><div>Principal / Director</div></div>`)
 }
+export const ENTRY_TYPES = { PAYMENT: 'Payment', REVERSAL: 'Payment reversed', REFUND: 'Refund paid' }
+
+/** The collection register of a period. @param {object} d the fee-collections response */
+export function collectionRegisterHtml(d, institute, printedBy) {
+  const amount = row => row.entry_type === 'PAYMENT' ? row.amount : -row.amount
+  return page('Fee Collection Register', `${day(d.date_from)} to ${day(d.date_to)}`, institute, printedBy, `
+  ${table(d.entries, [['Date', row => esc(dayOf(row.entry_at)), '', 'Net'], ['Entry', row => `${esc(ENTRY_TYPES[row.entry_type])}<br>${esc(row.entry_number)}`], plain('Book no. / receipt', 'receipt_book_number'),
+    ['Trainee', row => `${esc(row.full_name)}<br>${esc(row.application_number)}`], ['Fee', row => esc(row.heads || '-')], ['Method', row => `${esc(codeLabel(row.method))}<br>${esc(row.reference_number)}`],
+    ['Amount', row => esc(rupee(amount(row))), 'n', rupee(d.totals.net)], plain('Recorded by', 'recorded_by')], { empty: 'No money was received or paid back in this period.', className: 'small' })}
+  <h2>By payment method</h2>${table(d.methods, [['Method', row => esc(codeLabel(row.method)), '', 'Total'], money('Received', 'received', d.methods), money('Reversed', 'reversed', d.methods), money('Refunded', 'refunded', d.methods), money('Net', 'net', d.methods)])}
+  <h2>Received by fee head</h2>${table(d.heads, [['Fee head', row => esc(row.head_name), '', 'Total'], money('Received', 'received', d.heads)])}
+  <div class="sign"><div>Prepared by</div><div>Principal</div></div>`)
+}
+export const printCollectionRegister = (...values) => openPrintTab(collectionRegisterHtml(...values))
 export const printFeeChart = (...values) => openPrintTab(feeChartHtml(...values))
 export const printFeeReport = (...values) => openPrintTab(feeReportHtml(...values))
 export const printFeeStatement = (...values) => openPrintTab(feeStatementHtml(...values))

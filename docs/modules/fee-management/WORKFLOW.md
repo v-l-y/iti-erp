@@ -94,6 +94,11 @@ The cashier screen creates one request key for each payment payload. A retry wit
 5. The email leaves from the college's own mailbox, which the Principal adds in Send message → Settings. Without it no email reminder is sent; the ERP's own address is never used instead.
 6. Bulk SMS and WhatsApp follow the same rule, each once a day per account, from the college's own Fast2SMS account and WhatsApp Business number. A way that is not set up has its bulk button off. Bulk also needs `messages.bulk`. Every college message asks for a confirmation, and Message history shows whether it was sent. Sending from the staff member's own app always works and needs no setting.
 
+## Month closing and collection register
+1. The Collection Register lists what was received, reversed and refunded between two dates; each entry stays on its own day.
+2. After the month's cash and bank entries are checked, the Principal closes the month. No payment can then be dated in it or before it. A cash drawer opened in the period must be counted and closed first.
+3. Refunds, reversals and adjustments are recorded on the day they are made, so they stay possible. Only the last closing can be taken back, with a reason.
+
 ## Integrity rules for future implementation
 - Use DECIMAL for money; no floating-point arithmetic. Reject zero/negative financial amounts unless schema explicitly defines a zero-allowed field.
 - Apply institute-scoped authorization and composite foreign keys consistently. Enforce student account, trade, charge, payment, allocation and drawer ownership.

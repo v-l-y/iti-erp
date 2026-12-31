@@ -278,6 +278,10 @@ Use a stable code in the client, not the message text. Messages may change.
 | `PAYMENT_DATE_IN_FUTURE` | The optional payment date cannot be after today in India |
 | `PAYMENT_DATE_BEFORE_ACCOUNT_OPENED` | The optional payment date cannot be earlier than the admission date or the fee account opening date, whichever is earlier |
 | `DUE_DATE_TOO_LATE` | A new due date cannot be more than five years after the fee account opening date |
+| `FEE_MONTH_CLOSED` | The payment date is in a fee month the Principal has closed |
+| `FEE_MONTH_ALREADY_CLOSED`, `FEE_MONTH_NOT_CLOSED` | The month is closed already, or there is no closing to take back |
+| `CASH_DRAWER_OPEN` | A drawer opened in the period must be counted and closed before the month |
+| `FEE_HEAD_NOT_AVAILABLE` | An extra fee needs an active additional fee head of the institute |
 | `CASH_DRAWER_REQUIRED` | Cash operation needs an open collector drawer |
 | `CASH_DRAWER_INSUFFICIENT` | Open cash drawer cannot cover this cash payout |
 | `DRAWER_ALREADY_OPEN` | Collector already has an open drawer |

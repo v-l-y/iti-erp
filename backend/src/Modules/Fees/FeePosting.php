@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/FeeBooks.php';
 require_once __DIR__ . '/FeeConcessions.php';
 
 /**
@@ -262,6 +263,7 @@ final class FeePosting
             self::assertDueDateAllowed($pdo, $instituteId, $accountId, $dueDate, $accountRow['next_due_date']);
             if ($paymentDateInput !== null) {
                 self::assertPaymentDateAllowed($pdo, $instituteId, $accountId, $paymentDate);
+                FeeBooks::assertOpen($pdo, $instituteId, $paymentDate);
             }
 
             $drawerId = null;

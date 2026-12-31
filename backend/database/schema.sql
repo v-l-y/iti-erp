@@ -1716,6 +1716,21 @@ CREATE TABLE cash_drawer_movements (
     CONSTRAINT fk_cash_movement_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- The latest row of an institute gives the last closed fee day; a payment cannot be dated on or before it.
+CREATE TABLE fee_month_closings (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    institute_id BIGINT UNSIGNED NOT NULL,
+    action ENUM('CLOSE','REOPEN') NOT NULL,
+    -- NULL: every closing was taken back.
+    closed_to DATE NULL,
+    reason VARCHAR(500) NULL,
+    changed_by BIGINT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    KEY idx_fee_month_closing_latest (institute_id, id),
+    CONSTRAINT fk_fee_month_closing_institute FOREIGN KEY (institute_id) REFERENCES institutes(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_fee_month_closing_user FOREIGN KEY (changed_by) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE student_fee_ledger_entries (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     institute_id BIGINT UNSIGNED NOT NULL,

@@ -17,6 +17,7 @@ export function feeReceiptHtml(r, institute, printedBy) {
   ${r.fee_items?.length ? `<h2>${isVoid ? 'Fee cancelled' : 'Fee received'}</h2><table><thead><tr><th>Fee head</th><th class="n">Amount</th></tr></thead><tbody>${r.fee_items.map(item =>
     `<tr><td>${esc(item.head_name)}</td><td class="n">${esc(rupee(item.amount))}</td></tr>`).join('')}<tr class="total"><td>Total</td><td class="n">${esc(rupee(amount))}</td></tr></tbody></table>` : ''}
   <p class="amount">${isVoid ? 'Amount cancelled' : 'Received'}: ${esc(rupee(amount))}<small>${esc(rupeesInWords(amount))}</small></p>
+  ${r.payment_method === 'CHEQUE' && !isVoid ? '<p>Subject to realisation of the cheque.</p>' : ''}
   <div class="sign"><div>Trainee</div><div>Authorised signatory</div></div>`)
 }
 
