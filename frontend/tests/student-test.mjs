@@ -208,7 +208,7 @@ async function runFullFlow() {
     admission_source: 'MANAGEMENT', residential_certificate_number: 'RES/TEST/1',
     residential_certificate_issue_date: '2020-01-01', residential_certificate_authority: 'Circle Officer, Patna',
     previous_iti_training: false,
-    medical_fitness_certified: true, anti_ragging_undertaking: true,
+    medical_fitness_certified: true,
     student: {
       full_name: 'Test Trainee', nationality: 'Indian', aadhaar_not_available: true, mobile_number: mobileNumber, gender: 'MALE',
       date_of_birth: '2005-01-01', father_guardian_name: 'Father Name', mother_name: 'Mother Name',

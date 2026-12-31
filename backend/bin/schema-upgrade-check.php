@@ -225,7 +225,7 @@ try {
         'admissions' => ['admission_source', 'iticat_roll_number', 'iticat_rank', 'iticat_registration_number',
             'allotment_letter_number', 'allotment_round', 'caste_certificate_authority', 'ews_certificate_number',
             'residential_certificate_number', 'other_quota', 'other_quota_detail', 'medical_fitness_certified',
-            'hostel_required', 'anti_ragging_undertaking', 'declared_place'],
+            'hostel_required', 'declared_place'],
     ];
     $v2Expected = 0;
     $v2Missing = [];
@@ -237,7 +237,7 @@ try {
         if (in_array('bank_account_cipher', $presentColumns, true)) $presentColumns[] = 'bank_account_number';
         foreach (array_diff($names, $presentColumns) as $missingName) $v2Missing[] = "{$table}.{$missingName}";
     }
-    $good = $v2Expected === 33 && $v2Missing === [];
+    $good = $v2Expected === 32 && $v2Missing === [];
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission form v2 columns (' . $v2Expected . ')'
         . ($good ? '' : ': missing ' . implode(', ', $v2Missing)) . PHP_EOL;
     $allGood = $allGood && $good;

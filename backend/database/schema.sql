@@ -970,7 +970,6 @@ CREATE TABLE admissions (
     eligibility_verified_on DATE NULL,
     -- The signed declaration and undertaking (section 9); declared_* say who signed it, when and where.
     admission_undertaking BOOLEAN NOT NULL DEFAULT FALSE,
-    anti_ragging_undertaking BOOLEAN NOT NULL DEFAULT FALSE,
     declared_by ENUM('APPLICANT','GUARDIAN') NULL,
     declared_by_name VARCHAR(99) NULL,
     declared_on DATE NULL,

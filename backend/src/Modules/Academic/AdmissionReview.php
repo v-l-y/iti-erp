@@ -76,7 +76,7 @@ final class AdmissionReview extends ApiModule
                     a.medical_fitness_certified, a.medical_certificate_number, a.medical_certificate_issue_date, a.medical_certificate_issuer,
                     a.tc_certificate_number, a.tc_certificate_issue_date, a.tc_certificate_issuing_school,
                     a.previous_iti_training, a.previous_iti_name, a.previous_iti_trade, a.previous_iti_session, a.previous_iti_enrolment_number,
-                    a.hostel_required, a.anti_ragging_undertaking, a.declared_place,
+                    a.hostel_required, a.declared_place,
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,
@@ -165,7 +165,7 @@ final class AdmissionReview extends ApiModule
         try {
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on, a.iticat_roll_number,
-                        a.portal_status, a.prn, a.admission_undertaking, a.anti_ragging_undertaking, a.admission_source, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
+                        a.portal_status, a.prn, a.admission_undertaking, a.admission_source, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
                         s.highest_qualification, q.qualification_level, q.subject_basis, q.result_type, q.mathematics_passed, q.science_passed
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
                  LEFT JOIN student_qualifications q ON q.id = a.eligibility_qualification_id AND q.institute_id = a.institute_id
@@ -194,7 +194,7 @@ final class AdmissionReview extends ApiModule
             if ($decision === 'APPROVED') {
                 // Approval checks the admission's legal eligibility (date, age, trade qualification, result, seat and
                 // equivalence verification) and the signed declaration and undertaking. Optional details, certificates, the
-                // anti-ragging undertaking and the name of who signed may still be awaited until DET upload.
+                // name of who signed may still be awaited until DET upload.
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->checks->lockAdmissionBatch($instituteId, $batchId);
                 AdmissionEligibility::requireAdmissionDate($batch, $admission['admitted_on'], $today);

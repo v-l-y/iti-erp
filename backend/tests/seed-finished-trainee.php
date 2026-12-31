@@ -71,7 +71,7 @@ $admission = $add('admissions', ['institute_id' => $institute, 'student_id' => $
     'application_number' => "TEST/2025/{$key}", 'state_registration_number' => "SRNT{$key}", 'admitted_on' => '2025-08-01',
     'trainee_type' => 'TRAINEE', 'admission_source' => 'MANAGEMENT', 'is_dual_mode' => 0, 'admission_status' => 'APPROVED',
     'verification_status' => 'VERIFIED', 'portal_status' => 'SIDH_VERIFIED', 'portal_reference' => "SIDH-{$key}", 'prn' => "PRNT{$key}",
-    'eligibility_qualification_id' => $qualification, 'admission_undertaking' => 1, 'anti_ragging_undertaking' => 1,
+    'eligibility_qualification_id' => $qualification, 'admission_undertaking' => 1,
     'declared_by' => 'APPLICANT', 'declared_by_name' => 'Finished Trainee', 'declared_on' => '2025-08-01',
     'declared_place' => 'Patna', 'decision_on' => '2025-08-02', 'medical_fitness_certified' => 1, 'created_by' => $user]);
 $enrollment = $add('enrollments', ['institute_id' => $institute, 'admission_id' => $admission, 'student_id' => $student,

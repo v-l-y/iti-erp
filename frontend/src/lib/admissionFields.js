@@ -1,6 +1,5 @@
 // Fields of the admission form, and the values it derives or copies from a batch or an earlier application.
 import {
-  ANTI_RAGGING_POINTS,
   DECLARATION_POINTS,
   courseDuration,
   ROUND_LABELS,
@@ -779,7 +778,7 @@ const officialFields = [
     group: '8. Supporting documents',
   },
 
-  // SECTION 9: DECLARATION, UNDERTAKING & ANTI-RAGGING
+  // SECTION 9: DECLARATION AND UNDERTAKING
   { ...notes('declaration_points', 'I declare and undertake that / मैं घोषणा करता/करती हूँ और वचन देता/देती हूँ कि', DECLARATION_POINTS), group: '9. Declaration and undertaking' },
   {
     ...select('admission_undertaking', 'Signed declaration and undertaking on file', yesNoOptions, false),
@@ -802,11 +801,6 @@ const officialFields = [
     ...field('declared_place', 'Place', 'text', false),
     required: values => values.admission_undertaking === 'Yes' && !blank(values.declared_by_name),
     hidden: values => values.admission_undertaking !== 'Yes',
-  },
-  notes('anti_ragging_points', 'Anti-ragging undertaking / रैगिंग विरोधी वचन', ANTI_RAGGING_POINTS),
-  {
-    ...select('anti_ragging_undertaking', 'Signed anti-ragging undertaking on file', yesNoOptions, false),
-    defaultValue: 'No',
   },
 ]
 

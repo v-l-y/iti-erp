@@ -67,7 +67,6 @@ final class BulkAdmissionImportApi extends ApiModule
         'medical_certificate_issue_date' => [false, 'Medical certificate date: DD/MM/YYYY'],
         'medical_certificate_issuer' => [false, 'Doctor / issuer of the medical certificate'],
         'admission_undertaking' => [false, 'Signed declaration and undertaking on file: Yes or No; can be recorded later'],
-        'anti_ragging_undertaking' => [false, 'Signed undertaking on file: Yes or No; can be recorded later'],
         'declared_by' => [false, 'APPLICANT or GUARDIAN; needed when the declaration is signed'],
         'declared_by_name' => [false, 'Name of the person who signed; needed when the declaration is signed'],
         'declared_place' => [false, 'Place of signing; needed when the declaration is signed'],
@@ -108,7 +107,7 @@ final class BulkAdmissionImportApi extends ApiModule
     ];
 
     private const IMPORT_YES_NO = ['aadhaar_not_available', 'economically_weaker_section', 'bihar_domicile', 'has_disability', 'mathematics_passed',
-        'science_passed', 'medical_fitness_certified', 'admission_undertaking', 'anti_ragging_undertaking', 'hostel_required',
+        'science_passed', 'medical_fitness_certified', 'admission_undertaking', 'hostel_required',
         'previous_iti_training'];
 
     private const IMPORT_DATES = ['date_of_birth', 'admitted_on', 'bc_ebc_certificate_issue_date',
@@ -399,7 +398,7 @@ final class BulkAdmissionImportApi extends ApiModule
         }
         $pick = static fn(array $names): array => array_intersect_key($row, array_flip($names));
         return [
-            ...$pick(['admitted_on', 'trainee_type', 'admission_source', 'medical_fitness_certified', 'admission_undertaking', 'anti_ragging_undertaking',
+            ...$pick(['admitted_on', 'trainee_type', 'admission_source', 'medical_fitness_certified', 'admission_undertaking',
                 'bc_ebc_certificate_number', 'bc_ebc_certificate_issue_date', 'caste_certificate_authority', 'ews_certificate_number', 'residential_certificate_number',
                 'medical_certificate_number', 'medical_certificate_issue_date', 'medical_certificate_issuer',
                 'ews_certificate_issue_date', 'ews_certificate_authority', 'residential_certificate_issue_date', 'residential_certificate_authority',

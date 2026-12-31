@@ -5,10 +5,11 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 ## 31 December 2026 — One declaration on the admission form
 
 - The admission undertaking (section 6) and the declaration (section 9) said the same thing in three of four points. They are one list of five points in section 9, with one signature and one answer. "No other active CTS admission" stays, as DGT's calendar (para 6.2) asks for it.
-- The rules point is no longer repeated in the anti-ragging undertaking, and the document checklist names the signature on section 9 once instead of three times.
+- The document checklist names the signature on section 9 once instead of three times.
 - The form, its print, the application view and the trainee portal showed the academic session beside the session, two years for one thing. They show one **Session** (2026-2028) with its SIDH code, and the course duration on its own, as DGT's field list has one Session field (calendar 2026, Annexure-I, row 16).
 - Approval still needs the signed paper. The DET upload also needs the name of who signed; an application without it shows under pending details.
-- **Database:** migration 0032 drops `admissions.declaration_accepted`. The Excel file of new admissions has one column less; download a fresh template, as the signature columns of an earlier file are not read.
+- **Anti-ragging undertaking removed.** No order asking an ITI for one was found: DGT's CTS calendar 2026 and Affiliation Norms 2025 and the Bihar ITICAT 2026 prospectus do not mention it, and the UGC and AICTE regulations of 2009 are for colleges. Delhi and Goa ask for it under their own State rules. Point 5 still covers the institute's discipline.
+- **Database:** migrations 0032 and 0033 drop `admissions.declaration_accepted` and `admissions.anti_ragging_undertaking`. The Excel file of new admissions has two columns less; download a fresh template, as the signature columns of an earlier file are not read.
 
 ## 31 December 2026 — Fee controls for audit
 

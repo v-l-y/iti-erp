@@ -511,7 +511,7 @@ async function testAdmissionFlow() {
     trainee_type: 'TRAINEE',
     is_dual_mode: batch.is_dst_affiliated === 1,
     admission_source: 'MANAGEMENT', residential_certificate_number: 'RES/TEST/1',
-    medical_fitness_certified: true, anti_ragging_undertaking: true,
+    medical_fitness_certified: true,
     student: {
       full_name: 'Test Trainee', nationality: 'Indian', aadhaar_not_available: true,
       mobile_number: mobileNumber, gender: 'MALE',
@@ -656,7 +656,6 @@ async function testAdmissionFlow() {
   assertStatus(await another({}, { apaar_consent: true, apaar_id: apaarId(3) }), 201, 'Adult with APAAR needs no consent form');
   const unansweredDocuments = await another({
     admission_undertaking: undefined,
-    anti_ragging_undertaking: undefined,
     medical_fitness_certified: undefined,
   });
   assertStatus(unansweredDocuments, 201, 'Unanswered undertaking and medical fields can be saved');
@@ -668,7 +667,7 @@ async function testAdmissionFlow() {
   );
   assert(
     missingUndertakingDecision.status === 200 && missingUndertakingDecision.data?.admission_status === 'APPROVED',
-    'Approval records the signed admission undertaking and does not wait for the anti-ragging one'
+    'Approval records the signed admission undertaking'
   );
   const missingMedical = await another({ medical_fitness_certified: null });
   assertStatus(missingMedical, 201, 'Blank medical fitness answer can be saved');
@@ -682,16 +681,14 @@ async function testAdmissionFlow() {
     missingMedicalDecision.status === 200 && missingMedicalDecision.data?.admission_status === 'APPROVED',
     'Approval does not require medical fitness'
   );
-  for (const name of ['admission_undertaking', 'anti_ragging_undertaking']) {
-    const unsigned = await another({ [name]: false, residential_certificate_number: null });
-    assertStatus(unsigned, 201, `Saved with ${name} No and no residential certificate number`);
-    const decided = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${unsigned.data?.id}/decision`, { decision: 'APPROVED', eligibility_verified: false });
-    assert(name === 'admission_undertaking' ? decided.status === 422 && decided.data?.error?.code === 'UNDERTAKING_REQUIRED' : decided.status === 200 && decided.data?.admission_status === 'APPROVED',
-      `Approval with ${name} No: ${name === 'admission_undertaking' ? 'refused, DGT asks for it at admission' : 'it can be recorded later'}`, JSON.stringify(decided.data));
-  }
+  const unsigned = await another({ admission_undertaking: false, residential_certificate_number: null });
+  assertStatus(unsigned, 201, 'Saved without the signed undertaking and residential certificate number');
+  const unsignedDecision = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${unsigned.data?.id}/decision`, { decision: 'APPROVED', eligibility_verified: false });
+  assert(unsignedDecision.status === 422 && unsignedDecision.data?.error?.code === 'UNDERTAKING_REQUIRED',
+    'Approval without the signed undertaking is refused, DGT asks for it at admission', JSON.stringify(unsignedDecision.data));
   // Approval does not wait for the undertakings or declaration, but DET / SIDH upload does. Edit must be able
   // to fill them in on the approved application before the upload.
-  const docBody = { ...admissionBody, admission_undertaking: false, anti_ragging_undertaking: false,
+  const docBody = { ...admissionBody, admission_undertaking: false,
     declaration: {},
     student: { ...admissionBody.student, mobile_number: '8' + uniqueSuffix.toString().slice(0, 9), email: `documents${uniqueSuffix}@test.local` } };
   const docCreated = await saveAdmission(docBody);
@@ -699,15 +696,16 @@ async function testAdmissionFlow() {
   const docId = docCreated.data?.id;
   if (docId) {
     const docApproved = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${docId}/decision`, { decision: 'APPROVED', admission_undertaking: true });
-    assert(docApproved.status === 200 && docApproved.data?.admission_status === 'APPROVED', 'Approval still allows the awaited anti-ragging undertaking and declaration');
+    assert(docApproved.status === 200 && docApproved.data?.admission_status === 'APPROVED', 'Approval still allows the name of who signed to be awaited');
     const docPath = `/api/institutes/${instituteId}/admissions/${docId}`;
     const docDet = () => withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/portal-status`, {
       portal_status: 'DET_UPLOADED', portal_reference: 'DOC-REF-' + uniqueSuffix.toString().slice(-4), state_registration_number: 'DOC' + uniqueSuffix,
     });
+    assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, docBody), 200, 'An edit can set the undertaking back to No');
     const blockedUndertaking = await docDet();
     assert(blockedUndertaking.status === 422 && blockedUndertaking.data?.error?.code === 'UNDERTAKING_REQUIRED',
-      'DET upload waits for both signed undertakings even after approval', JSON.stringify(blockedUndertaking.data));
-    const withUndertakings = { ...docBody, admission_undertaking: true, anti_ragging_undertaking: true };
+      'DET upload waits for the signed undertaking even after approval', JSON.stringify(blockedUndertaking.data));
+    const withUndertakings = { ...docBody, admission_undertaking: true };
     assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, withUndertakings), 200,
       'Approved admission can record the signed undertakings');
     const blockedDeclaration = await docDet();
@@ -937,7 +935,7 @@ async function testAdmissionReviewFixes() {
   const body = {
     batch_id: batch.id, dgt_session_code: batch.dgt_session_code, admitted_on: todayIst,
     trainee_type: 'TRAINEE', is_dual_mode: Number(batch.is_dst_affiliated) === 1,
-    admission_source: 'MANAGEMENT', medical_fitness_certified: true, anti_ragging_undertaking: true,
+    admission_source: 'MANAGEMENT', medical_fitness_certified: true,
     student: {
       full_name: 'Review Fix Trainee', nationality: 'Indian', aadhaar_not_available: true,
       mobile_number: '9' + suffix, gender: 'MALE', date_of_birth: '2005-01-01',
@@ -2244,7 +2242,7 @@ async function testOldAdmissions() {
 
   // The awaited details are completed in the ordinary form; the trade rules are checked then, and the record locks.
   const complete = birth => ({ batch_id: current.id, dgt_session_code: current.dgt_session_code, admitted_on: provisional.admitted_on, trainee_type: 'TRAINEE', is_dual_mode: Number(current.is_dst_affiliated) === 1,
-    admission_source: 'MANAGEMENT', medical_fitness_certified: true, anti_ragging_undertaking: true, admission_undertaking: true, previous_iti_training: false,
+    admission_source: 'MANAGEMENT', medical_fitness_certified: true, admission_undertaking: true, previous_iti_training: false,
     residential_certificate_number: 'RES/OLD', residential_certificate_issue_date: '2020-01-01', residential_certificate_authority: 'Circle Officer, Patna',
     student: { full_name: provisional.full_name, father_guardian_name: 'RAM KUMAR', mother_name: 'SITA DEVI', nationality: 'Indian', aadhaar_not_available: true, mobile_number: provisionalLine.mobile_number,
       alternate_mobile: `94${key}1`, email: `later${key}@test.local`, gender: 'FEMALE', date_of_birth: birth, category: 'GENERAL', highest_qualification: '10TH', has_disability: false,
@@ -2278,7 +2276,7 @@ async function testNewAdmissionFile() {
   let number = 0;
   // The request of the admission form, as the screen makes it from a row of the file.
   const trainee = ({ student = {}, qualification = {}, ...extra } = {}) => ({ batch_id: batch.id, dgt_session_code: batch.dgt_session_code, admitted_on: today, trainee_type: 'TRAINEE',
-    is_dual_mode: Number(batch.is_dst_affiliated) === 1, eligibility_qualification: '10TH', admission_undertaking: false, anti_ragging_undertaking: false, declaration: {},
+    is_dual_mode: Number(batch.is_dst_affiliated) === 1, eligibility_qualification: '10TH', admission_undertaking: false, declaration: {},
     student: { full_name: `NEW TRAINEE ${'ABCDEFGHIJKLMNOP'[number]}`, father_guardian_name: 'RAM KUMAR', mother_name: 'SITA DEVI', date_of_birth: '2005-01-01', gender: 'FEMALE',
       mobile_number: `95${key.slice(1)}${String(++number).padStart(2, '0')}`, email: `new${key}${number}@test.local`, category: 'GENERAL', economically_weaker_section: false, has_disability: false,
       nationality: 'Indian', aadhaar_not_available: true, corr_same_as_permanent: true, ...student },

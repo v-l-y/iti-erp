@@ -201,7 +201,7 @@ final class AdmissionForm
             ApiResponse::error('HIGHEST_QUALIFICATION_MISMATCH', $text, 422, ['fields' => ['highest_qualification' => $text]]);
         }
         $qualification ??= $recordedHighest;
-        // The undertakings are printed with the saved application, so "not signed yet" (false) saves; approval needs both.
+        // The undertaking is printed with the saved application, so "not signed yet" (false) saves; approval needs it.
         $admissionUndertaking = $body['admission_undertaking'] ?? false;
         if (!is_bool($admissionUndertaking)) {
             ApiResponse::error('UNDERTAKING_REQUIRED', 'Answer Yes or No when the signed declaration and undertaking status is provided.', 422,
@@ -384,15 +384,11 @@ final class AdmissionForm
         unset($bank['bank_account_number']);
         if (!$bankKept) $bank += BankAccountVault::protect($bankNumber);
 
-        // 8-9. Medical fitness, hostel, anti-ragging undertaking and place of declaration.
+        // 8-9. Medical fitness, hostel and place of declaration.
         $medical = $body['medical_fitness_certified'] ?? false;
         if (!is_bool($medical)) $fail('medical_fitness_certified', 'Answer Yes or No when the medical fitness status is provided.');
         $hostel = $body['hostel_required'] ?? null;
         if ($hostel !== null && !is_bool($hostel)) $fail('hostel_required', 'Answer Yes or No.');
-        $antiRaggingUndertaking = $body['anti_ragging_undertaking'] ?? false;
-        if (!is_bool($antiRaggingUndertaking)) {
-            $fail('anti_ragging_undertaking', 'Answer Yes or No when the signed anti-ragging undertaking status is provided.', 'UNDERTAKING_REQUIRED');
-        }
         $place = self::optionalText(is_array($body['declaration'] ?? null) ? ($body['declaration']['place'] ?? null) : null, 100);
         $signerNamed = ($body['admission_undertaking'] ?? null) === true && is_array($body['declaration'] ?? null)
             && is_string($body['declaration']['declared_by_name'] ?? null) && trim($body['declaration']['declared_by_name']) !== '';
@@ -460,7 +456,7 @@ final class AdmissionForm
                 'previous_iti_session' => $previousTraining === true ? $previousSession : null,
                 'previous_iti_enrolment_number' => $previousTraining === true ? $previousEnrolment : null,
                 'hostel_required' => $hostel,
-                'anti_ragging_undertaking' => $antiRaggingUndertaking, 'declared_place' => $signerNamed ? $place : null,
+                'declared_place' => $signerNamed ? $place : null,
             ],
         ];
     }

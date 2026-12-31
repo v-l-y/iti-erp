@@ -13,7 +13,7 @@ final class AdmissionPortalPolicy
     public const ACCEPTED_STATUSES = ['SENT_BACK', 'DET_UPLOADED', 'SIDH_VERIFIED'];
     public const OPEN_ADMISSION_STATUSES = ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'];
     public const REQUIRES_SRN = ['DET_UPLOADED', 'SIDH_VERIFIED'];
-    public const REQUIRES_UNDERTAKINGS = ['DET_UPLOADED', 'SIDH_VERIFIED'];
+    public const REQUIRES_UNDERTAKING = ['DET_UPLOADED', 'SIDH_VERIFIED'];
 
     /**
      * Resolve an observed portal status against the locked local admission.
@@ -21,7 +21,7 @@ final class AdmissionPortalPolicy
      * @param array{admission_status:string,portal_status:string,verification_status?:string,prn?:?string,
      *     state_registration_number?:?string,email?:?string,admission_source?:?string,
      *     enrollment_status?:?string,eligibility_result_type?:?string,
-     *     admission_undertaking?:int|bool|string,anti_ragging_undertaking?:int|bool|string,
+     *     admission_undertaking?:int|bool|string,
      *     old_record?:int|bool|string} $current
      * @param array{portal_status:string,prn?:?string,state_registration_number?:?string,return_stage?:?string} $incoming
      * @return array{ok:true,verification_status:string,prn:?string,state_registration_number:?string,return_stage:?string}
@@ -105,15 +105,15 @@ final class AdmissionPortalPolicy
                 ['portal_status' => 'Record the trainee email before the DET / SIDH upload: SIDH needs a unique email for the trainee account.']
             );
         }
-        // DET / SIDH upload needs the signed admission and anti-ragging undertakings on file. Approval may be
-        // taken first, so this gate belongs here and must not depend on the admission still being unapproved.
-        if (!$oldRecord && in_array($status, self::REQUIRES_UNDERTAKINGS, true)
-            && (!(int) ($current['admission_undertaking'] ?? 0) || !(int) ($current['anti_ragging_undertaking'] ?? 0))) {
+        // DET / SIDH upload needs the signed declaration and undertaking on file. An edit after approval may
+        // have set it back to No, so this gate does not rely on the approval.
+        if (!$oldRecord && in_array($status, self::REQUIRES_UNDERTAKING, true)
+            && !(int) ($current['admission_undertaking'] ?? 0)) {
             return self::error(
                 'UNDERTAKING_REQUIRED',
-                'Record the signed declaration and undertaking, and the anti-ragging undertaking (edit the application) before the DET / SIDH upload.',
+                'Record the signed declaration and undertaking (edit the application) before the DET / SIDH upload.',
                 422,
-                ['portal_status' => 'Record the signed declaration and undertaking, and the anti-ragging undertaking (edit the application) before the DET / SIDH upload.']
+                ['portal_status' => 'Record the signed declaration and undertaking (edit the application) before the DET / SIDH upload.']
             );
         }
         if ($resolvedSrn === null && in_array($status, self::REQUIRES_SRN, true)) {
@@ -205,7 +205,6 @@ final class AdmissionPortalPolicy
         }
         if (!(int) ($row['admission_undertaking'] ?? 0)) $labels[] = 'Declaration and undertaking';
         elseif ($missing($row['declared_by_name'] ?? null)) $labels[] = 'Name of who signed the declaration';
-        if (!(int) ($row['anti_ragging_undertaking'] ?? 0)) $labels[] = 'Anti-ragging undertaking';
         if ((int) ($row['has_disability'] ?? 0) === 1
             && !$complete($row['pwd_category'] ?? null, $row['pwd_percentage'] ?? null, $row['udid_number'] ?? null)) {
             $labels[] = 'PwD details';

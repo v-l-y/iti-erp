@@ -109,9 +109,6 @@ const applicationViewV2 = d => ({
                   .join(' · ')
               : 'No',
         'Hostel required': yesNoText(d.hostel_required) || '-',
-        'Anti-ragging undertaking': Number(d.anti_ragging_undertaking)
-          ? 'Signed undertaking on file'
-          : 'Not signed yet',
 })
 
 export const applicationView = d => ({
@@ -363,7 +360,6 @@ export const applicationSection = endpoint => ({
       previous_iti_session: previousTraining === true ? trimmedOrNull('previous_iti_session') : null,
       previous_iti_enrolment_number: previousTraining === true ? trimmedOrNull('previous_iti_enrolment_number') : null,
       hostel_required: data.hostel_required === 'Yes' ? true : data.hostel_required === 'No' ? false : null,
-      anti_ragging_undertaking: data.anti_ragging_undertaking === 'Yes',
       student: {
         full_name: data.full_name,
         mobile_number: String(data.mobile_number || '').trim(),
@@ -517,6 +513,5 @@ export async function prefillResubmission(values) {
     medical_fitness_certified: yesNo(row.medical_fitness_certified),
     previous_iti_training: yesNo(row.previous_iti_training),
     hostel_required: yesNo(row.hostel_required),
-    anti_ragging_undertaking: Number(row.anti_ragging_undertaking) ? 'Yes' : 'No',
   }
 }

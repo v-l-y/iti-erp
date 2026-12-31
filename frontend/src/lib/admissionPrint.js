@@ -14,11 +14,6 @@ export const DECLARATION_POINTS = [
   'I fulfil the eligibility requirements of the trade. · मैं व्यवसाय (ट्रेड) की पात्रता पूरी करता/करती हूँ।',
   'I accept the rules and discipline of the institute and the applicable CTS / DGT rules. · मुझे संस्थान के नियम व अनुशासन और CTS / DGT के लागू नियम स्वीकार हैं।',
 ]
-// Anti-ragging undertaking signed by the trainee (and the parent / guardian).
-export const ANTI_RAGGING_POINTS = [
-  'I will not take part in or abet ragging in any form, inside or outside the institute. · मैं किसी भी रूप में रैगिंग नहीं करूँगा/करूँगी और न ही उसमें सहयोग करूँगा/करूँगी।',
-  'I understand that ragging can lead to expulsion from the institute and action under the law. · रैगिंग करने पर संस्थान से निष्कासन और कानूनी कार्रवाई हो सकती है।',
-]
 export const SOURCE_LABELS = { ITICAT_COUNSELLING: 'ITICAT counselling (BCECEB)', SPOT_MOPUP: 'Spot / Mop-up round', MANAGEMENT: 'Management seat (where State rules allow)' }
 export const ROUND_LABELS = { ROUND_1: '1st round', ROUND_2: '2nd round', ROUND_3: '3rd round', MOP_UP: 'Mop-up round', SPOT: 'Spot round' }
 
@@ -65,7 +60,7 @@ export function requiredDocuments(a) {
   if (a.apaar_id) docs.push({ hindi: 'हस्ताक्षरित APAAR सहमति फ़ॉर्म', name: 'Signed APAAR consent form', rule: 'Required' })
   docs.push({ hindi: 'मेडिकल फिटनेस प्रमाण-पत्र', name: 'Medical fitness certificate', rule: 'If received (not required for approval)' })
   docs.push({ hindi: 'चरित्र प्रमाण-पत्र / स्थानांतरण (TC)', name: 'Character certificate / Transfer (school leaving) certificate', rule: 'Required' })
-  docs.push({ hindi: 'भाग 9 पर हस्ताक्षर (घोषणा, वचन-पत्र और रैगिंग विरोधी वचन-पत्र)', name: 'Section 9 signed (declaration, undertaking and anti-ragging undertaking)', rule: 'Required' })
+  docs.push({ hindi: 'भाग 9 पर हस्ताक्षर (घोषणा एवं वचन-पत्र)', name: 'Section 9 signed (declaration and undertaking)', rule: 'Required' })
   docs.push({ hindi: 'संस्थान द्वारा माँगा गया अन्य दस्तावेज़', name: 'Any other document asked for by the institute', rule: 'If required' })
   return docs.map(doc => ({ ...doc, ruleHindi: RULE_HINDI[doc.rule] }))
 }
@@ -177,8 +172,7 @@ function admissionFormHtml(d) {
     ['Bank account (DBT) / बैंक खाता', d.bank_account_masked ? `${d.bank_account_holder} · ${d.bank_name} · IFSC ${d.bank_ifsc} · A/c ${d.bank_account_masked}` : 'Not given'], ['APAAR ID / अपार आईडी', d.apaar_id ? `${d.apaar_id} (consent recorded${d.apaar_consent_form_reference ? `; form ${d.apaar_consent_form_reference} signed by ${codeLabel(d.apaar_consent_signed_by) || '-'} on ${date(d.apaar_consent_signed_at)}` : ''})` : 'Not given'], ['SIDH status / SIDH की स्थिति', codeLabel(d.portal_status)]])}
   <h2>${bi('8. Documents to attach with this form / साथ लगाने वाले दस्तावेज़')}</h2><table class="docs">${docs}</table>
   <div><h2>${bi('9. Declaration and undertaking · घोषणा एवं वचन-पत्र')}</h2><p class="lead">I declare and undertake that / मैं घोषणा करता/करती हूँ और वचन देता/देती हूँ कि:</p><ol>${DECLARATION_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>
-  <div class="keep"><p class="lead"><strong>Anti-ragging undertaking · रैगिंग विरोधी वचन-पत्र.</strong></p><ol>${ANTI_RAGGING_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>
-  <p>${!Number(d.admission_undertaking) ? 'To be signed below / नीचे हस्ताक्षर करें.' : d.declared_by_name ? `Signed by / हस्ताक्षर किया: ${esc(declarant)} ${esc(d.declared_by_name)}, ${esc(date(d.declared_on))}${d.declared_place ? `, ${esc(d.declared_place)}` : ''}.` : 'Signed copy on file / हस्ताक्षर की प्रति जमा है.'}</p>
+  <div class="keep"><p>${!Number(d.admission_undertaking) ? 'To be signed below / नीचे हस्ताक्षर करें.' : d.declared_by_name ? `Signed by / हस्ताक्षर किया: ${esc(declarant)} ${esc(d.declared_by_name)}, ${esc(date(d.declared_on))}${d.declared_place ? `, ${esc(d.declared_place)}` : ''}.` : 'Signed copy on file / हस्ताक्षर की प्रति जमा है.'}</p>
   <div class="sign"><div>Signature of the applicant / आवेदक के हस्ताक्षर</div><div>Signature of the parent / guardian / माता-पिता या अभिभावक के हस्ताक्षर</div><div>Signature of the Principal with seal / Principal के हस्ताक्षर और मुहर</div></div></div></div>
   </body></html>`
 }

@@ -1683,7 +1683,7 @@ try {
                  a.caste_certificate_authority = IF(s.state_reservation_category IN ('SC','ST','BC','EBC','RCG'), 'Circle Officer, Patna', NULL),
                  a.ews_certificate_number = IF(s.economically_weaker_section OR s.state_reservation_category = 'EWS', CONCAT('EWS/', a.id), NULL),
                  a.residential_certificate_number = IF(s.bihar_domicile, CONCAT('RES/', a.id), NULL),
-                 a.other_quota = 'NONE', a.hostel_required = 0, a.anti_ragging_undertaking = 1, a.declared_place = 'Patna',
+                 a.other_quota = 'NONE', a.hostel_required = 0, a.declared_place = 'Patna',
                  a.medical_fitness_certified = IF(a.admission_status = 'APPROVED' OR a.id % 4, 1, 0)
                WHERE {$seeded} AND a.admission_source IS NULL");
     // Document details and previous ITI / CTS training (17 December 2026): deterministic samples for the new

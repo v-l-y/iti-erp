@@ -36,7 +36,6 @@ final class AdmissionPortal extends ApiModule
             $part('st.perm_address_line IS NULL OR st.perm_village_city IS NULL OR st.perm_post_office IS NULL OR st.perm_police_station IS NULL OR st.perm_district IS NULL OR st.perm_state IS NULL OR st.perm_pin_code IS NULL'),
             $part('a.admission_undertaking = 0'),
             $part('a.admission_undertaking = 1 AND a.declared_by_name IS NULL'),
-            $part('a.anti_ragging_undertaking = 0'),
             $part('st.has_disability = 1 AND (st.pwd_category IS NULL OR st.pwd_percentage IS NULL OR st.udid_number IS NULL)'),
             $part("a.other_quota IS NOT NULL AND a.other_quota <> 'NONE' AND a.other_quota_detail IS NULL"),
             $part('a.previous_iti_training IS NULL'),
@@ -85,7 +84,7 @@ final class AdmissionPortal extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.anti_ragging_undertaking, a.declared_by_name, a.old_record, st.email,
+            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.admission_undertaking, a.declared_by_name, a.old_record, st.email,
                     st.highest_qualification, a.eligibility_qualification_id AS eligibility_qualification,
                     st.uid_last4, st.aadhaar_not_available, st.nationality, st.state_reservation_category, st.economically_weaker_section, st.bihar_domicile,
                     st.perm_address_line, st.perm_village_city, st.perm_post_office, st.perm_police_station, st.perm_district, st.perm_state, st.perm_pin_code,
@@ -116,7 +115,7 @@ final class AdmissionPortal extends ApiModule
             }
             // The application cannot be edited after the DET / SIDH upload, so every awaited detail is completed first.
             // An old admission stays open for its details, so they do not hold back its official numbers.
-            if (!(int) $admission['old_record'] && in_array($status, AdmissionPortalPolicy::REQUIRES_UNDERTAKINGS, true)) {
+            if (!(int) $admission['old_record'] && in_array($status, AdmissionPortalPolicy::REQUIRES_UNDERTAKING, true)) {
                 $pending = self::pendingDetailLabels($admission);
                 if ($pending !== []) {
                     $pdo->rollBack();

@@ -29,7 +29,7 @@ const LABELS = {
   aadhaar_not_available: 'आधार है?', uid_number: 'आधार नंबर', uid_on_record: 'दर्ज आधार', apaar_id: 'अपार आईडी', apaar_consent: 'अपार आईडी दर्ज करने की सहमति',
   apaar_consent_form_attached: 'माता-पिता / अभिभावक ने सहमति फ़ॉर्म पर हस्ताक्षर किया?', apaar_consent_form_reference: 'सहमति फ़ॉर्म की संख्या', apaar_consent_signed_at: 'सहमति फ़ॉर्म पर हस्ताक्षर की तारीख', apaar_consent_signed_by: 'सहमति फ़ॉर्म पर हस्ताक्षर किसने किया',
   bank_account_holder: 'खाताधारक का नाम', bank_name: 'बैंक का नाम', bank_ifsc: 'IFSC कोड', bank_account_number: 'खाता संख्या', bank_on_record: 'दर्ज खाता', bank_account_confirm: 'खाता संख्या दोबारा',
-  documents: 'प्रिंट किए फ़ॉर्म के साथ लगाने वाले दस्तावेज़ (ERP में अपलोड नहीं होते)', anti_ragging_undertaking: 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र जमा है?',
+  documents: 'प्रिंट किए फ़ॉर्म के साथ लगाने वाले दस्तावेज़ (ERP में अपलोड नहीं होते)',
   declared_by: 'हस्ताक्षर किसने किए', declared_by_name: 'आवेदक / अभिभावक का नाम', declared_place: 'स्थान',
   // Address parts, after perm_ / corr_.
   address_line: 'मकान नंबर, गली', village_city: 'गाँव / मोहल्ला / शहर', post_office: 'डाकघर', police_station: 'थाना', block_locality: 'प्रखंड / इलाका', district: 'ज़िला', state: 'राज्य', pin_code: 'पिन कोड',
@@ -61,7 +61,7 @@ const HINTS = {
   apaar_id: 'वैकल्पिक; 12 अंक', apaar_consent: 'अपार आईडी लिखने पर ही Yes ज़रूरी', apaar_consent_form_attached: 'APAAR देने वाले 18 वर्ष से कम के छात्र के लिए ज़रूरी', apaar_consent_form_reference: 'हस्ताक्षर किए फ़ॉर्म पर लिखी संख्या',
   apaar_consent_signed_at: 'जिस दिन हस्ताक्षर हुआ', apaar_consent_signed_by: 'माता-पिता, अभिभावक या स्वयं',
   bank_account_holder: 'वैकल्पिक; छात्रवृत्ति / DBT के लिए। चारों जानकारी भरें या चारों खाली छोड़ें।', bank_ifsc: '11 अक्षर, जैसे SBIN0001234', bank_account_number: '9 से 18 अंक; सुरक्षित रखा जाता है', bank_on_record: 'वही रखना हो तो खाता संख्या खाली छोड़ें। खाता हटाना हो तो खाताधारक, बैंक और IFSC खाली करें।', bank_account_confirm: 'मिलाने के लिए दोबारा लिखें',
-  anti_ragging_undertaking: 'No रखकर सहेजें, फ़ॉर्म प्रिंट करके हस्ताक्षर कराएँ, फिर Edit से Yes करें; DET अपलोड तक भर सकते हैं', declared_by_name: 'हस्ताक्षर की तारीख सहेजने पर अपने आप दर्ज होगी; DET अपलोड से पहले ज़रूरी', declared_place: 'जहाँ घोषणा पर हस्ताक्षर हुआ',
+  declared_by_name: 'हस्ताक्षर की तारीख सहेजने पर अपने आप दर्ज होगी; DET अपलोड से पहले ज़रूरी', declared_place: 'जहाँ घोषणा पर हस्ताक्षर हुआ',
 }
 const GROUPS = {
   '1. Institute & batch': 'संस्थान और बैच', 'Admission source · ITICAT': 'प्रवेश का माध्यम · ITICAT', '2. Personal details': 'व्यक्तिगत विवरण', '3. Category & disability': 'वर्ग और दिव्यांगता',
@@ -194,7 +194,6 @@ const TEXTS = {
   'All seats for this batch have been filled.': 'इस बैच की सभी सीटें भर चुकी हैं।', 'Trainee already has an active or pending admission.': 'इस छात्र का एक प्रवेश पहले से चालू या लंबित है।', 'Existing trainee details must match the submitted record.': 'पुराने छात्र का विवरण पहले से दर्ज विवरण से मिलना चाहिए।', 'Only a pending or returned admission can be edited.': 'केवल लंबित या सुधार के लिए लौटाया गया आवेदन बदला जा सकता है।',
   'This trainee profile is linked to another admission. Keep its saved details and resolve profile discrepancies through the official process.': 'इस छात्र का दूसरा प्रवेश भी दर्ज है; दर्ज विवरण न बदलें।', 'Resolve corrections through Bihar DET or SIDH. Migrated and verified details are protected.': 'DET / SIDH पर अपलोड हो चुका है; सुधार वहीं से कराएँ।', 'Resolve corrections through Bihar DET or SIDH. DET-uploaded and verified details are protected.': 'DET / SIDH पर अपलोड हो चुका है; सुधार वहीं से कराएँ।', 'Select an active batch, intake and affiliated ITSU in this institute.': 'चालू बैच चुनें जिसकी यूनिट संबद्ध हो।', 'Student details are invalid.': 'छात्र का विवरण सही नहीं है; मोबाइल, ईमेल और जन्म तिथि जाँचें।', 'Admission details are invalid.': 'प्रवेश का विवरण सही नहीं है।',
   'Answer Yes or No when the signed declaration and undertaking status is provided.': 'हस्ताक्षर की हुई घोषणा एवं वचन-पत्र जमा है या नहीं, Yes या No चुनें।',
-  'Answer Yes or No when the signed anti-ragging undertaking status is provided.': 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र जमा है या नहीं, Yes या No चुनें।',
   'Answer Yes or No when the medical fitness status is provided.': 'मेडिकल फिटनेस प्रमाण-पत्र मिला है या नहीं, Yes या No चुनें।',
   'Answer Yes or No for previous ITI / CTS training.': 'पहले ITI / CTS में प्रशिक्षण लिया है या नहीं, Yes या No चुनें।',
   'Answer Yes or No when provided.': 'Yes या No चुनें।',
