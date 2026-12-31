@@ -30,7 +30,7 @@ const STATUS_SEVERITY = {
   ISSUED: 'success', COMPLETED: 'success', AFFILIATED: 'success', POSTED: 'success', CONFIRMED: 'success',
   EXECUTED: 'success', PAID: 'success', SUCCESS: 'success',
   PENDING: 'warn', PROCESSING: 'warn', PARTIAL: 'warn', FAILURE: 'warn', PROVISIONAL: 'warn', CORRECTION_REQUIRED: 'warn', SENT_BACK: 'warn', SUSPENDED: 'warn', ABSENT: 'warn',
-  NOT_ISSUED: 'warn', PENDING_STRUCTURE: 'warn',
+  NOT_ISSUED: 'warn', NOT_ASSIGNED: 'warn',
   REJECTED: 'danger', FAIL: 'danger', CANCELLED: 'danger', DEAFFILIATED: 'danger', REVERSED: 'danger',
   VOID: 'danger', FAILED: 'danger', DENIED: 'danger', INELIGIBLE: 'danger',
   OPEN: 'info', DET_UPLOADED: 'info', MIGRATED: 'info', PLANNED: 'info',

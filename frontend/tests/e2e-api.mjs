@@ -478,6 +478,15 @@ async function testAcademicIntakeBatch() {
     'Manual date history keeps the previous/new dates, reason and source');
 }
 
+// The Principal assigns the whole course's fee by hand after the approval.
+async function assignFlowFee() {
+  const path = `/api/institutes/${instituteId}/enrollments/${flowEnrollmentId}/fee-account`;
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, path, {}), 403, 'An Administrator cannot assign a fee');
+  const [first, second] = [await withCsrf(principalSession.cookie, principalSession.csrf, path, {}), await withCsrf(principalSession.cookie, principalSession.csrf, path, {})];
+  assertStatus(first, 201, 'The Principal assigns the fee');
+  assertErrorCode(second, 'FEE_ACCOUNT_EXISTS', 'A fee is assigned once');
+}
+
 async function testAdmissionFlow() {
   console.log('\n=== ADMISSION FLOW (Regulatory Gates) ===');
   // Find an active batch whose intake admission window is currently open and has capacity.
@@ -729,7 +738,7 @@ async function testAdmissionFlow() {
   assert(aadhaarMasked, 'Aadhaar masked');
 
   // Fee setup for this admission's trade BEFORE approval: an ACTIVE fee structure in force on the
-  // admission date lets approval open the fee account, so the payment/receipt steps in testFees run
+  // admission date lets the Principal assign the fee, so the payment/receipt steps in testFees run
   // on a fresh database too. (Heads: Principal; structure: Administrator with fees.manage.)
   const feeHeadIds = [];
   for (const [code, name] of [['TUITION', 'Tuition Fee'], ['CAUTION', 'Caution Money']]) {
@@ -761,22 +770,25 @@ async function testAdmissionFlow() {
     });
     assertStatus(approve2, 200, 'Approve with eligibility_verified');
     assert(approve2.data.admission_status === 'APPROVED', 'Status APPROVED');
-    assert(approve2.data.fee_account?.status === 'OPENED' || approve2.data.fee_account?.status === 'PENDING_STRUCTURE', 'Fee account created');
+    assert(approve2.data.fee_account?.status === 'NOT_ASSIGNED', 'Approval does not assign the fee');
     flowEnrollmentId = approve2.data.fee_account?.enrollment_id || null;
+    await assignFlowFee();
     return;
   }
   assertStatus(approve, 200, 'Approve admission');
   assert(approve.data.admission_status === 'APPROVED', 'Status APPROVED');
-  assert(approve.data.fee_account, 'Fee account response');
+  assert(approve.data.fee_account?.status === 'NOT_ASSIGNED', 'Approval does not assign the fee');
 
   // Enrollment created
   const enrollments = await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } });
   assertStatus(enrollments, 200, 'Enrollments list');
   const enr = enrollments.data.data.find(e => e.admission_id === admissionId);
   assert(enr, 'Provisional enrollment created');
+  assert(enr.fee_account_id === null && enr.fee_account_status === 'NOT_ASSIGNED', 'The register shows that the fee is not assigned');
   assert(enr.status === 'PROVISIONAL', 'Enrollment PROVISIONAL after institute approval');
   assert(enr.confirmed_at === null, 'Provisional enrollment is not confirmed yet');
   flowEnrollmentId = enr.id;
+  await assignFlowFee();
 
   // Generate unique SRN and PRN
   const uniqueSrns = 'SRN' + Date.now().toString().slice(-8);
@@ -1774,6 +1786,7 @@ async function testFees() {
   });
   assertErrorCode(await tryPay({}), 'PAYMENT_REFERENCE_REQUIRED', 'UPI payment without a reference refused');
   assertErrorCode(await tryPay({ reference_number: 'UTR-E2E', next_due_date: '2020-01-01' }), 'DUE_DATE_BEFORE_ACCOUNT_OPENED', 'Due date before the admission refused');
+  assertErrorCode(await tryPay({ reference_number: 'UTR-PART' }), 'NEXT_DUE_DATE_REQUIRED', 'A part payment needs the next due date');
   assertErrorCode(await tryPay({ reference_number: 'UTR-FUTURE', payment_date: '2099-01-01' }), 'PAYMENT_DATE_IN_FUTURE', 'Future payment date refused');
   assertErrorCode(await tryPay({ reference_number: 'UTR-OLD', payment_date: '2020-01-01' }), 'PAYMENT_DATE_BEFORE_ACCOUNT_OPENED', 'Payment date before the admission refused');
 
@@ -2108,9 +2121,13 @@ async function testOldAdmissions() {
   const detail = (await read(`/admissions/${verified.id}`)).data;
   assert(['date_of_birth', 'gender', 'mother_name', 'category', 'has_disability', 'economically_weaker_section', 'admission_source'].every(name => detail[name] === null)
     && detail.qualifications.length === 0, 'Nothing is filled in for a blank');
-  const provisionalEnrollment = await enrollmentOf(provisional), verifiedEnrollment = await enrollmentOf(verified);
+  let provisionalEnrollment = await enrollmentOf(provisional);
+  const verifiedEnrollment = await enrollmentOf(verified);
   assert(verifiedEnrollment?.status === 'ACTIVE' && provisionalEnrollment?.status === 'PROVISIONAL', 'Enrollments are active and provisional');
-  assert(verifiedEnrollment?.fee_account_status === 'PENDING_STRUCTURE' && provisionalEnrollment?.fee_account_status === 'OPEN', 'The fee account opens where a fee structure applies');
+  assert([verifiedEnrollment, provisionalEnrollment].every(row => row?.fee_account_status === 'NOT_ASSIGNED'), 'An old admission is saved without a fee');
+  assertErrorCode(await send(`/enrollments/${verifiedEnrollment.id}/fee-account`), 'FEE_ACCOUNT_NOT_ELIGIBLE', 'No fee is assigned without a fee structure');
+  assertStatus(await send(`/enrollments/${provisionalEnrollment.id}/fee-account`), 201, 'The fee of an old admission is assigned by hand');
+  provisionalEnrollment = await enrollmentOf(provisional);
 
   const payment = await send('/bulk/payments', { payments: [{ student_fee_account_id: provisionalEnrollment.fee_account_id, amount: '100.00', payment_method: 'UPI', reference_number: `OLD-${key}`, next_due_date: '2027-01-31' }] });
   assert((await send(`/bulk/operations/${payment.data?.id}/process`)).data?.successful === 1, 'A fee payment is taken for an old admission', JSON.stringify(payment.data));
@@ -2309,8 +2326,8 @@ async function testRefundReference() {
   const report = await get('/fee-report'), { overall, aging } = report, fees = (await get('/dashboard')).fees;
   const asked = (await get('/fee-reminders')).data.length, dated = ['no_due_date', 'overdue', 'due_today', 'due_this_week', 'due_this_month', 'due_later'].reduce((total, key) => total + Number(aging[key]), 0);
   assert(dated === asked, 'The due-date counts of the Fee Report are the trainees a reminder asks', `${dated} ${asked}`);
-  assert(Math.abs(report.by_batch.reduce((total, row) => total + Number(row.later_year_fee), 0) - Number(overall.later_year_fee)) < 0.001, 'The later-year fee by batch adds up to the total');
-  assert(overall.later_year_fee !== undefined && fees.later_year_fee === overall.later_year_fee, 'The Overview and the Fee Report split the same later-year fee', `${fees.later_year_fee} ${overall.later_year_fee}`);
+  assert(Math.abs(report.by_batch.reduce((total, row) => total + Number(row.outstanding), 0) - Number(overall.total_outstanding)) < 0.001, 'The outstanding by batch adds up to the total');
+  assert(Number(fees.total_outstanding) === Number(overall.total_outstanding), 'The Overview and the Fee Report show the same outstanding', `${fees.total_outstanding} ${overall.total_outstanding}`);
 }
 
 async function run() {

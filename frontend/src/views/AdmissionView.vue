@@ -651,7 +651,7 @@ const definition = {
       columnLabels: { fee_account_status: 'Fee account', confirmed_by_username: 'Confirmed by' },
       cellValue: (row, column) =>
         column === 'fee_account_status'
-          ? { OPEN: 'Open', CLOSED: 'Closed', PENDING_STRUCTURE: 'Pending: fee structure required' }[
+          ? { OPEN: 'Open', CLOSED: 'Closed', NOT_ASSIGNED: 'Fee not assigned' }[
               row.fee_account_status
             ] || row.fee_account_status
           : row[column],
@@ -662,6 +662,14 @@ const definition = {
       endpoint: id => (id ? `/api/institutes/${id}/enrollments` : null),
       readOnly: true,
       rowActions: [
+        {
+          label: 'Assign fee',
+          icon: 'pi pi-wallet',
+          permission: 'fees.sensitive',
+          when: row => !row.fee_account_id && ['PROVISIONAL', 'ACTIVE'].includes(row.status),
+          confirm: row => `Assign the fee of the whole course to ${row.full_name}?`,
+          endpoint: (row, id) => `/api/institutes/${id}/enrollments/${row.id}/fee-account`,
+        },
         {
           label: 'Fee account',
           when: row => can('fees.view') && Boolean(row.fee_account_id),

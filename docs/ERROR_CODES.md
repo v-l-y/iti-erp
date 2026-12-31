@@ -244,9 +244,9 @@ Use a stable code in the client, not the message text. Messages may change.
 | `PAYMENT_NOT_REVERSIBLE` | Payment cannot be reversed |
 | `IDEMPOTENCY_CONFLICT` | Same idempotency key with a different payload |
 | `IDEMPOTENCY_LEGACY_CONFLICT` | Legacy payment key cannot be replayed |
-| `DUE_DATE_CHANGE_FORBIDDEN` | Administrator cannot move an existing due date |
+| `DUE_DATE_CHANGE_FORBIDDEN` | Administrator cannot move a recorded due date that has not passed |
 | `DUE_DATE_BALANCE_MISMATCH` | Due date conflicts with the outstanding balance |
-| `NEXT_DUE_DATE_REQUIRED` | Remaining balance needs a next due date |
+| `NEXT_DUE_DATE_REQUIRED` | Remaining balance needs a next due date: none is recorded, or for a payment the recorded one has passed |
 | `ADJUSTMENT_CONFLICT` | Adjustment changed before the operation |
 | `ADJUSTMENT_EXCEEDS_BALANCE` | Adjustment exceeds the eligible charge balance |
 | `ADJUSTMENT_NOT_PENDING` | Adjustment is not pending |

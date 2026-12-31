@@ -84,29 +84,16 @@ final class FeePosting
         }
     }
 
-    /**
-     * The due date after a posting that leaves $balance (paise). $requested is the date given with it, $recorded the account's.
-     * Once everything due now is paid, only the fee of a course year that has not started is left, so an earlier date moves
-     * to the day that year starts; otherwise that fee would be overdue on its first day. A reversal or a debit that makes
-     * a fee due again takes that move back.
-     */
-    public static function dueDateAfter(PDO $db, int $instituteId, int $accountId, int $balance, ?string $requested, ?string $recorded): ?string
+    /** The due date after a posting that leaves $balance (paise): the date given with it, else the account's. A paid account has none. */
+    public static function dueDateAfter(int $balance, ?string $requested, ?string $recorded): ?string
     {
-        if ($balance <= 0) return null;
-        $date = $requested ?? $recorded;
-        $start = FeeReminders::nextYearStart($db, $instituteId, $accountId);
-        if ($start === null) return $date;
-        if ($balance <= Money::parseCents(FeeReminders::laterYearFee($db, $instituteId, $accountId))) {
-            return $date === null || $date < $start ? $start : $date;
-        }
-        if ($requested === null && $recorded === $start) {
-            $moved = $db->prepare('SELECT previous_due_date, next_due_date FROM fee_due_updates WHERE institute_id = ? AND student_fee_account_id = ? ORDER BY id DESC LIMIT 1');
-            $moved->execute([$instituteId, $accountId]);
-            $last = $moved->fetch();
-            // Without an earlier date the fee is due from today.
-            if ($last && $last['next_due_date'] === $start) return $last['previous_due_date'] ?? DateValue::todayIst();
-        }
-        return $date;
+        return $balance <= 0 ? null : $requested ?? $recorded;
+    }
+
+    /** A part payment needs a new due date when the account has none or its date has passed. */
+    public static function needsNewDueDate(?string $recorded): bool
+    {
+        return $recorded === null || $recorded < DateValue::todayIst();
     }
 
     /** A back-dated payment cannot be earlier than the admission or the fee account opening, whichever is earlier. */
@@ -430,13 +417,13 @@ final class FeePosting
             $balanceQuery->execute([$instituteId, $accountId]);
             $balance = Money::parseSignedCents((string) $balanceQuery->fetchColumn());
             $oldDue = $accountRow['next_due_date'];
-            // A part payment keeps the current due date unless one is given. Moving an existing due date is the
-            // Principal's standalone due-date change (fees.sensitive), so a payment cannot be used to postpone it.
-            if ($balance > 0 && $oldDue !== null && $dueDate !== null && $dueDate !== $oldDue && !$canChangeDueDate) {
+            // The rest of the fee needs a due date. One that has not passed stays unless the Principal gives another
+            // (fees.sensitive), so a payment cannot be used to postpone it.
+            if ($balance > 0 && $oldDue !== null && $dueDate !== null && $dueDate !== $oldDue && !$canChangeDueDate && !self::needsNewDueDate($oldDue)) {
                 throw new FeePostingException('DUE_DATE_CHANGE_FORBIDDEN', 'Only the Principal can change the due date. Leave it as ' . DateValue::display($oldDue) . ' to record this payment.', 403);
             }
-            $nextDue = self::dueDateAfter($pdo, $instituteId, $accountId, $balance, $dueDate, $oldDue);
-            if ($balance > 0 && $nextDue === null) {
+            $nextDue = self::dueDateAfter($balance, $dueDate, $oldDue);
+            if ($balance > 0 && $dueDate === null && self::needsNewDueDate($oldDue)) {
                 throw new FeePostingException('NEXT_DUE_DATE_REQUIRED', 'Set the next due date for the remaining balance.', 422);
             }
             if ($oldDue !== $nextDue) {

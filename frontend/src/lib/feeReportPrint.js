@@ -29,7 +29,7 @@ const pairs = items => `<table class="keep">${items.reduce((lines, item, index) 
 /** The whole Fee Collection Report (every tab) as one A4 document. @param {object} d the fee-report response */
 export function feeReportHtml(d, institute, printedBy, loadedAt = now()) {
   const overall = d.overall || {}, aging = d.aging || {}, drawers = d.cash_drawers || {}
-  const months = d.monthly_collections || [], batches = (d.by_batch || []).map(row => ({ ...row, due_now: row.outstanding - row.later_year_fee })), heads = d.fee_heads || [], receipts = d.recent_receipts || []
+  const months = d.monthly_collections || [], batches = d.by_batch || [], heads = d.fee_heads || [], receipts = d.recent_receipts || []
   const requests = [
     { name: 'Waivers', ...d.waivers, done: d.waivers?.approved, amount: d.waivers?.approved_amount, note: 'approved' },
     { name: 'Refunds', ...d.refunds, done: d.refunds?.paid, amount: d.refunds?.paid_amount, note: 'paid' },
@@ -39,23 +39,22 @@ export function feeReportHtml(d, institute, printedBy, loadedAt = now()) {
   return page('Fee Report', `All trades, batches and trainees of the institute. Figures as of ${when(loadedAt)}`, institute, printedBy, `
   <h2>1. Summary</h2>${pairs([
     ['Fee accounts', count(overall.total_accounts)], ['Total outstanding', rupee(overall.total_outstanding)],
-    ['Fee due now', rupee(overall.total_outstanding - overall.later_year_fee)], ['Later course year, not due yet', rupee(overall.later_year_fee)],
     ['Open accounts', count(overall.open_accounts)], ['Credit owed to trainees', rupee(overall.total_credit)],
-    ['Closed accounts', count(overall.closed_accounts)], ['Trainees without a fee account', count(overall.pending_structure)]])}
+    ['Closed accounts', count(overall.closed_accounts)], ['Trainees whose fee is not assigned', count(overall.fee_not_assigned)]])}
   <h2>2. Collection by month (last 12 months; reversed payments not counted)</h2>${table(months, [
     ['Month', row => esc(formatDetail('month', row.month)), '', 'Total'], number('Payments', 'payment_count', months), money('Cash', 'cash_amount', months), money('UPI', 'upi_amount', months),
     money('Bank', 'bank_amount', months), money('Card', 'card_amount', months), money('Cheque', 'cheque_amount', months), money('Other', 'other_amount', months), money('Collected', 'collected_amount', months)],
   { empty: 'No payment in the last 12 months.', className: 'small' })}
   <h2>3. Outstanding by batch</h2>${table(batches, [
     ['Trade', row => `${esc(row.trade_name)} (${esc(row.dgt_trade_code)})`, '', 'Total'], plain('Shift', 'shift_name'), plain('Unit', 'unit_number'), plain('Batch', 'batch_code'),
-    number('Accounts', 'accounts', batches), number('Open', 'open_accounts', batches), money('Outstanding', 'outstanding', batches), money('Due now', 'due_now', batches), money('Credit', 'credit_balance', batches)], { empty: 'No fee account yet.', className: 'small' })}
+    number('Accounts', 'accounts', batches), number('Open', 'open_accounts', batches), money('Outstanding', 'outstanding', batches), money('Credit', 'credit_balance', batches)], { empty: 'No fee account yet.', className: 'small' })}
   <h2>4. Fee heads</h2>${table(heads, [
     ['Fee head', row => `${esc(row.head_name)} (${esc(row.head_code)})`, '', 'Total'], number('Charges', 'charge_count', heads), money('Charged', 'charged_total', heads), money('Paid', 'paid_total', heads),
     money('Waived', 'waived_total', heads), money('Adjusted', 'adjusted_total', heads), money('Outstanding', 'outstanding_total', heads)], { empty: 'No charge yet.' })}
   <p>Refunds are paid from an account's credit, not from a fee head, so this total can differ from the outstanding in the summary.</p>
   <h2>5. Open accounts by due date</h2>${pairs([
     ['Overdue', count(aging.overdue)], ['Due today', count(aging.due_today)], ['Due in the next 7 days', count(aging.due_this_week)],
-    ['Due in 8 to 30 days', count(aging.due_this_month)], ['Due later', count(aging.due_later)], ['No due date set', count(aging.no_due_date)], ['Owes only a later course year', count(aging.later_year_only)]])}
+    ['Due in 8 to 30 days', count(aging.due_this_month)], ['Due later', count(aging.due_later)], ['No due date set', count(aging.no_due_date)]])}
   <h2>6. Waivers, refunds, adjustments and reversals</h2>${table(requests, [plain('Type', 'name'), number('Requests', 'total'), number('Pending', 'pending'), number('Rejected', 'rejected'),
     ['Completed', row => `${esc(count(row.done))} ${esc(row.note)}`, 'n'], money('Amount', 'amount')])}
   <h2>7. Cash drawers</h2>${pairs([
@@ -76,7 +75,7 @@ export function feeStatementHtml(d, institute, printedBy) {
   const account = d.account, charges = d.charges || [], payments = d.payments || [], corrections = d.corrections || []
   const counted = payments.filter(row => row.status === 'POSTED')
   const amountOf = type => corrections.filter(row => row.entry_type === type).reduce((total, row) => total + paise(row.amount), 0)
-  const balance = paise(account.balance), later = paise(account.later_year_fee)
+  const balance = paise(account.balance)
   return page('Fee Statement', `Fee account: ${codeLabel(account.account_status)}`, institute, printedBy, `
   ${details([['Trainee', account.full_name], ['Application number', account.application_number], ['Trade', account.trade_name], ['Batch', account.batch_code],
     ['Mobile', account.mobile_number], ['Next due date', day(account.next_due_date) || 'Not set']])}
@@ -89,7 +88,7 @@ export function feeStatementHtml(d, institute, printedBy) {
     ['Reason', row => esc(row.reason)], money('Amount', 'amount')], { empty: 'None.' })}
   <h2>Balance</h2>${pairs([['Charges', rupee(sum(charges, 'amount'))], ['Payments (reversed not counted)', rupee(sum(counted, 'amount'))],
     ['Adjustments added', rupee(amountOf('DEBIT') / 100)], ['Adjustments reduced', rupee(amountOf('CREDIT') / 100)], ['Refunds paid', rupee(amountOf('REFUND') / 100)], ['Waivers', rupee(amountOf('WAIVER') / 100)]])}
-  <p class="amount">${balance < 0 ? 'Credit to return to the trainee' : later > 0 ? 'Fee due now' : 'Balance to pay'}: ${esc(rupee(Math.abs(balance - later) / 100))}${later > 0 ? `<small>Later course year, not due yet: ${esc(rupee(later / 100))}. Whole course balance: ${esc(rupee(balance / 100))}.</small>` : ''}</p>
+  <p class="amount">${balance < 0 ? 'Credit to return to the trainee' : 'Balance to pay'}: ${esc(rupee(Math.abs(balance) / 100))}</p>
   <div class="sign"><div>Issued by: ${esc(printedBy || '')}</div><div>Authorised signatory</div></div>`)
 }
 const CORRECTION = { WAIVER: 'Waiver', DEBIT: 'Adjustment: charge added', CREDIT: 'Adjustment: charge reduced', REFUND: 'Refund paid', REVERSAL: 'Payment reversed' }

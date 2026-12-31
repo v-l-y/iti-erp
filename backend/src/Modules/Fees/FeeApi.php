@@ -589,7 +589,7 @@ final class FeeApi extends ApiModule
 
     /**
      * Opens a fee account and posts the structure charges. Call inside the caller's transaction.
-     * Used by the manual "open account" route and by admission approval (automatic opening).
+     * Used when the Principal assigns the fee to a trainee.
      */
     public static function postFeeAccount(PDO $pdo, int $instituteId, int $enrollmentId, int $structureId, int $userId): int
     {
@@ -751,13 +751,13 @@ final class FeeApi extends ApiModule
             $pdo->commit();
         } catch (PDOException $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
-            if ((string) $error->getCode() === '23000') ApiResponse::error('FEE_ACCOUNT_EXISTS', 'A fee account already exists for this enrollment.', 409);
+            if ((string) $error->getCode() === '23000') ApiResponse::error('FEE_ACCOUNT_EXISTS', 'The fee is already assigned to this trainee.', 409);
             throw $error;
         } catch (Throwable $error) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        ApiResponse::json(['id' => $accountId, 'message' => 'Fee account opened' . ($ended ? ' (recovery for an ended enrollment).' : '.')], 201);
+        ApiResponse::json(['id' => $accountId, 'message' => 'Fee assigned' . ($ended ? ' (recovery for an ended enrollment).' : '.')], 201);
     }
 
     public function feePayment(array $session, int $instituteId, int $accountId): never

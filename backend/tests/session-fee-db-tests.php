@@ -88,38 +88,14 @@ $check($total === '61022.00' && array_column($lines, 0) === ['T-CAT - Year 1', '
     'A two-year trade is charged for both years, first year first', $total . ' ' . json_encode($lines));
 [$total] = $charged($year2025, 24);
 $check($total === '60156.00', 'A first-year head is charged once', $total);
-// A reminder asks for a course year's fee once that year's training starts.
-$laterYear = [];
-$reminded = static function (int $structureId, int $months, string $yearTwoStart, string $credit = '0.00', string $offYearTwo = '0.00') use ($db, $institute, $case, $batch, $user, &$laterYear): ?array {
-    $db->exec('SAVEPOINT remind');
-    $db->prepare('UPDATE cts_trades SET duration_months = ? WHERE id = ?')->execute([$months, $case['cts_trade_id']]);
-    $db->prepare("UPDATE batch_course_years SET planning_status = 'PLANNED', training_start_date = NULL, expected_end_date = NULL WHERE batch_id = ?")->execute([$batch]);
-    $db->prepare('UPDATE academic_intakes i JOIN batches b ON b.academic_intake_id = i.id
-        SET i.training_start_date = DATE_SUB(?, INTERVAL 1 YEAR), i.training_period_end_date = ? WHERE b.id = ?')->execute([$yearTwoStart, $yearTwoStart, $batch]);
-    $laterBefore = Money::parseCents(FeeReminders::laterYearFee($db, $institute));
-    $account = FeeApi::postFeeAccount($db, $institute, (int) $case['enrollment_id'], $structureId, $user);
-    if ($credit !== '0.00') $db->prepare("INSERT INTO student_fee_ledger_entries (institute_id, student_fee_account_id, entry_type, source_type, source_id, debit_amount, credit_amount, posted_at, posted_by)
-        VALUES (?, ?, 'PAYMENT', 'PAYMENT', 999999999, 0, ?, UTC_TIMESTAMP(), ?)")->execute([$institute, $account, $credit, $user]);
-    if ($offYearTwo !== '0.00') $db->prepare("INSERT INTO student_fee_charge_adjustments (institute_id, student_fee_account_id, student_fee_charge_id, adjustment_number, adjustment_type, amount, reason, status, requested_by, approved_by, approved_at)
-        SELECT institute_id, student_fee_account_id, id, 'T-ADJ', 'CREDIT', ?, 'x', 'APPROVED', ?, ?, UTC_TIMESTAMP() FROM student_fee_charges
-        WHERE student_fee_account_id = ? AND description = 'T-CAT - Year 2'")->execute([$offYearTwo, $user, $user, $account]);
-    $row = FeeReminders::owing($db, $institute, $account)[0] ?? null;
-    $laterYear[] = Money::formatCents(Money::parseCents(FeeReminders::laterYearFee($db, $institute)) - $laterBefore);
-    $db->exec('ROLLBACK TO SAVEPOINT remind');
-    return $row === null ? null : [$row['balance'], $row['total_balance']];
-};
 $day = static fn(int $offset): string => (new DateTimeImmutable("{$offset} days", new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
-foreach ([
-    ['The second year is not asked for before it starts', $reminded($second, 24, $day(1)), ['30511.00', '61022.00']],
-    ['It is asked for from the day it starts', $reminded($second, 24, $day(0)), ['61022.00', '61022.00']],
-    ['A part payment lowers what is due now', $reminded($second, 24, $day(1), '10000.00'), ['20511.00', '51022.00']],
-    ['With the first year paid there is no reminder yet', $reminded($second, 24, $day(1), '30511.00'), null],
-    ['A second-year fee paid and then taken off lowers what is due now', $reminded($second, 24, $day(1), '60196.00', '60196.00'), ['413.00', '826.00']],
-    ['A one-year trade is asked for in full', $reminded($second, 12, $day(1)), ['30511.00', '30511.00']],
-    ['An older whole-course fee is asked for in full', $reminded($old, 24, $day(1)), ['44413.00', '44413.00']],
-] as [$label, $got, $want]) $check($got === $want, $label, json_encode($got));
-$check($laterYear === ['30511.00', '0.00', '30511.00', '30511.00', '413.00', '0.00', '0.00'],
-    'The Fee Report counts the rest as the fee of a later course year', json_encode($laterYear));
+// The whole course's fee is due from the day it is assigned.
+$db->exec('SAVEPOINT remind');
+$db->prepare('UPDATE cts_trades SET duration_months = 24 WHERE id = ?')->execute([$case['cts_trade_id']]);
+$account = FeeApi::postFeeAccount($db, $institute, (int) $case['enrollment_id'], $second, $user);
+$balance = FeeReminders::owing($db, $institute, $account)[0]['balance'] ?? null;
+$check($balance === '61022.00', 'A reminder asks a two-year trainee for the fee of both years', (string) $balance);
+$db->exec('ROLLBACK TO SAVEPOINT remind');
 // A trainee who left does not owe the course years that had not started on that day (India time).
 $leaver = static function (int $structureId, string $yearTwoStart, ?string $leftAt, string $status = 'WITHDRAWN') use ($db, $institute, $case, $batch, $user): array {
     $db->exec('SAVEPOINT leaver');
@@ -184,21 +160,10 @@ foreach ([
     ['A request that still fits beside a waiting one is taken', $splitOf(1009800, 'TRAINING', 1, [['amount' => '20000.00', 'charge_scope' => 'TRAINING', 'course_year' => 1]]), ['T-CAT - Year 1' => 1009800]],
     ['A waiver above the fee it covers is refused', $splitOf(3009801, 'TRAINING', 1), 'WAIVER_VALIDATION_FAILED'],
 ] as [$label, $got, $want]) $check($got === $want, $label, json_encode($got));
-// Once the first year is paid, the due date moves to the day the second year starts.
-$db->prepare("UPDATE batch_course_years SET planning_status = 'PLANNED', training_start_date = NULL, expected_end_date = NULL WHERE batch_id = ?")->execute([$batch]);
-$db->prepare('UPDATE academic_intakes i JOIN batches b ON b.academic_intake_id = i.id
-    SET i.training_start_date = DATE_SUB(?, INTERVAL 1 YEAR), i.training_period_end_date = ? WHERE b.id = ?')->execute([$day(100), $day(100), $batch]);
-$dueAfter = static fn(int $balance, ?string $requested, ?string $recorded): ?string => FeePosting::dueDateAfter($db, $institute, $account, $balance, $requested, $recorded);
-$check($dueAfter(3051101, null, $day(-5)) === $day(-5), 'The due date stays while some of the first year is unpaid');
-$check($dueAfter(3051100, null, $day(-5)) === $day(100), 'With the first year paid the due date moves to the start of the second year');
-$check($dueAfter(3051100, $day(10), null) === $day(100) && $dueAfter(3051100, null, null) === $day(100), 'So does a date given with the payment, or none');
-$check($dueAfter(3051100, null, $day(130)) === $day(130) && $dueAfter(0, null, $day(130)) === null, 'A later date stays, and a paid account has none');
-$moved = static fn(?string $from) => $db->prepare("INSERT INTO fee_due_updates (institute_id, student_fee_account_id, previous_due_date, next_due_date, change_source, updated_by) VALUES (?, ?, ?, ?, 'PAYMENT', ?)")
-    ->execute([$institute, $account, $from, $day(100), $user]);
-$moved($day(-5));
-$check($dueAfter(6102200, null, $day(100)) === $day(-5), 'A reversal that makes the first year due again brings the old date back');
-$moved(null);
-$check($dueAfter(6102200, null, $day(100)) === $day(0), 'Without an old date it is due from today');
+// The rest after a part payment needs a due date that has not passed; a paid account has none.
+$check(FeePosting::dueDateAfter(100, null, $day(5)) === $day(5) && FeePosting::dueDateAfter(100, $day(9), $day(-5)) === $day(9), 'The date given with a payment counts, else the recorded one');
+$check(FeePosting::dueDateAfter(0, $day(9), $day(5)) === null, 'A paid account has no due date');
+$check(FeePosting::needsNewDueDate(null) && FeePosting::needsNewDueDate($day(-1)) && !FeePosting::needsNewDueDate($day(0)), 'A new date is needed when there is none or it has passed');
 $percent = static fn(string $value, string $scope, ?int $year): int => FeePosting::percentAmount($db, $institute, $account, ['percent' => $value, 'charge_scope' => $scope, 'course_year' => $year]);
 $check($percent('10.00', 'TRAINING', 1) === 301000 && $percent('100.00', 'ALL', null) === 6102200, 'A percent is of the fee it covers, to the nearest rupee');
 $db->rollBack();

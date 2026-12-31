@@ -223,10 +223,10 @@ async function save(keepAs) {
             <Column header="Fees">
               <template #body="{ data }">
                 <span v-if="data.error" class="text-red-700">{{ data.error }}</span>
-                <span v-else-if="isNew">After the Principal approves</span>
+                <span v-else-if="isNew">Assigned after the Principal approves</span>
                 <span v-else-if="!data.good">—</span>
-                <span v-else-if="data.without_fee_structure">No fee structure for this trade and session ({{ data.without_fee_structure }} trainee(s)). They are saved; open their fee accounts after adding it in Fees.</span>
-                <span v-else>Fee accounts open on saving</span>
+                <span v-else-if="data.without_fee_structure">No fee structure for this trade and session ({{ data.without_fee_structure }} trainee(s)). They are saved; add it in Fees, then assign their fees.</span>
+                <span v-else>Assign their fees after saving</span>
               </template>
             </Column>
           </DataTable>

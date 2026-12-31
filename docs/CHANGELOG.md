@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Fee assigned by hand, whole course at once
+
+- **Owner's decision:** approving an admission, or saving old admissions from a file, no longer assigns the fee. The enrollment register shows "Fee not assigned" and the Principal uses "Assign fee" there or in Fees.
+- The whole course's fee is due at once for a one-year and a two-year course. "Later course year, not due yet" is gone from the Overview, Fee Report, reminders, fee statement and trainee portal, and a payment no longer moves the due date to the start of the second year. The lines per year stay, because waivers by year and "Remove next year fee" for a trainee who left use them.
+- A part payment needs a next due date when none is recorded or the recorded one has passed; the fee clerk may then enter it. A date still to come is the Principal's to change. A fee paid in full has no due date.
+
 ## 31 December 2026 — Payment dates from the printed receipt book
 
 - `php backend/bin/receipt-dates.php --database=<name> --institute=<MIS code> --file=<csv>` moves payments to the dates of the institute's printed receipt book (owner); `--apply` saves it. The payment, its ledger entry and its receipt move together; numbers, amounts, balances and due dates stay, and each change is in the audit report.

@@ -135,13 +135,6 @@ final class OldAdmissionImportApi extends ApiModule
                 )->execute([$instituteId, $admissionId, self::REFERENCE, $row['prn'], $actorId]);
                 $this->audit($actorId, null, $instituteId, 'ADMISSION_PORTAL_SIDH_VERIFIED', 'SUCCESS', 'admission', $admissionId);
             }
-            // Without a fee structure on that date the account is opened later from Fees, as after an ordinary approval.
-            $structureId = FeeApi::structureForBatch($pdo, $instituteId, $batchId, $row['admitted_on']);
-            if ($structureId === null) {
-                $this->audit($actorId, null, $instituteId, 'FEE_ACCOUNT_PENDING_STRUCTURE', 'SUCCESS', 'enrollment', $enrollmentId);
-            } else {
-                FeeApi::postFeeAccount($pdo, $instituteId, $enrollmentId, $structureId, $actorId);
-            }
             $this->audit($actorId, null, $instituteId, 'ADMISSION_APPROVED', 'SUCCESS', 'admission', $admissionId);
         } catch (PDOException $error) {
             if ((string) $error->getCode() === '23000') {

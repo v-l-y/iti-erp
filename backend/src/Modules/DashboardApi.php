@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../Core/bootstrap.php';
-require_once __DIR__ . '/Fees/FeeReminders.php';
 
 final class DashboardApi extends ApiModule
 {
@@ -139,8 +138,6 @@ final class DashboardApi extends ApiModule
             $fees = array_merge($feeAccounts, $ledgerSummary->fetch(PDO::FETCH_ASSOC) ?: [
                 'total_outstanding' => 0, 'total_debit_balance' => 0, 'total_credit_balance' => 0
             ]);
-
-            $fees['later_year_fee'] = FeeReminders::laterYearFee($pdo, $instituteId);
 
             // --- Fee Collections (last 30 days) ---
             $collections = $pdo->prepare(

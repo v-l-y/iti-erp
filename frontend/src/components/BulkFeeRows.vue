@@ -37,6 +37,8 @@ const sending = ref(false)
 const checking = ref(false)
 
 const indiaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+// A part payment needs a new due date when the account has none or its date has passed.
+const dueDateOpen = account => !account.next_due_date || account.next_due_date < indiaToday()
 const cents = value => Math.round(Number(value || 0) * 100)
 // Requests already waiting use up their part of the balance (waiver) or of the credit (refund).
 const waiting = account => props.kind === 'payment' ? 0 : cents(props.kind === 'refund' ? account?.pending_refund : account?.pending_waiver)
@@ -50,7 +52,7 @@ const enteredCents = row => byAmount(row) ? cents(row.amount) : 0
 const usedBefore = (row, index) => rows.value.slice(0, index).filter(other => other.account?.id === row.account?.id).reduce((sum, other) => sum + enteredCents(other), 0)
 const needsReference = row => props.kind === 'payment' && ['UPI', 'BANK_TRANSFER', 'CARD', 'CHEQUE'].includes(row.method)
 const left = (row, index) => available(row.account) - usedBefore(row, index) - enteredCents(row)
-const needsDue = (row, index) => props.kind === 'payment' && Boolean(row.account) && cents(row.amount) > 0 && left(row, index) > cents(row.account.later_year_fee) && !row.account.next_due_date
+const needsDue = (row, index) => props.kind === 'payment' && Boolean(row.account) && cents(row.amount) > 0 && left(row, index) > 0 && dueDateOpen(row.account)
   && !rows.value.slice(0, index).some(other => other.account?.id === row.account.id && other.due)
 
 function problems(row, index) {
@@ -77,18 +79,9 @@ const total = computed(() => rows.value.reduce((sum, row) => sum + cents(rowRupe
 const notCounted = computed(() => rows.value.some(row => !byAmount(row)) ? ' · percent and concession are worked out in the next step' : '')
 const countText = computed(() => `${rows.value.length} ${config.value.noun}${rows.value.length === 1 ? '' : 's'}`)
 
-// Only the Principal moves a due date that is already recorded.
-const dueFixed = row => Boolean(row.account?.next_due_date) && !can('fees.sensitive')
-// The fee of a course year that has not started needs no due date from staff: the server sets the start of that year.
-async function accountChosen(row) {
-  const account = row.account
-  row.due = ''
-  if (props.kind !== 'payment' || !account) return
-  try {
-    const detail = await apiGet(`/api/institutes/${session.activeInstitute.id}/fee-accounts/${account.id}`)
-    if (row.account?.id === account.id) row.account = { ...row.account, later_year_fee: detail.data?.account?.later_year_fee }
-  } catch { /* Without it the form asks for a date, and the server still decides. */ }
-}
+// Only the Principal moves a recorded due date that has not passed.
+const dueFixed = row => Boolean(row.account) && !dueDateOpen(row.account) && !can('fees.sensitive')
+function accountChosen(row) { row.due = '' }
 
 const concessions = ref([])
 const concessionsError = ref('')
@@ -260,7 +253,7 @@ const fieldError = (index, name) => showMissing.value ? rowProblems.value[index]
               <InputText v-if="dueFixed(row)" :id="`bulk-due-${row.key}`" :model-value="formatIst(row.account.next_due_date)" readonly variant="filled" />
               <DateField v-else v-model="row.due" :input-id="`bulk-due-${row.key}`" :invalid="Boolean(fieldError(index, 'due'))" />
               <small v-if="fieldError(index, 'due')" class="text-red-700">{{ fieldError(index, 'due') }}</small>
-              <small v-else class="text-color-secondary">{{ dueFixed(row) ? 'Only the Principal can change it.' : 'Only when some balance remains. Empty keeps the recorded date.' }}</small>
+              <small v-else class="text-color-secondary">{{ dueFixed(row) ? 'Only the Principal can change it.' : 'Only when some balance remains. Empty keeps a recorded date that has not passed.' }}</small>
             </div>
             <div v-if="row.due" class="col-12 md:col-6 xl:col-3 flex flex-column gap-2">
               <label :for="`bulk-due-reason-${row.key}`">Reason for the due date</label>

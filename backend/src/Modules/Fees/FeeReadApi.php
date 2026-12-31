@@ -2,7 +2,6 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/FeeApi.php';
-require_once __DIR__ . '/FeeReminders.php';
 require_once __DIR__ . '/LeaverFee.php';
 
 final class FeeReadApi extends ApiModule
@@ -65,7 +64,6 @@ final class FeeReadApi extends ApiModule
         $account->execute([$instituteId,$accountId]);
         $row=$account->fetch();
         if(!$row)ApiResponse::error('FEE_ACCOUNT_NOT_FOUND','Fee account was not found.',404);
-        $row['later_year_fee']=FeeReminders::laterYearFee($pdo,$instituteId,$accountId);
 
         $queries=[
             'charges'=>['SELECT c.id,c.fee_head_id,COALESCE(c.description,h.head_name) AS head_name,c.amount,c.charged_at,
@@ -420,10 +418,8 @@ final class FeeReadApi extends ApiModule
         );
         $summary->execute([$instituteId, $instituteId]);
         $overall = $summary->fetch(PDO::FETCH_ASSOC);
-        $overall['later_year_fee'] = FeeReminders::laterYearFee($pdo, $instituteId);
 
-        // An active enrollment with no fee account has no effective fee structure yet. These trainees are
-        // shown as "Pending Structure" even though no empty account row exists to count.
+        // Trainees whose fee is not assigned yet.
         $pending = $pdo->prepare(
             "SELECT COUNT(*) FROM enrollments e
              WHERE e.institute_id = ? AND e.status IN ('PROVISIONAL','ACTIVE')
@@ -431,7 +427,7 @@ final class FeeReadApi extends ApiModule
                                WHERE a.institute_id = e.institute_id AND a.enrollment_id = e.id)"
         );
         $pending->execute([$instituteId]);
-        $overall['pending_structure'] = (int) $pending->fetchColumn();
+        $overall['fee_not_assigned'] = (int) $pending->fetchColumn();
 
         // --- Collections by Month (this month and the 11 before it) ---
         // payment_date is stored in UTC, 5:30 behind India: both the month and the window are India dates.
@@ -461,7 +457,6 @@ final class FeeReadApi extends ApiModule
                     COUNT(DISTINCT a.id) AS accounts,
                     SUM(CASE WHEN a.account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
                     COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS outstanding,
-                    COALESCE(SUM(LEAST(later.amount, GREATEST(l.balance, 0))), 0) AS later_year_fee,
                     COALESCE(SUM(GREATEST(-l.balance, 0)), 0) AS credit_balance
              FROM student_fee_accounts a
              JOIN enrollments e ON e.id = a.enrollment_id AND e.institute_id = a.institute_id
@@ -477,35 +472,31 @@ final class FeeReadApi extends ApiModule
                 WHERE institute_id = ?
                 GROUP BY student_fee_account_id
              ) l ON l.student_fee_account_id = a.id
-             LEFT JOIN (" . FeeReminders::notStartedSql() . ") later ON later.student_fee_account_id = a.id
              WHERE a.institute_id = ?
              GROUP BY b.id, b.batch_code, t.trade_name, t.dgt_trade_code, s.shift_name, u.unit_number, s.shift_number
              ORDER BY t.trade_name, u.unit_number, s.shift_number, b.batch_code"
         );
         $today = DateValue::todayIst();
-        $byBatch->execute([$instituteId, $instituteId, $today, $instituteId]);
+        $byBatch->execute([$instituteId, $instituteId]);
         $batchData = $byBatch->fetchAll();
 
         // --- Aging Analysis (buckets by next_due_date) ---
-        // An account that owes only a course year that has not started is not late: its fee is not asked for yet.
         $aging = $pdo->prepare(
             "SELECT
-                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date IS NULL THEN 1 ELSE 0 END) AS no_due_date,
-                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date < ? THEN 1 ELSE 0 END) AS overdue,
-                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date = ? THEN 1 ELSE 0 END) AS due_today,
-                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date > ? AND x.next_due_date <= DATE_ADD(?, INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS due_this_week,
-                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date > DATE_ADD(?, INTERVAL 7 DAY) AND x.next_due_date <= DATE_ADD(?, INTERVAL 30 DAY) THEN 1 ELSE 0 END) AS due_this_month,
-                SUM(CASE WHEN x.due_now > 0 AND x.next_due_date > DATE_ADD(?, INTERVAL 30 DAY) THEN 1 ELSE 0 END) AS due_later,
-                SUM(CASE WHEN x.due_now <= 0 AND x.balance > 0 THEN 1 ELSE 0 END) AS later_year_only
+                SUM(CASE WHEN x.balance > 0 AND x.next_due_date IS NULL THEN 1 ELSE 0 END) AS no_due_date,
+                SUM(CASE WHEN x.balance > 0 AND x.next_due_date < ? THEN 1 ELSE 0 END) AS overdue,
+                SUM(CASE WHEN x.balance > 0 AND x.next_due_date = ? THEN 1 ELSE 0 END) AS due_today,
+                SUM(CASE WHEN x.balance > 0 AND x.next_due_date > ? AND x.next_due_date <= DATE_ADD(?, INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS due_this_week,
+                SUM(CASE WHEN x.balance > 0 AND x.next_due_date > DATE_ADD(?, INTERVAL 7 DAY) AND x.next_due_date <= DATE_ADD(?, INTERVAL 30 DAY) THEN 1 ELSE 0 END) AS due_this_month,
+                SUM(CASE WHEN x.balance > 0 AND x.next_due_date > DATE_ADD(?, INTERVAL 30 DAY) THEN 1 ELSE 0 END) AS due_later
              FROM (
-                SELECT a.next_due_date, COALESCE(l.balance, 0) AS balance, COALESCE(l.balance, 0) - COALESCE(later.amount, 0) AS due_now
+                SELECT a.next_due_date, COALESCE(l.balance, 0) AS balance
                 FROM student_fee_accounts a
                 LEFT JOIN (SELECT student_fee_account_id, SUM(debit_amount - credit_amount) AS balance FROM student_fee_ledger_entries WHERE institute_id = ? GROUP BY student_fee_account_id) l ON l.student_fee_account_id = a.id
-                LEFT JOIN (" . FeeReminders::notStartedSql() . ") later ON later.student_fee_account_id = a.id
                 WHERE a.institute_id = ? AND a.account_status = 'OPEN'
              ) x"
         );
-        $aging->execute([$today, $today, $today, $today, $today, $today, $today, $instituteId, $instituteId, $today, $instituteId]);
+        $aging->execute([$today, $today, $today, $today, $today, $today, $today, $instituteId, $instituteId]);
         $agingData = $aging->fetch(PDO::FETCH_ASSOC);
 
         // --- Waivers Summary ---

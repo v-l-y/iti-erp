@@ -66,10 +66,8 @@ const metrics = computed(() => data.value ? [
   { label: 'Total Fee Accounts', value: formatNumber(data.value.overall?.total_accounts), icon: 'pi pi-wallet', color: 'var(--p-primary-color)' },
   { label: 'Open Accounts', value: formatNumber(data.value.overall?.open_accounts), icon: 'pi pi-lock-open', color: 'var(--p-green-500)' },
   { label: 'Closed Accounts', value: formatNumber(data.value.overall?.closed_accounts), icon: 'pi pi-lock', color: 'var(--p-surface-400)' },
-  { label: 'Trainees Without Fee Account', value: formatNumber(data.value.overall?.pending_structure), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
+  { label: 'Fee Not Assigned', value: formatNumber(data.value.overall?.fee_not_assigned), icon: 'pi pi-clock', color: 'var(--p-orange-500)' },
   { label: 'Total Outstanding', value: wholeRupees(data.value.overall?.total_outstanding), icon: 'pi pi-money-bill', color: 'var(--p-red-500)' },
-  { label: 'Fee Due Now', value: wholeRupees(data.value.overall?.total_outstanding - data.value.overall?.later_year_fee), icon: 'pi pi-calendar', color: 'var(--p-red-500)' },
-  { label: 'Later Course Year, Not Due Yet', value: wholeRupees(data.value.overall?.later_year_fee), icon: 'pi pi-clock', color: 'var(--p-surface-400)' },
   { label: 'Credit Owed to Trainees', value: wholeRupees(data.value.overall?.total_credit), icon: 'pi pi-arrow-down', color: 'var(--p-green-500)' },
 ] : [])
 </script>
@@ -251,9 +249,6 @@ const metrics = computed(() => data.value ? [
                 <span :class="Number(data.outstanding) > 0 ? 'text-red-700 font-semibold' : ''">{{ rupee(data.outstanding) }}</span>
               </template>
             </Column>
-            <Column header="Due Now">
-              <template #body="{ data }">{{ rupee(data.outstanding - data.later_year_fee) }}</template>
-            </Column>
             <Column field="credit_balance" header="Credit Owed" :sortable="true">
               <template #body="{ data }">{{ rupee(data.credit_balance) }}</template>
             </Column>
@@ -300,12 +295,6 @@ const metrics = computed(() => data.value ? [
               <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 border-green-500">
                 <i class="pi pi-check-circle text-3xl text-green-700" aria-hidden="true"></i>
                 <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.due_later) }}</span><span class="text-color-secondary text-sm">Due Later</span></div>
-              </div>
-            </div>
-            <div v-if="Number(data.aging?.later_year_only) > 0" class="col-12 sm:col-6 xl:col-4">
-              <div class="flex align-items-center gap-3 p-3 surface-50 border-round border-top-3 surface-border">
-                <i class="pi pi-clock text-3xl text-color-secondary" aria-hidden="true"></i>
-                <div class="flex flex-column"><span class="text-2xl font-bold">{{ formatNumber(data.aging.later_year_only) }}</span><span class="text-color-secondary text-sm">Owes Only a Later Course Year</span></div>
               </div>
             </div>
           </div>

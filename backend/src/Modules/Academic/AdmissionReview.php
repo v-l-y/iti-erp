@@ -236,17 +236,8 @@ final class AdmissionReview extends ApiModule
                 );
                 $enrollment->execute([$instituteId, $admissionId, $admission['student_id'], $session['user_id']]);
                 $enrollmentId = (int) $pdo->lastInsertId();
-                // Fees step: open the trainee's fee account from the structure of its trade and session.
-                // Without an active structure the account can still be opened later from Fees.
-                $structureId = FeeApi::structureForEnrollment($pdo, $instituteId, $enrollmentId);
-                $feeAccount = $structureId === null
-                    ? ['status' => 'PENDING_STRUCTURE', 'enrollment_id' => $enrollmentId,
-                       'message' => 'Fee account pending: no activated fee structure for this trade and session. Add it in Fees, then open the account.']
-                    : ['status' => 'OPENED', 'enrollment_id' => $enrollmentId,
-                       'id' => FeeApi::postFeeAccount($pdo, $instituteId, $enrollmentId, $structureId, (int) $session['user_id'])];
-                if ($structureId === null) {
-                    $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_ACCOUNT_PENDING_STRUCTURE', 'SUCCESS', 'enrollment', $enrollmentId);
-                }
+                // The fee is assigned by hand afterwards (owner decision, 31 December 2026).
+                $feeAccount = ['status' => 'NOT_ASSIGNED', 'enrollment_id' => $enrollmentId];
             } else {
                 $verificationStatus = $decision === 'REJECTED' ? 'INELIGIBLE' : $admission['verification_status'];
                 $update = $pdo->prepare(
@@ -279,11 +270,7 @@ final class AdmissionReview extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        $message = match ($feeAccount['status'] ?? null) {
-            'OPENED' => 'Admission approved. Provisional enrollment created and fee account opened. SIDH verification and PRN are still required to confirm enrollment.',
-            'PENDING_STRUCTURE' => 'Admission approved. Provisional enrollment created. Fee account pending: fee structure required for this trade and session. SIDH verification and PRN are still required.',
-            default => null,
-        };
+        $message = 'Admission approved. Provisional enrollment created. Now assign the fee to the trainee. SIDH verification and PRN are still required to confirm enrollment.';
         ApiResponse::json(['ok' => true, 'admission_status' => $decision]
             + ($feeAccount === null ? [] : ['fee_account' => $feeAccount, 'message' => $message]));
     }

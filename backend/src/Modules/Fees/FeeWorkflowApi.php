@@ -177,7 +177,7 @@ final class FeeWorkflowApi extends ApiModule
             if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error('DUE_DATE_CHANGE_FORBIDDEN', 'Only the Principal can change the due date. Leave it as ' . DateValue::display($account['next_due_date']) . '.', 403);
         }
-        $nextDue = FeePosting::dueDateAfter($this->db, $instituteId, $accountId, $net, $requestedDueDate, $account['next_due_date']);
+        $nextDue = FeePosting::dueDateAfter($net, $requestedDueDate, $account['next_due_date']);
         if ($net > 0 && $nextDue === null) {
             if ($this->db->inTransaction()) $this->db->rollBack();
             ApiResponse::error('NEXT_DUE_DATE_REQUIRED', 'Set a next due date for the outstanding balance.', 422);

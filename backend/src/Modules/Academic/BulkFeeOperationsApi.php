@@ -309,10 +309,9 @@ final class BulkFeeOperationsApi extends ApiModule
                     if ($due !== '' && !DateValue::isValid($due)) {
                         $found[] = 'the next due date is not valid';
                     } elseif ($used[$accountId] < $limit) {
-                        // Once only the fee of a later course year is left, FeePosting sets the start of that year by itself.
-                        if ($due === '' && $recorded === null
-                            && $limit - $used[$accountId] > (int) Money::parseCents(FeeReminders::laterYearFee($this->db, $instituteId, $accountId))) $found[] = 'enter the next due date for the remaining balance';
-                        if ($due !== '' && $recorded !== null && $due !== $recorded && !$canChangeDueDate) $found[] = "only the Principal can change the due date; leave it empty to keep " . DateValue::display($recorded);
+                        $needsNew = FeePosting::needsNewDueDate($recorded);
+                        if ($due === '' && $needsNew) $found[] = 'enter the next due date for the remaining balance';
+                        if ($due !== '' && !$needsNew && $due !== $recorded && !$canChangeDueDate) $found[] = "only the Principal can change the due date; leave it empty to keep " . DateValue::display($recorded);
                         try {
                             FeePosting::assertDueDateAllowed($this->db, $instituteId, $accountId, $due === '' ? null : $due, $recorded);
                         } catch (FeePostingException $error) {
