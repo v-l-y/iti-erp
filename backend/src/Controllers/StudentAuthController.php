@@ -7,10 +7,6 @@ final class StudentAuthController
     {
         $studentAuth = new StudentAuthApi(Database::connection(), $request);
 
-        if ($request->method === 'POST' && $request->path === '/api/student/login') {
-            $studentAuth->login();
-        }
-
         if ($request->method === 'GET' && $request->path === '/api/student/profile') {
             $session = $request->session;
             if ($session === null) {

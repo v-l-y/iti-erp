@@ -67,6 +67,11 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SELF_REVOCATION_DENIED` | User cannot revoke their own access in this way |
 | `MIS_CODE_EXISTS` | ITI MIS code is already used |
 | `MIS_CODE_READ_ONLY` | ITI MIS code cannot be changed after setup |
+| `TOO_MANY_REQUESTS` | Too many sign-in, reset or activation attempts; try again shortly |
+| `MOBILE_LINKED_TO_MULTIPLE_ACCOUNTS` | The mobile number belongs to more than one account; sign in with email or username |
+| `EMAIL_NOT_SENT` | Email sending is not set up on the server, so nothing was created or sent |
+| `TRAINEE_EMAIL_REQUIRED` | The trainee needs a valid registered email before a login or activation link |
+| `STUDENT_ROLE_REQUIRED` | Only a trainee account can use the student portal |
 
 ## Core masters
 
@@ -77,7 +82,6 @@ Use a stable code in the client, not the message text. Messages may change.
 | `AFFILIATION_REQUIRED` | Trade unit must be `AFFILIATED` with an order number |
 | `AFFILIATION_UNCHANGED` | Affiliation change has the same status and order number |
 | `ITSU_EXISTS` | Active ITSU mapping already exists |
-| `ITSU_NOT_FOUND` | ITSU mapping not found |
 | `ITSU_NOT_ELIGIBLE` | Trade unit, shift or status is not eligible for ITSU creation |
 
 ## Academic structure
@@ -115,10 +119,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ADMISSION_BATCH_IMMUTABLE` | Original batch/intake cannot be changed |
 | `INVALID_ADMISSION_DATE` | Date is future, before a known opening, or after the closing date |
 | `INVALID_ADMISSION_TRANSITION` | Admission status transition is not allowed |
-| `CSV_COLUMNS_INVALID` | Admission CSV: a required column is missing, a column is unknown or repeated, or a row has more values than the header |
-| `APPLICATION_INCOMPLETE` | No longer returned: optional details and signatures are not an approval gate (17 December 2026) |
 | `SEAT_CAPACITY_REACHED` | All seats for the batch are occupied; trainees who left after the closing date still count |
-| `APPROVED_ELIGIBILITY_LOCKED` | No longer returned (17 December 2026): an approved qualification can be corrected through Edit while the admission is editable; the trade-entry checks run again |
 | `ADMISSION_DATE_FEE_STRUCTURE_MISMATCH` | The new admission date falls under another fee structure than the opened fee account |
 | `ENROLLMENT_ENDED` | The enrollment is withdrawn or cancelled; no edit or DET / SIDH stage |
 | `TRADE_ENTRY_RULES_MISSING` | Trade entry rules are not recorded |
@@ -140,7 +141,6 @@ Use a stable code in the client, not the message text. Messages may change.
 | `DUPLICATE_QUALIFICATION` | Same qualification level recorded twice |
 | `QUALIFICATION_ABOVE_HIGHEST` | Qualification record is above the declared highest level |
 | `HIGHEST_QUALIFICATION_MISMATCH` | The supplied highest qualification is not the highest qualification on the recorded cards (it may be omitted and derived, and may be higher only when a card is Other) |
-| `HIGHEST_QUALIFICATION_NOT_RECORDED` | No longer returned: the highest qualification is optional (12 December 2026) |
 | `SUBJECT_MARKS_REQUIRED` | The trade needs Science and Mathematics and a 10th record with marks lacks those two marks |
 | `RESULT_AWAITED` | Approval or DET / SIDH upload tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
@@ -167,6 +167,8 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ENROLLMENT_ALREADY_ENDED` | Only a provisional or active enrollment can be completed, withdrawn or cancelled |
 | `ENROLLMENT_NOT_CONFIRMED` | A provisional enrollment cannot be completed until SIDH verification and the official PRN confirm it |
 | `ENROLLMENT_TRANSITION_CONFLICT` | Enrollment changed before the status save |
+| `ITICAT_ROLL_IN_USE` | The ITICAT roll number is on another admission of this institute |
+| `IMPORT_FAILED` | An admission file could not be checked or saved because of a server error; nothing was saved |
 
 ## Examination and certificate
 
@@ -183,7 +185,6 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SUBJECT_PASS_MARK_MISMATCH` | Marks disagree with 60% practical/formative or 33% other |
 | `CTS_SUBJECTS_REQUIRED` | A main attempt is missing required CTS subjects |
 | `DUPLICATE_SUBJECT_RESULT` | Subject recorded twice in one attempt |
-| `SUBJECT_RESULT_REQUIRED` | At least one subject result is required |
 | `ATTENDANCE_REQUIRED` | Attendance percentage is required for a main attempt |
 | `ATTENDANCE_BELOW_80` | Attendance is below 80% without Principal relaxation |
 | `RELAXATION_PRINCIPAL_ONLY` | Only the Principal can record an attendance relaxation |
@@ -202,6 +203,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `CERTIFICATE_NUMBER_IN_USE` | NTC number already recorded for another trainee |
 | `CERTIFICATE_UNCHANGED` | A correction must change the issued number, date or remarks |
 | `ENROLLMENT_NOT_COMPLETED` | Enrollment must be completed before certificate issue |
+| `CERTIFICATE_NOT_FOUND` | No issued certificate exists for this enrollment |
 
 ## Fee management
 
@@ -214,7 +216,6 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FEE_STRUCTURE_EMPTY` | Fee structure has no items |
 | `FEE_STRUCTURE_NOT_APPLICABLE` | Structure is not for this institute/trade or not in force on the admission date |
 | `FEE_STRUCTURE_HEAD_INACTIVE` | Draft uses an inactive fee head; replace it before activating |
-| `FEE_STRUCTURE_TRADE_IMMUTABLE` | The CTS trade of a saved draft cannot be changed; delete it and create a new draft |
 | `FEE_STRUCTURE_IN_USE` | A fee account uses this structure, so it cannot be withdrawn or deleted |
 | `INVALID_FEE_STRUCTURE_STATE` | Structure state is not valid for the action |
 | `FEE_ACCOUNT_EXISTS` | Fee account already exists for the enrollment |
@@ -247,7 +248,6 @@ Use a stable code in the client, not the message text. Messages may change.
 | `ADJUSTMENT_CONFLICT` | Adjustment changed before the operation |
 | `ADJUSTMENT_EXCEEDS_BALANCE` | Adjustment exceeds the eligible charge balance |
 | `ADJUSTMENT_NOT_PENDING` | Adjustment is not pending |
-| `WAIVER_CONFLICT` | Waiver changed before the operation |
 | `WAIVER_NOT_PENDING` | Waiver is not pending |
 | `TRAINEE_NOT_LEFT` | The next year's fee is removed only for a withdrawn or cancelled enrollment |
 | `NO_FEE_TO_REMOVE` | The account has no fee of a course year that had not started |
@@ -259,13 +259,11 @@ Use a stable code in the client, not the message text. Messages may change.
 | `CONCESSION_NOT_FOR_TRAINEE` | By the admission record, the trainee is not in the concession's group |
 | `CONCESSION_ALREADY_GIVEN` | The trainee already has a pending or approved waiver by this concession |
 | `WAIVER_VALIDATION_FAILED` | Waiver amount/allocation is invalid |
-| `REFUND_CONFLICT` | Refund changed before the operation |
 | `REFUND_CREDIT_EXCEEDED` | Refund exceeds verified refundable credit |
 | `REFUND_CREDIT_CHANGED` | Refundable credit changed before payout |
 | `REFUND_REFERENCE_REQUIRED` | A UPI or bank refund is paid only with its transaction number |
 | `REFUND_STATE_INVALID` | Refund state is not valid for the action |
 | `REFUND_NOT_CANCELLABLE` | Refund is not pending or approved, so it cannot be cancelled |
-| `REVERSAL_CONFLICT` | Reversal changed before the operation |
 | `REVERSAL_STATE_INVALID` | Reversal state is not valid for the action |
 | `REVERSAL_NOT_CANCELLABLE` | Reversal is not pending or approved, so it cannot be cancelled |
 | `REVERSAL_ALREADY_REQUESTED` | A pending or approved reversal already exists for this payment |
@@ -285,6 +283,16 @@ Use a stable code in the client, not the message text. Messages may change.
 | `DRAWER_NOT_OPEN` | Collector has no open drawer |
 | `DRAWER_NOT_YOURS` | Closing another collector's drawer needs fee approval |
 | `DRAWER_REASON_REQUIRED` | A closing difference, or closing another collector's drawer, needs a note |
+| `FEE_HEAD_GLOBAL` | A head of the DGT global fee cannot be changed by an institute |
+| `FEE_HEAD_IN_USE` | A session fee structure uses the head, so how it is charged cannot change |
+| `FEE_STRUCTURE_SCOPE_IMMUTABLE` | The trade and session of a saved draft cannot be changed; delete it and create a new draft |
+| `GLOBAL_FEE_CHANGED` | The DGT fee changed after the draft was saved; save the draft again before activating it |
+| `TRADE_NOT_IN_INSTITUTE` | A fee structure needs an affiliated trade of this institute |
+| `WHOLE_COURSE_FEE_RETIRED` | An old draft without a session cannot be activated; delete it and make a new one |
+| `REFUND_NOT_ALLOCATABLE` | The refund cannot be spread because the account has no charges |
+| `BULK_ROWS_INVALID` | One or more rows of a bulk fee request are wrong; nothing was saved |
+| `OPERATION_NOT_FOUND` | The bulk operation does not exist in this institute |
+| `INVALID_OPERATION_STATE` | The bulk operation is running, finished or cancelled, so the action cannot apply |
 
 ## Notes
 

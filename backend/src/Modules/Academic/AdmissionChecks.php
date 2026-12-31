@@ -17,7 +17,7 @@ final class AdmissionChecks
     {
         $lock = $this->db->prepare('SELECT g.id FROM itsu_register g JOIN batches b ON b.itsu_register_id=g.id AND b.institute_id=g.institute_id WHERE b.id=? AND b.institute_id=? FOR UPDATE');
         $lock->execute([$batchId,$instituteId]);
-        $itsuId = $lock->fetchColumn();
+        $lock->fetchColumn();
         $query = $this->db->prepare("SELECT other.id FROM batches candidate
             JOIN academic_intakes ci ON ci.id=candidate.academic_intake_id
             JOIN batch_course_years cp ON cp.batch_id=candidate.id AND cp.institute_id=candidate.institute_id

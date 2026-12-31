@@ -127,7 +127,6 @@ final class OldAdmissionImportApi extends ApiModule
                 'INSERT INTO enrollments (institute_id, admission_id, student_id, status, enrolled_at, confirmed_at, confirmed_by, created_by)
                  VALUES (?, ?, ?, ?, UTC_TIMESTAMP(), ' . ($verified ? 'UTC_TIMESTAMP()' : 'NULL') . ', ?, ?)'
             )->execute([$instituteId, $admissionId, $studentId, $verified ? 'ACTIVE' : 'PROVISIONAL', $verified ? $actorId : null, $actorId]);
-            $enrollmentId = (int) $pdo->lastInsertId();
             if ($verified) {
                 $pdo->prepare(
                     "INSERT INTO admission_portal_history (institute_id, admission_id, event_type, portal_status, portal_reference, prn, recorded_by)

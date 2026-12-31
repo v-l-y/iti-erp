@@ -634,8 +634,7 @@ async function openLinkedDetail() {
 watch(() => [selected.value, route.query[module.value.detailLink?.query]], openLinkedDetail, { immediate: true })
 watch(detailVisible, visible => { if (!visible) deepLinkOpened = '' })
 
-async function continueRowAction(row, action, confirmed = false) {
-  let promptedValue
+async function continueRowAction(row, action) {
   if (action.prompt) {
     actionPending.value = { row, action }
     actionPromptValue.value = String(action.prompt.defaultValue ?? action.payload?.(row)?.[action.prompt.field] ?? '')
@@ -645,12 +644,12 @@ async function continueRowAction(row, action, confirmed = false) {
     return
   }
   if (action.collectDueDate && (typeof action.collectDueDate !== 'function' || action.collectDueDate(row))) {
-    actionPending.value = { row, action, promptedValue }
+    actionPending.value = { row, action }
     actionDueDate.value = null
     actionDialogVisible.value = true
     return
   }
-  await submitRowAction(row, action, null, promptedValue)
+  await submitRowAction(row, action)
 }
 
 async function submitPromptAction() {
@@ -681,7 +680,7 @@ async function confirmRowAction() {
   const { row, action } = actionPending.value
   actionConfirmVisible.value = false
   actionPending.value = null
-  await continueRowAction(row, action, true)
+  await continueRowAction(row, action)
 }
 
 function formatActionDate(value) {
@@ -735,7 +734,7 @@ async function submitActionDueDate() {
         <slot v-if="!previewMode" name="header-actions" />
         <Button v-if="section.endpoint && !previewMode" label="Refresh" icon="pi pi-refresh" severity="secondary" :disabled="loading" @click="loadRecords" />
         <span v-if="!section.noCreate && !section.readOnly" :title="createDisabledReason()">
-          <Button :label="section.createLabel || 'New record'" icon="pi pi-plus" :disabled="!canCreate" @click="openForm" />
+          <Button :label="section.createLabel || 'New record'" icon="pi pi-plus" :disabled="!canCreate" @click="openForm()" />
         </span>
       </div>
     </div>
@@ -813,7 +812,7 @@ async function submitActionDueDate() {
                 <i :class="searchText ? 'pi pi-search' : 'pi pi-inbox'" class="text-4xl text-color-secondary" aria-hidden="true"></i>
                 <strong class="text-lg">{{ searchText ? 'No matching records' : (previewMode ? 'Preview has no saved records' : (endpoint ? (section.emptyTitle || 'No records yet') : 'This workflow is not connected yet')) }}</strong>
                 <span class="text-color-secondary max-w-30rem">{{ searchText ? 'Try another name, code or status.' : (previewMode ? 'Open the protected workspace to work with saved records.' : (endpoint ? (section.emptyHint || (canAddFirst ? `Use “${section.createLabel || 'Create record'}” to add the first one.` : 'Saved records will appear here.')) : 'This workflow needs a backend connection before it can save records.')) }}</span>
-                <Button v-if="canAddFirst && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm" />
+                <Button v-if="canAddFirst && !previewMode && !searchText" :label="section.createLabel || 'Create record'" icon="pi pi-plus" severity="secondary" @click="openForm()" />
               </div>
             </template>
           </DataTable>

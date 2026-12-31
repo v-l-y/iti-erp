@@ -52,7 +52,6 @@ const canAny = permission => Array.isArray(permission) ? permission.some(can) : 
 // Each tab and row action follows the same permission as its API endpoint.
 const visibleTabs = computed(() => tabs.filter(tab => previewMode.value || canAny(tab.permission)))
 const canReadOperation = operation => can(operation.operation_type === 'ADMISSION_IMPORT' ? 'admission.view' : 'fees.view')
-const canManageOperation = operation => can(operation.operation_type === 'ADMISSION_IMPORT' ? 'admission.manage' : 'fees.manage')
 watch(visibleTabs, list => {
   if (!list.some(tab => tab.id === activeTab.value)) activeTab.value = list[0]?.id || ''
 }, { immediate: true })
@@ -257,8 +256,8 @@ onMounted(() => {
             <template #body="{ data }">
               <div class="flex gap-2">
                 <Button v-if="canReadOperation(data)" label="View Items" icon="pi pi-eye" size="small" variant="outlined" @click="loadOperationItems(data.id)" />
-                <Button v-if="(data.status === 'PENDING' || Number(data.stopped)) && canManageOperation(data)" :label="Number(data.stopped) ? 'Continue' : 'Process'" icon="pi pi-play" size="small" :loading="loading" :disabled="previewMode" @click="processOperation(data.id)" />
-                <Button v-if="data.status === 'PENDING' && canManageOperation(data)" label="Cancel" icon="pi pi-times" size="small" severity="danger" variant="outlined" :disabled="previewMode || loading" @click="cancelOperation(data)" />
+                <Button v-if="(data.status === 'PENDING' || Number(data.stopped)) && can('fees.manage')" :label="Number(data.stopped) ? 'Continue' : 'Process'" icon="pi pi-play" size="small" :loading="loading" :disabled="previewMode" @click="processOperation(data.id)" />
+                <Button v-if="data.status === 'PENDING' && can('fees.manage')" label="Cancel" icon="pi pi-times" size="small" severity="danger" variant="outlined" :disabled="previewMode || loading" @click="cancelOperation(data)" />
               </div>
             </template>
           </Column>

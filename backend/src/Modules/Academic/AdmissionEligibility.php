@@ -104,7 +104,7 @@ final class AdmissionEligibility
         // DGT admission calendar: no admission after the notified last date. Extensions are
         // recorded by amending the intake dates (with the order reference), not per trainee.
         if ($admittedOn > $intake['admission_end_date']) {
-            ApiResponse::error('INVALID_ADMISSION_DATE', 'Admission date is after the intake closing date (' . $intake['admission_end_date'] . ').', 422);
+            ApiResponse::error('INVALID_ADMISSION_DATE', 'Admission date is after the intake closing date (' . DateValue::display($intake['admission_end_date']) . ').', 422);
         }
     }
 

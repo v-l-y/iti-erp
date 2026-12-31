@@ -2,6 +2,13 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 1 January 2027 — Full review and clean-up
+
+- **Fixed:** a mismatch of a returning trainee's Aadhaar was named "uid last4" beside "Aadhaar number"; dates in the "admissions closed" and "after the intake closing date" messages now read DD/MM/YYYY; a due date sent in the wrong form answers `VALIDATION_FAILED` instead of a server error; an extra fee in the audit report needs the fee permission like every other fee entry.
+- **Removed:** the old CSV admission import (nothing could queue one since 25 December 2026; the Excel files of new and old admissions stay), `POST /api/student/login` (one login for everyone: `/api/auth/login`), and report fields no screen used. The trainee portal's profile call returns only what its header shows.
+- **Commands that had done their one job are removed** from `backend/bin`: `session-fees.php`, `receipt-dates.php` and `due-date.php` (below, 31 December). `ERROR_CODES.md` lists every code the API returns and none it no longer does.
+- **Database:** migration 0035 drops `students.full_name_hindi` (not on the form since December 2026) and cancels any admission file still queued from the CSV import, with its Aadhaar numbers.
+
 ## 1 January 2027 — No question about the signature
 
 - The trainee signs section 9 on the printed form, so the form, the Excel file and the review no longer ask whether it is signed, by whom, or where. The print has a line for the date and place. The review reminds the Principal to approve with the signed print in hand (DGT calendar 2026, para 6.2).

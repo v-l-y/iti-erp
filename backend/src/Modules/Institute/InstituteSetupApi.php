@@ -5,7 +5,6 @@ require_once __DIR__ . '/../../Core/bootstrap.php';
 
 final class InstituteSetupApi extends ApiModule
 {
-
     public function createInitialInstitute(array $session): never
     {
         $this->security->csrfGuard($session);

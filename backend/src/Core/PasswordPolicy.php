@@ -35,10 +35,6 @@ final class PasswordPolicy
         if ($characters === false || count(array_unique($characters)) < 6) {
             return false;
         }
-        // A single repeated character (for example "aaaaaaaaaaaa") or a short pattern read twice.
-        if (count(array_count_values($characters)) === 1) {
-            return false;
-        }
         $lower = strtolower(trim($password));
         if (in_array($lower, self::COMMON_PASSWORDS, true)) {
             return false;

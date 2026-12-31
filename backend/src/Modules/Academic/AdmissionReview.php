@@ -64,7 +64,7 @@ final class AdmissionReview extends ApiModule
                     st.uid_last4, st.gender, st.date_of_birth, st.father_guardian_name, st.mother_name, st.category,
                     st.highest_qualification, st.has_disability, st.pwd_category, st.economically_weaker_section,
                     st.state_reservation_category, st.bihar_domicile,
-                    st.full_name_hindi, st.guardian_name, st.marital_status, st.blood_group, st.nationality, st.religion,
+                    st.guardian_name, st.marital_status, st.blood_group, st.nationality, st.religion,
                     st.aadhaar_not_available, st.alternate_mobile, st.perm_post_office, st.perm_police_station,
                     st.corr_post_office, st.corr_police_station, st.pwd_percentage, st.udid_number,
                     st.bank_account_holder, st.bank_name, st.bank_ifsc, st.bank_account_last4,

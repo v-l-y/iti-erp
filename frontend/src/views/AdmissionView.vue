@@ -41,8 +41,6 @@ const editableAdmission = row =>
     : ['PENDING', 'CORRECTION_REQUIRED'].includes(row.admission_status) &&
       ['NOT_TRACKED', 'SENT_BACK'].includes(row.portal_status))))
 
-// --- VERHOEFF AADHAAR CHECKSUM ---
-
 const application = applicationSection(admissionEndpoint)
 
 // --- STUDENT PORTAL LOGIN DIALOG ---

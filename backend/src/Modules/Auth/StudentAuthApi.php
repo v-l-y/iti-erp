@@ -8,32 +8,19 @@ final class StudentAuthApi extends ApiModule
 {
     use StudentInstituteResolver;
 
-    /**
-     * Legacy student login. Old bookmarks and tests still call it, but it is now a thin alias of the one
-     * login endpoint so email, username and mobile resolve through exactly the same code.
-     */
-    public function login(): never
-    {
-        (new AuthApi($this->db, $this->request))->login();
-    }
-
     public function getStudentProfile(array $session): never
     {
         $student = $this->getStudentContext($this->db, (int) $session['user_id']);
         $instituteId = $student['institute_id'];
         $studentId = $student['student_id'];
         $this->requireStudentPermission($this->db, (int) $session['user_id'], $instituteId, 'student.profile.view');
-        $this->verifyStudentInInstitute($this->db, $studentId, $instituteId);
 
         $this->audit($session['user_id'], null, $instituteId, 'STUDENT_PROFILE_VIEW', 'SUCCESS');
 
-        // Get student details with related data
+        // Only what the portal's header shows; the application tab reads the rest of the record.
         $stmt = $this->db->prepare("
-            SELECT s.*, i.official_name as institute_name, i.mis_code,
-                   e.id as enrollment_id, e.status as enrollment_status,
-                   a.admission_status, a.application_number, a.portal_status, a.prn,
-                   b.batch_code, b.status as batch_status,
-                   t.trade_name, t.duration_months
+            SELECT s.id, s.full_name, i.official_name AS institute_name, i.mis_code,
+                   e.status AS enrollment_status, b.batch_code, t.trade_name
             FROM students s
             JOIN institutes i ON i.id = s.institute_id
             -- The running enrollment, or the latest ended one, so a trainee who finished still sees the course.
@@ -51,11 +38,6 @@ final class StudentAuthApi extends ApiModule
         if (!$student) {
             ApiResponse::error('STUDENT_NOT_FOUND', 'Student not found.', 404);
         }
-
-        // Mask Aadhaar; the encrypted number and its lookup hash never leave the server. The bank account is masked too.
-        $student['uid_masked'] = $student['uid_last4'] ? 'XXXX XXXX ' . $student['uid_last4'] : 'Not given';
-        $student['bank_account_masked'] = BankAccountVault::mask($student['bank_account_last4']);
-        unset($student['uid_cipher'], $student['uid_hash'], $student['bank_account_cipher'], $student['bank_account_last4']);
 
         ApiResponse::json(['data' => $student]);
     }

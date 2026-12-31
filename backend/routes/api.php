@@ -20,7 +20,6 @@ final class ApiRoutes
         $router->add('#^/api/auth/logout$#', [$auth, 'handle'], true, ['POST']);
         $router->add('#^/api/auth/step-up$#', [$auth, 'handle'], true, ['POST']);
         $router->add('#^/api/me$#', [$auth, 'handle'], true, ['GET']);
-        $router->add('#^/api/student/login$#', [$studentAuth, 'handle'], false, ['POST']);
         $router->add('#^/api/student/profile$#', [$studentAuth, 'handle'], true, ['GET']);
         $router->add('#^/api/institutes/[1-9][0-9]*/dashboard$#', [new ModuleController('dashboard'), 'handle'], true, ['GET']);
         $router->add('#^/api/institutes/[1-9][0-9]*/academic-report$#', [new ModuleController('academic-report'), 'handle'], true, ['GET']);

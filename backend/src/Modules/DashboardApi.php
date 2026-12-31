@@ -110,20 +110,18 @@ final class DashboardApi extends ApiModule
                 "SELECT
                     COUNT(*) AS total_accounts,
                     SUM(CASE WHEN account_status = 'OPEN' THEN 1 ELSE 0 END) AS open_accounts,
-                    SUM(CASE WHEN account_status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_accounts,
-                    SUM(CASE WHEN account_status = 'PENDING_STRUCTURE' THEN 1 ELSE 0 END) AS pending_structure_accounts
+                    SUM(CASE WHEN account_status = 'CLOSED' THEN 1 ELSE 0 END) AS closed_accounts
                  FROM student_fee_accounts
                  WHERE institute_id = ?"
             );
             $feeSummary->execute([$instituteId]);
             $feeAccounts = $feeSummary->fetch(PDO::FETCH_ASSOC) ?: [
-                'total_accounts' => 0, 'open_accounts' => 0, 'closed_accounts' => 0, 'pending_structure_accounts' => 0
+                'total_accounts' => 0, 'open_accounts' => 0, 'closed_accounts' => 0
             ];
 
             $ledgerSummary = $pdo->prepare(
                 "SELECT
                     COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_outstanding,
-                    COALESCE(SUM(GREATEST(l.balance, 0)), 0) AS total_debit_balance,
                     COALESCE(SUM(GREATEST(-l.balance, 0)), 0) AS total_credit_balance
                  FROM student_fee_accounts a
                  LEFT JOIN (
@@ -136,7 +134,7 @@ final class DashboardApi extends ApiModule
             );
             $ledgerSummary->execute([$instituteId, $instituteId]);
             $fees = array_merge($feeAccounts, $ledgerSummary->fetch(PDO::FETCH_ASSOC) ?: [
-                'total_outstanding' => 0, 'total_debit_balance' => 0, 'total_credit_balance' => 0
+                'total_outstanding' => 0, 'total_credit_balance' => 0
             ]);
 
             // --- Fee Collections (last 30 days) ---

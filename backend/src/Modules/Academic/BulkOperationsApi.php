@@ -14,10 +14,8 @@ final class BulkOperationsApi extends ApiModule
     public function processBulkOperation(array $session, int $instituteId, int $operationId): never
     {
         $this->security->csrfGuard($session);
-        // Pre-auth: the caller must hold at least one bulk permission before an operation is looked up,
-        // so a non-member cannot probe operation IDs through OPERATION_NOT_FOUND.
-        $this->authorizeInstituteAny($session, $instituteId, ['admission.manage', 'fees.manage']);
-        // Permission depends on operation type. The conditional claim below is the atomic gate.
+        // Only fee operations wait to be processed; an admission file is saved in one step when it is uploaded.
+        $this->authorizeInstitute($session, $instituteId, 'fees.manage');
         $opStmt = $this->db->prepare("SELECT * FROM bulk_operations WHERE id = ? AND institute_id = ?");
         $opStmt->execute([$operationId, $instituteId]);
         $operation = $opStmt->fetch();
@@ -25,14 +23,6 @@ final class BulkOperationsApi extends ApiModule
             ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
         }
 
-        $permission = match ($operation['operation_type']) {
-            'ADMISSION_IMPORT' => 'admission.manage',
-            'PAYMENT_POSTING' => 'fees.manage',
-            'WAIVER_REQUEST', 'REFUND_REQUEST' => 'fees.manage',
-            default => 'admission.manage',
-        };
-        $this->authorizeInstitute($session, $instituteId, $permission);
-        
         // One conditional UPDATE claims the operation. A PROCESSING row whose worker died becomes
         // reclaimable after the stale interval; a fresh PROCESSING claim stays with its live worker.
         // Each claim gets a random token; every later status write must present the same token, so
@@ -78,10 +68,8 @@ final class BulkOperationsApi extends ApiModule
         );
         $itemsStmt->execute([$instituteId, $operationId]);
         $items = $itemsStmt->fetchAll();
-        $admissionImport = new BulkAdmissionImportApi($this->db, $this->request);
         $feeOperations = new BulkFeeOperationsApi($this->db, $this->request);
-        
-        
+
         foreach ($items as $item) {
             // A worker that lost its operation claim stops before touching another row.
             if (!$claimHeld()) {
@@ -102,24 +90,13 @@ final class BulkOperationsApi extends ApiModule
                 continue;
             }
             $interrupted = ($item['status'] ?? '') === 'PROCESSING';
-            
+
             try {
                 $input = json_decode($item['input_data'], true, 512, JSON_THROW_ON_ERROR);
                 if (!is_array($input)) throw new InvalidArgumentException('The stored row data is not valid JSON.');
 
-                $createdId = null;
-                if (($item['created_record_type'] ?? null) === 'admission' && !empty($item['created_record_id'])) {
-                    // A previous worker committed this admission and marked the item in the same
-                    // transaction, then stopped before the item status update. Reconcile it below.
-                    $createdId = (int) $item['created_record_id'];
-                }
-                
-                $result = match ($operation['operation_type']) {
-                    'ADMISSION_IMPORT' => $admissionImport->createAdmissionFromBulk($instituteId, (int) $session['user_id'], (int) $operationId, (int) $item['id'], $input, $createdId, $itemClaim),
-                    'PAYMENT_POSTING', 'WAIVER_REQUEST', 'REFUND_REQUEST' => $feeOperations->processItem($operation['operation_type'], $instituteId, (int) $session['user_id'], (int) $operationId, (int) $item['id'], $input, $interrupted),
-                    default => ['success' => false, 'error' => 'Unknown operation type'],
-                };
-                
+                $result = $feeOperations->processItem($operation['operation_type'], $instituteId, (int) $session['user_id'], (int) $operationId, (int) $item['id'], $input, $interrupted);
+
                 if ($result['success']) {
                     $updated = $this->db->prepare("UPDATE bulk_operation_items SET status = 'SUCCESS', result_data = ?, created_record_id = ?, created_record_type = ?, processed_at = UTC_TIMESTAMP() WHERE id = ? AND bulk_operation_id = ? AND status = 'PROCESSING' AND claim_token = ?");
                     $updated->execute([json_encode($result['data'] ?? [], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $result['data']['id'] ?? null, $result['data']['type'] ?? null, $item['id'], $operationId, $itemClaim]);
@@ -129,11 +106,6 @@ final class BulkOperationsApi extends ApiModule
                 } else {
                     throw new Exception($result['error']);
                 }
-            } catch (ApiResponseException $lost) {
-                if ($lost->errorCode === 'BULK_CLAIM_LOST') {
-                    throw $lost;
-                }
-                throw $lost;
             } catch (Throwable $e) {
                 // Database errors go to the server log; the row shows a plain message instead of SQL text.
                 $message = $e->getMessage();
@@ -148,7 +120,7 @@ final class BulkOperationsApi extends ApiModule
         if (!$claimHeld()) {
             $claimLost();
         }
-        
+
         // Count from the rows themselves, so a resumed operation includes successes/failures
         // committed by the worker that crashed.
         $countStmt = $this->db->prepare('SELECT status, COUNT(*) AS count FROM bulk_operation_items WHERE bulk_operation_id = ? GROUP BY status');
@@ -179,21 +151,19 @@ final class BulkOperationsApi extends ApiModule
         if ($finalize->rowCount() !== 1) {
             $claimLost();
         }
-        
+
         $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_OPERATION_PROCESSED', 'SUCCESS', 'bulk_operation', $operationId);
         ApiResponse::json(['status' => $finalStatus, 'successful' => $successful, 'failed' => $failed]);
     }
-    
+
     /** Cancel a queued operation before any row is processed. The rows stay in the history as skipped. */
     public function cancelBulkOperation(array $session, int $instituteId, int $operationId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstituteAny($session, $instituteId, ['admission.manage', 'fees.manage']);
-        $find = $this->db->prepare('SELECT operation_type FROM bulk_operations WHERE id = ? AND institute_id = ?');
+        $this->authorizeInstitute($session, $instituteId, 'fees.manage');
+        $find = $this->db->prepare('SELECT 1 FROM bulk_operations WHERE id = ? AND institute_id = ?');
         $find->execute([$operationId, $instituteId]);
-        $type = $find->fetchColumn();
-        if ($type === false) ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
-        $this->authorizeInstitute($session, $instituteId, $type === 'ADMISSION_IMPORT' ? 'admission.manage' : 'fees.manage');
+        if (!$find->fetchColumn()) ApiResponse::error('OPERATION_NOT_FOUND', 'Bulk operation not found.', 404);
 
         $this->db->beginTransaction();
         try {
@@ -206,8 +176,7 @@ final class BulkOperationsApi extends ApiModule
             $cancelled = $cancel->rowCount() === 1;
             if ($cancelled) {
                 $this->db->prepare(
-                    "UPDATE bulk_operation_items SET status = 'SKIPPED', processed_at = UTC_TIMESTAMP(),
-                            input_data = JSON_REMOVE(input_data, '$.uid_cipher')
+                    "UPDATE bulk_operation_items SET status = 'SKIPPED', processed_at = UTC_TIMESTAMP()
                      WHERE bulk_operation_id = ? AND status = 'PENDING'"
                 )->execute([$operationId]);
                 $this->audit((int) $session['user_id'], null, $instituteId, 'BULK_OPERATION_CANCELLED', 'SUCCESS', 'bulk_operation', $operationId);
@@ -241,16 +210,16 @@ final class BulkOperationsApi extends ApiModule
         return $operation;
     }
 
-    
+
     public function getBulkOperationItems(array $session, int $instituteId, int $operationId): never
     {
         $operation = $this->readableOperation($session, $instituteId, $operationId);
-        
+
         $status = $this->request->query('status');
         $where = ['i.bulk_operation_id = ?'];
         $params = [$operationId];
         if ($status) { $where[] = 'i.status = ?'; $params[] = $status; }
-        
+
         $sql = "SELECT i.* FROM bulk_operation_items i JOIN bulk_operations o ON o.id = i.bulk_operation_id AND o.institute_id = ? WHERE " . implode(' AND ', $where) . " ORDER BY i.`row_number`";
         $stmt = $this->db->prepare($sql);
         $stmt->execute(array_merge([$instituteId], $params));
@@ -271,11 +240,11 @@ final class BulkOperationsApi extends ApiModule
         }
         ApiResponse::json(['data' => $rows]);
     }
-    
+
     public function listBulkOperations(array $session, int $instituteId): never
     {
         $this->authorizeInstituteAny($session, $instituteId, ['admission.view', 'fees.view']);
-        
+
         $type = $this->request->query('type');
         $status = $this->request->query('status');
         $where = ['institute_id = ?'];
@@ -285,7 +254,7 @@ final class BulkOperationsApi extends ApiModule
         if (!$this->instituteAuthorizer->allows($userId, $instituteId, 'fees.view')) $where[] = "operation_type = 'ADMISSION_IMPORT'";
         if ($type) { $where[] = 'operation_type = ?'; $params[] = $type; }
         if ($status) { $where[] = 'status = ?'; $params[] = $status; }
-        
+
         // An operation whose worker stopped (server restart, time limit) can be continued after the stale interval.
         $sql = "SELECT id, operation_type, status, total_records, processed_records, successful_records, failed_records, created_at, started_at, completed_at,
                     (SELECT username FROM users WHERE users.id = bulk_operations.created_by) AS created_by_name,
@@ -295,7 +264,7 @@ final class BulkOperationsApi extends ApiModule
         $stmt->execute($params);
         ApiResponse::json(['data' => $stmt->fetchAll()]);
     }
-    
+
     public function bulkRoutes(string $method, string $path, ?array $session): bool
     {
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/operations$#', $path, $m) === 1 && $method === 'GET') {
@@ -303,13 +272,13 @@ final class BulkOperationsApi extends ApiModule
             $this->listBulkOperations($session, (int) $m[1]);
             return true;
         }
-        
+
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/operations/([1-9][0-9]*)/items$#', $path, $m) === 1 && $method === 'GET') {
             if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
             $this->getBulkOperationItems($session, (int) $m[1], (int) $m[2]);
             return true;
         }
-        
+
         if (preg_match('#^/api/institutes/([1-9][0-9]*)/bulk/operations/([1-9][0-9]*)/process$#', $path, $m) === 1 && $method === 'POST') {
             if (!$session) { ApiResponse::error('UNAUTHENTICATED', 'Sign in to continue.', 401); }
             $this->processBulkOperation($session, (int) $m[1], (int) $m[2]);
@@ -320,7 +289,7 @@ final class BulkOperationsApi extends ApiModule
             $this->cancelBulkOperation($session, (int) $m[1], (int) $m[2]);
             return true;
         }
-        
+
         return false;
     }
 }

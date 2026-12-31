@@ -21,7 +21,7 @@ backend eligibility checks they feed. The nine-section form structure is kept.
 | ADM-01 | Highest qualification equals the highest recorded qualification | P1 | Superseded 12 December 2026: highest qualification is optional; left blank, the highest recorded qualification is saved. `HIGHEST_QUALIFICATION_NOT_RECORDED` is retired; only `QUALIFICATION_ABOVE_HIGHEST` remains. | API `validateQualifications()`; form `qualificationError()` |
 | ADM-02 | Mathematics result per qualification record | P1 | Done: `student_qualifications.mathematics_passed` | schema, API, form, view, print |
 | ADM-03 | Science result per qualification record | P1 | Done: `student_qualifications.science_passed` | as ADM-02 |
-| ADM-04 | Subject requirement from the CTS Trade Master | P1 | Done: fields shown and enforced only for `SCIENCE_MATHEMATICS` trades; `SUBJECT_RESULT_REQUIRED` / `TRADE_SUBJECTS_NOT_MET` on capture, correction and approval | API `requireTradeEntry()` |
+| ADM-04 | Subject requirement from the CTS Trade Master | P1 | Done: fields shown and enforced only for `SCIENCE_MATHEMATICS` trades; `TRADE_SUBJECTS_NOT_MET` on capture, correction and approval | API `requireTradeEntry()` |
 | ADM-05 | 12th and Diploma not interchangeable | P2 | Done: Diploma for a 12th-entry trade only as an equivalent qualification | API `requireTradeEntry()`; form `eligibilityError()` |
 | ADM-06 | Roll-number exception | P2 | Done: `roll_number` nullable; DB check needs the roll number or the certificate number | schema, API, form |
 | ADM-07 | Qualification change history | P1 | Already in place; the new fields are included in the before/after values | `saveQualifications()` |
@@ -40,7 +40,7 @@ Electrician (syllabus: 10th passed with Science and Mathematics, or with a vocat
 |------|--------|
 | 10th, Science & Maths basis, both passed | Accepted |
 | Mathematics or Science not passed | `TRADE_SUBJECTS_NOT_MET` |
-| Results not recorded (for example an older pending application) | `SUBJECT_RESULT_REQUIRED` (complete it through Edit admission) |
+| Results not recorded (for example an older pending application) | `TRADE_SUBJECTS_NOT_MET` (complete it through Edit admission) |
 | Other subjects | `TRADE_SUBJECTS_NOT_MET` |
 | 8th only | `TRADE_QUALIFICATION_NOT_MET` |
 | Same-sector vocational | Accepted; approval needs the Principal's certificate check |

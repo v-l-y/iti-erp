@@ -95,7 +95,7 @@ final class StudentApi extends ApiModule
                 WHERE c.student_fee_account_id IN ($placeholders) AND c.institute_id = ?
                 ORDER BY c.charged_at, c.id
             ";
-            $chargesStmt = $this->db->prepare(str_replace('$placeholders', $placeholders, $chargesSql));
+            $chargesStmt = $this->db->prepare($chargesSql);
             $chargesStmt->execute([...$accountIds, $instituteId]);
             foreach ($chargesStmt->fetchAll() as $charge) {
                 $chargesByAccount[$charge['student_fee_account_id']][] = $charge;

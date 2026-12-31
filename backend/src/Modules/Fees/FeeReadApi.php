@@ -6,7 +6,6 @@ require_once __DIR__ . '/LeaverFee.php';
 
 final class FeeReadApi extends ApiModule
 {
-
     public function feeAccountList(array $session,int $instituteId):never
     {
         $this->authorizeInstitute($session,$instituteId,'fees.view');

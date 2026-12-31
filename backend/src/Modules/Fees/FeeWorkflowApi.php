@@ -6,9 +6,6 @@ require_once __DIR__ . '/LeaverFee.php';
 
 final class FeeWorkflowApi extends ApiModule
 {
-
-
-
     /**
      * All charge-changing workflows lock the account before assessing balances.
      * Payment posting uses the same account-row lock, serializing concurrent writes.
@@ -138,6 +135,16 @@ final class FeeWorkflowApi extends ApiModule
         return $charge ? Money::parseCents($charge['amount']) - Money::parseCents($charge['waived']) + Money::parseSignedCents((string) $charge['adjusted']) : null;
     }
 
+    /** The optional next due date of a request; an unusable one is refused before anything is locked. */
+    private static function requestedDueDate(array $body): ?string
+    {
+        $date = $body['next_due_date'] ?? null;
+        if ($date !== null && !DateValue::isValid($date)) {
+            ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
+        }
+        return $date;
+    }
+
     /**
      * Call inside the posting transaction, after locking the fee-account row.
      * A new due date is required only when the resulting debit has no existing date.
@@ -255,10 +262,7 @@ final class FeeWorkflowApi extends ApiModule
         }
 
         $body=$this->validatedBody(); $decision=$body['decision']??'';
-        $requestedDueDate = $body['next_due_date'] ?? null;
-        if ($requestedDueDate !== null && !DateValue::isValid($requestedDueDate)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
-        }
+        $requestedDueDate = self::requestedDueDate($body);
         if(!in_array($decision,['APPROVED','REJECTED'],true)) ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
         $decisionReason=$this->decisionReason($body,$decision);
         // Resolve the immutable account ID before starting the transaction. A plain
@@ -342,6 +346,7 @@ final class FeeWorkflowApi extends ApiModule
         $accountIds = $accountId !== null ? [$accountId] : array_unique(array_map(static fn(mixed $id): int => (int) filter_var($id, FILTER_VALIDATE_INT), is_array($chosen) ? $chosen : []));
         sort($accountIds);
         if ($accountIds === [] || $accountIds[0] < 1 || count($accountIds) > 100) ApiResponse::error('VALIDATION_FAILED', 'Choose 1 to 100 trainees.', 422);
+        $dueDate = $accountId === null ? null : self::requestedDueDate($body);
         $actor = (int) $session['user_id'];
         $pdo = $this->db;
         $pdo->beginTransaction();
@@ -359,7 +364,7 @@ final class FeeWorkflowApi extends ApiModule
                 $account = $this->lockPostingAccount($instituteId, $id);
                 // Sending the same list again must not charge anyone twice; a fee taken back by an adjustment does not count.
                 if ($accountId === null && $this->hasExtraFee($instituteId, $id, $headId, $description)) continue;
-                $result = $this->addExtraFee($instituteId, $id, $account, $headId, $name, $description, $amount, $accountId === null ? null : ($body['next_due_date'] ?? null), $actor);
+                $result = $this->addExtraFee($instituteId, $id, $account, $headId, $name, $description, $amount, $dueDate, $actor);
                 $added++;
             }
             $pdo->commit();
@@ -412,12 +417,13 @@ final class FeeWorkflowApi extends ApiModule
         $this->security->requireStepUp($session);
         $body = $this->validatedBody();
         $reason = $this->leaverReason($body);
+        $dueDate = self::requestedDueDate($body);
         $actor = (int) $session['user_id'];
         $this->db->beginTransaction();
         try {
             $account = $this->lockPostingAccount($instituteId, $accountId);
             $request = $this->waitingLeaverRequest($instituteId, $accountId);
-            $result = $this->creditNotStartedFee($instituteId, $accountId, $account, $request, $reason, $actor, $body['next_due_date'] ?? null);
+            $result = $this->creditNotStartedFee($instituteId, $accountId, $account, $request, $reason, $actor, $dueDate);
             $this->db->commit();
         } catch (Throwable $error) {
             if ($this->db->inTransaction()) $this->db->rollBack();
@@ -561,7 +567,7 @@ final class FeeWorkflowApi extends ApiModule
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
         if(!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
-        if(($body['next_due_date']??null)!==null&&!DateValue::isValid($body['next_due_date']))ApiResponse::error('VALIDATION_FAILED','Next due date must be a valid YYYY-MM-DD date.',422);
+        $requestedDueDate=self::requestedDueDate($body);
         $decisionReason=$this->decisionReason($body,$decision);
         // Find the account before the transaction. A plain read inside it would fix the REPEATABLE READ snapshot before
         // the account lock is granted, and a payment saved while this approval waits would be missing from the balance.
@@ -588,7 +594,7 @@ final class FeeWorkflowApi extends ApiModule
                 $this->feeLedgerWriter->post($instituteId,(int)$w['student_fee_account_id'],'WAIVER','WAIVER',$waiverId,0,$waiveCents,(int)$session['user_id']);
                 $this->reconcilePostingDue(
                     $instituteId, (int)$w['student_fee_account_id'], $postingAccount,
-                    'WAIVER', (int)$session['user_id'], $body['next_due_date'] ?? null, explode(FeePosting::BULK_NOTE, $w['reason'], 2)[0]
+                    'WAIVER', (int)$session['user_id'], $requestedDueDate, explode(FeePosting::BULK_NOTE, $w['reason'], 2)[0]
                 );
             }else $pdo->prepare("UPDATE fee_waivers SET status='REJECTED',decision_reason=?,approved_by=?,approved_at=UTC_TIMESTAMP() WHERE id=? AND institute_id=?")->execute([$decisionReason,$session['user_id'],$waiverId,$instituteId]);
             $this->audit((int) $session['user_id'], null, $instituteId, "FEE_WAIVER_{$decision}", 'SUCCESS', 'fee_waiver', $waiverId);
@@ -719,10 +725,7 @@ final class FeeWorkflowApi extends ApiModule
             ApiResponse::json(['ok'=>true,'status'=>'CANCELLED']);
         }
         $body=$this->validatedBody();$decision=$body['decision']??'';
-        $requestedDueDate = $body['next_due_date'] ?? null;
-        if ($requestedDueDate !== null && !DateValue::isValid($requestedDueDate)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Next due date must be a valid YYYY-MM-DD date.', 422);
-        }
+        $requestedDueDate = self::requestedDueDate($body);
         if($action==='approve'&&!in_array($decision,['APPROVED','REJECTED'],true))ApiResponse::error('VALIDATION_FAILED','Decision must be APPROVED or REJECTED.',422);
         $decisionReason=$action==='approve'?$this->decisionReason($body,$decision):null;
         // Resolve the immutable account ID before the transaction. A plain SELECT inside it would

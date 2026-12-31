@@ -52,18 +52,4 @@ trait StudentInstituteResolver
         }
         return ['institute_id' => (int) $row['institute_id'], 'student_id' => (int) $row['student_id']];
     }
-
-    /**
-     * Verify student belongs to the institute and get student record.
-     */
-    protected function verifyStudentInInstitute(PDO $db, int $studentId, int $instituteId): ?array
-    {
-        $stmt = $db->prepare("SELECT * FROM students WHERE id = ? AND institute_id = ?");
-        $stmt->execute([$studentId, $instituteId]);
-        $student = $stmt->fetch();
-        if (!$student) {
-            ApiResponse::error('STUDENT_NOT_FOUND', 'Student not found in this institute.', 404);
-        }
-        return $student;
-    }
 }

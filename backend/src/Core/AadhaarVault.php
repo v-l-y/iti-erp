@@ -53,15 +53,6 @@ final class AadhaarVault
         return self::v2Keys() !== null;
     }
 
-    /** The stored key version of a ciphertext: 'v2', 'v1' (legacy, no prefix) or another explicit prefix. */
-    public static function storedVersion(string $stored): string
-    {
-        if (preg_match('/\A(v[0-9]+):/', $stored, $match) === 1) {
-            return $match[1];
-        }
-        return 'v1';
-    }
-
     private static function encrypt(string $plain, string $key): string
     {
         $nonce = random_bytes(12);

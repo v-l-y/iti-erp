@@ -428,12 +428,12 @@ async function createStudent() {
   assertErrorCode(await resend(principalSession), 'STUDENT_LOGIN_ALREADY_ACTIVE', 'No new link once the login is active');
 
   // Sign in with the trainee's registered email and the password chosen at activation.
-  let studentRelogin = await req('/api/student/login', {
+  let studentRelogin = await req('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ identifier: studentEmail, password: newPass })
   });
   if (studentRelogin.status !== 200) {
-    studentRelogin = await req('/api/student/login', {
+    studentRelogin = await req('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ identifier: studentMobile, password: newPass })
     });
@@ -456,7 +456,7 @@ async function testStudentAuth() {
   const admResponse = await req(`/api/institutes/${instituteId}/admissions/${flowAdmissionId}`, { headers: { Cookie: principalSession.cookie } });
   const admission = admResponse.data.data;
 
-  const res = await req('/api/student/login', {
+  const res = await req('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ identifier: flowEmail || admission.email, password: 'StudentPass456!' })
   });
@@ -465,9 +465,8 @@ async function testStudentAuth() {
   assert(res.data.user.must_change_password === false, 'must_change_password false');
   assert(res.data.user.student_id === studentId, 'Student ID in login response');
 
-  // Invalid credentials (password too short). The legacy student login is now an alias of /api/auth/login,
-  // which reports a wrong/short password uniformly as INVALID_CREDENTIALS instead of the old policy error.
-  const bad = await req('/api/student/login', {
+  // A wrong or too short password gives the same answer.
+  const bad = await req('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ identifier: flowEmail || admission.email, password: 'ShortPass!' })
   });
@@ -475,7 +474,7 @@ async function testStudentAuth() {
   assertErrorCode(bad, 'INVALID_CREDENTIALS', 'Error code INVALID_CREDENTIALS');
 
   // Invalid credentials (wrong password)
-  const bad2 = await req('/api/student/login', {
+  const bad2 = await req('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({ identifier: flowEmail || admission.email, password: 'WrongPassword123!' })
   });
@@ -491,7 +490,7 @@ async function testStudentAuth() {
   const profile = await req('/api/student/profile', { headers: { Cookie: studentSession.cookie } });
   assertStatus(profile, 200, 'GET /api/student/profile');
   assert(profile.data.data?.id === studentId, 'Student profile ID matches');
-  assert(profile.data.data?.uid_masked, 'UID masked in profile');
+  assert(!Object.keys(profile.data.data || {}).some(key => /^(uid|bank)_/.test(key)), 'Profile carries no Aadhaar or bank field');
 
   // Regression: the profile must always resolve to the signed-in trainee, never a student_id override.
   const profileOverride = await req('/api/student/profile?student_id=1', { headers: { Cookie: studentSession.cookie } });
@@ -633,12 +632,10 @@ async function testSharedMobile() {
 
   runPermissionFixture('share-student-mobile', created.data.student_id, first.mobile_number);
   try {
-    for (const path of ['/api/auth/login', '/api/student/login']) {
-      const shared = await login(path, first.mobile_number);
-      assertStatus(shared, 409, `Shared mobile number refused at ${path}`);
-      assertErrorCode(shared, 'MOBILE_LINKED_TO_MULTIPLE_ACCOUNTS', 'Error code MOBILE_LINKED_TO_MULTIPLE_ACCOUNTS');
-      assert(!shared.headers.get('set-cookie'), 'No session is created for a shared mobile number');
-    }
+    const shared = await login('/api/auth/login', first.mobile_number);
+    assertStatus(shared, 409, 'Shared mobile number refused');
+    assertErrorCode(shared, 'MOBILE_LINKED_TO_MULTIPLE_ACCOUNTS', 'Error code MOBILE_LINKED_TO_MULTIPLE_ACCOUNTS');
+    assert(!shared.headers.get('set-cookie'), 'No session is created for a shared mobile number');
     for (const [email, userId] of [[first.email, studentUserId], [second.email, created.data.user_id]]) {
       const byEmail = await login('/api/auth/login', email);
       assert(byEmail.status === 200 && byEmail.data.user?.id === userId, 'Each trainee still signs in by email', `got ${byEmail.status}`);

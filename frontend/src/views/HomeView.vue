@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
+import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { can, session } from '../lib/session'
@@ -46,17 +46,8 @@ async function loadDashboard() {
   }
 }
 
-onMounted(() => {
-  loadDashboard()
-})
-
-// Watch for institute changes
-const unwatch = watch(() => session.activeInstitute?.id, () => {
-  loadDashboard()
-})
-
-// Cleanup
-onUnmounted(() => unwatch())
+// The page is drawn anew for each institute (AppShell).
+onMounted(loadDashboard)
 
 // Metric cards configuration
 const metricCards = computed(() => {

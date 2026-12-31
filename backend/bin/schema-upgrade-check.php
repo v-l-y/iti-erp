@@ -219,7 +219,7 @@ try {
 
     // Admission form v2 (9 December 2026): all 33 columns.
     $v2Columns = [
-        'students' => ['full_name_hindi', 'guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
+        'students' => ['guardian_name', 'marital_status', 'blood_group', 'nationality', 'religion',
             'aadhaar_not_available', 'alternate_mobile', 'perm_post_office', 'perm_police_station', 'corr_post_office',
             'corr_police_station', 'pwd_percentage', 'udid_number', 'bank_account_holder', 'bank_name', 'bank_ifsc', 'bank_account_number'],
         'admissions' => ['admission_source', 'iticat_roll_number', 'iticat_rank', 'iticat_registration_number',
@@ -237,7 +237,7 @@ try {
         if (in_array('bank_account_cipher', $presentColumns, true)) $presentColumns[] = 'bank_account_number';
         foreach (array_diff($names, $presentColumns) as $missingName) $v2Missing[] = "{$table}.{$missingName}";
     }
-    $good = $v2Expected === 31 && $v2Missing === [];
+    $good = $v2Expected === 30 && $v2Missing === [];
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission form v2 columns (' . $v2Expected . ')'
         . ($good ? '' : ': missing ' . implode(', ', $v2Missing)) . PHP_EOL;
     $allGood = $allGood && $good;

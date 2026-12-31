@@ -553,7 +553,6 @@ async function testAdmissionFlow() {
   const admissionData = detail.data.data;
   const qualSaved = Array.isArray(admissionData.qualifications) && admissionData.qualifications.length === 1;
   assert(qualSaved, 'Qualification saved');
-  assert(admissionData.full_name_hindi === null, 'Admission saved without a Hindi name');
 
   // Qualification result (marks or CGPA) and number (roll or certificate). Each saved one is a new trainee.
   let trainee = 0;
@@ -1546,6 +1545,7 @@ async function testExtraFee() {
   assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${base}/fee-heads`, { head_code: 'E2E-X', head_name: 'E2E X' }), 403, 'An Administrator cannot make a fee head');
   assertStatus(await req(`${base}${path}`, { method: 'POST', body: '{}' }), 401, 'An extra fee needs a sign-in');
   for (const amount of ['0', '-5', 'x', null]) assertStatus(await send(path, { ...extra, amount }), 422, `An extra fee of ${amount} is refused`);
+  for (const next_due_date of [20270131, true, '31/01/2027']) assertErrorCode(await send(path, { ...extra, next_due_date }), 'VALIDATION_FAILED', `A due date sent as ${next_due_date} is refused`);
   assertErrorCode(await send(path, { ...extra, note: 'n'.repeat(101) }), 'VALIDATION_FAILED', 'A long note is refused');
   const globalHead = (await read('/fee-heads')).data.find(item => item.global_fee_head_id);
   if (globalHead) assertErrorCode(await send(path, { ...extra, fee_head_id: globalHead.id }), 'FEE_HEAD_NOT_AVAILABLE', 'A DGT head cannot be an extra fee');
@@ -1976,11 +1976,11 @@ async function testRegulatoryGates() {
     'CTS_SUBJECTS_REQUIRED', 'SUBJECT_NOT_IN_CTS_SCHEME', 'SUBJECT_PASS_MARK_MISMATCH',
     'RESULT_NOT_DECLARED', 'RESULT_MISMATCH', 'CERTIFICATE_NOT_ELIGIBLE', 'ENROLLMENT_NOT_COMPLETED',
     'CERTIFICATE_NUMBER_IN_USE', 'OFFICIAL_PRN_LOCKED', 'OFFICIAL_SRN_LOCKED',
-    'APPLICATION_INCOMPLETE', 'ELIGIBILITY_VERIFICATION_REQUIRED',
+    'ELIGIBILITY_VERIFICATION_REQUIRED',
     'STATE_CATEGORY_MISMATCH', 'EMAIL_REQUIRED_FOR_PORTAL', 'SRN_REQUIRED',
     'AADHAAR_ON_RECORD',
-    'DUPLICATE_QUALIFICATION', 'QUALIFICATION_ABOVE_HIGHEST', 'HIGHEST_QUALIFICATION_MISMATCH', 'HIGHEST_QUALIFICATION_NOT_RECORDED',
-    'SUBJECT_RESULT_REQUIRED', 'APAAR_IN_USE', 'UID_IN_USE', 'MOBILE_IN_USE', 'EMAIL_IN_USE',
+    'DUPLICATE_QUALIFICATION', 'QUALIFICATION_ABOVE_HIGHEST', 'HIGHEST_QUALIFICATION_MISMATCH',
+    'APAAR_IN_USE', 'UID_IN_USE', 'MOBILE_IN_USE', 'EMAIL_IN_USE',
     'VALIDATION_FAILED', 'PASSWORD_POLICY_FAILED', 'PASSWORD_REUSE', 'PASSWORD_CHANGE_REQUIRED',
     'LOGIN_RATE_LIMITED', 'LOGIN_BUSY', 'CERTIFICATE_UNCHANGED', 'STUDENT_LOGIN_NOT_FOUND', 'STUDENT_LOGIN_ALREADY_ACTIVE', 'CSRF_FAILED', 'UNAUTHENTICATED', 'INSTITUTE_ACCESS_DENIED',
     'PRINCIPAL_REQUIRED', 'ADMINISTRATOR_ALREADY_ACTIVE', 'MEMBERSHIP_NOT_FOUND',
@@ -2005,7 +2005,7 @@ async function testRegulatoryGates() {
     'REVERSAL_STATE_INVALID', 'PAYMENT_NOT_REVERSIBLE', 'ACCOUNT_CONFLICT',
     'MIS_CODE_EXISTS', 'MIS_CODE_READ_ONLY', 'BOOTSTRAP_NOT_AUTHORIZED', 'BOOTSTRAP_ALREADY_USED',
     'CTS_TRADE_NOT_FOUND', 'SHIFT_NOT_FOUND', 'TRADE_UNIT_EXISTS', 'TRADE_UNIT_NOT_ELIGIBLE',
-    'ITSU_EXISTS', 'ITSU_NOT_ELIGIBLE', 'ITSU_NOT_FOUND', 'AFFILIATION_UNCHANGED',
+    'ITSU_EXISTS', 'ITSU_NOT_ELIGIBLE', 'AFFILIATION_UNCHANGED',
     'AFFILIATION_REQUIRED', 'CORE_RECORD_NOT_FOUND', 'INTAKE_NOT_ACTIVE',
     'DUPLICATE_SUBJECT_RESULT', 'ADMISSION_CONFLICT', 'ADMISSION_DUPLICATE',
     'ADMISSION_NOT_FOUND', 'OFFICIAL_ADMISSION_LOCKED', 'INVALID_ADMISSION_TRANSITION',

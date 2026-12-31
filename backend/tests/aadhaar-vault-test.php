@@ -49,7 +49,7 @@ $uid = '234567890123';
 $legacy = AadhaarVault::protect($uid);
 $legacyLookupKey = hash_hkdf('sha256', $authKey, 32, 'iti-erp aadhaar lookup v1');
 $check(!str_starts_with($legacy['uid_cipher'], 'v2:'), 'legacy ciphertext has no v2 prefix');
-$check(AadhaarVault::storedVersion($legacy['uid_cipher']) === 'v1', 'legacy ciphertext is version v1');
+$check(!str_starts_with($legacy['uid_cipher'], AadhaarVault::CURRENT_PREFIX), 'legacy ciphertext is version v1');
 $check(AadhaarVault::hasDedicatedKey() === false, 'no dedicated key yet');
 $check(AadhaarVault::reveal($legacy['uid_cipher']) === $uid, 'legacy ciphertext decrypts');
 $check(hash_equals(hash_hmac('sha256', $uid, $legacyLookupKey), $legacy['uid_hash']), 'legacy lookup hash unchanged');
@@ -63,7 +63,7 @@ $check(AadhaarVault::hasDedicatedKey() === true, 'dedicated Aadhaar key detected
 
 $current = AadhaarVault::protect($uid);
 $check(str_starts_with($current['uid_cipher'], 'v2:'), 'new ciphertext carries the v2 prefix');
-$check(AadhaarVault::storedVersion($current['uid_cipher']) === 'v2', 'new ciphertext is version v2');
+$check(str_starts_with($current['uid_cipher'], AadhaarVault::CURRENT_PREFIX), 'new ciphertext is version v2');
 $check(AadhaarVault::reveal($current['uid_cipher']) === $uid, 'v2 ciphertext decrypts');
 $check($current['uid_cipher'] !== $legacy['uid_cipher'], 'v2 ciphertext differs from the v1 ciphertext');
 $check(hash_equals(AadhaarVault::lookup($uid), $current['uid_hash']), 'lookup() is the current-version hash');

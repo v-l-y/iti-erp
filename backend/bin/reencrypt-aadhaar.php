@@ -28,7 +28,6 @@ try {
         'mode' => $apply ? 'apply' : 'preview',
         'students' => ['legacy_found' => 0, 'converted' => 0, 'already_current' => 0],
         'bank_accounts' => ['legacy_found' => 0, 'converted' => 0, 'already_current' => 0],
-        'bulk_items' => ['legacy_found' => 0, 'converted' => 0, 'already_current' => 0],
         'errors' => [],
     ];
 
@@ -107,61 +106,12 @@ try {
         "SELECT COUNT(*) FROM students WHERE bank_account_cipher LIKE 'v2:%'"
     )->fetchColumn();
 
-    // 3. bulk_operation_items.input_data: CSV imports hold the encrypted Aadhaar in a JSON column until processed.
-    $lastId = 0;
-    while (true) {
-        if ($apply) {
-            $db->beginTransaction();
-        }
-        try {
-            $select = $db->prepare(
-                "SELECT id, input_data FROM bulk_operation_items
-                 WHERE id > ? AND JSON_EXTRACT(input_data, '$.uid_cipher') IS NOT NULL
-                   AND JSON_UNQUOTE(JSON_EXTRACT(input_data, '$.uid_cipher')) NOT LIKE 'v2:%'
-                 ORDER BY id LIMIT " . REENCRYPT_BATCH . ($apply ? ' FOR UPDATE' : '')
-            );
-            $select->execute([$lastId]);
-            $rows = $select->fetchAll();
-            if ($rows === []) {
-                if ($apply) $db->commit();
-                break;
-            }
-            $update = $apply
-                ? $db->prepare("UPDATE bulk_operation_items SET input_data = JSON_SET(input_data, '$.uid_cipher', ?) WHERE id = ?")
-                : null;
-            foreach ($rows as $row) {
-                $lastId = (int) $row['id'];
-                $summary['bulk_items']['legacy_found']++;
-                $stored = json_decode((string) $row['input_data'], true);
-                $cipher = is_array($stored) ? ($stored['uid_cipher'] ?? null) : null;
-                if (!is_string($cipher) || $cipher === '') continue;
-                try {
-                    $protected = AadhaarVault::protect(AadhaarVault::reveal($cipher));
-                } catch (Throwable $error) {
-                    $summary['errors'][] = "bulk item {$row['id']}: " . $error->getMessage();
-                    continue;
-                }
-                if ($update !== null) {
-                    $update->execute([$protected['uid_cipher'], $row['id']]);
-                    if ($update->rowCount() === 1) $summary['bulk_items']['converted']++;
-                }
-            }
-            if ($apply) $db->commit();
-        } catch (Throwable $error) {
-            if ($apply && $db->inTransaction()) $db->rollBack();
-            throw $error;
-        }
-    }
-    $summary['bulk_items']['already_current'] = (int) $db->query(
-        "SELECT COUNT(*) FROM bulk_operation_items WHERE JSON_UNQUOTE(JSON_EXTRACT(input_data, '$.uid_cipher')) LIKE 'v2:%'"
-    )->fetchColumn();
-
     echo json_encode($summary, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT), PHP_EOL;
     if ($summary['errors'] !== []) {
         fwrite(STDERR, count($summary['errors']) . " row(s) could not be converted; see the report above.\n");
         exit(1);
     }
-    if (!$apply && $summary['students']['legacy_found'] + $summary['bank_accounts']['legacy_found'] + $summary['bulk_items']['legacy_found'] > 0) {
+    if (!$apply && $summary['students']['legacy_found'] + $summary['bank_accounts']['legacy_found'] > 0) {
         echo "Preview only. Run again with --apply to convert.\n";
     }
 } catch (Throwable $error) {

@@ -15,7 +15,6 @@ final class AcademicReportApi extends ApiModule
         $canAdmissions = $this->instituteAuthorizer->allows($userId, $instituteId, 'admission.view');
         $canExams = $this->instituteAuthorizer->allows($userId, $instituteId, 'examination.view');
         $canCertificates = $canExams || $this->instituteAuthorizer->allows($userId, $instituteId, 'certificate.issue');
-        
 
         // --- Batch Summary with Progress ---
         $batchSummary = $pdo->prepare(

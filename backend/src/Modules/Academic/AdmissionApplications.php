@@ -27,7 +27,7 @@ final class AdmissionApplications extends ApiModule
      *
      * @return array{id: int, application_number: string, student_id: int, admission_status: string}
      */
-    public function saveNewAdmission(int $instituteId, int $actorId, array $body, ?callable $afterInsert = null): array
+    public function saveNewAdmission(int $instituteId, int $actorId, array $body): array
     {
         $admission = AdmissionForm::validateAdmissionPayload($body);
         $batchId = $admission['batch_id'];
@@ -56,7 +56,7 @@ final class AdmissionApplications extends ApiModule
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             // New admissions close with the intake's last admission date; an extension amends the intake dates.
             if ($today > $batchRow['admission_end_date']) {
-                ApiResponse::error('ADMISSION_CLOSED', 'Admissions for this batch closed on ' . $batchRow['admission_end_date'] . '.', 409);
+                ApiResponse::error('ADMISSION_CLOSED', 'Admissions for this batch closed on ' . DateValue::display($batchRow['admission_end_date']) . '.', 409);
             }
             AdmissionEligibility::requireAdmissionDate($batchRow, $admittedOn, $today);
             $this->checks->requireVacantSeat($instituteId, $batchId, $batchRow);
@@ -92,7 +92,7 @@ final class AdmissionApplications extends ApiModule
                 $different = AdmissionChecks::differentTraineeDetails(array_diff_key($student, array_flip($fillIn)), $existing, $admission['aadhaar_lookup_hashes'] ?? []);
                 if ($storedQualifications !== [] && !AdmissionQualifications::qualificationsMatch($admission['qualifications'], $storedQualifications)) $different[] = 'qualification';
                 if ($different !== []) {
-                    $names = array_map(static fn(string $field): string => ['uid_hash' => 'Aadhaar number', 'uid_last_four' => 'Aadhaar number', 'bank_account_cipher' => 'bank account',
+                    $names = array_map(static fn(string $field): string => ['uid_hash' => 'Aadhaar number', 'uid_last4' => 'Aadhaar number', 'bank_account_cipher' => 'bank account',
                         'father_guardian_name' => "father's / guardian's name", 'has_disability' => 'PwD', 'economically_weaker_section' => 'EWS'][$field] ?? str_replace('_', ' ', $field), $different);
                     ApiResponse::error('STUDENT_DETAILS_MISMATCH', "These details differ from this trainee's earlier record: " . implode(', ', array_unique($names))
                         . '. Enter them as recorded; they can be corrected later with Edit.', 409);
@@ -162,9 +162,6 @@ final class AdmissionApplications extends ApiModule
                  VALUES (?, NULL, 'PENDING', ?)"
             );
             $history->execute([$admissionId, $actorId]);
-            // The bulk importer uses this hook to mark its item in the same transaction as the admission,
-            // so an interrupted import can recognise the admission it already created.
-            if ($afterInsert !== null) $afterInsert($admissionId, $studentId, $applicationNumber);
             if ($ownTransaction) $pdo->commit();
         } catch (PDOException $error) {
             if ($ownTransaction && $pdo->inTransaction()) $pdo->rollBack();

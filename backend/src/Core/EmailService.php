@@ -114,14 +114,14 @@ final class EmailService
         return $name !== '' ? $name : (string) $this->config['from_name'];
     }
 
-    /**
-     * Official name of the one institute a user is active in, or null for none or several.
-     */
     private function supportName(): string
     {
         return $this->config['from_name'] . ' support';
     }
 
+    /**
+     * Official name of the one institute a user is active in, or null for none or several.
+     */
     public static function instituteNameForUser(PDO $pdo, int $userId): ?string
     {
         $query = $pdo->prepare(
@@ -178,7 +178,7 @@ final class EmailService
         try {
             $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
             $mail->isSMTP();
-            // A student login waits for this inside a database transaction; PHPMailer's default is 5 minutes.
+            // Creating an Administrator waits for this; PHPMailer's default is 5 minutes.
             $mail->Timeout = 20;
             $mail->Host = $this->config['host'];
             $mail->Port = $this->config['port'];

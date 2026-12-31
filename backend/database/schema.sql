@@ -695,8 +695,6 @@ CREATE TABLE students (
     -- Optional link to the STUDENT login account (users.id). Set when the Principal creates a student user.
     user_id BIGINT UNSIGNED NULL,
     full_name VARCHAR(99) NOT NULL,
-    -- Admission form v2 (owner's field list, 9 December 2026): name in Hindi as on the 10th certificate.
-    full_name_hindi VARCHAR(150) NULL,
     mobile_number CHAR(10) NOT NULL,
     alternate_mobile CHAR(10) NULL,
     -- Aadhaar is never stored in clear (AadhaarVault): AES-256-GCM ciphertext, a keyed hash for duplicate checks,

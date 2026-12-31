@@ -21,7 +21,7 @@ final class AuditReportApi extends ApiModule
         $visibility = [];
         if (!$canFees) {
             $visibility[] = "a.event_code NOT LIKE 'FEE!_%' ESCAPE '!' AND a.event_code NOT IN (
-                'DUE_DATE_CHANGED','CASH_DRAWER_OPENED','CASH_DRAWER_CLOSED','CASH_DRAWER_ADJUSTED',
+                'EXTRA_FEE_ADDED','DUE_DATE_CHANGED','CASH_DRAWER_OPENED','CASH_DRAWER_CLOSED','CASH_DRAWER_ADJUSTED',
                 'BULK_PAYMENT_POSTING_STARTED','BULK_WAIVER_REQUEST_STARTED','BULK_REFUND_REQUEST_STARTED',
                 'STUDENT_FEE_ACCOUNT_VIEW','STUDENT_PAYMENT_HISTORY_VIEW'
             )";
@@ -212,7 +212,7 @@ final class AuditReportApi extends ApiModule
         // exactly one active institute at sign-in time. Never infer visibility from a user who may
         // also belong to other institutes: this report returns rows attributed to this institute only.
         $loginStmt = $pdo->prepare(
-            "SELECT la.id, la.normalized_identifier_hash, la.outcome, la.attempted_at,
+            "SELECT la.id, la.outcome, la.attempted_at,
                     INET6_NTOA(la.ip_address) AS ip_address, la.user_agent_summary,
                     u.username, u.email
              FROM auth_login_attempts la

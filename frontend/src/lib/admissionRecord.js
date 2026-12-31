@@ -34,7 +34,7 @@ import { bilingual, bilingualText } from './admissionHindi'
 import { apiGet } from './api'
 import { session } from './session'
 
-// --- REVIEW VIEW, PAYLOAD & REGISTER DEFINITIONS (UNCHANGED COMPATIBILITY) ---
+// --- READ-ONLY VIEW ---
 const addressText = (d, prefix) =>
   [
     d[`${prefix}_address_line`],
