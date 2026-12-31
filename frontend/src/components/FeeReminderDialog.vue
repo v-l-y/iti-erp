@@ -157,7 +157,7 @@ watch(visible, open => {
     <div v-if="sent !== null" v-reveal><Message class="mb-2" severity="success" :closable="false">{{ sent }}</Message></div>
     <div class="flex flex-wrap align-items-end gap-2 md:gap-3 mb-3">
       <div class="flex flex-column gap-1 flex-1 md:flex-none" style="min-width: 8rem">
-        <label for="reminder-session">Session</label>
+        <label for="reminder-session">Academic session</label>
         <Select v-model="sessionId" input-id="reminder-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose session" show-clear :disabled="sending !== null || !rows.length" class="w-full md:w-14rem" @change="sent = null" />
       </div>
       <div class="flex flex-column gap-1 flex-1 md:flex-none" style="min-width: 8rem">

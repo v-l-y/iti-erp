@@ -2,6 +2,11 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Session and academic session
+
+- A batch's **session** runs to the end of its course: 2026-2028 for a two-year trade, 2026-2027 for a one-year or six-month one. The **academic session** is one training year (2026-2027), with its SIDH session code. This is how DGT writes them: its AITT July 2026 guidelines list the second year of the two-year course as (2024-26), the first year as (2025-27) and the one-year and six-month courses as (2025-26).
+- The batch register, course-year plans, academic and admission reports, admission form and print, and trainee portal showed one year for a two-year trade; they now show the batch's session. Calendars, fees and the message filters say "Academic session". Only the display changed; the stored year and code stay.
+
 ## 31 December 2026 — Fee assigned by hand, whole course at once
 
 - **Owner's decision:** approving an admission, or saving old admissions from a file, no longer assigns the fee. The enrollment register shows "Fee not assigned" and the Principal uses "Assign fee" there or in Fees.

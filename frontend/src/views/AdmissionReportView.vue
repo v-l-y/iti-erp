@@ -4,7 +4,7 @@ import DateField from '../components/DateField.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { session } from '../lib/session'
-import { sessionLabel } from '../lib/labels'
+import { courseSession } from '../lib/labels'
 import SectionTabs from '../components/SectionTabs.vue'
 
 const route = useRoute()
@@ -232,7 +232,7 @@ function openApplication(id) {
             <Column field="trade_name" header="Trade" :sortable="true" />
             <Column field="shift_name" header="Shift" :sortable="true" />
             <Column field="unit_number" header="Unit" :sortable="true" style="width: 80px" />
-            <Column field="session_year" header="Session" :sortable="true" style="width: 110px"><template #body="{ data }">{{ sessionLabel(data.session_year) }}</template></Column>
+            <Column field="session_year" header="Session" :sortable="true" style="width: 110px"><template #body="{ data }">{{ courseSession(data.session_year, data.duration_months) }}</template></Column>
             <Column field="training_pattern" header="Pattern" :sortable="true" />
             <Column field="batch_status" header="Batch Status" :sortable="true" style="width: 130px" />
             <Column field="total_applications" header="Applications" :sortable="true" style="width: 120px" />

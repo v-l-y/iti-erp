@@ -197,7 +197,7 @@ async function send({ channel, enrollmentId }) {
           </div>
           <div class="flex flex-wrap gap-3 align-items-end">
             <div class="flex flex-column gap-1">
-              <label for="message-session">Session</label>
+              <label for="message-session">Academic session</label>
               <Select v-model="sessionId" input-id="message-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose session" show-clear :disabled="sending !== null || !rows.length" class="w-14rem" />
             </div>
             <div class="flex flex-column gap-1">

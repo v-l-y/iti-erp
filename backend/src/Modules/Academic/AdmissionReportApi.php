@@ -40,7 +40,7 @@ final class AdmissionReportApi extends ApiModule
         $byBatch = $pdo->prepare(
             "SELECT
                 b.id AS batch_id, b.batch_code, b.status AS batch_status,
-                t.trade_name, t.dgt_trade_code, u.unit_number, s.shift_name,
+                t.trade_name, t.dgt_trade_code, t.duration_months, u.unit_number, s.shift_name,
                 ai.training_pattern, acs.session_year, acs.session_code,
                 COUNT(a.id) AS total_applications,
                 SUM(CASE WHEN a.admission_status = 'PENDING' THEN 1 ELSE 0 END) AS pending,

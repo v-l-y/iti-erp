@@ -635,7 +635,7 @@ export function validateApplication(values, references) {
       sessionCode.length > 20
         ? 'Use 20 characters or fewer.'
         : batch && sessionCode !== batch.dgt_session_code
-          ? `CTS Session ${sessionLabel(batch.dgt_session)} uses session code ${batch.dgt_session_code}.`
+          ? `Academic session ${sessionLabel(batch.dgt_session)} uses session code ${batch.dgt_session_code}.`
           : '',
     date_of_birth:
       birthDate && admittedOn && birthDate > admittedOn

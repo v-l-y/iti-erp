@@ -5,7 +5,7 @@ import { UNDERTAKING_HINDI } from './admissionPrint.js'
 const LABELS = {
   admission_id: 'आवेदन', principal_note: 'Principal ने क्या सुधारने को कहा', resubmission_note: 'दोबारा जमा करने की टिप्पणी',
   batch_id: 'बैच', info_mis_code: 'ITI का नाम · MIS कोड', info_trade: 'ट्रेड', info_unit: 'यूनिट', info_shift: 'पाली', info_intake: 'शैक्षणिक सत्र',
-  info_duration: 'कोर्स की अवधि', dgt_session_code: 'सत्र कोड', is_dual_mode: 'ड्यूल मोड', info_window: 'प्रवेश की तारीखें और सीटें',
+  info_duration: 'कोर्स की अवधि और सत्र', dgt_session_code: 'सत्र कोड', is_dual_mode: 'ड्यूल मोड', info_window: 'प्रवेश की तारीखें और सीटें',
   admission_source: 'प्रवेश किस माध्यम से', iticat_roll_number: 'ITICAT रोल नंबर', iticat_rank: 'ITICAT रैंक', iticat_registration_number: 'ITICAT रजिस्ट्रेशन नंबर',
   allotment_letter_number: 'आवंटन पत्र संख्या', allotment_round: 'काउंसलिंग राउंड',
   reuse_student_id: 'पुराने छात्र का दोबारा प्रवेश', full_name: 'प्रशिक्षु का नाम (अंग्रेज़ी में)', match_warning: '10वीं के सर्टिफिकेट से मिलाएँ',
@@ -288,7 +288,7 @@ const PATTERNS = [
   [/^(.+) needs Science and Mathematics, a vocational/, m => `${tradeSubject(m[1])} के लिए विज्ञान और गणित, उसी सेक्टर का व्यावसायिक विषय या समकक्ष योग्यता चाहिए।`],
   [/^(.+) needs (.+)\.$/, m => `${tradeSubject(m[1])} के लिए ज़रूरी योग्यता: ${m[2]}`],
   [/^"(.*)" is invalid\. Enter a date/, m => `"${m[1]}" सही तारीख नहीं है; DD/MM/YYYY में लिखें।`],
-  [/^CTS Session (.+) uses session code (.+)\.$/, m => `सत्र ${m[1]} का कोड ${m[2]} है।`],
+  [/^Academic session (.+) uses session code (.+)\.$/, m => `शैक्षणिक सत्र ${m[1]} का कोड ${m[2]} है।`],
   [/^Admission date cannot be changed to (\S+): the fee account uses structure (.+), but on that date no fee structure was in force\.$/, m => `प्रवेश की तारीख ${m[1]} नहीं हो सकती: फीस खाता ${m[2]} पर है, पर उस तारीख पर कोई फीस लागू नहीं थी।`],
   [/^Admission date cannot be changed to (\S+): the fee account uses structure (.+), but on that date structure (.+) applies\.$/, m => `प्रवेश की तारीख ${m[1]} नहीं हो सकती: फीस खाता ${m[2]} पर है, पर उस तारीख पर ${m[3]} लागू है।`],
   [/^All seats for this batch have been filled\. Seats kept by trainees .+ closed on (\S+): (\d+)\.$/, m => `इस बैच की सभी सीटें भर चुकी हैं। ${m[1]} को प्रवेश बंद होने के बाद निकले छात्रों की ${m[2]} सीट भरी ही मानी जाती हैं।`],

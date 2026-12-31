@@ -50,7 +50,7 @@ import {
 } from './admissionRules'
 import { session } from './session'
 import { admissionBatchAvailable, vacantSeats } from './seats'
-import { sessionLabel } from './labels'
+import { courseSession, sessionLabel } from './labels'
 import { bilingualText } from './admissionHindi'
 import { apiGet } from './api'
 import { field, select } from './fields'
@@ -115,7 +115,7 @@ function batchValues(values, references) {
     info_shift: batch.shift_name,
     info_unit: String(batch.unit_number),
     info_intake: `CTS ${sessionLabel(batch.dgt_session)} · ${batch.training_pattern_label} · from ${dateText(batch.training_start_date)}`,
-    info_duration: batch.duration_months ? `${batch.duration_months} months` : '',
+    info_duration: batch.duration_months ? `${batch.duration_months} months · Session ${courseSession(batch.dgt_session, batch.duration_months)}` : '',
     dgt_session_code: batch.dgt_session_code,
     is_dual_mode: Number(batch.is_dst_affiliated) === 1 ? 'Yes' : 'No',
     ...batchTraineeType(values, batch),
@@ -358,7 +358,7 @@ const officialFields = [
   info('info_unit', 'Unit'),
   info('info_shift', 'Shift'),
   { ...info('info_intake', 'Academic intake'), wide: true },
-  info('info_duration', 'Course duration'),
+  info('info_duration', 'Course duration and session'),
   info('dgt_session_code', 'Session code'),
   info('is_dual_mode', 'Dual mode'),
   { ...info('info_window', 'Admission window and seats'), wide: true },

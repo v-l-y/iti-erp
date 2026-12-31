@@ -14,6 +14,9 @@ export function sessionLabel(year) {
   const y = Number(year)
   return Number.isInteger(y) && y > 1900 ? `${y}-${y + 1}` : (year ?? '')
 }
+/** A batch's session runs to the end of its course, as DGT writes it: "2026-2028" for two years, "2026-2027" for one year
+    or six months. The academic session above is the single training year. */
+export const courseSession = (year, months) => Number(months) > 12 ? `${Number(year)}-${Number(year) + 2}` : sessionLabel(year)
 const SESSION_YEAR_KEYS = new Set(['session_year', 'dgt_session', 'training_session_year'])
 
 export function codeLabel(value, key = '') {

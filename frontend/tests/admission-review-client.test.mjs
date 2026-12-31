@@ -73,7 +73,7 @@ const messages = [
   'Qualification #1 (10th): Total marks must be between 0.01 and 99999.99.',
   'Qualification #1 (10th): Science: marks below 30% cannot be marked Passed.',
   'Qualification #1 (Other): Enter the name of the Other qualification.',
-  'CTS Session 2026 uses session code 82026.', '"31/02/2026" is invalid. Enter a date in DD/MM/YYYY format.',
+  'Academic session 2026-2027 uses session code 82026.', '"31/02/2026" is invalid. Enter a date in DD/MM/YYYY format.',
 ]
 for (const message of messages) ok(/[\u0900-\u097F]/.test(bilingualText(message)), `Hindi translation: ${message}`)
 

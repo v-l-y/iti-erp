@@ -2,7 +2,7 @@
 import { can } from '../lib/session'
 import RecordDraft from '../components/RecordDraft.vue'
 import { field, select } from '../lib/fields'
-import { codeLabel, sessionLabel } from '../lib/labels'
+import { codeLabel, courseSession, sessionLabel } from '../lib/labels'
 import { formatDetail } from '../lib/recordText'
 
 // The global calendar is maintained by a trusted operator; institutes consume it.
@@ -63,7 +63,7 @@ const definition = {
       endpoint: id => instituteEndpoint(id, 'batches'),
       columns: ['batch_code', 'trade_name', 'unit_number', 'shift_name', ...seatColumns, 'status', 'dgt_session', 'admission_status'],
       columnLabels: {trade_name:'Trade',shift_name:'Shift',unit_number:'Unit',dgt_session:'Session',seat_capacity:'Seats',occupied_seats:'Seats Filled',admission_status:'Admission Status',status:'Batch Status'},
-      cellValue: (row, column) => column === 'dgt_session' ? sessionLabel(row.dgt_session)
+      cellValue: (row, column) => column === 'dgt_session' ? courseSession(row.dgt_session, row.duration_months)
         : column === 'occupied_seats' ? `${row.occupied_seats}/${row.seat_capacity}${Number(row.released_seats) ? ` (${row.released_seats} freed by withdrawal)` : ''}` : row[column],
       fields: [
         field('itsu_register_id', 'Trade Unit and Shift (ITSU)', 'select', true, [], 'Choose an active ITSU with confirmed affiliation', false, {
@@ -75,7 +75,7 @@ const definition = {
         {
           ...field('academic_intake_id', 'Academic Intake', 'select', true, [], 'Choose a compatible Active DGT calendar entry', false, {
             endpoint: id => instituteEndpoint(id, 'academic-intakes'),
-            label: row => `Session ${sessionLabel(row.dgt_session)} — ${row.training_pattern_label}`,
+            label: row => `Academic session ${sessionLabel(row.dgt_session)} — ${row.training_pattern_label}`,
           }),
           dependentOptions: eligibleIntakes,
           chooseFirst: { field: 'itsu_register_id', message: 'Choose the trade unit and shift first' },
@@ -154,9 +154,9 @@ const definition = {
   <RecordDraft :definition="definition">
     <template #courseYears="{ records, loading, searching, openForm }">
       <DataTable :value="records" :loading="loading" row-group-mode="subheader" group-rows-by="batch_code">
-        <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · Unit {{ data.unit_number }} · {{ data.shift_name }}</strong><span>{{ data.duration_months }} months · Batch {{ data.batch_code }}</span></div></template>
+        <template #groupheader="{ data }"><div class="flex flex-column gap-1"><strong>{{ data.trade_name }} · Unit {{ data.unit_number }} · {{ data.shift_name }}</strong><span>{{ data.duration_months }} months · Session {{ courseSession(data.dgt_session, data.duration_months) }} · Batch {{ data.batch_code }}</span></div></template>
         <Column header="Course Year"><template #body="{ data }">{{ data.course_year === 1 || Number(data.course_year) === 1 ? 'First Year' : 'Second Year' }}</template></Column>
-        <Column field="training_session_year" header="Session"><template #body="{ data }">{{ data.training_session_year ? sessionLabel(data.training_session_year) : 'Calendar pending' }}</template></Column>
+        <Column field="training_session_year" header="Academic Session"><template #body="{ data }">{{ data.training_session_year ? sessionLabel(data.training_session_year) : 'Calendar pending' }}</template></Column>
         <Column header="Training Start" class="white-space-nowrap"><template #body="{ data }">{{ data.training_start_date ? formatDetail('training_start_date', data.training_start_date) : 'Dates pending' }}</template></Column>
         <Column header="Training End" class="white-space-nowrap"><template #body="{ data }">{{ data.expected_end_date ? formatDetail('expected_end_date', data.expected_end_date) : 'Dates pending' }}</template></Column>
         <Column header="Status"><template #body="{ data }">{{ {PLANNED:'Planned',CONFIRMED:'Dates confirmed',COMPLETED:'Completed'}[data.planning_status] || data.planning_status }}</template></Column>
