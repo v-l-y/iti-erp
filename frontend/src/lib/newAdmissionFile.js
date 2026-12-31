@@ -15,7 +15,7 @@ const OPTIONAL_CARD_COLUMNS = ['institution_name', 'roll_code']
 const CAPITALS = ['full_name', 'father_guardian_name', 'mother_name', 'guardian_name']
 const DIGITS = ['mobile_number', 'alternate_mobile', 'uid_number', 'apaar_id', 'bank_account_number']
 // Headings that are clear in the form only from the section or the box beside them.
-const HEADERS = { full_name: 'Trainee Name', caste_certificate_authority: 'Caste Certificate Issued by', declared_by_name: 'Declaration Signed by (name)', declared_by: 'Declaration Signed by', declared_place: 'Place of Declaration' }
+const HEADERS = { full_name: 'Trainee Name', caste_certificate_authority: 'Caste Certificate Issued by' }
 const SCIENCE_MATHS = 'Needed for Science & Maths, when the trade asks for these subjects.'
 const TENTH_MARKS = 'Needed for the 10th with Marks, when the trade asks for Science and Mathematics.'
 const NOTES = {
@@ -43,7 +43,6 @@ const SHOWN_WHEN = [
   [/^medical_/, 'When the medical fitness certificate is received.'],
   [/^previous_iti_/, 'When previous training was taken.'],
   [/^apaar_/, 'For a trainee under 18 whose APAAR ID is given.'],
-  [/^declared_/, 'When the signed declaration and undertaking is on file.'],
 ]
 const shownWhen = item => (typeof item.hidden === 'function' ? SHOWN_WHEN.find(([pattern]) => pattern.test(item.name))?.[1] || '' : '')
 

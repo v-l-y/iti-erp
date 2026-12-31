@@ -135,7 +135,6 @@ function admissionFormHtml(d) {
     <td style="white-space:nowrap">${esc(resultPercent(q) || '-')}</td><td>${esc([basis(q), subjectMarksText(q)].filter(Boolean).join('; '))}</td></tr>`).join('')
   const docCells = requiredDocuments(d).map(doc => `<td><span class="box">&#9744;</span> ${bi(`${doc.name} / ${doc.hindi}`)}<br><small>${bi(`${doc.rule} / ${doc.ruleHindi}`)}</small></td>`)
   const docs = docCells.map((cell, index) => index % 2 ? '' : `<tr>${cell}${docCells[index + 1] || '<td></td>'}</tr>`).join('')
-  const declarant = d.declared_by === 'GUARDIAN' ? 'guardian / अभिभावक' : 'applicant / आवेदक'
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Admission form ${esc(d.application_number || d.id)}</title><style>
   @page{size:A4;margin:8mm 10mm 11mm;@bottom-left{content:"${esc(d.application_number || '')}";font:8pt Arial,sans-serif}@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt Arial,sans-serif}}
   body{font:9.5pt/1.2 Arial,sans-serif;color:#111;margin:24px}h1{font-size:15pt;line-height:1.5;margin:0}h2{font-size:10pt;margin:6px 0 2px;break-after:avoid}p{margin:3px 0}.hi{font-size:.88em;font-weight:400}small{font-size:8pt;color:#333}
@@ -172,7 +171,7 @@ function admissionFormHtml(d) {
     ['Bank account (DBT) / बैंक खाता', d.bank_account_masked ? `${d.bank_account_holder} · ${d.bank_name} · IFSC ${d.bank_ifsc} · A/c ${d.bank_account_masked}` : 'Not given'], ['APAAR ID / अपार आईडी', d.apaar_id ? `${d.apaar_id} (consent recorded${d.apaar_consent_form_reference ? `; form ${d.apaar_consent_form_reference} signed by ${codeLabel(d.apaar_consent_signed_by) || '-'} on ${date(d.apaar_consent_signed_at)}` : ''})` : 'Not given'], ['SIDH status / SIDH की स्थिति', codeLabel(d.portal_status)]])}
   <h2>${bi('8. Documents to attach with this form / साथ लगाने वाले दस्तावेज़')}</h2><table class="docs">${docs}</table>
   <div><h2>${bi('9. Declaration and undertaking · घोषणा एवं वचन-पत्र')}</h2><p class="lead">I declare and undertake that / मैं घोषणा करता/करती हूँ और वचन देता/देती हूँ कि:</p><ol>${DECLARATION_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>
-  <div class="keep"><p>${!Number(d.admission_undertaking) ? 'To be signed below / नीचे हस्ताक्षर करें.' : d.declared_by_name ? `Signed by / हस्ताक्षर किया: ${esc(declarant)} ${esc(d.declared_by_name)}, ${esc(date(d.declared_on))}${d.declared_place ? `, ${esc(d.declared_place)}` : ''}.` : 'Signed copy on file / हस्ताक्षर की प्रति जमा है.'}</p>
+  <div class="keep"><p>Date / तारीख: ____________________ &nbsp;&nbsp;&nbsp; Place / स्थान: ____________________</p>
   <div class="sign"><div>Signature of the applicant / आवेदक के हस्ताक्षर</div><div>Signature of the parent / guardian / माता-पिता या अभिभावक के हस्ताक्षर</div><div>Signature of the Principal with seal / Principal के हस्ताक्षर और मुहर</div></div></div></div>
   </body></html>`
 }

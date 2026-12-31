@@ -223,9 +223,7 @@ async function runFullFlow() {
       institution_name: 'Test School', roll_number: '123456', passing_year: 2020,
       total_marks: 500, obtained_marks: 300, mathematics_passed: true, science_passed: true
     }],
-    eligibility_qualification: '10TH',
-    admission_undertaking: true,
-    declaration: { declared_by: 'APPLICANT', declared_by_name: 'Test Trainee', place: 'Patna' }
+    eligibility_qualification: '10TH'
   };
   const adm = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, admissionBody);
   if (adm.status === 422 && adm.data?.error?.code === 'TRADE_ENTRY_RULES_MISSING') {
@@ -586,7 +584,7 @@ async function testStudentPermissionBoundaries() {
       perm_address_line: 'Test', perm_village_city: 'Patna', perm_district: 'Patna', perm_state: 'Bihar', perm_pin_code: '800001',
       corr_same_as_permanent: true, email: 'test@test.com' },
     qualifications: [{ qualification_level: '10TH', subject_basis: 'ANY', board_university: 'BSEB', institution_name: 'Test', roll_number: '123', passing_year: 2020, total_marks: 500, obtained_marks: 300 }],
-    eligibility_qualification: '10TH', admission_undertaking: true, declaration: { declared_by: 'APPLICANT', declared_by_name: 'Test' }
+    eligibility_qualification: '10TH'
   });
   assertStatus(admCreate, 403, 'Student create admission denied');
   assertErrorCode(admCreate, 'INSTITUTE_ACCESS_DENIED', 'INSTITUTE_ACCESS_DENIED for staff-only admission create');

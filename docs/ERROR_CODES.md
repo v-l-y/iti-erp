@@ -144,10 +144,8 @@ Use a stable code in the client, not the message text. Messages may change.
 | `SUBJECT_MARKS_REQUIRED` | The trade needs Science and Mathematics and a 10th record with marks lacks those two marks |
 | `RESULT_AWAITED` | Approval or DET / SIDH upload tried while the eligibility qualification is recorded as Appearing |
 | `APAAR_IN_USE` | APAAR ID already recorded |
-| `UNDERTAKING_REQUIRED` | An undertaking answer was supplied but is not Yes or No; or DET / SIDH upload was attempted while the signed undertaking is not Yes. Also when an application is approved without the signed admission undertaking (`admission_undertaking: true` with the decision records it; 25 December 2026). Approval may wait for the anti-ragging one. |
 | `DETAILS_PENDING` | DET / SIDH upload was attempted, while admission details are still pending (the message names them); the application cannot be edited after the upload. |
 | `APAAR_CONSENT_FORM_REQUIRED` | A trainee under 18 gives an APAAR ID without the parent's or guardian's signed consent form |
-| `DECLARATION_REQUIRED` | The name of who signed the declaration and undertaking was given without saying applicant or guardian, or without the place |
 | `ELIGIBILITY_VERIFICATION_REQUIRED` | Principal must confirm the certificate/equivalence check |
 | `STATE_CATEGORY_MISMATCH` | Bihar category conflicts with SIDH category, gender or EWS rules |
 | `AADHAAR_NOT_RECORDED` | Full Aadhaar requested but none is on record |

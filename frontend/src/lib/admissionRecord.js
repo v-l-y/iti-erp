@@ -176,11 +176,6 @@ export const applicationView = d => ({
     'APAAR ID': d.apaar_id
       ? `${d.apaar_id} (consent recorded${d.apaar_consent_form_reference ? `; form ${d.apaar_consent_form_reference} signed by ${codeLabel(d.apaar_consent_signed_by)} on ${dateText(d.apaar_consent_signed_at)}` : ''})`
       : 'Not given',
-    'Declaration and undertaking': !Number(d.admission_undertaking)
-      ? 'Not signed yet'
-      : d.declared_by_name
-      ? `Signed by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}${d.declared_place ? ` at ${d.declared_place}` : ''}`
-      : 'Signed copy on file; name of who signed not recorded',
   },
   qualifications: (d.qualifications || []).map(row => ({
     level: levelLabel(row.qualification_level, row.qualification_name),
@@ -432,12 +427,6 @@ export const applicationSection = endpoint => ({
         subject_marks: subjectPayload(row),
       })),
       eligibility_qualification: data.eligibility_qualification,
-      admission_undertaking: data.admission_undertaking === 'Yes',
-      declaration: {
-        declared_by: data.declared_by,
-        declared_by_name: String(data.declared_by_name || '').trim(),
-        place: String(data.declared_place || '').trim(),
-      },
     }
   },
   fields: bilingual(applicationFields()),
@@ -468,10 +457,7 @@ export async function prefillResubmission(values) {
     original_eligibility_verified: Boolean(row.eligibility_verified_on),
     entry_subject_rule: row.entry_subject_rule || '',
     info_entry: [row.entry_qualification, row.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
-    admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : 'No',
-    declared_by: row.declared_by || 'APPLICANT',
     approved_edit: row.admission_status === 'APPROVED',
-    declared_by_name: row.declared_by_name || '',
     date_of_birth: asDate(row.date_of_birth),
     admitted_on: asDate(row.admitted_on),
     is_dual_mode: yesNo(row.is_dual_mode),
@@ -505,7 +491,6 @@ export async function prefillResubmission(values) {
         'previous_iti_session',
         'previous_iti_enrolment_number',
         'other_quota_detail',
-        'declared_place',
       ].map(name => [name, row[name] ?? ''])
     ),
     iticat_rank: row.iticat_rank === null || row.iticat_rank === undefined ? null : Number(row.iticat_rank),

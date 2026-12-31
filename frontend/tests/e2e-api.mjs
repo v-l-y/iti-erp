@@ -527,9 +527,7 @@ async function testAdmissionFlow() {
       institution_name: 'Test School', roll_number: '123456', passing_year: 2020,
       total_marks: 500, obtained_marks: 300, mathematics_passed: true, science_passed: true
     }],
-    eligibility_qualification: '10TH',
-    admission_undertaking: true,
-    declaration: { declared_by: 'APPLICANT', declared_by_name: 'Test Trainee', place: 'Patna' }
+    eligibility_qualification: '10TH'
   };
   // The details left pending by admissionBody (residential certificate issue date and authority, previous ITI answer).
   const completeDetails = { residential_certificate_issue_date: '2020-01-01', residential_certificate_authority: 'Circle Officer, Patna', previous_iti_training: false };
@@ -614,7 +612,7 @@ async function testAdmissionFlow() {
     const record = (await req(`/api/institutes/${instituteId}/admissions/${saved.data?.id}`, { headers: { Cookie: adminSession.cookie } })).data?.data?.qualifications?.[0];
     assert(Boolean(record) && check(record), `${name}: stored as given`);
   }
-  // Admission form review (11 Dec 2026): maths/science result, minor's APAAR consent form, undertakings, residential certificate.
+  // Admission form review (11 Dec 2026): maths/science result, minor's APAAR consent form, residential certificate.
   const another = (change = {}, student = {}) => saveAdmission({ ...admissionBody, ...change,
     student: { ...admissionBody.student, mobile_number: '7' + String(uniqueSuffix + ++trainee).slice(-9), email: `q${trainee}.${email}`, ...student } });
   const badMobile = await another({}, { mobile_number: '5876543210' });
@@ -655,20 +653,9 @@ async function testAdmissionFlow() {
   assertStatus(withForm, 201, 'Minor with consent form saved');
   assertStatus(await another({}, { apaar_consent: true, apaar_id: apaarId(3) }), 201, 'Adult with APAAR needs no consent form');
   const unansweredDocuments = await another({
-    admission_undertaking: undefined,
     medical_fitness_certified: undefined,
   });
-  assertStatus(unansweredDocuments, 201, 'Unanswered undertaking and medical fields can be saved');
-  const missingUndertakingDecision = await withCsrf(
-    principalSession.cookie,
-    principalSession.csrf,
-    `/api/institutes/${instituteId}/admissions/${unansweredDocuments.data?.id}/decision`,
-    { decision: 'APPROVED', admission_undertaking: true }
-  );
-  assert(
-    missingUndertakingDecision.status === 200 && missingUndertakingDecision.data?.admission_status === 'APPROVED',
-    'Approval records the signed admission undertaking'
-  );
+  assertStatus(unansweredDocuments, 201, 'An unanswered medical field can be saved');
   const missingMedical = await another({ medical_fitness_certified: null });
   assertStatus(missingMedical, 201, 'Blank medical fitness answer can be saved');
   const missingMedicalDecision = await withCsrf(
@@ -681,47 +668,29 @@ async function testAdmissionFlow() {
     missingMedicalDecision.status === 200 && missingMedicalDecision.data?.admission_status === 'APPROVED',
     'Approval does not require medical fitness'
   );
-  const unsigned = await another({ admission_undertaking: false, residential_certificate_number: null });
-  assertStatus(unsigned, 201, 'Saved without the signed undertaking and residential certificate number');
-  const unsignedDecision = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${unsigned.data?.id}/decision`, { decision: 'APPROVED', eligibility_verified: false });
-  assert(unsignedDecision.status === 422 && unsignedDecision.data?.error?.code === 'UNDERTAKING_REQUIRED',
-    'Approval without the signed undertaking is refused, DGT asks for it at admission', JSON.stringify(unsignedDecision.data));
-  // Approval does not wait for the undertakings or declaration, but DET / SIDH upload does. Edit must be able
-  // to fill them in on the approved application before the upload.
-  const docBody = { ...admissionBody, admission_undertaking: false,
-    declaration: {},
+  // The trainee signs the printed form, so the ERP does not ask about the signature. Awaited details can be filled
+  // in on the approved application before the DET / SIDH upload.
+  const docBody = { ...admissionBody,
+   
     student: { ...admissionBody.student, mobile_number: '8' + uniqueSuffix.toString().slice(0, 9), email: `documents${uniqueSuffix}@test.local` } };
   const docCreated = await saveAdmission(docBody);
-  assertStatus(docCreated, 201, 'Admission with awaited undertakings and declaration saved');
+  assertStatus(docCreated, 201, 'Admission with awaited details saved');
   const docId = docCreated.data?.id;
   if (docId) {
-    const docApproved = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${docId}/decision`, { decision: 'APPROVED', admission_undertaking: true });
-    assert(docApproved.status === 200 && docApproved.data?.admission_status === 'APPROVED', 'Approval still allows the name of who signed to be awaited');
+    const docApproved = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/admissions/${docId}/decision`, { decision: 'APPROVED' });
+    assert(docApproved.status === 200 && docApproved.data?.admission_status === 'APPROVED', 'Approval does not wait for the pending details');
     const docPath = `/api/institutes/${instituteId}/admissions/${docId}`;
     const docDet = () => withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/portal-status`, {
       portal_status: 'DET_UPLOADED', portal_reference: 'DOC-REF-' + uniqueSuffix.toString().slice(-4), state_registration_number: 'DOC' + uniqueSuffix,
     });
-    assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, docBody), 200, 'An edit can set the undertaking back to No');
-    const blockedUndertaking = await docDet();
-    assert(blockedUndertaking.status === 422 && blockedUndertaking.data?.error?.code === 'UNDERTAKING_REQUIRED',
-      'DET upload waits for the signed undertaking even after approval', JSON.stringify(blockedUndertaking.data));
-    const withUndertakings = { ...docBody, admission_undertaking: true };
-    assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, withUndertakings), 200,
-      'Approved admission can record the signed undertakings');
-    const blockedDeclaration = await docDet();
-    assert(blockedDeclaration.status === 422 && blockedDeclaration.data?.error?.message?.includes('Name of who signed the declaration'),
-      'DET upload waits for the name of who signed the declaration', JSON.stringify(blockedDeclaration.data));
-    assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, {
-      ...withUndertakings, declaration: admissionBody.declaration,
-    }), 200, 'Approved admission can record who signed the declaration');
     const blockedDetails = await docDet();
     assert(blockedDetails.status === 422 && blockedDetails.data?.error?.code === 'DETAILS_PENDING'
       && blockedDetails.data?.error?.message?.includes('Residential certificate details'),
       'DET upload waits for the pending details and names them', JSON.stringify(blockedDetails.data));
     assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, {
-      ...withUndertakings, declaration: admissionBody.declaration, ...completeDetails,
+      ...docBody, ...completeDetails,
     }), 200, 'Approved admission can complete its pending details');
-    assertStatus(await docDet(), 200, 'DET upload succeeds after undertakings, declaration and pending details are recorded');
+    assertStatus(await docDet(), 200, 'DET upload succeeds after the pending details are recorded');
   }
   const pwdPending = await another({}, { has_disability: true, pwd_category: 'BLIND' });
   assertStatus(pwdPending, 201, 'Disability Yes is saved with its category');
@@ -951,8 +920,7 @@ async function testAdmissionReviewFixes() {
       institution_name: 'Test School', roll_number: 'RF-' + suffix, passing_year: 2020,
       total_marks: 500, obtained_marks: 300, mathematics_passed: true, science_passed: true,
     }],
-    eligibility_qualification: '10TH', admission_undertaking: true,
-    declaration: { declared_by: 'APPLICANT', declared_by_name: 'Review Fix Trainee', place: 'Patna' },
+    eligibility_qualification: '10TH',
   };
   const created = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, body);
   assertStatus(created, 201, 'Review-fix fixture admission created');
@@ -1001,10 +969,9 @@ async function testAdmissionReviewFixes() {
   }
   assertStatus(await editApproved(adminSession, { qualifications: [{ ...record, obtained_marks: 310 }] }), 200,
     'Marks of an approved admission can be corrected');
-  const keptDeclaration = (await req(`/api/institutes/${instituteId}/admissions/${newId}`, { headers })).data?.data;
-  assert(Number(keptDeclaration?.admission_undertaking) === 1 && keptDeclaration?.declared_by_name === 'Review Fix Trainee'
-    && keptDeclaration?.declared_place === 'Patna' && keptDeclaration?.enrollment_status === 'PROVISIONAL',
-    'An edit keeps the declaration, declarant and place');
+  const edited = (await req(`/api/institutes/${instituteId}/admissions/${newId}`, { headers })).data?.data;
+  assert(edited?.admission_status === 'APPROVED' && edited?.enrollment_status === 'PROVISIONAL',
+    'An edit keeps the approval and the provisional enrollment');
 
   const seatsOf = async () => ((await req(`/api/institutes/${instituteId}/batches`, { headers })).data?.data || []).find(item => item.id === batch.id);
   const seatsBefore = await seatsOf();
@@ -2236,13 +2203,13 @@ async function testOldAdmissions() {
   assertStatus(await send(`/enrollments/${verifiedEnrollment.id}/status`, { status: 'COMPLETED', ended_reason: 'E2E' }), 200, 'Course completed with details still pending');
   assertStatus(await send(`/enrollments/${verifiedEnrollment.id}/certificate/issue`, { certificate_number: `NTCOLD${key}`, issued_on: '2026-03-22' }), 201, 'Certificate issued with details still pending');
 
-  // Verified later: SIDH Verified directly, without the DET step or undertakings, with the numbers of the file.
+  // Verified later: SIDH Verified directly, without the DET step, with the numbers of the file.
   assertStatus(await send(`/admissions/${provisional.id}/portal-status`, { portal_status: 'SIDH_VERIFIED', portal_reference: 'Old', prn: provisionalLine.prn.toUpperCase(), state_registration_number: provisionalLine.state_registration_number.toUpperCase() }), 200, 'A provisional old trainee is verified later');
   assert((await enrollmentOf(provisional))?.status === 'ACTIVE', 'Later verification confirms the enrollment');
 
   // The awaited details are completed in the ordinary form; the trade rules are checked then, and the record locks.
   const complete = birth => ({ batch_id: current.id, dgt_session_code: current.dgt_session_code, admitted_on: provisional.admitted_on, trainee_type: 'TRAINEE', is_dual_mode: Number(current.is_dst_affiliated) === 1,
-    admission_source: 'MANAGEMENT', medical_fitness_certified: true, admission_undertaking: true, previous_iti_training: false,
+    admission_source: 'MANAGEMENT', medical_fitness_certified: true, previous_iti_training: false,
     residential_certificate_number: 'RES/OLD', residential_certificate_issue_date: '2020-01-01', residential_certificate_authority: 'Circle Officer, Patna',
     student: { full_name: provisional.full_name, father_guardian_name: 'RAM KUMAR', mother_name: 'SITA DEVI', nationality: 'Indian', aadhaar_not_available: true, mobile_number: provisionalLine.mobile_number,
       alternate_mobile: `94${key}1`, email: `later${key}@test.local`, gender: 'FEMALE', date_of_birth: birth, category: 'GENERAL', highest_qualification: '10TH', has_disability: false,
@@ -2250,7 +2217,7 @@ async function testOldAdmissions() {
       perm_police_station: 'Kotwali', perm_district: 'Patna', perm_state: 'Bihar', perm_pin_code: '800001', corr_same_as_permanent: true },
     qualifications: [{ qualification_level: '10TH', subject_basis: 'SCIENCE_MATHEMATICS', board_university: 'BSEB', institution_name: 'Test School', roll_number: '123456', passing_year: 2020,
       total_marks: 500, obtained_marks: 300, mathematics_passed: true, science_passed: true }],
-    eligibility_qualification: '10TH', declaration: { declared_by: 'APPLICANT', declared_by_name: 'Old Trainee', place: 'Patna' } });
+    eligibility_qualification: '10TH' });
   assert((await send(`/admissions/${provisional.id}/resubmit`, complete('2020-01-01'))).status === 422, 'An under-age birth date is refused when it is entered');
   const completed = await send(`/admissions/${provisional.id}/resubmit`, complete('2005-01-01'));
   assertStatus(completed, 200, 'The missing details are completed after SIDH verification');
@@ -2276,7 +2243,7 @@ async function testNewAdmissionFile() {
   let number = 0;
   // The request of the admission form, as the screen makes it from a row of the file.
   const trainee = ({ student = {}, qualification = {}, ...extra } = {}) => ({ batch_id: batch.id, dgt_session_code: batch.dgt_session_code, admitted_on: today, trainee_type: 'TRAINEE',
-    is_dual_mode: Number(batch.is_dst_affiliated) === 1, eligibility_qualification: '10TH', admission_undertaking: false, declaration: {},
+    is_dual_mode: Number(batch.is_dst_affiliated) === 1, eligibility_qualification: '10TH',
     student: { full_name: `NEW TRAINEE ${'ABCDEFGHIJKLMNOP'[number]}`, father_guardian_name: 'RAM KUMAR', mother_name: 'SITA DEVI', date_of_birth: '2005-01-01', gender: 'FEMALE',
       mobile_number: `95${key.slice(1)}${String(++number).padStart(2, '0')}`, email: `new${key}${number}@test.local`, category: 'GENERAL', economically_weaker_section: false, has_disability: false,
       nationality: 'Indian', aadhaar_not_available: true, corr_same_as_permanent: true, ...student },

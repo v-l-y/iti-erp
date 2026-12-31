@@ -4,7 +4,7 @@ declare(strict_types=1);
 final class ApiValidator
 {
     /** The only request fields that hold a list or an object. A new one must be added here before it is accepted. */
-    private const COLLECTION_FIELDS = ['account_ids', 'allocations', 'blanks', 'declaration', 'items', 'payments', 'permissions', 'qualifications',
+    private const COLLECTION_FIELDS = ['account_ids', 'allocations', 'blanks', 'items', 'payments', 'permissions', 'qualifications',
         'requests', 'student', 'subject_marks', 'subjects'];
 
     /** @return array<string, string> */

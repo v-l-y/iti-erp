@@ -66,10 +66,6 @@ final class BulkAdmissionImportApi extends ApiModule
         'medical_certificate_number' => [false, 'Medical certificate number, when received'],
         'medical_certificate_issue_date' => [false, 'Medical certificate date: DD/MM/YYYY'],
         'medical_certificate_issuer' => [false, 'Doctor / issuer of the medical certificate'],
-        'admission_undertaking' => [false, 'Signed declaration and undertaking on file: Yes or No; can be recorded later'],
-        'declared_by' => [false, 'APPLICANT or GUARDIAN; needed when the declaration is signed'],
-        'declared_by_name' => [false, 'Name of the person who signed; needed when the declaration is signed'],
-        'declared_place' => [false, 'Place of signing; needed when the declaration is signed'],
         'perm_block_locality' => [false, 'Block or locality'],
         'guardian_name' => [false, 'When different from the father'],
         'alternate_mobile' => [false, '10 digits'],
@@ -107,7 +103,7 @@ final class BulkAdmissionImportApi extends ApiModule
     ];
 
     private const IMPORT_YES_NO = ['aadhaar_not_available', 'economically_weaker_section', 'bihar_domicile', 'has_disability', 'mathematics_passed',
-        'science_passed', 'medical_fitness_certified', 'admission_undertaking', 'hostel_required',
+        'science_passed', 'medical_fitness_certified', 'hostel_required',
         'previous_iti_training'];
 
     private const IMPORT_DATES = ['date_of_birth', 'admitted_on', 'bc_ebc_certificate_issue_date',
@@ -125,7 +121,6 @@ final class BulkAdmissionImportApi extends ApiModule
         // TRAINEE is the SIDH name for Regular and DST; files made before 12.12.2026 use it.
         'trainee_type' => ['REGULAR', 'DST', 'PRIVATE', 'TRAINEE'],
         'admission_source' => ['MANAGEMENT', 'ITICAT_COUNSELLING', 'SPOT_MOPUP'],
-        'declared_by' => ['APPLICANT', 'GUARDIAN'],
         'marital_status' => ['UNMARRIED', 'MARRIED', 'WIDOWED', 'DIVORCED'],
         'blood_group' => ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
         'religion' => ['HINDU', 'MUSLIM', 'CHRISTIAN', 'SIKH', 'BUDDHIST', 'JAIN', 'OTHER'],
@@ -398,7 +393,7 @@ final class BulkAdmissionImportApi extends ApiModule
         }
         $pick = static fn(array $names): array => array_intersect_key($row, array_flip($names));
         return [
-            ...$pick(['admitted_on', 'trainee_type', 'admission_source', 'medical_fitness_certified', 'admission_undertaking',
+            ...$pick(['admitted_on', 'trainee_type', 'admission_source', 'medical_fitness_certified',
                 'bc_ebc_certificate_number', 'bc_ebc_certificate_issue_date', 'caste_certificate_authority', 'ews_certificate_number', 'residential_certificate_number',
                 'medical_certificate_number', 'medical_certificate_issue_date', 'medical_certificate_issuer',
                 'ews_certificate_issue_date', 'ews_certificate_authority', 'residential_certificate_issue_date', 'residential_certificate_authority',
@@ -428,8 +423,6 @@ final class BulkAdmissionImportApi extends ApiModule
                 'certificate_number' => $row['qualification_certificate_number'],
             ]],
             'eligibility_qualification' => $row['qualification_level'],
-            'declaration' => ['declared_by' => $row['declared_by'],
-                'declared_by_name' => $row['declared_by_name'], 'place' => $row['declared_place']],
         ];
     }
 

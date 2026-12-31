@@ -69,7 +69,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `student_qualification_history` | Append-only qualification add/correct/remove/restore |
 | `bulk_operations` | Bulk import/payment/waiver/refund operation headers |
 | `bulk_operation_items` | Per-row status, input, result and error for bulk operations |
-| `admissions` | Admission application, local status, official registration stage/return source, SRN/PRN, and the one signed declaration and undertaking (`admission_undertaking`, with who signed it, when and where in `declared_*`). `old_record` marks one entered from the old admission file; only such a trainee may have an empty birth date, gender, mother name, category, disability or EWS answer |
+| `admissions` | Admission application, local status, official registration stage/return source, SRN/PRN. The signed declaration and undertaking is kept on paper. `old_record` marks one entered from the old admission file; only such a trainee may have an empty birth date, gender, mother name, category, disability or EWS answer |
 | `admission_review_history` | Local decisions and resubmission resets |
 | `admission_portal_history` | Append-only DET/SIDH observations |
 | `enrollments` | One provisional/active enrollment per student; confirmation timestamp and actor; completion/withdrawal/cancellation |

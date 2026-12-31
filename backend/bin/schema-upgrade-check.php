@@ -116,10 +116,10 @@ try {
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admissions.state_registration_number optional until portal upload' . PHP_EOL;
     $allGood = $allGood && $good;
     $good = (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='student_qualifications'")->fetchColumn()
-        && (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='students' AND COLUMN_NAME IN ('perm_pin_code','corr_same_as_permanent','apaar_consent')) OR (TABLE_NAME='admissions' AND COLUMN_NAME IN ('application_number','eligibility_qualification_id','declared_on')))")->fetchColumn() === 6
+        && (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='students' AND COLUMN_NAME IN ('perm_pin_code','corr_same_as_permanent','apaar_consent')) OR (TABLE_NAME='admissions' AND COLUMN_NAME IN ('application_number','eligibility_qualification_id')))")->fetchColumn() === 5
         && $db->query("SELECT IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='students' AND COLUMN_NAME='email'")->fetchColumn() === 'YES'
         && (bool) $db->query("SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='admissions' AND CONSTRAINT_NAME='fk_admission_eligibility_qualification'")->fetchColumn();
-    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'final admission form fields (address, qualifications, declaration)' . PHP_EOL;
+    echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'final admission form fields (address, qualifications)' . PHP_EOL;
     $allGood = $allGood && $good;
     // Aadhaar encrypted, qualification history and eligibility verification (admission review, 04.12.2026).
     $good = (int) $db->query("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='students' AND COLUMN_NAME IN ('uid_cipher','uid_hash','uid_last4')) OR (TABLE_NAME='student_qualifications' AND COLUMN_NAME IN ('vocational_subject','equivalence_basis','removed_at')) OR (TABLE_NAME='admissions' AND COLUMN_NAME IN ('eligibility_verified_by','eligibility_verified_on')))")->fetchColumn() === 8
@@ -225,7 +225,7 @@ try {
         'admissions' => ['admission_source', 'iticat_roll_number', 'iticat_rank', 'iticat_registration_number',
             'allotment_letter_number', 'allotment_round', 'caste_certificate_authority', 'ews_certificate_number',
             'residential_certificate_number', 'other_quota', 'other_quota_detail', 'medical_fitness_certified',
-            'hostel_required', 'declared_place'],
+            'hostel_required'],
     ];
     $v2Expected = 0;
     $v2Missing = [];
@@ -237,7 +237,7 @@ try {
         if (in_array('bank_account_cipher', $presentColumns, true)) $presentColumns[] = 'bank_account_number';
         foreach (array_diff($names, $presentColumns) as $missingName) $v2Missing[] = "{$table}.{$missingName}";
     }
-    $good = $v2Expected === 32 && $v2Missing === [];
+    $good = $v2Expected === 31 && $v2Missing === [];
     echo ($good ? '[OK] ' : '[UPGRADE NEEDED] ') . 'admission form v2 columns (' . $v2Expected . ')'
         . ($good ? '' : ': missing ' . implode(', ', $v2Missing)) . PHP_EOL;
     $allGood = $allGood && $good;

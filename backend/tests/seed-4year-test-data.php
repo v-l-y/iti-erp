@@ -109,11 +109,10 @@ function seedEdgeCaseStudent(
          (institute_id, student_id, batch_id, application_number, state_registration_number, admitted_on,
           trainee_type, is_dual_mode, admission_status, verification_status, portal_status, portal_return_stage, portal_reference,
           portal_updated_at, portal_updated_by, prn, eligibility_qualification_id,
-          eligibility_verified_by, eligibility_verified_on, admission_undertaking,
-          declared_by, declared_by_name, declared_on, decision_on, decision_note,
+          eligibility_verified_by, eligibility_verified_on, decision_on, decision_note,
           bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
           quota_type_applied, non_domicile_quota_flag, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, 'TRAINEE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, 'BC', 0, 1)",
+         VALUES (?, ?, ?, ?, ?, ?, 'TRAINEE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'BC', 0, 1)",
         [
             $instituteId, $studentId, $batchId, $appNumber, $srn, $admDate,
             $isDst, $admStatus, $verificationStatus, $portalStatus,
@@ -121,7 +120,6 @@ function seedEdgeCaseStudent(
             $portalRef ? date('Y-m-d H:i:s') : null,
             $portalRef ? $principalUserId : null,
             $prn, $eligQualId, $eligVerifiedBy, $eligVerifiedOn,
-            $fullName, $admDate,
             ($admStatus === 'PENDING') ? null : $admDate,
             ($admStatus === 'PENDING') ? null : "Edge case admission ({$admStatus})",
         ]
@@ -669,11 +667,10 @@ try {
              (institute_id, student_id, batch_id, application_number, state_registration_number, admitted_on,
               trainee_type, is_dual_mode, admission_status, verification_status, portal_status, portal_return_stage, portal_reference,
               portal_updated_at, portal_updated_by, prn, eligibility_qualification_id,
-              eligibility_verified_by, eligibility_verified_on, admission_undertaking,
-              declared_by, declared_by_name, declared_on, decision_on, decision_note,
+              eligibility_verified_by, eligibility_verified_on, decision_on, decision_note,
               bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
               quota_type_applied, non_domicile_quota_flag, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, ?, ?, 1)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, 1)",
             [
                 $instituteId, $studentId, $batchId, $appNumber, $srn, $admDate,
                 $traineeType, $isDst, $admStatus, $verificationStatus, $portalStatus,
@@ -682,7 +679,6 @@ try {
                 $portalRef ? $principalUserId : null,
                 $prn, $eligQualId,
                 $eligVerifiedBy, $eligVerifiedOn,
-                $student['full_name'], $admDate,
                 ($admStatus === 'PENDING') ? null : $admDate,
                 ($admStatus === 'PENDING') ? null : 'Test admission decision',
                 $student['state_reservation_category'] ?? 'UR', 0,
@@ -1683,7 +1679,7 @@ try {
                  a.caste_certificate_authority = IF(s.state_reservation_category IN ('SC','ST','BC','EBC','RCG'), 'Circle Officer, Patna', NULL),
                  a.ews_certificate_number = IF(s.economically_weaker_section OR s.state_reservation_category = 'EWS', CONCAT('EWS/', a.id), NULL),
                  a.residential_certificate_number = IF(s.bihar_domicile, CONCAT('RES/', a.id), NULL),
-                 a.other_quota = 'NONE', a.hostel_required = 0, a.declared_place = 'Patna',
+                 a.other_quota = 'NONE', a.hostel_required = 0,
                  a.medical_fitness_certified = IF(a.admission_status = 'APPROVED' OR a.id % 4, 1, 0)
                WHERE {$seeded} AND a.admission_source IS NULL");
     // Document details and previous ITI / CTS training (17 December 2026): deterministic samples for the new

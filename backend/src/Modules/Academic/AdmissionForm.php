@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** Validates the admission form (trainee, address, certificates, undertakings) before anything is saved. */
+/** Validates the admission form (trainee, address, certificates) before anything is saved. */
 final class AdmissionForm
 {
     /**
@@ -201,23 +201,6 @@ final class AdmissionForm
             ApiResponse::error('HIGHEST_QUALIFICATION_MISMATCH', $text, 422, ['fields' => ['highest_qualification' => $text]]);
         }
         $qualification ??= $recordedHighest;
-        // The undertaking is printed with the saved application, so "not signed yet" (false) saves; approval needs it.
-        $admissionUndertaking = $body['admission_undertaking'] ?? false;
-        if (!is_bool($admissionUndertaking)) {
-            ApiResponse::error('UNDERTAKING_REQUIRED', 'Answer Yes or No when the signed declaration and undertaking status is provided.', 422,
-                ['fields' => ['admission_undertaking' => 'Answer Yes or No when provided.']]);
-        }
-        $declaration = $body['declaration'] ?? null;
-        // Who signed it, kept only with a signed undertaking. It may be awaited until the DET upload.
-        $declaredName = $admissionUndertaking && is_array($declaration) && is_string($declaration['declared_by_name'] ?? null) ? trim($declaration['declared_by_name']) : '';
-        $declaredNameLength = Text::length($declaredName);
-        $declaredBy = $declaredName !== '' ? ($declaration['declared_by'] ?? null) : null;
-        if ($declaredName !== ''
-            && (!in_array($declaredBy, ['APPLICANT', 'GUARDIAN'], true) || $declaredNameLength === false || $declaredNameLength > 99)) {
-            ApiResponse::error('DECLARATION_REQUIRED', 'Say whether the applicant or the guardian signed, and give their name.', 422,
-                ['fields' => ['declared_by_name' => 'Say whether the applicant or the guardian signed, and give their name.']]);
-        }
-
         $form = self::validateFormV2($body, $student, $names, $mobile, $stateCategory, $ews, $domicile, $hasDisability, $admittedOn, $uidGiven, $uid);
 
         // Quota fields for non-domicile trainees
@@ -240,8 +223,6 @@ final class AdmissionForm
             'qualifications' => $qualifications,
             'eligibility_qualification' => $eligibility,
             'subject_marks_missing' => $subjectMarksMissing,
-            'declaration' => ['declared_by' => $declaredBy, 'declared_by_name' => $declaredName !== '' ? $declaredName : null],
-            'admission_undertaking' => $admissionUndertaking,
             'dgt_session_code' => $sessionCode,
             'admitted_on' => $admittedOn,
             'trainee_type' => $traineeType,
@@ -384,16 +365,11 @@ final class AdmissionForm
         unset($bank['bank_account_number']);
         if (!$bankKept) $bank += BankAccountVault::protect($bankNumber);
 
-        // 8-9. Medical fitness, hostel and place of declaration.
+        // 8-9. Medical fitness, and hostel.
         $medical = $body['medical_fitness_certified'] ?? false;
         if (!is_bool($medical)) $fail('medical_fitness_certified', 'Answer Yes or No when the medical fitness status is provided.');
         $hostel = $body['hostel_required'] ?? null;
         if ($hostel !== null && !is_bool($hostel)) $fail('hostel_required', 'Answer Yes or No.');
-        $place = self::optionalText(is_array($body['declaration'] ?? null) ? ($body['declaration']['place'] ?? null) : null, 100);
-        $signerNamed = ($body['admission_undertaking'] ?? null) === true && is_array($body['declaration'] ?? null)
-            && is_string($body['declaration']['declared_by_name'] ?? null) && trim($body['declaration']['declared_by_name']) !== '';
-        if ($signerNamed && $place === null) $fail('declared_place', 'Enter the place where the declaration is signed.', 'DECLARATION_REQUIRED');
-
         // Certificate details and previous ITI / CTS training history (owner's instruction, 17 December 2026).
         // They are optional: a missing certificate number, date or issuer never blocks saving or approval.
         $issueDate = static function (string $field, string $label) use ($body, $admittedOn, $fail): ?string {
@@ -456,7 +432,6 @@ final class AdmissionForm
                 'previous_iti_session' => $previousTraining === true ? $previousSession : null,
                 'previous_iti_enrolment_number' => $previousTraining === true ? $previousEnrolment : null,
                 'hostel_required' => $hostel,
-                'declared_place' => $signerNamed ? $place : null,
             ],
         ];
     }

@@ -117,7 +117,7 @@ function formV2Errors(values) {
     medical_certificate_number: 50, medical_certificate_issuer: 150,
     tc_certificate_number: 50, tc_certificate_issuing_school: 150,
     previous_iti_name: 200, previous_iti_trade: 150, previous_iti_session: 50, previous_iti_enrolment_number: 50,
-    bank_account_holder: 99, bank_name: 100, apaar_consent_form_reference: 100, declared_by_name: 99, declared_place: 100,
+    bank_account_holder: 99, bank_name: 100, apaar_consent_form_reference: 100,
   }
   const lengthErrors = {}
   for (const [name, max] of Object.entries(limitedFields)) {

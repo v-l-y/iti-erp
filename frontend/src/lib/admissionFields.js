@@ -779,29 +779,7 @@ const officialFields = [
   },
 
   // SECTION 9: DECLARATION AND UNDERTAKING
-  { ...notes('declaration_points', 'I declare and undertake that / मैं घोषणा करता/करती हूँ और वचन देता/देती हूँ कि', DECLARATION_POINTS), group: '9. Declaration and undertaking' },
-  {
-    ...select('admission_undertaking', 'Signed declaration and undertaking on file', yesNoOptions, false),
-    defaultValue: 'No',
-    hint: 'Print form, obtain signature, then set to Yes via Edit. The Principal needs it to approve.',
-  },
-  {
-    ...select('declared_by', 'Signed by', [
-      { label: 'Applicant', value: 'APPLICANT' },
-      { label: 'Guardian', value: 'GUARDIAN' },
-    ], false),
-    defaultValue: 'APPLICANT',
-    hidden: values => values.admission_undertaking !== 'Yes',
-  },
-  {
-    ...field('declared_by_name', 'Applicant / guardian name', 'text', false, [], 'The signing date is recorded when you save. Needed before the DET upload.'),
-    hidden: values => values.admission_undertaking !== 'Yes',
-  },
-  {
-    ...field('declared_place', 'Place', 'text', false),
-    required: values => values.admission_undertaking === 'Yes' && !blank(values.declared_by_name),
-    hidden: values => values.admission_undertaking !== 'Yes',
-  },
+  { ...notes('declaration_points', 'The trainee signs this on the printed form / प्रशिक्षु प्रिंट किए फ़ॉर्म पर इन बातों पर हस्ताक्षर करता है', DECLARATION_POINTS), group: '9. Declaration and undertaking' },
 ]
 
 export const applicationFields = () => [

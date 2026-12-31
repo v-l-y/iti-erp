@@ -555,10 +555,6 @@ const definition = {
             values.eligibility_verified !== 'Yes'
               ? 'Check the vocational or equivalent qualification against the certificate, then choose Yes.'
               : '',
-          admission_undertaking:
-            values.admission_status === 'APPROVED' && values.undertaking_needed === 'Yes' && values.admission_undertaking !== 'Yes'
-              ? 'Get the declaration and undertaking signed, then choose Yes.'
-              : '',
           decision_note:
             note.length > 500
               ? 'Use 500 characters or fewer.'
@@ -574,7 +570,6 @@ const definition = {
         const target = String(values.admission_id || '')
         const checks = {
           eligibility_check_needed: Number(row?.eligibility_needs_verification) ? 'Yes' : '',
-          undertaking_needed: row && !Number(row.admission_undertaking) ? 'Yes' : '',
         }
         // A decision and its note belong to the application they were typed for. When the reviewer picks a
         // different application, clear them instead of carrying one applicant's answer on to the next.
@@ -587,7 +582,6 @@ const definition = {
             review_target: target,
             admission_status: '',
             eligibility_verified: '',
-            admission_undertaking: '',
             decision_note: '',
             ...checks,
           }
@@ -595,13 +589,12 @@ const definition = {
         return checks
       },
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${Number(values.admission_id)}/decision`,
-      toPayload: ({ admission_status, decision_note, eligibility_verified, admission_undertaking }) => ({
+      toPayload: ({ admission_status, decision_note, eligibility_verified }) => ({
         decision: admission_status,
         ...(decision_note ? { decision_note } : {}),
         ...(admission_status === 'APPROVED' && eligibility_verified
           ? { eligibility_verified: eligibility_verified === 'Yes' }
           : {}),
-        ...(admission_status === 'APPROVED' && admission_undertaking === 'Yes' ? { admission_undertaking: true } : {}),
       }),
       fields: [
         field('admission_id', 'Admission to review', 'select', true, [], 'Choose the application to review', false, {
@@ -623,10 +616,8 @@ const definition = {
           hidden: values => !(values.admission_status === 'APPROVED' && values.eligibility_check_needed === 'Yes'),
         },
         {
-          ...select('admission_undertaking', 'Declaration and undertaking signed by the trainee', yesNoOptions, false),
-          required: true,
-          hint: 'It says that the trainee has no active admission in another CTS course. DGT asks the ITI to obtain it at the time of admission (CTS calendar 2026, para 6.2).',
-          hidden: values => !(values.admission_status === 'APPROVED' && values.undertaking_needed === 'Yes'),
+          ...notes('signed_form_note', 'Signed form', ['Approve with the printed form signed by the trainee in hand. DGT asks the ITI to obtain the undertaking in section 9 at the time of admission (CTS calendar 2026, para 6.2).']),
+          hidden: values => values.admission_status !== 'APPROVED',
         },
         { ...field('decision_note', 'Decision note', 'textarea'), maxlength: 500 },
       ],

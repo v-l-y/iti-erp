@@ -968,12 +968,6 @@ CREATE TABLE admissions (
     -- The Principal's check of a same-sector vocational or equivalent qualification at approval.
     eligibility_verified_by BIGINT UNSIGNED NULL,
     eligibility_verified_on DATE NULL,
-    -- The signed declaration and undertaking (section 9); declared_* say who signed it, when and where.
-    admission_undertaking BOOLEAN NOT NULL DEFAULT FALSE,
-    declared_by ENUM('APPLICANT','GUARDIAN') NULL,
-    declared_by_name VARCHAR(99) NULL,
-    declared_on DATE NULL,
-    declared_place VARCHAR(100) NULL,
     decision_on DATE NULL,
     decision_note VARCHAR(500) NULL,
     bc_ebc_certificate_number VARCHAR(100) NULL,
@@ -1028,8 +1022,6 @@ CREATE TABLE admissions (
          AND state_registration_number NOT REGEXP '[^A-Za-z0-9]'),
     CONSTRAINT fk_admission_eligibility_qualification FOREIGN KEY (institute_id, eligibility_qualification_id, student_id)
         REFERENCES student_qualifications(institute_id, id, student_id) ON DELETE RESTRICT,
-    CONSTRAINT chk_admission_declaration CHECK
-        ((declared_by IS NULL) = (declared_by_name IS NULL) AND (declared_on IS NULL) = (declared_by_name IS NULL)),
     CONSTRAINT chk_admission_portal_srn CHECK
         (portal_status NOT IN ('DET_UPLOADED','SIDH_VERIFIED') OR state_registration_number IS NOT NULL),
     CONSTRAINT chk_admission_portal_return CHECK
