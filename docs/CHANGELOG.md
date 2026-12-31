@@ -5,6 +5,7 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 ## 1 January 2027 — No question about the signature
 
 - The trainee signs section 9 on the printed form, so the form, the Excel file and the review no longer ask whether it is signed, by whom, or where. The print has a line for the date and place. The review reminds the Principal to approve with the signed print in hand (DGT calendar 2026, para 6.2).
+- Printed form: the right-hand table border shows, and a section is no longer split over two pages.
 - The approval and the DET upload no longer check it. This replaces those points of the entry below and of 25 December.
 - **Database:** migration 0034 drops `admission_undertaking`, `declared_by`, `declared_by_name`, `declared_on` and `declared_place` from `admissions`. The Excel file of new admissions has four columns less.
 
