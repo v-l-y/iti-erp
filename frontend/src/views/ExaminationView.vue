@@ -224,7 +224,7 @@ watch([activeTab, batchFilter], ([tab], [previousTab]) => {
   loadRegister()
 })
 watch(() => form.enrollment_id, () => {
-  if (!courseYearOptions.value.includes(Number(form.course_year))) form.course_year = 1
+  form.course_year = 1
 })
 // After a failed or absent attempt, the next attempt is supplementary and may contain only the papers that were
 // failed or absent (the API refuses any other paper); otherwise start from the main-attempt papers.
@@ -238,9 +238,9 @@ const supplementaryPapers = computed(() => {
     .map(item => item.subject_name)
 })
 // DGT examines each course year on its own, so a Year 2 result is accepted before Year 1 is passed; the NTC needs both.
+const firstYearPassPending = computed(() => !examHistory.value.attempts.some(item => Number(item.course_year) === 1 && item.result_status === 'PASS'))
 const firstYearPending = computed(() => Number(form.course_year) === 2
-  && examHistory.value.enrollmentId === Number(form.enrollment_id)
-  && !examHistory.value.attempts.some(item => Number(item.course_year) === 1 && item.result_status === 'PASS'))
+  && examHistory.value.enrollmentId === Number(form.enrollment_id) && firstYearPassPending.value)
 let historyVersion = 0
 watch(() => [form.enrollment_id, form.course_year], async () => {
   const version = ++historyVersion
@@ -253,6 +253,11 @@ watch(() => [form.enrollment_id, form.course_year], async () => {
       const data = await apiGet(`${base.value}/enrollments/${enrollmentId}/exams`)
       if (version !== historyVersion) return
       examHistory.value = { enrollmentId, attempts: data.attempts || [], subjects: data.subjects || [] }
+      // A trainee who passed Year 1 sits the Year 2 exam next; the change of year runs this again.
+      if (Number(form.course_year) === 1 && courseYearOptions.value.includes(2) && !firstYearPassPending.value) {
+        form.course_year = 2
+        return
+      }
     } catch (cause) {
       if (version === historyVersion) error.value = cause.message
       return

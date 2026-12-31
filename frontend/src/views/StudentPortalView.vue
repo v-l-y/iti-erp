@@ -213,7 +213,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
                 <div class="flex align-items-center gap-3">
                   <i class="pi pi-wallet text-3xl text-primary" aria-hidden="true"></i>
                   <div class="flex flex-column min-w-0 flex-1">
-                    <span class="text-color-secondary text-sm">Fee Due Now</span>
+                    <span class="text-color-secondary text-sm">Fee Balance</span>
                       <span v-if="tabErrors.fees" class="text-sm text-color-secondary">Could not be loaded</span>
                       <span v-else-if="feeTotal !== null" class="text-xl font-bold" :class="feeTotal > 0 ? 'text-red-700' : feeTotal < 0 ? 'text-green-700' : ''">
                         {{ feeTotal < 0 ? `Credit ${rupee(Math.abs(feeTotal))}` : rupee(feeTotal) }}

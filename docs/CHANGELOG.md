@@ -2,6 +2,11 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Role-wise run over sessions 2023 to 2026
+
+- The exam form now opens on Year 2 for a trainee who has passed Year 1; it stayed on Year 1, and saving there was refused as a supplementary attempt.
+- The trainee portal calls the unpaid amount "Fee Balance". "Fee Due Now" was wrong once the whole course's fee is assigned at once and has a later due date.
+
 ## 31 December 2026 — Session and academic session
 
 - A batch's **session** runs to the end of its course: 2026-2028 for a two-year trade, 2026-2027 for a one-year or six-month one. The **academic session** is one training year (2026-2027), with its SIDH session code. This is how DGT writes them: its AITT July 2026 guidelines list the second year of the two-year course as (2024-26), the first year as (2025-27) and the one-year and six-month courses as (2025-26).
