@@ -74,7 +74,7 @@ const eventCodeLabels = {
   'FEE_ACCOUNT_CLOSED': 'Fee Account Closed', 'FEE_ACCOUNT_REOPENED': 'Fee Account Reopened',
   'FEE_STRUCTURE_ACTIVATED': 'Fee Structure Activated', 'FEE_STRUCTURE_UPDATED': 'Fee Structure Draft Updated', 'FEE_STRUCTURE_DELETED': 'Fee Structure Draft Deleted', 'FEE_STRUCTURE_WITHDRAWN': 'Fee Structure Activation Withdrawn', 'FEE_HEAD_CREATED': 'Fee Head Created', 'FEE_HEAD_UPDATED': 'Fee Head Updated',
   'FEE_CONCESSION_CREATED': 'Fee Concession Added', 'FEE_CONCESSION_UPDATED': 'Fee Concession Changed',
-  'FEE_PAYMENT_POSTED': 'Payment Posted', 'FEE_WAIVER_APPROVED': 'Waiver Approved',
+  'FEE_PAYMENT_POSTED': 'Payment Posted', 'FEE_PAYMENT_DATE_CORRECTED': 'Payment Date Corrected', 'FEE_WAIVER_APPROVED': 'Waiver Approved',
   'FEE_REFUND_APPROVED': 'Refund Approved', 'FEE_REFUND_PAID': 'Refund Paid',
   'FEE_REVERSAL_APPROVED': 'Reversal Approved', 'FEE_REVERSAL_EXECUTED': 'Reversal Executed',
   'FEE_ADJUSTMENT_APPROVED': 'Adjustment Approved', 'DUE_DATE_CHANGED': 'Due Date Changed', 'FEE_REMINDERS_QUEUED': 'Fee Reminders Sent', 'INSTITUTE_MAILBOX_SAVED': 'College Email Saved', 'MESSAGE_SENDER_SAVED': 'College SMS or WhatsApp Saved', 'REMINDER_MESSAGE_SAVED': 'Reminder Message Changed', 'MESSAGE_TYPE_SAVED': 'Message Type Saved', 'MESSAGE_TYPE_DELETED': 'Message Type Deleted', 'MESSAGES_QUEUED': 'Messages Sent',

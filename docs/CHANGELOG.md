@@ -2,6 +2,11 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — Payment dates from the printed receipt book
+
+- `php backend/bin/receipt-dates.php --database=<name> --institute=<MIS code> --file=<csv>` moves payments to the dates of the institute's printed receipt book (owner); `--apply` saves it. The payment, its ledger entry and its receipt move together; numbers, amounts, balances and due dates stay, and each change is in the audit report.
+- `php backend/bin/due-date.php --database=<name> --institute=<MIS code> --date=<YYYY-MM-DD>` gives every open account with a balance the same next due date (owner), with the rules and history entry of "Change due date"; `--apply` saves it.
+
 ## 31 December 2026 — From whole-course fees to DGT's session fee
 
 - **Owner's decision:** every institute gets the DGT fee structures of 2025-26 and 2026-27. Trainees already admitted on the older whole-course fee move to the DGT fee of their session, with a waiver of the same amount, so nobody's balance or due date changes.
