@@ -2,6 +2,10 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 1 January 2027 — Help line of the medical fitness question
+
+- The line under "Medical fitness certificate received" now says what the rules ask. The Bihar ITICAT 2026 prospectus (paras 4.3 and 14.1) needs a medical check before admission through ITICAT; the DGT syllabus of Electrician, Fitter and Mechanic Diesel asks for no medical certificate. The approval rule is unchanged: approval is not stopped without it.
+
 ## 1 January 2027 — Full review and clean-up
 
 - **Fixed:** a mismatch of a returning trainee's Aadhaar was named "uid last4" beside "Aadhaar number"; dates in the "admissions closed" and "after the intake closing date" messages now read DD/MM/YYYY; a due date sent in the wrong form answers `VALIDATION_FAILED` instead of a server error; an extra fee in the audit report needs the fee permission like every other fee entry.

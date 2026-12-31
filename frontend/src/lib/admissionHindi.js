@@ -49,7 +49,7 @@ const HINTS = {
   bc_ebc_certificate_number: 'जैसा जाति प्रमाण-पत्र पर छपा है', caste_certificate_authority: 'जैसे अंचल अधिकारी (CO) / SDO, जगह के साथ', ews_certificate_number: 'आय एवं संपत्ति प्रमाण-पत्र',
   pwd_percentage: 'दिव्यांगता प्रमाण-पत्र से देखें', other_quota: 'केवल जो राज्य की अधिसूचना में हो', block_locality: 'वैकल्पिक',
   qualifications: 'पहला कार्ड: ऊपर लिखी ट्रेड की ज़रूरी योग्यता। उसके बाद ऊँची योग्यता तभी जोड़ें जब छात्र के पास हो। रोल नंबर या प्रमाण-पत्र संख्या में से एक ज़रूरी।',
-  admitted_on: 'ऊपर दी गई प्रवेश तारीखों के बीच, आज के बाद की नहीं', trainee_type: 'नियमित: रोज़ ITI में कक्षा। DST: कुछ प्रशिक्षण उद्योग में, केवल DST बैच में। प्राइवेट: नियमित कक्षा के बिना परीक्षा।', medical_fitness_certified: 'न मिला हो तो No रखकर सहेजें; Principal की मंज़ूरी के लिए ज़रूरी नहीं',
+  admitted_on: 'ऊपर दी गई प्रवेश तारीखों के बीच, आज के बाद की नहीं', trainee_type: 'नियमित: रोज़ ITI में कक्षा। DST: कुछ प्रशिक्षण उद्योग में, केवल DST बैच में। प्राइवेट: नियमित कक्षा के बिना परीक्षा।', medical_fitness_certified: 'रजिस्टर्ड डॉक्टर का फिटनेस प्रमाण-पत्र लें। ITICAT से प्रवेश में मेडिकल जाँच ज़रूरी है। इसके बिना भी मंज़ूरी नहीं रुकेगी।',
   ews_certificate_issue_date: 'अभी न हो तो खाली छोड़ें; तारीख प्रवेश की तारीख के बाद की नहीं', ews_certificate_authority: 'जैसे अंचल अधिकारी (CO) / SDO, जगह के साथ',
   residential_certificate_issue_date: 'अभी न हो तो खाली छोड़ें; तारीख प्रवेश की तारीख के बाद की नहीं', residential_certificate_authority: 'जैसे अंचल अधिकारी (CO) / SDO, जगह के साथ',
   medical_certificate_number: 'प्रमाण-पत्र मिला हो तभी भरें; अभी न हो तो खाली छोड़ें', medical_certificate_issue_date: 'प्रमाण-पत्र पर लिखी तारीख', medical_certificate_issuer: 'प्रमाण-पत्र पर लिखा डॉक्टर / संस्था का नाम व पद',

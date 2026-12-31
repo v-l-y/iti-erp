@@ -643,7 +643,7 @@ const officialFields = [
   {
     ...select('medical_fitness_certified', 'Medical fitness certificate received', yesNoOptions, false),
     defaultValue: 'No',
-    hint: 'Recorded on the form; not required for Principal approval',
+    hint: 'Take a fitness certificate from a registered doctor. ITICAT admission needs a medical check. Approval is not stopped without it.',
   },
   {
     ...field('medical_certificate_number', 'Medical Certificate Number', 'text', false),
