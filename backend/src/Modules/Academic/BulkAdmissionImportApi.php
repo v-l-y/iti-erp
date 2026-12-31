@@ -66,12 +66,11 @@ final class BulkAdmissionImportApi extends ApiModule
         'medical_certificate_number' => [false, 'Medical certificate number, when received'],
         'medical_certificate_issue_date' => [false, 'Medical certificate date: DD/MM/YYYY'],
         'medical_certificate_issuer' => [false, 'Doctor / issuer of the medical certificate'],
-        'admission_undertaking' => [false, 'Signed undertaking on file: Yes or No; can be recorded later'],
+        'admission_undertaking' => [false, 'Signed declaration and undertaking on file: Yes or No; can be recorded later'],
         'anti_ragging_undertaking' => [false, 'Signed undertaking on file: Yes or No; can be recorded later'],
-        'declaration_accepted' => [false, 'Yes when the applicant or guardian has accepted the declaration'],
-        'declared_by' => [false, 'APPLICANT or GUARDIAN; needed when the declaration is accepted'],
-        'declared_by_name' => [false, 'Name of the person who signed; needed when the declaration is accepted'],
-        'declared_place' => [false, 'Place of signing; needed when the declaration is accepted'],
+        'declared_by' => [false, 'APPLICANT or GUARDIAN; needed when the declaration is signed'],
+        'declared_by_name' => [false, 'Name of the person who signed; needed when the declaration is signed'],
+        'declared_place' => [false, 'Place of signing; needed when the declaration is signed'],
         'perm_block_locality' => [false, 'Block or locality'],
         'guardian_name' => [false, 'When different from the father'],
         'alternate_mobile' => [false, '10 digits'],
@@ -109,7 +108,7 @@ final class BulkAdmissionImportApi extends ApiModule
     ];
 
     private const IMPORT_YES_NO = ['aadhaar_not_available', 'economically_weaker_section', 'bihar_domicile', 'has_disability', 'mathematics_passed',
-        'science_passed', 'medical_fitness_certified', 'admission_undertaking', 'anti_ragging_undertaking', 'declaration_accepted', 'hostel_required',
+        'science_passed', 'medical_fitness_certified', 'admission_undertaking', 'anti_ragging_undertaking', 'hostel_required',
         'previous_iti_training'];
 
     private const IMPORT_DATES = ['date_of_birth', 'admitted_on', 'bc_ebc_certificate_issue_date',
@@ -430,7 +429,7 @@ final class BulkAdmissionImportApi extends ApiModule
                 'certificate_number' => $row['qualification_certificate_number'],
             ]],
             'eligibility_qualification' => $row['qualification_level'],
-            'declaration' => ['accepted' => $row['declaration_accepted'], 'declared_by' => $row['declared_by'],
+            'declaration' => ['declared_by' => $row['declared_by'],
                 'declared_by_name' => $row['declared_by_name'], 'place' => $row['declared_place']],
         ];
     }

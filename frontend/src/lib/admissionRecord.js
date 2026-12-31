@@ -179,12 +179,11 @@ export const applicationView = d => ({
     'APAAR ID': d.apaar_id
       ? `${d.apaar_id} (consent recorded${d.apaar_consent_form_reference ? `; form ${d.apaar_consent_form_reference} signed by ${codeLabel(d.apaar_consent_signed_by)} on ${dateText(d.apaar_consent_signed_at)}` : ''})`
       : 'Not given',
-    'Admission undertaking': Number(d.admission_undertaking)
-      ? 'Signed undertaking on file'
-      : 'Not signed yet',
-    Declaration: Number(d.declaration_accepted)
-      ? `Accepted by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}${d.declared_place ? ` at ${d.declared_place}` : ''}`
-      : 'Not recorded',
+    'Declaration and undertaking': !Number(d.admission_undertaking)
+      ? 'Not signed yet'
+      : d.declared_by_name
+      ? `Signed by ${d.declared_by === 'GUARDIAN' ? 'guardian' : 'applicant'} ${d.declared_by_name} on ${dateText(d.declared_on)}${d.declared_place ? ` at ${d.declared_place}` : ''}`
+      : 'Signed copy on file; name of who signed not recorded',
   },
   qualifications: (d.qualifications || []).map(row => ({
     level: levelLabel(row.qualification_level, row.qualification_name),
@@ -439,7 +438,6 @@ export const applicationSection = endpoint => ({
       eligibility_qualification: data.eligibility_qualification,
       admission_undertaking: data.admission_undertaking === 'Yes',
       declaration: {
-        accepted: data.declaration_accepted === 'Yes',
         declared_by: data.declared_by,
         declared_by_name: String(data.declared_by_name || '').trim(),
         place: String(data.declared_place || '').trim(),
@@ -475,7 +473,6 @@ export async function prefillResubmission(values) {
     entry_subject_rule: row.entry_subject_rule || '',
     info_entry: [row.entry_qualification, row.entry_subjects].filter(Boolean).join(' · ') || 'Not recorded for this trade',
     admission_undertaking: Number(row.admission_undertaking) ? 'Yes' : 'No',
-    declaration_accepted: Number(row.declaration_accepted) ? 'Yes' : '',
     declared_by: row.declared_by || 'APPLICANT',
     approved_edit: row.admission_status === 'APPROVED',
     declared_by_name: row.declared_by_name || '',

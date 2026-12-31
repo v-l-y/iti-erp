@@ -1,4 +1,3 @@
-import { UNDERTAKING_HINDI } from './admissionPrint.js'
 
 // Admission form wording in English / Hindi (owner's instruction, 11 December 2026). Only what the form shows changes:
 // field names, values and rules stay as they are. Government terms (OBC, SC, ST, ITICAT, SIDH, UDID, IFSC) are kept.
@@ -26,12 +25,12 @@ const LABELS = {
   tc_certificate_number: 'TC / चरित्र प्रमाण-पत्र संख्या', tc_certificate_issue_date: 'TC / चरित्र प्रमाण-पत्र की तारीख', tc_certificate_issuing_school: 'TC / चरित्र प्रमाण-पत्र जारी करने वाला स्कूल',
   previous_iti_training: 'क्या पहले ITI / CTS में प्रशिक्षण लिया?', previous_iti_name: 'पुराने ITI का नाम', previous_iti_trade: 'पुराना ट्रेड',
   previous_iti_session: 'पुराना सत्र / वर्ष', previous_iti_enrolment_number: 'पुराना नामांकन / रोल / प्रमाण-पत्र नंबर',
-  undertaking_points: 'प्रवेश वचन-पत्र: प्रशिक्षु (या अभिभावक) इन बातों पर हस्ताक्षर करता है', admission_undertaking: 'हस्ताक्षर किया प्रवेश वचन-पत्र जमा है?', admission_numbers: 'नंबर और स्थिति',
+  admission_undertaking: 'हस्ताक्षर की हुई घोषणा एवं वचन-पत्र जमा है?', admission_numbers: 'नंबर और स्थिति',
   aadhaar_not_available: 'आधार है?', uid_number: 'आधार नंबर', uid_on_record: 'दर्ज आधार', apaar_id: 'अपार आईडी', apaar_consent: 'अपार आईडी दर्ज करने की सहमति',
   apaar_consent_form_attached: 'माता-पिता / अभिभावक ने सहमति फ़ॉर्म पर हस्ताक्षर किया?', apaar_consent_form_reference: 'सहमति फ़ॉर्म की संख्या', apaar_consent_signed_at: 'सहमति फ़ॉर्म पर हस्ताक्षर की तारीख', apaar_consent_signed_by: 'सहमति फ़ॉर्म पर हस्ताक्षर किसने किया',
   bank_account_holder: 'खाताधारक का नाम', bank_name: 'बैंक का नाम', bank_ifsc: 'IFSC कोड', bank_account_number: 'खाता संख्या', bank_on_record: 'दर्ज खाता', bank_account_confirm: 'खाता संख्या दोबारा',
-  documents: 'प्रिंट किए फ़ॉर्म के साथ लगाने वाले दस्तावेज़ (ERP में अपलोड नहीं होते)', declaration_accepted: 'घोषणा स्वीकार है?', anti_ragging_undertaking: 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र जमा है?',
-  declared_by: 'घोषणा किसने की', declared_by_name: 'आवेदक / अभिभावक का नाम', declared_place: 'स्थान',
+  documents: 'प्रिंट किए फ़ॉर्म के साथ लगाने वाले दस्तावेज़ (ERP में अपलोड नहीं होते)', anti_ragging_undertaking: 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र जमा है?',
+  declared_by: 'हस्ताक्षर किसने किए', declared_by_name: 'आवेदक / अभिभावक का नाम', declared_place: 'स्थान',
   // Address parts, after perm_ / corr_.
   address_line: 'मकान नंबर, गली', village_city: 'गाँव / मोहल्ला / शहर', post_office: 'डाकघर', police_station: 'थाना', block_locality: 'प्रखंड / इलाका', district: 'ज़िला', state: 'राज्य', pin_code: 'पिन कोड',
   // Qualification record columns and details.
@@ -62,12 +61,12 @@ const HINTS = {
   apaar_id: 'वैकल्पिक; 12 अंक', apaar_consent: 'अपार आईडी लिखने पर ही Yes ज़रूरी', apaar_consent_form_attached: 'APAAR देने वाले 18 वर्ष से कम के छात्र के लिए ज़रूरी', apaar_consent_form_reference: 'हस्ताक्षर किए फ़ॉर्म पर लिखी संख्या',
   apaar_consent_signed_at: 'जिस दिन हस्ताक्षर हुआ', apaar_consent_signed_by: 'माता-पिता, अभिभावक या स्वयं',
   bank_account_holder: 'वैकल्पिक; छात्रवृत्ति / DBT के लिए। चारों जानकारी भरें या चारों खाली छोड़ें।', bank_ifsc: '11 अक्षर, जैसे SBIN0001234', bank_account_number: '9 से 18 अंक; सुरक्षित रखा जाता है', bank_on_record: 'वही रखना हो तो खाता संख्या खाली छोड़ें। खाता हटाना हो तो खाताधारक, बैंक और IFSC खाली करें।', bank_account_confirm: 'मिलाने के लिए दोबारा लिखें',
-  anti_ragging_undertaking: 'No रखकर सहेजें, फ़ॉर्म प्रिंट करके हस्ताक्षर कराएँ, फिर Edit से Yes करें; DET अपलोड तक भर सकते हैं', declared_by_name: 'सहेजने की तारीख अपने आप दर्ज होगी', declared_place: 'जहाँ घोषणा पर हस्ताक्षर हुआ',
+  anti_ragging_undertaking: 'No रखकर सहेजें, फ़ॉर्म प्रिंट करके हस्ताक्षर कराएँ, फिर Edit से Yes करें; DET अपलोड तक भर सकते हैं', declared_by_name: 'हस्ताक्षर की तारीख सहेजने पर अपने आप दर्ज होगी; DET अपलोड से पहले ज़रूरी', declared_place: 'जहाँ घोषणा पर हस्ताक्षर हुआ',
 }
 const GROUPS = {
   '1. Institute & batch': 'संस्थान और बैच', 'Admission source · ITICAT': 'प्रवेश का माध्यम · ITICAT', '2. Personal details': 'व्यक्तिगत विवरण', '3. Category & disability': 'वर्ग और दिव्यांगता',
   '4. Address · Permanent': 'पता · स्थायी', '5. Educational qualification': 'शैक्षणिक योग्यता', '6. Admission details': 'प्रवेश का विवरण', '7. Identity & digital verification': 'पहचान और डिजिटल सत्यापन',
-  'Bank details for scholarship / DBT (optional)': 'छात्रवृत्ति / DBT के लिए बैंक विवरण (वैकल्पिक)', '8. Supporting documents': 'संलग्न दस्तावेज़', '9. Declaration': 'घोषणा',
+  'Bank details for scholarship / DBT (optional)': 'छात्रवृत्ति / DBT के लिए बैंक विवरण (वैकल्पिक)', '8. Supporting documents': 'संलग्न दस्तावेज़', '9. Declaration and undertaking': 'घोषणा एवं वचन-पत्र',
 }
 const OPTIONS = {
   Yes: 'हाँ', No: 'नहीं', Male: 'पुरुष', Female: 'महिला', Others: 'अन्य', Unmarried: 'अविवाहित', Married: 'विवाहित', Widowed: 'विधवा / विधुर', Divorced: 'तलाकशुदा',
@@ -91,7 +90,6 @@ const OPTIONS = {
 const LINES = {
   match_warning: ['नाम, जन्म तिथि और आधार 10वीं के सर्टिफिकेट से बिल्कुल मिलना चाहिए; न मिलने पर SIDH सत्यापन रुक जाता है।'],
   eligibility_check: ['समकक्ष योग्यता या उसी सेक्टर के व्यावसायिक विषय को Principal मंज़ूरी से पहले प्रमाण-पत्र से मिलाते हैं।'],
-  undertaking_points: UNDERTAKING_HINDI,
   admission_numbers: ['आवेदन संख्या: सहेजने पर अपने आप बनेगी।', 'स्थिति: सहेजने पर Principal की जाँच बाकी रहेगी।', 'SRN: DET पोर्टल पर अपलोड होने पर मिलता है।', 'PRN: SIDH सत्यापन के बाद दर्ज होता है; मंज़ूरी पर नहीं।'],
 }
 
@@ -167,7 +165,7 @@ const TEXTS = {
   'A trainee under 18 with an APAAR ID needs the consent form signed by the parent or guardian.': '18 वर्ष से कम के छात्र की अपार आईडी के लिए माता-पिता या अभिभावक का हस्ताक्षर किया सहमति फ़ॉर्म ज़रूरी है।',
   'Consent form reference number is required.': 'सहमति फ़ॉर्म की संख्या लिखें।', 'Enter the date the consent form was signed (not in the future).': 'सहमति फ़ॉर्म पर हस्ताक्षर की तारीख लिखें, आज के बाद की नहीं।', 'Choose who signed the consent form.': 'सहमति फ़ॉर्म पर किसने हस्ताक्षर किया, चुनें।',
   'Enter a 6-digit PIN code.': '6 अंकों का पिन कोड लिखें।', 'Enter a six-digit PIN code': '6 अंकों का पिन कोड लिखें।', 'This address field is required.': 'पते का यह खाना ज़रूरी है।', 'Say whether the correspondence address is the same as the permanent address.': 'बताएँ कि पत्राचार का पता वही है या नहीं।',
-  'The applicant or guardian must accept the declaration.': 'आवेदक या अभिभावक की घोषणा स्वीकार (Yes) होनी चाहिए।', 'The applicant or guardian must accept the declaration and give their name.': 'आवेदक या अभिभावक घोषणा स्वीकार करे और अपना नाम दे।', "Accept the declaration and give the declarant's name.": 'घोषणा स्वीकार करें और नाम लिखें।',
+  'Say whether the applicant or the guardian signed, and give their name.': 'आवेदक ने हस्ताक्षर किए या अभिभावक ने, चुनें और नाम लिखें।',
   'Use letters, digits, / and - only, as on the admit card.': 'एडमिट कार्ड जैसा ही लिखें: केवल अक्षर, अंक, / और -।', 'Use letters, digits, / and - only, as printed on the ITICAT admit card.': 'एडमिट कार्ड जैसा ही लिखें: केवल अक्षर, अंक, / और -।',
   '10 digits (6-9 first), different from the main mobile.': '10 अंक (पहला 6-9), पहले मोबाइल से अलग।', 'Alternate mobile is 10 digits (6-9 first) and different from the main mobile.': '10 अंक (पहला 6-9), पहले मोबाइल से अलग।', 'Use English letters, e.g. Indian.': 'अंग्रेज़ी अक्षरों में लिखें, जैसे Indian।', 'Enter the nationality (for example Indian).': 'राष्ट्रीयता लिखें, जैसे Indian।',
   'The certificate cannot be issued after the admission date.': 'प्रमाण-पत्र की तारीख प्रवेश की तारीख के बाद की नहीं हो सकती।', 'Enter 1 to 100.': '1 से 100 के बीच लिखें।', 'Enter the disability percentage (1-100) from the disability certificate.': 'दिव्यांगता प्रमाण-पत्र देखकर 1 से 100 प्रतिशत लिखें।', 'Enter the UDID or disability certificate number.': 'UDID या दिव्यांगता प्रमाण-पत्र की संख्या लिखें।',
@@ -195,7 +193,7 @@ const TEXTS = {
   'This UID already belongs to an institute trainee. Select the existing trainee record.': 'यह आधार पहले से दर्ज छात्र का है; "पुराने छात्र का दोबारा प्रवेश" से उसे चुनें।', 'This ITICAT roll number is already on another admission of this institute.': 'यह ITICAT रोल नंबर दूसरे प्रवेश में दर्ज है।', 'Already used on another admission.': 'दूसरे प्रवेश में दर्ज है।',
   'All seats for this batch have been filled.': 'इस बैच की सभी सीटें भर चुकी हैं।', 'Trainee already has an active or pending admission.': 'इस छात्र का एक प्रवेश पहले से चालू या लंबित है।', 'Existing trainee details must match the submitted record.': 'पुराने छात्र का विवरण पहले से दर्ज विवरण से मिलना चाहिए।', 'Only a pending or returned admission can be edited.': 'केवल लंबित या सुधार के लिए लौटाया गया आवेदन बदला जा सकता है।',
   'This trainee profile is linked to another admission. Keep its saved details and resolve profile discrepancies through the official process.': 'इस छात्र का दूसरा प्रवेश भी दर्ज है; दर्ज विवरण न बदलें।', 'Resolve corrections through Bihar DET or SIDH. Migrated and verified details are protected.': 'DET / SIDH पर अपलोड हो चुका है; सुधार वहीं से कराएँ।', 'Resolve corrections through Bihar DET or SIDH. DET-uploaded and verified details are protected.': 'DET / SIDH पर अपलोड हो चुका है; सुधार वहीं से कराएँ।', 'Select an active batch, intake and affiliated ITSU in this institute.': 'चालू बैच चुनें जिसकी यूनिट संबद्ध हो।', 'Student details are invalid.': 'छात्र का विवरण सही नहीं है; मोबाइल, ईमेल और जन्म तिथि जाँचें।', 'Admission details are invalid.': 'प्रवेश का विवरण सही नहीं है।',
-  'Answer Yes or No when the signed admission undertaking status is provided.': 'हस्ताक्षर किया प्रवेश वचन-पत्र जमा है या नहीं, Yes या No चुनें।',
+  'Answer Yes or No when the signed declaration and undertaking status is provided.': 'हस्ताक्षर की हुई घोषणा एवं वचन-पत्र जमा है या नहीं, Yes या No चुनें।',
   'Answer Yes or No when the signed anti-ragging undertaking status is provided.': 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र जमा है या नहीं, Yes या No चुनें।',
   'Answer Yes or No when the medical fitness status is provided.': 'मेडिकल फिटनेस प्रमाण-पत्र मिला है या नहीं, Yes या No चुनें।',
   'Answer Yes or No for previous ITI / CTS training.': 'पहले ITI / CTS में प्रशिक्षण लिया है या नहीं, Yes या No चुनें।',

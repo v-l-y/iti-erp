@@ -147,15 +147,15 @@ final class AdmissionApplications extends ApiModule
             $insertAdmission = $pdo->prepare(
                 "INSERT INTO admissions (institute_id, student_id, batch_id, application_number,
                  admitted_on, trainee_type, is_dual_mode, eligibility_qualification_id, admission_undertaking,
-                 declaration_accepted, declared_by, declared_by_name, declared_on,
+                 declared_by, declared_by_name, declared_on,
                  quota_type_applied, non_domicile_quota_flag, created_by, " . implode(', ', array_keys($extra)) . ")
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?" . str_repeat(', ?', count($extra)) . ")"
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?" . str_repeat(', ?', count($extra)) . ")"
             );
             $insertAdmission->execute([
                 $instituteId, $studentId, $batchId, $applicationNumber, $admittedOn,
                 $traineeType, (int) $dual, $qualificationIds[$admission['eligibility_qualification']], (int) $admission['admission_undertaking'],
-                (int) $admission['declaration']['accepted'], $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'],
-                $admission['declaration']['accepted'] ? $today : null,
+                $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'],
+                $admission['declaration']['declared_by_name'] !== null ? $today : null,
                 $student['quota_type_applied'] ?? null, (int) ($student['non_domicile_quota_flag'] ?? false), $actorId,
                 ...array_map(static fn($v) => is_bool($v) ? (int) $v : $v, array_values($extra)),
             ]);
@@ -297,7 +297,7 @@ final class AdmissionApplications extends ApiModule
             $query = $pdo->prepare(
                 'SELECT a.admission_status, a.application_number, a.student_id, a.batch_id, a.admitted_on, a.portal_status, a.prn, a.old_record, g.is_dst_affiliated,
                         a.eligibility_qualification_id, a.eligibility_verified_by, a.eligibility_verified_on,
-                        a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_place, a.declared_on,
+                        a.declared_by, a.declared_by_name, a.declared_place, a.declared_on,
                         (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
                         acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, acs.latest_birth_date,
                         ai.admission_start_date, ai.admission_end_date, ai.training_start_date, t.trade_name, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule
@@ -452,7 +452,7 @@ final class AdmissionApplications extends ApiModule
             $updateAdmission = $pdo->prepare(
                 "UPDATE admissions SET admitted_on = ?,
                         trainee_type = ?, is_dual_mode = ?, eligibility_qualification_id = ?,
-                        admission_undertaking = ?, declaration_accepted = ?, declared_by = ?, declared_by_name = ?, declared_on = ?,
+                        admission_undertaking = ?, declared_by = ?, declared_by_name = ?, declared_on = ?,
                         application_number = COALESCE(application_number, ?),
                         quota_type_applied = ?, non_domicile_quota_flag = ?,
                         " . implode(', ', array_map(static fn($c) => "{$c} = ?", array_keys($admission['admission_extra']))) . ",
@@ -462,7 +462,7 @@ final class AdmissionApplications extends ApiModule
             $updateAdmission->execute([
                 $admission['admitted_on'],
                 $admission['trainee_type'], (int) $admission['is_dual_mode'], $qualificationIds[$admission['eligibility_qualification']], (int) $admission['admission_undertaking'],
-                (int) $admission['declaration']['accepted'], $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'],
+                $admission['declaration']['declared_by'], $admission['declaration']['declared_by_name'],
                 $this->declarationDate($current, $admission, $today),
                 // Only an older application without a number gets one; the institute lock is not needed otherwise.
                 $current['application_number'] ?? $this->nextApplicationNumber($instituteId, (int) $current['dgt_session']),
@@ -504,12 +504,11 @@ final class AdmissionApplications extends ApiModule
         return (int) $query->fetchColumn() > 0;
     }
 
-    /** The declaration keeps its date while the answer, declarant and place stay the same. */
+    /** The declaration keeps its date while the declarant and place stay the same. */
     private function declarationDate(array $current, array $admission, string $today): ?string
     {
-        if (!$admission['declaration']['accepted']) return null;
-        $same = (int) $current['declaration_accepted'] === 1
-            && $current['declared_by'] === $admission['declaration']['declared_by']
+        if ($admission['declaration']['declared_by_name'] === null) return null;
+        $same = $current['declared_by'] === $admission['declaration']['declared_by']
             && $current['declared_by_name'] === $admission['declaration']['declared_by_name']
             && $current['declared_place'] === $admission['admission_extra']['declared_place'];
         return $same && $current['declared_on'] !== null ? $current['declared_on'] : $today;

@@ -22,7 +22,7 @@ final class AdmissionPortalPolicy
      *     state_registration_number?:?string,email?:?string,admission_source?:?string,
      *     enrollment_status?:?string,eligibility_result_type?:?string,
      *     admission_undertaking?:int|bool|string,anti_ragging_undertaking?:int|bool|string,
-     *     declaration_accepted?:int|bool|string,old_record?:int|bool|string} $current
+     *     old_record?:int|bool|string} $current
      * @param array{portal_status:string,prn?:?string,state_registration_number?:?string,return_stage?:?string} $incoming
      * @return array{ok:true,verification_status:string,prn:?string,state_registration_number:?string,return_stage:?string}
      *     |array{ok:false,code:string,message:string,status:int,fields:array<string,string>}
@@ -111,18 +111,9 @@ final class AdmissionPortalPolicy
             && (!(int) ($current['admission_undertaking'] ?? 0) || !(int) ($current['anti_ragging_undertaking'] ?? 0))) {
             return self::error(
                 'UNDERTAKING_REQUIRED',
-                'Record the signed admission and anti-ragging undertakings (edit the application) before the DET / SIDH upload.',
+                'Record the signed declaration and undertaking, and the anti-ragging undertaking (edit the application) before the DET / SIDH upload.',
                 422,
-                ['portal_status' => 'Record the signed admission and anti-ragging undertakings (edit the application) before the DET / SIDH upload.']
-            );
-        }
-        // The accepted declaration is part of the admission record uploaded to DET / SIDH.
-        if (!$oldRecord && in_array($status, self::REQUIRES_UNDERTAKINGS, true) && !(int) ($current['declaration_accepted'] ?? 0)) {
-            return self::error(
-                'DECLARATION_REQUIRED',
-                'Record the accepted declaration (edit the application) before the DET / SIDH upload.',
-                422,
-                ['portal_status' => 'Record the accepted declaration (edit the application) before the DET / SIDH upload.']
+                ['portal_status' => 'Record the signed declaration and undertaking, and the anti-ragging undertaking (edit the application) before the DET / SIDH upload.']
             );
         }
         if ($resolvedSrn === null && in_array($status, self::REQUIRES_SRN, true)) {
@@ -212,8 +203,8 @@ final class AdmissionPortalPolicy
             // A partly filled address names what is still blank.
             $labels[] = 'Permanent address' . (count($blankParts) < count($addressParts) ? ' (' . implode(', ', $blankParts) . ')' : '');
         }
-        if (!(int) ($row['declaration_accepted'] ?? 0)) $labels[] = 'Declaration';
-        if (!(int) ($row['admission_undertaking'] ?? 0)) $labels[] = 'Admission undertaking';
+        if (!(int) ($row['admission_undertaking'] ?? 0)) $labels[] = 'Declaration and undertaking';
+        elseif ($missing($row['declared_by_name'] ?? null)) $labels[] = 'Name of who signed the declaration';
         if (!(int) ($row['anti_ragging_undertaking'] ?? 0)) $labels[] = 'Anti-ragging undertaking';
         if ((int) ($row['has_disability'] ?? 0) === 1
             && !$complete($row['pwd_category'] ?? null, $row['pwd_percentage'] ?? null, $row['udid_number'] ?? null)) {

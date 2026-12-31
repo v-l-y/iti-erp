@@ -109,11 +109,11 @@ function seedEdgeCaseStudent(
          (institute_id, student_id, batch_id, application_number, state_registration_number, admitted_on,
           trainee_type, is_dual_mode, admission_status, verification_status, portal_status, portal_return_stage, portal_reference,
           portal_updated_at, portal_updated_by, prn, eligibility_qualification_id,
-          eligibility_verified_by, eligibility_verified_on, admission_undertaking, declaration_accepted,
+          eligibility_verified_by, eligibility_verified_on, admission_undertaking,
           declared_by, declared_by_name, declared_on, decision_on, decision_note,
           bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
           quota_type_applied, non_domicile_quota_flag, created_by)
-         VALUES (?, ?, ?, ?, ?, ?, 'TRAINEE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, 'BC', 0, 1)",
+         VALUES (?, ?, ?, ?, ?, ?, 'TRAINEE', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, 'BC', 0, 1)",
         [
             $instituteId, $studentId, $batchId, $appNumber, $srn, $admDate,
             $isDst, $admStatus, $verificationStatus, $portalStatus,
@@ -669,11 +669,11 @@ try {
              (institute_id, student_id, batch_id, application_number, state_registration_number, admitted_on,
               trainee_type, is_dual_mode, admission_status, verification_status, portal_status, portal_return_stage, portal_reference,
               portal_updated_at, portal_updated_by, prn, eligibility_qualification_id,
-              eligibility_verified_by, eligibility_verified_on, admission_undertaking, declaration_accepted,
+              eligibility_verified_by, eligibility_verified_on, admission_undertaking,
               declared_by, declared_by_name, declared_on, decision_on, decision_note,
               bc_ebc_certificate_number, bc_ebc_certificate_issue_date,
               quota_type_applied, non_domicile_quota_flag, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, ?, ?, 1)",
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'APPLICANT', ?, ?, ?, ?, NULL, NULL, ?, ?, 1)",
             [
                 $instituteId, $studentId, $batchId, $appNumber, $srn, $admDate,
                 $traineeType, $isDst, $admStatus, $verificationStatus, $portalStatus,

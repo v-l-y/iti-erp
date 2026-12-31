@@ -557,7 +557,7 @@ const definition = {
               : '',
           admission_undertaking:
             values.admission_status === 'APPROVED' && values.undertaking_needed === 'Yes' && values.admission_undertaking !== 'Yes'
-              ? 'Get the undertaking signed, then choose Yes.'
+              ? 'Get the declaration and undertaking signed, then choose Yes.'
               : '',
           decision_note:
             note.length > 500
@@ -623,7 +623,7 @@ const definition = {
           hidden: values => !(values.admission_status === 'APPROVED' && values.eligibility_check_needed === 'Yes'),
         },
         {
-          ...select('admission_undertaking', 'Admission undertaking signed by the trainee', yesNoOptions, false),
+          ...select('admission_undertaking', 'Declaration and undertaking signed by the trainee', yesNoOptions, false),
           required: true,
           hint: 'It says that the trainee has no active admission in another CTS course. DGT asks the ITI to obtain it at the time of admission (CTS calendar 2026, para 6.2).',
           hidden: values => !(values.admission_status === 'APPROVED' && values.undertaking_needed === 'Yes'),

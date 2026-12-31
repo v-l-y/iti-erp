@@ -84,7 +84,7 @@ final class AdmissionReview extends ApiModule
                     a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
                     a.verification_status, a.prn, a.old_record, a.decision_on, a.decision_note,
-                    a.application_number, a.admission_undertaking, a.declaration_accepted, a.declared_by, a.declared_by_name, a.declared_on,
+                    a.application_number, a.admission_undertaking, a.declared_by, a.declared_by_name, a.declared_on,
                     eq.qualification_level AS eligibility_qualification, eq.subject_basis AS eligibility_subject_basis,
                     a.eligibility_verified_on, verifier.username AS eligibility_verified_by,
                     st.perm_address_line, st.perm_village_city, st.perm_block_locality, st.perm_district, st.perm_state, st.perm_pin_code,
@@ -165,7 +165,7 @@ final class AdmissionReview extends ApiModule
         try {
             $query = $pdo->prepare(
                 "SELECT a.admission_status, a.verification_status, a.student_id, a.batch_id, a.admitted_on, a.iticat_roll_number,
-                        a.portal_status, a.prn, a.admission_undertaking, a.anti_ragging_undertaking, a.admission_source, a.declaration_accepted, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
+                        a.portal_status, a.prn, a.admission_undertaking, a.anti_ragging_undertaking, a.admission_source, a.medical_fitness_certified, s.date_of_birth, s.state_reservation_category,
                         s.highest_qualification, q.qualification_level, q.subject_basis, q.result_type, q.mathematics_passed, q.science_passed
                  FROM admissions a JOIN students s ON s.id = a.student_id AND s.institute_id = a.institute_id
                  LEFT JOIN student_qualifications q ON q.id = a.eligibility_qualification_id AND q.institute_id = a.institute_id
@@ -193,8 +193,8 @@ final class AdmissionReview extends ApiModule
             $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
             if ($decision === 'APPROVED') {
                 // Approval checks the admission's legal eligibility (date, age, trade qualification, result, seat and
-                // equivalence verification) and the signed admission undertaking. Optional details, certificates, the
-                // anti-ragging undertaking and the declaration may still be awaited until DET upload.
+                // equivalence verification) and the signed declaration and undertaking. Optional details, certificates, the
+                // anti-ragging undertaking and the name of who signed may still be awaited until DET upload.
                 $batchId = (int) $admission['batch_id'];
                 $batch = $this->checks->lockAdmissionBatch($instituteId, $batchId);
                 AdmissionEligibility::requireAdmissionDate($batch, $admission['admitted_on'], $today);
@@ -222,8 +222,8 @@ final class AdmissionReview extends ApiModule
                 // application is printed for it after saving, so it is recorded on the form or here, with the approval.
                 if (!(int) $admission['admission_undertaking'] && ($body['admission_undertaking'] ?? null) !== true) {
                     $pdo->rollBack();
-                    ApiResponse::error('UNDERTAKING_REQUIRED', 'Approve after the trainee has signed the admission undertaking (no active admission in another CTS course).', 422,
-                        ['fields' => ['admission_undertaking' => 'Get the undertaking signed, then choose Yes.']]);
+                    ApiResponse::error('UNDERTAKING_REQUIRED', 'Approve after the trainee has signed the declaration and undertaking (no active admission in another CTS course).', 422,
+                        ['fields' => ['admission_undertaking' => 'Get the declaration and undertaking signed, then choose Yes.']]);
                 }
                 $update = $pdo->prepare(
                     "UPDATE admissions SET admission_status = 'APPROVED', admission_undertaking = 1, decision_on = ?, decision_note = ?,

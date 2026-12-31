@@ -18,7 +18,7 @@ const messages = [
   'Account number must be 9 to 18 digits.', 'Provide all four bank details or leave all blank.', 'Account numbers do not match.',
   'RCG applies only to female trainees.', 'SC must match in both SIDH and Bihar reservation categories.',
   'ST must match in both SIDH and Bihar reservation categories.', 'Bihar EWS requires SIDH category General with EWS = Yes.',
-  'Enter a valid email address.', 'The applicant or guardian must accept the declaration.',
+  'Enter a valid email address.', 'Say whether the applicant or the guardian signed, and give their name.',
   'A trainee under 18 needs the signed consent form to give an APAAR ID; leave APAAR ID blank until then.',
   'APAAR ID must be 12 digits.', 'APAAR ID can be saved only with the trainee’s separate consent.',
   'Use 20 characters or fewer.', 'Use 30 characters or fewer.', 'Use 50 characters or fewer.', 'Use 99 characters or fewer.',

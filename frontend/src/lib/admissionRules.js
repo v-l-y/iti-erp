@@ -689,7 +689,6 @@ export function validateApplication(values, references) {
       values.eligibility_qualification === 'OTHER' && levelRank[values.highest_qualification] < levelRank[batch?.entry_qualification_level]
         ? `${batch.trade_name} requires ${batch.entry_qualification}.`
         : '',
-    declaration_accepted: '',
     ...formV2Errors(values),
     apaar_consent_form_attached:
       apaarFormNeeded(values) && values.apaar_consent_form_attached === 'No'

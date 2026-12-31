@@ -529,7 +529,7 @@ async function testAdmissionFlow() {
     }],
     eligibility_qualification: '10TH',
     admission_undertaking: true,
-    declaration: { accepted: true, declared_by: 'APPLICANT', declared_by_name: 'Test Trainee', place: 'Patna' }
+    declaration: { declared_by: 'APPLICANT', declared_by_name: 'Test Trainee', place: 'Patna' }
   };
   // The details left pending by admissionBody (residential certificate issue date and authority, previous ITI answer).
   const completeDetails = { residential_certificate_issue_date: '2020-01-01', residential_certificate_authority: 'Circle Officer, Patna', previous_iti_training: false };
@@ -692,7 +692,7 @@ async function testAdmissionFlow() {
   // Approval does not wait for the undertakings or declaration, but DET / SIDH upload does. Edit must be able
   // to fill them in on the approved application before the upload.
   const docBody = { ...admissionBody, admission_undertaking: false, anti_ragging_undertaking: false,
-    declaration: { accepted: false },
+    declaration: {},
     student: { ...admissionBody.student, mobile_number: '8' + uniqueSuffix.toString().slice(0, 9), email: `documents${uniqueSuffix}@test.local` } };
   const docCreated = await saveAdmission(docBody);
   assertStatus(docCreated, 201, 'Admission with awaited undertakings and declaration saved');
@@ -711,11 +711,11 @@ async function testAdmissionFlow() {
     assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, withUndertakings), 200,
       'Approved admission can record the signed undertakings');
     const blockedDeclaration = await docDet();
-    assert(blockedDeclaration.status === 422 && blockedDeclaration.data?.error?.code === 'DECLARATION_REQUIRED',
-      'DET upload waits for the accepted declaration even after approval', JSON.stringify(blockedDeclaration.data));
+    assert(blockedDeclaration.status === 422 && blockedDeclaration.data?.error?.message?.includes('Name of who signed the declaration'),
+      'DET upload waits for the name of who signed the declaration', JSON.stringify(blockedDeclaration.data));
     assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, `${docPath}/resubmit`, {
       ...withUndertakings, declaration: admissionBody.declaration,
-    }), 200, 'Approved admission can record the accepted declaration');
+    }), 200, 'Approved admission can record who signed the declaration');
     const blockedDetails = await docDet();
     assert(blockedDetails.status === 422 && blockedDetails.data?.error?.code === 'DETAILS_PENDING'
       && blockedDetails.data?.error?.message?.includes('Residential certificate details'),
@@ -954,7 +954,7 @@ async function testAdmissionReviewFixes() {
       total_marks: 500, obtained_marks: 300, mathematics_passed: true, science_passed: true,
     }],
     eligibility_qualification: '10TH', admission_undertaking: true,
-    declaration: { accepted: true, declared_by: 'APPLICANT', declared_by_name: 'Review Fix Trainee', place: 'Patna' },
+    declaration: { declared_by: 'APPLICANT', declared_by_name: 'Review Fix Trainee', place: 'Patna' },
   };
   const created = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions`, body);
   assertStatus(created, 201, 'Review-fix fixture admission created');
@@ -1004,7 +1004,7 @@ async function testAdmissionReviewFixes() {
   assertStatus(await editApproved(adminSession, { qualifications: [{ ...record, obtained_marks: 310 }] }), 200,
     'Marks of an approved admission can be corrected');
   const keptDeclaration = (await req(`/api/institutes/${instituteId}/admissions/${newId}`, { headers })).data?.data;
-  assert(Number(keptDeclaration?.declaration_accepted) === 1 && keptDeclaration?.declared_by_name === 'Review Fix Trainee'
+  assert(Number(keptDeclaration?.admission_undertaking) === 1 && keptDeclaration?.declared_by_name === 'Review Fix Trainee'
     && keptDeclaration?.declared_place === 'Patna' && keptDeclaration?.enrollment_status === 'PROVISIONAL',
     'An edit keeps the declaration, declarant and place');
 
@@ -2252,7 +2252,7 @@ async function testOldAdmissions() {
       perm_police_station: 'Kotwali', perm_district: 'Patna', perm_state: 'Bihar', perm_pin_code: '800001', corr_same_as_permanent: true },
     qualifications: [{ qualification_level: '10TH', subject_basis: 'SCIENCE_MATHEMATICS', board_university: 'BSEB', institution_name: 'Test School', roll_number: '123456', passing_year: 2020,
       total_marks: 500, obtained_marks: 300, mathematics_passed: true, science_passed: true }],
-    eligibility_qualification: '10TH', declaration: { accepted: true, declared_by: 'APPLICANT', declared_by_name: 'Old Trainee', place: 'Patna' } });
+    eligibility_qualification: '10TH', declaration: { declared_by: 'APPLICANT', declared_by_name: 'Old Trainee', place: 'Patna' } });
   assert((await send(`/admissions/${provisional.id}/resubmit`, complete('2020-01-01'))).status === 422, 'An under-age birth date is refused when it is entered');
   const completed = await send(`/admissions/${provisional.id}/resubmit`, complete('2005-01-01'));
   assertStatus(completed, 200, 'The missing details are completed after SIDH verification');
@@ -2278,7 +2278,7 @@ async function testNewAdmissionFile() {
   let number = 0;
   // The request of the admission form, as the screen makes it from a row of the file.
   const trainee = ({ student = {}, qualification = {}, ...extra } = {}) => ({ batch_id: batch.id, dgt_session_code: batch.dgt_session_code, admitted_on: today, trainee_type: 'TRAINEE',
-    is_dual_mode: Number(batch.is_dst_affiliated) === 1, eligibility_qualification: '10TH', admission_undertaking: false, anti_ragging_undertaking: false, declaration: { accepted: false },
+    is_dual_mode: Number(batch.is_dst_affiliated) === 1, eligibility_qualification: '10TH', admission_undertaking: false, anti_ragging_undertaking: false, declaration: {},
     student: { full_name: `NEW TRAINEE ${'ABCDEFGHIJKLMNOP'[number]}`, father_guardian_name: 'RAM KUMAR', mother_name: 'SITA DEVI', date_of_birth: '2005-01-01', gender: 'FEMALE',
       mobile_number: `95${key.slice(1)}${String(++number).padStart(2, '0')}`, email: `new${key}${number}@test.local`, category: 'GENERAL', economically_weaker_section: false, has_disability: false,
       nationality: 'Indian', aadhaar_not_available: true, corr_same_as_permanent: true, ...student },

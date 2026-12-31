@@ -2,6 +2,13 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 31 December 2026 — One declaration on the admission form
+
+- The admission undertaking (section 6) and the declaration (section 9) said the same thing in three of four points. They are one list of five points in section 9, with one signature and one answer. "No other active CTS admission" stays, as DGT's calendar (para 6.2) asks for it.
+- The rules point is no longer repeated in the anti-ragging undertaking, and the document checklist names the signature on section 9 once instead of three times.
+- Approval still needs the signed paper. The DET upload also needs the name of who signed; an application without it shows under pending details.
+- **Database:** migration 0032 drops `admissions.declaration_accepted`. The Excel file of new admissions has one column less; download a fresh template, as the signature columns of an earlier file are not read.
+
 ## 31 December 2026 — Fee controls for audit
 
 - **Collection Register** (Fee Report): money received, reversed and refunded between two dates, by trainee, method and fee head, with print and an Excel file. A payment reversed later stays on its own day, so past totals do not change.

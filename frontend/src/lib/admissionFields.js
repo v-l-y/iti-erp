@@ -5,7 +5,6 @@ import {
   ROUND_LABELS,
   SOURCE_LABELS,
   TRAINEE_TYPES,
-  UNDERTAKING_POINTS,
   requiredDocuments,
   traineeType,
 } from './admissionPrint'
@@ -685,12 +684,6 @@ const officialFields = [
     hidden: values => values.previous_iti_training !== 'Yes',
   },
   { ...select('hostel_required', 'Hostel required', yesNoOptions, false), defaultValue: 'No' },
-  notes('undertaking_points', 'Admission undertaking', UNDERTAKING_POINTS),
-  {
-    ...select('admission_undertaking', 'Signed admission undertaking on file', yesNoOptions, false),
-    defaultValue: 'No',
-    hint: 'Print form, obtain signature, then set to Yes via Edit. The Principal needs it to approve.',
-  },
 
   // SECTION 7: IDENTITY & DIGITAL VERIFICATION (SIDH Aadhaar & APAAR)
   { name: 'original_aadhaar_recorded', label: 'Aadhaar already recorded', type: 'text', hidden: () => true },
@@ -782,29 +775,34 @@ const officialFields = [
     group: '8. Supporting documents',
   },
 
-  // SECTION 9: DECLARATION & ANTI-RAGGING
-  { ...notes('declaration_points', 'Applicant Declaration / घोषणा', DECLARATION_POINTS), group: '9. Declaration' },
-  select('declaration_accepted', 'Declaration accepted', yesNoOptions, false),
+  // SECTION 9: DECLARATION, UNDERTAKING & ANTI-RAGGING
+  { ...notes('declaration_points', 'I declare and undertake that / मैं घोषणा करता/करती हूँ और वचन देता/देती हूँ कि', DECLARATION_POINTS), group: '9. Declaration and undertaking' },
+  {
+    ...select('admission_undertaking', 'Signed declaration and undertaking on file', yesNoOptions, false),
+    defaultValue: 'No',
+    hint: 'Print form, obtain signature, then set to Yes via Edit. The Principal needs it to approve.',
+  },
+  {
+    ...select('declared_by', 'Signed by', [
+      { label: 'Applicant', value: 'APPLICANT' },
+      { label: 'Guardian', value: 'GUARDIAN' },
+    ], false),
+    defaultValue: 'APPLICANT',
+    hidden: values => values.admission_undertaking !== 'Yes',
+  },
+  {
+    ...field('declared_by_name', 'Applicant / guardian name', 'text', false, [], 'The signing date is recorded when you save. Needed before the DET upload.'),
+    hidden: values => values.admission_undertaking !== 'Yes',
+  },
+  {
+    ...field('declared_place', 'Place', 'text', false),
+    required: values => values.admission_undertaking === 'Yes' && !blank(values.declared_by_name),
+    hidden: values => values.admission_undertaking !== 'Yes',
+  },
   notes('anti_ragging_points', 'Anti-ragging undertaking / रैगिंग विरोधी वचन', ANTI_RAGGING_POINTS),
   {
     ...select('anti_ragging_undertaking', 'Signed anti-ragging undertaking on file', yesNoOptions, false),
     defaultValue: 'No',
-  },
-  {
-    ...select('declared_by', 'Declared by', [
-      { label: 'Applicant', value: 'APPLICANT' },
-      { label: 'Guardian', value: 'GUARDIAN' },
-    ], false),
-    required: values => values.declaration_accepted === 'Yes',
-    defaultValue: 'APPLICANT',
-  },
-  {
-    ...field('declared_by_name', 'Applicant / guardian name', 'text', false),
-    required: values => values.declaration_accepted === 'Yes',
-  },
-  {
-    ...field('declared_place', 'Place', 'text', false),
-    required: values => values.declaration_accepted === 'Yes',
   },
 ]
 

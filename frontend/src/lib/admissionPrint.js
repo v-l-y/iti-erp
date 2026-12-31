@@ -5,34 +5,19 @@ import { codeLabel, courseSession, sessionLabel } from './labels.js'
 const LEVEL = { '8TH': '8th', '10TH': '10th', '12TH': '12th', DIPLOMA: 'Diploma', GRADUATE_AND_ABOVE: 'Graduate and above', OTHER: 'Other' }
 const yes = value => value === true || value === 'Yes' || Number(value) === 1
 
-// The admission undertaking the trainee (or guardian) signs. DGT CTS calendar: the ITI checks that the trainee holds no
-// active admission in another CTS course and keeps an undertaking to that effect.
-export const UNDERTAKING_POINTS = [
-  'I do not hold an active admission in any other CTS course or ITI, and I have not hidden any such admission.',
-  'The educational and other documents I have submitted are genuine.',
-  'The details given in this admission form are correct.',
-  'I accept the rules of the institute and the applicable CTS / DGT rules.',
-]
-
-export const UNDERTAKING_HINDI = [
-  'मेरा किसी और CTS कोर्स या ITI में चालू प्रवेश नहीं है और मैंने ऐसा कोई प्रवेश छिपाया नहीं है।',
-  'मेरे जमा किए शैक्षणिक और अन्य दस्तावेज़ असली हैं।',
-  'इस प्रवेश फ़ॉर्म में दी गई जानकारी सही है।',
-  'मुझे संस्थान के नियम और CTS / DGT के लागू नियम स्वीकार हैं।',
-]
-
-// Declaration (section 9), in English and Hindi (owner's field list, 9 December 2026).
+// The one declaration and undertaking (section 9) the trainee or guardian signs. DGT CTS calendar 2026, para 6.2: the ITI
+// keeps an undertaking that the trainee holds no active admission in another CTS course.
 export const DECLARATION_POINTS = [
-  'All information provided is correct. · दी गई सभी जानकारी सही है।',
-  'Educational documents are genuine. · शैक्षणिक प्रमाण-पत्र असली हैं।',
-  'Trade eligibility requirements are fulfilled. · व्यवसाय (ट्रेड) की पात्रता पूरी है।',
-  'Institute rules and applicable DGT regulations are accepted. · संस्थान के नियम और DGT के लागू नियम स्वीकार हैं।',
+  'I do not hold an active admission in any other CTS course or ITI, and I have not hidden any such admission. · मेरा किसी और CTS कोर्स या ITI में चालू प्रवेश नहीं है और मैंने ऐसा कोई प्रवेश छिपाया नहीं है।',
+  'The details given in this admission form are correct. · इस प्रवेश फ़ॉर्म में दी गई जानकारी सही है।',
+  'The educational and other documents I have submitted are genuine. · मेरे जमा किए शैक्षणिक और अन्य दस्तावेज़ असली हैं।',
+  'I fulfil the eligibility requirements of the trade. · मैं व्यवसाय (ट्रेड) की पात्रता पूरी करता/करती हूँ।',
+  'I accept the rules and discipline of the institute and the applicable CTS / DGT rules. · मुझे संस्थान के नियम व अनुशासन और CTS / DGT के लागू नियम स्वीकार हैं।',
 ]
-// Anti-ragging and institute-rules undertaking signed by the trainee (and the parent / guardian).
+// Anti-ragging undertaking signed by the trainee (and the parent / guardian).
 export const ANTI_RAGGING_POINTS = [
   'I will not take part in or abet ragging in any form, inside or outside the institute. · मैं किसी भी रूप में रैगिंग नहीं करूँगा/करूँगी और न ही उसमें सहयोग करूँगा/करूँगी।',
   'I understand that ragging can lead to expulsion from the institute and action under the law. · रैगिंग करने पर संस्थान से निष्कासन और कानूनी कार्रवाई हो सकती है।',
-  'I will follow the rules and discipline of the institute. · मैं संस्थान के नियमों और अनुशासन का पालन करूँगा/करूँगी।',
 ]
 export const SOURCE_LABELS = { ITICAT_COUNSELLING: 'ITICAT counselling (BCECEB)', SPOT_MOPUP: 'Spot / Mop-up round', MANAGEMENT: 'Management seat (where State rules allow)' }
 export const ROUND_LABELS = { ROUND_1: '1st round', ROUND_2: '2nd round', ROUND_3: '3rd round', MOP_UP: 'Mop-up round', SPOT: 'Spot round' }
@@ -57,7 +42,6 @@ export function requiredDocuments(a) {
   const levels = [...new Set((a.qualifications || []).map(row => row.qualification_level === 'OTHER' && row.qualification_name || row.qualification_level).filter(Boolean))]
   const docs = [
     { hindi: 'पासपोर्ट साइज़ फोटो', name: 'Passport-size photograph (paste on the form)', rule: 'Required' },
-    { hindi: 'फ़ॉर्म पर आवेदक के हस्ताक्षर', name: 'Signature of the applicant on the form', rule: 'Required' },
     { hindi: 'योग्यता प्रमाण-पत्र / मार्कशीट', name: `Qualification certificate / marksheet${levels.length ? ` (${levels.map(level => LEVEL[level] || level).join(', ')})` : ''}`, rule: 'Required for each qualification recorded' },
     { hindi: 'जन्म तिथि का प्रमाण', name: 'Date of birth proof', rule: 'As applicable (if the qualification certificate does not show it)' },
   ]
@@ -81,8 +65,7 @@ export function requiredDocuments(a) {
   if (a.apaar_id) docs.push({ hindi: 'हस्ताक्षरित APAAR सहमति फ़ॉर्म', name: 'Signed APAAR consent form', rule: 'Required' })
   docs.push({ hindi: 'मेडिकल फिटनेस प्रमाण-पत्र', name: 'Medical fitness certificate', rule: 'If received (not required for approval)' })
   docs.push({ hindi: 'चरित्र प्रमाण-पत्र / स्थानांतरण (TC)', name: 'Character certificate / Transfer (school leaving) certificate', rule: 'Required' })
-  docs.push({ hindi: 'हस्ताक्षर किया प्रवेश वचन-पत्र', name: 'Signed admission undertaking', rule: 'Required' })
-  docs.push({ hindi: 'हस्ताक्षर किया रैगिंग विरोधी वचन-पत्र', name: 'Signed anti-ragging undertaking', rule: 'Required' })
+  docs.push({ hindi: 'भाग 9 पर हस्ताक्षर (घोषणा, वचन-पत्र और रैगिंग विरोधी वचन-पत्र)', name: 'Section 9 signed (declaration, undertaking and anti-ragging undertaking)', rule: 'Required' })
   docs.push({ hindi: 'संस्थान द्वारा माँगा गया अन्य दस्तावेज़', name: 'Any other document asked for by the institute', rule: 'If required' })
   return docs.map(doc => ({ ...doc, ruleHindi: RULE_HINDI[doc.rule] }))
 }
@@ -189,14 +172,13 @@ function admissionFormHtml(d) {
     ['Medical fitness certificate (no. / date / issuer) / मेडिकल फिटनेस प्रमाण-पत्र (संख्या / तारीख / जारीकर्ता)', d.medical_certificate_number || d.medical_certificate_issue_date || d.medical_certificate_issuer ? [d.medical_certificate_number || '-', date(d.medical_certificate_issue_date) || '-', d.medical_certificate_issuer || '-'].join(' / ') : yes(d.medical_fitness_certified) ? 'Received' : 'Not recorded'],
     ['TC / character certificate (no. / date / issuing school) / टीसी या चरित्र प्रमाण-पत्र (संख्या / तारीख / स्कूल)', [d.tc_certificate_number || 'Not recorded', date(d.tc_certificate_issue_date), d.tc_certificate_issuing_school].filter(Boolean).join(' / ')],
     ['Previous ITI / CTS training / पहले की ITI / CTS प्रशिक्षण', d.previous_iti_training === null || d.previous_iti_training === undefined ? 'Not recorded' : yes(d.previous_iti_training) ? ['Yes', d.previous_iti_name, d.previous_iti_trade, d.previous_iti_session, d.previous_iti_enrolment_number].filter(Boolean).join(' / ') : 'No'],
-    ['Hostel required / छात्रावास चाहिए', d.hostel_required === null || d.hostel_required === undefined ? '-' : yes(d.hostel_required) ? 'Yes' : 'No'], ['Admission undertaking / प्रवेश वचन-पत्र', Number(d.admission_undertaking) ? 'Signed undertaking on file (text below) / हस्ताक्षर किया जमा है' : 'To be signed below / नीचे हस्ताक्षर करें'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
-  <div><p class="lead"><strong>Undertaking / वचन-पत्र.</strong> I undertake that / मैं वचन देता/देती हूँ कि:</p><ol>${UNDERTAKING_POINTS.map((point, i) => `<li>${esc(point)} <span class="hi">· ${esc(UNDERTAKING_HINDI[i])}</span></li>`).join('')}</ol></div>
+    ['Hostel required / छात्रावास चाहिए', d.hostel_required === null || d.hostel_required === undefined ? '-' : yes(d.hostel_required) ? 'Yes' : 'No'], ['SRN', d.state_registration_number || 'Issued at the DET portal upload'], ['PRN', d.prn || 'After SIDH verification']])}
   ${section('7. Identity, bank & digital verification / पहचान, बैंक और डिजिटल सत्यापन', [['Aadhaar number / आधार नंबर', yes(d.aadhaar_not_available) ? 'No Aadhaar (SIDH non-Aadhaar route)' : d.uid_masked || 'Not given'],
     ['Bank account (DBT) / बैंक खाता', d.bank_account_masked ? `${d.bank_account_holder} · ${d.bank_name} · IFSC ${d.bank_ifsc} · A/c ${d.bank_account_masked}` : 'Not given'], ['APAAR ID / अपार आईडी', d.apaar_id ? `${d.apaar_id} (consent recorded${d.apaar_consent_form_reference ? `; form ${d.apaar_consent_form_reference} signed by ${codeLabel(d.apaar_consent_signed_by) || '-'} on ${date(d.apaar_consent_signed_at)}` : ''})` : 'Not given'], ['SIDH status / SIDH की स्थिति', codeLabel(d.portal_status)]])}
   <h2>${bi('8. Documents to attach with this form / साथ लगाने वाले दस्तावेज़')}</h2><table class="docs">${docs}</table>
-  <div><h2>${bi('9. Declaration · घोषणा')}</h2><p class="lead">I confirm that / मैं पुष्टि करता/करती हूँ कि:</p><ol>${DECLARATION_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>
+  <div><h2>${bi('9. Declaration and undertaking · घोषणा एवं वचन-पत्र')}</h2><p class="lead">I declare and undertake that / मैं घोषणा करता/करती हूँ और वचन देता/देती हूँ कि:</p><ol>${DECLARATION_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>
   <div class="keep"><p class="lead"><strong>Anti-ragging undertaking · रैगिंग विरोधी वचन-पत्र.</strong></p><ol>${ANTI_RAGGING_POINTS.map(point => `<li>${bi(point)}</li>`).join('')}</ol>
-  <p>${Number(d.declaration_accepted) ? `Accepted by / स्वीकार किया: ${esc(declarant)} ${esc(d.declared_by_name)}, ${esc(date(d.declared_on))}${d.declared_place ? `, ${esc(d.declared_place)}` : ''}.` : 'Declaration not recorded / घोषणा दर्ज नहीं.'}</p>
+  <p>${!Number(d.admission_undertaking) ? 'To be signed below / नीचे हस्ताक्षर करें.' : d.declared_by_name ? `Signed by / हस्ताक्षर किया: ${esc(declarant)} ${esc(d.declared_by_name)}, ${esc(date(d.declared_on))}${d.declared_place ? `, ${esc(d.declared_place)}` : ''}.` : 'Signed copy on file / हस्ताक्षर की प्रति जमा है.'}</p>
   <div class="sign"><div>Signature of the applicant / आवेदक के हस्ताक्षर</div><div>Signature of the parent / guardian / माता-पिता या अभिभावक के हस्ताक्षर</div><div>Signature of the Principal with seal / Principal के हस्ताक्षर और मुहर</div></div></div></div>
   </body></html>`
 }
