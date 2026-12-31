@@ -20,7 +20,7 @@ export function clearCsrfToken() {
   csrfPromise = undefined
 }
 
-export function clearStepUpToken() {
+function clearStepUpToken() {
   stepUpToken = undefined
 }
 

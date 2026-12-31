@@ -1,4 +1,4 @@
-export const todayInIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+const todayInIndia = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
 
 export const vacantSeats = row => Math.max(0, Number(row.seat_capacity || 0) - Number(row.occupied_seats || 0))
 

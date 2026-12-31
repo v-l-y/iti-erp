@@ -6,7 +6,7 @@ import { dayOf, details, esc, openPrintTab, page } from './printPage'
  * Printable fee receipt. The ERP receipt number is authoritative; the printed receipt-book number is an optional
  * cross-reference. @param {object} r a fee_receipts / payment row @param {object} institute the active institute
  */
-export function feeReceiptHtml(r, institute, printedBy) {
+function feeReceiptHtml(r, institute, printedBy) {
   const isVoid = String(r.receipt_status ?? r.status).toUpperCase() === 'VOID'
   const amount = r.received_amount ?? r.amount
   return page(isVoid ? 'Fee Receipt (VOID)' : 'Fee Receipt', '', institute, printedBy, `
@@ -33,7 +33,7 @@ function numberInWords(n) {
 }
 
 /** Indian wording of an amount: 100050.5 -> "Rupees one lakh fifty and fifty paise only". */
-export function rupeesInWords(value) {
+function rupeesInWords(value) {
   const total = Math.round(Number(value) * 100)
   if (!Number.isFinite(total) || total < 0) return ''
   const paise = total % 100

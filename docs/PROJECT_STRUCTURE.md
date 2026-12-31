@@ -14,7 +14,7 @@ iti-erp/
 |   |-- composer.json, composer.lock # PHP dependency manifest (PHPMailer)
 |   |-- bin/                         # Trusted CLI commands and migrate.php
 |   |-- database/
-|   |   |-- schema.sql               # Consolidated MySQL DDL (58 tables)
+|   |   |-- schema.sql               # Consolidated MySQL DDL
 |   |   `-- seed-test-data.sql       # Test master data for the API suites
 |   |-- public/                      # HTTP entry point and PHP dev router
 |   |-- routes/api.php               # API route definitions
@@ -28,7 +28,7 @@ iti-erp/
 |           |-- Auth/                # Login, recovery, student login and account lifecycle
 |           |-- Core/                # Audit report API
 |           |-- DashboardApi.php     # Dashboard summary API
-|           |-- Institute/           # Setup, core records, membership, certificate authorities
+|           |-- Institute/           # Setup, core records, membership, messages
 |           |-- Academic/            # Batch, admission, bulk operations, examination and reports
 |           |-- Student/             # Student portal API
 |           `-- Fees/                # Fee setup, posting, workflow and read APIs

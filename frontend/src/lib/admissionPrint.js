@@ -122,14 +122,14 @@ export function subjectMarksText(q) {
 }
 
 /** Course length in words: 24 -> "2 years (24 months)", 6 -> "6 months". */
-export function courseDuration(months) {
+function courseDuration(months) {
   const m = Number(months)
   if (!(m > 0)) return 'Not recorded'
   return m % 12 ? `${m} months` : `${m / 12} ${m === 12 ? 'year' : 'years'} (${m} months)`
 }
 
 /** The submitted application as a printable admission form, with the documents to attach. */
-export function admissionFormHtml(d) {
+function admissionFormHtml(d) {
   // "English / हिंदी": the Hindi part smaller, on the same line where it fits.
   const bi = text => {
     const value = String(text ?? ''), first = value.search(/[\u0900-\u097F]/)

@@ -4,7 +4,7 @@ const cell = value => {
   const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text) ? `'${text}` : text
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
-export const csvText = rows => rows.map(row => row.map(cell).join(',')).join('\r\n')
+const csvText = rows => rows.map(row => row.map(cell).join(',')).join('\r\n')
 
 /** Saves rows as a file that Excel opens, with Hindi names readable. */
 export function downloadCsv(name, rows) {

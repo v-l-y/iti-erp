@@ -12,6 +12,10 @@ Dated owner decisions and documentation changes. This consolidates notes that we
 - **Kept:** the whole course's fee is due at once (owner's rule). DGT's letter of 6 April 2022 sets the fee per year but not when it is collected.
 - **Database:** migration 0030 adds `fee_month_closings`.
 
+## 31 December 2026 — Clean-up
+
+- The QA pack of 22-23 December (`ITI_ERP_QA_v1.0`) is no longer in the repository; it stays in the git history. The unused `playwright` package entry is gone; `@playwright/test` brings its own.
+
 ## 31 December 2026 — Extra fee for one trainee
 
 - **Owner's request:** a fee after admission that is not in the fee structure (supplementary exam, I-card) had to be added to an old fee line, so its receipt named the wrong fee. The Principal or an Administrator with daily fee operations now uses "Add extra fee" on the trainee's fee account, with an additional fee head, amount and optional note.

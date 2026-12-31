@@ -9,7 +9,7 @@ export function fillMessage(message, row, instituteName) {
 }
 
 /** The reminder for one trainee, by WhatsApp, SMS or the staff member's own email app, who presses send there. */
-export function reminderText(row, message, instituteName) {
+function reminderText(row, message, instituteName) {
   return [
     fillMessage(message, row, instituteName),
     ...(row.next_due_date ? [`Due date / अंतिम तारीख: ${slashDate(row.next_due_date)}`] : []),

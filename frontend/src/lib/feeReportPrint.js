@@ -71,7 +71,7 @@ function receiptColumns(rows) {
 }
 
 /** One trainee's fee statement. @param {object} d the fee account detail response */
-export function feeStatementHtml(d, institute, printedBy) {
+function feeStatementHtml(d, institute, printedBy) {
   const account = d.account, charges = d.charges || [], payments = d.payments || [], corrections = d.corrections || []
   const counted = payments.filter(row => row.status === 'POSTED')
   const amountOf = type => corrections.filter(row => row.entry_type === type).reduce((total, row) => total + paise(row.amount), 0)
@@ -98,7 +98,7 @@ const durationText = months => !months ? '-' : months % 12 ? `${months} months` 
 
 /** A trade's fee for an academic session, year by year, for the fee board that Bihar's DET asks private ITIs to show
     with the institute's name, the Principal's or Director's signature and the office phone (letter 2970, 24 October 2024). */
-export function feeChartHtml(structure, institute, printedBy) {
+function feeChartHtml(structure, institute, printedBy) {
   const chart = sessionTable(structure)
   const cells = amounts => amounts.map(amount => `<td class="n">${amount === null ? '-' : esc(rupee(amount))}</td>`).join('')
   const rows = chart.rows.map(row => `<tr><td>${esc(row.name)}${row.steps.map(step => `<br><small>${esc(step.label)}: ${esc(rupee(step.amount))}</small>`).join('')}</td>${cells(row.amounts)}</tr>`).join('')
@@ -115,7 +115,7 @@ export function feeChartHtml(structure, institute, printedBy) {
 export const ENTRY_TYPES = { PAYMENT: 'Payment', REVERSAL: 'Payment reversed', REFUND: 'Refund paid' }
 
 /** The collection register of a period. @param {object} d the fee-collections response */
-export function collectionRegisterHtml(d, institute, printedBy) {
+function collectionRegisterHtml(d, institute, printedBy) {
   const amount = row => row.entry_type === 'PAYMENT' ? row.amount : -row.amount
   return page('Fee Collection Register', `${day(d.date_from)} to ${day(d.date_to)}`, institute, printedBy, `
   ${table(d.entries, [['Date', row => esc(dayOf(row.entry_at)), '', 'Net'], ['Entry', row => `${esc(ENTRY_TYPES[row.entry_type])}<br>${esc(row.entry_number)}`], plain('Book no. / receipt', 'receipt_book_number'),

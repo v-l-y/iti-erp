@@ -3,7 +3,7 @@
 const BASE_FEE = { ENGINEERING: 26000, NON_ENGINEERING: 21200 }
 const YEARLY_INCREASE = 5
 export const CATEGORY_LABELS = { ENGINEERING: 'Engineering', NON_ENGINEERING: 'Non-Engineering' }
-export const YEAR_NAMES = ['First Year', 'Second Year', 'Third Year', 'Fourth Year']
+const YEAR_NAMES = ['First Year', 'Second Year', 'Third Year', 'Fourth Year']
 
 /** The base fee and each year's increase, when the training fee follows DGT's letter for that session; otherwise []. */
 function trainingSteps(category, year, amount) {

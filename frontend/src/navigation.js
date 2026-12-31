@@ -1,4 +1,4 @@
-export const workflowNavigation = [
+const workflowNavigation = [
   { path:'/app/institute', label:'Institute', icon:'pi pi-building', permission:'institute.view', firstSetup:true },
   { path:'/app/trade-units', label:'Trade Unit', permission:'institute.view', icon:'pi pi-objects-column' },
   { path:'/app/itsu', label:'ITSU', permission:'institute.view', icon:'pi pi-sitemap' },
@@ -11,7 +11,7 @@ export const workflowNavigation = [
   { path:'/app/examinations?tab=certificates', label:'Certificate', permission:'examination.view', icon:'pi pi-verified', tabs:['certificates'] },
 ]
 
-export const reportsNavigation = [
+const reportsNavigation = [
   { path:'/app/fee-report', label:'Fee Report', permission:'fees.view', icon:'pi pi-chart-bar' },
   { path:'/app/academic-report', label:'Academic Report', permission:'institute.view', icon:'pi pi-chart-line' },
   { path:'/app/admission-report', label:'Admission Report', permission:'admission.view', icon:'pi pi-chart-pie' },
