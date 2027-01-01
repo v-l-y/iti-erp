@@ -46,6 +46,7 @@ The DDL is in `backend/database/schema.sql`. The reference catalogue is in `docs
 - `affiliation_status` is `PENDING`, `AFFILIATED`, `SUSPENDED` or `DEAFFILIATED`. Only `AFFILIATED` with an order number is eligible for ITSU creation, batch creation/activation and admission (`AFFILIATION_REQUIRED`, `TRADE_UNIT_NOT_ELIGIBLE`).
 - Every affiliation change requires a reason and writes `trade_unit_affiliation_history` plus an audit entry (`AFFILIATION_UNCHANGED` when there is no change).
 - An ITSU registration maps one active, affiliated trade unit to one active shift. The dual-mode answer on an admission must match the ITSU's `is_dst_affiliated` value (`DUAL_MODE_MISMATCH`).
+- DGT [Affiliation Norms 2025](https://dgt.gov.in/en/node/3975) paras 2.1(iii) and 4.3, and the de-affiliation order dated 30.04.2026, permit third-shift training only under the Dual System of Training. Creating or reactivating an ITSU for shift number 3 with `is_dst_affiliated = 0` is refused (`422 THIRD_SHIFT_DST_ONLY`). A legacy active non-DST shift-3 row remains readable but cannot be used for a new batch/activation or admission. The ITSU form says this beside the DST field. DGT's base-unit cap, MoU register/expiry and minimum-trade rules are Open Decision 16 and not yet enforced.
 - ITSU and trade-unit records are deactivated, never deleted. Deactivation retains historical batches and admissions.
 - There is no separate unit-shift approval step, no seat-matrix entry, and no instructor/IPRN eligibility. Both were removed from the current Private ITI ERP scope.
 
@@ -88,6 +89,7 @@ All routes are under `/api` and require an authenticated session unless stated o
 - `MIS_CODE_EXISTS` and `MIS_CODE_READ_ONLY` for profile conflicts.
 - `AFFILIATION_REQUIRED` and `TRADE_UNIT_NOT_ELIGIBLE` for unaffiliated or inactive units.
 - `ITSU_EXISTS` and `ITSU_NOT_ELIGIBLE` for duplicate or invalid mappings.
+- `THIRD_SHIFT_DST_ONLY` when shift number 3 is created or reactivated without DST affiliation, or a legacy non-DST shift-3 mapping is used for a batch or admission.
 - `DUAL_MODE_MISMATCH` when the admission's dual-mode answer disagrees with the ITSU.
 - `ADMINISTRATOR_ALREADY_ACTIVE`, `MEMBERSHIP_NOT_FOUND`, `SELF_REVOCATION_DENIED` and `PRINCIPAL_REVOCATION_DENIED` for membership transitions.
 

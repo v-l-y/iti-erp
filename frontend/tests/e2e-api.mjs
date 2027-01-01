@@ -363,6 +363,38 @@ async function testTradeUnitItsu() {
   const itsuList = await req(`/api/institutes/${instituteId}/itsu`, { headers: { Cookie: principalSession.cookie } });
   assertStatus(itsuList, 200, 'List ITSU');
   assert(itsuList.data.data.some(i => i.id === itsuId), 'ITSU in list');
+
+  // DGT Affiliation Norms 2025: a third-shift unit is allowed only under DST.
+  const thirdShift = shiftsList.data.data.find(s => s.status === 'ACTIVE' && Number(s.shift_number) === 3);
+  if (thirdShift) {
+    const usedSet = new Set(usedNumbers);
+    let gateUnitNumber = nextUnitNumber + 1;
+    while (usedSet.has(gateUnitNumber)) gateUnitNumber++;
+    if (gateUnitNumber <= 40) {
+      const gateUnit = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units`, {
+        cts_trade_id: trade.id, unit_number: gateUnitNumber, affiliation_order_number: 'TEST-DST-GATE-001'
+      });
+      assert([201, 409].includes(gateUnit.status), 'Create unit for third-shift DST gate', JSON.stringify(gateUnit));
+      const gateUnitId = gateUnit.data?.id
+        || (await req(`/api/institutes/${instituteId}/trade-units`, { headers: { Cookie: principalSession.cookie } })).data.data
+          .find(u => u.cts_trade_id === trade.id && Number(u.unit_number) === gateUnitNumber)?.id;
+      const gateAff = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units/${gateUnitId}/affiliation`, {
+        affiliation_status: 'AFFILIATED', affiliation_order_number: 'TEST-DST-GATE-001', reason: 'E2E third-shift DST gate'
+      });
+      assert([200, 409].includes(gateAff.status), 'Affiliate unit for third-shift DST gate', JSON.stringify(gateAff));
+
+      const nonDstThird = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/itsu`, {
+        trade_unit_id: gateUnitId, shift_id: thirdShift.id, is_dst_affiliated: false
+      });
+      assertStatus(nonDstThird, 422, 'Shift 3 without DST refused');
+      assertErrorCode(nonDstThird, 'THIRD_SHIFT_DST_ONLY', 'Third shift requires DST affiliation');
+
+      const dstThird = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/itsu`, {
+        trade_unit_id: gateUnitId, shift_id: thirdShift.id, is_dst_affiliated: true
+      });
+      assert([201, 409].includes(dstThird.status), 'Shift 3 with DST accepted', JSON.stringify(dstThird));
+    }
+  }
 }
 
 async function testAcademicIntakeBatch() {
@@ -371,6 +403,8 @@ async function testAcademicIntakeBatch() {
   // Academic sessions
   const sessions = await req(`/api/institutes/${instituteId}/academic-sessions`, { headers: { Cookie: principalSession.cookie } });
   assertStatus(sessions, 200, 'Academic sessions');
+  assert(sessions.data.data.some(s => Number(s.session_year) === 2026 && s.verification_end_date === '2027-01-08'),
+    'Academic session exposes the official SIDH verification deadline');
 
   // Academic intakes - use BATCH_I for 6-month trades (Data Entry Operator)
   const intakes = await req(`/api/institutes/${instituteId}/academic-intakes`, { headers: { Cookie: principalSession.cookie } });
@@ -788,6 +822,9 @@ async function testAdmissionFlow() {
   const dashboardProvisional = await req(`/api/institutes/${instituteId}/dashboard`, { headers: { Cookie: principalSession.cookie } });
   assertStatus(dashboardProvisional, 200, 'Dashboard with provisional enrollment');
   assert(Number(dashboardProvisional.data?.enrollments?.provisional_enrollments) >= 1, 'Dashboard counts provisional enrollment separately');
+  assert((dashboardProvisional.data?.sidh_verification_warnings || []).some(w => Number(w.pending_trainees) >= 1
+    && w.verification_end_date === '2027-01-08' && typeof w.overdue === 'boolean'),
+    'Dashboard warns about approved trainees still awaiting SIDH verification');
   const pendingBeforeDet = await req(`/api/institutes/${instituteId}/admissions?limit=100`, { headers: { Cookie: adminSession.cookie } });
   const pendingBeforeDetRow = (pendingBeforeDet.data?.data || []).find(row => row.id === admissionId);
   assert(Number(pendingBeforeDetRow?.pending_details_count) > 0, 'Editable admission shows its awaited details');
@@ -820,11 +857,24 @@ async function testAdmissionFlow() {
   });
   assertStatus(noReturnStage, 422, 'SENT_BACK without source refused');
   assertErrorCode(noReturnStage, 'RETURN_STAGE_REQUIRED', 'SENT_BACK requires DET or SIDH source');
+  const badReturnReason = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
+    portal_status: 'SENT_BACK', portal_return_stage: 'SIDH', portal_reference: 'RETURN-BAD-REASON', return_reason: 'NOT_A_REASON'
+  });
+  assertStatus(badReturnReason, 422, 'Unknown return reason refused');
+  assertErrorCode(badReturnReason, 'VALIDATION_FAILED', 'Unknown return reason is a validation error');
   const returned = await withCsrf(adminSession.cookie, adminSession.csrf, portalPath, {
-    portal_status: 'SENT_BACK', portal_return_stage: 'SIDH', portal_reference: 'SIDH-RETURN-' + uniquePrn.slice(-4)
+    portal_status: 'SENT_BACK', portal_return_stage: 'SIDH', portal_reference: 'SIDH-RETURN-' + uniquePrn.slice(-4),
+    return_reason: 'ERROR_LOG', api_fine_per_trainee: 10
   });
   assertStatus(returned, 200, 'SENT_BACK with SIDH source recorded');
   assert(returned.data.portal_return_stage === 'SIDH', 'Return source SIDH stored');
+  assert(returned.data.return_reason === 'ERROR_LOG' && Number(returned.data.api_fine_per_trainee) === 10,
+    'Return reason and DET API late fee stored');
+  const returnHistory = await req(`/api/institutes/${instituteId}/admissions/${admissionId}/history`, { headers: { Cookie: principalSession.cookie } });
+  assertStatus(returnHistory, 200, 'History after SENT_BACK');
+  const observedReturn = (returnHistory.data?.data?.portal_history || []).filter(h => h.portal_status === 'SENT_BACK').at(-1);
+  assert(observedReturn?.return_reason === 'ERROR_LOG' && Number(observedReturn?.api_fine_per_trainee) === 10,
+    'Append-only return observation keeps its reason and fine');
   const afterReturn = (await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } })).data.data.find(e => e.id === enr.id);
   assert(afterReturn?.status === 'PROVISIONAL', 'SENT_BACK leaves enrollment PROVISIONAL');
   const returnedEdit = await withCsrf(adminSession.cookie, adminSession.csrf,
@@ -849,10 +899,13 @@ async function testAdmissionFlow() {
 
   // Portal status: SIDH_VERIFIED with PRN
   const verified = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/admissions/${admissionId}/portal-status`, {
-    portal_status: 'SIDH_VERIFIED', portal_reference: 'SIDH-REF-' + uniquePrn.slice(-4), prn: uniquePrn, state_registration_number: uniqueSrns
+    portal_status: 'SIDH_VERIFIED', portal_reference: 'SIDH-REF-' + uniquePrn.slice(-4), prn: uniquePrn, state_registration_number: uniqueSrns,
+    verification_mode: 'AADHAAR_EKYC', prn_generated_on: today
   });
   assertStatus(verified, 200, 'Portal status SIDH_VERIFIED');
   assert(verified.data.prn === uniquePrn, 'PRN recorded');
+  assert(verified.data.verification_mode === 'AADHAAR_EKYC' && verified.data.prn_generated_on === today,
+    'SIDH verification method and PRN date recorded');
   // verification_status is updated on the admission record; check via detail
   const detailAfter = await req(`/api/institutes/${instituteId}/admissions/${admissionId}`, { headers: { Cookie: adminSession.cookie } });
   assertStatus(detailAfter, 200, 'Admission detail after SIDH_VERIFIED');
@@ -860,6 +913,13 @@ async function testAdmissionFlow() {
   const admissionDataAfter = detailAfter.data.data;
   const verifiedStatus = admissionDataAfter.verification_status === 'VERIFIED';
   assert(verifiedStatus, 'Verification VERIFIED');
+  assert(admissionDataAfter.verification_mode === 'AADHAAR_EKYC' && admissionDataAfter.prn_generated_on === today,
+    'Admission detail returns SIDH verification method and PRN date');
+  const verifiedHistory = await req(`/api/institutes/${instituteId}/admissions/${admissionId}/history`, { headers: { Cookie: principalSession.cookie } });
+  assertStatus(verifiedHistory, 200, 'History after SIDH_VERIFIED');
+  const observedVerified = (verifiedHistory.data?.data?.portal_history || []).filter(h => h.portal_status === 'SIDH_VERIFIED').at(-1);
+  assert(observedVerified?.verification_mode === 'AADHAAR_EKYC' && observedVerified?.prn_generated_on === today,
+    'Append-only verification observation keeps its method and PRN date');
   const confirmedResponse = await req(`/api/institutes/${instituteId}/enrollments`, { headers: { Cookie: adminSession.cookie } });
   assertStatus(confirmedResponse, 200, 'Enrollment list after SIDH verification');
   const confirmedRow = confirmedResponse.data.data.find(e => e.id === enr.id);

@@ -29,8 +29,10 @@ A session can have all three patterns; they are distinct intake cycles. A batch'
 
 - `academic_sessions` stores each official `session_year` and `session_code` exactly once.
 - Codes are entered from the official source and are never generated from the year.
-- The trusted CLI `backend/bin/academic-session.php` supports `create`, `list` and `birth-date`; the year and code cannot be edited and nothing is deleted.
+- The master stores the session's **start year**, not a course-end range. For 2026, the code is 82026 for the academic session. The display helper `courseSession()` shows one-year/six-month candidates as **2026-2027** and a two-year candidate as **2026-2028**, following DGT's AITT/SCAA cohort usage. A two-year trainee's original admission remains in the 2026 session; only Course Year 2 links to the next session's calendar. Do not create a 2026-2028 session row. Sources and the full rule are in [CTS session nomenclature](../../SESSION_NOMENCLATURE.md).
+- The trusted CLI `backend/bin/academic-session.php` supports `create`, `list`, `birth-date` and `verification-end-date`; the year and code cannot be edited and nothing is deleted.
 - `latest_birth_date` is the SIDH age limit of the session: the cut-off date in the DGT calendar checklist (Annexure-II, row 6) less 14 years. While it is empty, only the trade's minimum age applies. Record it with `birth-date` when the calendar is published; the admission form and the server both read it.
+- `verification_end_date` is the last date for SIDH trainee verification fixed for that session by a DGT order; it is NULL until notified and is never carried forward. DGT's order dated 16.12.2026 fixes **2027-01-08** for CTS 2026-27 (the 31.12.2026 extension keeps it unchanged while extending migration/instructor mapping to 04.01.2027). Migration 0036 sets that date for session year 2026; later sessions are set with `verification-end-date <year> <YYYY-MM-DD>`. The API exposes it on `GET /api/institutes/{id}/academic-sessions`, and the Overview warns about approved trainees still awaiting SIDH verification in that session. The warning does not alter enrollment or invent a PRN.
 - Institute users read sessions through the API under `institute.view`; HTTP writes are not available.
 
 ### Academic intakes
@@ -48,6 +50,7 @@ A session can have all three patterns; they are distinct intake cycles. A batch'
 ### Batches
 
 - A batch belongs to one institute, one active ITSU backed by an active, affiliated trade unit, and one compatible `ACTIVE` intake.
+- Shift 3 is allowed only for a DST-affiliated ITSU. Creating or activating a batch, and admitting into an active batch, refuses a legacy non-DST shift-3 mapping (`THIRD_SHIFT_DST_ONLY`). DGT Affiliation Norms 2025 is the source; the base-unit cap and MoU rules are not yet enforced.
 - Batch creation requires `batch.manage`. A batch created directly as `ACTIVE` requires the Principal's `batch.status`; otherwise it is created `PLANNED` and the Principal activates it.
 - The batch code is generated and institute-unique (`BATCH_EXISTS`).
 - Lifecycle transitions: `PLANNED -> ACTIVE` or `CANCELLED`; `ACTIVE -> COMPLETED` or `CANCELLED`. No other transition is allowed (`INVALID_BATCH_TRANSITION`).
@@ -85,6 +88,7 @@ A session can have all three patterns; they are distinct intake cycles. A batch'
 php backend/bin/academic-session.php list
 php backend/bin/academic-session.php create <year> <official-session-code>
 php backend/bin/academic-session.php birth-date <year> <latest-birth-date>
+php backend/bin/academic-session.php verification-end-date <year> <last-SIDH-verification-date YYYY-MM-DD>
 php backend/bin/academic-intake.php list
 php backend/bin/academic-intake.php create <session> <REGULAR|BATCH_I|BATCH_II> <admission-start|-> <admission-end> <training-start> <training-end> "<official-order-reference>" ["<expected-AITT-period>"]
 php backend/bin/academic-intake.php update <id> <admission-start|-> <admission-end> <training-start> <training-end> "<new-order-reference>" "<reason>"

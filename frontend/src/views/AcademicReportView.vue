@@ -151,7 +151,7 @@ const portalStats = computed(() => [
             <Column field="trade_name" header="Trade" :sortable="true" />
             <Column field="shift_name" header="Shift" :sortable="true" />
             <Column field="unit_number" header="Unit" :sortable="true" />
-            <Column field="session_year" header="Session" :sortable="true"><template #body="{ data: row }">{{ courseSession(row.session_year, row.duration_months) }}</template></Column>
+            <Column field="session_year" header="Course session" :sortable="true"><template #body="{ data: row }">{{ courseSession(row.session_year, row.duration_months) }}</template></Column>
             <Column field="training_pattern" header="Pattern" :sortable="true" />
             <Column field="status" header="Batch Status" :sortable="true" />
             <Column v-if="hasAdmissions" field="approved_admissions" header="Approved" :sortable="true" />

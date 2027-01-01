@@ -7,7 +7,7 @@ require_once __DIR__ . '/../src/Core/bootstrap.php';
 try {
     $args = array_slice($argv, 1);
     if ($args === ['list']) {
-        echo json_encode(Database::connection()->query('SELECT id, session_year, session_code, latest_birth_date FROM academic_sessions ORDER BY session_year DESC')->fetchAll(), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), PHP_EOL;
+        echo json_encode(Database::connection()->query('SELECT id, session_year, session_code, latest_birth_date, verification_end_date FROM academic_sessions ORDER BY session_year DESC')->fetchAll(), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), PHP_EOL;
     } elseif (count($args) === 3 && $args[0] === 'create') {
         [$action, $year, $code] = $args;
         if (!preg_match('/^[1-9][0-9]{3}$/D', $year) || !preg_match('/^[A-Za-z0-9_-]{1,20}$/D', $code)) {
@@ -51,11 +51,34 @@ try {
             if ($db->inTransaction()) $db->rollBack();
             throw $error;
         }
+    } elseif (count($args) === 3 && $args[0] === 'verification-end-date') {
+        [$action, $year, $date] = $args;
+        // The date comes from the DGT order that fixes trainee verification on SIDH for this session; it is
+        // independent of the birth-date cut-off and is never carried forward from an older session.
+        if (!DateValue::isValid($date)) {
+            throw new InvalidArgumentException('Use the last SIDH trainee-verification date as YYYY-MM-DD (2027-01-08 for CTS 2026-27).');
+        }
+        $db = Database::connection();
+        $db->beginTransaction();
+        try {
+            $find = $db->prepare('SELECT id, verification_end_date FROM academic_sessions WHERE session_year = ? FOR UPDATE');
+            $find->execute([(int) $year]);
+            $session = $find->fetch();
+            if (!$session) throw new InvalidArgumentException("Academic Session {$year} does not exist.");
+            $db->prepare('UPDATE academic_sessions SET verification_end_date = ? WHERE id = ?')->execute([$date, $session['id']]);
+            (new AuditLogger($db))->record(null, null, null, 'ACADEMIC_SESSION_VERIFICATION_END_SET', 'SUCCESS');
+            $db->commit();
+            echo "Academic Session {$year}: SIDH verification ends {$date} (before: " . ($session['verification_end_date'] ?? 'none') . ')', PHP_EOL;
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
+        }
     } else {
         echo "Academic Session master (trusted operator; the year and code of a session never change)\n",
             "  php backend/bin/academic-session.php list\n",
             "  php backend/bin/academic-session.php create <year> <official-session-code>\n",
             "  php backend/bin/academic-session.php birth-date <year> <latest-birth-date YYYY-MM-DD>\n",
+            "  php backend/bin/academic-session.php verification-end-date <year> <last-SIDH-verification-date YYYY-MM-DD>\n",
             "Record the code from the applicable official document; it is never generated from the year.\n";
         if ($args !== [] && $args !== ['--help']) exit(2);
     }

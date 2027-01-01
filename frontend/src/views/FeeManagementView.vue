@@ -42,7 +42,7 @@ const dueDateOpen=account=>!account?.next_due_date||account.next_due_date<indiaT
 const fixedDueDate=account=>account&&!dueDateOpen(account)&&!can('fees.sensitive')?`${formatIst(account.next_due_date)} · only the Principal can change it`:''
 const paymentSplitText=(values,options)=>{if(!values.student_fee_account_id)return '';const charges=outstandingCharges(options);if(!charges.length)return 'No outstanding charge on this account.';const{parts,left}=splitPayment(values.amount,options,values.pay_for);if(!Number(values.amount))return `Outstanding: ${charges.map(row=>`${row.head_name} ${fromPaise(Math.round(Number(row.remaining)*100))}`).join(' + ')}`;return parts.map(part=>`${part.head} ${fromPaise(part.amount)}`).join(' + ')+(left>0?` (exceeds outstanding by ${fromPaise(left)})`:'')}
 // What the institute adds to the DGT fee, shown to the Principal before the structure is used.
-const structureTitle=row=>`${row.trade_name} fee, session ${structureSession(row)}`
+const structureTitle=row=>`${row.trade_name} fee, course session ${structureSession(row)}`
 const aboveGlobal=row=>{const own=(row.fee_items||[]).filter(item=>!item.is_global);return own.length
   ? `This structure asks ${rupee(own.reduce((sum,item)=>sum+Number(item.amount),0))} above the DGT fee: ${own.map(item=>`${item.head_name} ${rupee(item.amount)}`).join(', ')}. Under DGT Affiliation Norms 2025, para 7.2(vi), charging above the DGT fee can end the affiliation. Activate it?`
   : `Activate "${structureTitle(row)}"? It has only the DGT fee.`}
@@ -115,27 +115,27 @@ const definition={
     id: 'structures', createLabel: 'New fee structure',
     formTitle: values => values.structure_id ? 'Edit fee structure draft' : 'New fee structure',
     emptyHint: 'Choose a trade and a session; the global fee comes in by itself. Then activate the structure.',
-    label: 'Fee structures', title: 'Fee structures by trade and session',
+    label: 'Fee structures', title: 'Fee structures by trade and course session',
     description: 'One structure for each trade and session, for the whole course: the global fee, and the institute’s additional fees if any. Only the latest session of a trade is Active. Earlier ones still apply to trainees of their own session.',
     endpoint: id => id ? `/api/institutes/${id}/fee-structures?scope=session` : null,
     submitEndpoint: (values, id) => values.structure_id ? `/api/institutes/${id}/fee-structures/${values.structure_id}/update` : `/api/institutes/${id}/fee-structures`,
     toPayload: ({ cts_trade_id, session_year, items }) => ({ cts_trade_id: Number(cts_trade_id), session_year: Number(session_year), items: items.map(item => ({ fee_head_id: Number(item.fee_head_id), amount: Number(item.amount).toFixed(2) })) }),
-    columns: ['trade_name', 'trade_category', 'session_year', 'first_year', 'second_year', 'course_fee', 'status'], columnLabels: { trade_name: 'Trade', session_year: 'Session', course_fee: 'Whole course' }, cellValue: yearFee,
+    columns: ['trade_name', 'trade_category', 'session_year', 'first_year', 'second_year', 'course_fee', 'status'], columnLabels: { trade_name: 'Trade', session_year: 'Course session', course_fee: 'Whole course' }, cellValue: yearFee,
     rowActions: [
       { label: 'Fee items', icon: 'pi pi-list', detailsEndpoint: (row, id) => `/api/institutes/${id}/fee-structures`, detailActions: [{ label: 'Print fee structure', icon: 'pi pi-print', when: row => Boolean(row.session_year), run: (rows, row) => printFeeChart(rows.find(item => item.id === row.id) || row, session.activeInstitute, session.user?.username) || window.alert('Allow pop-ups for this site to print the fee structure.') }], detailsTransform: (rows, row) => {
         const s = rows.find(item => item.id === row.id) || row
         return { session_fee: s }
       } },
-      { label: 'Next session', icon: 'pi pi-arrow-up-right', permission: 'fees.manage', when: row => row.next_session_open && row.status !== 'DRAFT', openForm: row => ({ cts_trade_id: row.cts_trade_id, session_year: row.session_year + 1, items: additionalItems(row) }) },
+      { label: 'Next course session', icon: 'pi pi-arrow-up-right', permission: 'fees.manage', when: row => row.next_session_open && row.status !== 'DRAFT', openForm: row => ({ cts_trade_id: row.cts_trade_id, session_year: row.session_year + 1, items: additionalItems(row) }) },
       { label: 'Edit draft', icon: 'pi pi-pencil', permission: 'fees.manage', when: row => row.status === 'DRAFT' && Boolean(row.session_year), openForm: row => ({ structure_id: row.id, cts_trade_id: row.cts_trade_id, session_year: row.session_year, items: additionalItems(row) }) },
       deleteDraft,
       { label: 'Activate', permission: 'fees.approve', icon: 'pi pi-check', confirm: aboveGlobal, when: row => row.status === 'DRAFT' && Boolean(row.session_year), endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/activate` },
-      { label: 'Withdraw activation', permission: 'fees.approve', icon: 'pi pi-undo', when: row => row.status === 'ACTIVE' && row.not_yet_effective, confirm: row => `Withdraw the activation of "${structureTitle(row)}"? The session has not started, so it becomes a draft again.`, endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/withdraw` },
+      { label: 'Withdraw activation', permission: 'fees.approve', icon: 'pi pi-undo', when: row => row.status === 'ACTIVE' && row.not_yet_effective, confirm: row => `Withdraw the activation of "${structureTitle(row)}"? The course session has not started, so it becomes a draft again.`, endpoint: (row, id) => `/api/institutes/${id}/fee-structures/${row.id}/withdraw` },
     ],
     fields: [
       { ...text('structure_id', 'Fee structure'), hidden: true },
       { ...field('cts_trade_id', 'Trade', 'select', true, [], '', false, { endpoint: id => id ? `/api/master/cts-trades?institute_id=${id}&scope=institute` : null, none: 'This institute has no affiliated trade', label: row => row.trade_name }), hidden: values => Boolean(values.structure_id) },
-      { ...field('session_year', 'Session', 'select', true, [], '', false, { endpoint: id => id ? `/api/institutes/${id}/fee-global` : null, none: 'Choose the trade first', label: row => sessionLabel(row.session_year) }), hidden: values => Boolean(values.structure_id),
+      { ...field('session_year', 'Course session', 'select', true, [], '', false, { endpoint: id => id ? `/api/institutes/${id}/fee-global` : null, none: 'Choose the trade first', label: row => sessionLabel(row.session_year) }), hidden: values => Boolean(values.structure_id),
         dependentOptions: (form, references) => {
           const trade = references.cts_trade_id?.find(item => Number(item.value) === Number(form.cts_trade_id))?.source
           return (references.session_year || []).filter(item => trade && item.source.trade_category === trade.trade_category)

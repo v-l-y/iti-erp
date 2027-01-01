@@ -24,6 +24,44 @@ $action = $argv[1] ?? '';
 $pdo = Database::connection();
 
 try {
+    if ($action === 'revoke-active-administrators') {
+        $pdo->beginTransaction();
+        $memberships = $pdo->prepare(
+            "SELECT m.id, m.institute_id
+             FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id
+             WHERE r.code = 'ADMINISTRATOR' AND m.status = 'ACTIVE'
+             ORDER BY m.id"
+        );
+        $memberships->execute();
+        $rows = $memberships->fetchAll();
+        $principal = $pdo->prepare(
+            "SELECT m.user_id
+             FROM user_institute_roles m
+             JOIN roles r ON r.id = m.role_id
+             WHERE r.code = 'PRINCIPAL' AND m.institute_id = ? AND m.status = 'ACTIVE'
+             LIMIT 1"
+        );
+        $revoke = $pdo->prepare(
+            "UPDATE user_institute_roles
+             SET status = 'REVOKED', revoked_at = UTC_TIMESTAMP(6),
+                 revoked_by = ?,
+                 revoked_reason = 'Browser test setup: remove the active Administrator'
+             WHERE id = ? AND status = 'ACTIVE'"
+        );
+        foreach ($rows as $row) {
+            $principal->execute([(int) $row['institute_id']]);
+            $principalId = $principal->fetchColumn();
+            if ($principalId === false) {
+                throw new RuntimeException('No active Principal is available for the Administrator test fixture.');
+            }
+            $revoke->execute([(int) $principalId, (int) $row['id']]);
+        }
+        $pdo->commit();
+        echo json_encode(['revoked' => count($rows)], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
     if ($action === 'clear-login-attempts') {
         $identifier = strtolower(trim((string) ($argv[2] ?? '')));
         $hmacKey = ApiConfig::get('AUTH_HMAC_KEY');

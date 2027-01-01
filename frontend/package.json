@@ -12,10 +12,11 @@
     "test:student": "node tests/student-test.mjs",
     "test:outbox": "node tests/outbox-worker-test.mjs",
     "test:permissions": "node tests/permission-policy.mjs",
+    "test:fee-structure": "node tests/fee-structure-client.test.mjs",
     "test:admission-client": "node tests/admission-review-client.test.mjs",
     "test:ui": "playwright test tests/e2e-ui.spec.mjs",
     "test:ui:install": "playwright install chromium",
-    "test": "npm run test:admission-client && npm run test:api && npm run test:security && npm run test:ui"
+    "test": "npm run test:fee-structure && npm run test:admission-client && npm run test:api && npm run test:security && npm run test:ui"
   },
   "dependencies": {
     "@primeuix/themes": "1.2.5",

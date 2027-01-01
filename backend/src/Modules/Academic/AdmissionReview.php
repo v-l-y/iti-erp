@@ -35,9 +35,10 @@ final class AdmissionReview extends ApiModule
             "SELECT a.id, a.application_number, a.student_id, st.full_name, st.mobile_number,
                     a.batch_id, b.batch_code, acs.session_year AS academic_year,
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on, a.trainee_type, a.admission_status,
-                    a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
+                    a.portal_status, a.portal_return_stage, a.portal_return_reason, a.portal_api_fine_per_trainee,
+                    a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
-                    a.verification_status, a.prn, a.old_record, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
+                    a.verification_status, a.verification_mode, a.prn_generated_on, a.prn, a.old_record, a.decision_on, a.decision_note, st.email IS NOT NULL AS has_email,
                     (st.user_id IS NOT NULL) AS has_user_login,
                     EXISTS (SELECT 1 FROM users login_user WHERE login_user.id = st.user_id AND login_user.status = 'INVITED') AS login_pending,
                     EXISTS (SELECT 1 FROM student_qualifications q
@@ -81,9 +82,10 @@ final class AdmissionReview extends ApiModule
                     a.state_registration_number, acs.session_code AS dgt_session_code, a.admitted_on,
                     a.trainee_type, a.is_dual_mode, a.admission_status,
                     (SELECT e.status FROM enrollments e WHERE e.institute_id = a.institute_id AND e.admission_id = a.id) AS enrollment_status,
-                    a.portal_status, a.portal_return_stage, a.portal_reference, a.portal_updated_at,
+                    a.portal_status, a.portal_return_stage, a.portal_return_reason, a.portal_api_fine_per_trainee,
+                    a.portal_reference, a.portal_updated_at,
                     portal_user.username AS portal_updated_by,
-                    a.verification_status, a.prn, a.old_record, a.decision_on, a.decision_note,
+                    a.verification_status, a.verification_mode, a.prn_generated_on, a.prn, a.old_record, a.decision_on, a.decision_note,
                     a.application_number,
                     eq.qualification_level AS eligibility_qualification, eq.subject_basis AS eligibility_subject_basis,
                     a.eligibility_verified_on, verifier.username AS eligibility_verified_by,
@@ -288,7 +290,8 @@ final class AdmissionReview extends ApiModule
         );
         $stmt->execute([$admissionId, $instituteId]);
         $portal = $pdo->prepare(
-            'SELECT h.id, h.event_type, h.portal_status, h.return_stage, h.portal_reference, h.prn,
+            'SELECT h.id, h.event_type, h.portal_status, h.return_stage, h.return_reason, h.api_fine_per_trainee,
+                    h.portal_reference, h.prn, h.verification_mode, h.prn_generated_on,
                     h.recorded_at, COALESCE(u.username, \'System\') AS actor_name
              FROM admission_portal_history h
              JOIN admissions a ON a.id = h.admission_id AND a.institute_id = h.institute_id

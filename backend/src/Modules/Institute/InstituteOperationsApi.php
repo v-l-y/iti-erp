@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../../Core/bootstrap.php';
+require_once __DIR__ . '/../Academic/AdmissionChecks.php';
 
 final class InstituteOperationsApi extends ApiModule
 {
@@ -158,12 +159,14 @@ final class InstituteOperationsApi extends ApiModule
                 $pdo->rollBack();
                 ApiResponse::error('TRADE_UNIT_NOT_ELIGIBLE', 'The selected trade unit must be active and have confirmed affiliation before creating an ITSU.', 422);
             }
-            $shift = $pdo->prepare("SELECT id FROM shifts WHERE id = ? AND status = 'ACTIVE'");
+            $shift = $pdo->prepare("SELECT id, shift_number FROM shifts WHERE id = ? AND status = 'ACTIVE'");
             $shift->execute([$shiftId]);
-            if (!$shift->fetchColumn()) {
+            $shiftRow = $shift->fetch();
+            if (!$shiftRow) {
                 $pdo->rollBack();
                 ApiResponse::error('SHIFT_NOT_FOUND', 'The selected shift is not active.', 422);
             }
+            AdmissionChecks::requireThirdShiftDst((int) $shiftRow['shift_number'], $dst);
             $stmt = $pdo->prepare(
                 "INSERT INTO itsu_register (institute_id, trade_unit_id, shift_id, is_dst_affiliated, status)
                  VALUES (?, ?, ?, ?, 'ACTIVE')"
@@ -200,7 +203,7 @@ final class InstituteOperationsApi extends ApiModule
         try {
             if ($kind === 'itsu' && $status === 'ACTIVE') {
                 $eligible = $pdo->prepare(
-                    "SELECT 1 FROM itsu_register g
+                    "SELECT g.id, g.is_dst_affiliated, s.shift_number FROM itsu_register g
                      JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
                      JOIN cts_trades t ON t.id = u.cts_trade_id
                      JOIN shifts s ON s.id = g.shift_id
@@ -209,10 +212,12 @@ final class InstituteOperationsApi extends ApiModule
                        AND t.status = 'ACTIVE' AND s.status = 'ACTIVE' FOR UPDATE"
                 );
                 $eligible->execute([$recordId, $instituteId]);
-                if (!$eligible->fetchColumn()) {
+                $eligibleItsu = $eligible->fetch();
+                if (!$eligibleItsu) {
                     $pdo->rollBack();
                     ApiResponse::error('ITSU_NOT_ELIGIBLE', 'Activate this ITSU only after its trade unit affiliation, CTS trade, and shift are active.', 422);
                 }
+                AdmissionChecks::requireThirdShiftDst((int) $eligibleItsu['shift_number'], $eligibleItsu['is_dst_affiliated']);
             }
             $exists = $pdo->prepare("SELECT id FROM {$table} WHERE id = ? AND institute_id = ? FOR UPDATE");
             $exists->execute([$recordId, $instituteId]);

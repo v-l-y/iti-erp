@@ -53,7 +53,7 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 
 | Table | Purpose |
 |---|---|
-| `academic_sessions` | Official DGT session year and session code |
+| `academic_sessions` | Official DGT session year and session code, latest birth date and optional SIDH verification end date |
 | `academic_intakes` | Session + training pattern with admission/training dates |
 | `academic_intake_date_history` | Append-only calendar amendments |
 | `batches` | Institute batch linked to one ITSU and one intake |
@@ -69,9 +69,9 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `student_qualification_history` | Append-only qualification add/correct/remove/restore |
 | `bulk_operations` | Bulk import/payment/waiver/refund operation headers |
 | `bulk_operation_items` | Per-row status, input, result and error for bulk operations |
-| `admissions` | Admission application, local status, official registration stage/return source, SRN/PRN. The signed declaration and undertaking is kept on paper. `old_record` marks one entered from the old admission file; only such a trainee may have an empty birth date, gender, mother name, category, disability or EWS answer |
+| `admissions` | Admission application, local status, official registration stage/return source, optional return reason and DET API late fee, SRN/PRN, optional SIDH verification method and PRN date. The signed declaration and undertaking is kept on paper. `old_record` marks one entered from the old admission file; only such a trainee may have an empty birth date, gender, mother name, category, disability or EWS answer |
 | `admission_review_history` | Local decisions and resubmission resets |
-| `admission_portal_history` | Append-only DET/SIDH observations |
+| `admission_portal_history` | Append-only DET/SIDH observations, including optional return reason/late fee and verification method/PRN date |
 | `enrollments` | One provisional/active enrollment per student; confirmation timestamp and actor; completion/withdrawal/cancellation |
 
 ### Examination and certificate (5 tables)

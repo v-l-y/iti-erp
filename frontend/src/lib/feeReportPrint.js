@@ -1,8 +1,8 @@
-import { codeLabel } from './labels'
-import { CATEGORY_LABELS, sessionTable, structureSession } from './feeSessionTable'
-import { rupee } from './datetime'
-import { formatDetail } from './recordText'
-import { dayOf, details, esc, now, openPrintTab, page, when } from './printPage'
+import { codeLabel, sessionLabel } from './labels.js'
+import { CATEGORY_LABELS, sessionTable, structureSession } from './feeSessionTable.js'
+import { rupee } from './datetime.js'
+import { formatDetail } from './recordText.js'
+import { dayOf, details, esc, now, openPrintTab, page, when } from './printPage.js'
 
 const paise = value => Math.round(Number(value ?? 0) * 100)
 const sum = (rows, key) => rows.reduce((total, row) => total + paise(row[key]), 0) / 100
@@ -98,17 +98,25 @@ const durationText = months => !months ? '-' : months % 12 ? `${months} months` 
 
 /** A trade's fee for the session of a trainee's whole course, year by year, for the fee board that Bihar's DET asks private ITIs to show
     with the institute's name, the Principal's or Director's signature and the office phone (letter 2970, 24 October 2024). */
-function feeChartHtml(structure, institute, printedBy) {
+export function feeChartHtml(structure, institute, printedBy) {
   const chart = sessionTable(structure)
   const cells = amounts => amounts.map(amount => `<td class="n">${amount === null ? '-' : esc(rupee(amount))}</td>`).join('')
   const rows = chart.rows.map(row => `<tr><td>${esc(row.name)}${row.steps.map(step => `<br><small>${esc(step.label)}: ${esc(rupee(step.amount))}</small>`).join('')}</td>${cells(row.amounts)}</tr>`).join('')
-  return page(`Fee Structure, Session ${structureSession(structure)}`, structure.status === 'DRAFT' ? 'DRAFT' : '', institute, printedBy, `
+  const startingSession = structure.session_year ? sessionLabel(Number(structure.session_year)) : ''
+  const state = structure.status === 'DRAFT' ? 'DRAFT'
+    : structure.status === 'INACTIVE' ? 'INACTIVE'
+      : structure.not_yet_effective ? 'ACTIVE — NOT YET EFFECTIVE' : ''
+  const trainingNote = startingSession
+    ? `Training fee: DGT letter DGE&amp;T-19/19/2012-CD (Pt), 6 April 2022 — base rate with 5% annual escalation up to the starting academic session ${esc(startingSession)}. This fee structure applies that starting-session training rate to every course year.`
+    : 'Training fee as per DGT letter DGE&amp;T-19/19/2012-CD (Pt), 6 April 2022.'
+  return page(`Fee Structure, Course Session ${structureSession(structure)}`, state, institute, printedBy, `
   <table><tr><th style="width:20%">Trade</th><td colspan="3">${esc(chart.title)}</td></tr><tr>${[['Trade category', CATEGORY_LABELS[structure.trade_category] || '-'], ['Trade duration', durationText(Number(structure.duration_months))]]
     .map(([label, value]) => `<th style="width:20%">${esc(label)}</th><td style="width:30%">${esc(value)}</td>`).join('')}</tr></table>
   <table style="margin-top:8px"><thead><tr><th>Particulars</th>${chart.years.map(year => `<th class="n">${esc(year)}</th>`).join('')}</tr></thead><tbody>${rows}
   <tr class="total"><td>Total</td>${cells(chart.totals)}</tr></tbody></table>
   <p>Whole course: <strong>${esc(rupee(chart.course))}</strong></p>
-  <p>Training fee as per DGT letter DGE&amp;T-19/19/2012-CD (Pt), 6 April 2022.</p>
+  <p>${trainingNote}</p>
+  <p>Exam fees are as DGT sets them from time to time.</p>
   <p>Office phone: <strong>${esc(institute?.contact_number || '____________________')}</strong></p>
   <div class="sign"><div>Date</div><div>Principal / Director</div></div>`)
 }

@@ -13,6 +13,8 @@ final class AdmissionPortalPolicy
     public const ACCEPTED_STATUSES = ['SENT_BACK', 'DET_UPLOADED', 'SIDH_VERIFIED'];
     public const OPEN_ADMISSION_STATUSES = ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED'];
     public const REQUIRES_SRN = ['DET_UPLOADED', 'SIDH_VERIFIED'];
+    public const RETURN_REASONS = ['ERROR_LOG', 'SEAT_MATRIX_MISMATCH', 'MOBILE_NUMBER', 'OTHER'];
+    public const VERIFICATION_MODES = ['AADHAAR_EKYC', 'NODAL_ITI'];
 
     /**
      * Resolve an observed portal status against the locked local admission.
@@ -20,9 +22,12 @@ final class AdmissionPortalPolicy
      * @param array{admission_status:string,portal_status:string,verification_status?:string,prn?:?string,
      *     state_registration_number?:?string,email?:?string,admission_source?:?string,
      *     enrollment_status?:?string,eligibility_result_type?:?string,
+     *     verification_mode?:?string,prn_generated_on?:?string,admitted_on?:?string,
      *     old_record?:int|bool|string} $current
-     * @param array{portal_status:string,prn?:?string,state_registration_number?:?string,return_stage?:?string} $incoming
-     * @return array{ok:true,verification_status:string,prn:?string,state_registration_number:?string,return_stage:?string}
+     * @param array{portal_status:string,prn?:?string,state_registration_number?:?string,return_stage?:?string,
+     *     return_reason?:mixed,api_fine_per_trainee?:mixed,verification_mode?:?string,prn_generated_on?:?string} $incoming
+     * @return array{ok:true,verification_status:string,prn:?string,state_registration_number:?string,return_stage:?string,
+     *     return_reason:?string,api_fine_per_trainee:?string,verification_mode:?string,prn_generated_on:?string}
      *     |array{ok:false,code:string,message:string,status:int,fields:array<string,string>}
      */
     public static function decide(array $current, array $incoming): array
@@ -77,6 +82,68 @@ final class AdmissionPortalPolicy
             if ($status === 'SIDH_VERIFIED' && !$oldRecord
                 && !in_array($portalStatus, ['DET_UPLOADED', 'SENT_BACK', 'SIDH_VERIFIED'], true)) {
                 return self::error('INVALID_PORTAL_TRANSITION', 'Record the DET upload and SRN before SIDH verification.', 409);
+            }
+        }
+
+        // A return reason and the DET API late fee belong to a SENT_BACK observation. They are optional because
+        // the official notice does not give a closed list of reasons, and older observations predate the columns.
+        $incomingReason = self::nullableText($incoming['return_reason'] ?? null);
+        if ($incomingReason !== null && !in_array($incomingReason, self::RETURN_REASONS, true)) {
+            return self::error('VALIDATION_FAILED', 'Choose a valid return reason.', 422,
+                ['return_reason' => 'Choose ERROR_LOG, SEAT_MATRIX_MISMATCH, MOBILE_NUMBER or OTHER.']);
+        }
+        $returnReason = $status === 'SENT_BACK' ? $incomingReason : null;
+
+        $fineRaw = $incoming['api_fine_per_trainee'] ?? null;
+        if (is_string($fineRaw)) $fineRaw = trim($fineRaw);
+        if ($fineRaw === '') $fineRaw = null;
+        $apiFine = null;
+        if ($fineRaw !== null) {
+            if (!is_numeric($fineRaw) || (float) $fineRaw < 0 || (float) $fineRaw > 99999999.99) {
+                return self::error('VALIDATION_FAILED', 'Record the DET API late fee per trainee as an amount from 0 to 99999999.99.', 422,
+                    ['api_fine_per_trainee' => 'Enter a nonnegative amount, up to 99999999.99.']);
+            }
+            $apiFine = number_format((float) $fineRaw, 2, '.', '');
+        }
+        if ($status !== 'SENT_BACK') $apiFine = null;
+
+        // SIDH verifies a trainee through the ITI approver login by Aadhaar eKYC, or a Nodal ITI for a
+        // non-Aadhaar trainee. The method and PRN date are observations; older verified rows may have neither.
+        $incomingMode = self::nullableText($incoming['verification_mode'] ?? null);
+        if ($incomingMode !== null && !in_array($incomingMode, self::VERIFICATION_MODES, true)) {
+            return self::error('VALIDATION_FAILED', 'Choose Aadhaar eKYC or Nodal ITI as the verification method.', 422,
+                ['verification_mode' => 'Choose AADHAAR_EKYC or NODAL_ITI.']);
+        }
+        $incomingPrnDate = self::nullableText($incoming['prn_generated_on'] ?? null);
+        if ($incomingPrnDate !== null && !DateValue::isValid($incomingPrnDate)) {
+            return self::error('VALIDATION_FAILED', 'Enter the PRN generation date as a valid YYYY-MM-DD date.', 422,
+                ['prn_generated_on' => 'Enter a valid date.']);
+        }
+        $currentMode = self::nullableText($current['verification_mode'] ?? null);
+        $currentPrnDate = self::nullableText($current['prn_generated_on'] ?? null);
+        $resolvedMode = null;
+        $resolvedPrnDate = null;
+        if ($status === 'SIDH_VERIFIED') {
+            if ($currentMode !== null && $incomingMode !== null && $currentMode !== $incomingMode) {
+                return self::error('VALIDATION_FAILED', 'The recorded SIDH verification method is retained.', 422,
+                    ['verification_mode' => 'The recorded verification method is retained.']);
+            }
+            if ($currentPrnDate !== null && $incomingPrnDate !== null && $currentPrnDate !== $incomingPrnDate) {
+                return self::error('VALIDATION_FAILED', 'The recorded PRN generation date is retained.', 422,
+                    ['prn_generated_on' => 'The recorded PRN generation date is retained.']);
+            }
+            $resolvedMode = $currentMode ?? $incomingMode;
+            $resolvedPrnDate = $currentPrnDate ?? $incomingPrnDate;
+            if ($resolvedPrnDate !== null) {
+                if ($resolvedPrnDate > DateValue::todayIst()) {
+                    return self::error('VALIDATION_FAILED', 'The PRN generation date cannot be in the future.', 422,
+                        ['prn_generated_on' => 'Enter today or an earlier date.']);
+                }
+                $admittedOn = self::nullableText($current['admitted_on'] ?? null);
+                if ($admittedOn !== null && $resolvedPrnDate < $admittedOn) {
+                    return self::error('VALIDATION_FAILED', 'The PRN generation date cannot be before the admission date.', 422,
+                        ['prn_generated_on' => 'Enter the admission date or a later date.']);
+                }
             }
         }
 
@@ -136,6 +203,10 @@ final class AdmissionPortalPolicy
             'prn' => $resolvedPrn,
             'state_registration_number' => $resolvedSrn,
             'return_stage' => $returnStage,
+            'return_reason' => $returnReason,
+            'api_fine_per_trainee' => $apiFine,
+            'verification_mode' => $resolvedMode,
+            'prn_generated_on' => $resolvedPrnDate,
         ];
     }
 

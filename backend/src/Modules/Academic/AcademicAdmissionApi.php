@@ -25,7 +25,7 @@ final class AcademicAdmissionApi extends ApiModule
     public function academicSessions(array $session, int $instituteId): never
     {
         $this->authorizeInstitute($session, $instituteId, 'institute.view');
-        ApiResponse::json(['data' => $this->db->query('SELECT id, session_year, session_code FROM academic_sessions ORDER BY session_year DESC')->fetchAll()]);
+        ApiResponse::json(['data' => $this->db->query('SELECT id, session_year, session_code, verification_end_date FROM academic_sessions ORDER BY session_year DESC')->fetchAll()]);
     }
 
     public function academicIntakes(array $session, int $instituteId): never
@@ -129,7 +129,7 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $context = $pdo->prepare(
-                "SELECT t.id AS trade_id, t.trade_code, t.duration_months, u.unit_number, s.shift_number
+                "SELECT t.id AS trade_id, t.trade_code, t.duration_months, u.unit_number, s.shift_number, g.is_dst_affiliated
                  FROM itsu_register g
                  JOIN trade_units u ON u.id = g.trade_unit_id AND u.institute_id = g.institute_id
                  JOIN cts_trades t ON t.id = u.cts_trade_id
@@ -154,6 +154,7 @@ final class AcademicAdmissionApi extends ApiModule
                 ApiResponse::error('INVALID_TRAINING_PATTERN', 'Academic Intake is not compatible with the trade duration.', 422);
             }
             AdmissionChecks::requireIntakeShift($intake['training_pattern'], (int) $registration['shift_number']);
+            AdmissionChecks::requireThirdShiftDst((int) $registration['shift_number'], $registration['is_dst_affiliated']);
             $trade = (string) $registration['trade_code'];
             if (!preg_match('/^[0-9]{1,16}$/D', $trade)) $trade = 'T' . $registration['trade_id'];
             $suffix = match ($intake['training_pattern']) {
@@ -222,7 +223,7 @@ final class AcademicAdmissionApi extends ApiModule
         try {
             $query = $pdo->prepare(
                 "SELECT b.status, u.status AS unit_status, u.affiliation_status, u.affiliation_order_number, g.status AS itsu_status,
-                        t.status AS trade_status, s.status AS shift_status, s.shift_number,
+                        t.status AS trade_status, s.status AS shift_status, s.shift_number, g.is_dst_affiliated,
                         ai.status AS intake_status, ai.training_pattern
                  FROM batches b
                  JOIN itsu_register g ON g.id = b.itsu_register_id AND g.institute_id = b.institute_id
@@ -262,6 +263,7 @@ final class AcademicAdmissionApi extends ApiModule
                     ApiResponse::error('BATCH_NOT_READY', 'Activate the intake, trade, shift and ITSU, and confirm trade-unit affiliation.', 422);
                 }
                 AdmissionChecks::requireIntakeShift($current['training_pattern'], (int) $current['shift_number']);
+                AdmissionChecks::requireThirdShiftDst((int) $current['shift_number'], $current['is_dst_affiliated']);
             }
             if ($status === 'COMPLETED' || $status === 'CANCELLED') {
                 $open = $pdo->prepare(
@@ -311,7 +313,7 @@ final class AcademicAdmissionApi extends ApiModule
                     confirmed_user.username AS confirmed_by_username,
                     e.ended_at, e.ended_reason,
                     ended_user.username AS ended_by,
-                    a.state_registration_number, a.prn, a.portal_status, a.portal_return_stage,
+                    a.state_registration_number, a.prn, a.portal_status, a.portal_return_stage, a.portal_return_reason,
                     b.id AS batch_id, b.batch_code, acs.session_year AS year_code, t.trade_name, t.duration_months,
                     t.entry_subject_rule, a.admitted_on, u.cts_trade_id, u.unit_number, s.shift_name,
                     f.id AS fee_account_id, COALESCE(f.account_status, 'NOT_ASSIGNED') AS fee_account_status,

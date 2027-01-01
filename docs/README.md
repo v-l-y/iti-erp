@@ -22,6 +22,8 @@ This index lists the project documentation. All links are relative to this folde
 | [Error Codes](ERROR_CODES.md) | Stable API error-code catalogue |
 | [Open Decisions](OPEN_DECISIONS.md) | Unresolved regulatory and business questions |
 | [Changelog](CHANGELOG.md) | Dated owner decisions and documentation changes |
+| [Bihar DET / SIDH official sources (1 Jan 2027)](BIHAR_DET_OFFICIAL_SOURCES_2027-01-01.md) | Source register with what the DET/DGT documents do and do not establish |
+| [CTS session nomenclature and ERP use](SESSION_NOMENCLATURE.md) | Why one-year/six-month show 2026-2027, two-year shows 2026-2028, and how that differs from the stored session code |
 
 ## Module documents
 

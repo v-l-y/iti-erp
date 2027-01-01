@@ -1,4 +1,4 @@
-import { courseSession, sessionLabel } from './labels.js'
+import { courseSession } from './labels.js'
 
 // One session's fee as a First Year / Second Year table, like the fee chart an ITI publishes.
 // Training fee of private ITIs: DGT letter DGE&T-19/19/2012-CD (Pt), 6 April 2022, 5% more every year from 2024.
@@ -31,8 +31,8 @@ export function sessionTable(structure) {
   const years = Array.from({ length: Math.ceil(months / 12) }, (_, index) => Math.min(12, months - 12 * index))
   // A course under a year: the yearly fee's steps end with the part that is charged.
   const part = amount => years[0] < 12 ? [{ label: `Charged for ${years[0]} of 12 months`, amount: Math.round(amount * years[0] / 12) }] : []
-  // A trade's column says its training year: First Year (2026-2027), Second Year (2027-2028).
-  const yearName = index => structure.trade_name ? `${YEAR_NAMES[index]} (${sessionLabel(Number(structure.session_year) + index)})` : YEAR_NAMES[index]
+  // The columns name the training year only. The academic session of the fee is shown once above the table.
+  const yearName = index => YEAR_NAMES[index]
   const rows = (structure.fee_items || []).map(item => ({
     name: item.head_name,
     additional: !item.is_global,

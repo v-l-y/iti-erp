@@ -1,6 +1,6 @@
 // How a record's columns and values read in lists and details dialogs.
-import { formatIst } from './datetime'
-import { codeLabel } from './labels'
+import { formatIst } from './datetime.js'
+import { codeLabel } from './labels.js'
 
 const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })
 

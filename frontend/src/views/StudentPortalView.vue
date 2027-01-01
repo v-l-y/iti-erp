@@ -3,7 +3,7 @@ import { onMounted, ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { formatIst, rupee } from '../lib/datetime'
-import { codeLabel, courseSession, statusSeverity } from '../lib/labels'
+import { codeLabel, courseSession, sessionLabel, statusSeverity } from '../lib/labels'
 import { session } from '../lib/session'
 import { studentNavigation } from '../navigation'
 import SectionTabs from '../components/SectionTabs.vue'
@@ -287,7 +287,9 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
               ['Batch', admission.batch_code],
               ['Trade', admission.trade_name],
               ['Course Duration', `${admission.duration_months} months`],
-              ['Session', `${courseSession(admission.session_year, admission.duration_months)} (SIDH code ${admission.session_code})`],
+              ['Academic session', sessionLabel(admission.session_year)],
+              ['Course session (DGT exam cohort)', courseSession(admission.session_year, admission.duration_months)],
+              ['SIDH session number', admission.session_code],
               ['Aadhaar', admission.uid_masked],
             ]" :key="item[0]" class="col-12 md:col-6 flex flex-column p-3 surface-50 border-round">
               <span class="text-color-secondary text-xs font-semibold uppercase">{{ item[0] }}</span>
@@ -313,7 +315,7 @@ const chargeRemaining = row => Number(row.amount) - Number(row.paid) - Number(ro
             <template #title>
               <div class="flex flex-column md:flex-row md:align-items-center justify-content-between gap-2">
                 <div class="flex align-items-center gap-2">
-                  <span>Fee account{{ account.session_year ? ` · ${account.trade_name}, session ${courseSession(account.session_year, account.duration_months)}` : '' }}</span>
+                  <span>Fee account{{ account.session_year ? ` · ${account.trade_name}, course session ${courseSession(account.session_year, account.duration_months)}` : '' }}</span>
                   <Tag :value="codeLabel(account.account_status)" :severity="statusSeverity(account.account_status)" />
                 </div>
                 <span :class="Number(account.balance) > 0 ? 'text-red-700' : 'text-green-700'">

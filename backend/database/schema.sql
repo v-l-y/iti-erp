@@ -562,6 +562,8 @@ CREATE TABLE academic_sessions (
     session_code VARCHAR(20) NOT NULL,
     -- Latest birth date SIDH accepts for the session, from its official checklist; NULL until DGT publishes one.
     latest_birth_date DATE NULL,
+    -- Last date for trainee verification on SIDH for this session; NULL until an official order sets it.
+    verification_end_date DATE NULL,
     UNIQUE KEY uq_academic_session_year (session_year),
     UNIQUE KEY uq_academic_session_code (session_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -958,10 +960,16 @@ CREATE TABLE admissions (
     portal_status ENUM('NOT_TRACKED','SENT_BACK','DET_UPLOADED','SIDH_VERIFIED') NOT NULL DEFAULT 'NOT_TRACKED',
     -- Stage that returned a SENT_BACK record. UNKNOWN is only for rows that predate this column.
     portal_return_stage ENUM('DET','SIDH','UNKNOWN') NULL,
+    -- Observed reason and the DET API late fee per trainee for a SENT_BACK record; NULL when not recorded.
+    portal_return_reason ENUM('ERROR_LOG','SEAT_MATRIX_MISMATCH','MOBILE_NUMBER','OTHER') NULL,
+    portal_api_fine_per_trainee DECIMAL(10,2) NULL,
     portal_reference VARCHAR(191) NULL,
     portal_updated_at DATETIME NULL,
     portal_updated_by BIGINT UNSIGNED NULL,
     prn VARCHAR(30) NULL,
+    -- Observed SIDH verification method and PRN issue date. Older verified rows may predate these columns.
+    verification_mode ENUM('AADHAAR_EKYC','NODAL_ITI') NULL,
+    prn_generated_on DATE NULL,
     eligibility_qualification_id BIGINT UNSIGNED NULL,
     -- The Principal's check of a same-sector vocational or equivalent qualification at approval.
     eligibility_verified_by BIGINT UNSIGNED NULL,
@@ -1025,6 +1033,14 @@ CREATE TABLE admissions (
     CONSTRAINT chk_admission_portal_return CHECK
         ((portal_status = 'SENT_BACK' AND portal_return_stage IS NOT NULL)
          OR (portal_status <> 'SENT_BACK' AND portal_return_stage IS NULL)),
+    CONSTRAINT chk_admission_portal_return_details CHECK
+        (portal_status = 'SENT_BACK'
+         OR (portal_return_reason IS NULL AND portal_api_fine_per_trainee IS NULL)),
+    CONSTRAINT chk_admission_portal_fine_nonnegative CHECK
+        (portal_api_fine_per_trainee IS NULL OR portal_api_fine_per_trainee >= 0),
+    CONSTRAINT chk_admission_portal_verification_details CHECK
+        (portal_status = 'SIDH_VERIFIED'
+         OR (verification_mode IS NULL AND prn_generated_on IS NULL)),
     CONSTRAINT chk_admission_verified_prn CHECK
         (verification_status <> 'VERIFIED' OR prn IS NOT NULL),
     CONSTRAINT chk_admission_portal_approved CHECK
@@ -1062,8 +1078,12 @@ CREATE TABLE admission_portal_history (
     event_type ENUM('OBSERVED','RESET_FOR_RESUBMISSION') NOT NULL,
     portal_status ENUM('NOT_TRACKED','SENT_BACK','DET_UPLOADED','SIDH_VERIFIED') NOT NULL,
     return_stage ENUM('DET','SIDH','UNKNOWN') NULL,
+    return_reason ENUM('ERROR_LOG','SEAT_MATRIX_MISMATCH','MOBILE_NUMBER','OTHER') NULL,
+    api_fine_per_trainee DECIMAL(10,2) NULL,
     portal_reference VARCHAR(191) NULL,
     prn VARCHAR(30) NULL,
+    verification_mode ENUM('AADHAAR_EKYC','NODAL_ITI') NULL,
+    prn_generated_on DATE NULL,
     recorded_by BIGINT UNSIGNED NULL,
     recorded_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     KEY idx_admission_portal_history_time (institute_id, admission_id, recorded_at, id),
@@ -1073,7 +1093,15 @@ CREATE TABLE admission_portal_history (
         REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT chk_admission_portal_history_return CHECK
         ((portal_status = 'SENT_BACK' AND return_stage IS NOT NULL)
-         OR (portal_status <> 'SENT_BACK' AND return_stage IS NULL))
+         OR (portal_status <> 'SENT_BACK' AND return_stage IS NULL)),
+    CONSTRAINT chk_admission_portal_history_return_details CHECK
+        (portal_status = 'SENT_BACK'
+         OR (return_reason IS NULL AND api_fine_per_trainee IS NULL)),
+    CONSTRAINT chk_admission_portal_history_fine_nonnegative CHECK
+        (api_fine_per_trainee IS NULL OR api_fine_per_trainee >= 0),
+    CONSTRAINT chk_admission_portal_history_verification_details CHECK
+        (portal_status = 'SIDH_VERIFIED'
+         OR (verification_mode IS NULL AND prn_generated_on IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ADMISSION ENROLLMENT

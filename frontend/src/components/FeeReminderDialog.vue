@@ -43,7 +43,7 @@ const mayBulk = computed(() => can('messages.bulk'))
 const bulkHint = computed(() => {
   if (!mayBulk.value) return 'You can send to one trainee. The Principal gives the permission for bulk.'
   if (missing.value.length === bulkWays.length) return 'Bulk is not set up yet.'
-  return chosen.value ? '' : 'Choose session and trade for bulk.'
+  return chosen.value ? '' : 'Choose academic session and trade for bulk.'
 })
 const why = { SENT_TODAY: 'already sent today', WAITING: 'waiting to be sent', UNCLEAR: 'not sure if it arrived', NO_EMAIL: 'without an email', DUE_LATER: 'with a later due date' }
 /** Why a bulk way has nobody left, such as "SMS: 3 already sent today". */
@@ -102,7 +102,7 @@ function askBulk(way) {
   const label = (options, id) => options.find(item => item.value === id)?.label
   ask.value = {
     channel: way.channel, accountId: null, title: `Send ${way.label} to ${list.length} trainee${list.length === 1 ? '' : 's'}?`,
-    text: `Session ${label(sessions.value, sessionId.value)}, ${label(trades.value, tradeId.value)}. It goes from the college ${way.label} to everyone in the list who can get it today.${cost(way.channel)}`,
+    text: `Academic session ${label(sessions.value, sessionId.value)}, ${label(trades.value, tradeId.value)}. It goes from the college ${way.label} to everyone in the list who can get it today.${cost(way.channel)}`,
     example: way.channel === 'EMAIL' ? fillMessage(message.value, list[0], session.activeInstitute.official_name) : '', sendLabel: `Send ${list.length} ${way.label}`,
   }
   confirming.value = true
@@ -158,7 +158,7 @@ watch(visible, open => {
     <div class="flex flex-wrap align-items-end gap-2 md:gap-3 mb-3">
       <div class="flex flex-column gap-1 flex-1 md:flex-none" style="min-width: 8rem">
         <label for="reminder-session">Academic session</label>
-        <Select v-model="sessionId" input-id="reminder-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose session" show-clear :disabled="sending !== null || !rows.length" class="w-full md:w-14rem" @change="sent = null" />
+        <Select v-model="sessionId" input-id="reminder-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose academic session" show-clear :disabled="sending !== null || !rows.length" class="w-full md:w-14rem" @change="sent = null" />
       </div>
       <div class="flex flex-column gap-1 flex-1 md:flex-none" style="min-width: 8rem">
         <label for="reminder-trade">Trade</label>
@@ -169,7 +169,7 @@ watch(visible, open => {
     </div>
     <LoadError v-if="loadError" :message="loadError" @retry="load" />
     <DataTable v-else :value="shown" :loading="loading" data-key="id" scroll-height="50vh" :paginator="false">
-      <template #empty>{{ rows.length ? 'No trainee of this session and trade owes fees.' : 'No trainee owes fees now.' }}</template>
+      <template #empty>{{ rows.length ? 'No trainee of this academic session and trade owes fees.' : 'No trainee owes fees now.' }}</template>
       <Column header="Trainee" style="min-width: 10rem">
         <template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.batch_code }}</small><small v-if="!['ACTIVE', 'PROVISIONAL'].includes(data.enrollment_status)" class="block text-color-secondary">Enrollment: {{ codeLabel(data.enrollment_status) }}</small></template>
       </Column>
