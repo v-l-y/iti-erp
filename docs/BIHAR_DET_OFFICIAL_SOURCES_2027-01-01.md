@@ -1,0 +1,56 @@
+# Bihar DET / SIDH official sources checked — 1 January 2027
+
+This note records what the Bihar DET and DGT public sources establish, and what they do not. It replaces the earlier statement in [the private-ITI review](BIHAR_PRIVATE_ITI_REVIEW_2027-01-01.md) that no authoritative State source was reachable. A portal manual proves how the DET portal works; it is not by itself a State Act, affiliation norm or fee notification.
+
+## What changed
+
+- The [DET portal](https://det.bihar.gov.in/index.html) and its [user manuals](https://det.bihar.gov.in/usermanual.html) are reachable. The DET portal publishes a private-ITI registration manual and an admission manual, plus notices about NIMI seat-matrix admission, uploading admission data, `Sent Back` corrections and SIDH verification.
+- DGT's [trainee verification extension dated 16.12.2026](https://dgt.gov.in/sites/default/files/2026-12/Extension_Last_Date_Trainee_Verification_2026-27_signedv1.pdf) and [migration/instructor-mapping extension dated 31.12.2026](https://dgt.gov.in/sites/default/files/2027-01/Extension%20of%20data%20migration%20and%20Instructor%20Mapping%20_31_12_2026.pdf) were read. The second order was published on 1 January 2027 and is newer than the schedule in the earlier research.
+- A current State-level private-ITI affiliation norms order, reservation/domicile order for private direct admission, fee notification for 2027-28, complete SCVT trade list, or Bihar ITI Act/Rules was still not located. Those remain gaps, not assumptions.
+
+## Central DGT sources
+
+| Source | What it establishes | Limit / use in the ERP |
+|---|---|---|
+| [Affiliation Norms for ITIs 2025](https://dgt.gov.in/en/node/3975) · [PDF](https://dgt.gov.in/sites/default/files/2026-09/Final-manual-for-Affilaition-Norms_2025.pdf), paras 2.1(i)-(iii), 4.3(i)-(viii) | A new ITI needs at least four trades, with at least one unit in each of the first and second shifts. Third-shift affiliation is permitted exclusively under the Dual System of Training (DST). A DST proposal needs a valid MoU. Third-shift DST units may not exceed the trade's base units (the maximum affiliated in the first/second shifts). If the MoU expires and is not renewed, exclusively third-shift DST units are deactivated and converted first/second-shift units return to regular CTS. Minimum MoU durations are three years for engineering and two years for non-engineering trades; renewal needs a fresh application at least six months before expiry. | Basis for the third-shift DST gate implemented in migration/code on 1 January 2027. The base-unit cap, MoU register, minimum-trade check and automatic expiry/reversion are not implemented; see Open Decisions. |
+| [De-affiliation of third-shift units not converted to DST, 30.04.2026](https://dgt.gov.in/en/node/4279) · [PDF](https://dgt.gov.in/sites/default/files/2026-04/De-affiliation%20order%20of%203rd%20shift%20non-DST%20units_30042026_.pdf), File DGT-Aff0misc/19/2022-TC Section | DGT found 16,802 affiliated third-shift units; 1,184 were converted to DST and 15,618 across 4,888 ITIs were not. The order de-affiliated the non-DST units and permitted no further admissions from session 2026. | Confirms that non-DST shift 3 is not a valid new mapping. The ERP gate is a business rule, not an update to the live portal. |
+| [Dual System of Training](https://dgt.gov.in/en/Dual_System) | DGT describes DST as combined ITI and industry training and says all affiliated Government and private ITIs can conduct it in relevant trades. | Scheme context. The detailed conditions above are from the Affiliation Norms. |
+| [Extension of last date for trainee verification, 16.12.2026](https://dgt.gov.in/en/node/5206) · [PDF](https://dgt.gov.in/sites/default/files/2026-12/Extension_Last_Date_Trainee_Verification_2026-27_signedv1.pdf), File DGT-MIS011/1/2026-O/o DIR (TC) [77713] | The CTS 2026-27 verification date was moved from 21.12.2026 to **08.01.2027**. Verification is through the respective ITI approver login on SIDH: Aadhaar eKYC, or a Nodal ITI for non-Aadhaar trainees. Only trainees whose verification is complete and PRN generated are treated as duly admitted and eligible for exam-related activities. A profile not verified by 08.01.2027 is deactivated and no further chance is given. | Basis for `academic_sessions.verification_end_date` and the dashboard warning. The portal action remains outside the ERP. |
+| [Extension of migration and instructor mapping, 31.12.2026](https://dgt.gov.in/en/node/5229) · [PDF](https://dgt.gov.in/sites/default/files/2027-01/Extension%20of%20data%20migration%20and%20Instructor%20Mapping%20_31_12_2026.pdf), File DGT-MIS011/1/2026-O/o DIR (TC) [77713] | Trainee data migration and instructor mapping were extended from 31.12.2026 to **04.01.2027** at the existing late fee: **₹1,000 per trainee** for migration and **₹1,50,000 per ITSU** for instructor mapping. The last admission date remained **15.10.2026 (final)** and trainee verification remained **08.01.2027**. Only trainees admitted on or before 15.10.2026 may be migrated. | This supersedes any earlier statement that migration ended on 31.12.2026. The ERP records a SENT_BACK fine; it does not calculate a fee from dates or send data to SIDH. |
+
+The DGT orders are addressed to State/UT Directorates for both Government and private ITIs. They do not create a State-specific private-ITI reservation or affiliation rule.
+
+## Bihar DET public sources
+
+### ITIMS manuals
+
+The [DET user-manual page](https://det.bihar.gov.in/usermanual.html) lists both manuals under "Training Portal" (uploaded 15 May 2025; the manuals carry a 2022 CMS copyright). They describe the portal workflow; they are not a notification of current policy, rates or statutory rules.
+
+| Source | What it establishes | Limit |
+|---|---|---|
+| [Private ITI Registration manual V1.0](https://det.bihar.gov.in/assets/manual/ITIMS_DET_PDF_V_1.0/DET_ITIMS_Private%20ITI%20Registration_V%201.0.pdf) | Private ITI registration starts from Guest → Registration → PVT, with District and ITI selected and block, sub-division, MIS code and address filled from that selection. It asks for Principal and representative details with mobile/email OTP verification, upload of the Establishment letter and Affiliated Trade PDF (each up to 200 KB), and affiliation details: academic session, **Trade Affiliated Under (SCVT or NCVT)**, trade, shift, unit and number of trainees. The record goes to the Nodal Officer if available, otherwise the Super Admin, for approval or rejection with a remark. | This is portal registration data capture, not the State affiliation norms or an independent affiliation order. The manual does not set a number-of-trades/units cap or State reservation rule. |
+| [Student Admission manual V1.0](https://det.bihar.gov.in/assets/manual/ITIMS_DET_PDF_V_1.0/DET_ITIMS_Student%20admisson%20UM_V%201.0.pdf) | The flow is DET HQ Admission sets the cut-off → Admission In-Charge fills the form and obtains student consent → Principal verifies and forwards → Nodal Officer → DET HQ Admission → NCVT for final processing. Send-back is part of the flow. The admission form records academic session, trade affiliated under, trade, shift, unit, dual course, trainee type and payment details. **Registration, tuition and caution fees are auto-calculated** on the portal; a challan/receipt number, date and upload are recorded. | The manual does not publish the dropdown option values for `Trainee Type`, does not give the 2027-28 fee rates, and does not say that the ITICAT private/government quota split applies to private ITIs. The ERP remains a local register; it does not submit this form to DET. |
+
+### Public notices on the DET homepage (1 January 2027)
+
+| Notice on the DET homepage | Link | What it shows |
+|---|---|---|
+| Uploading of Admission Data — Letter No. **1994**, dated **08.10.2026** | [letter1.pdf](https://det.bihar.gov.in/assets/letter/letter1.pdf) | Uploading admission data and the portal's Error Log are part of the DET process. |
+| Admission According to Seat Matrix Provided Through the **NIMI Portal** — Letter No. **1995**, dated **08.10.2026** | [letter2.pdf](https://det.bihar.gov.in/assets/letter/letter2.pdf) | DET's admission instruction refers to the seat matrix provided through the NIMI portal. |
+| Trainees still in **"Sent Back"** status in Principal logins | [letter3.pdf](https://det.bihar.gov.in/assets/letter/letter3.pdf) | DET asks ITIs to rectify the data and pay applicable DGT API charges, then inform the Directorate so the corrected data can be migrated to SIDH. No number/date is displayed with this item on the homepage. |
+| Data migration of admitted trainees — Letter No. **2179**, dated **05.11.2026** | [letter4.pdf](https://det.bihar.gov.in/assets/letter/letter4.pdf) | State-level migration of admitted trainees' data is a separate DET step. |
+| Correction of mobile number of admitted trainees 2026 — Letter No. **2413**, dated **04.12.2026** | [letter5.pdf](https://det.bihar.gov.in/assets/letter/letter5.pdf) | Mobile-number corrections are an identified sent-back/correction case. |
+| Extension of the last date for trainee verification on SIDH for CTS 2026-27 | [letter6.pdf](https://det.bihar.gov.in/assets/letter/letter6.pdf) | DET republishes the DGT verification-extension notice; the controlling DGT order is dated 16.12.2026 and the date is 08.01.2027. |
+
+The homepage notice wording is evidence of the subjects and links. It does not supply the detailed State policy behind NIMI seat-matrix changes, and the ERP does not claim to enforce that matrix. DET's public notices describe a State-led migration; they do not document an API through which this ERP auto-uploads or reads a trainee's status.
+
+## Still missing from a public official source
+
+1. Current Bihar private-ITI affiliation/NOC/recognition norms: authority, form, fee, inspection, validity and de-affiliation.
+2. A binding Bihar rule for private-ITI direct admission, reservation, domicile, management/State quota and district/open seats. The ITICAT prospectus rules remain the cited source for the Government/ITICAT route; they are not evidence that every rule applies to private direct admission.
+3. The accepted `Trainee Type` dropdown values and their mapping in the DET admission portal.
+4. Current fee/examination-fee/refund rules for private ITIs for 2027-28. The earlier reliance on Bihar notification 1308 (27.06.2022) and DET letter 2970 (24.10.2024) has not been independently re-verified from a source copy in this review.
+5. A complete SCVT trade list and the SCVT certificate path for private ITIs. DET's registration screen distinguishes SCVT and NCVT, but that is not a permission for every SCVT trade or a complete State Trade Certificate workflow.
+6. Any State-prescribed trainee undertaking/affidavit, or a Bihar Act/Rules specifically regulating private ITIs.
+
+Requests for these outstanding records should go to the Directorate of Employment and Training, 4th floor, 'A' Wing, Niyojan Bhawan, near Income Tax office, Patna – 800001; the public contact shown by DET is 079650872-91/92 and hd.detportal.bihar@gmail.com. Ask for the existing order/circular, number and date; do not ask the ERP to infer one.

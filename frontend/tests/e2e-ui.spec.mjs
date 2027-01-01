@@ -9,6 +9,8 @@
 
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 const API_BASE = process.env.API_BASE || 'http://127.0.0.1:8080';
@@ -607,12 +609,26 @@ test.describe('Users & Permissions (Principal only)', () => {
 
 test.describe('Password confirmation', () => {
   test('Sensitive action asks for the password in a masked dialog', async ({ page }) => {
+    const fixture = spawnSync('php', [
+      fileURLToPath(new URL('../../backend/tests/permission-fixtures.php', import.meta.url)),
+      'revoke-active-administrators',
+    ], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        APP_ENV: 'testing',
+        DB_NAME: process.env.TEST_DB_NAME,
+      },
+    });
+    if (fixture.status !== 0) throw new Error(fixture.stderr.trim() || 'Could not prepare Administrator test state.');
+
     await loginAsPrincipal(page);
     await page.getByRole('link', { name: 'Users & permissions', exact: true }).click();
     await page.getByRole('button', { name: 'Create Administrator' }).click();
     const form = page.getByRole('dialog', { name: 'Create Administrator account' });
-    await form.locator('#member-username').fill('stepup_admin');
-    await form.locator('#member-email').fill('stepup-admin@test.local');
+    const runSuffix = Date.now().toString(36);
+    await form.locator('#member-username').fill(`stepup_${runSuffix}`);
+    await form.locator('#member-email').fill(`stepup-${runSuffix}@test.local`);
     await form.locator('#administrator-temp-password').fill('Orchid!Lantern42');
     const submit = form.getByRole('button', { name: 'Create Administrator' });
     const dialog = page.getByRole('dialog', { name: 'Confirm your password' });
@@ -624,7 +640,7 @@ test.describe('Password confirmation', () => {
     await password.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(form.getByRole('alert')).toContainText('Password confirmation is required');
-    await expect(form.locator('#member-username')).toHaveValue('stepup_admin');
+    await expect(form.locator('#member-username')).toHaveValue(`stepup_${runSuffix}`);
 
     await submit.click();
     await password.fill('WrongPassword123!');

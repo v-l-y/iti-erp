@@ -82,7 +82,8 @@ final class AdmissionPortal extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.state_registration_number, a.admission_source, a.old_record, st.email,
+            $lock = $pdo->prepare('SELECT a.admission_status, a.portal_status, a.verification_status, a.prn, a.verification_mode, a.prn_generated_on,
+                    a.state_registration_number, a.admission_source, a.admitted_on, a.old_record, st.email,
                     st.highest_qualification, a.eligibility_qualification_id AS eligibility_qualification,
                     st.uid_last4, st.aadhaar_not_available, st.nationality, st.state_reservation_category, st.economically_weaker_section, st.bihar_domicile,
                     st.perm_address_line, st.perm_village_city, st.perm_post_office, st.perm_police_station, st.perm_district, st.perm_state, st.perm_pin_code,
@@ -105,6 +106,10 @@ final class AdmissionPortal extends ApiModule
                 'prn' => $prn,
                 'state_registration_number' => $srn,
                 'return_stage' => $returnStage,
+                'return_reason' => $body['return_reason'] ?? null,
+                'api_fine_per_trainee' => $body['api_fine_per_trainee'] ?? null,
+                'verification_mode' => $body['verification_mode'] ?? null,
+                'prn_generated_on' => $body['prn_generated_on'] ?? null,
             ]);
             if (!$decision['ok']) {
                 $pdo->rollBack();
@@ -125,6 +130,10 @@ final class AdmissionPortal extends ApiModule
             $prn = $decision['prn'];
             $srn = $decision['state_registration_number'];
             $returnStage = $decision['return_stage'];
+            $returnReason = $decision['return_reason'];
+            $apiFine = $decision['api_fine_per_trainee'];
+            $verificationMode = $decision['verification_mode'];
+            $prnGeneratedOn = $decision['prn_generated_on'];
             if ($status === 'SIDH_VERIFIED') {
                 // The official PRN is the only event that confirms a provisional enrollment. Lock the row
                 // so a concurrent withdrawal cannot leave an ended enrollment claiming to be confirmed.
@@ -143,16 +152,20 @@ final class AdmissionPortal extends ApiModule
             }
             $save = $pdo->prepare(
                 'UPDATE admissions SET portal_status = ?, portal_reference = ?, portal_updated_at = UTC_TIMESTAMP(),
-                        portal_updated_by = ?, portal_return_stage = ?, verification_status = ?, prn = ?, state_registration_number = ?
+                        portal_updated_by = ?, portal_return_stage = ?, portal_return_reason = ?, portal_api_fine_per_trainee = ?,
+                        verification_status = ?, verification_mode = ?, prn = ?, prn_generated_on = ?, state_registration_number = ?
                  WHERE institute_id = ? AND id = ?'
             );
-            $save->execute([$status, $reference, $session['user_id'], $returnStage, $verification, $prn, $srn, $instituteId, $admissionId]);
+            $save->execute([$status, $reference, $session['user_id'], $returnStage, $returnReason, $apiFine,
+                $verification, $verificationMode, $prn, $prnGeneratedOn, $srn, $instituteId, $admissionId]);
             $history = $pdo->prepare(
                 "INSERT INTO admission_portal_history
-                 (institute_id, admission_id, event_type, portal_status, return_stage, portal_reference, prn, recorded_by)
-                 VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?, ?)"
+                 (institute_id, admission_id, event_type, portal_status, return_stage, return_reason, api_fine_per_trainee,
+                  portal_reference, prn, verification_mode, prn_generated_on, recorded_by)
+                 VALUES (?, ?, 'OBSERVED', ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
-            $history->execute([$instituteId, $admissionId, $status, $returnStage, $reference, $prn, $session['user_id']]);
+            $history->execute([$instituteId, $admissionId, $status, $returnStage, $returnReason, $apiFine,
+                $reference, $prn, $verificationMode, $prnGeneratedOn, $session['user_id']]);
             $this->audit((int) $session['user_id'], null, $instituteId, 'ADMISSION_PORTAL_' . $status, 'SUCCESS', 'admission', $admissionId);
             $pdo->commit();
         } catch (Throwable $error) {
@@ -165,6 +178,15 @@ final class AdmissionPortal extends ApiModule
             }
             throw $error;
         }
-        ApiResponse::json(['ok' => true, 'portal_status' => $status, 'portal_return_stage' => $returnStage, 'prn' => $prn]);
+        ApiResponse::json([
+            'ok' => true,
+            'portal_status' => $status,
+            'portal_return_stage' => $returnStage,
+            'return_reason' => $returnReason,
+            'api_fine_per_trainee' => $apiFine,
+            'verification_mode' => $verificationMode,
+            'prn_generated_on' => $prnGeneratedOn,
+            'prn' => $prn,
+        ]);
     }
 }

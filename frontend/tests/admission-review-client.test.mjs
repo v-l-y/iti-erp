@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { bilingual, bilingualText } from '../src/lib/admissionHindi.js'
+import { courseSession, sessionLabel } from '../src/lib/labels.js'
 
 let checks = 0
 const ok = (condition, label) => {
@@ -49,6 +50,8 @@ const messages = [
   'The recorded PRN is retained. Resolve discrepancies through the official SIDH process.',
   'The recorded State Registration Number is retained. Resolve discrepancies through the state portal.',
   'SIDH verification is final: its PRN is retained and the stage cannot leave SIDH_VERIFIED.',
+  'Choose the return reason shown by DET / SIDH, or leave it blank.', 'Enter a nonnegative amount, up to 99999999.99.',
+  'The PRN generation date cannot be before the admission date.', 'The PRN generation date cannot be in the future.',
   'A return can be recorded only after the DET upload.', 'Record the DET upload and SRN before SIDH verification.',
   'DET upload can follow local approval or a returned record, not SIDH verification.',
   'Resubmit the returned application before making this decision.', 'Resolve this correction through Bihar DET or SIDH.',
@@ -84,6 +87,14 @@ ok(slashMessage.endsWith(' / 10वीं (कार्ड #1): बोर्ड /
 ok(bilingualText('2 fields to fix').includes('2 खाने ठीक करें'), 'dynamic error count uses Hindi')
 ok(bilingualText('Show the other 3 fields').includes('बाकी 3 खाने दिखाएँ'), 'dynamic show-other-fields uses Hindi')
 
+// DGT names a course cohort by its start and completion year, while the stored/SIDH session is the start-year code.
+ok(sessionLabel(2026) === '2026-2027' && sessionLabel(2027) === '2027-2028',
+  'an academic session is displayed as its single training year')
+ok(courseSession(2026, 24) === '2026-2028', 'a two-year course admitted in 2026 is the 2026-2028 cohort')
+ok(courseSession(2026, 12) === '2026-2027' && courseSession(2026, 6) === '2026-2027',
+  'one-year and six-month courses use the one-year cohort range')
+ok(courseSession(2026, 24) !== sessionLabel(2026), 'the two-year cohort label is distinct from the first training-year master')
+
 // Option labels that were missing from OPTIONS in the review.
 const [optionField] = bilingual([{
   name: 'state_reservation_category', label: 'Label', options: [
@@ -104,6 +115,10 @@ ok(source.includes("const levelMinimumAge = { '8TH': 12, '10TH': 14, '12TH': 16,
   'passing-year minimum by level matches the API (QUALIFICATION_MIN_AGE)')
 ok(source.includes('allowedFrom[status]') && source.includes('SENT_BACK: [\'DET_UPLOADED\', \'SENT_BACK\']'),
   'portal validation carries the server transition matrix')
+ok(source.includes("'16. Session': d.dgt_session_code")
+  && source.includes("'Academic session (training year)': sessionLabel(d.academic_year)")
+  && source.includes("'Course session (DGT exam cohort)': courseSession(d.academic_year, d.duration_months)"),
+  'the numbered SIDH Session field carries only the official number; the training year and cohort are separate labels')
 const formChecks = readFileSync(fileURLToPath(new URL('../src/lib/formChecks.js', import.meta.url)), 'utf8')
 ok(formChecks.includes('f.name === \'mobile_number\' && value && !/^[6-9]\\d{9}$/.test(value)'), 'mobile validation matches the API')
 ok(/[\u0900-\u097F]/.test(bilingualText('Aadhaar is already on record and cannot be cleared or changed to the no-Aadhaar route. Enter a new Aadhaar number to replace it.')),

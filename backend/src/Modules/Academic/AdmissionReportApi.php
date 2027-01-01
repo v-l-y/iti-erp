@@ -91,7 +91,7 @@ final class AdmissionReportApi extends ApiModule
         $monthlyData = $byMonth->fetchAll();
 
         // --- Detailed Applications (with filters) ---
-        // Support query params: batch_id, status, portal_status, date_from, date_to, search
+        // Support query params: batch_id, status, portal_status, return_reason, date_from, date_to, search
         $where = ['a.institute_id = ?'];
         $params = [$instituteId];
 
@@ -106,6 +106,11 @@ final class AdmissionReportApi extends ApiModule
         $portalStatus = $this->request->query('portal_status');
         if ($portalStatus && in_array($portalStatus, ['NOT_TRACKED','SENT_BACK','DET_UPLOADED','SIDH_VERIFIED'], true)) {
             $where[] = 'a.portal_status = ?'; $params[] = $portalStatus;
+        }
+
+        $returnReason = $this->request->query('return_reason');
+        if ($returnReason && in_array($returnReason, ['ERROR_LOG', 'SEAT_MATRIX_MISMATCH', 'MOBILE_NUMBER', 'OTHER'], true)) {
+            $where[] = 'a.portal_return_reason = ?'; $params[] = $returnReason;
         }
 
         $dateFrom = $this->request->query('date_from');
@@ -159,7 +164,7 @@ final class AdmissionReportApi extends ApiModule
             ? "{$sortFields[$sortField]} {$direction}, a.id {$direction}"
             : 'a.created_at DESC, a.id DESC';
 
-        $listSql = "SELECT a.id, a.application_number, a.admission_status, a.portal_status, a.portal_return_stage, a.prn,
+        $listSql = "SELECT a.id, a.application_number, a.admission_status, a.portal_status, a.portal_return_stage, a.portal_return_reason, a.prn,
                            a.state_registration_number, a.admitted_on, a.created_at,
                            st.full_name, st.mobile_number, st.email,
                            b.batch_code, t.trade_name, u.unit_number, s.shift_name,

@@ -8,7 +8,7 @@ import { studentPermissionChoices } from '../lib/permissions'
 import { printAdmissionForm } from '../lib/admissionPrint'
 import { applicationFields, sourceFields, withHighest } from '../lib/admissionFields'
 import { bilingual } from '../lib/admissionHindi'
-import { field, select, text } from '../lib/fields'
+import { date, field, select, text } from '../lib/fields'
 import { eligibilityNeedsFreshVerification, notes, validateApplication, yesNoOptions } from '../lib/admissionRules'
 import { codeLabel } from '../lib/labels'
 import { rupee } from '../lib/datetime'
@@ -408,8 +408,12 @@ const definition = {
         'admission_status',
         'portal_status',
         'portal_return_stage',
+        'portal_return_reason',
+        'portal_api_fine_per_trainee',
         'portal_reference',
         'prn',
+        'verification_mode',
+        'prn_generated_on',
         'portal_updated_by',
         'portal_updated_at',
       ],
@@ -433,12 +437,39 @@ const definition = {
           required: values => values.portal_status === 'SENT_BACK',
           hidden: values => values.portal_status !== 'SENT_BACK',
         },
+        {
+          ...select('return_reason', 'Return reason', [
+            { label: 'Error log / uploading admission data', value: 'ERROR_LOG' },
+            { label: 'Seat matrix mismatch', value: 'SEAT_MATRIX_MISMATCH' },
+            { label: 'Mobile number correction', value: 'MOBILE_NUMBER' },
+            { label: 'Other', value: 'OTHER' },
+          ], false),
+          hint: 'Optional. Record the reason shown by DET / SIDH; leave it blank when unknown.',
+          hidden: values => values.portal_status !== 'SENT_BACK',
+        },
+        {
+          ...field('api_fine_per_trainee', 'DET API late fee per trainee (₹)', 'number'),
+          hint: 'Optional. Record the notified amount for this return; the ERP does not calculate it.',
+          hidden: values => values.portal_status !== 'SENT_BACK',
+        },
         text('portal_reference', 'Official portal reference', true),
         {
           ...text('state_registration_number', 'State Registration Number (SRN)'),
           hint: 'Issued by the DET portal when uploaded. Letters and numbers only.',
         },
         text('prn', 'PRN for SIDH verification'),
+        {
+          ...select('verification_mode', 'SIDH verification method', [
+            { label: 'Aadhaar eKYC', value: 'AADHAAR_EKYC' },
+            { label: 'Nodal ITI (non-Aadhaar)', value: 'NODAL_ITI' },
+          ], false),
+          hint: 'Optional for older records. DGT order dated 16.12.2026 names these two methods.',
+          hidden: values => values.portal_status !== 'SIDH_VERIFIED',
+        },
+        {
+          ...date('prn_generated_on', 'PRN generated on'),
+          hidden: values => values.portal_status !== 'SIDH_VERIFIED',
+        },
       ],
       validate: (values, options) => {
         const admission = options.admission_id?.find(item => Number(item.value) === Number(values.admission_id))?.source
@@ -446,6 +477,12 @@ const definition = {
         const srn = String(values.state_registration_number || '').trim()
         const prn = String(values.prn || '').trim()
         const reference = String(values.portal_reference || '').trim()
+        const fine = String(values.api_fine_per_trainee ?? '').trim()
+        const generated = values.prn_generated_on
+        const generatedDate = generated instanceof Date
+          ? `${generated.getFullYear()}-${String(generated.getMonth() + 1).padStart(2, '0')}-${String(generated.getDate()).padStart(2, '0')}`
+          : String(generated || '').trim()
+        const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' })
         // The same transition matrix as AdmissionPortalPolicy::decide().
         const allowedFrom = {
           SENT_BACK: ['DET_UPLOADED', 'SENT_BACK'],
@@ -482,12 +519,28 @@ const definition = {
             status === 'SENT_BACK' && !['DET', 'SIDH'].includes(values.portal_return_stage)
               ? 'Choose whether DET or SIDH sent the record back.'
               : '',
+          return_reason:
+            status === 'SENT_BACK' && values.return_reason && !['ERROR_LOG', 'SEAT_MATRIX_MISMATCH', 'MOBILE_NUMBER', 'OTHER'].includes(values.return_reason)
+              ? 'Choose the return reason shown by DET / SIDH, or leave it blank.'
+              : '',
+          api_fine_per_trainee:
+            status === 'SENT_BACK' && fine !== ''
+              && (!Number.isFinite(Number(fine)) || Number(fine) < 0 || Number(fine) > 99999999.99)
+              ? 'Enter a nonnegative amount, up to 99999999.99.'
+              : '',
           portal_reference: reference.length > 191 ? 'Use 191 characters or fewer.' : '',
           prn: status === 'SIDH_VERIFIED' && !prn
             ? 'Enter the official PRN.'
             : prn.length > 30
               ? 'Use 30 characters or fewer.'
               : prnLocked ? 'The recorded PRN is retained. Resolve discrepancies through the official SIDH process.' : '',
+          prn_generated_on:
+            status === 'SIDH_VERIFIED' && generatedDate
+              && (generatedDate > today || (admission?.admitted_on && generatedDate < admission.admitted_on))
+              ? admission?.admitted_on && generatedDate < admission.admitted_on
+                ? 'The PRN generation date cannot be before the admission date.'
+                : 'The PRN generation date cannot be in the future.'
+              : '',
           state_registration_number:
             srn && !/^[A-Za-z0-9]{1,30}$/.test(srn)
               ? 'Use letters and numbers only, up to 30 characters.'
@@ -499,11 +552,29 @@ const definition = {
         }
       },
       submitEndpoint: (values, id) => `/api/institutes/${id}/admissions/${values.admission_id}/portal-status`,
-      toPayload: ({ portal_status, portal_return_stage, portal_reference, prn, state_registration_number }) => ({
+      toPayload: ({
+        portal_status,
+        portal_return_stage,
+        return_reason,
+        api_fine_per_trainee,
+        verification_mode,
+        prn_generated_on,
+        portal_reference,
+        prn,
+        state_registration_number,
+      }) => ({
         portal_status,
         portal_reference,
         ...(portal_status === 'SENT_BACK' ? { portal_return_stage } : {}),
+        ...(portal_status === 'SENT_BACK' && return_reason ? { return_reason } : {}),
+        ...(portal_status === 'SENT_BACK' && String(api_fine_per_trainee ?? '').trim() !== ''
+          ? { api_fine_per_trainee: Number(api_fine_per_trainee) }
+          : {}),
         ...(portal_status === 'SIDH_VERIFIED' ? { prn } : {}),
+        ...(portal_status === 'SIDH_VERIFIED' && verification_mode ? { verification_mode } : {}),
+        ...(portal_status === 'SIDH_VERIFIED' && String(prn_generated_on || '').trim()
+          ? { prn_generated_on: String(prn_generated_on) }
+          : {}),
         ...(String(state_registration_number || '').trim()
           ? { state_registration_number: String(state_registration_number).trim().toUpperCase() }
           : {}),

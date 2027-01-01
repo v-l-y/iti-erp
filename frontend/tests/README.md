@@ -5,6 +5,9 @@
 The API suite covers the separated admission/enrollment flow: institute approval creates `PROVISIONAL`; direct SIDH verification before DET upload is refused; provisional exam recording and completion are refused; `DET_UPLOADED` with SRN leaves enrollment provisional; `SENT_BACK` requires DET/SIDH source; PRN activation sets `confirmed_at`/`confirmed_by`; and dashboard/admission-report counts remain separate. Rehearse migration separately on a copied legacy database before applying it to any real data.
 
 Local verification on fresh disposable databases:
+- **2 January 2027 (full flow + browser UI/UX inspection):** API 802/802, browser UI 38/38 (repeated after the final UI fixes), authentication security 59/59, session-fee DB checks 30/30, admission-review DB constraints 5/5, fee-reminder rule checks passed, schema parity 1,640 definitions, fee-structure client 19/19, admission client 152/152, frontend build passed. Manual Chromium tour at 1440 and 390 px covered login, Overview, Fees, fee items, fee-board print, Admissions, View application, New admission, Batch and Academic Report: no console errors, no page-level overflow. It found and fixed a wrapped admission-form label and 12 px clipping of the mobile two-year fee table.
+- **1 January 2027 (fee structure model and print review):** fee-structure client checks 19/19 and admission client checks 152/152 passed; the frontend production build passed. The new pure checks cover the single Course-session heading, plain First Year / Second Year columns, two-year and six-month totals, first-year-only heads, DGT-rate/starting-session disclosure, institute/phone/signature details and DRAFT/INACTIVE/not-yet-effective print markers. No database, schema or fee-amount rule changed.
+- **1 January 2027 (Bihar DET source review, third-shift DST gate, SIDH deadline and return details):** API 802/802, browser UI 38/38, admission client 152/152, schema parity 1,640 definitions, frontend production build passed. The API run covered the shift-3 DST refusal for creation, session deadline exposure, the Overview warning, return reason/fine and verification method/PRN date in the admission and append-only history. Separate checks besides the suite covered the legacy non-DST reactivation and batch-use refusal (`THIRD_SHIFT_DST_ONLY`), and the session CLI. Cleanup removed the disposable database and test artifacts. Five later client-only checks cover the DGT whole-course session ranges and the rule that numbered SIDH field 16 shows only the official session number (`docs/SESSION_NOMENCLATURE.md`); the follow-up frontend build also passed.
 - **31 December 2026 (full review):** API 736/736, authentication security 59/59, permission policy 229/229, student role 114/114, outbox worker 26/26, admission review DB checks 5/5, session fee DB checks 40/40, fee reminder DB checks, Aadhaar key versions 31/31, environment guard 21/21, admission client 144/144, UI 36/36, schema parity (PHP 8.3, MariaDB 10.4).
 - **25 December 2026 (trainee search in the exam form):** API 676/676, authentication security 59/59, permission policy 228/228, student role 114/114, outbox worker 26/26, Aadhaar key versions 31/31, environment guard 21/21, admission client 144/144, UI 36/36 (PHP 8.3, MariaDB 10.11).
 - **25 December 2026 (old admissions):** API 652/652, authentication security 59/59, admission review DB checks 10/10, permission policy 228/228, student role 114/114, admission client 144/144, UI 33/33, schema parity, environment guard 21/21.
@@ -56,15 +59,16 @@ Run `test:api` and then `test:security` on one fresh database. Run `test:permiss
 
 | File | Description | Checks |
 |------|-------------|--------|
-| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 736 |
-| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 36 |
+| `e2e-api.mjs` | Full API workflow: auth → institute → academic → admission → exam → cert → fees → permissions | 802 |
+| `e2e-ui.spec.mjs` | Playwright browser tests: login, navigation, forms, IST timestamps, no console/API errors | 38 |
 | `permission-policy.mjs` | Permission boundary verification: Principal vs Admin, injected forbidden grants, revoked permissions, cross-institute reads/writes across modules | 229 |
 | `auth-security.mjs` | Negative checks: wrong origin, CSRF token guard, expired/logged-out sessions, invitation/reset replay, expired tokens, reset session revocation | 59 |
 | `student-test.mjs` | Student role: activation, login, portal reads, permission boundaries, one mobile number per trainee and the shared-mobile sign-in safeguard | 114 |
 | `outbox-worker-test.mjs` | Runs the real email worker against a small local SMTP server: valid and legacy tokens are sent and erased; superseded and used tokens are cancelled | 26 |
 | `backend/tests/aadhaar-vault-test.php` | Aadhaar encryption key versions; no database | 31 |
 | `backend/tests/env-guard-test.php` | Local-only relaxations need `APP_ENV` development/testing and a loopback `APP_ORIGIN`; no database | 21 |
-| `admission-review-client.test.mjs` | Admission review client-side validation checks | 144 |
+| `admission-review-client.test.mjs` | Admission review client-side validation checks | 152 |
+| `fee-structure-client.test.mjs` | Course-session fee table, totals, print state and fee-board disclosures; no database | 19 |
 | `backend/tests/admission-review-db-tests.php` | Disposable-database constraints | 5 |
 
 ## CI (GitHub Actions)

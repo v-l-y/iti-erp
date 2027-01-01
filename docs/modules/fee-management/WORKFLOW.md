@@ -1,48 +1,54 @@
 # Fee Management V1 — Workflow Blueprint
 
 Status: Current institute fee workflows are implemented against the consolidated schema. This is not a production-readiness claim.
-Schema source: `backend/database/schema.sql`, Fee Management section (17 tables).
+Schema source: `backend/database/schema.sql`, Fee Management section (22 tables).
 
 ## Scope and boundaries
 - This document governs Fee Management workflows. Runtime routes and frontend forms cover fee configuration, accounts, payments, adjustments, waivers, refunds, reversals, cash drawers and read registers.
-- Fee structure applicability is the pair `(institute_id, cts_trade_id)` only. Never key fee structures by Academic Year, Session, Course Year or Batch Type.
-- Enrollment may be used to establish the student fee account; the structure applicability must not be extended with enrollment dimensions.
+- The shared DGT global fee is keyed by `(trade_category, session_year)` and holds one year's normative amounts. An institute fee structure is keyed by `(institute_id, cts_trade_id, session_year)` and also holds one year's amounts, copied from the global fee plus the institute's active additional heads.
+- The applicable structure is chosen by the original admission batch's academic session (`academic_intakes.academic_session_id -> academic_sessions.session_year`), not by the later fee-account-opening date. Older `session_year IS NULL` whole-course structures are history and a legacy fallback only.
+- Enrollment and its batch establish the session for account opening, but the fee is not keyed by Course Year or Batch Type. Each course year of the selected session structure is posted as a separate charge line.
 - No fixed installment plan or installment schedule exists. Allow repeated PARTIAL payments and choose the following `next_due_date` manually or by policy.
 - Every financial record belongs to one institute; all reads and writes must be institute-scoped. A user ID alone is not proof of permission.
 - Enrollment is linked by FK to Admission, and fee actor IDs are linked to `users` after that table is defined. Approval and institute-role authorization remain workflow/API checks.
 
-## Existing 17 fee tables
-1. `fee_heads` — institute fee categories.
-2. `fee_structures` — versioned institute+CTS trade fee structure.
-3. `fee_structure_items` — amounts per fee head.
-4. `student_fee_accounts` — one account per institute enrollment, pinned fee structure, next due date.
-5. `student_fee_charges` — assessed charges.
-6. `student_fee_charge_adjustments` — reviewed corrections to charges.
-7. `cash_drawer_sessions` — opening/closing and reconciliation.
-8. `fee_payments` — payments and payment method, idempotency.
-9. `fee_payment_allocations` — distribute payment to charges.
-10. `fee_due_updates` — complete history of next-due-date decisions.
-11. `fee_receipts` — immutable issued/void receipt records.
-12. `fee_waivers` — approval-based concessions.
-13. `fee_waiver_allocations` — waived amounts by charge.
-14. `fee_refunds` — approval and execution of refunds.
-15. `fee_payment_reversals` — approval-based reversal request/execution.
-16. `cash_drawer_movements` — auditable opening/inflow/outflow/adjustments.
-17. `student_fee_ledger_entries` — debit/credit entries, source-linked.
+## Existing 22 fee tables
+1. `global_fee_heads` — DGT's shared head catalogue (Training, Practical, CBT).
+2. `global_fees` — DGT's one-year amount for each trade category and academic session.
+3. `fee_heads` — the institute's copy of global heads plus its own additional fee heads, with `TRAINING`, `EVERY_YEAR` or `FIRST_YEAR` basis.
+4. `fee_structures` — versioned institute+CTS trade+academic-session structure. A NULL `session_year` is an older whole-course structure kept as history.
+5. `fee_structure_items` — one-year amounts per fee head in a structure.
+6. `student_fee_accounts` — one account per institute enrollment, pinned fee structure, next due date.
+7. `student_fee_charges` — assessed charges, one line per fee head and course year.
+8. `student_fee_charge_adjustments` — reviewed corrections to charges.
+9. `cash_drawer_sessions` — opening/closing and reconciliation.
+10. `fee_payments` — payments and payment method, idempotency.
+11. `fee_payment_allocations` — distribute payment to charges.
+12. `fee_due_updates` — complete history of next-due-date decisions.
+13. `fee_receipts` — immutable issued/void receipt records.
+14. `fee_concessions` — the institute's standing concessions for new-account waiver requests.
+15. `fee_waivers` — approval-based waivers.
+16. `fee_waiver_allocations` — waived amounts by charge.
+17. `fee_refunds` — approval and execution of refunds.
+18. `fee_refund_allocations` — paid refund amounts applied back to charges.
+19. `fee_payment_reversals` — approval-based reversal request/execution.
+20. `cash_drawer_movements` — auditable opening/inflow/outflow/adjustments.
+21. `student_fee_ledger_entries` — debit/credit entries, source-linked.
+22. `fee_month_closings` — closed accounting months and reopening history.
 
 ## Business workflows
 
 ### A. Fee configuration and activation
 1. The Principal (`fees.sensitive`, Principal-only) defines institute fee heads. An Administrator cannot create fee heads. The Principal can edit a fee head's code, name, description and `ACTIVE`/`INACTIVE` status. An inactive head cannot be used in new or edited drafts; activation refuses a draft that uses one (`FEE_STRUCTURE_HEAD_INACTIVE`). An already activated structure keeps posting the head even if it is deactivated later.
-2. Draft one fee structure for a selected CTS trade and enter fee-head amounts. A draft (`fees.manage`) can be edited or deleted until it is activated; the CTS trade cannot be changed after saving.
-3. Validate heads belong to the same institute and are ACTIVE, nonnegative amounts, correct version, and effective dates.
-4. Activate structure after approval; there must be at most one ACTIVE structure per institute+trade. **A future `effective_from` may be activated now** — no cron or scheduler is needed: the admission-date rule applies it from its effective date, while earlier admission dates keep the earlier structure.
-5. An ACTIVE structure whose start date is still ahead (`not_yet_effective`) can be withdrawn back to DRAFT by the Principal while no fee account uses it; it then stops being scheduled.
-6. On a revision, retain historical version and existing student-account bindings; activate a successor version only after retiring the old ACTIVE version. Do not rewrite posted historical charges.
+2. The trusted operator first adds the DGT global fee for the selected trade category and academic session. Draft one institute fee structure for a selected active, affiliated CTS trade and that session. The global fee of that category/session is copied in and cannot be changed there; the institute may add its own active additional heads for one year of training. The draft (`fees.manage`) can be edited or deleted until activation; its trade and session cannot change after the first save (`FEE_STRUCTURE_SCOPE_IMMUTABLE`). Creation is refused if there is no global fee for that category/session.
+3. Validate that each additional head belongs to the same institute, is ACTIVE and has a nonnegative amount above zero; reject duplicates. A draft with no item cannot activate. Version numbers continue per institute+trade across sessions; on update the copied global lines are refreshed for the fixed trade/session and the additional heads are replaced.
+4. Activate with the Principal's `fees.approve` step-up. Activation verifies active heads and that the copied global amounts still equal the current global fee (`GLOBAL_FEE_CHANGED`), then retires the trade's previous ACTIVE rows (including older whole-course rows). Only the latest session normally shows ACTIVE; an earlier session's structure may still be activated for its own cohort and will show INACTIVE when a later session is active.
+5. A structure's effective date is derived as `<session_year>-04-01`; there is no operator-entered effective date. An ACTIVE structure whose effective date is still ahead (`not_yet_effective`) can be withdrawn back to DRAFT by the Principal while no fee account uses it. Withdrawal makes the trade's latest previously activated structure ACTIVE again when there is one.
+6. An activated structure is kept as history. Its fee items are the pinned amounts for accounts opened under it; a later global-fee change or fee-head deactivation never reprices those accounts or silently changes a posted charge. Use the approved adjustment/waiver/refund/reversal workflows for corrections.
 
 ### B. Student fee account and charges
-1. The Principal assigns the fee by hand; approval does not. On an institute-approved enrollment in `PROVISIONAL` or `ACTIVE` state, validate that its institute and CTS trade match a structure **in force on the trainee's admission date** (current or since superseded: the latest `effective_from` on or before that date, then the higher version); create exactly one fee account per institute+enrollment. Provisional is open for fee purposes, not a recovery/ended account; SIDH verification/PRN is not a prerequisite for opening or posting its account.
-2. Pin that fee structure version, create itemized charges and the initial CHARGE ledger entries atomically. The pinned structure is the charge snapshot: every non-zero item is posted, even if its fee head was deactivated after activation (an inactive head only cannot be used in new structures). Effective dates are checked against the India (Asia/Kolkata) date. A late account opening never applies a newer rate.
+1. The Principal assigns the fee by hand; approval does not. On an institute-approved enrollment in `PROVISIONAL` or `ACTIVE` state, resolve the original admission batch's trade and **academic session**. Use the latest activated version of that trade for that exact session (including a row shown INACTIVE because a later session is active). If no session structure exists up to that session, the legacy whole-course structure in force on the admission date is the fallback only when no earlier session structure exists; a later session without its own structure gets none. A supplied `fee_structure_id` must equal the resolved structure (`FEE_STRUCTURE_NOT_APPLICABLE` otherwise). Create exactly one fee account per institute+enrollment; provisional is open for fee purposes, and SIDH verification/PRN is not a prerequisite.
+2. Pin that fee structure version, create itemized charges and initial CHARGE ledger entries atomically. The session structure's amounts are for one year and are posted for every course year of the enrollment's trade, Year 1 first. Every nonzero item is posted even if its fee head was later deactivated; `FIRST_YEAR` heads are skipped after Year 1. For a course shorter than a year, `TRAINING` is prorated by whole months and rounded to the rupee (six months is half the annual training amount); `EVERY_YEAR` examination heads are charged in full. For a 24-month trade, both years currently use the starting session's training rate; the DGT annual-escalation question is Open Decision 17.
 3. Never silently reprice existing accounts when a fee structure is revised. Any authorized charge correction uses approved adjustment records and balancing ledger entries.
 4. When an enrollment is WITHDRAWN or CANCELLED its fee account stays OPEN. The enrollment-status response returns the account id and balance, and staff settle outstanding dues or request a refund of any credit through workflows C-F here. Nothing is refunded or written off automatically. Fee dues never block exams or the NTC.
 
@@ -86,7 +92,13 @@ The cashier screen creates one request key for each payment payload. A retry wit
 6. Cash cannot go out beyond what the drawer holds (`CASH_DRAWER_INSUFFICIENT`).
 7. Record actual count, difference, closing actor/time and investigate discrepancy. A difference needs a note. The Principal may close another collector's open drawer, with a note. A CLOSED drawer cannot receive new movements.
 
-### H. Fee reminder
+### H. Fee structure screen and printed fee board
+1. Every screen table and the printed board show the whole-course range **once above the table** as **Course session** (2026-2028 for a two-year trade admitted in 2026). The fee columns say only **First Year**, **Second Year** (or `6 months` for a six-month course), because the table is a training-year fee breakdown, not a list of academic-session masters. The stored key remains the session's start year and DGT session code 82026.
+2. The screen table and print use the same `sessionTable()` calculation as the server for the supported courses: one-year heads in every year, `FIRST_YEAR` heads once, part-year training proration, full examination fees and whole-course total. The printed training note explains that the annual training rate is built from DGT's 2022 base with 5% escalation up to the starting academic session and that this structure applies that starting-session rate to every course year. It does not claim that DGT itself mandates the same training rate in the second year.
+3. The print carries the institute name and MIS code, trade, category, duration, course session, fee lines with yearly totals and whole-course total, DGT fee source, office phone, date and Principal/Director signature line. It also states that examination fees are as DGT sets them from time to time.
+4. A DRAFT board is marked **DRAFT**, an INACTIVE historical structure is marked **INACTIVE**, and an ACTIVE structure whose effective date is still ahead is marked **ACTIVE — NOT YET EFFECTIVE**. Only a current active structure prints with no state label. Staff must not display a draft, inactive or scheduled board as the current fee.
+
+### I. Fee reminder
 1. A person with `fees.manage` opens Fee reminder, chooses a session and a trade, checks the list and sends. A group email always needs both. Nothing is sent automatically.
 2. Everyone in them with a ledger balance above zero gets the email, except a trainee whose last posted payment left a due date that is still ahead (set by that payment, or kept by it). A due date set without a payment, or extended after it by the Principal, does not stop the reminder. A date the Principal brought forward to today or earlier does not hold it back.
 3. One trainee can be reminded alone: by email under the same rule, or by a WhatsApp or SMS message that opens ready to send in the staff member's own app and is not recorded.
@@ -118,7 +130,7 @@ The cashier screen creates one request key for each payment payload. A retry wit
 - Do not invent a payer-name field: there is no authoritative payer source in the current fee schema.
 
 ## Current phase gate
-**Included now:** existing schema definitions in `backend/database/schema.sql`, this workflow blueprint, institute-scoped API operations, and connected protected frontend flows. Account history includes charges, payments, receipts, ledger entries and due-date changes. Manual cash adjustments require a reason, retained in institute cash movement history.
-**Verified locally:** Fresh schema installation passed on a disposable database. The focused fee schema upgrade passed on a simulated older fee schema, then passed a rerun and read-only preflight. No production database was modified.
-**Not verified:** Historical dated migration files and Postman collections are absent from this worktree. Fee posting and adjustment transactions have not been exercised through authenticated API/browser journeys. Same-key payment retry, changed-payload rejection, charge eligibility, ledger/receipt/drawer reconciliation still need an authenticated disposable-database run.
-**Verification:** Frontend production build and PHP syntax checks pass. These checks do not establish transaction correctness or production readiness.
+**Included now:** the 22 fee tables in `backend/database/schema.sql`, institute-scoped API operations, and the connected protected frontend flows for global fees, institute session structures, accounts, payments, receipts, adjustments, waivers, refunds, reversals, cash drawers and month closing. Account history includes charges, payments, receipts, ledger entries and due-date changes. Manual cash adjustments require a reason retained in the movement history.
+**Verified locally:** fresh schema installation and baseline-plus-migration parity passed on disposable databases. The API suite exercises fee account opening, annual/session charging, payments, waivers, refunds, reversals and the fee report. The pure client checks cover the course-session table and printed board totals/status/disclosures. Local migration 0036 was applied and verified on `iti_erp_local`; no production database was modified.
+**Still to confirm:** the second-year training-rate escalation question (Open Decision 17) and live production infrastructure/backup checks. Local automated checks do not prove production readiness or replace a DGT/State clarification on fee escalation.
+**Verification:** frontend production build and PHP syntax checks pass. Final local session display follow-up: fee-structure client checks and admission client checks pass; the backend/data model was not changed in that follow-up.

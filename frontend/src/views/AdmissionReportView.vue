@@ -16,7 +16,7 @@ const loading = ref(true)
 const error = ref('')
 const data = ref(null)
 const activeTab = ref('funnel')
-const filters = ref({ batch_id: '', status: '', portal_status: '', date_from: '', date_to: '', q: '' })
+const filters = ref({ batch_id: '', status: '', portal_status: '', return_reason: '', date_from: '', date_to: '', q: '' })
 const pagination = ref({ page: 1, limit: 50, total: 0 })
 const sorting = ref({ field: '', order: null })
 const tableFirst = computed(() => (pagination.value.page - 1) * pagination.value.limit)
@@ -32,6 +32,7 @@ const tabs = [
 
 const statusOptions = ['PENDING', 'CORRECTION_REQUIRED', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'CANCELLED'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
 const portalOptions = ['NOT_TRACKED', 'SENT_BACK', 'DET_UPLOADED', 'SIDH_VERIFIED'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
+const returnReasonOptions = ['ERROR_LOG', 'SEAT_MATRIX_MISMATCH', 'MOBILE_NUMBER', 'OTHER'].map(value => ({ value, label: value.replaceAll('_', ' ') }))
 
 async function loadReport() {
   if (!session.activeInstitute?.id) {
@@ -147,7 +148,7 @@ function sortApplications(event) {
   loadReport()
 }
 function clearFilters() {
-  filters.value = { batch_id: '', status: '', portal_status: '', date_from: '', date_to: '', q: '' }
+  filters.value = { batch_id: '', status: '', portal_status: '', return_reason: '', date_from: '', date_to: '', q: '' }
   pagination.value.page = 1
   loadReport()
 }
@@ -232,7 +233,7 @@ function openApplication(id) {
             <Column field="trade_name" header="Trade" :sortable="true" />
             <Column field="shift_name" header="Shift" :sortable="true" />
             <Column field="unit_number" header="Unit" :sortable="true" style="width: 80px" />
-            <Column field="session_year" header="Session" :sortable="true" style="width: 110px"><template #body="{ data }">{{ courseSession(data.session_year, data.duration_months) }}</template></Column>
+            <Column field="session_year" header="Course session" :sortable="true" style="width: 130px"><template #body="{ data }">{{ courseSession(data.session_year, data.duration_months) }}</template></Column>
             <Column field="training_pattern" header="Pattern" :sortable="true" />
             <Column field="batch_status" header="Batch Status" :sortable="true" style="width: 130px" />
             <Column field="total_applications" header="Applications" :sortable="true" style="width: 120px" />
@@ -332,6 +333,10 @@ function openApplication(id) {
               <Select v-model="filters.portal_status" :options="portalOptions" option-label="label" option-value="value" placeholder="All" show-clear fluid @update:model-value="applyFilters" />
             </div>
             <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
+              <label>Return reason</label>
+              <Select v-model="filters.return_reason" :options="returnReasonOptions" option-label="label" option-value="value" placeholder="All" show-clear fluid @update:model-value="applyFilters" />
+            </div>
+            <div class="col-12 md:col-6 xl:col-2 flex flex-column gap-2">
               <label>Date From</label>
               <DateField v-model="filters.date_from" aria-label="Date From" fluid @update:model-value="applyFilters" />
             </div>
@@ -357,6 +362,7 @@ function openApplication(id) {
             <Column field="trade_name" header="Trade" :sortable="true" />
             <Column field="admission_status" header="Admission Status" :sortable="true" style="width: 180px" />
             <Column field="portal_status" header="Portal Status" :sortable="true" style="width: 160px" />
+            <Column field="portal_return_reason" header="Return Reason" style="width: 170px" />
             <Column field="prn" header="PRN" :sortable="true" style="width: 160px" />
             <Column field="state_registration_number" header="SRN" :sortable="true" style="width: 160px" />
             <Column field="enrollment_status" header="Enrollment" style="width: 130px" />

@@ -83,6 +83,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `AFFILIATION_UNCHANGED` | Affiliation change has the same status and order number |
 | `ITSU_EXISTS` | Active ITSU mapping already exists |
 | `ITSU_NOT_ELIGIBLE` | Trade unit, shift or status is not eligible for ITSU creation |
+| `THIRD_SHIFT_DST_ONLY` | Shift number 3 requires DST affiliation on ITSU creation/reactivation, and a legacy non-DST shift-3 ITSU cannot be used for a new batch or admission |
 
 ## Academic structure
 

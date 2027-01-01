@@ -17,6 +17,7 @@ final class DashboardApi extends ApiModule
 
         $enrollments = $students = $admissions = $batches = null;
         $recentAdmissionsData = [];
+        $verificationWarnings = [];
         if ($canAdmissions) {
             // --- Enrollment Summary ---
             $enrollmentSummary = $pdo->prepare(
@@ -58,6 +59,39 @@ final class DashboardApi extends ApiModule
             );
             $admissionSummary->execute([$instituteId]);
             $admissions = $admissionSummary->fetch(PDO::FETCH_ASSOC);
+
+            // DGT order dated 16.12.2026: a trainee not verified on SIDH by the session's deadline is
+            // deactivated. These are local approved trainees still waiting for official verification.
+            $warningQuery = $pdo->prepare(
+                "SELECT acs.id AS academic_session_id, acs.session_year, acs.session_code, acs.verification_end_date,
+                        COUNT(DISTINCT a.id) AS pending_trainees
+                 FROM admissions a
+                 JOIN enrollments e ON e.institute_id = a.institute_id AND e.admission_id = a.id
+                 JOIN batches b ON b.id = a.batch_id AND b.institute_id = a.institute_id
+                 JOIN academic_intakes ai ON ai.id = b.academic_intake_id
+                 JOIN academic_sessions acs ON acs.id = ai.academic_session_id
+                 WHERE a.institute_id = ? AND a.admission_status = 'APPROVED'
+                   AND a.portal_status <> 'SIDH_VERIFIED'
+                   AND e.status IN ('PROVISIONAL', 'ACTIVE')
+                   AND acs.verification_end_date IS NOT NULL
+                 GROUP BY acs.id, acs.session_year, acs.session_code, acs.verification_end_date
+                 ORDER BY acs.verification_end_date, acs.session_year"
+            );
+            $warningQuery->execute([$instituteId]);
+            $today = new DateTimeImmutable(DateValue::todayIst());
+            foreach ($warningQuery->fetchAll() as $warning) {
+                $end = new DateTimeImmutable($warning['verification_end_date']);
+                $daysRemaining = (int) $today->diff($end)->format('%r%a');
+                $verificationWarnings[] = [
+                    'academic_session_id' => (int) $warning['academic_session_id'],
+                    'session_year' => (int) $warning['session_year'],
+                    'session_code' => $warning['session_code'],
+                    'verification_end_date' => $warning['verification_end_date'],
+                    'pending_trainees' => (int) $warning['pending_trainees'],
+                    'days_remaining' => $daysRemaining,
+                    'overdue' => $daysRemaining < 0,
+                ];
+            }
 
             // --- Batch Summary ---
             $batchSummary = $pdo->prepare(
@@ -241,6 +275,7 @@ final class DashboardApi extends ApiModule
             'students' => $canAdmissions ? $students : null,
             'enrollments' => $canAdmissions ? $enrollments : null,
             'admissions' => $canAdmissions ? $admissions : null,
+            'sidh_verification_warnings' => $canAdmissions ? $verificationWarnings : null,
             'batches' => $canAdmissions ? $batches : null,
             'fees' => $canFees ? $feesData : null,
             'pending_workflows' => $canFees ? $pendingWorkflow : null,

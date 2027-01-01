@@ -64,7 +64,7 @@ const receivers = way => way.channel === 'EMAIL' ? shown.value.filter(row => row
 const bulkHint = computed(() => {
   if (!can('messages.bulk')) return 'You can send to one trainee. The Principal gives the permission for bulk.'
   if (!filled.value) return type.value ? 'Fill in the blanks of the message.' : 'Write the message.'
-  return sessionId.value && tradeId.value ? '' : 'Choose session and trade for bulk.'
+  return sessionId.value && tradeId.value ? '' : 'Choose academic session and trade for bulk.'
 })
 const withoutEmail = computed(() => shown.value.filter(row => !row.email).length)
 
@@ -100,7 +100,7 @@ function askBulk(way) {
   const left = shown.value.length - to.length
   ask.value = {
     channel: way.channel, enrollmentId: null, title: `Send ${way.label} to ${to.length} trainee${to.length === 1 ? '' : 's'}?`,
-    text: `Session ${label(sessions.value, sessionId.value)}, ${label(trades.value, tradeId.value)}. ${named ? 'Each trainee gets their own name in it.' : 'Everyone gets exactly the same text.'}${left ? ` ${left} without an email will not get it.` : ''}${cost(way)}`,
+    text: `Academic session ${label(sessions.value, sessionId.value)}, ${label(trades.value, tradeId.value)}. ${named ? 'Each trainee gets their own name in it.' : 'Everyone gets exactly the same text.'}${left ? ` ${left} without an email will not get it.` : ''}${cost(way)}`,
     example: text(to[0].full_name), sendLabel: `Send ${to.length} ${way.label}`,
   }
   confirming.value = true
@@ -198,7 +198,7 @@ async function send({ channel, enrollmentId }) {
           <div class="flex flex-wrap gap-3 align-items-end">
             <div class="flex flex-column gap-1">
               <label for="message-session">Academic session</label>
-              <Select v-model="sessionId" input-id="message-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose session" show-clear :disabled="sending !== null || !rows.length" class="w-14rem" />
+              <Select v-model="sessionId" input-id="message-session" :options="sessions" option-label="label" option-value="value" placeholder="Choose academic session" show-clear :disabled="sending !== null || !rows.length" class="w-14rem" />
             </div>
             <div class="flex flex-column gap-1">
               <label for="message-trade">Trade</label>
@@ -217,7 +217,7 @@ async function send({ channel, enrollmentId }) {
     <Card>
       <template #content>
         <DataTable :value="shown" data-key="enrollment_id">
-          <template #empty>{{ rows.length ? 'No current trainee of this session and trade.' : 'No current trainee yet.' }}</template>
+          <template #empty>{{ rows.length ? 'No current trainee of this academic session and trade.' : 'No current trainee yet.' }}</template>
           <Column header="Trainee"><template #body="{ data }"><div>{{ data.full_name }}</div><small class="text-color-secondary">{{ data.application_number }}</small></template></Column>
           <Column header="Send to one">
             <template #body="{ data }">

@@ -182,7 +182,7 @@ final class FeeApi extends ApiModule
     }
 
     /**
-     * A structure is for one of the institute's trades and one academic session. The global fee of the trade's category and
+     * A structure is for one of the institute's trades and one session (the whole course). The global fee of the trade's category and
      * session is copied into it; the institute may add its own heads. Amounts are for one year of training; code, name and
      * dates follow from the trade and session.
      */
@@ -195,7 +195,7 @@ final class FeeApi extends ApiModule
         $year = filter_var($body['session_year'] ?? null, FILTER_VALIDATE_INT);
         $items = $body['items'] ?? [];
         if (!$tradeId || !$year || !is_array($items)) {
-            ApiResponse::error('VALIDATION_FAILED', 'Choose the trade and the academic session.', 422);
+            ApiResponse::error('VALIDATION_FAILED', 'Choose the trade and the session.', 422);
         }
         $pdo = $this->db;
         $pdo->beginTransaction();
@@ -216,9 +216,8 @@ final class FeeApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        $label = self::sessionLabel($year);
         ApiResponse::json(['id' => $structureId, 'status' => 'DRAFT', 'version_no' => $version,
-            'message' => "Fee structure for {$label} saved as draft version {$version}."], 201);
+            'message' => "Fee structure saved as draft version {$version}."], 201);
     }
 
     /**
@@ -262,7 +261,7 @@ final class FeeApi extends ApiModule
         $global->execute([$category, $year]);
         $global = $global->fetchAll();
         if ($category === null) throw new DomainException('This trade is not marked Engineering or Non-Engineering, so its global fee is not known. The category must be added to the trade first.');
-        if (!$global) throw new DomainException('There is no global fee for this trade in session ' . self::sessionLabel($year) . '. It must be added to the global fee first.');
+        if (!$global) throw new DomainException('There is no global fee for this trade in academic session ' . self::sessionLabel($year) . '. It must be added to the global fee first.');
         // The institute's own row of each global head: every charge and receipt points to a head of the institute.
         $pdo->prepare('INSERT INTO fee_heads (institute_id, head_code, head_name, charge_basis, global_fee_head_id)
              SELECT ?, g.head_code, g.head_name, g.charge_basis, g.id FROM global_fee_heads g
@@ -296,7 +295,7 @@ final class FeeApi extends ApiModule
         $pdo = $this->db;
         $pdo->beginTransaction();
         try {
-            ['session_year' => $year, 'status' => $status] = self::activateSessionStructure($pdo, $instituteId, $structureId, (int) $session['user_id']);
+            ['status' => $status] = self::activateSessionStructure($pdo, $instituteId, $structureId, (int) $session['user_id']);
             $this->audit((int) $session['user_id'], null, $instituteId, 'FEE_STRUCTURE_ACTIVATED', 'SUCCESS', 'fee_structure', $structureId);
             $pdo->commit();
         } catch (FeePostingException $error) {
@@ -306,8 +305,7 @@ final class FeeApi extends ApiModule
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $error;
         }
-        $label = self::sessionLabel($year);
-        ApiResponse::json(['ok' => true, 'status' => $status, 'message' => "Fee structure activated for admissions of session {$label}."
+        ApiResponse::json(['ok' => true, 'status' => $status, 'message' => 'Fee structure activated for the trainees of its session.'
             . ($status === 'INACTIVE' ? ' It shows as Inactive because a later session is active.' : '')]);
     }
 

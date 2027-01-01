@@ -1,4 +1,4 @@
-import { formatIst } from './datetime'
+import { formatIst } from './datetime.js'
 
 export const esc = value => String(value ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')

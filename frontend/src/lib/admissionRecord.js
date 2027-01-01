@@ -28,7 +28,7 @@ import {
   traineeType,
   traineeTypeText,
 } from './admissionPrint'
-import { codeLabel, courseSession } from './labels'
+import { codeLabel, courseSession, sessionLabel } from './labels'
 import { addressFields, applicationFields, applicationValues, awaitedDetails, savedTraineeValues, withHighest } from './admissionFields'
 import { bilingual, bilingualText } from './admissionHindi'
 import { apiGet } from './api'
@@ -128,13 +128,15 @@ export const applicationView = d => ({
     '13. Trade': d.trade_name,
     '14. Shift': d.shift_name,
     '15. Unit': d.unit_number,
-    '16. Session': `${courseSession(d.academic_year, d.duration_months)} (SIDH code ${d.dgt_session_code})`,
+    '16. Session': d.dgt_session_code || 'Not recorded',
     '17. Admission Date': dateText(d.admitted_on),
     '18. Trainee Type': traineeTypeText(d),
     '19. Person With Disability': yesNoText(d.has_disability) || 'Not recorded',
     '20. PwD Category': d.pwd_category || '-',
     '21. Is Trainee Dual Mode': yesNoText(d.is_dual_mode),
     '22. Economic Weaker Section': yesNoText(d.economically_weaker_section) || 'Not recorded',
+    'Academic session (training year)': sessionLabel(d.academic_year),
+    'Course session (DGT exam cohort)': courseSession(d.academic_year, d.duration_months),
     'Bihar reservation category':
       stateCategoryOptions.find(item => item.value === d.state_reservation_category)?.label || 'Not recorded',
     'Bihar permanent resident': yesNoText(d.bihar_domicile) || 'Not recorded',

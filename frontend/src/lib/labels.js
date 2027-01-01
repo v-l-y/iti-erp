@@ -8,14 +8,16 @@ const ACRONYMS = new Set([
 const CODE = /^(?:[A-Z]+(?:_[A-Z]+)*|\d{1,2}TH)$/
 const IDENTIFIER_KEY = /(code|number|reference|prn|username|name|_by|^id|_id|university|college|registration|round|guardian|place)$/i
 
-// A CTS session is stored as its start year (2026, matched with the SIDH session code 82026) and shown as
-// the academic year it starts: 2026 -> "2026-2027". Only the display changes.
+// The academic session is stored as its start year (2026, matched with the SIDH session number 82026) and
+// shown as that training year: 2026 -> "2026-2027". DGT also names the whole course cohort "Session 2026-28"
+// for a two-year course admitted in 2026 (AITT/SCAA usage); this never becomes a second stored session.
+// Source record: docs/SESSION_NOMENCLATURE.md.
 export function sessionLabel(year) {
   const y = Number(year)
   return Number.isInteger(y) && y > 1900 ? `${y}-${y + 1}` : (year ?? '')
 }
-/** A batch's session runs to the end of its course, as DGT writes it: "2026-2028" for two years, "2026-2027" for one year
-    or six months. The academic session above is the single training year. */
+/** Display-only cohort label, as DGT writes it: "2026-2028" for two years, "2026-2027" for one year or six months.
+    The academic session above is the single training year; SIDH's numeric Session field remains the session_code. */
 export const courseSession = (year, months) => Number(months) > 12 ? `${Number(year)}-${Number(year) + 2}` : sessionLabel(year)
 const SESSION_YEAR_KEYS = new Set(['session_year', 'dgt_session', 'training_session_year'])
 

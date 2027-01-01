@@ -43,6 +43,17 @@ final class AdmissionChecks
         }
     }
 
+    /**
+     * DGT Affiliation Norms 2025 para 2.1(iii) and para 4.3, confirmed by the de-affiliation order dated
+     * 30.04.2026: a third-shift unit is allowed only under the Dual System of Training.
+     */
+    public static function requireThirdShiftDst(int $shiftNumber, mixed $isDstAffiliated): void
+    {
+        if ($shiftNumber === 3 && (int) $isDstAffiliated !== 1) {
+            ApiResponse::error('THIRD_SHIFT_DST_ONLY', 'Shift 3 is allowed only under the Dual System of Training (DST). Mark the ITSU DST-affiliated, or choose another shift.', 422);
+        }
+    }
+
     public const ENDED_WITHOUT_COMPLETION = ['WITHDRAWN', 'CANCELLED'];
 
     public function occupiedSeatCount(int $instituteId, int $batchId): int
@@ -132,6 +143,7 @@ final class AdmissionChecks
             ApiResponse::error('BATCH_NOT_READY', 'Select an active batch, intake and affiliated ITSU in this institute.', 422);
         }
         self::requireIntakeShift($row['training_pattern'], (int) $row['shift_number']);
+        self::requireThirdShiftDst((int) $row['shift_number'], $row['is_dst_affiliated']);
         if (trim((string) $row['affiliation_order_number']) === '') {
             ApiResponse::error('AFFILIATION_REQUIRED', 'Confirm the trade-unit affiliation order before admitting trainees.', 422);
         }

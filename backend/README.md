@@ -185,6 +185,7 @@ A fresh development database used by the end-to-end tests is seeded with these c
 | Data Entry Operator | DGT/2015, 6 months, unit 24, 10th pass, minimum age 14 | [Data Entry Operator CTS 2.0 NSQF-3](https://dgt.gov.in/sites/default/files/2024-01/Data%20Entry%20Operator_CTS2.0%20NSQF-3.pdf), p. 10 |
 | 2026 REGULAR / BATCH_I | closing 08.08.2026, extended to 15.10.2026 (final); training 10.08.2026 to 29.05.2027 / 19.12.2026; AITT June/July 2027 | Calendar pp. 2 and 6; DGT order dated 09.10.2026 |
 | 2026 BATCH_II | closing 18.01.2027; training 25.01.2027 to 29.05.2027; AITT June/July 2027 | Calendar pp. 6 and 8 |
+| 2026-27 SIDH trainee verification | Last date 08.01.2027; Aadhaar eKYC or Nodal ITI (non-Aadhaar) through the ITI approver login; unverified profile deactivated | DGT order dated 16.12.2026 [77713]; DGT order dated 31.12.2026 confirms this date while extending migration and instructor mapping to 04.01.2027 at ₹1,000/trainee and ₹1,50,000/ITSU |
 | 2025 REGULAR | last admission date 17.10.2025; training 01.09.2025 to 16.06.2026; AITT July 2026 (practicals 06-10.07.2026, result 10.08.2026) | DGT letter DGT-MIS011/1/2025-O/o DIR (TC) [71015] dated 13.07.2026 para 2; AITT 2026 tentative and Revised (3.0) schedules MSDE-18011/08/CTS/CTS/Dec-21/2021-TTC ("last date of the training session (i.e. 16 June 2026)"); session start = the 01.09.2025 age reference date of the CTS 2025 SIDH checklist ("first day of academic session" in the curricula) |
 
 ### Production master data (iti-erp.in, entered 01.12.2026)
@@ -214,6 +215,7 @@ $P backend/bin/academic-session.php create 2026 82026
 $P backend/bin/academic-session.php create 2025 82025
 $P backend/bin/academic-session.php birth-date 2026 2012-08-17
 $P backend/bin/academic-session.php birth-date 2025 2011-09-01
+$P backend/bin/academic-session.php verification-end-date 2026 2027-01-08
 for s in 1 2 3 6 7 8; do $G shift create $s "Shift $s"; done
 $G trade create "Electrician" "DGT/1001" 24 20 1001
 $G trade create "Fitter" "DGT/1002" 24 20 1002
@@ -265,7 +267,7 @@ The CLI change script is retained for trusted maintenance, but the normal Princi
 
 ## Academic Session master (local implementation, 2 December 2026)
 
-`academic_sessions` stores each official `session_year` and `session_code` once, with separate unique constraints. Trusted operators use `academic-session.php create <year> <official-code>`, `birth-date <year> <latest-birth-date>` (the SIDH age limit from the DGT checklist) and `list`; the year and code cannot be edited or deleted. Record the code from the official source; never infer it from the year. Create the session before creating its intakes with `academic-intake.php` (which still accepts the session year and resolves its ID).
+`academic_sessions` stores each official `session_year` and `session_code` once, with separate unique constraints. Trusted operators use `academic-session.php create <year> <official-code>`, `birth-date <year> <latest-birth-date>` (the SIDH age limit from the DGT checklist), `verification-end-date <year> <YYYY-MM-DD>` (the SIDH trainee-verification last date from a DGT order) and `list`; the year and code cannot be edited or deleted. Record the code and dates from the official source; never infer them from the year or carry a date forward. Migration 0036 adds `verification_end_date` and sets 08.01.2027 for session year 2026 from DGT's order dated 16.12.2026. The API returns it on academic sessions and the dashboard warns about approved trainees still awaiting SIDH verification. Create the session before creating its intakes with `academic-intake.php` (which still accepts the session year and resolves its ID).
 
 `academic_intakes.academic_session_id` references this shared master; its unique key is `(academic_session_id, training_pattern)`. Batch links, dates, nullable admission opening, effective amendments and history remain unchanged. `admissions.dgt_session_code` is removed from storage. Existing API response keys `dgt_session` and `dgt_session_code` are derived aliases for compatibility; submitted admission codes must match the linked master. DOB rules are unchanged. Institute members read sessions at `GET /api/institutes/{id}/academic-sessions` under `institute.view`; writes over HTTP are unavailable.
 
@@ -274,4 +276,3 @@ The Academic Intake screen includes the read-only Academic Sessions tab, intake 
 ## Course-year training intake link
 
 `batch_course_years.academic_intake_id` is a nullable foreign key to the training calendar. First Year uses the original batch intake for all three patterns. Second Year uses the following session's REGULAR intake when available; otherwise the link is NULL. Creating a later calendar through `academic-intake.php` links existing unlinked plans. Activating that calendar fills the dates and sets the status to CONFIRMED only on untouched PLANNED rows with both dates NULL, no manual date-change history, and an ACTIVE/PLANNED batch. A batch created when that calendar is already ACTIVE or COMPLETED gets its Second Year CONFIRMED with the dates at once. The batch's original admission intake never changes. Shared calendar revisions never overwrite existing institute dates. Course Year Plans shows Session Year and Session Code from the linked training calendar.
-

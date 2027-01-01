@@ -3,7 +3,8 @@ import { onMounted, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { apiGet } from '../lib/api'
 import { can, session } from '../lib/session'
-import { rupee, wholeRupees } from '../lib/datetime'
+import { formatIst, rupee, wholeRupees } from '../lib/datetime'
+import { sessionLabel } from '../lib/labels'
 
 const route = useRoute()
 const router = useRouter()
@@ -151,6 +152,21 @@ function go(path) {
     <LoadError v-else-if="error" :message="error" @retry="loadDashboard" />
 
     <div v-else-if="data" class="flex flex-column gap-4">
+      <Message
+        v-for="warning in data.sidh_verification_warnings || []"
+        :key="warning.academic_session_id"
+        :severity="warning.overdue ? 'error' : 'warn'"
+        :closable="false"
+        role="alert"
+        class="mb-0"
+      >
+        <span>
+          <strong>{{ warning.overdue ? 'SIDH verification deadline passed' : 'SIDH verification due' }} (Academic session {{ sessionLabel(warning.session_year) }}):</strong>
+          {{ warning.pending_trainees }} approved trainee(s) are not SIDH verified. Deadline:
+          {{ formatIst(warning.verification_end_date) }}<template v-if="!warning.overdue"> ({{ warning.days_remaining }} day(s) left)</template>.
+          DGT order dated 16.12.2026 says a trainee not verified by the deadline is deactivated from SIDH; check the portal and record only the actual PRN.
+        </span>
+      </Message>
       <div class="grid">
         <div v-for="card in metricCards" :key="card.label" class="col-12 md:col-6 xl:col-3">
           <Card class="h-full">
