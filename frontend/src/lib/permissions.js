@@ -5,7 +5,7 @@ export const permissionChoices = [
   ['admission.view', 'View admissions'], ['admission.manage', 'Manage admissions'],
    ['examination.view', 'View exams'],
   ['examination.manage', 'Manage exams'],
-  ['fees.view', 'View fees'], ['fees.manage', 'Daily fee operations'],
+  ['fees.view', 'View fees'], ['fees.manage', 'Daily fee operations'], ['fees.assign', 'Assign student fee accounts'],
   ['student.accounts.manage', 'Create student logins'],
   ['messages.bulk', 'Send messages in bulk'],
 ]

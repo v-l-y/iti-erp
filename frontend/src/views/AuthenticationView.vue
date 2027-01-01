@@ -38,7 +38,7 @@ const permissionViews = {
   'admission.portal': 'admission.view', 'admission.manage': 'admission.view', 'admission.review': 'admission.view',
   'student.accounts.manage': 'admission.view',
   'examination.manage': 'examination.view', 'examination.correct': 'examination.view', 'certificate.issue': 'examination.view',
-  'fees.manage': 'fees.view', 'fees.approve': 'fees.view', 'fees.sensitive': 'fees.view',
+  'fees.manage': 'fees.view', 'fees.assign': 'fees.view', 'fees.approve': 'fees.view', 'fees.sensitive': 'fees.view',
 }
 function requiredView(selected, code) {
   return code === 'institute.view' || code === 'student.profile.view' || selected.some(permission => permissionViews[permission] === code)

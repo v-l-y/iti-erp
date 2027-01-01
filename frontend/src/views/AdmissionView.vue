@@ -725,7 +725,7 @@ const definition = {
         {
           label: 'Assign fee',
           icon: 'pi pi-wallet',
-          permission: 'fees.sensitive',
+          permission: 'fees.assign',
           when: row => !row.fee_account_id && ['PROVISIONAL', 'ACTIVE'].includes(row.status),
           confirm: row => `Assign the fee of the whole course to ${row.full_name}?`,
           endpoint: (row, id) => `/api/institutes/${id}/enrollments/${row.id}/fee-account`,

@@ -16,6 +16,7 @@ const PRINCIPAL_PASSWORD = process.env.TEST_PRINCIPAL_PASSWORD || 'PrincipalPass
 let principalSession = null;
 let adminSession = null;
 let instituteId = null;
+let adminMembershipId = null;
 let insertedGrantIds = [];
 let crossInstituteId = null;
 let results = { passed: 0, failed: 0, errors: [] };
@@ -138,7 +139,7 @@ async function testAdminPermissions() {
   const perms = m.data.permissions || [];
   const adminAllowed = ['institute.view', 'admission.manage', 'admission.view', 'batch.manage', 'fees.manage', 'fees.view', 'examination.manage', 'examination.view'];
   for (const p of adminAllowed) assert(perms.includes(p), `Admin has ${p}`);
-  const adminDenied = ['users.manage', 'fees.sensitive', 'admission.review', 'certificate.issue', 'batch.status', 'examination.correct', 'units.manage', 'fees.approve'];
+  const adminDenied = ['users.manage', 'fees.sensitive', 'fees.assign', 'admission.review', 'certificate.issue', 'batch.status', 'examination.correct', 'units.manage', 'fees.approve'];
   for (const p of adminDenied) assert(!perms.includes(p), `Admin lacks ${p}`);
 }
 
@@ -147,6 +148,7 @@ async function testAdminForbiddenEndpoints() {
   const sensitiveEndpoints = [
     { path: `/api/institutes/${instituteId}/fee-heads`, body: { head_code: 'TEST', head_name: 'Test' }, label: 'Create fee head (fees.sensitive)' },
     { path: `/api/institutes/${instituteId}/fee-month-closings`, body: { month: '2026-01' }, label: 'Close a fee month (fees.sensitive)' },
+    { path: `/api/institutes/${instituteId}/enrollments/1/fee-account`, body: {}, label: 'Assign fee without fees.assign' },
     { path: `/api/institutes/${instituteId}/batches/1/status`, body: { status: 'ACTIVE' }, label: 'Batch status (batch.status)' },
     { path: `/api/institutes/${instituteId}/admissions/1/decision`, body: { decision: 'APPROVED', decision_note: 'Test' }, label: 'Admission review (admission.review)' },
     { path: `/api/institutes/${instituteId}/enrollments/1/certificate/issue`, body: { certificate_number: 'NTC999', issued_on: '2026-01-01' }, label: 'Certificate issue (certificate.issue)' },
@@ -159,6 +161,33 @@ async function testAdminForbiddenEndpoints() {
     assertStatus(res, 403, `Admin denied: ${ep.label}`);
     assertErrorCode(res, 'INSTITUTE_ACCESS_DENIED', `Error code INSTITUTE_ACCESS_DENIED for ${ep.label}`);
   }
+}
+
+async function testFeeAssignmentDelegation() {
+  console.log('\n--- Fee Assignment Delegation ---');
+  const permissionsPath = `/api/institutes/${instituteId}/memberships/${adminMembershipId}/permissions`;
+  const current = await req(permissionsPath, { headers: { Cookie: principalSession.cookie } });
+  assertStatus(current, 200, 'Principal reads Administrator permissions');
+  const base = current.data?.permissions || [];
+  assert(!base.includes('fees.assign'), 'Administrator starts without fees.assign');
+
+  const granted = await withCsrf(principalSession.cookie, principalSession.csrf, permissionsPath, {
+    permissions: [...base, 'fees.assign'],
+  });
+  assertStatus(granted, 200, 'Principal grants fees.assign to Administrator');
+  let adminMe = await me(adminSession.cookie);
+  assert((adminMe.data.permissions || []).includes('fees.assign'), 'Granted Administrator sees fees.assign');
+  const passesGate = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/1/fee-account`, {});
+  assertStatus(passesGate, 422, 'Granted Administrator passes the fee-assignment permission gate');
+  assertErrorCode(passesGate, 'FEE_ACCOUNT_NOT_ELIGIBLE', 'Missing enrollment is the only remaining refusal');
+
+  const revoked = await withCsrf(principalSession.cookie, principalSession.csrf, permissionsPath, { permissions: base });
+  assertStatus(revoked, 200, 'Principal revokes fees.assign again');
+  adminMe = await me(adminSession.cookie);
+  assert(!(adminMe.data.permissions || []).includes('fees.assign'), 'Revoked fees.assign disappears from /api/me');
+  const deniedAgain = await withCsrf(adminSession.cookie, adminSession.csrf, `/api/institutes/${instituteId}/enrollments/1/fee-account`, {});
+  assertStatus(deniedAgain, 403, 'Administrator without fees.assign is denied fee assignment');
+  assertErrorCode(deniedAgain, 'INSTITUTE_ACCESS_DENIED', 'Fee assignment uses the explicit delegated permission');
 }
 
 async function testPrincipalGrantEscalation() {
@@ -394,10 +423,11 @@ async function run() {
   try {
     await assertDisposableTestApi(API_BASE);
     await setup();
-    await createAdmin();
+    adminMembershipId = await createAdmin();
     await testPrincipalPermissions();
     await testAdminPermissions();
     await testAdminForbiddenEndpoints();
+    await testFeeAssignmentDelegation();
     await testPrincipalGrantEscalation();
     await testRevokedPermission();
     await testCrossInstituteIsolation();

@@ -215,7 +215,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FEE_STRUCTURE_EXISTS` | Fee structure version already exists |
 | `FEE_STRUCTURE_NOT_FOUND` | Fee structure was not found in this institute |
 | `FEE_STRUCTURE_EMPTY` | Fee structure has no items |
-| `FEE_STRUCTURE_NOT_APPLICABLE` | Structure is not for this institute/trade or not in force on the admission date |
+| `FEE_STRUCTURE_NOT_APPLICABLE` | Structure is not the one resolved for the enrollment's original-batch trade and academic session |
 | `FEE_STRUCTURE_HEAD_INACTIVE` | Draft uses an inactive fee head; replace it before activating |
 | `FEE_STRUCTURE_IN_USE` | A fee account uses this structure, so it cannot be withdrawn or deleted |
 | `INVALID_FEE_STRUCTURE_STATE` | Structure state is not valid for the action |
@@ -235,6 +235,7 @@ Use a stable code in the client, not the message text. Messages may change.
 | `FEE_ACCOUNT_STATE_INVALID` | Account state is not valid for the action |
 | `FEE_ACCOUNT_BALANCE_INVALID` | Balance/ledger state is inconsistent |
 | `FEE_ACCOUNT_RECOVERY_REASON_REQUIRED` | Recovery opening of an ended enrollment needs a reason |
+| `FEE_ACCOUNT_RECOVERY_PRINCIPAL_ONLY` | Assigning a fee after the enrollment ended requires the Principal's `fees.sensitive` grant; ordinary `fees.assign` is not enough |
 | `ACCOUNT_CONFLICT` | Account changed before the operation |
 | `STUDENT_LOGIN_NOT_FOUND` | No student login exists for the application number |
 | `STUDENT_LOGIN_ALREADY_ACTIVE` | Student login is already activated; the trainee uses Forgot password |

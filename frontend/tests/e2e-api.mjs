@@ -180,7 +180,7 @@ async function createAdmin() {
   const tempPass = 'TempPass123!';
   const res = await withCsrf(principalSession.cookie, principalSession.csrf,
     `/api/institutes/${instituteId}/memberships`,
-    { email, username, temporary_password: tempPass, permissions: ['institute.view', 'admission.manage', 'admission.view', 'admission.portal', 'batch.manage', 'fees.manage', 'fees.view', 'examination.manage', 'examination.view'] });
+    { email, username, temporary_password: tempPass, permissions: ['institute.view', 'admission.manage', 'admission.view', 'admission.portal', 'batch.manage', 'fees.manage', 'fees.assign', 'fees.view', 'examination.manage', 'examination.view'] });
 
   let adminEmail = email;
   let adminPass = 'AdminPass456!';
@@ -512,12 +512,12 @@ async function testAcademicIntakeBatch() {
     'Manual date history keeps the previous/new dates, reason and source');
 }
 
-// The Principal assigns the whole course's fee by hand after the approval.
+// The Principal or an Administrator explicitly granted fees.assign opens the account after approval.
 async function assignFlowFee() {
   const path = `/api/institutes/${instituteId}/enrollments/${flowEnrollmentId}/fee-account`;
-  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, path, {}), 403, 'An Administrator cannot assign a fee');
-  const [first, second] = [await withCsrf(principalSession.cookie, principalSession.csrf, path, {}), await withCsrf(principalSession.cookie, principalSession.csrf, path, {})];
-  assertStatus(first, 201, 'The Principal assigns the fee');
+  assertStatus(await withCsrf(adminSession.cookie, adminSession.csrf, path, {}), 201, 'An Administrator granted fees.assign opens the fee account');
+  const second = await withCsrf(principalSession.cookie, principalSession.csrf, path, {});
+  assertStatus(second, 409, 'A second assignment is refused');
   assertErrorCode(second, 'FEE_ACCOUNT_EXISTS', 'A fee is assigned once');
 }
 

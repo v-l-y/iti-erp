@@ -26,6 +26,7 @@ Every permission is stored per institute membership in `user_institute_permissio
 | `examination.manage` | Record attempts, subject results and draft certificate details |
 | `fees.view` | Read fee structures, accounts, ledger and registers |
 | `fees.manage` | Draft fee structures, collect payments, open/close drawers, request waivers/refunds/reversals, execute an approved refund/reversal |
+| `fees.assign` | Open a fee account and post its charges for an approved enrollment in `PROVISIONAL` or `ACTIVE` state (normal fee assignment only; recovery of an ended enrollment stays with the Principal) |
 | `student.accounts.manage` | Create a student portal login for an approved admission and send its activation link again |
 | `messages.bulk` | Send a fee reminder or other message to a whole session and trade; it also needs `fees.manage` or `admission.manage` |
 
@@ -42,7 +43,7 @@ Student portal reads each require their matching membership grant: `student.prof
 | `examination.correct` | Correct the latest exam result with history (asks for the password) |
 | `certificate.issue` | Issue the official NTC record and correct issued details with a reason |
 | `fees.approve` | Approve fee-structure activation, waivers, adjustments, refunds and reversals |
-| `fees.sensitive` | Fee heads, manual charge/cash adjustments, account lifecycle, due-date changes, month closing and recovery openings |
+| `fees.sensitive` | Fee heads, manual charge/cash adjustments, due-date changes, account closing/reopening, month closing and recovery openings after an enrollment ended. Normal fee assignment is now the separately grantable `fees.assign` permission. |
 
 ## Compatibility mapping for existing Principal grants
 
@@ -54,6 +55,7 @@ Student portal reads each require their matching membership grant: `student.prof
 | `admission.review` | `admission.portal` |
 | `examination.manage` | `examination.correct` |
 | `fees.manage` | `fees.sensitive` |
+| `fees.sensitive` | `fees.assign` |
 | `users.manage` | `student.accounts.manage`, `messages.bulk` |
 
 This expansion applies only to `PRINCIPAL` memberships. An Administrator's grants are intersected with the operational list and never expand into a Principal-only action.
@@ -63,8 +65,9 @@ This expansion applies only to `PRINCIPAL` memberships. An Administrator's grant
 - **Principal invitation and replacement:** only a Principal membership with `users.manage` can invite or replace the Principal. `users.manage` is Principal-only, so an Administrator cannot perform this action. The initial bootstrap invitation is a trusted CLI operation (`invite-principal.php`).
 - **One Administrator per institute:** the Principal must revoke the active Administrator before creating a replacement (`ADMINISTRATOR_ALREADY_ACTIVE`).
 - **No permanent delete, with two scoped exceptions:** no role has a general delete permission; deactivate or end records instead. Two records may be permanently removed before they are in use: a `DRAFT` fee structure (`fees.manage`) and an unreferenced certificate issuing authority (`institute.manage`). Activated or referenced records are always kept as history.
-- **No role bypass:** an operation grant does not imply its view grant. An Administrator needs both (for example `fees.view` and `fees.manage`); the backend checks each endpoint independently. The permission picker adds the matching view when an operation is selected: `admission.manage`/`admission.portal`/`admission.review`/`student.accounts.manage` → `admission.view`, `examination.manage`/`examination.correct`/`certificate.issue` → `examination.view`, and `fees.manage`/`fees.approve`/`fees.sensitive` → `fees.view`.
-- **Sensitive fee actions:** an Administrator may collect a payment and set the account's first due date; once a due date exists, an Administrator cannot move it (`DUE_DATE_CHANGE_FORBIDDEN`). Only `fees.sensitive` (Principal) moves an existing due date or opens a recovery account.
+- **No role bypass:** an operation grant does not imply its view grant. An Administrator needs both (for example `fees.view` and `fees.manage`); the backend checks each endpoint independently. The permission picker adds the matching view when an operation is selected: `admission.manage`/`admission.portal`/`admission.review`/`student.accounts.manage` → `admission.view`, `examination.manage`/`examination.correct`/`certificate.issue` → `examination.view`, and `fees.manage`/`fees.assign`/`fees.approve`/`fees.sensitive` → `fees.view`.
+- **Fee assignment can be delegated:** the Principal can tick **Assign student fee accounts** (`fees.assign`) in the Administrator permissions dialog. That grant lets the Administrator open a normal fee account (approved enrollment in `PROVISIONAL`/`ACTIVE` state) and nothing else sensitive. It does not include `fees.sensitive`: due-date changes, closures/reopenings, fee heads, manual adjustments, month closing and recovery after an enrollment ended remain Principal-only. Recovery without it is refused with `FEE_ACCOUNT_RECOVERY_PRINCIPAL_ONLY`.
+- **Other sensitive fee actions:** an Administrator without `fees.sensitive` may collect a payment and set the account's first due date; once a due date exists, the Administrator cannot move it (`DUE_DATE_CHANGE_FORBIDDEN`). Only `fees.sensitive` (Principal) moves an existing due date or closes/reopens the account.
 - **Aadhaar and bank account:** full-number read requires `admission.review` (Principal) and a recent password confirmation, and is audited. Everyone else sees the last four digits; lists include neither.
 - **AITT attendance relaxation:** only the Principal may record an attendance relaxation for a main attempt of a regular trainee below 80%; another role supplying a reason is refused with `RELAXATION_PRINCIPAL_ONLY`.
 - **Domain-scoped reports and registers:** the academic report and the batch register require `institute.view`, and each admission-derived count is included only when the caller also holds `admission.view`. Other report sections need their own domain grant (`examination.view` or `certificate.issue`). The audit report hides fee, exam and certificate events, including bulk fee starts and student-portal views of those domains, unless the caller holds the matching domain grant. An enrollment reopened after a result correction follows the exam grant.
@@ -88,8 +91,9 @@ This expansion applies only to `PRINCIPAL` memberships. An Administrator's grant
 | Certificate | `examination.view` | Draft `examination.manage`; issue `certificate.issue` (Principal-only) |
 | Fee reads | `fees.view` | — |
 | Fee collection and requests | `fees.view` | `fees.manage` |
+| Normal fee assignment (approved provisional/active enrollment) | `fees.view` | `fees.assign` (Principal may grant it to the Administrator) |
 | Fee approvals | `fees.approve` | `fees.approve` (Principal-only) |
-| Fee heads, account lifecycle, due dates | `fees.view` | `fees.sensitive` (Principal-only) |
+| Fee heads, recovery openings, account close/reopen, due dates, month closing | `fees.view` | `fees.sensitive` (Principal-only) |
 | Academic report | `institute.view`; domain sections also need `admission.view`, `examination.view`, or `certificate.issue` | — |
 | Audit report | `users.manage`; fee/exam/certificate rows need the matching grant | — |
 

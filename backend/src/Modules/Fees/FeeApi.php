@@ -703,7 +703,7 @@ final class FeeApi extends ApiModule
     public function openFeeAccount(array $session, int $instituteId, int $enrollmentId): never
     {
         $this->security->csrfGuard($session);
-        $this->authorizeInstitute($session, $instituteId, 'fees.sensitive');
+        $this->authorizeInstitute($session, $instituteId, 'fees.assign');
         $body = $this->validatedBody();
         // Optional: the server applies the structure of the trainee's session; a given id must be that one.
         $requestedStructure = $body['fee_structure_id'] ?? null;
@@ -737,6 +737,10 @@ final class FeeApi extends ApiModule
             $ended = !in_array($status->fetchColumn(), ['PROVISIONAL', 'ACTIVE'], true);
             // Recovery: an enrollment that ended before its account was opened (no fee structure at approval) can
             // still get one, so its dues are recorded and settled. Principal-only (fees.sensitive), reason required.
+            if ($ended && !$this->instituteAuthorizer->allows((int) $session['user_id'], $instituteId, 'fees.sensitive')) {
+                $pdo->rollBack();
+                ApiResponse::error('FEE_ACCOUNT_RECOVERY_PRINCIPAL_ONLY', 'Only the Principal can assign a fee after the enrollment has ended.', 403);
+            }
             if ($ended && ($reason === null || $reason === '')) {
                 $pdo->rollBack();
                 ApiResponse::error('FEE_ACCOUNT_RECOVERY_REASON_REQUIRED', 'This enrollment has ended. Give the reason for opening its fee account now.', 422);

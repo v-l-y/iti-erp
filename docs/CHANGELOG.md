@@ -2,6 +2,13 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 2 January 2027 — Principal can delegate fee assignment
+
+- **Corrected permission model.** Normal fee-account opening was wrongly tied to Principal-only `fees.sensitive`. It is now the separate permission **`fees.assign`** ("Assign student fee accounts"), which the Principal can grant to the Administrator from **Users & permissions**. Selecting it also selects the required `fees.view` grant. Existing Principals keep the new action through the compatibility mapping (`fees.sensitive` → `fees.assign`); existing Administrators do not receive it until the Principal grants it.
+- **Scope is limited.** `fees.assign` opens the fee account for an approved `PROVISIONAL` or `ACTIVE` enrollment and posts its charges. It does not grant fee-head changes, due-date changes, account close/reopen, manual adjustments, month closing or recovery after an enrollment ended. Recovery remains Principal-only `fees.sensitive` and is refused with `FEE_ACCOUNT_RECOVERY_PRINCIPAL_ONLY` for an Administrator who has only `fees.assign`.
+- **UI:** Principal's permission picker now shows the new checkbox; an Administrator granted it sees an enabled **Assign fee** button on Fees and on the Enrollment register. The picker on Fees lists only normal provisional/active enrollments for such an Administrator; ended-enrollment recovery stays available to the Principal with a reason. Without the grant, the button stays disabled and the API refuses the request.
+- **Verification:** permission-policy **246/246**, full API flow **802/802**, browser UI **38/38**, fee-structure client **19/19**, admission client **152/152**, and frontend production build passed. The API suite assigned a fee as an Administrator granted `fees.assign`; the browser check confirmed the permission checkbox and enabled Assign button. No database schema change.
+
 ## 2 January 2027 — Full-flow automated run and browser UI/UX inspection
 
 - **Automated run on isolated disposable data:** API workflow **802/802**, browser workflow **38/38**, authentication security **59/59**, session-fee DB checks **30/30**, admission-review DB constraints **5/5**, fee-reminder rule checks all passed, schema parity **1,640 definitions**, fee-structure client checks **19/19**, admission client checks **152/152**, and frontend production build passed. The existing local servers and local database were not used for the mutating run.
