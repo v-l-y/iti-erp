@@ -165,25 +165,14 @@ async function createAdmin() {
 // Run through the full flow to create admission/enrollment/exam/cert
 async function runFullFlow() {
   console.log('\n=== RUN FULL FLOW FOR STUDENT DATA ===');
-  // Trade unit & ITSU — use a short-duration trade and the next free unit number so the
+  // Trade unit & ITSU — use a short-duration trade and an order of its own (the next free unit) so the
   // suite does not collide with seeded units/batches on the shared test database.
   const trades = await req(`/api/master/cts-trades?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
   const trade = trades.data.data.find(t => t.status === 'ACTIVE' && t.duration_months <= 6)
     || trades.data.data.find(t => t.status === 'ACTIVE');
-  const unitsBefore = await req(`/api/institutes/${instituteId}/trade-units`, { headers: { Cookie: principalSession.cookie } });
-  const unitNumber = Math.max(0, ...(unitsBefore.data.data || []).filter(u => u.cts_trade_id === trade.id).map(u => Number(u.unit_number))) + 1;
-  const createUnit = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units`, {
-    cts_trade_id: trade.id, unit_number: unitNumber, affiliation_order_number: 'TEST-ORDER-001' });
-  const unitId = createUnit.data?.id || (await req(`/api/institutes/${instituteId}/trade-units`, { headers: { Cookie: principalSession.cookie } })).data.data.find(u => u.cts_trade_id === trade.id && u.unit_number === unitNumber)?.id;
-  const aff = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units/${unitId}/affiliation`, {
-    affiliation_status: 'AFFILIATED', affiliation_order_number: 'AFF-ORDER-001', reason: 'Test affiliation' });
-  assert([200, 409].includes(aff.status), 'Trade unit affiliated for test batch', `got ${aff.status}`);
-  const shiftsList = await req(`/api/master/shifts?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
-  const shift = shiftsList.data.data.find(s => s.status === 'ACTIVE' && s.shift_number === 1)
-    || shiftsList.data.data.find(s => s.status === 'ACTIVE' && [1,2,3].includes(s.shift_number));
-  const createItsu = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/itsu`, {
-    trade_unit_id: unitId, shift_id: shift.id, is_dst_affiliated: false });
-  let itsuId = createItsu.data?.id || (await req(`/api/institutes/${instituteId}/itsu`, { headers: { Cookie: principalSession.cookie } })).data.data.find(i => i.trade_unit_id === unitId && i.shift_id === shift.id)?.id;
+  const order = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units`, {
+    cts_trade_id: trade.id, shift_1_units: 1, is_dst_affiliated: false, affiliation_order_number: `STUDENT-ORDER-${Date.now()}` });
+  const itsuId = order.data?.itsu?.find(i => i.shift_number === 1)?.id;
   assert(itsuId, 'ITSU created for test batch', `itsu=${itsuId}`);
 
   // Academic intake & batch

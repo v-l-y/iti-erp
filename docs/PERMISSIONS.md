@@ -37,7 +37,7 @@ Student portal reads each require their matching membership grant: `student.prof
 | Permission | Allows |
 |---|---|
 | `users.manage` | Create/edit/revoke Administrator and Student memberships, manage grants, invite or replace the Principal |
-| `units.manage` | Create/activate/deactivate trade units and ITSU, record affiliation changes |
+| `units.manage` | Record affiliation orders, activate/deactivate ITSU, record affiliation changes |
 | `batch.status` | Move a batch through its lifecycle |
 | `admission.review` | Approve/reject/withdraw/cancel admissions, end enrollments, read full Aadhaar |
 | `examination.correct` | Correct the latest exam result with history (asks for the password) |

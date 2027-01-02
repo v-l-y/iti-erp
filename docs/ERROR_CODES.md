@@ -77,12 +77,10 @@ Use a stable code in the client, not the message text. Messages may change.
 
 | Code | Meaning |
 |---|---|
-| `TRADE_UNIT_EXISTS` | Unit number already exists in the institute |
-| `TRADE_UNIT_NOT_ELIGIBLE` | Unit is inactive, unaffiliated or otherwise not eligible |
-| `AFFILIATION_REQUIRED` | Trade unit must be `AFFILIATED` with an order number |
-| `AFFILIATION_UNCHANGED` | Affiliation change has the same status and order number |
-| `ITSU_EXISTS` | Active ITSU mapping already exists |
-| `ITSU_NOT_ELIGIBLE` | Trade unit, shift or status is not eligible for ITSU creation |
+| `AFFILIATION_REQUIRED` | The ITSU must be `AFFILIATED` with an order number |
+| `AFFILIATION_UNCHANGED` | The order or the ITSU affiliation change is already recorded |
+| `AFFILIATION_ORDER_DIFFERS` | The order number is already recorded for the trade with another date or session |
+| `ITSU_NOT_ELIGIBLE` | Trade unit, shift or status does not allow the ITSU to be activated or used for a batch |
 | `THIRD_SHIFT_DST_ONLY` | Shift number 3 requires DST affiliation on ITSU creation/reactivation, and a legacy non-DST shift-3 ITSU cannot be used for a new batch or admission |
 
 ## Academic structure

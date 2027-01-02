@@ -41,7 +41,6 @@ let principalSession = null;
 let adminSession = null;
 let instituteId = null;
 let flowEnrollmentId = null;
-let testUnitId = null;
 let testItsuId = null;
 let testResults = { passed: 0, failed: 0, errors: [] };
 const stepUpTokens = new Map();
@@ -301,100 +300,76 @@ async function testInstituteCore() {
 
 async function testTradeUnitItsu() {
   console.log('\n=== TRADE UNIT & ITSU ===');
-  // List trade units
+  const post = (path, body) => withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}${path}`, body);
+  const list = async path => (await req(`/api/institutes/${instituteId}${path}`, { headers: { Cookie: principalSession.cookie } })).data.data;
   const units = await req(`/api/institutes/${instituteId}/trade-units`, { headers: { Cookie: principalSession.cookie } });
   assertStatus(units, 200, 'List trade units');
-
-  // Create trade unit (needs active CTS trade) - use next available unit number to avoid conflicts with seed data
   const trades = await req(`/api/master/cts-trades?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
-  const trade = trades.data.data.find(t => t.status === 'ACTIVE');
-  if (!trade) { log('Create trade unit', false, 'No active CTS trade'); return; }
+  // The batch checks below use a six-month trade; the order checks need one of a year or more.
+  const trade = trades.data.data.find(t => t.status === 'ACTIVE' && Number(t.duration_months) <= 6);
+  const longTrade = trades.data.data.find(t => t.status === 'ACTIVE' && Number(t.duration_months) >= 12);
+  if (!assert(Boolean(trade && longTrade), 'Six-month and longer CTS trades available')) return;
 
-  // Find next free unit number for this trade
-  const existingUnits = await req(`/api/institutes/${instituteId}/trade-units`, { headers: { Cookie: principalSession.cookie } });
-  const usedNumbers = existingUnits.data.data
-    .filter(u => u.cts_trade_id === trade.id)
-    .map(u => Number(u.unit_number))
-    .sort((a, b) => a - b);
-  let nextUnitNumber = 1;
-  for (const n of usedNumbers) {
-    if (n === nextUnitNumber) nextUnitNumber++;
-    else break;
+  // One affiliation order, as DGT writes it: 4 (2+2).
+  const order = { cts_trade_id: longTrade.id, shift_1_units: 2, shift_2_units: 2, shift_3_units: 0, is_dst_affiliated: false, affiliation_order_number: 'E2E-ORDER-A' };
+  const totals = async () => (await list('/trade-units')).find(row => row.id === longTrade.id) || { shift_1_units: 0, shift_2_units: 0, total_units: 0 };
+  const start = await totals();
+  const added = await post('/trade-units', order);
+  assertStatus(added, 201, 'Affiliation order 4 (2+2) recorded');
+  assert(added.data.itsu?.length === 4 && [1, 2].every(s => added.data.itsu.filter(i => i.shift_number === s).length === 2), 'Order 4 (2+2) makes two ITSU in each shift', JSON.stringify(added.data));
+  for (const s of [1, 2]) {
+    const numbers = added.data.itsu.filter(i => i.shift_number === s).map(i => i.unit_number);
+    assert(new Set(numbers).size === 2, `Shift ${s} units have their own numbers`, JSON.stringify(numbers));
   }
-
-  const createUnit = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units`, {
-    cts_trade_id: trade.id, unit_number: nextUnitNumber, affiliation_order_number: 'TEST-ORDER-001'
-  });
-  if (createUnit.status === 409) { log('Create trade unit', true, 'Already exists (idempotent)'); }
-  else { assertStatus(createUnit, 201, 'Create trade unit'); }
-
-  const unitId = createUnit.data?.id || existingUnits.data.data.find(u => u.cts_trade_id === trade.id && u.unit_number === nextUnitNumber)?.id;
-  if (!unitId) { log('Trade unit ID', false, 'Not found'); return; }
-
-  // Affiliation status change to AFFILIATED (requires order number)
-  const aff = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units/${unitId}/affiliation`, {
-    affiliation_status: 'AFFILIATED', affiliation_order_number: 'AFF-ORDER-001', reason: 'Test affiliation'
-  });
-  if (aff.status === 409) { log('Affiliation update', true, 'Already affiliated'); }
-  else { assertStatus(aff, 200, 'Update affiliation to AFFILIATED'); }
-
-  // Create ITSU
-  const shiftsList = await req(`/api/master/shifts?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
-  const shift = shiftsList.data.data.find(s => s.status === 'ACTIVE' && [1,2,3].includes(s.shift_number));
-  if (!shift) { log('Create ITSU', false, 'No eligible shift'); return; }
-
-  const createItsu = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/itsu`, {
-    trade_unit_id: unitId, shift_id: shift.id, is_dst_affiliated: false
-  });
-  let itsuId = createItsu.data?.id;
-  if (createItsu.status === 409) {
-    log('Create ITSU', true, 'Already exists');
-    // Find existing ITSU
-    const existingItsuList = await req(`/api/institutes/${instituteId}/itsu`, { headers: { Cookie: principalSession.cookie } });
-    itsuId = existingItsuList.data.data.find(i => i.trade_unit_id === unitId && i.shift_id === shift.id)?.id;
+  const after = await totals();
+  assert(Number(after.total_units) === Number(start.total_units) + 4 && Number(after.shift_2_units) === Number(start.shift_2_units) + 2, 'Trade unit register counts units by shift', JSON.stringify(after));
+  const again = await post('/trade-units', order);
+  assertStatus(again, 409, 'The same order again adds nothing');
+  assertErrorCode(again, 'AFFILIATION_UNCHANGED', 'Repeated order is refused as unchanged');
+  const dated = await post('/trade-units', { ...order, affiliation_order_date: '2026-07-15', affiliation_session_year: 2026 });
+  assertStatus(dated, 200, 'The same order completes a blank date and session');
+  const mine = (await list('/itsu')).filter(i => added.data.itsu.some(n => n.id === i.id));
+  assert(mine.length === 4 && mine.every(i => i.affiliation_order_date === '2026-07-15' && Number(i.affiliation_session_year) === 2026 && i.affiliation_order_number === 'E2E-ORDER-A'), 'Every ITSU carries its order number, date and session');
+  assertErrorCode(await post('/trade-units', { ...order, affiliation_order_date: '2026-07-16' }), 'AFFILIATION_ORDER_DIFFERS', 'Another date for a recorded order refused');
+  const extra = await post('/trade-units', { ...order, shift_1_units: 0, shift_2_units: 1, affiliation_order_number: 'E2E-ORDER-B' });
+  const highest = Math.max(...added.data.itsu.filter(i => i.shift_number === 2).map(i => i.unit_number));
+  assert(extra.status === 201 && extra.data.itsu.length === 1 && extra.data.itsu[0].shift_number === 2 && extra.data.itsu[0].unit_number === highest + 1, 'A later order 1 (0+1) adds the next unit of shift 2', JSON.stringify(extra.data));
+  for (const [body, label] of [[{ shift_1_units: 0, shift_2_units: 0 }, 'no units'], [{ shift_1_units: 41 }, 'more than 40 units'], [{ shift_1_units: -1 }, 'negative units'], [{ affiliation_order_number: ' ' }, 'no order number'],
+    [{ affiliation_order_date: '2999-01-01' }, 'a future date'], [{ affiliation_order_date: '2026-02-30' }, 'an invalid date'], [{ affiliation_session_year: 26 }, 'a two-digit session']]) {
+    assertErrorCode(await post('/trade-units', { ...order, affiliation_order_number: 'E2E-ORDER-BAD', ...body }), 'VALIDATION_FAILED', `Affiliation order with ${label} refused`);
   }
-  else { assertStatus(createItsu, 201, 'Create ITSU'); }
-
-  // Store for use in other tests
-  testUnitId = unitId;
-  testItsuId = itsuId;
-
-  // List ITSU
-  const itsuList = await req(`/api/institutes/${instituteId}/itsu`, { headers: { Cookie: principalSession.cookie } });
-  assertStatus(itsuList, 200, 'List ITSU');
-  assert(itsuList.data.data.some(i => i.id === itsuId), 'ITSU in list');
 
   // DGT Affiliation Norms 2025: a third-shift unit is allowed only under DST.
-  const thirdShift = shiftsList.data.data.find(s => s.status === 'ACTIVE' && Number(s.shift_number) === 3);
-  if (thirdShift) {
-    const usedSet = new Set(usedNumbers);
-    let gateUnitNumber = nextUnitNumber + 1;
-    while (usedSet.has(gateUnitNumber)) gateUnitNumber++;
-    if (gateUnitNumber <= 40) {
-      const gateUnit = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units`, {
-        cts_trade_id: trade.id, unit_number: gateUnitNumber, affiliation_order_number: 'TEST-DST-GATE-001'
-      });
-      assert([201, 409].includes(gateUnit.status), 'Create unit for third-shift DST gate', JSON.stringify(gateUnit));
-      const gateUnitId = gateUnit.data?.id
-        || (await req(`/api/institutes/${instituteId}/trade-units`, { headers: { Cookie: principalSession.cookie } })).data.data
-          .find(u => u.cts_trade_id === trade.id && Number(u.unit_number) === gateUnitNumber)?.id;
-      const gateAff = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units/${gateUnitId}/affiliation`, {
-        affiliation_status: 'AFFILIATED', affiliation_order_number: 'TEST-DST-GATE-001', reason: 'E2E third-shift DST gate'
-      });
-      assert([200, 409].includes(gateAff.status), 'Affiliate unit for third-shift DST gate', JSON.stringify(gateAff));
+  const nonDst = await post('/trade-units', { ...order, shift_1_units: 0, shift_2_units: 0, shift_3_units: 1, affiliation_order_number: 'E2E-ORDER-DST' });
+  assertStatus(nonDst, 422, 'Shift 3 without DST refused');
+  assertErrorCode(nonDst, 'THIRD_SHIFT_DST_ONLY', 'Third shift requires DST affiliation');
+  const dst = await post('/trade-units', { ...order, shift_1_units: 0, shift_2_units: 0, shift_3_units: 1, is_dst_affiliated: true, affiliation_order_number: 'E2E-ORDER-DST' });
+  assert(dst.status === 201 && dst.data.itsu[0].shift_number === 3, 'Shift 3 with DST accepted', JSON.stringify(dst.data));
 
-      const nonDstThird = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/itsu`, {
-        trade_unit_id: gateUnitId, shift_id: thirdShift.id, is_dst_affiliated: false
-      });
-      assertStatus(nonDstThird, 422, 'Shift 3 without DST refused');
-      assertErrorCode(nonDstThird, 'THIRD_SHIFT_DST_ONLY', 'Third shift requires DST affiliation');
+  // Affiliation is kept for each ITSU: one shift stops, the other shift of the same unit continues.
+  const first = mine.find(i => Number(i.shift_number) === 1);
+  const other = mine.find(i => Number(i.shift_number) === 2 && i.trade_unit_id === first.trade_unit_id) || mine.find(i => Number(i.shift_number) === 2);
+  const statusOf = async id => (await list('/itsu')).find(i => i.id === id);
+  assertErrorCode(await post(`/itsu/${first.id}/affiliation`, { affiliation_status: 'SUSPENDED' }), 'VALIDATION_FAILED', 'Suspension without a reason refused');
+  assertStatus(await post(`/itsu/${first.id}/affiliation`, { affiliation_status: 'SUSPENDED', reason: 'E2E suspension' }), 200, 'Suspend one ITSU');
+  const suspended = await statusOf(first.id);
+  assert(suspended.affiliation_status === 'SUSPENDED' && suspended.affiliation_order_number === 'E2E-ORDER-A', 'Suspension keeps the order details');
+  assert((await statusOf(other.id)).affiliation_status === 'AFFILIATED', 'The other shift stays affiliated');
+  const intake = (await list('/academic-intakes')).find(i => i.status === 'ACTIVE' && i.training_pattern === 'REGULAR');
+  assertErrorCode(await post('/batches', { itsu_register_id: first.id, academic_intake_id: intake.id, status: 'PLANNED' }), 'ITSU_NOT_ELIGIBLE', 'Suspended ITSU takes no new batch');
+  assertStatus(await post(`/itsu/${first.id}/status`, { status: 'INACTIVE' }), 200, 'Deactivate the suspended ITSU');
+  assertErrorCode(await post(`/itsu/${first.id}/status`, { status: 'ACTIVE' }), 'ITSU_NOT_ELIGIBLE', 'A suspended ITSU cannot be activated');
+  assertStatus(await post(`/itsu/${first.id}/affiliation`, { affiliation_status: 'AFFILIATED', affiliation_order_number: 'E2E-RENEWED', affiliation_order_date: '2026-12-01', affiliation_session_year: '2027', reason: 'E2E renewal' }), 200, 'Record a renewed order on the ITSU');
+  assertErrorCode(await post(`/itsu/${first.id}/affiliation`, { affiliation_status: 'AFFILIATED', affiliation_order_number: 'E2E-RENEWED', affiliation_order_date: '2026-12-01', affiliation_session_year: 2027, reason: 'Again' }), 'AFFILIATION_UNCHANGED', 'The same order on the ITSU is unchanged');
+  assertStatus(await post(`/itsu/${first.id}/status`, { status: 'ACTIVE' }), 200, 'Activate the affiliated ITSU');
+  const history = await list(`/itsu/${first.id}/affiliation-history`);
+  assert(history.length === 4 && history[0].new_order_number === 'E2E-RENEWED' && history[0].previous_order_date === '2026-07-15' && Number(history[0].new_session_year) === 2027 && history[3].new_status === 'AFFILIATED', 'Affiliation history keeps every order change', JSON.stringify(history));
+  assertErrorCode(await post('/itsu/999999/affiliation', { affiliation_status: 'SUSPENDED', reason: 'x' }), 'CORE_RECORD_NOT_FOUND', 'Unknown ITSU refused');
 
-      const dstThird = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/itsu`, {
-        trade_unit_id: gateUnitId, shift_id: thirdShift.id, is_dst_affiliated: true
-      });
-      assert([201, 409].includes(dstThird.status), 'Shift 3 with DST accepted', JSON.stringify(dstThird));
-    }
-  }
+  // A six-month unit runs session I in shift 1 and session II in shift 6, and is one unit in the order.
+  const halfYear = await post('/trade-units', { ...order, cts_trade_id: trade.id, shift_1_units: 1, shift_2_units: 0, affiliation_order_number: 'E2E-HALF-YEAR' });
+  assert(halfYear.status === 201 && halfYear.data.itsu.map(i => i.shift_number).join() === '1,6' && new Set(halfYear.data.itsu.map(i => i.unit_number)).size === 1, 'A six-month unit is registered for both sessions', JSON.stringify(halfYear.data));
+  testItsuId = halfYear.data.itsu?.find(i => i.shift_number === 1)?.id;
 }
 
 async function testAcademicIntakeBatch() {
@@ -415,9 +390,9 @@ async function testAcademicIntakeBatch() {
   if (!activeIntake) { log('Active BATCH_I intake', false, 'None found'); return; }
 
   // Use the ITSU we just created for the new trade unit
-  if (!testUnitId || !testItsuId) { log('Test unit/ITSU not available', false, 'Run testTradeUnitItsu first'); return; }
+  if (!testItsuId) { log('Test ITSU not available', false, 'Run testTradeUnitItsu first'); return; }
   const itsuList = await req(`/api/institutes/${instituteId}/itsu`, { headers: { Cookie: principalSession.cookie } });
-  const itsu = itsuList.data.data.find(i => i.id === testItsuId && i.trade_unit_id === testUnitId && i.status === 'ACTIVE' && i.affiliation_status === 'AFFILIATED' && i.affiliation_order_number);
+  const itsu = itsuList.data.data.find(i => i.id === testItsuId && i.status === 'ACTIVE' && i.affiliation_status === 'AFFILIATED' && i.affiliation_order_number);
   if (!itsu) { log('Eligible ITSU for batch (new trade unit)', false, 'None'); return; }
 
   let batchId;
@@ -454,24 +429,12 @@ async function testAcademicIntakeBatch() {
   const tradesForPlan = await req(`/api/master/cts-trades?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
   const twoYearTrade = (tradesForPlan.data?.data || []).find(t => t.status === 'ACTIVE' && Number(t.duration_months) > 12);
   if (!assert(Boolean(regularIntake && twoYearTrade), 'Two-year trade and active REGULAR intake available for the plan checks')) return;
-  const unitList = await req(`/api/institutes/${instituteId}/trade-units`, { headers: { Cookie: principalSession.cookie } });
-  const twoYearUnitNumber = Math.max(0, ...(unitList.data?.data || []).filter(u => u.cts_trade_id === twoYearTrade.id).map(u => Number(u.unit_number))) + 1;
-  const twoYearUnit = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units`, {
-    cts_trade_id: twoYearTrade.id, unit_number: twoYearUnitNumber, affiliation_order_number: 'E2E-TWO-YEAR-001',
+  const twoYearOrder = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units`, {
+    cts_trade_id: twoYearTrade.id, shift_1_units: 1, is_dst_affiliated: false, affiliation_order_number: 'E2E-TWO-YEAR-001',
   });
-  if (!assertStatus(twoYearUnit, 201, 'Create a two-year trade unit')) return;
-  const twoYearAffiliation = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/trade-units/${twoYearUnit.data.id}/affiliation`, {
-    affiliation_status: 'AFFILIATED', affiliation_order_number: 'E2E-TWO-YEAR-001', reason: 'E2E two-year course-year plan',
-  });
-  assertStatus(twoYearAffiliation, 200, 'Affiliate the two-year trade unit');
-  const firstShiftList = await req(`/api/master/shifts?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } });
-  const firstShift = (firstShiftList.data?.data || []).find(s => s.status === 'ACTIVE' && Number(s.shift_number) === 1);
-  const twoYearItsu = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/itsu`, {
-    trade_unit_id: twoYearUnit.data.id, shift_id: firstShift.id, is_dst_affiliated: false,
-  });
-  if (!assertStatus(twoYearItsu, 201, 'Create the two-year ITSU')) return;
+  if (!assertStatus(twoYearOrder, 201, 'Record the order of a two-year unit')) return;
   const twoYearBatch = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/batches`, {
-    itsu_register_id: twoYearItsu.data.id, academic_intake_id: regularIntake.id, status: 'PLANNED',
+    itsu_register_id: twoYearOrder.data.itsu[0].id, academic_intake_id: regularIntake.id, status: 'PLANNED',
   });
   if (!assertStatus(twoYearBatch, 201, 'Create the two-year batch')) return;
   const activateTwoYear = await withCsrf(principalSession.cookie, principalSession.csrf, `/api/institutes/${instituteId}/batches/${twoYearBatch.data.id}/status`, { status: 'ACTIVE' });
@@ -2064,8 +2027,8 @@ async function testRegulatoryGates() {
     'WAIVER_NOT_PENDING', 'WAIVER_VALIDATION_FAILED', 'REFUND_STATE_INVALID',
     'REVERSAL_STATE_INVALID', 'PAYMENT_NOT_REVERSIBLE', 'ACCOUNT_CONFLICT',
     'MIS_CODE_EXISTS', 'MIS_CODE_READ_ONLY', 'BOOTSTRAP_NOT_AUTHORIZED', 'BOOTSTRAP_ALREADY_USED',
-    'CTS_TRADE_NOT_FOUND', 'SHIFT_NOT_FOUND', 'TRADE_UNIT_EXISTS', 'TRADE_UNIT_NOT_ELIGIBLE',
-    'ITSU_EXISTS', 'ITSU_NOT_ELIGIBLE', 'AFFILIATION_UNCHANGED',
+    'CTS_TRADE_NOT_FOUND', 'SHIFT_NOT_FOUND', 'AFFILIATION_ORDER_DIFFERS',
+    'ITSU_NOT_ELIGIBLE', 'AFFILIATION_UNCHANGED',
     'AFFILIATION_REQUIRED', 'CORE_RECORD_NOT_FOUND', 'INTAKE_NOT_ACTIVE',
     'DUPLICATE_SUBJECT_RESULT', 'ADMISSION_CONFLICT', 'ADMISSION_DUPLICATE',
     'ADMISSION_NOT_FOUND', 'OFFICIAL_ADMISSION_LOCKED', 'INVALID_ADMISSION_TRANSITION',
@@ -2377,15 +2340,13 @@ async function testSecondYearCalendar() {
   const master = async name => (await req(`/api/master/${name}?institute_id=${instituteId}`, { headers: { Cookie: principalSession.cookie } })).data?.data || [];
   const regular = (await get('/academic-intakes')).find(i => i.status === 'ACTIVE' && i.training_pattern === 'REGULAR');
   const trade = (await master('cts-trades')).find(t => t.status === 'ACTIVE' && Number(t.duration_months) > 12);
-  const shift = (await master('shifts')).find(s => s.status === 'ACTIVE' && Number(s.shift_number) === 1);
-  if (!assert(Boolean(regular && trade && shift), 'Two-year trade, shift and active REGULAR intake available')) return;
+  if (!assert(Boolean(regular && trade), 'Two-year trade and active REGULAR intake available')) return;
+  let orders = 0;
   const createBatch = async () => {
-    const number = Math.max(0, ...(await get('/trade-units')).filter(u => u.cts_trade_id === trade.id).map(u => Number(u.unit_number))) + 1;
-    const unit = await send('/trade-units', { cts_trade_id: trade.id, unit_number: number, affiliation_order_number: 'E2E-SECOND-YEAR' });
-    await send(`/trade-units/${unit.data.id}/affiliation`, { affiliation_status: 'AFFILIATED', affiliation_order_number: 'E2E-SECOND-YEAR', reason: 'E2E second year calendar' });
-    const itsu = await send('/itsu', { trade_unit_id: unit.data.id, shift_id: shift.id, is_dst_affiliated: false });
-    const batch = await send('/batches', { itsu_register_id: itsu.data.id, academic_intake_id: regular.id, status: 'PLANNED' });
-    assertStatus(batch, 201, `Create a two-year batch (unit ${number})`);
+    const order = await send('/trade-units', { cts_trade_id: trade.id, shift_1_units: 1, is_dst_affiliated: false, affiliation_order_number: `E2E-SECOND-YEAR-${++orders}` });
+    const [itsu] = order.data.itsu;
+    const batch = await send('/batches', { itsu_register_id: itsu.id, academic_intake_id: regular.id, status: 'PLANNED' });
+    assertStatus(batch, 201, `Create a two-year batch (unit ${itsu.unit_number})`);
     return batch.data.id;
   };
   const secondYear = async id => (await get('/course-years')).find(c => c.batch_id === id && Number(c.course_year) === 2);

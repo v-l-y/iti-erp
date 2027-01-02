@@ -26,7 +26,10 @@ INSERT IGNORE INTO cts_trades (trade_name, dgt_trade_code, trade_code, duration_
 INSERT IGNORE INTO shifts (shift_number, shift_name, status) VALUES
 (1, 'Shift 1', 'ACTIVE'),
 (2, 'Shift 2', 'ACTIVE'),
-(3, 'Shift 3', 'ACTIVE');
+(3, 'Shift 3', 'ACTIVE'),
+(6, 'Shift 6', 'ACTIVE'),
+(7, 'Shift 7', 'ACTIVE'),
+(8, 'Shift 8', 'ACTIVE');
 
 -- Academic Sessions (session_year is the four-digit start year, not an arithmetic expression)
 INSERT IGNORE INTO academic_sessions (session_year, session_code, latest_birth_date, verification_end_date) VALUES

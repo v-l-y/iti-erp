@@ -66,13 +66,13 @@ final class AcademicAdmissionApi extends ApiModule
         $stmt = $this->db->prepare(
             "SELECT b.id, b.batch_code, b.status, b.itsu_register_id, g.trade_unit_id, g.is_dst_affiliated, u.cts_trade_id,
                     t.unit_strength AS seat_capacity,
-                    t.unit_strength, u.unit_number, u.affiliation_order_number,
-                    g.status AS itsu_status, u.status AS unit_status,
+                    t.unit_strength, u.unit_number, g.affiliation_order_number,
+                    g.status AS itsu_status,
                     (SELECT COUNT(*) FROM admissions a WHERE a.institute_id = b.institute_id AND a.batch_id = b.id
                         AND a.admission_status = 'APPROVED') AS approved_admissions,
                     " . SeatRule::batchColumns('b') . ",
                     t.trade_name, t.dgt_trade_code, t.duration_months, t.status AS trade_status, t.entry_qualification, t.entry_subjects, t.minimum_age_years, t.maximum_age_years, t.entry_qualification_level, t.entry_subject_rule,
-                    u.affiliation_status, g.shift_id, s.shift_name, s.shift_number, s.status AS shift_status,
+                    g.affiliation_status, g.shift_id, s.shift_name, s.shift_number, s.status AS shift_status,
                     b.academic_intake_id, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, ai.training_pattern, CASE ai.training_pattern WHEN 'REGULAR' THEN 'One & Two Year Trades' WHEN 'BATCH_I' THEN 'Six Months — Batch-I' WHEN 'BATCH_II' THEN 'Six Months — Batch-II' END AS training_pattern_label,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date,
                     ai.training_period_end_date, ai.status AS intake_status, acs.latest_birth_date
@@ -135,13 +135,13 @@ final class AcademicAdmissionApi extends ApiModule
                  JOIN cts_trades t ON t.id = u.cts_trade_id
                  JOIN shifts s ON s.id = g.shift_id
                  WHERE g.id = ? AND g.institute_id = ? AND g.status = 'ACTIVE'
-                   AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED'
-                   AND TRIM(COALESCE(u.affiliation_order_number, '')) <> ''
+                   AND g.affiliation_status = 'AFFILIATED'
+                   AND TRIM(COALESCE(g.affiliation_order_number, '')) <> ''
                    AND t.status = 'ACTIVE' AND s.status = 'ACTIVE' FOR UPDATE"
             );
             $context->execute([$itsuId, $instituteId]);
             $registration = $context->fetch(PDO::FETCH_ASSOC);
-            if (!$registration) ApiResponse::error('ITSU_NOT_ELIGIBLE', 'Selected ITSU must be active with confirmed trade-unit affiliation.', 422);
+            if (!$registration) ApiResponse::error('ITSU_NOT_ELIGIBLE', 'Selected ITSU must be active with a confirmed affiliation.', 422);
             $query = $pdo->prepare('SELECT ai.*, acs.session_year AS dgt_session, acs.session_code AS dgt_session_code FROM academic_intakes ai JOIN academic_sessions acs ON acs.id = ai.academic_session_id WHERE ai.id = ? FOR UPDATE');
             $query->execute([$intakeId]);
             $intake = $query->fetch(PDO::FETCH_ASSOC);
@@ -222,7 +222,7 @@ final class AcademicAdmissionApi extends ApiModule
         $pdo->beginTransaction();
         try {
             $query = $pdo->prepare(
-                "SELECT b.status, u.status AS unit_status, u.affiliation_status, u.affiliation_order_number, g.status AS itsu_status,
+                "SELECT b.status, g.affiliation_status, g.affiliation_order_number, g.status AS itsu_status,
                         t.status AS trade_status, s.status AS shift_status, s.shift_number, g.is_dst_affiliated,
                         ai.status AS intake_status, ai.training_pattern
                  FROM batches b
@@ -256,11 +256,11 @@ final class AcademicAdmissionApi extends ApiModule
             }
             if ($status === 'ACTIVE') {
                 $this->checks->requireFreeItsu($instituteId, $batchId);
-                if ($current['unit_status'] !== 'ACTIVE' || $current['affiliation_status'] !== 'AFFILIATED'
+                if ($current['affiliation_status'] !== 'AFFILIATED'
                     || trim((string) $current['affiliation_order_number']) === ''
                     || $current['itsu_status'] !== 'ACTIVE' || $current['intake_status'] !== 'ACTIVE'
                     || $current['trade_status'] !== 'ACTIVE' || $current['shift_status'] !== 'ACTIVE') {
-                    ApiResponse::error('BATCH_NOT_READY', 'Activate the intake, trade, shift and ITSU, and confirm trade-unit affiliation.', 422);
+                    ApiResponse::error('BATCH_NOT_READY', 'Activate the intake, trade, shift and ITSU, and confirm the ITSU affiliation.', 422);
                 }
                 AdmissionChecks::requireIntakeShift($current['training_pattern'], (int) $current['shift_number']);
                 AdmissionChecks::requireThirdShiftDst((int) $current['shift_number'], $current['is_dst_affiliated']);

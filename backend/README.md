@@ -89,11 +89,11 @@ The permission-policy suite also creates then removes its second institute, and 
 | GET/POST | `/api/institutes/<id>` | Read (`institute.view`) or update (`institute.manage`) the institute profile; MIS code is read-only |
 | GET | `/api/master/cts-trades?institute_id=<id>` | List global CTS trades |
 | GET | `/api/master/shifts?institute_id=<id>` | List global shifts |
-| GET/POST | `/api/institutes/<id>/trade-units` | Read/create institute trade units |
-| GET/POST | `/api/institutes/<id>/itsu` | Read/create institute ITSU registrations |
-| POST | `/api/institutes/<id>/{trade-units|itsu}/<record-id>/status` | Activate/deactivate an institute unit or ITSU while retaining history |
-| POST | `/api/institutes/<id>/trade-units/<unit-id>/affiliation` | Change affiliation status/order number with a required `reason`; history and audit are written |
-| GET | `/api/institutes/<id>/trade-units/<unit-id>/affiliation-history` | Read the unit's affiliation history |
+| GET/POST | `/api/institutes/<id>/trade-units` | Read the units of each trade by shift / record an affiliation order, which adds its ITSU |
+| GET | `/api/institutes/<id>/itsu` | Read institute ITSU registrations |
+| POST | `/api/institutes/<id>/itsu/<itsu-id>/status` | Activate/deactivate an ITSU while retaining history |
+| POST | `/api/institutes/<id>/itsu/<itsu-id>/affiliation` | Change the affiliation status or order of one ITSU with a required `reason`; history and audit are written |
+| GET | `/api/institutes/<id>/itsu/<itsu-id>/affiliation-history` | Read the ITSU's affiliation history |
 | GET | `/api/institutes/<id>/academic-sessions` | Read the shared Academic Session master (read-only; maintained by CLI) |
 | GET | `/api/institutes/<id>/academic-intakes` | Read shared Academic Intake records |
 | GET | `/api/institutes/<id>/academic-intake-date-history` | Read Academic Intake calendar amendments and reasons |

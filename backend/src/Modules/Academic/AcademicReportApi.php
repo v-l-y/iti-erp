@@ -148,7 +148,7 @@ final class AcademicReportApi extends ApiModule
                 "SELECT
                     g.id, g.trade_unit_id, g.shift_id, g.is_dst_affiliated, g.status,
                     t.trade_name, t.dgt_trade_code, t.duration_months, t.unit_strength,
-                    u.unit_number, u.affiliation_status, u.affiliation_order_number,
+                    u.unit_number, g.affiliation_status, g.affiliation_order_number,
                     s.shift_name, s.shift_number,
                     COUNT(b.id) AS batch_count,
                     SUM(CASE WHEN b.status = 'ACTIVE' THEN 1 ELSE 0 END) AS active_batches,

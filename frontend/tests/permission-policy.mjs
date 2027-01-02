@@ -247,7 +247,7 @@ async function testCrossInstituteIsolation() {
       },
       {
         path: `/api/institutes/${crossInstituteId}/trade-units`,
-        body: { cts_trade_id: 1, unit_number: 99 },
+        body: { cts_trade_id: 1, shift_1_units: 1 },
         label: 'trade-unit register',
       },
       { path: `/api/institutes/${crossInstituteId}/admissions`, body: {}, label: 'admission create' },
@@ -379,7 +379,7 @@ async function testPermissionFiltering() {
 
   const forbiddenActions = [
     { path: `/api/institutes/${instituteId}/fee-heads`, body: { head_code: 'FORGED', head_name: 'Forged' }, label: 'fees.sensitive' },
-    { path: `/api/institutes/${instituteId}/trade-units`, body: { cts_trade_id: 1, unit_number: 99 }, label: 'units.manage' },
+    { path: `/api/institutes/${instituteId}/trade-units`, body: { cts_trade_id: 1, shift_1_units: 1 }, label: 'units.manage' },
     { path: `/api/institutes/${instituteId}/batches/1/status`, body: { status: 'ACTIVE' }, label: 'batch.status' },
     { path: `/api/institutes/${instituteId}/admissions/1/decision`, body: { decision: 'APPROVED', decision_note: 'Forged' }, label: 'admission.review' },
     { path: `/api/institutes/${instituteId}/enrollments/1/exams/1/subjects/1/correction`, body: { reason: 'Forged', result_status: 'PASS', result_declared_on: '2026-01-01' }, label: 'examination.correct' },

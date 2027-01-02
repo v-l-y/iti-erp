@@ -120,7 +120,7 @@ final class AdmissionChecks
     {
         $batch = $this->db->prepare(
             "SELECT t.unit_strength AS seat_capacity,
-                    u.affiliation_order_number,
+                    g.affiliation_order_number,
                     b.academic_intake_id, t.trade_name, u.unit_number,
                     acs.session_year AS dgt_session, acs.session_code AS dgt_session_code, acs.latest_birth_date, ai.training_pattern,
                     ai.admission_start_date, ai.admission_end_date, ai.training_start_date, g.is_dst_affiliated, s.shift_number,
@@ -133,8 +133,8 @@ final class AdmissionChecks
              JOIN cts_trades t ON t.id = u.cts_trade_id
              JOIN shifts s ON s.id = g.shift_id
              WHERE b.id = ? AND b.institute_id = ? AND b.status = 'ACTIVE' AND ai.status = 'ACTIVE'
-               AND g.status = 'ACTIVE' AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED'
-                   AND TRIM(COALESCE(u.affiliation_order_number, '')) <> ''
+               AND g.status = 'ACTIVE' AND g.affiliation_status = 'AFFILIATED'
+                   AND TRIM(COALESCE(g.affiliation_order_number, '')) <> ''
                AND t.status = 'ACTIVE' AND s.status = 'ACTIVE' FOR UPDATE"
         );
         $batch->execute([$batchId, $instituteId]);
@@ -145,7 +145,7 @@ final class AdmissionChecks
         self::requireIntakeShift($row['training_pattern'], (int) $row['shift_number']);
         self::requireThirdShiftDst((int) $row['shift_number'], $row['is_dst_affiliated']);
         if (trim((string) $row['affiliation_order_number']) === '') {
-            ApiResponse::error('AFFILIATION_REQUIRED', 'Confirm the trade-unit affiliation order before admitting trainees.', 422);
+            ApiResponse::error('AFFILIATION_REQUIRED', 'Confirm the affiliation order of the ITSU before admitting trainees.', 422);
         }
         $this->requireFreeItsu($instituteId, $batchId);
         return $row;

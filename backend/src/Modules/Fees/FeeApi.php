@@ -227,7 +227,8 @@ final class FeeApi extends ApiModule
     public static function addSessionStructure(PDO $pdo, int $instituteId, int $tradeId, int $year, array $items, int $actorId): array
     {
         $trade = $pdo->prepare("SELECT t.trade_name, t.dgt_trade_code, t.trade_category FROM trade_units u JOIN cts_trades t ON t.id = u.cts_trade_id
-             WHERE u.institute_id = ? AND t.id = ? AND t.status = 'ACTIVE' AND u.status = 'ACTIVE' AND u.affiliation_status = 'AFFILIATED' LIMIT 1");
+             JOIN itsu_register g ON g.trade_unit_id = u.id AND g.institute_id = u.institute_id
+             WHERE u.institute_id = ? AND t.id = ? AND t.status = 'ACTIVE' AND g.status = 'ACTIVE' AND g.affiliation_status = 'AFFILIATED' LIMIT 1");
         $trade->execute([$instituteId, $tradeId]);
         $trade = $trade->fetch();
         if (!$trade) throw new FeePostingException('TRADE_NOT_IN_INSTITUTE', 'Choose an affiliated trade of this institute.', 422);

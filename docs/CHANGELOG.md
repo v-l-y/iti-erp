@@ -2,6 +2,12 @@
 
 Dated owner decisions and documentation changes. This consolidates notes that were previously scattered across blueprints. It is not a Git commit log.
 
+## 2 January 2027 — Affiliation orders by shift
+
+- Trade Unit now takes one affiliation order for a trade with its units in each shift, as DGT writes it, for example 4 (2+2), and makes the ITSU itself. Units of a later order are added after the existing ones. Shift 3 is asked only for DST.
+- Affiliation status, order number, order date and session w.e.f. moved from the trade unit to each ITSU (migrations 0037 to 0041), so one shift can be suspended or renewed on its own. Existing ITSU keep their status, order number and history; the order date and session stay blank until they are entered from the official order.
+- The separate ITSU creation form and the trade unit's own active/inactive status were removed.
+
 ## 2 January 2027 — Principal can delegate fee assignment
 
 - **Corrected permission model.** Normal fee-account opening was wrongly tied to Principal-only `fees.sensitive`. It is now the separate permission **`fees.assign`** ("Assign student fee accounts"), which the Principal can grant to the Administrator from **Users & permissions**. Selecting it also selects the required `fees.view` grant. Existing Principals keep the new action through the compatibility mapping (`fees.sensitive` → `fees.assign`); existing Administrators do not receive it until the Principal grants it.

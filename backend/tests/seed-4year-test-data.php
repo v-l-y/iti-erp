@@ -273,24 +273,18 @@ try {
     ];
 
     $tradeUnitIds = [];
+    $unitOrders = [];
     foreach ($tradeUnits as $tu) {
         $tuId = getOrInsertId(
             $db,
             "SELECT id FROM trade_units WHERE institute_id = ? AND cts_trade_id = ? AND unit_number = ?",
             [$instituteId, $tu['trade_id'], $tu['unit_number']],
-            "INSERT IGNORE INTO trade_units (institute_id, cts_trade_id, unit_number, affiliation_order_number, affiliation_status, status)
-             VALUES (?, ?, ?, ?, 'AFFILIATED', 'ACTIVE')",
-            [$instituteId, $tu['trade_id'], $tu['unit_number'], $tu['aff_order']]
+            "INSERT IGNORE INTO trade_units (institute_id, cts_trade_id, unit_number) VALUES (?, ?, ?)",
+            [$instituteId, $tu['trade_id'], $tu['unit_number']]
         );
         $tuKey = "{$tu['trade_id']}_{$tu['unit_number']}";
         $tradeUnitIds[$tuKey] = $tuId;
-
-        $stmt = $db->prepare("
-            INSERT IGNORE INTO trade_unit_affiliation_history
-            (institute_id, trade_unit_id, previous_status, new_status, previous_order_number, new_order_number, reason, changed_by)
-            VALUES (?, ?, 'PENDING', 'AFFILIATED', NULL, ?, 'Initial affiliation', ?)
-        ");
-        $stmt->execute([$instituteId, $tuId, $tu['aff_order'], $principalUserId]);
+        $unitOrders[$tuKey] = $tu['aff_order'];
 
         echo "  Trade {$tu['trade_id']} Unit {$tu['unit_number']} -> ID: {$tuId}\n";
     }
@@ -319,10 +313,16 @@ try {
             $db,
             "SELECT id FROM itsu_register WHERE institute_id = ? AND trade_unit_id = ? AND shift_id = ?",
             [$instituteId, $tuId, $itsu['shift_id']],
-            "INSERT IGNORE INTO itsu_register (institute_id, trade_unit_id, shift_id, is_dst_affiliated, status)
-             VALUES (?, ?, ?, ?, 'ACTIVE')",
-            [$instituteId, $tuId, $itsu['shift_id'], $itsu['dst'] ? 1 : 0]
+            "INSERT IGNORE INTO itsu_register (institute_id, trade_unit_id, shift_id, is_dst_affiliated, affiliation_status, affiliation_order_number, status)
+             VALUES (?, ?, ?, ?, 'AFFILIATED', ?, 'ACTIVE')",
+            [$instituteId, $tuId, $itsu['shift_id'], $itsu['dst'] ? 1 : 0, $unitOrders[$itsu['trade_unit_key']]]
         );
+        $db->prepare("
+            INSERT INTO itsu_affiliation_history
+            (institute_id, itsu_register_id, previous_status, new_status, new_order_number, reason, changed_by)
+            SELECT g.institute_id, g.id, 'PENDING', 'AFFILIATED', g.affiliation_order_number, 'Initial affiliation', ?
+            FROM itsu_register g WHERE g.id = ? AND NOT EXISTS (SELECT 1 FROM itsu_affiliation_history h WHERE h.itsu_register_id = g.id)
+        ")->execute([$principalUserId, $itsuId]);
         $key = "{$itsu['trade_unit_key']}_{$itsu['shift_id']}";
         $itsuIds[$key] = $itsuId;
         echo "  ITSU TradeUnit {$itsu['trade_unit_key']} Shift {$itsu['shift_id']} -> ID: {$itsuId}\n";

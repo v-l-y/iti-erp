@@ -46,10 +46,10 @@ $intake = $one("SELECT id FROM academic_intakes WHERE academic_session_id = ? AN
         'training_period_end_date' => '2026-01-31', 'status' => 'COMPLETED', 'source_order_reference' => 'TEST']);
 // Unit 40 keeps clear of the units the suite creates.
 $unit = $one('SELECT id FROM trade_units WHERE institute_id = ? AND cts_trade_id = ? AND unit_number = 40', [$institute, $trade])
-    ?? $add('trade_units', ['institute_id' => $institute, 'cts_trade_id' => $trade, 'unit_number' => 40,
-        'affiliation_order_number' => 'TEST', 'affiliation_status' => 'AFFILIATED']);
+    ?? $add('trade_units', ['institute_id' => $institute, 'cts_trade_id' => $trade, 'unit_number' => 40]);
 $itsu = $one('SELECT id FROM itsu_register WHERE institute_id = ? AND trade_unit_id = ? AND shift_id = ?', [$institute, $unit, $shift])
-    ?? $add('itsu_register', ['institute_id' => $institute, 'trade_unit_id' => $unit, 'shift_id' => $shift, 'is_dst_affiliated' => 0]);
+    ?? $add('itsu_register', ['institute_id' => $institute, 'trade_unit_id' => $unit, 'shift_id' => $shift, 'is_dst_affiliated' => 0,
+        'affiliation_status' => 'AFFILIATED', 'affiliation_order_number' => 'TEST']);
 $batch = $one('SELECT id FROM batches WHERE institute_id = ? AND itsu_register_id = ? AND academic_intake_id = ?', [$institute, $itsu, $intake]);
 if (!$batch) {
     $batch = $add('batches', ['institute_id' => $institute, 'itsu_register_id' => $itsu, 'academic_intake_id' => $intake,

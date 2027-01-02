@@ -45,9 +45,9 @@ This document is a map, not a replacement for the DDL. Column types, enums, chec
 | `institutes` | Institute profile, unique MIS code and status |
 | `cts_trades` | Global CTS trade master, duration, unit strength and DGT entry rules |
 | `shifts` | Global shift master |
-| `trade_units` | Institute trade unit and affiliation status/order |
-| `trade_unit_affiliation_history` | Append-only affiliation changes |
-| `itsu_register` | Active trade-unit + shift mapping, DST-affiliation flag |
+| `trade_units` | Unit number of a CTS trade in the institute |
+| `itsu_register` | Trade unit + shift (ITSU) with its affiliation status, order number, order date, session w.e.f. and DST flag |
+| `itsu_affiliation_history` | Append-only affiliation changes of each ITSU |
 
 ### Academic calendar and structure (6 tables)
 

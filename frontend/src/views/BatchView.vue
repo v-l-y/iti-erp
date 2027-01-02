@@ -69,8 +69,8 @@ const definition = {
       fields: [
         field('itsu_register_id', 'Trade Unit and Shift (ITSU)', 'select', true, [], 'Choose an active ITSU with confirmed affiliation', false, {
           endpoint: id => instituteEndpoint(id, 'itsu'),
-          filter: row => row.status === 'ACTIVE' && row.affiliation_status === 'AFFILIATED' && row.affiliation_order_number && [row.unit_status, row.trade_status, row.shift_status].every(status => status === 'ACTIVE'),
-          none: 'Add an ITSU first',
+          filter: row => row.status === 'ACTIVE' && row.affiliation_status === 'AFFILIATED' && row.affiliation_order_number && [row.trade_status, row.shift_status].every(status => status === 'ACTIVE'),
+          none: 'Add the affiliation order in Trade Unit first',
           label: row => `${row.trade_name} — Unit ${row.unit_number} — ${row.shift_name}`,
         }),
         {
@@ -168,8 +168,8 @@ const definition = {
     </template>
     <template #form-context="{ section, form, references }">
       <div v-if="section.id === 'batches' && (references.itsu_register_id?.length === 0 || form.itsu_register_id || form.academic_intake_id)" class="surface-100 border-round p-3 mb-3" aria-live="polite">
-        <p v-if="references.itsu_register_id?.length === 0" class="m-0" role="status">No eligible ITSU is available. Confirm trade-unit affiliation and active status first. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>
-        <p v-if="form.itsu_register_id" class="mb-0">Admission capacity: <strong>{{ references.itsu_register_id?.find(item => Number(item.value) === Number(form.itsu_register_id))?.source.unit_strength }}</strong> seats from the affiliated trade unit.</p>
+        <p v-if="references.itsu_register_id?.length === 0" class="m-0" role="status">No eligible ITSU is available. Add the affiliation order in Trade Unit, or check the ITSU affiliation and status. <RouterLink to="/app/itsu">Open ITSU register</RouterLink></p>
+        <p v-if="form.itsu_register_id" class="mb-0">Admission capacity: <strong>{{ references.itsu_register_id?.find(item => Number(item.value) === Number(form.itsu_register_id))?.source.unit_strength }}</strong> seats from the CTS trade.</p>
         <template v-for="item in (references.academic_intake_id || []).filter(item => Number(item.value) === Number(form.academic_intake_id))" :key="item.value">
           <p>Academic session: {{ sessionLabel(item.source.dgt_session) }} · SIDH session number: {{ item.source.dgt_session_code }}</p>
           <p>Admission: {{ item.source.admission_start_date || 'Opening unverified' }} to {{ item.source.admission_end_date }}</p>

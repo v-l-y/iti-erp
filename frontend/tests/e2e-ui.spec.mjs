@@ -182,14 +182,15 @@ test.describe('Institute Setup & Core Masters', () => {
     await loginAsPrincipal(page);
     await page.getByRole('link', { name: 'Trade Unit', exact: true }).click();
     await expect(page.locator('h1')).toContainText('Trade Unit');
-    await expect(page.locator('button:has-text("New trade unit")').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('button:has-text("Add affiliation order")').first()).toBeVisible({ timeout: 5000 });
   });
 
-  test('ITSU list and create', async ({ page }) => {
+  test('ITSU list is made from the orders', async ({ page }) => {
     await loginAsPrincipal(page);
     await page.getByRole('link', { name: 'ITSU', exact: true }).click();
     await expect(page.locator('h1')).toContainText('ITSU');
-    await expect(page.locator('button:has-text("New ITSU")').first()).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('Add an affiliation order in Trade Unit.').or(page.getByRole('columnheader', { name: 'Session w.e.f.' })).first()).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('button:has-text("New ITSU")')).toHaveCount(0);
   });
 });
 
@@ -429,7 +430,7 @@ test.describe('Bulk Operations', () => {
   test('New and old admissions share one screen and offer only batches with open admission and a free seat', async ({ page }) => {
     await loginAsPrincipal(page);
     const open = { id: 900000, batch_code: 'OPEN-BATCH', status: 'ACTIVE', trade_name: 'Fitter', unit_number: 1, shift_name: 'Shift 1', shift_number: 1, seat_capacity: 20, occupied_seats: 6,
-      affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', unit_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I' };
+      affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I' };
     await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [open, { ...open, id: 900001, batch_code: 'FULL-BATCH', occupied_seats: 20 },
       { ...open, id: 900002, batch_code: 'CLOSED-BATCH', admission_end_date: '2020-01-01' }] } }));
     await page.goto('/app/bulk-operations');
@@ -447,7 +448,7 @@ test.describe('Bulk Operations', () => {
   test('New admission file is checked and sent like the admission form', async ({ page }) => {
     await loginAsPrincipal(page);
     const batch = { id: 900000, batch_code: 'OPEN-BATCH', status: 'ACTIVE', trade_name: 'Fitter', unit_number: 1, shift_name: 'Shift 1', shift_number: 1, seat_capacity: 20, occupied_seats: 6,
-      affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', unit_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I',
+      affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I',
       dgt_session: 2026, dgt_session_code: '82026', latest_birth_date: '2012-08-17', entry_qualification_level: '10TH', entry_subject_rule: 'SCIENCE_MATHEMATICS', entry_qualification: '10th class examination passed', is_dst_affiliated: 0,
       admission_start_date: '2020-01-01', admission_end_date: '2099-12-31', training_start_date: '2026-08-17' };
     await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [batch] } }));
@@ -503,7 +504,7 @@ test.describe('Bulk Operations', () => {
   test('The downloaded template is accepted with its filled cells as they are', async ({ page }) => {
     await loginAsPrincipal(page);
     const batch = { id: 900000, batch_code: 'OPEN-BATCH', status: 'ACTIVE', trade_name: 'Fitter', unit_number: 1, shift_name: 'Shift 1', shift_number: 1, seat_capacity: 20, occupied_seats: 16,
-      affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', unit_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I',
+      affiliation_status: 'AFFILIATED', affiliation_order_number: 'A1', intake_status: 'ACTIVE', itsu_status: 'ACTIVE', trade_status: 'ACTIVE', shift_status: 'ACTIVE', training_pattern: 'BATCH_I',
       dgt_session: 2026, dgt_session_code: '82026', latest_birth_date: '2012-08-17', entry_qualification_level: '10TH', entry_subject_rule: 'SCIENCE_MATHEMATICS', entry_qualification: '10th class examination passed', is_dst_affiliated: 0,
       admission_start_date: '2020-01-01', admission_end_date: '2099-12-31', training_start_date: '2026-08-17' };
     await page.route('**/api/institutes/*/batches', route => route.fulfill({ json: { data: [batch] } }));
@@ -664,18 +665,18 @@ test.describe('Password confirmation', () => {
 // The unit and the answers are mocked, so nothing is saved and the seed data is not needed.
 test.describe('Row action dialogs', () => {
   test('Prompt, confirmation and details dialogs send and show the right values', async ({ page }) => {
-    const unit = { id: 901, unit_number: 1, trade_name: 'Electrician', dgt_trade_code: 'T901', unit_strength: 20, affiliation_order_number: null, affiliation_status: 'PENDING', status: 'ACTIVE' };
+    const itsu = { id: 901, unit_number: 1, trade_name: 'Electrician', shift_name: 'Shift 1', shift_number: 1, unit_strength: 20, is_dst_affiliated: 0, affiliation_order_number: 'ORDER-1', affiliation_order_date: null, affiliation_session_year: null, affiliation_status: 'AFFILIATED', status: 'ACTIVE' };
     const sent = [];
-    const listRead = () => page.waitForResponse(response => /\/trade-units(\?|$)/.test(response.url()) && response.request().method() === 'GET');
+    const listRead = () => page.waitForResponse(response => /\/itsu(\?|$)/.test(response.url()) && response.request().method() === 'GET');
     const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': FRONTEND_URL, 'Access-Control-Allow-Credentials': 'true' }, body: JSON.stringify(body) });
-    await page.route(/\/api\/institutes\/\d+\/trade-units(\/901\/[a-z-]+)?(\?|$)/, route => {
+    await page.route(/\/api\/institutes\/\d+\/itsu(\/901\/[a-z-]+)?(\?|$)/, route => {
       const request = route.request();
       if (request.method() === 'OPTIONS') return route.continue();
       if (request.method() === 'POST') { sent.push([new URL(request.url()).pathname.split('/').pop(), request.postDataJSON()]); return json(route, { message: 'Done.' }); }
-      return json(route, { data: request.url().includes('affiliation-history') ? [{ id: 5, from_status: 'PENDING', reason: 'Order checked', next_due_date: '2026-08-17' }] : [unit] });
+      return json(route, { data: request.url().includes('affiliation-history') ? [{ id: 5, previous_status: 'PENDING', reason: 'Order checked', next_due_date: '2026-08-17' }] : [itsu] });
     });
     await loginAsPrincipal(page);
-    await page.goto('/app/trade-units');
+    await page.goto('/app/itsu');
     // The row menu closes itself when the page settles after a dialog or a reload, so opening it is retried.
     const more = name => expect(async () => {
       const item = page.getByRole('menuitem', { name });
@@ -683,21 +684,18 @@ test.describe('Row action dialogs', () => {
       await item.click({ timeout: 2000 });
     }).toPass({ timeout: 20000 });
 
-    await page.getByRole('button', { name: 'Confirm affiliation' }).click();
-    const prompt = page.getByRole('dialog', { name: 'Confirm affiliation' });
+    await more('Suspend affiliation');
+    const prompt = page.getByRole('dialog', { name: 'Suspend affiliation' });
     await prompt.getByRole('button', { name: 'Continue' }).click();
     await expect(prompt.getByRole('alert')).toHaveText('Enter a value to continue.');
-    await prompt.locator('#row-action-prompt').fill(' ORDER-1 ');
-    await prompt.getByRole('button', { name: 'Continue' }).click();
-    await expect(prompt.getByRole('alert')).toHaveText('Enter the reason to continue.');
-    await prompt.locator('#row-action-reason').fill('Checked');
+    await prompt.locator('#row-action-prompt').fill(' Order S-1 ');
     await Promise.all([listRead(), prompt.getByRole('button', { name: 'Continue' }).click()]);
     await expect(prompt).toBeHidden();
     await expect(page.getByText('Done.')).toBeVisible();
 
     await more('Deactivate');
     const confirm = page.getByRole('dialog', { name: 'Deactivate' });
-    await expect(confirm).toContainText('Deactivate Unit 1 for Electrician?');
+    await expect(confirm).toContainText('Deactivate Electrician · Unit 1 · Shift 1?');
     await confirm.getByRole('button', { name: 'Go back' }).click();
     await expect(confirm).toBeHidden();
     expect(sent).toHaveLength(1);
@@ -705,15 +703,54 @@ test.describe('Row action dialogs', () => {
     await Promise.all([listRead(), confirm.getByRole('button', { name: 'Deactivate' }).click()]);
     await expect(confirm).toBeHidden();
     await expect.poll(() => sent).toEqual([
-      ['affiliation', { affiliation_status: 'AFFILIATED', affiliation_order_number: 'ORDER-1', reason: 'Checked' }],
+      ['affiliation', { affiliation_status: 'SUSPENDED', reason: 'Order S-1' }],
       ['status', { status: 'INACTIVE' }],
     ]);
 
+    await page.getByRole('button', { name: 'Update order' }).click();
+    const update = page.getByRole('dialog', { name: 'Update affiliation order' });
+    await expect(update.getByText('Electrician · Unit 1 · Shift 1')).toBeVisible();
+    await update.locator('#register-reason').fill('Renewed');
+    await Promise.all([listRead(), update.getByRole('button', { name: /^Save/ }).click()]);
+    expect(sent.at(-1)[1]).toMatchObject({ affiliation_status: 'AFFILIATED', affiliation_order_number: 'ORDER-1', reason: 'Renewed' });
+    expect(sent.at(-1)[1]).not.toHaveProperty('itsu_name');
     await more('Affiliation history');
     const details = page.getByRole('dialog', { name: 'Affiliation history' });
     await expect(details).toContainText('Affiliation history (1)');
     await expect(details).toContainText('Order checked');
     await expect(details).toContainText('17/08/2026');
+  });
+});
+
+test.describe('Affiliation order', () => {
+  test('An order 4 (2+2) is entered by shift and its units are listed', async ({ page }) => {
+    const trade = { id: 1, trade_name: 'Electrician', dgt_trade_code: 'DGT/1001', duration_months: 24, unit_strength: 20, status: 'ACTIVE' };
+    let saved = null;
+    const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': FRONTEND_URL, 'Access-Control-Allow-Credentials': 'true' }, body: JSON.stringify(body) });
+    await page.route(/\/api\/master\/cts-trades/, route => json(route, { data: [trade] }));
+    await page.route(/\/api\/institutes\/\d+\/trade-units(\?|$)/, route => {
+      const request = route.request();
+      if (request.method() === 'OPTIONS') return route.continue();
+      if (request.method() === 'POST') { saved = request.postDataJSON(); return json(route, { message: '4 ITSU added.', itsu: [] }); }
+      return json(route, { data: saved ? [{ ...trade, shift_1_units: '2', shift_2_units: '2', shift_3_units: '0', total_units: '4', not_affiliated_units: '0' }] : [] });
+    });
+    await loginAsPrincipal(page);
+    await page.goto('/app/trade-units');
+    await page.getByRole('button', { name: 'Add affiliation order' }).first().click();
+    const form = page.getByRole('dialog', { name: 'Add affiliation order' });
+    await form.locator('#units-cts_trade_id').click();
+    await page.getByRole('option', { name: /Electrician/ }).click();
+    await expect(form.getByText('Shift 3 units')).toHaveCount(0);
+    await form.getByLabel('Shift 1 units').fill('2');
+    await form.getByLabel('Shift 2 units').fill('2');
+    await form.getByLabel('Affiliation order number').fill('ORDER-A');
+    await form.getByLabel('Session w.e.f. (start year)').fill('2026');
+    await expect(form.getByText('This order: Electrician 4 (2+2)')).toBeVisible();
+    await form.getByRole('button', { name: /^Save/ }).click();
+    await expect(form).toBeHidden();
+    await expect(page.getByText('4 ITSU added.')).toBeVisible();
+    await expect(page.getByRole('cell', { name: '4 (2+2)' })).toBeVisible();
+    expect(saved).toMatchObject({ cts_trade_id: 1, shift_1_units: 2, shift_2_units: 2, shift_3_units: 0, is_dst_affiliated: false, affiliation_order_number: 'ORDER-A' });
   });
 });
 

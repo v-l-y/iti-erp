@@ -17,9 +17,9 @@ It does not cover batches, admissions, examinations or fees; those are separate 
 | `user_institute_permissions` | Per-membership permission grants and revocations |
 | `cts_trades` | Global CTS trade master, including DGT code, duration, unit strength and entry rules |
 | `shifts` | Global shift master |
-| `trade_units` | Institute trade unit, unit number, affiliation status/order and active/inactive status |
-| `trade_unit_affiliation_history` | Append-only affiliation changes with reason and actor |
-| `itsu_register` | Active mapping of institute trade unit, shift and DST affiliation |
+| `trade_units` | Unit number of a CTS trade in the institute |
+| `itsu_register` | One unit of a trade in one shift, with its DST answer, affiliation status, order number, order date, session w.e.f. and active/inactive status |
+| `itsu_affiliation_history` | Append-only affiliation changes of each ITSU with reason and actor |
 
 The DDL is in `backend/database/schema.sql`. The reference catalogue is in `docs/DATABASE.md`.
 
@@ -42,12 +42,15 @@ The DDL is in `backend/database/schema.sql`. The reference catalogue is in `docs
 
 ### Trade units and ITSU
 
-- A trade unit belongs to one institute and one CTS trade. The unit number is unique within the institute (`TRADE_UNIT_EXISTS`).
-- `affiliation_status` is `PENDING`, `AFFILIATED`, `SUSPENDED` or `DEAFFILIATED`. Only `AFFILIATED` with an order number is eligible for ITSU creation, batch creation/activation and admission (`AFFILIATION_REQUIRED`, `TRADE_UNIT_NOT_ELIGIBLE`).
-- Every affiliation change requires a reason and writes `trade_unit_affiliation_history` plus an audit entry (`AFFILIATION_UNCHANGED` when there is no change).
-- An ITSU registration maps one active, affiliated trade unit to one active shift. The dual-mode answer on an admission must match the ITSU's `is_dst_affiliated` value (`DUAL_MODE_MISMATCH`).
-- DGT [Affiliation Norms 2025](https://dgt.gov.in/en/node/3975) paras 2.1(iii) and 4.3, and the de-affiliation order dated 30.04.2026, permit third-shift training only under the Dual System of Training. Creating or reactivating an ITSU for shift number 3 with `is_dst_affiliated = 0` is refused (`422 THIRD_SHIFT_DST_ONLY`). A legacy active non-DST shift-3 row remains readable but cannot be used for a new batch/activation or admission. The ITSU form says this beside the DST field. DGT's base-unit cap, MoU register/expiry and minimum-trade rules are Open Decision 16 and not yet enforced.
-- ITSU and trade-unit records are deactivated, never deleted. Deactivation retains historical batches and admissions.
+- Affiliation is entered as the DGT order gives it: trade, units in shift 1, 2 and 3, order number, order date and session w.e.f. Each unit of each shift is one ITSU, so 4 (2+2) makes four. Unit numbers start from 1 in each shift, up to 40, and units of a later order take the next free numbers.
+- The numbers are the order's total for the trade. Units already recorded on the same order number are not added again; the same order with a date or session completes those left blank (`AFFILIATION_UNCHANGED` when there is nothing to add or complete, `AFFILIATION_ORDER_DIFFERS` when the recorded date or session is different).
+- A unit of a six-month trade is registered for session I (shift 1, 2 or 3) and session II (shift 6, 7 or 8) together, and is counted once.
+- Each ITSU has its own `affiliation_status`: `PENDING`, `AFFILIATED`, `SUSPENDED` or `DEAFFILIATED`. Only `AFFILIATED` with an order number is eligible for batch creation/activation and admission (`ITSU_NOT_ELIGIBLE`, `AFFILIATION_REQUIRED`). One shift can be suspended while the others continue.
+- The order date and session w.e.f. may be left blank when the order is not at hand. The session is shown only; it does not block a batch, because a renewal order is later than the batches already running.
+- Every affiliation change requires a reason and writes `itsu_affiliation_history` plus an audit entry.
+- The dual-mode answer on an admission must match the ITSU's `is_dst_affiliated` value (`DUAL_MODE_MISMATCH`).
+- DGT [Affiliation Norms 2025](https://dgt.gov.in/en/node/3975) paras 2.1(iii) and 4.3, and the de-affiliation order dated 30.04.2026, permit third-shift training only under the Dual System of Training. Creating or reactivating an ITSU for shift number 3 with `is_dst_affiliated = 0` is refused (`422 THIRD_SHIFT_DST_ONLY`). A legacy active non-DST shift-3 row remains readable but cannot be used for a new batch/activation or admission. The order form asks for shift 3 units only when the order is under DST. DGT's base-unit cap, MoU register/expiry and minimum-trade rules are Open Decision 16 and not yet enforced.
+- ITSU records are deactivated, never deleted. Deactivation retains historical batches and admissions.
 - There is no separate unit-shift approval step, no seat-matrix entry, and no instructor/IPRN eligibility. Both were removed from the current Private ITI ERP scope.
 
 ### Membership and permissions
@@ -76,19 +79,18 @@ All routes are under `/api` and require an authenticated session unless stated o
 | POST | `/api/institutes/{id}/principal-invitations` | `users.manage` (Principal-only) |
 | GET | `/api/master/cts-trades?institute_id={id}` | `institute.view` |
 | GET | `/api/master/shifts?institute_id={id}` | `institute.view` |
-| GET/POST | `/api/institutes/{id}/trade-units` | `institute.view` / `units.manage` |
-| POST | `/api/institutes/{id}/trade-units/{unitId}/status` | `units.manage` |
-| POST | `/api/institutes/{id}/trade-units/{unitId}/affiliation` | `units.manage` |
-| GET | `/api/institutes/{id}/trade-units/{unitId}/affiliation-history` | `institute.view` |
-| GET/POST | `/api/institutes/{id}/itsu` | `institute.view` / `units.manage` |
+| GET/POST | `/api/institutes/{id}/trade-units` (units by shift / record an affiliation order) | `institute.view` / `units.manage` |
+| GET | `/api/institutes/{id}/itsu` | `institute.view` |
+| POST | `/api/institutes/{id}/itsu/{itsuId}/affiliation` | `units.manage` |
+| GET | `/api/institutes/{id}/itsu/{itsuId}/affiliation-history` | `institute.view` |
 | POST | `/api/institutes/{id}/itsu/{itsuId}/status` | `units.manage` |
 
 ## Failure and control paths
 
 - `FORBIDDEN` when the membership lacks the required grant.
 - `MIS_CODE_EXISTS` and `MIS_CODE_READ_ONLY` for profile conflicts.
-- `AFFILIATION_REQUIRED` and `TRADE_UNIT_NOT_ELIGIBLE` for unaffiliated or inactive units.
-- `ITSU_EXISTS` and `ITSU_NOT_ELIGIBLE` for duplicate or invalid mappings.
+- `AFFILIATION_REQUIRED` and `ITSU_NOT_ELIGIBLE` for an unaffiliated or inactive ITSU.
+- `AFFILIATION_UNCHANGED` and `AFFILIATION_ORDER_DIFFERS` for an order that is already recorded.
 - `THIRD_SHIFT_DST_ONLY` when shift number 3 is created or reactivated without DST affiliation, or a legacy non-DST shift-3 mapping is used for a batch or admission.
 - `DUAL_MODE_MISMATCH` when the admission's dual-mode answer disagrees with the ITSU.
 - `ADMINISTRATOR_ALREADY_ACTIVE`, `MEMBERSHIP_NOT_FOUND`, `SELF_REVOCATION_DENIED` and `PRINCIPAL_REVOCATION_DENIED` for membership transitions.

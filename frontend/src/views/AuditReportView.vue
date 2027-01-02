@@ -45,6 +45,7 @@ const eventCodeLabels = {
   'MEMBERSHIP_PERMISSIONS_UPDATED': 'Permissions Updated',
   'FIRST_INSTITUTE_CREATED': 'First Institute Created', 'INSTITUTE_UPDATED': 'Institute Updated',
   'TRADE_UNIT_CREATED': 'Trade Unit Created', 'ITSU_CREATED': 'ITSU Created',
+  'ITSU_AFFILIATION_AFFILIATED': 'Affiliation Confirmed', 'ITSU_AFFILIATION_SUSPENDED': 'Affiliation Suspended', 'ITSU_AFFILIATION_DEAFFILIATED': 'Affiliation Removed',
   'TRADE_UNIT_AFFILIATION_AFFILIATED': 'Affiliation Confirmed',
   'TRADE_UNIT_AFFILIATION_SUSPENDED': 'Affiliation Suspended',
   'TRADE_UNIT_AFFILIATION_DEAFFILIATED': 'Affiliation Removed',
